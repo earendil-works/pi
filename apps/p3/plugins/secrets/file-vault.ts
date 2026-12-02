@@ -1,146 +1,79 @@
-// The sealed file vault: ciphertext in Chord, with its AES key in a private file outside the Pi data directory.
+// The bundled vault keeps only a private AES key beside the Pi data directory, outside Chord backups.
 
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
-import { open, readFile, stat } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { constants } from "node:fs";
+import { open } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import {
-	bytes,
-	defineTable,
-	type FacetHost,
-	local,
-	method,
-	obj,
-	type P3Principal,
-	PluginError,
-	type RegistryValue,
-	str,
-	untilAborted,
-} from "@earendil-works/p3/v1";
-import { type ServerRuntime, ServerRuntime as ServerRuntimeRegistry } from "@earendil-works/p3/v1/server";
-import { FILE_VAULT, MAX_SECRET_VALUE_BYTES } from "./contract.server.ts";
+import { FILE_VAULT } from "./contract.server.ts";
+import { SECRET_KEY_BYTES } from "./sealed-value.ts";
 import { type SecretVaultBackend, secretVaultError } from "./vaults.ts";
 
-/** AES-256-GCM key and nonce sizes. */
-const KEY_BYTES = 32;
-const NONCE_BYTES = 12;
-
-/** Sealed values contain no plaintext and follow the server store's ordinary backup path. */
-const Values = defineTable("secrets.file-values", {
-	version: 1,
-	columns: {
-		reference: str(),
-		nonce: str(),
-		ciphertext: str(),
-		tag: str(),
-	},
-	key: ["reference"],
-});
-
-/** The private implementation behind the file vault's registry entry. */
-const FileVaultStore = local("secrets.file-store", {
-	version: 1,
-	params: {},
-	members: {
-		put: method(obj({ value: bytes({ max: MAX_SECRET_VALUE_BYTES }) }), str()),
-		get: method(obj({ reference: str() }), bytes({ max: MAX_SECRET_VALUE_BYTES })),
-		remove: method(obj({ reference: str() })),
-	},
-});
-
-/** Serves sealed storage and clears its cached key when the object ends. */
-export function serveFileVault(host: FacetHost<P3Principal>): void {
-	host.serve(
-		FileVaultStore,
-		(_params, self) => {
-			const values = self.table(Values);
-			const runtime = self.registry(ServerRuntimeRegistry);
-			let key: Uint8Array | undefined;
-			let loading: Promise<Uint8Array> | undefined;
-			const keyOf = async (): Promise<Uint8Array> => {
-				loading ??= loadKey(runtime.value);
-				key = await loading;
-				return key;
-			};
-			self.onLive((context) => untilAborted(context).finally(() => key?.fill(0)));
-			return {
-				put: async ({ value }, context) => {
-					const secretKey = await keyOf();
-					const nonce = randomBytes(NONCE_BYTES);
-					const cipher = createCipheriv("aes-256-gcm", secretKey, nonce);
-					const ciphertext = Buffer.concat([cipher.update(value), cipher.final()]);
-					const tag = cipher.getAuthTag();
-					return self.tx(async (tx) => {
-						for (let attempt = 0; attempt < 4; attempt++) {
-							const reference = randomUUID();
-							if ((await tx.get(values, { reference })) !== undefined) continue;
-							tx.put(values, {
-								reference,
-								nonce: nonce.toString("base64"),
-								ciphertext: ciphertext.toString("base64"),
-								tag: tag.toString("base64"),
-							});
-							return reference;
-						}
-						throw secretVaultError("vault_failed");
-					}, context);
-				},
-				get: async ({ reference }, context) => {
-					const row = await self.tx((tx) => tx.get(values, { reference }), context);
-					if (row === undefined) throw secretVaultError("item_missing");
-					try {
-						const nonce = Buffer.from(row.nonce, "base64");
-						const tag = Buffer.from(row.tag, "base64");
-						const ciphertext = Buffer.from(row.ciphertext, "base64");
-						const decipher = createDecipheriv("aes-256-gcm", await keyOf(), nonce);
-						decipher.setAuthTag(tag);
-						return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-					} catch {
-						throw secretVaultError("access_denied");
-					}
-				},
-				remove: async ({ reference }, context) =>
-					self.tx(async (tx) => {
-						tx.delete(values, { reference });
-						return null;
-					}, context),
-			};
-		},
-		{ untraced: true },
-	);
-}
-
-/** The file vault backend contributed to `SecretVaultBackends`. */
-export function fileVault(runtime: RegistryValue<ServerRuntime>): SecretVaultBackend {
+/** Supplies owned key buffers and keeps no copy in memory between calls. */
+export function fileVault(dataDir: () => string): SecretVaultBackend {
+	let provisioning: Promise<void> | undefined;
+	const keyPath = () => {
+		const directory = dataDir();
+		return join(dirname(directory), `.${basename(directory)}.secrets-key`);
+	};
 	return {
 		id: FILE_VAULT,
-		maxValueBytes: MAX_SECRET_VALUE_BYTES,
 		availability: () => "available",
-		put: async (_owner, value, context) =>
-			(await runtime.value.host.get(FileVaultStore, {}, context)).put({ value }, context),
-		get: async (_owner, reference, context) =>
-			(await runtime.value.host.get(FileVaultStore, {}, context)).get({ reference }, context),
-		remove: async (_owner, reference, context) => {
-			await (await runtime.value.host.get(FileVaultStore, {}, context)).remove({ reference }, context);
+		activeKey: async () => {
+			const path = keyPath();
+			// All first writes wait until the exclusive key file is complete. Do not hold any key bytes in the promise.
+			provisioning ??= prepareKey(path).catch((error: unknown) => {
+				provisioning = undefined;
+				throw error;
+			});
+			await provisioning;
+			const value = await readKey(path);
+			if (value === undefined) throw secretVaultError("access_denied");
+			return { reference: keyReference(value), value };
+		},
+		keyByReference: async (reference) => {
+			const value = await readKey(keyPath());
+			if (value === undefined) throw secretVaultError("access_denied");
+			if (keyReference(value) === reference) return value;
+			value.fill(0);
+			throw secretVaultError("access_denied");
 		},
 	};
 }
 
-/** Loads this Pi's key, creating it outside the data directory with owner-only permissions when absent. */
-async function loadKey(runtime: ServerRuntime): Promise<Uint8Array> {
-	const path = keyPath(runtime.dataDir);
+/** Ensures a private key exists before the vault's first write. */
+async function prepareKey(path: string): Promise<void> {
+	const existing = await readKey(path);
+	if (existing === undefined) await createKey(path);
+	else existing.fill(0);
+}
+
+/** Reads the same file whose mode and size were checked; a missing key is never created here. */
+async function readKey(path: string): Promise<Buffer | undefined> {
+	const key = Buffer.alloc(SECRET_KEY_BYTES);
 	try {
-		const info = await stat(path);
-		if ((info.mode & 0o077) !== 0) throw secretVaultError("access_denied");
-		const key = await readFile(path);
-		if (key.byteLength !== KEY_BYTES) {
-			key.fill(0);
-			throw secretVaultError("access_denied");
+		const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+		try {
+			const info = await handle.stat();
+			if (!info.isFile() || (info.mode & 0o077) !== 0 || info.size !== SECRET_KEY_BYTES) {
+				throw secretVaultError("access_denied");
+			}
+			if ((await handle.read(key, 0, key.byteLength, 0)).bytesRead !== key.byteLength) {
+				throw secretVaultError("access_denied");
+			}
+		} finally {
+			await handle.close();
 		}
 		return key;
 	} catch (error) {
-		if (!isMissing(error)) throw sanitizeFileError(error);
+		key.fill(0);
+		if (hasCode(error, "ENOENT")) return undefined;
+		throw secretVaultError("access_denied");
 	}
-	const key = randomBytes(KEY_BYTES);
+}
+
+/** Provisions only for a write and never replaces an existing key, even on an error. */
+async function createKey(path: string): Promise<void> {
+	const key = randomBytes(SECRET_KEY_BYTES);
 	try {
 		const handle = await open(path, "wx", 0o600);
 		try {
@@ -149,31 +82,18 @@ async function loadKey(runtime: ServerRuntime): Promise<Uint8Array> {
 		} finally {
 			await handle.close();
 		}
-		return key;
 	} catch (error) {
+		if (!hasCode(error, "EEXIST")) throw secretVaultError("access_denied");
+	} finally {
 		key.fill(0);
-		if (!isExists(error)) throw sanitizeFileError(error);
-		return loadKey(runtime);
 	}
 }
 
-/** A key path beside, never inside, the directory normal backups copy. */
-function keyPath(dataDir: string): string {
-	return join(dirname(dataDir), `.${basename(dataDir)}.secrets-key`);
+/** A fingerprint of the random key distinguishes a restored key from a different key at the same path. */
+function keyReference(key: Uint8Array): string {
+	return createHash("sha256").update(key).digest("hex");
 }
 
-/** Whether a filesystem failure says the key does not exist. */
-function isMissing(error: unknown): boolean {
-	return error instanceof Error && "code" in error && error.code === "ENOENT";
-}
-
-/** Whether another process won key creation. */
-function isExists(error: unknown): boolean {
-	return error instanceof Error && "code" in error && error.code === "EEXIST";
-}
-
-/** Replaces filesystem details with one finite vault error. */
-function sanitizeFileError(error: unknown): PluginError {
-	if (error instanceof PluginError) return error;
-	return secretVaultError("access_denied");
+function hasCode(error: unknown, code: string): boolean {
+	return error instanceof Error && "code" in error && error.code === code;
 }

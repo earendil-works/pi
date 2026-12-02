@@ -1,12 +1,12 @@
-// Secrets and the sealed file vault: owner-bound tokens, encryption, byte clearing and retryable vault cleanup.
+// Secrets stores authenticated ciphertext in Chord, clears transient keys and keeps each token bound to its owner and vault.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, stat, unlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import { backup, DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
-import { NodeSqliteDatabase, openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
@@ -19,97 +19,94 @@ import {
 	sqliteBackend,
 } from "@earendil-works/p3/v1";
 import { ServerRuntime } from "@earendil-works/p3/v1/server";
-import { eventually } from "../../../test/until.ts";
-import { FILE_VAULT, Secrets, withSecret } from "../contract.server.ts";
+import { FILE_VAULT, MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../contract.server.ts";
 import secretsServer from "../server.ts";
-import { serveSecrets } from "../store.ts";
-import { type SecretVaultBackend, SecretVaultBackends, serveSecretVaultBackends } from "../vaults.ts";
+import { type SecretVaultAvailability, type SecretVaultBackend, SecretVaultBackends } from "../vaults.ts";
 
-const VAULT = "test.memory";
 const OWNER = "thing:owner";
 const OTHER_OWNER = "thing:other";
+const VAULT = "test.keys";
+const TABLE = '"secrets.store:secrets.entries"';
+const encode = (value: string) => new TextEncoder().encode(value);
 
-/** The production core without its machine-specific built-in vault contributions. */
-const coreFacet = defineFacet((host) => {
-	serveSecretVaultBackends(host);
-	serveSecrets(host);
-});
-
-/** One in-memory vault whose values stand in for storage outside Chord. */
-function memoryVault(): MemoryVault {
-	let next = 1;
-	let available = true;
-	let getError: Error | undefined;
-	let removeFailures = 0;
-	const entries = new Map<string, { readonly owner: string; readonly value: Uint8Array }>();
-	const implementation: SecretVaultBackend = {
-		id: VAULT,
-		maxValueBytes: 64,
-		availability: () => (available ? "available" : "unavailable"),
-		put: async (owner, value) => {
-			const reference = `value-${next++}`;
-			entries.set(reference, { owner, value: value.slice() });
-			return reference;
+/** A backend holds only keys, returning fresh buffers that the test can inspect after each call. */
+function keyVault(id = VAULT, seed = 0x6a) {
+	let active = "first";
+	const keys = new Map([[active, new Uint8Array(32).fill(seed)]]);
+	const returned: Uint8Array[] = [];
+	const calls: string[] = [];
+	let availability: SecretVaultAvailability = "available";
+	let nextActive: (() => Promise<void>) | undefined;
+	const backend: SecretVaultBackend = {
+		id,
+		availability: () => availability,
+		activeKey: async () => {
+			calls.push("active");
+			const reference = active;
+			const wait = nextActive;
+			nextActive = undefined;
+			await wait?.();
+			return { reference, value: copyKey(reference) };
 		},
-		get: async (owner, reference) => {
-			if (getError !== undefined) throw getError;
-			const entry = entries.get(reference);
-			if (entry === undefined) throw new PluginError("secrets.item_missing", "leaked missing value");
-			if (entry.owner !== owner) throw new PluginError("secrets.access_denied", "leaked owner");
-			return entry.value.slice();
-		},
-		remove: async (owner, reference) => {
-			if (removeFailures > 0) {
-				removeFailures--;
-				throw new PluginError("secrets.vault_failed", "leaked remove failure");
-			}
-			const entry = entries.get(reference);
-			if (entry === undefined) return;
-			if (entry.owner !== owner) throw new PluginError("secrets.access_denied", "leaked owner");
-			entries.delete(reference);
+		keyByReference: async (reference) => {
+			calls.push(reference);
+			return copyKey(reference);
 		},
 	};
+	function copyKey(reference: string) {
+		const source = keys.get(reference);
+		if (source === undefined) throw new PluginError("secrets.item_missing", "unsanitized key-vault diagnostics");
+		const copy = source.slice();
+		returned.push(copy);
+		return copy;
+	}
 	return {
-		facet: defineFacet((_host, self) => self.contribute(SecretVaultBackends, [implementation])),
-		entries,
-		setAvailable: (nextAvailable) => {
-			available = nextAvailable;
+		backend,
+		keys,
+		returned,
+		calls,
+		setAvailability: (next: SecretVaultAvailability) => {
+			availability = next;
 		},
-		failGet: (error) => {
-			getError = error;
+		rotate: (reference: string, nextSeed: number) => {
+			keys.set(reference, new Uint8Array(32).fill(nextSeed));
+			active = reference;
 		},
-		failRemove: () => {
-			removeFailures++;
+		pauseNextActive: () => {
+			const started = Promise.withResolvers<void>();
+			const waiting = Promise.withResolvers<void>();
+			nextActive = () => {
+				started.resolve();
+				return waiting.promise;
+			};
+			return { started: started.promise, resume: waiting.resolve };
 		},
 	};
 }
 
-type MemoryVault = {
-	readonly facet: ReturnType<typeof defineFacet>;
-	readonly entries: ReadonlyMap<string, { readonly owner: string; readonly value: Uint8Array }>;
-	readonly setAvailable: (available: boolean) => void;
-	readonly failGet: (error: Error | undefined) => void;
-	readonly failRemove: () => void;
-};
-
-/** A source host over one retained SQLite database, restartable without losing the Secrets tables. */
-async function world(t: TestContext) {
-	const database = new DatabaseSync(":memory:");
+/** A restartable production Secrets host with optional key custodians, each outside its Chord store. */
+async function world(t: TestContext, options: { path?: string; dataDir?: string; vaults?: SecretVaultBackend[] } = {}) {
+	const database = new DatabaseSync(options.path ?? ":memory:");
 	const store = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
-	const vault = memoryVault();
-	const errors: unknown[] = [];
+	const runtime = defineFacet((host) => {
+		host.serve(ServerRuntime, {
+			compose: () => ({ dataDir: options.dataDir }) as ServerRuntime,
+		});
+	});
+	const extensions = defineFacet((_host, self) => self.contribute(SecretVaultBackends, options.vaults ?? []));
 	let host: Host<P3Principal>;
 	const start = async () => {
 		host = createHost<P3Principal>({
 			address: Server(),
 			principal: { kind: "server" },
 			store,
-			onError: (error) => errors.push(error),
+			onError: (error) => assert.fail(error.kind),
 		});
 		const loaded = await host.load(
 			[
-				{ name: "@earendil-works/p3-secrets", facet: coreFacet },
-				{ name: "@test/memory-vault", facet: vault.facet },
+				{ name: "p3.server", facet: runtime },
+				{ name: "@earendil-works/p3-secrets", facet: secretsServer },
+				{ name: "@test/key-vaults", facet: extensions },
 			],
 			context,
 		);
@@ -123,9 +120,8 @@ async function world(t: TestContext) {
 	});
 	return {
 		database,
-		vault,
-		errors,
 		secrets: () => secrets,
+		row: (token: string) => database.prepare(`SELECT * FROM ${TABLE} WHERE token = ?`).get(token),
 		restart: async () => {
 			await host.close(context);
 			secrets = await start();
@@ -133,238 +129,234 @@ async function world(t: TestContext) {
 	};
 }
 
-/** A restartable production Secrets host with its SQLite file inside `dataDir` and its key beside that directory. */
-async function fileWorld(t: TestContext) {
-	const root = await mkdtemp(join(tmpdir(), "p3-secrets-file-"));
-	const dataDir = join(root, "data");
-	await mkdir(dataDir);
-	const path = join(dataDir, "store.sqlite");
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	let host: Host<P3Principal>;
-	const runtime = defineFacet((facetHost) => {
-		facetHost.serve(ServerRuntime, {
-			compose: () =>
-				({
-					dataDir,
-					get host() {
-						return host;
-					},
-					store,
-				}) as unknown as ServerRuntime,
-		});
-	});
-	const start = async () => {
-		host = createHost<P3Principal>({
-			address: Server(),
-			principal: { kind: "server" },
-			store,
-			onError: (error) => assert.fail(error.kind),
-		});
-		const loaded = await host.load(
-			[
-				{ name: "p3.server", facet: runtime },
-				{ name: "@earendil-works/p3-secrets", facet: secretsServer },
-			],
-			context,
-		);
-		assert.deepEqual(loaded.failed, []);
-		return host.get(Secrets, {}, context);
-	};
-	let secrets = await start();
-	t.after(async () => {
-		await host.close(context);
-		await store.close(context);
-		await rm(root, { recursive: true, force: true });
-	});
-	return {
-		dataDir,
-		path,
-		keyPath: join(dirname(dataDir), `.${basename(dataDir)}.secrets-key`),
-		secrets: () => secrets,
-		restart: async () => {
-			await host.close(context);
-			secrets = await start();
-		},
-	};
+async function directory(t: TestContext) {
+	const root = await mkdtemp(join(tmpdir(), "p3-secrets-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	return root;
 }
 
-/** Bytes as text for test assertions only. */
-function text(value: Uint8Array): string {
-	return new TextDecoder().decode(value);
-}
-
-/** Matches one safe Secrets error exactly. */
+/** Matches one safe Secrets error exactly, without using backend-provided diagnostics. */
 function secretError(code: string, message: string): (error: unknown) => boolean {
 	return (error) => error instanceof PluginError && error.code === `secrets.${code}` && error.message === message;
 }
 
-describe("the sealed file vault", () => {
-	it("keeps only ciphertext in Chord, keeps its private key outside dataDir and denies a restore without that key", async (t) => {
-		const w = await fileWorld(t);
-		const marker = "file-vault-private-marker-4d551b43";
-		const token = await w
-			.secrets()
-			.put({ owner: OWNER, vault: FILE_VAULT, value: new TextEncoder().encode(marker) }, context);
+const accessDenied = secretError("access_denied", "Secret vault denied access");
+const unavailable = secretError("unavailable", "Secret is unavailable");
 
-		const database = new DatabaseSync(w.path, { readOnly: true });
-		try {
-			const row = database.prepare('SELECT * FROM "secrets.file-store:secrets.file-values"').get()!;
-			assert.equal(JSON.stringify(row).includes(marker), false);
-		} finally {
-			database.close();
-		}
-		assert.equal(w.keyPath.startsWith(`${w.dataDir}/`), false);
-		assert.equal((await stat(w.keyPath)).mode & 0o077, 0);
-		assert.equal((await readFile(w.keyPath)).byteLength, 32);
-		await withSecret(w.secrets(), { owner: OWNER, token }, (value) => assert.equal(text(value), marker), context);
+/** Reads the expected dummy plaintext without retaining the returned bytes. */
+async function reads(secrets: Awaited<ReturnType<typeof world>>["secrets"], token: string, expected: string) {
+	return withSecret(
+		secrets(),
+		{ owner: OWNER, token },
+		(value, revision) => {
+			assert.equal(new TextDecoder().decode(value), expected);
+			return revision;
+		},
+		context,
+	);
+}
 
-		await unlink(w.keyPath);
-		await w.restart();
-		await assert.rejects(
-			w.secrets().get({ owner: OWNER, token }, context),
-			secretError("access_denied", "Secret vault denied access"),
-		);
-	});
-});
-
-describe("the Secrets core", () => {
-	it("stores only an opaque owner-bound token and clears callback bytes", async (t) => {
-		const w = await world(t);
-		const original = new TextEncoder().encode("baseline credential value");
-		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: original }, context);
-		assert.equal(token.includes("baseline"), false);
-		assert.equal(w.vault.entries.size, 1);
-
-		const stored = w.database.prepare('SELECT * FROM "secrets.store:secrets.entries"').get()!;
-		assert.equal(JSON.stringify(stored).includes("baseline credential value"), false);
-		assert.equal(stored.owner, OWNER);
-		assert.equal(stored.vault, VAULT);
-
-		const read = await w.secrets().get({ owner: OWNER, token }, context);
-		assert.equal(text(read.value), "baseline credential value");
-		read.value.fill(0);
-		let callbackBytes: Uint8Array | undefined;
-		await withSecret(
-			w.secrets(),
-			{ owner: OWNER, token },
-			(value) => {
-				callbackBytes = value;
-				assert.equal(text(value), "baseline credential value");
-			},
-			context,
-		);
-		assert.equal(
-			callbackBytes?.every((byte) => byte === 0),
-			true,
-		);
-		let rejectedBytes: Uint8Array | undefined;
-		await assert.rejects(
-			withSecret(
+describe("Secrets with a key custodian", () => {
+	it("keeps ciphertext in Chord, checks the owner before key lookup, and clears key and callback bytes", async (t) => {
+		const vault = keyVault();
+		const w = await world(t, { vaults: [vault.backend] });
+		const marker = "test-credential-not-in-the-database";
+		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: encode(marker) }, context);
+		const row = w.row(token)!;
+		assert.equal(row.owner, OWNER);
+		assert.equal(row.vault, VAULT);
+		assert.equal(row.keyReference, "first");
+		assert.equal(typeof row.ciphertext, "string");
+		assert.equal(JSON.stringify(row).includes(marker), false);
+		await assert.rejects(w.secrets().get({ owner: OTHER_OWNER, token }, context), unavailable);
+		await w.secrets().remove({ owner: OTHER_OWNER, token }, context);
+		assert.deepEqual(vault.calls, ["active"]);
+		assert.deepEqual(w.row(token), row);
+		for (const fails of [false, true]) {
+			let callbackBytes: Uint8Array | undefined;
+			const using = withSecret(
 				w.secrets(),
 				{ owner: OWNER, token },
 				(value) => {
-					rejectedBytes = value;
-					throw new Error("callback failed");
+					callbackBytes = value;
+					assert.equal(new TextDecoder().decode(value), marker);
+					if (fails) throw new Error("callback failed");
 				},
 				context,
-			),
-			/callback failed/,
-		);
-		assert.equal(
-			rejectedBytes?.every((byte) => byte === 0),
-			true,
-		);
-
-		await assert.rejects(
-			w.secrets().get({ owner: OTHER_OWNER, token }, context),
-			secretError("unavailable", "Secret is unavailable"),
-		);
+			);
+			if (fails) await assert.rejects(using, /callback failed/);
+			else await using;
+			assert.ok(callbackBytes?.every((byte) => byte === 0));
+		}
+		assert.deepEqual(vault.calls, ["active", "first", "first"]);
+		assert.ok(vault.returned.every((key) => key.length === 32 && key.every((byte) => byte === 0)));
+		assert.ok(vault.keys.get("first")?.every((byte) => byte === 0x6a));
 	});
 
-	it("replaces immutably and refuses a stale revision", async (t) => {
-		const w = await world(t);
-		const token = await w
-			.secrets()
-			.put({ owner: OWNER, vault: VAULT, value: new TextEncoder().encode("first") }, context);
-		const first = await w.secrets().get({ owner: OWNER, token }, context);
-		first.value.fill(0);
-		const nextRevision = await w.secrets().replace(
-			{
-				owner: OWNER,
-				token,
-				expected: first.revision,
-				value: new TextEncoder().encode("second"),
-			},
-			context,
-		);
-		assert.notEqual(nextRevision, first.revision);
-		assert.equal(w.vault.entries.size, 1);
-		await assert.rejects(
-			w.secrets().replace(
-				{
-					owner: OWNER,
-					token,
-					expected: first.revision,
-					value: new TextEncoder().encode("stale"),
-				},
-				context,
-			),
+	it("keeps the winning ciphertext when a stale replacement finishes after it", async (t) => {
+		const vault = keyVault();
+		const w = await world(t, { vaults: [vault.backend] });
+		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: encode("same value") }, context);
+		const before = w.row(token)!;
+		const expected = await reads(w.secrets, token, "same value");
+		const gate = vault.pauseNextActive();
+		const stale = assert.rejects(
+			w.secrets().replace({ owner: OWNER, token, expected, value: encode("stale") }, context),
 			secretError("changed", "Secret value changed"),
 		);
-		assert.equal(w.vault.entries.size, 1);
-		const current = await w.secrets().get({ owner: OWNER, token }, context);
-		assert.equal(text(current.value), "second");
-		current.value.fill(0);
+		await gate.started;
+		let winner: ReturnType<typeof w.row>;
+		try {
+			await w.secrets().replace({ owner: OWNER, token, expected, value: encode("same value") }, context);
+			winner = w.row(token)!;
+			for (const column of ["nonce", "ciphertext", "tag", "revision"]) {
+				assert.notEqual(winner[column], before[column]);
+			}
+		} finally {
+			gate.resume();
+		}
+		await stale;
+		assert.deepEqual(w.row(token), winner);
+		await reads(w.secrets, token, "same value");
 	});
 
-	it("removes a vault item once and is safe to repeat", async (t) => {
-		const w = await world(t);
-		const token = await w
-			.secrets()
-			.put({ owner: OWNER, vault: VAULT, value: new TextEncoder().encode("remove me") }, context);
-		await w.secrets().remove({ owner: OWNER, token }, context);
-		assert.equal(w.vault.entries.size, 0);
-		assert.equal(w.database.prepare('SELECT count(*) AS n FROM "secrets.store:secrets.entries"').get()!.n, 0);
-		await w.secrets().remove({ owner: OWNER, token }, context);
+	it("uses the persisted key version for reads and the existing vault's active key for replacements", async (t) => {
+		const vault = keyVault();
+		const otherVault = keyVault("test.other", 0x35);
+		const w = await world(t, { vaults: [vault.backend, otherVault.backend] });
+		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: encode("old") }, context);
+		vault.rotate("second", 0x4b);
+		await w.restart();
+		const expected = await reads(w.secrets, token, "old");
+		await w.secrets().replace({ owner: OWNER, token, expected, value: encode("new") }, context);
+		assert.equal(w.row(token)!.keyReference, "second");
+		assert.equal(w.row(token)!.vault, VAULT);
+		await reads(w.secrets, token, "new");
+		assert.deepEqual(otherVault.calls, []);
 	});
 
-	it("sanitizes vault failures and enforces availability and size", async (t) => {
-		const w = await world(t);
+	it("can remove a row twice without consulting an unavailable vault", async (t) => {
+		const vault = keyVault();
+		const w = await world(t, { vaults: [vault.backend] });
+		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: encode("remove") }, context);
+		vault.setAvailability("unavailable");
+		await w.secrets().remove({ owner: OWNER, token }, context);
+		await w.secrets().remove({ owner: OWNER, token }, context);
+		assert.equal(w.row(token), undefined);
+		assert.deepEqual(vault.calls, ["active"]);
+	});
+
+	it("enforces the common size limit and sanitizes missing, wrong and malformed keys", async (t) => {
+		const vault = keyVault();
+		const w = await world(t, { vaults: [vault.backend] });
+		const put = (value: Uint8Array) => w.secrets().put({ owner: OWNER, vault: VAULT, value }, context);
+		await assert.rejects(put(new Uint8Array(MAX_SECRET_VALUE_BYTES + 1)));
+		vault.setAvailability("user-action-required");
 		await assert.rejects(
-			w.secrets().put({ owner: OWNER, vault: VAULT, value: new Uint8Array(65) }, context),
-			secretError("value_too_large", "Secret value is too large for this vault"),
+			put(encode("test")),
+			secretError("user_action_required", "Secret vault requires user action"),
 		);
-		w.vault.setAvailable(false);
-		await assert.rejects(
-			w.secrets().put({ owner: OWNER, vault: VAULT, value: new Uint8Array([1]) }, context),
-			secretError("vault_unavailable", "Secret vault is unavailable"),
+		assert.deepEqual(vault.calls, []);
+		vault.setAvailability("available");
+		const token = await put(new Uint8Array(MAX_SECRET_VALUE_BYTES));
+		const get = () => w.secrets().get({ owner: OWNER, token }, context);
+		await withSecret(
+			w.secrets(),
+			{ owner: OWNER, token },
+			(value) => assert.equal(value.length, MAX_SECRET_VALUE_BYTES),
+			context,
 		);
-		w.vault.setAvailable(true);
-		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: new Uint8Array([1]) }, context);
-		w.vault.failGet(new PluginError("secrets.item_missing", "leaked sensitive provider output"));
+		vault.keys.delete("first");
+		await assert.rejects(get(), secretError("item_missing", "Secret value is missing"));
+		vault.keys.set("first", new Uint8Array(32).fill(9));
+		await assert.rejects(get(), accessDenied);
+		vault.keys.set("first", new Uint8Array(31).fill(9));
+		await assert.rejects(get(), secretError("vault_failed", "Secret vault failed"));
+		assert.ok(vault.returned.every((key) => key.every((byte) => byte === 0)));
+	});
+
+	it("refuses ciphertext moved to another token even under the same key", async (t) => {
+		const vault = keyVault();
+		const w = await world(t, { vaults: [vault.backend] });
+		const put = (value: string) => w.secrets().put({ owner: OWNER, vault: VAULT, value: encode(value) }, context);
+		const source = w.row(await put("source"))!;
+		const token = await put("target");
+		w.database
+			.prepare(`UPDATE ${TABLE} SET nonce = ?, ciphertext = ?, tag = ? WHERE token = ?`)
+			.run(source.nonce!, source.ciphertext!, source.tag!, token);
+		await assert.rejects(w.secrets().get({ owner: OWNER, token }, context), accessDenied);
+	});
+
+	it("refuses a malformed nonce or tag without leaking diagnostics or retaining key bytes", async (t) => {
+		const vault = keyVault();
+		const w = await world(t, { vaults: [vault.backend] });
+		const token = await w.secrets().put({ owner: OWNER, vault: VAULT, value: encode("test") }, context);
+		const row = w.row(token)!;
+		const update = w.database.prepare(`UPDATE ${TABLE} SET nonce = ?, tag = ? WHERE token = ?`);
+		for (const [nonce, tag] of [
+			["invalid", row.tag!],
+			[row.nonce!, "invalid"],
+		]) {
+			update.run(nonce!, tag!, token);
+			await assert.rejects(w.secrets().get({ owner: OWNER, token }, context), accessDenied);
+		}
+		assert.ok(vault.returned.every((key) => key.every((byte) => byte === 0)));
+	});
+
+	it("backs up ciphertext without the external key and restores with the referenced key only", async (t) => {
+		const root = await directory(t);
+		const path = join(root, "backup.sqlite");
+		const vault = keyVault();
+		const otherVault = keyVault(VAULT, 0xa3);
+		const original = await world(t, { vaults: [vault.backend] });
+		const marker = "external-vault-backup-test-credential";
+		const token = await original.secrets().put({ owner: OWNER, vault: VAULT, value: encode(marker) }, context);
+		await backup(original.database, path);
+		const bytes = await readFile(path);
+		assert.ok(!bytes.includes(marker));
+		assert.ok(!bytes.includes(Buffer.from(vault.keys.get("first")!)));
+		const restored = await world(t, { path, vaults: [otherVault.backend] });
+		assert.deepEqual(restored.row(token), original.row(token));
+		await assert.rejects(restored.secrets().get({ owner: OWNER, token }, context), accessDenied);
+		otherVault.keys.delete("first");
 		await assert.rejects(
-			w.secrets().get({ owner: OWNER, token }, context),
+			restored.secrets().get({ owner: OWNER, token }, context),
 			secretError("item_missing", "Secret value is missing"),
 		);
+		otherVault.keys.set("first", vault.keys.get("first")!.slice());
+		await reads(restored.secrets, token, marker);
 	});
+});
 
-	it("records failed stale-item cleanup and retries it after restart", async (t) => {
-		const w = await world(t);
-		const token = await w
-			.secrets()
-			.put({ owner: OWNER, vault: VAULT, value: new TextEncoder().encode("old") }, context);
-		w.vault.failRemove();
-		await w.secrets().replace({ owner: OWNER, token, value: new TextEncoder().encode("new") }, context);
-		assert.equal(w.vault.entries.size, 2);
-		assert.equal(w.database.prepare('SELECT count(*) AS n FROM "secrets.store:secrets.garbage"').get()!.n, 1);
+describe("the file key custodian", () => {
+	it("keeps its key beside dataDir, denies missing or unsafe keys and reads again after key recovery", async (t) => {
+		const root = await directory(t);
+		const dataDir = join(root, "data");
+		await mkdir(dataDir);
+		const w = await world(t, { dataDir, path: join(dataDir, "store.sqlite") });
+		const keyPath = join(root, ".data.secrets-key");
+		const marker = "file-vault-test-credential";
+		const put = (value: string) =>
+			w.secrets().put({ owner: OWNER, vault: FILE_VAULT, value: encode(value) }, context);
+		const [token, concurrent] = await Promise.all([put(marker), put("second")]);
+		assert.equal((await stat(keyPath)).mode & 0o777, 0o600);
+		assert.equal(w.row(token)!.vault, FILE_VAULT);
+		assert.equal(w.row(token)!.keyReference, w.row(concurrent)!.keyReference);
+		await reads(w.secrets, concurrent, "second");
+		assert.equal(JSON.stringify(w.row(token)).includes(marker), false);
+		const recoveryKey = await readFile(keyPath);
+		t.after(() => {
+			recoveryKey.fill(0);
+		});
+		assert.equal(recoveryKey.length, 32);
+		await reads(w.secrets, token, marker);
+		await chmod(keyPath, 0o644);
+		await assert.rejects(w.secrets().get({ owner: OWNER, token }, context), accessDenied);
+		await unlink(keyPath);
 		await w.restart();
-		await eventually(
-			() => w.database.prepare('SELECT count(*) AS n FROM "secrets.store:secrets.garbage"').get()!.n,
-			(count) => count === 0,
-		);
-		assert.equal(w.vault.entries.size, 1);
-		const current = await w.secrets().get({ owner: OWNER, token }, context);
-		assert.equal(text(current.value), "new");
-		current.value.fill(0);
+		await assert.rejects(w.secrets().get({ owner: OWNER, token }, context), accessDenied);
+		await assert.rejects(stat(keyPath), { code: "ENOENT" });
+		await writeFile(keyPath, recoveryKey, { flag: "wx", mode: 0o600 });
+		await reads(w.secrets, token, marker);
 	});
 });

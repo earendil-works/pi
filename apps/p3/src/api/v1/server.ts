@@ -60,6 +60,7 @@ export {
 	type SecretVaultAvailability,
 	type SecretVaultBackend,
 	SecretVaultBackends,
+	type SecretVaultKey,
 	secretVaultError,
 } from "../../../plugins/secrets/vaults.ts";
 export * from "../../../plugins/sessions/contract.server.ts";
