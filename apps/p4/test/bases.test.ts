@@ -6,7 +6,8 @@
 // policy it shares with kinds, `declaration.ts`), `thingInterface` and the kinds' composed older versions in
 // `/v1/server` (`thing-interface.ts`, `interface-accepts.ts`), and holding a thing through an interface, `thingAs`
 // (`thing-as.ts`); the setup-scoped collector (`collect.ts`) is read only by the page's and the workers' helpers that
-// use it: an edit of any of them then answers "restart needed", as every base file's does. What else the bases read
+// use it: an edit of any of them then answers "restart needed", as every base file's does. ERNDL-1391 moves
+// `checkValue` into `/v1` (`check-value.ts`), so every base reads it. What else the bases read
 // (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
@@ -59,6 +60,7 @@ const PROMISED = [
  */
 const SHARED = [
 	...PROMISED,
+	"src/api/v1/check-value.ts",
 	"src/api/v1/control.ts",
 	"src/api/v1/index.ts",
 	"src/api/v1/with-ticks.ts",
@@ -103,6 +105,7 @@ describe("the bases", () => {
 				"plugins/things/view-order.ts",
 				"plugins/things/views.ts",
 				"plugins/things/who-may-page.ts",
+				"src/api/v1/check-value.ts",
 				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
 				"src/api/v1/route.ts",

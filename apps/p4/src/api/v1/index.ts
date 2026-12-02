@@ -1,8 +1,9 @@
 // p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once (so a
 // plugin that needs one more of Chord's exports never forces an API change), pi-ai's types of providers, `defineFacet`
 // typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks` (`with-ticks.ts`),
-// `contribute`, `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each
-// process passes its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
+// `checkValue` (`check-value.ts`: a value from outside checked against a schema), `contribute`, `until` and
+// `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes its own
+// instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
 // (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
 // `Workspace`, the shared types), every built-in kind (`NotesKind`) and the control plugin's `ControlPlugins`; later
 // items add theirs. Their files are base files.
@@ -102,6 +103,7 @@ export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things
 export { Cell, CellValue, Column, Line, LineOrder, WhoMay } from "../../../plugins/things/who-may.ts";
 export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export { LINK_PROTOCOL, P4Principal, SIGN_IN_STORAGE, SIGN_OUT_PATH, TOKEN_PROTOCOL } from "../../app.ts";
+export { checkValue } from "./check-value.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */

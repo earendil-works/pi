@@ -20,24 +20,35 @@ export {
 	AppsIcon,
 	ArchiveIcon,
 	ArrowBackIcon,
+	ArrowDownwardIcon,
+	ArrowUpwardIcon,
+	AutoAwesomeIcon,
+	AutorenewIcon,
 	BuildIcon,
 	CancelIcon,
+	ChatBubbleIcon,
 	CheckIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	CloseIcon,
+	CloseSmallIcon,
 	CloudIcon,
 	CodeIcon,
+	CompressIcon,
 	ComputerIcon,
 	ContentCopyIcon,
 	DarkModeIcon,
 	DeleteIcon,
 	DescriptionIcon,
+	DockToRightIcon,
+	DraftIcon,
 	EditIcon,
+	EditSquareIcon,
 	ErrorIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	FolderIcon,
+	ForumIcon,
 	GroupIcon,
 	HistoryIcon,
 	HowToVoteIcon,
@@ -45,6 +56,7 @@ export {
 	KeyboardArrowDownIcon,
 	KeyboardArrowUpIcon,
 	KeyIcon,
+	LanIcon,
 	LightModeIcon,
 	LinkIcon,
 	LockIcon,
@@ -52,25 +64,32 @@ export {
 	MenuIcon,
 	MoreHorizIcon,
 	MoreVertIcon,
+	MoveUpIcon,
 	PersonAddIcon,
 	PersonIcon,
 	PersonRemoveIcon,
 	RefreshIcon,
+	ReplyIcon,
+	RestartAltIcon,
 	SearchIcon,
 	SendIcon,
 	SettingsIcon,
+	ShapesIcon,
 	SmartToyIcon,
+	StepsIcon,
+	StopCircleIcon,
 	StopIcon,
 	TerminalIcon,
 	UnarchiveIcon,
+	UploadFileIcon,
 	WarningIcon,
 } from "@earendil-works/elanor-icons-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
 // pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
-// React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): a web
-// facet gets React DOM only through here, the page's one instance.
+// React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
+// page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 export { TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
 export {

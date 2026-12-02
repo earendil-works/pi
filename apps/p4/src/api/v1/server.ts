@@ -1,6 +1,7 @@
 // p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
 // serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAgent`), the token helpers sign-ins use, and `checkValue` for a plugin's own trust boundary.
+// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again (a plugin's own trust
+// boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `Things`, `People`,
 // `OneThing`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`);
 // later items add theirs.
@@ -16,13 +17,11 @@ import {
 	type LoadReport,
 	type ReloadReport,
 	type RouteHandle,
-	type Schema,
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
-import { compile, type JsonSchema, type Validator } from "@earendil-works/pi-schema";
 import type {
 	ApplyRecord,
 	BaseComparison,
@@ -79,6 +78,8 @@ export {
 } from "../../../plugins/things/thing-server.ts";
 export { makeThing, makeWorkspace } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
+// `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
+export { checkValue } from "./check-value.ts";
 export * from "./control.ts";
 export { SessionAgent } from "./session-agent.ts";
 
@@ -333,24 +334,3 @@ export function matchesHash(token: string, hash: string): boolean {
 	const kept = Buffer.from(hash, "hex");
 	return given.length === kept.length && timingSafeEqual(given, kept);
 }
-
-/**
- * Why `value` does not have `schema`'s shape (its first error, with the JSON Pointer path), or `undefined` when it
- * does: for a trust boundary of a plugin's own (a make's input checked against a kind's schema). The schema's
- * validator is compiled at its first check and kept while the schema lives.
- */
-export function checkValue(schema: Schema, value: unknown): string | undefined {
-	let validator = validators.get(schema);
-	if (validator === undefined) {
-		// A Chord schema is a JSON Schema.
-		validator = compile(schema as JsonSchema);
-		validators.set(schema, validator);
-	}
-	if (validator.check(value)) return undefined;
-	// A value that failed the check has at least one error.
-	const error = validator.errors(value)[0]!;
-	return `${error.path || "/"}: ${error.message}`;
-}
-
-/** The compiled validators of the schemas checked so far, by schema. */
-const validators = new WeakMap<Schema, Validator>();

@@ -26,7 +26,11 @@ export const API = { name: "@earendil-works/p4", versions: ["v1"] } as const;
  * The facet kinds a plugin may have: one file per kind (`server.ts`, `worker.ts`, `web.tsx`), each with its host
  * packages. A web facet gets React and Elanor from the page (one instance each, the versions p4 ships), so a third
  * party's plugin type-checks against them and inlines neither. Icons are not a host package: the whole set would be
- * 695 KB gzipped in every page; `/v1/web` re-exports the icons p4 offers by name.
+ * 695 KB gzipped in every page; `/v1/web` re-exports the icons p4 offers by name. React DOM and the Base UI parts
+ * Elanor is built on (Elanor's own copy, the version p4 pins with it) come from the page too: a plugin's own copy of
+ * either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
+ * copy inside an Elanor collapsible or dropdown finds no root). Marked, the markdown lexer, too: a built-in plugin has
+ * no packages of its own.
  */
 export const KINDS = {
 	server: { platform: "node", hostPackages: ["@earendil-works/p4/v1", "@earendil-works/p4/v1/server"] },
@@ -38,7 +42,17 @@ export const KINDS = {
 			"@earendil-works/p4/v1/web",
 			"react",
 			"react/jsx-runtime",
+			"react-dom",
 			"@earendil-works/elanor-react",
+			"marked",
+			"@base-ui/react/accordion",
+			"@base-ui/react/button",
+			"@base-ui/react/collapsible",
+			"@base-ui/react/context-menu",
+			"@base-ui/react/merge-props",
+			"@base-ui/react/popover",
+			"@base-ui/react/tooltip",
+			"@base-ui/react/use-render",
 		],
 	},
 } as const;

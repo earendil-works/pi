@@ -4,9 +4,10 @@
 // built-in plugin's kind) adds it to this list in the same change, so every promise the API makes is a deliberate one.
 // Types leave no trace at run time. The things layer (ERNDL-1244) adds its shared names and kinds, its server objects
 // and helpers, its page hooks and `thingHarness`; ERNDL-1346 its interfaces' (`defineInterface`, `thingInterface`,
-// `thingAs`, the interface-wide parts, headings and views). `api.test.ts` pins the module graphs (`/v1` holds no Node
-// module, a worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection)
-// pin each base's files.
+// `thingAs`, the interface-wide parts, headings and views); ERNDL-1391 moves `checkValue` to `/v1` (`/v1/server` keeps
+// it) and adds the icons Max roam uses to `/v1/web`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a
+// worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each
+// base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -100,6 +101,7 @@ describe("the entry points", () => {
 			"ThinkingLevel",
 			"WhoMay",
 			"Workspace",
+			"checkValue",
 			"contribute",
 			"conversationId",
 			"conversationKey",
@@ -321,7 +323,30 @@ describe("the entry points", () => {
 		// Decision 167's additions among them.
 		for (const icon of ["ComputerIcon", "CloudIcon", "KeyIcon", "HowToVoteIcon"])
 			assert.ok(names.includes(icon), icon);
-		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 48);
+		// ERNDL-1391's, the icons Max roam uses (p3's).
+		for (const icon of [
+			"ArrowDownwardIcon",
+			"ArrowUpwardIcon",
+			"AutoAwesomeIcon",
+			"AutorenewIcon",
+			"ChatBubbleIcon",
+			"CloseSmallIcon",
+			"CompressIcon",
+			"DockToRightIcon",
+			"DraftIcon",
+			"EditSquareIcon",
+			"ForumIcon",
+			"LanIcon",
+			"MoveUpIcon",
+			"ReplyIcon",
+			"RestartAltIcon",
+			"ShapesIcon",
+			"StepsIcon",
+			"StopCircleIcon",
+			"UploadFileIcon",
+		])
+			assert.ok(names.includes(icon), icon);
+		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 67);
 	});
 
 	it("`/v1/testing`: the plugin tier, the test server, a root's worker scripts and the browser driver", () => {
