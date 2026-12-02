@@ -369,9 +369,8 @@ export const ProjectSessions = defineWorldView("coding.project-sessions", {
   kind (a second plugin serving it fails to load), with its hooks or, as here, none.
 - **Fixed things, not seeds** (things-decisions 195): Coding's `making` names its coding tools and subagents, made in
   Coding's own commit and fixed there; nobody can remove, move or link them elsewhere, and a session hides them if it
-  must. People make the rest. Where the coding app asks for the first login (chapter 10) is open, designed with
-  [ERNDL-1275 p4: Coding app: the coding and project workspace kinds and the app
-  view](https://linear.app/earendil/issue/ERNDL-1275).
+  must. People make the rest, unless the app starts them as starter things (`fixed: false`). The first-login ask is
+  the page's (chapter 10, target §25).
 - **A World view is registered by name on the server,** and the page names it: a page never sends a spec. Pins would
   be another view, `where: { op: "mine", mark: "coding.pinned", value: true }` over the app's own mark.
 - **Instructions stack `all`, defaults `nearest`:** the agent of a session in p3 gets Coding's base instructions, then

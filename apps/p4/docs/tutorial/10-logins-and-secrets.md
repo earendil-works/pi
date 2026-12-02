@@ -543,10 +543,10 @@ export function AskForLogin({ workspace }: { workspace: string }) {
 ```
 
 Server code asks with `requestThing`. It gets no reply: the thing appears where it asked. A `key` makes it safe to
-retry: one open request per plugin and key. The coding app asks for the first login when Coding is made. Where the
-ask runs (the page's start screen, or Coding's `made` after its commit, target §8) is designed with [ERNDL-1275 p4:
-Coding app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275)
-(target §25):
+retry: one open request per plugin and key. The coding app's first-login ask is the page's: its start screen and the
+new-session sheet offer "Sign in to a model provider" while no model is offered (target §25, [ERNDL-1275 p4: Coding
+app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275)).
+`requestThing` is the server's way to ask when an app needs it, e.g. from a workspace kind's `made`:
 
 ```ts
 // coding/first-login.ts

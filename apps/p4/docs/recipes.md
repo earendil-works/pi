@@ -307,7 +307,8 @@ makes the thing and prepares its contents (a throw makes nothing), `deleted` aft
 - `input` never holds a secret: a credential comes as a one-time attempt handle.
 - A kind whose input needs a form gives `thingPage` a `Make` part; without one a required input can't be made on the
   page.
-- `made` (after the commit, a thing kind's only) is retried until it succeeds: whatever it writes must be idempotent.
+- `made` (after the commit; a workspace kind's too, with no input) is retried until it succeeds: whatever it writes
+  must be idempotent.
 
 ```ts
 // tally/test/server.test.ts

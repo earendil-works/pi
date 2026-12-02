@@ -274,12 +274,12 @@ What the tables leave out, with the target API's section:
    serves Files and Terminals, not an agent's bash (chapter 9).
 5. **Closed: the coding tools' gate rule.** The base has no gates: a plugin that wants a person's yes before some
    calls gives its own `beforeTool` hook (chapter 14).
-6. **Where the coding app asks for the first login, and what a project's start folder does** ([ERNDL-1275 p4: Coding
-   app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275)): both
-   ran in a workspace kind's `made`, which is gone (chapters 10, 12).
-7. **Starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things an app's
-   workspace comes with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)):
-   a new project's Defaults and Project rules are made by people until then (chapter 12).
+6. **Closed: where the coding app asks for the first login, and what a project's start folder does** ([ERNDL-1275 p4:
+   Coding app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275)):
+   the ask is the page's; a project's start folder is its fixed Defaults (target §25).
+7. **Closed: starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things and
+   work after a workspace's make (things with fixed, workspace made)](https://linear.app/earendil/issue/ERNDL-1408)):
+   `making`'s `things` with `fixed: false`, and a workspace kind's `made` (chapter 12).
 
 Revisited later, not open for this rework: deletion's mechanism ([ERNDL-1251 Deleting a thing: option R in the things
 layer](https://linear.app/earendil/issue/ERNDL-1251)) and the things layer's performance at scale ([ERNDL-1286
