@@ -92,7 +92,8 @@ and `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins s
 whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own
 `test/support.ts` adds the probe (`PROBE`: a plugin under test that drives a session's worker, serves the route's
 `SessionAgent` as a test sets it with `letIn` and `shut`, has the commands `probe.start`, `probe.image` (the last
-started worker fits an image and collects after it) and `probe.commit` for a launched server, and whose route `GET
+started worker fits an image and collects after it), `probe.script` (it runs a code-mode script in a thread of its
+`WorkerRuntime.codemode`) and `probe.commit` for a launched server, and whose route `GET
 /_probe/principal` answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file
 worker plugin serving one value), `alive`, and for launched processes `launch` (a foreground `p4 server`) and
 `childrenOf`. Models: `test/skeleton.test.ts`, `plugins/runner/test/runner-e2e.test.ts`.
@@ -123,8 +124,9 @@ answers the owner, who reads and writes a notebook server code made in Pi (`test
 
 **5. The release** (`test/release/release.test.ts`, run by `npm run release:p4:local` against the install it makes
 outside the repository): what the package holds, the command, a worker forked from the release's own bundle (it fits an
-image with the installed pi-images and collects after it), the page's base built in the install (an apply's web step
-reloaded, `GET /_chord/web/base` answers its hash), and a third-party plugin written against the installed API alone
+image with the installed pi-images and collects after it, and runs a code-mode script in a thread of the shipped
+`codemode-worker.js`; both again under a nested install, where npm hoists nothing), the page's base built in the
+install (an apply's web step reloaded, `GET /_chord/web/base` answers its hash), and a third-party plugin written against the installed API alone
 (type-checked; its own tests run on the installed `/v1/testing`, the plugin tier and end to end, the installed server
 forking its workers from the release's bundle; loaded from the Pi's user root, asked over the data directory's socket: a
 launched server has no sign-in to connect a client with), and a third party's web facet (JSX, the page's host

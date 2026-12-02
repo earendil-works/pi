@@ -28,7 +28,8 @@ Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, U
 The margin is about 7 MiB. **A package that adds to the worker says so in its plan, and the memory test's rows of the
 daily run show what it added once it lands.** Known
 costs to plan for: code mode adds about 9 MiB once its first script ran (the QuickJS wasm compiled, kept for the next),
-and a worker thread per script while the script runs or waits (below, "Code mode"); an SSH
+9 to 21 MiB settled after more scripts (unexplained, more than this margin), and a worker thread per script while the
+script runs or waits (below, "Code mode"); an SSH
 environment adds under 1 MiB in the worker plus 1.6 MiB for its `ssh` process; a provider's first request loads its
 SDK and Node's HTTP client.
 
@@ -51,7 +52,9 @@ on slayer (the release, Node 26.11.1, 10 workers, settled USS, median and range,
 | --- | --- |
 | idle, code mode installed and unused | 20.0 (19.9 to 21.9) |
 | after 1 script (the wasm compiled and kept) | 29.4 (28.9 to 30.4) |
-| after 10, 50, 100 scripts | 40.9, 32.4, 37.0 |
+| after 10 scripts | 40.9 (40.4 to 41.4) |
+| after 50 scripts | 32.4 (31.1 to 37.5) |
+| after 100 scripts | 37.0 (32.7 to 37.7) |
 | one script computing | 41.2 (40.6 to 41.9) |
 | three computing at once | 58.8 (58.2 to 59.6) |
 | one waiting on a parked call | 43.0 (42.0 to 45.0) |
@@ -61,8 +64,10 @@ on slayer (the release, Node 26.11.1, 10 workers, settled USS, median and range,
 
 - **Per script:** about 9 MiB for each further script computing, about 6 for each further one waiting; three at once
   pass 55 MiB while they run or wait, one does not.
-- **After many scripts:** the settled readings after 10, 50 and 100 scripts move by 4 to 11 MiB with no trend (seen, not
-  explained); they stay within the budget.
+- **After many scripts:** settled, a worker that ran scripts reads 29 to 41 MiB against 20 idle (39.0 after the
+  computing and waiting ones, up to 51.7): 9 to 21 MiB more, moving by 4 to 11 MiB between 10, 50 and 100 scripts with
+  no trend. Seen, not explained (ended threads' memory, the compiled module, glibc's arenas?); within the budget, but
+  more than its stated margin of about 7 MiB.
 - **No stall:** another conversation of the session answered in 3.6 ms while three scripts computed, 4.5 ms with none.
 - **Times:** a script, send to settled, 84 ms (the first, compiling the wasm, 207 ms); a script with 10 or 100
   journaled calls replays to its next live call in 38 or 45 ms after a reopen.
@@ -514,7 +519,7 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
 | Trap | Cost | Fix |
 | --- | --- | --- |
 | recording every telemetry span (p2) | 1 GB and a third of a core in 15 h on the phone | keep failed or slow traces only |
-| a worker thread per code-mode script (p2; p4 decided the same) | about 9 MiB per script computing, 6 per script waiting on a parked call, held while it runs or waits ("Code mode" below) | decided: the budget is for settled memory; parking or an admission cap would bound scripts at once (not built) |
+| a worker thread per code-mode script (p2; p4 decided the same) | about 9 MiB per script computing, 6 per script waiting on a parked call, held while it runs or waits ("Code mode" above) | decided: the budget is for settled memory; parking or an admission cap would bound scripts at once (not built) |
 | several SSH connections opened one after another (p2) | about 2 s on the phone | one connection per worker, reused |
 | the worker sharing a bundle chunk with the server | 5 MiB per worker | a bundle per process |
 | SDKs loaded from `node_modules` instead of bundled | 4 to 5 MiB per worker | bundled, per provider |

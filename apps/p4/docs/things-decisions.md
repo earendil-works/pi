@@ -1375,5 +1375,6 @@ problem and recommendation.
      scripts get back.** A kind part's tool that is not `direct` must declare `structuredOutputSchema` and return
      `structuredOutput`, and `HarnessTool`'s type refuses one without; a script always gets a value, never JSON text to
      parse. A tool with no real output schema (an MCP server's tool, a skill's text) declares `str()` and returns its
-     text as `structuredOutput`. A direct tool may leave it out (the model reads its `output`). Rejected: a guide's rule
-     only, which a part could forget.
+     text as `structuredOutput` on success; an error result leaves it out, so the script's call rejects with the
+     result's text. A direct tool may leave it out (the model reads its `output`). Rejected: a guide's rule only, which
+     a part could forget.

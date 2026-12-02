@@ -589,9 +589,11 @@ come only through the session's logins. No `tool_search` is installed.
 - **Waiting:** a script waiting on a gated nested call holds its invocation, its thread and its VM for the whole wait
   (section 12; earendil-works/pi#12026 item 1).
 - **Subagents:** which subagents get code mode is the subagents plugin's rule.
-- **Kind tools are behind code mode by default:** the harness installs a part's tool with Durable's `deferred: true`
-  and `callers: ["tools"]` unless it says `direct: true`. The model finds them with `searchTools`, `describeTool`,
-  `describeNamespace` and calls them from scripts (`await tools.notes_create({ name: "Plan" })`).
+- **Tools are behind code mode by default:** the harness installs every tool it is given, a kind part's or an
+  always-installed (`HarnessPlugins`) extension's, with Durable's `deferred: true` and `callers: ["tools"]` unless it
+  says `direct: true`; the harness owns `deferred` and `callers`, so a tool gives neither (`HarnessTool` refuses
+  them). The model finds such tools with `searchTools`, `describeTool`, `describeNamespace` and calls them from scripts
+  (`await tools.notes_create({ name: "Plan" })`).
 - **Each part is its own namespace** (`Extension.namespace`: `{ name, description, instructions? }`), listed in the
   `codemode` prompt section while the part is installed, also before it has tools.
 - **`direct: true`** also offers a tool to the model (read, write, edit, bash, subagent); scripts may call it too.
@@ -600,10 +602,12 @@ come only through the session's logins. No `tool_search` is installed.
 - **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` and return
   `structuredOutput` (the type of `HarnessTool` enforces it), so a script gets `{ id }` as a value; `output` stays the
   model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares `str()` and returns
-  its text as `structuredOutput` too. A direct tool may leave the schema out.
+  its text as `structuredOutput` on success; an error result leaves `structuredOutput` out, so the script's call
+  rejects with the result's text (with a value, a schema tool's error result resolves, as `bash`'s `{ exitCode }`
+  does). A direct tool may leave the schema out.
 - **Replay:** `_list` and `_read` set `replay: "safe"`; writes keep Durable's default `"unsafe"`.
 - **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
-  main-only tool.
+  main-only tool. The tool refuses when it runs, after the call's gates (section 12).
 - `defineTool` from `/v1/worker` is the things layer's: Durable's, typed with p4's `direct?` and `scope?`
   (`HarnessTool`).
 
@@ -2053,7 +2057,7 @@ what happens to main's.
 | page | `defineComponent` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
 | page | `toolCard` | tools' transcript cards (new) | |
 | worker | `thingHarness` (`things.harness-parts`; `things.interface-harness-parts` for an interface) | a kind's registration and harness part; an interface-wide part, one per plugin and interface, all applied | replaces `ThingHarnessParts`; the model providers' interface-wide part replaces `LoginProviders` (`providers.providers`) |
-| worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume (new, decision 135) | |
+| worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume, their tools installed as a part's (behind code mode unless `direct`; section 6) (new, decision 135) | |
 | worker | `HarnessSettings` (`harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution by plugin name that sets it, a second reported (an object field is one field, never merged); read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`harness.session`) | the open harness | kept, private to harness and transcript |
 | any | an app's own registries | `defineRegistry` in the app's contract: the coding rail's rows from other plugins (as p2's sidebar has); on the page, the workspaces an app shows: an `AppRegistry<E>` named by its view's `shows`, entries extending `AppEntry = { kind }` (a workspace kind), served by the app's page facet with `composeAppEntries` (section 20) | |
