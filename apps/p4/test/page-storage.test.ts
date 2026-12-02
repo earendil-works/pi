@@ -43,6 +43,7 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 		"@earendil-works/p4/v1": { defineFacet: () => ({}) },
 		"@earendil-works/p4/v1/web": { HostProvider: "HostProvider" },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
+		"./too-old.tsx": { TooOld: "TooOld" },
 		"react/jsx-runtime": { jsx: element, jsxs: element },
 		"react-dom/client": {
 			createRoot: () => {
@@ -57,6 +58,8 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 	vm.runInNewContext(code, {
 		require: (name: string) => modules[name] ?? {},
 		document: { getElementById: () => ({}) },
+		// A browser with the Navigation API (the page's entry checks for it).
+		window: { navigation: {} },
 		fetch: () => reply.promise,
 		localStorage: {
 			getItem: (key: string) => stored.get(key) ?? null,
