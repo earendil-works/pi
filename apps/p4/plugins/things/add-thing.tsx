@@ -79,9 +79,9 @@ export function AddThing({
 	const [query, setQuery] = useState("");
 	const [step, setStep] = useState<Step>({ kind: "choose" });
 	if (!open) return null;
-	// It closes its sheet and leaves what follows to its caller's `onAdded`: a caller navigating there goes back over the
-	// closed sheet, then pushes, when it was the only sheet open; over another (Manage's What is here) its close moves
-	// nothing and the navigation replaces the open sheets' entry. No built-in caller navigates.
+	// It closes its sheet and leaves what follows to its caller's `onAdded`: a caller navigating there goes back over
+	// the closed sheet, then pushes, when it was the only sheet open; over another (Manage's What is here) its close
+	// moves nothing and the navigation replaces the open sheets' entry. No built-in caller navigates.
 	const added = (thing: string) => {
 		made.current = thing;
 		sheet.close();

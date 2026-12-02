@@ -75,8 +75,8 @@ describe("a dialog opened over What is here", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(TRACK_TRAVERSALS);
 			await browser.click("[data-sheet-close]");
 			await browser.wait(`document.querySelector("[data-closed]") !== null`);
-			// Its open is asked (the dialog's effects ran) and waits behind the close held: Back drops it, and the dialog is
-			// told it ended.
+			// Its open is asked (the dialog's effects ran) and waits behind the close held: Back drops it, and the dialog
+			// is told it ended.
 			const before = await browser.evaluate<number>(effects(""));
 			await browser.click("[data-open-dialog]");
 			await browser.wait(`${effects("")} > ${before}`);

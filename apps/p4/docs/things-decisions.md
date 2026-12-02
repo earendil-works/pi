@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 191, newest
+The decisions behind the target API (`target-api.md`), items 1 to 198, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -1439,3 +1439,36 @@ problem and recommendation.
      (`setModel`, `moveLocation`), never Read; the agents keep it by default. A turn, a steering message during a run
      and a queued follow-up all need Send, which includes Read (item 190). Renames `steer` and its label "Model &
      location" (item 152's list of the agent thing's ticks).
+
+## The page's history: one entry per stack of sheets, one owner of navigation (ERNDL-1271, 2026-12-02)
+
+198. DECIDED (Mario, 2026-12-02, on the main session's recommendation, after review rounds kept finding holes in one
+     entry per sheet and then in recovering moves that did not happen; the direction rule: main session, after a
+     reviewer's case): **the open sheets are one history entry, only the history owner touches navigation, and a dead
+     sheets' entry is passed in the direction travelled.**
+     - **One entry per stack.** The open sheets, a modal stack, are one history entry with the page's address and a
+       marker: the first sheet pushes it and shows once that push was made, a sheet above pushes nothing, an inner
+       sheet's close closes only it and moves nothing, the last one's goes back to the entry under the stack, and a
+       navigation with sheets open replaces the stack's entry with its page. Back closes the whole stack: with a dialog
+       open inside another (Share's party picker, Add over What is here), Back closes both, the inner one's own close
+       only it. Rejected: one entry per sheet (every inner close a traversal, every landing on a marker classified, a
+       navigation choosing a path by depth, a refused write compensated; each a place where a waiting move and the
+       sheets' state parted).
+     - **Only the history owner touches navigation.** Page code moves the history only through `navigate`, `redirect`,
+       a view's route and `useSheet`, never through the History or Navigation API itself, and never cancels or
+       intercepts a navigation (no `navigate` listener with `preventDefault()` or `intercept()`), so every traversal
+       the owner starts commits unless the person's own Back or Forward overtakes it. A write the browser refuses (it
+       throws: a rate limit, a state's size) is reported, nothing more; one it silently ignores is outside the
+       contract, like a veto. Rejected: a rule per way a move can fail to happen (a guard cancelling the owner's push
+       or close, a push past the browser's rate limit, a refused first keying), each with its own bookkeeping; none is
+       a case p4 or a real plugin makes.
+     - **A dead stack entry is passed in the direction travelled.** A stack's entry with no stack open on it (Forward
+       onto it, a reload, a restored tab) never reopens a sheet: reached forward (the destination's index past the
+       entry left, any forward jump) with an entry after it, the page goes on to that entry; otherwise (Back, a
+       backward jump, a reload, the last entry) to the entry under the stack. A page loaded on one reads the direction
+       from `navigation.activation` (Chrome 123; earlier, the entry under the stack, as after a reload). The page sees
+       only its own origin's entries, so Forward past a dead entry reaches only p4's own pages; another site's page
+       after it is reached through the browser's history menu. Example: Home, the account sheet open, `/me` typed in
+       the address bar: Back lands on the dead entry and goes to Home, Forward lands on it and goes on to `/me`.
+       Rejected: always going to the entry under the stack (Forward could never pass a dead entry with a page after
+       it); `history.forward()` where the page sees no next entry (a dead entry that is truly the last would stay).

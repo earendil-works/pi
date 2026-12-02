@@ -257,7 +257,8 @@ describe("a stack of sheets in one history entry", () => {
 		assert.deepEqual([traversals(window), window.index, sheets.stack], [1, 0, []]);
 	});
 
-	// Astra, ERNDL-1271 follow-up round 1: a redirect during the upper close made the lower sheet's pick replace the base.
+	// Astra, ERNDL-1271 follow-up round 1: a redirect during the upper close made the lower sheet's pick replace the
+	// base.
 	it("a redirect while an inner sheet closes leaves the base alone: the pick takes the stack's entry", async () => {
 		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
 		opened(sheets, "p:lower");

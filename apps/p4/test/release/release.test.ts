@@ -181,9 +181,9 @@ describe("the installed release", () => {
 			assert.equal(base.status, 200);
 			const hash: unknown = await base.json();
 			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
-			// One history owner and one sheets' coordinator in the installed page (ERNDL-1271 follow-up): the page's entry,
-			// built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and imports
-			// no copy of their modules by path.
+			// One history owner and one sheets' coordinator in the installed page (ERNDL-1271 follow-up): the page's
+			// entry, built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and
+			// imports no copy of their modules by path.
 			const page = await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
 			const scripts = [...page.matchAll(/<script defer src="([^"]+)"/g)].map(([, src]) => src!);
 			const copies = { history: 0, sheets: 0 };

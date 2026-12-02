@@ -190,8 +190,8 @@ export class PageHistory {
 					if (move.kind === "push") history.pushState(state, "", move.url);
 					else history.replaceState(state, "", move.url);
 				} catch (error) {
-					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): reported, its asker told
-					// it was not made, nothing more; the moves after it are still made.
+					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): reported, its asker
+					// told it was not made, nothing more; the moves after it are still made.
 					if (move.kind === "push" && move.told !== undefined) this.later(move.told.notMade);
 					reportError("p4 web: the browser refused a history write", error, BACKGROUND_CONTEXT);
 					return;
