@@ -241,6 +241,65 @@ describe("hidden things, the management listing, what may be linked", () => {
 	});
 });
 
+describe("a workspace's things, nearest first", () => {
+	/** The ids of `held`'s rows in the order the World keeps them (not the page's by name). */
+	const kept = (held: Held<{ id: string }>) => held.ref.list.value.rows.map(({ id }) => id);
+
+	it("lists the things linked here first, then each workspace above, nearer before farther, ties by key", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", pi);
+		const far = await board(pi, "zebra");
+		const near = await board(team, "Apple");
+		const nearToo = await board(team, "Banana");
+		const here = await board(deploy, "Here");
+		await holding<{ id: string }>(
+			ann.principal,
+			ThingsList,
+			{ workspace: deploy, of: "", from: "" },
+			async (held) => {
+				assert.deepEqual(kept(held), [here, ...[near, nearToo].sort(), far]);
+			},
+		);
+	});
+
+	it("moves a thing nearer, live, when it is linked nearer", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", pi);
+		const far = await board(pi, "Far");
+		const near = await board(team, "Near");
+		await holding<{ id: string }>(
+			ann.principal,
+			ThingsList,
+			{ workspace: deploy, of: "", from: "" },
+			async (held, ctx) => {
+				assert.deepEqual(kept(held), [near, far]);
+				await store.link({ workspace: deploy, thing: far }, context);
+				await until(held.ref.list, (list) => list.rows[0]?.id === far, within("linked here", ctx));
+				assert.deepEqual(kept(held), [far, near]);
+			},
+		);
+	});
+
+	it("shows no thing the reader isn't let in on", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const open = await board(team, "Open");
+		const closed = await board(team, "Closed");
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [{ workspace: team, thing: closed, party: { kind: "everyone" }, tick: "read", gives: false }],
+			},
+			context,
+		);
+		await holding<{ id: string }>(ann.principal, ThingsList, { workspace: team, of: "", from: "" }, async (held) =>
+			assert.deepEqual(kept(held), [open]),
+		);
+	});
+});
+
 describe("a workspace's people", () => {
 	it("lists the parties present, a guest their own row only, hidden ones for a Manage people holder", async () => {
 		const team = await plain(pi, "Team");

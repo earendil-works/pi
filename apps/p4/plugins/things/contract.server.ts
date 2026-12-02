@@ -608,7 +608,7 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<unknown> | undefined>;
 	/**
-	 * Attaches one screen to the World view `source` names (its source object follows it, `selection-list.ts`): the
+	 * Attaches one screen to the Selection `source` names (its source object follows it, `selection-list.ts`): the
 	 * view's rows (cached records, projected by the hold's `project`), re-pointed by `point`; `undefined` once ended.
 	 */
 	view(source: ViewSource, observer: OrderedValueObserver<Ref>, context: Context): Promise<ViewHold | undefined>;
@@ -741,7 +741,7 @@ export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<
 export const ThingMarks = defineRegistry<Mark, ReadonlyMap<string, TableItem<Mark>>>("things.marks", { version: 1 });
 
 /**
- * Every registered World view, by name, each with its plugin (`serveSelections`: the first by plugin name wins a
+ * Every registered Selection, by name, each with its plugin (`serveSelections`: the first by plugin name wins a
  * name): what a screen's `SelectionList` names.
  */
 export const Selections = defineRegistry<Selection, ReadonlyMap<string, TableItem<Selection>>>("things.selections", {

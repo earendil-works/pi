@@ -2,9 +2,9 @@
 // `id` and `name`; where it comes from or sits is an id), and its list object. A whole list (things, the management
 // listing, people, the people and groups picker, the linkable list) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, ordered by key (the
-// page sorts by name: `compareNames` of `/v1/web`). A paged list (the agents picker, a Selection, the archived fold)
-// keeps its order fields and one object per screen (`view`: the screen's id, `useScreenId`), its rows a window a
-// screen loads more of. A workspace's children are its `Workspace` hold's (`children`, `workspace.ts`). Filters are
+// page sorts by name: `compareNames` of `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields
+// and one object per screen (`view`: the screen's id, `useScreenId`), its rows a window a screen loads more of. The
+// agents picker reads pages now (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace` hold's (`children`, `workspace.ts`). Filters are
 // flat params: a kind's or interface's name (`of`, `""`: any), where things come from (`from`). Admitted for the
 // caller present in its workspace (`PickerList` and `AgentsPicker`: Manage people or Manage ticks there; the archived
 // fold: present or inert there). The server side (who sees what) is the things layer's World; the page side is
@@ -156,7 +156,11 @@ export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["id"], order: ["sor
 /** Where things in a list come from: here, above, or both (`""`). */
 const From = oneOf("", "here", "above");
 
-/** Things linked in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`). */
+/**
+ * Things linked in `workspace` or coming down to it, that the caller is let in on (target §14, `useThings`), nearest
+ * first as the World keeps them: those linked here, then those coming down from the workspace right above, and so on
+ * up the path, ties by key (the page sorts them by name to show them).
+ */
 export const ThingsList = remote("things.things-list", {
 	version: 1,
 	params: { workspace: str(), of: str(), from: From },
@@ -225,14 +229,15 @@ export const AgentsPage = obj({ rows: arr(PickerRow), next: union([AgentsAfter, 
 export type AgentsPage = Static<typeof AgentsPage>;
 
 /**
- * The agents picker (`useAgentsPicker`), one per screen, for a Manage people or Manage ticks holder in `workspace`:
+ * The agents picker (`useAgentsPicker`), one per workspace and caller, for a Manage people or Manage ticks holder in
+ * `workspace` (it keeps nothing between calls: no screen id):
  * the sessions' agents are never a whole list (tens of thousands in a team), so `agents` reads one page now, the
  * newest first or by name from the query (whose name's words start with it), from `after`; nothing is held between
  * pages.
  */
 export const AgentsPicker = remote("things.agents-picker", {
 	version: 1,
-	params: { workspace: str(), view: str() },
+	params: { workspace: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: { agents: method(obj({ query: Query, after: opt(AgentsAfter) }), AgentsPage) },

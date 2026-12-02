@@ -50,6 +50,7 @@ export function useInheritedAppEntry(workspace: string | undefined): InheritedRe
 	const app = info === undefined ? null : appOf(info);
 	const entry = app === null ? undefined : appEntryOf(pages?.get(app.kind)?.value.views, app.view);
 	const shows = useRegistry(entry?.shows);
+	// An inert target (on the reader's path, not present there) inherits no app it could open.
 	if (workspace === undefined || held.kind === "denied" || info?.present === false) return NONE;
 	if (info === undefined || pages === undefined) return LOADING;
 	if (app === null || entry === undefined) return NONE;

@@ -3,7 +3,7 @@
 // forgotten, nothing is read again after a commit; a write tells nothing by hand, the caches' change feed says which
 // rows changed. This part answers what a workspace gives a caller (`Gives`, every admission's source) and what a caller
 // may do with a group (`GroupAccess`), through the access rules (`access-rules.ts`) over its memos; and it keeps the
-// World views (`world-views.ts`), the computed lists and `Locate`'s answers (`world-rows.ts`, `list-rows.ts`) current,
+// views (`world-views.ts`: the Selections and children lists), the computed lists and `Locate`'s answers (`world-rows.ts`, `list-rows.ts`) current,
 // each asker's paths to presence (`presence-paths.ts`: what `Workspace`'s inert admission and a children list read) and
 // the workspaces' lines `Workspace.info` follows (`line-infos.ts`).
 // The people pickers' rows are no list it keeps: they are read when held or searched (`picker.ts`).
@@ -158,7 +158,7 @@ const NO_STRINGS: ReadonlySet<string> = new Set();
 
 /**
  * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, each kind's summary in
- * use (the store's, `summaries.ts`), and the registered World views (`Selections`).
+ * use (the store's, `summaries.ts`), and the registered Selections (`Selections`).
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
@@ -189,10 +189,11 @@ type ArchivedList = {
 };
 
 /**
- * What a children list is (`Workspace.children`): every workspace kind right in the workspace, by key alone (a whole
+ * What a children list is (`Workspace.children`): every workspace line right in the workspace, of a registered kind
+ * or not (a level never loses a workspace whose plugin went: what is below it stays reachable), by key alone (a whole
  * list: the page sorts by name).
  */
-const CHILDREN: ViewShape = { of: { kind: "workspaces" }, depth: "here", sort: [] };
+const CHILDREN: ViewShape = { of: { kind: "lines" }, depth: "here", sort: [] };
 
 /** Which registered Selection one screen asks for, as whom, where, with its `since`. */
 export type ViewSource = {
@@ -334,7 +335,7 @@ export class World {
 
 	/**
 	 * The kinds changed (a plugin loaded, reloaded or removed), the store's snapshot of them installed: every memo is
-	 * dropped (its grants' ticks read anew through `tickMapping`), every view and list asked, every World view resolved
+	 * dropped (its grants' ticks read anew through `tickMapping`), every view and list asked, every Selection's view resolved
 	 * again.
 	 */
 	kindsChanged(): void {
@@ -349,9 +350,9 @@ export class World {
 
 	/**
 	 * The registered workspace kinds changed (and with them the summaries of `summaries`, the kinds whose summary in use
-	 * changed): the make catalog is built again; only when what `makes`, `info.app` and a World view's selection read of
-	 * it differs (field by field) does it replace the one in use, every view asked and every World view resolved again
-	 * with it; else only the World views selecting one of `summaries` are.
+	 * changed): the make catalog is built again; only when what `makes`, `info.app` and a view's selection read of
+	 * it differs (field by field) does it replace the one in use, every view asked and every Selection's view resolved again
+	 * with it; else only the views selecting one of `summaries` are.
 	 */
 	catalogChanged(summaries: readonly string[]): void {
 		const next = this.#makeCatalog();
@@ -482,7 +483,7 @@ export class World {
 		}
 	}
 
-	/** The registered World views changed: the views of each name whose spec is another built again with it. */
+	/** The registered Selections changed: the views of each name whose spec is another built again with it. */
 	selectionsChanged(): void {
 		const registered = this.#selections();
 		this.views.reregistered((name) => registered.get(name)?.value.spec);
@@ -581,7 +582,7 @@ export class World {
 		this.#memoKids.clear();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
-		this.#paths.clear();
+		this.#paths.close(error);
 		this.#infos.close(error);
 		for (const list of [...this.#archived]) list.observer.end({ kind: "failed", error });
 		this.#archived.clear();
@@ -591,7 +592,7 @@ export class World {
 	/**
 	 * Follows adopted commit `commit` (the store's `self.subscribeCommit`: once per commit, with every cache it
 	 * changed, inside the commit's publication, before its transaction resolves): drops the memos its rows invalidate,
-	 * asks the `Gives` and group views they reach (each told only a changed value) and settles the World views, so
+	 * asks the `Gives` and group views they reach (each told only a changed value) and settles the views, so
 	 * every frame it causes is the commit's. Timed as the World's own work (`things.world.apply`).
 	 */
 	apply(commit: CommitChanges): void {
@@ -621,7 +622,9 @@ export class World {
 		const ticks = commit.changes(c.ticks);
 		// A new line of a party (or one gone): where it may be present changed, which its group views follow.
 		for (const { before, after } of members) pending.parties.add((after ?? before)!.partyKey);
-		if (members.length > 0 || switches.length > 0) pending.presence = true;
+		// A thing's switch decides where it comes down, nobody's presence (no picker or agent label reads it).
+		if (members.length > 0 || switches.some(({ before, after }) => namesParty((after ?? before)!.itemKey)))
+			pending.presence = true;
 		for (const changes of [links, members, switches, ticks]) this.#rows(pending, changes);
 		const groups = commit.changes(c.groups);
 		// A group made or gone; its members' own rows tell their persons.
@@ -652,7 +655,7 @@ export class World {
 		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
 	}
 
-	/** `apply`'s part for the roots lists and the archived children lists (`list-watches.ts`). */
+	/** `apply`'s part for the paths to presence and the archived folds (`list-watches.ts`). */
 	#askWatched(
 		lines: readonly CachedChange<WorkspaceLine>[],
 		members: readonly CachedChange<MemberLine>[],
@@ -689,8 +692,7 @@ export class World {
 
 	/**
 	 * An archive, a restore or the removal of an archived workspace committed (the store's write, after its commit):
-	 * the archived children lists of `under` and every archived roots list read again (`list-watches.ts`), once with
-	 * the commit's own ask of them.
+	 * the archived folds of `under` read again (`list-watches.ts`), once with the commit's own ask of them.
 	 */
 	archivedChanged(under: ReadonlySet<string>): void {
 		if (!this.#closed) this.#watches.archived(under);
@@ -1178,11 +1180,12 @@ export class World {
 
 	/**
 	 * Pi's id: the one line without a parent, read at its first use (Pi is made before the World is first attached to
-	 * and never goes, so it is fixed for the World's life).
+	 * and never goes, so it is fixed for the World's life; none then is the store's bug, thrown).
 	 */
 	get pi(): string {
 		this.#pi ??= this.c.workspaces.index("children").get("").values().next().value?.workspace;
-		return this.#pi ?? "";
+		if (this.#pi === undefined) throw new Error("things: the World has no Pi");
+		return this.#pi;
 	}
 
 	/** The workspace `workspace` names for `Workspace`'s sources: itself, or Pi for `""` (`useWorkspace()`). */
@@ -1310,13 +1313,14 @@ function showsOtherwise(before: ThingLine, after: ThingLine): boolean {
 }
 
 /**
- * Whether `of` selects kind `kind`: every kind, every workspace kind (in `catalog`), the kinds it names, or those
- * implementing its interface as registered now (a workspace kind implements none: `interfaceOf` answers `""`).
+ * Whether `of` selects kind `kind`: every kind, every workspace kind (`lines`: of those registered in `catalog`, what a
+ * summary's change reaches; its view takes unregistered ones too), the kinds it names, or those implementing its
+ * interface as registered now (a workspace kind implements none: `interfaceOf` answers `""`).
  */
 function selectsKind(of: ViewSpec["of"], kind: string, kinds: Kinds, catalog: MakeCatalog): boolean {
 	return (
 		of.kind === "all" ||
-		(of.kind === "workspaces" && catalog.workspaceKind(kind) !== undefined) ||
+		(of.kind === "lines" && catalog.workspaceKind(kind) !== undefined) ||
 		(of.kind === "kinds" && of.kinds.includes(kind)) ||
 		(of.kind === "interface" && kinds.interfaceOf(kind) === of.name)
 	);

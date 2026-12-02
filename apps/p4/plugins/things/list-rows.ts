@@ -401,7 +401,7 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 		case "things":
 			return {
 				...base,
-				order: ThingRowOrder,
+				order: nearestFirst(r),
 				compute: () => thingsList(r, workspace, asker, source),
 				keyed: { of: "things", keyOf: thingKey },
 			};
@@ -441,6 +441,27 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				keyed: { of: "parties", keyOf: lineKeyOf },
 			};
 	}
+}
+
+/**
+ * The things list's order, nearest first (`ThingsList`): the things linked in its workspace
+ * (`from` null), then by where they come from, the deepest ancestor first (every `from` is on the list's own path, so
+ * the longer path text is the nearer), the key breaking ties. A whole list's order: it has no end, so no window
+ * compares by it; the World keeps its rows in it.
+ */
+function nearestFirst(r: ListReads): typeof ThingRowOrder {
+	const depthOf = (row: ThingListRow) =>
+		row.from === null
+			? Number.POSITIVE_INFINITY
+			: (r.c.workspaces.get({ workspace: row.from })?.pathText.length ?? 0);
+	return {
+		...ThingRowOrder,
+		compare: (a, b) => {
+			const x = depthOf(a);
+			const y = depthOf(b);
+			return x === y ? ThingRowOrder.compare(a, b) : x > y ? -1 : 1;
+		},
+	};
 }
 
 /** A thing row's key. */

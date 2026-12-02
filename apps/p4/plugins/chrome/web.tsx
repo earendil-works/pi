@@ -10,7 +10,7 @@ import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
-import { useRoots, WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
+import { useLevel, WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, Frame);
@@ -32,6 +32,6 @@ function MeHold() {
 
 /** The person's topmost workspaces (Pi's children), the switcher's list for the page, held for its life. */
 function RootsHold() {
-	useRoots();
+	useLevel();
 	return null;
 }

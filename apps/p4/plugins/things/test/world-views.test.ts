@@ -1559,3 +1559,104 @@ describe("views and what a commit removes or redeclares", () => {
 		assert.deepEqual([before, view.readsMark(Pinned.name), world.views.held().marks], [32, false, 0]);
 	});
 });
+
+describe("a children list's level and its rows (Astra, round 1)", () => {
+	const asker = { kind: "person", person: "ann" } as const;
+	const by = { kind: "plugin", plugin: "test" } as const;
+	const ann = { person: "ann", name: "Ann", owner: 1, madeBy: by, madeByKey: "plugin/test" } as const;
+	const quiet = { advance() {}, end() {} };
+
+	// Astra 3: projecting walked the mark registry and put each fallback on every row.
+	it("carries on each row only the marks its viewer has stored, however many marks are declared", async (t) => {
+		const marks = ["coding.pin", "coding.read", "notes.star"].map((name) => defineMark(name, bool(), false));
+		const { world, put, write, tables } = await probe(t, probeKinds([], marks));
+		await write((tx) => {
+			put.line(tx, "pi");
+			tx.put(tables.persons, ann);
+		});
+		for (let batch = 0; batch < 10; batch++) {
+			await write((tx) => {
+				for (let i = 1000 * batch; i < 1000 * (batch + 1); i++) put.line(tx, `w${i}`, "pi");
+			});
+		}
+		await write((tx) => tx.put(tables.marks, { person: "ann", row: "w0", mark: "coding.pin", value: true }));
+		const held = (await world.attachChildren({ viewer: asker, workspace: "pi" }, quiet))!;
+		assert.equal(held.value.length, 10_000);
+		let entries = 0;
+		for (const ref of held.value) {
+			assert.ok(!isLink(ref));
+			const { presence } = held.projectChild(ref);
+			if (presence.kind === "present") entries += Object.keys(presence.marks).length;
+		}
+		held.detach();
+		assert.equal(entries, 1);
+	});
+
+	// Astra 6: a pin evaluated its row in every view of its person, wherever it sat.
+	it("evaluates a mark's row only in its person's views whose scope can hold it", async (t) => {
+		const pin = defineMark("test.pinned", bool(), false);
+		const { world, put, write, tables } = await probe(t, probeKinds([], [pin]));
+		await write((tx) => {
+			put.line(tx, "pi");
+			tx.put(tables.persons, ann);
+			for (let i = 0; i < 12; i++) {
+				put.line(tx, `p${i}`, "pi");
+				put.line(tx, `s${i}`, `p${i}`);
+			}
+		});
+		const holds = await Promise.all(
+			Array.from(
+				{ length: 12 },
+				async (_, i) => (await world.attachChildren({ viewer: asker, workspace: `p${i}` }, quiet))!,
+			),
+		);
+		const before = holds.map((hold) => hold.view.counts.evaluated);
+		await write((tx) => tx.put(tables.marks, { person: "ann", row: "s0", mark: pin.name, value: true }));
+		assert.deepEqual(
+			holds.map((hold, i) => hold.view.counts.evaluated - before[i]!),
+			[1, ...Array(11).fill(0)],
+		);
+		for (const hold of holds) hold.detach();
+	});
+
+	it("is built again when a registered workspace kind's summary in use changes (its rows' summaries read anew)", async (t) => {
+		const { world, put, write, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "a", "pi");
+			tx.put(tables.persons, ann);
+		});
+		let told = 0;
+		const held = (await world.attachChildren(
+			{ viewer: asker, workspace: "pi" },
+			{
+				advance: () => {
+					told++;
+				},
+				end() {},
+			},
+		))!;
+		world.views.redeclaredFor([Plain.name]);
+		assert.equal(told, 1);
+		held.detach();
+	});
+
+	// Astra 4: a workspace whose kind no plugin registers dropped out of its parent's level.
+	it("keeps a workspace of a kind no plugin registers in its parent's level, the way to what is below it", async (t) => {
+		const { world, put, write, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "project", "pi", { kind: "absent.project" });
+			put.line(tx, "notes", "project");
+			tx.put(tables.persons, ann);
+		});
+		const level = async (workspace: string) => {
+			const held = (await world.attachChildren({ viewer: asker, workspace }, quiet))!;
+			const names = held.value.map((ref) => held.project(ref).name);
+			held.detach();
+			return names;
+		};
+		assert.deepEqual(await level("project"), ["notes"]);
+		assert.deepEqual(await level("pi"), ["project"]);
+	});
+});

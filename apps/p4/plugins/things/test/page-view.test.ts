@@ -15,7 +15,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import { at, paging } from "./test-app-page.ts";
+import { at, paging, personOf } from "./test-app-page.ts";
 
 describe("the page host", { skip: BROWSER_SKIP }, () => {
 	it("writes the resolved view into an address lacking it, in place", async () => {
@@ -52,6 +52,25 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	it("denies a guest of the child the app's start", async () => {
 		await paging("kim", async (page, { A }) => {
 			await page.open(`/w/${A}?view=test-app.app`);
+			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
+		});
+	});
+
+	// Opus S1, round 1: an inert target opens no view, also a workspace of a kind with no app (its Settings face).
+	it("shows Not available at a plain workspace the reader holds inert, on the way to where they are present", async () => {
+		await paging("kim", async (page, tree, writes) => {
+			const outer = await writes.workspace("Outer", tree.pi);
+			const inner = await writes.workspace("Inner", outer);
+			await writes.putIn(personOf(tree, "kim"), inner);
+			await page.open(`/w/${outer}`);
+			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
+		});
+	});
+
+	// Opus S1, round 1: an inert target opens no view (the view order's branch, no `?view`).
+	it("shows a guest of the child Not available at the inert workspace above it, its own address", async () => {
+		await paging("kim", async (page, { A }) => {
+			await page.open(`/w/${A}`);
 			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 		});
 	});

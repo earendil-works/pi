@@ -129,13 +129,15 @@ function invalid(address: AppAddress, open: string): AppReading {
 	if (address.host.kind === "tab") return presentInAppWorkspace(address) ? START : OWN;
 	if (address.at === undefined) return HOLD;
 	if (address.at.kind === "loading") return LOADING;
-	if (address.at.kind === "ready") return START;
+	// The app's start for whom is present at F; anyone else (denied there, or holding it inert) the opened one's own.
+	if (address.at.kind === "ready" && address.at.info.present) return START;
 	return { kind: "address", target: { kind: "workspace", workspace: open }, face: NO_VIEW, piece: [] };
 }
 
 /** In a tab on X: whether the reader is present in X's app workspace (X itself, or the highest present is it). */
 function presentInAppWorkspace(address: AppAddress): boolean {
-	if (address.at?.kind !== "ready") return false;
+	// Held inert there (an anchor on the reader's path): not present, so its start is none of theirs.
+	if (address.at?.kind !== "ready" || !address.at.info.present) return false;
 	const { info } = address.at;
 	const app = appOf(info);
 	return address.declares(info.kind) === address.view || app?.highest === app?.workspace;
@@ -155,7 +157,7 @@ function onPage(
 	if (address.declares(info.kind) === address.view) {
 		// F is an instance's own workspace: the address is taken as it is, its opened id checked (step 1 found it invalid).
 		if (open === undefined) return { kind: "run", appKind: info.kind, workspace, open: undefined, inner: [] };
-		return START;
+		return invalid(address, open);
 	}
 	const app = appOf(info);
 	if (app?.view === address.view) {

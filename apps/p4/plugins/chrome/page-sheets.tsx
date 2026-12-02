@@ -26,7 +26,7 @@ import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { signingOut } from "./sign-out.ts";
 import { choiceKey, choicePath, choose, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
-import { useRoots } from "./workspace-switcher.tsx";
+import { Places } from "./workspace-switcher.tsx";
 
 /**
  * The places sheet: where the page is, then Home and the person's topmost workspaces; with `menu`, the View menu's
@@ -41,7 +41,6 @@ export function PlacesSheet(props: {
 }) {
 	const { t } = useMessages(messages);
 	const { sheet, crumbs, menu } = props;
-	const roots = useRoots();
 	const action = useAction();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
@@ -69,15 +68,16 @@ export function PlacesSheet(props: {
 						<Entry data={{ "data-switcher-home": "" }} path={homePath([])}>
 							{t("home")}
 						</Entry>
-						{roots.map((row) => (
-							<Entry
-								data={{ "data-switcher-root": row.id }}
-								key={row.id}
-								path={targetPath({ kind: "workspace", workspace: row.id })}
-							>
-								{row.name}
-							</Entry>
-						))}
+						<Places
+							place={(row) => (
+								<Entry
+									data={{ "data-switcher-root": row.id }}
+									path={targetPath({ kind: "workspace", workspace: row.id })}
+								>
+									{row.name}
+								</Entry>
+							)}
+						/>
 					</SideNavigation.List>
 				</SideNavigation.Group>
 				{menu === undefined ? null : (

@@ -5,8 +5,8 @@
 // (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
-// scope), admitted for its viewer by the World's rules (a line: the owner, or counted there; a link: an owner viewer
-// whose route there keeps a tick), kept by `where`, sorted once. After a commit the World touches the candidates a
+// scope), admitted for its viewer by the World's rules (a line: the owner, or counted there, or, in a children list,
+// on its viewer's paths to presence, inert; a link: an owner viewer whose route there keeps a tick), kept by `where`, sorted once. After a commit the World touches the candidates a
 // change can concern, or marks the view stale (built again at the end of that commit's `apply`).
 //
 // Its observers are told each change as it is made (`ViewOp`, Chord's ops of an ordered source over the owner's values:
@@ -46,7 +46,8 @@ export type Candidate =
 	| { readonly table: "link"; readonly thing: string; readonly at: string };
 
 /**
- * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`),
+ * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`,
+ * `agent/<session>`; or `server`),
  * its spec form, whether it is the owner, the party keys presence is read for, its marks the open views read (by
  * mark, by row: what a comparison reads instead of the cache), and the place names of the containers its views
  * ordered rows by, as it may read them (`WorldReads.pathNames`).
@@ -91,9 +92,12 @@ export type ViewOp = OrderedValueOp<Ref>;
 /** An observer of a view: told each change (`ViewOp`) with the view's rows as they are after it. */
 export type ViewObserver = (op: ViewOp, rows: readonly Ref[]) => void;
 
-/** What a view selects, resolved at open: the workspace kinds and thing kinds, and the marks it reads by name. */
+/**
+ * What a view selects, resolved at open: the workspace kinds (`"every"`: every line, of a registered kind or not: a
+ * children list's level) and thing kinds, and the marks it reads by name.
+ */
 export type Resolved = {
-	readonly lineKinds: ReadonlySet<string>;
+	readonly lineKinds: ReadonlySet<string> | "every";
 	readonly thingKinds: ReadonlySet<string>;
 	readonly marks: ReadonlyMap<string, Mark>;
 	/** The summary fields it sorts by whose values are texts (every selected kind's schema says so). */
@@ -276,7 +280,9 @@ export class View {
 
 	/** Whether it selects rows of workspace kind (`line`) or thing kind (`link`) `kind`. */
 	selects(table: Candidate["table"], kind: string): boolean {
-		return (table === "line" ? this.resolved.lineKinds : this.resolved.thingKinds).has(kind);
+		if (table === "link") return this.resolved.thingKinds.has(kind);
+		const { lineKinds } = this.resolved;
+		return lineKinds === "every" || lineKinds.has(kind);
 	}
 
 	/** Whether it reads the viewer's mark `name`. */
@@ -396,11 +402,19 @@ export class View {
 	*#candidatesUnder(line: WorkspaceLine, scope: WorkspaceLine): Generator<Candidate> {
 		const { c } = this.#w;
 		const here = this.spec.depth === "here";
-		for (const kind of this.resolved.lineKinds) {
+		const { lineKinds } = this.resolved;
+		if (lineKinds === "every") {
 			const rows = here
-				? c.workspaces.index("childrenOf").get(scope.workspace, kind).values()
-				: c.workspaces.index("underOf").get(line.pathText, kind).values();
+				? c.workspaces.index("children").get(scope.workspace).values()
+				: c.workspaces.index("under").get(line.pathText).values();
 			for (const row of rows) if (row.workspace !== scope.workspace) yield { table: "line", id: row.workspace };
+		} else {
+			for (const kind of lineKinds) {
+				const rows = here
+					? c.workspaces.index("childrenOf").get(scope.workspace, kind).values()
+					: c.workspaces.index("underOf").get(line.pathText, kind).values();
+				for (const row of rows) if (row.workspace !== scope.workspace) yield { table: "line", id: row.workspace };
+			}
 		}
 		if (this.resolved.thingKinds.size === 0) return;
 		const places = here ? [scope] : c.workspaces.index("under").get(line.pathText).values();
@@ -764,8 +778,7 @@ export class View {
 		const { c } = this.#w;
 		if (candidate.table === "line") {
 			const line = c.workspaces.get({ workspace: candidate.id });
-			if (line === undefined || !this.resolved.lineKinds.has(line.kind) || !this.#inScopeLine(line))
-				return undefined;
+			if (line === undefined || !this.selects("line", line.kind) || !this.#inScopeLine(line)) return undefined;
 			if (!this.#w.seesLine(this.state, line) && this.paths?.has(line.workspace) !== true) return undefined;
 			return this.#kept(candidate.id, line) ? line : undefined;
 		}
@@ -938,10 +951,16 @@ export class View {
 		};
 	}
 
-	/** Every mark its viewer has on row `id` (a line's id, a thing's): each mark it reads, by name. */
+	/**
+	 * Every mark its viewer has stored on row `id`, by name: only the stored ones (a mark at its fallback is no mark the
+	 * viewer has, and travels nowhere; conditions and sorts read the fallback through `#mark`).
+	 */
 	#marksOn(id: string): Record<string, MarkValue> {
 		const marks: Record<string, MarkValue> = {};
-		for (const name of this.resolved.marks.keys()) marks[name] = this.#mark(name, id);
+		for (const name of this.resolved.marks.keys()) {
+			const stored = this.state.marks.get(name)?.get(id);
+			if (stored !== undefined) marks[name] = stored;
+		}
 		return marks;
 	}
 }

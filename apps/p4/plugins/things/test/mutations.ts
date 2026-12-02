@@ -6,8 +6,8 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/things";
 
-/** The children, inert ancestors and paths to presence (ERNDL-1410). */
-const WORKSPACE_CHILDREN = `${T}/test/workspace-children.test.ts`;
+/** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
+const WORKSPACE_OBJECT = `${T}/test/workspace-object.test.ts`;
 
 /** The page hooks' browser tests (ERNDL-1271, moved there from ERNDL-1244): run with `P4_BROWSER_TESTS=1`. */
 const HOOKS = {
@@ -506,7 +506,7 @@ const RESHAPED: Mutation[] = [
 		file: `${T}/workspace-object.ts`,
 		find: "if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;",
 		replace: "if (mine === undefined) return DENIED;",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §8: `present` gives `makes`: an inert holder has none",
@@ -514,56 +514,56 @@ const RESHAPED: Mutation[] = [
 		find: "if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;",
 		replace:
 			'if (mine === undefined) return inert ? allow({ granted: ["present"] as TickName<typeof Workspace>[], workspace: id }) : DENIED;',
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §8: an inert hold's info has no facts",
 		file: `${T}/workspace-object.ts`,
 		find: ": self.derive([line], ([info]) => inertInfo(workspace, info)),",
 		replace: ": self.derive([line], ([info]) => presentInfo(workspace, info, undefined)),",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §8: a children list shows the workspaces toward the viewer's presence",
 		file: `${T}/world-view.ts`,
 		find: "if (!this.#w.seesLine(this.state, line) && this.paths?.has(line.workspace) !== true) return undefined;",
 		replace: "if (!this.#w.seesLine(this.state, line)) return undefined;",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §8: a child the viewer doesn't see is inert, with no facts",
 		file: `${T}/world-view.ts`,
 		find: "if (!this.#w.seesLine(this.state, line)) return { id, kind, name, presence: INERT };",
 		replace: "",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §8: a path starts only where the asker is present",
 		file: `${T}/presence-paths.ts`,
-		find: "if (set.has(workspace) || !this.#rules.presentAt(workspace, who)) continue;",
+		find: "if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who)) continue;",
 		replace: "if (set.has(workspace)) continue;",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §8: a presence change below a children view's scope touches the child on its path",
 		file: `${T}/world-views.ts`,
 		find: 'else if (view.paths !== undefined) touch(view, { table: "line", id: childOnPath(line, scope) });',
 		replace: "",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: 'target §8: `Workspace { workspace: "" }` is Pi',
 		file: `${T}/world.ts`,
 		find: 'return workspace === "" ? this.pi : workspace;',
 		replace: "return workspace;",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "an attachment's detach works unbound (Chord calls it so)",
 		file: `${T}/world-views.ts`,
 		find: "\treadonly detach = (): void => {\n\t\tthis.#views.detach(this);\n\t};",
 		replace: "\tdetach(): void {\n\t\tthis.#views.detach(this);\n\t}",
-		tests: [WORKSPACE_CHILDREN],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §14: the archived fold admits a caller inert in its workspace",
@@ -585,6 +585,56 @@ const RESHAPED: Mutation[] = [
 		find: "for (const [name, { value }] of declared) marks.set(name, value);",
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "target §8: a level keeps a workspace of a kind no plugin registers",
+		file: `${T}/world-views.ts`,
+		find: 'lineKinds: spec.of.kind === "lines" ? "every" : lines,',
+		replace: "lineKinds: lines,",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "target §8: a member row is its own seed: a hidden person's own key there doesn't count",
+		file: `${T}/access-rules.ts`,
+		find: "return !above.hidden.has(self) && this.reads.switches.get({ workspace, itemKey: self })?.shown !== false;",
+		replace: "return true;",
+		tests: [`${T}/test/presence-paths.test.ts`, WORKSPACE_OBJECT],
+	},
+	{
+		rule: "target §14: a row carries only the marks its viewer has stored",
+		file: `${T}/world-view.ts`,
+		find: "\t\t\tif (stored !== undefined) marks[name] = stored;",
+		replace: "\t\t\tmarks[name] = stored ?? this.#mark(name, id);",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a mark's row is evaluated only in its person's views whose scope can hold it",
+		file: `${T}/world-views.ts`,
+		find: 'if (view.selects("line", line.kind) && this.#scopeHolds(view, line, false))',
+		replace: 'if (view.selects("line", line.kind))',
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "a thing's switch asks no picker again (it decides nobody's presence)",
+		file: `${T}/world.ts`,
+		find: "if (members.length > 0 || switches.some(({ before, after }) => namesParty((after ?? before)!.itemKey)))",
+		replace: "if (members.length > 0 || switches.length > 0)",
+		tests: [`${T}/test/picker.test.ts`],
+	},
+	{
+		rule: "the World's close ends the paths to presence's observers",
+		file: `${T}/presence-paths.ts`,
+		find: '\t\t\tfor (const { observer } of entry.observers) observer.end({ kind: "failed", error });\n',
+		replace: "",
+		tests: [`${T}/test/presence-paths.test.ts`],
+	},
+
+	{
+		rule: "the things list nearest first: here, then up the path",
+		file: `${T}/list-rows.ts`,
+		find: "return x === y ? ThingRowOrder.compare(a, b) : x > y ? -1 : 1;",
+		replace: "return ThingRowOrder.compare(a, b);",
+		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
 		rule: "the page's name order breaks ties by id",
@@ -2442,19 +2492,19 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
-		rule: "target §8: a workspace's children are every workspace kind right in it",
+		rule: "target §8: a workspace's children are every workspace line right in it",
 		file: `${T}/world.ts`,
-		find: 'const CHILDREN: ViewShape = { of: { kind: "workspaces" }, depth: "here", sort: [] };',
+		find: 'const CHILDREN: ViewShape = { of: { kind: "lines" }, depth: "here", sort: [] };',
 		replace:
 			'const CHILDREN: ViewShape = { of: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
-		tests: [`${T}/test/workspace-children.test.ts`],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
-		rule: "target §14: a view of every workspace kind selects the registered workspace kinds",
+		rule: "target §14: a children list is built again when a registered workspace kind's summary changes",
 		file: `${T}/world.ts`,
-		find: '(of.kind === "workspaces" && catalog.workspaceKind(kind) !== undefined) ||',
+		find: '(of.kind === "lines" && catalog.workspaceKind(kind) !== undefined) ||',
 		replace: "",
-		tests: [`${T}/test/archived-lists.test.ts`],
+		tests: [`${T}/test/world-views.test.ts`],
 	},
 
 	{
@@ -2462,14 +2512,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/list-watches.ts`,
 		find: "for (const party of changes.parties) for (const watch of this.#byParty.get(party) ?? []) asked.add(watch);",
 		replace: "",
-		tests: [`${T}/test/workspace-children.test.ts`],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §14: the paths to presence are refiled by their person's groups",
 		file: `${T}/list-watches.ts`,
 		find: "watch.parties = partiesOf(person);",
 		replace: "",
-		tests: [`${T}/test/workspace-children.test.ts`],
+		tests: [WORKSPACE_OBJECT],
 	},
 	{
 		rule: "target §14: an archived children list is asked for its person's groups",
@@ -2483,7 +2533,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/list-watches.ts`,
 		find: "\t\t\tfor (const watch of this.#paths) asked.add(watch);\n",
 		replace: "",
-		tests: [`${T}/test/workspace-children.test.ts`],
+		tests: [WORKSPACE_OBJECT],
 	},
 
 	{
@@ -3341,8 +3391,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a member row or a switch changes presence",
 		file: `${T}/world.ts`,
-		find: "if (members.length > 0 || switches.length > 0) pending.presence = true;",
-		replace: "",
+		find: "if (members.length > 0 || switches.some(({ before, after }) => namesParty((after ?? before)!.itemKey)))",
+		replace: "if (false)",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{

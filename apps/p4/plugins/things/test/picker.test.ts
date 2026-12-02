@@ -37,6 +37,7 @@ import { refused } from "./kind-server.ts";
 import { TestSession } from "./kinds.ts";
 import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
+import { probe } from "./world-probe.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -101,7 +102,7 @@ function picking(
 	return w.host.root(
 		async (ctx) => {
 			if (purpose === "agents") {
-				const ref = await ctx.get(AgentsPicker, { workspace, view: "screen" }, { readyTimeout: 500 });
+				const ref = await ctx.get(AgentsPicker, { workspace }, { readyTimeout: 500 });
 				let pages: { query: string; rows: PickerRow[]; next: AgentsAfter | null } = {
 					query: "",
 					rows: [],
@@ -748,3 +749,35 @@ function labelled(key: string): boolean {
 	if (key.startsWith("group/")) return c.groups.get({ group: id }) !== undefined;
 	return c.workspaces.get({ workspace: id }) !== undefined;
 }
+
+describe("what asks a whole picker again", () => {
+	// Astra 5, round 1: a thing's switch, which decides nobody's presence, re-read every open picker.
+	it("asks no picker again for a thing-only switch in a sibling workspace", async (t) => {
+		const by = { kind: "plugin", plugin: "test" } as const;
+		const owner = { person: "ann", name: "Ann", owner: 1, madeBy: by, madeByKey: "plugin/test" } as const;
+		const { world, put, write, tables, count } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "a", "pi");
+			put.line(tx, "b", "pi");
+			put.board(tx, "board", "pi");
+			for (let i = 0; i < 50; i++) tx.put(tables.persons, { ...owner, person: `p${i}`, owner: 0 });
+			tx.put(tables.persons, owner);
+		});
+		const quiet = { advance() {}, end() {} };
+		const asker = { kind: "person", person: "ann" } as const;
+		const held = (await world.attachList({ list: "picker", workspace: "a", purpose: "people", asker }, quiet))!;
+		assert.equal(held.value.length, 51);
+		const before = count("things.picker.reads");
+		await write((tx) =>
+			tx.put(tables.switches, {
+				workspace: "b",
+				itemKey: "thing/board",
+				item: { kind: "thing", thing: "board" },
+				shown: false,
+			}),
+		);
+		assert.equal(count("things.picker.reads") - before, 0);
+		held.detach();
+	});
+});

@@ -4,8 +4,9 @@
 // answers loading, failed (the hold itself refused), denied (not present there; for the pickers, neither Manage people
 // nor Manage ticks), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the
 // people and groups picker, the linkable list) with every row, one object for every component and screen asking it;
-// a paged one (`PagedHold`: the agents picker, a Selection, the archived fold) with the rows loaded so far, whether
-// more follow and `more`, one object per screen (`useScreenId`, or the `screen` a page-wide caller names). The page
+// a paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archived fold, one object per
+// screen, `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and
+// `more`. The page
 // sorts and filters whole lists itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their
 // names. Hooks only: the base bundle carries this file through `/v1/web`.
 
@@ -73,7 +74,10 @@ export type ListFrom = "here" | "above";
  */
 export type ListScreen = { readonly screen?: string };
 
-/** Things linked in `workspace` or coming down to it, that the caller is let in on (`ThingsList`), whole. */
+/**
+ * Things linked in `workspace` or coming down to it, that the caller is let in on (`ThingsList`), whole, nearest first
+ * (those linked here, then up the path, ties by key; a page sorts them by name to show them).
+ */
 export function useThings(
 	workspace: string,
 	filter: { readonly of?: ListOf; readonly from?: ListFrom } = {},
@@ -126,12 +130,8 @@ export function usePicker(
  * name from `query` (the page debounces it), read a page at a time by its `agents` (its first page at each query and
  * at each hold that goes live, the next at `more`; a repeated key dropped).
  */
-export function useAgentsPicker(
-	workspace: string,
-	filter: { readonly query: string } & ListScreen,
-): PagedHold<PickerRow> {
-	const view = useView(filter);
-	const hold = useThingHold<typeof AgentsPicker>(AgentsPicker, { workspace, view });
+export function useAgentsPicker(workspace: string, filter: { readonly query: string }): PagedHold<PickerRow> {
+	const hold = useThingHold<typeof AgentsPicker>(AgentsPicker, { workspace });
 	return useAgentPages(hold, filter.query);
 }
 

@@ -87,10 +87,17 @@ export class PresencePaths {
 		};
 	}
 
-	/** Lets every entry go (the World closed): no watch is filed any more. */
-	clear(): void {
-		for (const entry of this.#entries.values()) entry.unwatch();
+	/**
+	 * The World closed: every observer ended `failed` with `error` (its source attaches again to the next World), every
+	 * watch unfiled.
+	 */
+	close(error: unknown): void {
+		const entries = [...this.#entries.values()];
 		this.#entries.clear();
+		for (const entry of entries) {
+			entry.unwatch();
+			for (const { observer } of entry.observers) observer.end({ kind: "failed", error });
+		}
 	}
 
 	/** `asker`'s entry: the one held, else built and filed now. */
@@ -140,7 +147,8 @@ export class PresencePaths {
 		const c = this.#c;
 		for (const party of partyKeysOf(who)) {
 			for (const { workspace } of c.members.index("byParty").get(party).values()) {
-				if (set.has(workspace) || !this.#rules.presentAt(workspace, who)) continue;
+				// The member row just read is the seed: present there unless cut off or hidden (no search of the parties).
+				if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who)) continue;
 				// Up to the root, or to a workspace another path put in already (everything above it is in too).
 				for (let at = workspace; at !== "" && !set.has(at); at = c.workspaces.get({ workspace: at })?.parent ?? "")
 					set.add(at);

@@ -512,7 +512,7 @@ export class Views implements WorldReads {
 				throw invalid("args", `things: summary field ${sort.field} is a text: it sorts ascending`);
 			texts.add(sort.field);
 		}
-		return { lineKinds: lines, thingKinds: things, marks, texts };
+		return { lineKinds: spec.of.kind === "lines" ? "every" : lines, thingKinds: things, marks, texts };
 	}
 
 	/**
@@ -812,18 +812,34 @@ export class Views implements WorldReads {
 				if (after === undefined) rows.delete(row.row);
 				else rows.set(row.row, markValue(after));
 			}
+			// Only the person's views whose scope can hold the row (a view elsewhere neither holds it nor could take it).
+			const line = this.c.workspaces.get({ workspace: row.row });
 			for (const view of this.#byViewer.get(`person/${row.person}`) ?? []) {
 				if (!view.readsMark(row.mark)) continue;
-				const line = this.c.workspaces.get({ workspace: row.row });
 				if (line !== undefined) {
-					if (view.selects("line", line.kind)) touch(view, { table: "line", id: row.row });
+					if (view.selects("line", line.kind) && this.#scopeHolds(view, line, false))
+						touch(view, { table: "line", id: row.row });
 					continue;
 				}
 				for (const link of this.c.links.index("byThing").get(row.row).values()) {
-					touch(view, { table: "link", thing: row.row, at: link.workspace });
+					const place = this.c.workspaces.get({ workspace: link.workspace });
+					if (place !== undefined && this.#scopeHolds(view, place, true))
+						touch(view, { table: "link", thing: row.row, at: link.workspace });
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether `view`'s scope can hold a row at `line`: the line itself (`self` false: right in its scope, or anywhere
+	 * under it for a deep view), or a link at that workspace (`self` true: at its scope, or under it).
+	 */
+	#scopeHolds(view: View, line: WorkspaceLine, self: boolean): boolean {
+		const under = view.spec.under;
+		if (view.spec.depth === "here") return self ? line.workspace === under : line.parent === under;
+		const scope = this.c.workspaces.get({ workspace: under });
+		if (scope === undefined || !line.pathText.startsWith(scope.pathText)) return false;
+		return self || line.workspace !== under;
 	}
 
 	/**

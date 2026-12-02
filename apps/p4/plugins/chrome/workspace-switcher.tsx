@@ -1,9 +1,11 @@
 // `WorkspaceSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): Elanor's project switcher over the person's
-// topmost workspaces and Home. The roots are Pi's children as the person sees them (present, or inert toward where they
-// are present; an interim until the switcher lists the apps the reader can reach, ERNDL-1409): Pi's hold
-// (`useWorkspace()`) and its `children`, which the frame holds for the page's life, so opening the menu fetches nothing
-// and a navigation keeps the one hold. A pick navigates to the workspace's own address (the page host writes its view
-// in place) or to home.
+// topmost workspaces and Home (an interim until the switcher lists the apps the reader can reach, ERNDL-1409). Only
+// places that open are listed: Pi's children the person is present in, and below each one they hold inert (a level on
+// the way to where they are present, which opens nothing) its own places, walked down a level at a time, each inert
+// level held while it is shown (one hold per inert level on the person's paths). Pi's hold (`useWorkspace()`) and its
+// `children` are held by the frame for the page's life, so opening the menu holds only the inert levels below and a
+// navigation keeps the one hold. A pick navigates to the workspace's own address (the page host writes its view in
+// place) or to home.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import type { ChildRow } from "@earendil-works/p4/v1";
@@ -17,26 +19,51 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import { messages } from "./messages.ts";
 import styles from "./workspace-switcher.module.css";
 
-/** No roots yet (Pi's hold or its children loading). */
-const NO_ROOTS: readonly ChildRow[] = [];
+/** No rows yet (a level's hold or its children loading). */
+const NO_ROWS: readonly ChildRow[] = [];
 
-/** The person's topmost workspaces: Pi's children as they see them, by name (empty while they load). */
-export function useRoots(): readonly ChildRow[] {
-	const held = useWorkspace();
+/** `workspace`'s children as the person sees them (Pi's when left out), by name; none while they load. */
+export function useLevel(workspace?: string): readonly ChildRow[] {
+	const held = useWorkspace(workspace);
 	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
 	const rows = children?.rows;
 	// Sorted again only when the rows change (a new array per change).
-	return useMemo(() => (rows === undefined ? NO_ROOTS : [...rows].sort(compareNames)), [rows]);
+	return useMemo(() => (rows === undefined ? NO_ROWS : [...rows].sort(compareNames)), [rows]);
+}
+
+/**
+ * The places the person can open from `workspace` (Pi when left out), each drawn by `place`: its children they are
+ * present in, and for each inert one (opening nothing) its own places in its stead, by name at each level.
+ */
+export function Places({
+	workspace,
+	place,
+}: {
+	readonly workspace?: string;
+	readonly place: (row: ChildRow) => ReactNode;
+}) {
+	const rows = useLevel(workspace);
+	return (
+		<>
+			{rows.map((row) =>
+				row.presence.kind === "present" ? (
+					<Fragment key={row.id}>{place(row)}</Fragment>
+				) : (
+					<Places key={row.id} place={place} workspace={row.id} />
+				),
+			)}
+		</>
+	);
 }
 
 /** The switcher: `current` on its trigger, Home and the roots in its menu. */
 export function WorkspaceSwitcherPart({ current }: { readonly current: string }) {
 	const { t } = useMessages(messages);
-	const roots = useRoots();
+	const roots = useLevel();
 	const popup = usePopup();
 	return (
 		<ProjectSwitcher.Root {...popup}>
@@ -54,15 +81,16 @@ export function WorkspaceSwitcherPart({ current }: { readonly current: string })
 								<ProjectSwitcher.Separator />
 								<ProjectSwitcher.Group>
 									<ProjectSwitcher.GroupLabel>{t("workspaces")}</ProjectSwitcher.GroupLabel>
-									{roots.map((row) => (
-										<ProjectSwitcher.Item
-											data-switcher-root={row.id}
-											key={row.id}
-											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.id }))}
-										>
-											{row.name}
-										</ProjectSwitcher.Item>
-									))}
+									<Places
+										place={(row) => (
+											<ProjectSwitcher.Item
+												data-switcher-root={row.id}
+												onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.id }))}
+											>
+												{row.name}
+											</ProjectSwitcher.Item>
+										)}
+									/>
 								</ProjectSwitcher.Group>
 							</>
 						) : null}

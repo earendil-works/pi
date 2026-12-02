@@ -31,28 +31,47 @@ describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("lists every root at once, and a workspace leading to where the person is present (inert)", async () => {
+	it("lists every root at once, and in place of a workspace leading to where the person is present, what is below", async () => {
 		await chromePage("anna", async (page, tree, writes) => {
 			// Anna's A and 59 workspaces she is put into right below Pi, where she isn't: 60 roots, whole.
 			for (let i = 1; i < 60; i++) {
 				const workspace = await writes.workspace(`W${String(i).padStart(2, "0")}`, tree.pi);
 				await writes.putIn({ kind: "person", person: tree.person.anna }, workspace);
 			}
-			// Deep below a new root she isn't in: that root leads toward her presence.
+			// Deep below a new root she isn't in: that root (inert for her) is no place; Inner, below it, is.
 			const outer = await writes.workspace("Outer", tree.pi);
 			const inner = await writes.workspace("Inner", outer);
 			await writes.putIn({ kind: "person", person: tree.person.anna }, inner);
 			await page.open("/");
 			await page.browser.click("[data-switcher]");
 			await page.browser.wait(`document.querySelectorAll("[data-switcher-root]").length === 61`);
-			assert.equal(
-				await page.browser.evaluate<boolean>(
-					`document.querySelector(${JSON.stringify(`[data-switcher-root="${outer}"]`)}) !== null`,
-				),
-				true,
+			const listed = await page.browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-switcher-root]")].map((e) => e.getAttribute("data-switcher-root"))`,
 			);
+			assert.ok(listed.includes(inner) && !listed.includes(outer));
 			assert.equal(
 				await page.browser.evaluate<boolean>(`document.querySelector("[data-switcher-more]") === null`),
+				true,
+			);
+		});
+	});
+
+	// Opus M1 and Astra 1, round 1: Kim, present only in C below A, was offered A (inert): a dead end.
+	it("offers a person present only below a top-level workspace their topmost present place, which opens", async () => {
+		await chromePage("kim", async (page, { A, C }) => {
+			await page.open("/");
+			await page.browser.click("[data-switcher]");
+			await page.browser.wait(`document.querySelectorAll("[data-switcher-root]").length > 0`);
+			const roots = await page.browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-switcher-root]")].map((e) => e.getAttribute("data-switcher-root"))`,
+			);
+			assert.deepEqual(roots, [C]);
+			assert.ok(!roots.includes(A));
+			await page.browser.click(`[data-switcher-root="${C}"]`);
+			// C's own address: the page host writes it with the app C inherits from A (`/w/<A>/<C>`), and C opens.
+			await page.browser.wait(`location.pathname.endsWith("/${C}")`);
+			assert.equal(
+				await page.browser.evaluate<boolean>(`document.querySelector("[data-things-not-available]") === null`),
 				true,
 			);
 		});

@@ -1,5 +1,6 @@
 // A Selection's spec (target §14, "Selections"): what a screen asks the World for, as data. Whose eyes (`viewer`: a
-// person, or a group seen as a member who is in it alone), which rows (`of`: kinds, the kinds implementing an interface,
+// person, or a group seen as a member who is in it alone; for the children lists the World builds itself also a
+// session's agent or the server), which rows (`of`: kinds, the kinds implementing an interface,
 // or every kind), where (`under` a workspace, `depth`: right in it, anywhere below but inside sessions' leaves, or
 // everything), which of them (`where`, a small tagged expression over the row's facts, its summary's declared fields,
 // the viewer's marks and the screen's `since`), and in which order (`sort`, then `group`). Marks and summary fields are
@@ -113,10 +114,10 @@ export const Of = union([...OF]);
 export type Of = Static<typeof Of>;
 
 /**
- * Which rows a view selects: `Of`, or every workspace kind (a children list's view, which the things layer builds
- * itself: never a registered one, so no plugin's spec names it).
+ * Which rows a view selects: `Of`, or every workspace line, of a registered kind or not (a children list's level, which
+ * the things layer builds itself: never a registered one, so no plugin's spec names it).
  */
-const ViewOf = union([...OF, obj({ kind: lit("workspaces") })]);
+const ViewOf = union([...OF, obj({ kind: lit("lines") })]);
 
 /** What a registered Selection says (a `ViewSpec` without its viewer, scope and `since`). */
 const SELECTION = {

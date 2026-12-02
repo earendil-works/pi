@@ -72,12 +72,13 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 	serveSources(host);
 	host.serve(
 		Workspace,
-		(_params, principal, { granted, workspace }, self) => {
+		({ workspace: named }, principal, { granted, workspace }, self) => {
 			const key = callerKey(principal);
 			const line = self.get(WorkspaceLineInfo, { workspace }).line;
 			const children = self.list("children", self.get(ChildRows, { workspace, caller: key }).rows).value;
 			const store = self.get(ThingsStore, {});
-			const gives = self.get(Gives, { workspace, caller: key }).answers;
+			// The admission's own source (`""` for Pi: one source per hold), its answer keyed by the resolved id.
+			const gives = self.get(Gives, { workspace: named, caller: key }).answers;
 			// The caller's own answer here: the index keeps its object while it is unchanged, so the info is not
 			// computed again when another thing's answer changes.
 			const own = self.derive([gives], ([answers]) => answers[workspace] ?? null);

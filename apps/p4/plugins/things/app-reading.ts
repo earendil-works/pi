@@ -19,7 +19,7 @@ export type AppRead = { readonly reading: AppReading; readonly entry: WorkspaceE
 
 /** Reads app view `view`'s address, shown by `host` with `piece` (none: nothing is read, loading). */
 export function useAppReading(view: string | undefined, host: AppHost | undefined, piece: readonly string[]): AppRead {
-	const opened = useInfo(view === undefined ? undefined : piece[0]);
+	const opened = asTarget(useInfo(view === undefined ? undefined : piece[0]));
 	const pages = useRegistry(WorkspacePages);
 	const declares = (kind: string) => pages?.get(kind)?.value.app;
 	const hostWorkspace = host === undefined ? undefined : host.kind === "page" ? host.workspace : host.target;
@@ -32,7 +32,9 @@ export function useAppReading(view: string | undefined, host: AppHost | undefine
 			? LOADING
 			: readAppAddress({ view, host, piece, opened, at: undefined, declares, shown: shownBy(earlyShows) });
 	const needsAt = host?.kind === "tab" || first.kind === "hold";
-	const at = useInfo(needsAt ? hostWorkspace : undefined)?.info;
+	// The host's workspace is the target itself when nothing is opened in it; else an anchor, which may be inert.
+	const hostRead = useInfo(needsAt ? hostWorkspace : undefined);
+	const at = (piece[0] === undefined ? asTarget(hostRead) : hostRead)?.info;
 	const appKind = view === undefined ? undefined : appKindOf(view, opened?.info, at, declares);
 	const entry = entryOf(pages, appKind, view);
 	const shows = useRegistry(entry?.shows);
@@ -89,9 +91,18 @@ function useInfo(workspace: string | undefined): OpenedRead | undefined {
 	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
 	if (workspace === undefined) return undefined;
-	// An inert hold (on the reader's path, not present there) opens nothing: as denied.
-	if (hold.kind === "denied" || info?.present === false) return { workspace, info: DENIED };
+	if (hold.kind === "denied") return { workspace, info: DENIED };
 	return { workspace, info: info === undefined ? LOADING : { kind: "ready", info } };
+}
+
+/**
+ * A workspace as the target it is (the opened one, or the host's when nothing is opened): an inert target (on the
+ * reader's path, not present there) opens nothing, as denied. Only the target: an inert host workspace still anchors
+ * the app for a present target opened in it (1409's page host keeps that rule, and replaces this file).
+ */
+function asTarget(read: OpenedRead | undefined): OpenedRead | undefined {
+	if (read?.info.kind !== "ready" || read.info.info.present) return read;
+	return { workspace: read.workspace, info: DENIED };
 }
 
 const DENIED = { kind: "denied" } as const;
