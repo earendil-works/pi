@@ -1491,7 +1491,8 @@ How ticks are given and withheld per party, what a cell of the Who may table mea
 | A session's agent | one session's agents | yes (a coordinator put into a workspace); labelled under the hidden-names rule |
 
 A share's guests get the share's guest grant, as one row for its guest group, never through Everyone here. It is capped
-per tick: a guest has a tick only if Everyone here has it.
+per tick: a guest has a tick only if Everyone here has it in effect (directly or through a tick that gives it: with
+Write given, a ✕ on Everyone's Read leaves the guests Read).
 
 ### Cells
 

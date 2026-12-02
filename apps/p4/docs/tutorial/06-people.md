@@ -219,8 +219,8 @@ Until now notebooks gave guests nothing. One line in the notes kind changes that
 - **It applies at once, to every notebook.** Unlike `everyone` and `agents`, which are written as rows when a thing is
   linked, `guests` is read live for the Guests group. Groceries and Picnic, linked long before, are readable
   for Kim the moment this version is installed.
-- **Capped by Everyone here:** had Anna withheld Read from Everyone here on a notebook, the guests' Read would not count
-  on it either.
+- **Capped by Everyone here:** had Anna withheld Read and Write from Everyone here on a notebook (Write gives Read, so
+  withholding Read alone leaves it in effect), the guests' Read would not count on it either.
 
 ### `invite-guest.tsx`: "Invite to watch" on a session
 

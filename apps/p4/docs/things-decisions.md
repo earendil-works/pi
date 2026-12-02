@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 189, newest
+The decisions behind the target API (`target-api.md`), items 1 to 191, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -804,14 +804,13 @@ problem and recommendation.
      go straight through, no approval gate (withdraws that part of 160/161); documented footgun: Send on a session whose
      agent holds management ticks gives those rights through the agent; Who may warns when giving such Send to others.
 164. Its family parts are superseded by 184 and 185; its steer method is the Configure tick's, `configure`: 191.
-     DECIDED (main session, 2026-11-28, review round 5; reversible): a
-     management-only listing gives Hide/Link/Manage ticks holders bare rows of everything here (kinds with no people
-     tick become manageable); Manage people and Manage ticks go only to a named session's agent, never the Agents row;
-     one server projection resolves a session's fixed agent thing for the route, the worker and SessionModels; explicit
-     model changes (also at spawn) go through the agent thing's steer method; group membership changes and invites share
-     one manager check (Manage people in the managing workspace for workspace-managed groups); a login's Manage is "sign
-     in again", removal is Link; one view precedence (?view=, personal choice, setView, inherited app, first
-     family-member view, Settings).
+     DECIDED (main session, 2026-11-28, review round 5; reversible): a management-only listing gives Hide/Link/Manage
+     ticks holders bare rows of everything here (kinds with no people tick become manageable); Manage people and Manage
+     ticks go only to a named session's agent, never the Agents row; one server projection resolves a session's fixed
+     agent thing for the route, the worker and SessionModels; explicit model changes (also at spawn) go through the
+     agent thing's steer method; group membership changes and invites share one manager check (Manage people in the
+     managing workspace for workspace-managed groups); a login's Manage is "sign in again", removal is Link; one view
+     precedence (?view=, personal choice, setView, inherited app, first family-member view, Settings).
 165. CURRENT CHOICE (Mario, 2026-11-28: "fine for now", no timers; revisited in ERNDL-1240's pass): deletion uses option R as an internal mechanism of the things layer (the API doesn't
      change; improvable later): the pending row stays while calls on the thing run; `thingServer` counts running calls
      per thing; the `deleted` hook runs again when the last ends (no timers); a row left at start gets one final run;
