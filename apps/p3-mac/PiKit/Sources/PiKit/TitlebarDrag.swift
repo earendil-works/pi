@@ -1,5 +1,5 @@
-// Window dragging from the parts of the titlebar area the page leaves empty; a double click there does what a double
-// click on a title bar does. Everywhere else the clicks go to the page.
+// Window dragging from the parts of the titlebar area the page marks for dragging (`--app-region: drag`) and answers
+// free; a double click there does what a double click on a title bar does. Everywhere else the clicks go to the page.
 //
 // WebKit has no CSS `app-region`. In the title bar's row of a full-size content view macOS gives a click to the web
 // view, but drags the window itself when the pointer moves, wherever it started, the page's controls included (measured

@@ -1,6 +1,9 @@
 // The measurement's cleanup (scripts/measure.sh's `remove_run`): it removes the run's two Pis' stores and its work
-// directory only once both stores are named; with one that cannot be, it removes nothing and fails (Astra, review round
-// 24: one store went though both were said kept).
+// directory only once both stores are named; with one that cannot be, also as its Pi's directory is gone, it removes
+// nothing and fails (Astra, review rounds 24 and 26: one store went though both were said kept; a gone directory was
+// skipped). And measure.swift's interrupts (scripts/test-measure-interrupts.sh, with stand-ins: no screen, no app, no
+// preferences of the developer's): one during a launch quits the launched instance, not another of the same
+// executable, and one while the frames are taken away launches nothing (Astra, review rounds 27 and 28).
 import Foundation
 import Testing
 
@@ -50,6 +53,19 @@ import Testing
 		return (
 			shell.terminationStatus == 0, files.fileExists(atPath: work.path), stores.map { files.fileExists(atPath: $0.path) }
 		)
+	}
+
+	@Test func anInterruptQuitsOnlyTheLaunchedInstanceAndAdmitsNoLaunchAfterIt() throws {
+		let shell = Process()
+		shell.executableURL = URL(filePath: "/bin/sh")
+		shell.arguments = [script.deletingLastPathComponent().appending(path: "test-measure-interrupts.sh").path]
+		let output = Pipe()
+		shell.standardOutput = output
+		shell.standardError = output
+		try shell.run()
+		let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+		shell.waitUntilExit()
+		#expect(shell.terminationStatus == 0, "\(printed)")
 	}
 
 	@Test func bothStoresNamedItRemovesThemAndTheWork() throws {

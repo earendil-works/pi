@@ -6,7 +6,8 @@
 // 2026-12-01: as Safari); macOS reveals its window buttons in place while the menu bar shows, and the page's top bar
 // makes room for them in step (ChromeTracker.swift). Until the page is ready, the cover in the page's background colour
 // covers it, saying the window's state; the page is out of the accessibility tree then, and out of the keyboard
-// (PageKeyboard.swift). The window drags from what the page leaves empty in the titlebar area (TitlebarDrag.swift).
+// (PageKeyboard.swift). The window drags from the parts of the titlebar area the page marks for dragging and answers
+// free (TitlebarDrag.swift).
 import AppKit
 import SwiftUI
 import WebKit

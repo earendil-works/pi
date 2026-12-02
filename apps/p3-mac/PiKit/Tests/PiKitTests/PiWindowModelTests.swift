@@ -585,7 +585,11 @@ import WebKit
 			// The page goes elsewhere on the Pi; the answer is held, so the navigation stays provisional.
 			pi.hold(true)
 			let next = Task { for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {} }
-			try await until("the navigation started") { model.page.isLoading }
+			// The model's own record of it, not only WebKit's (review round 28: `isLoading` came first, 3 runs in 8).
+			try await until("the navigation started") {
+				if case .loading(let loading) = model.state { return loading.navigation != nil }
+				return false
+			}
 			try await ready(model)
 			#expect(!model.state.isShown, "the outgoing document's ready shows nothing")
 			pi.hold(false)

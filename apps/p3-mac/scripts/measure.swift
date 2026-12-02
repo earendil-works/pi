@@ -12,6 +12,7 @@
 // run that goes wrong (the app gone, memory never settled) stops the measurement.
 //
 //   swift scripts/measure.swift <Pi.app> <blank Pi's data directory> <p3's data directory> [runs]
+import AppKit
 import CoreGraphics
 import Darwin
 import Foundation
@@ -27,7 +28,6 @@ guard arguments.count == 4 || arguments.count == 5, let runs, runs > 0 else {
 }
 let app = URL(filePath: arguments[1])
 let pages = [("blank page", arguments[2]), ("p3's page", arguments[3])]
-let binary = app.appending(path: "Contents/MacOS/Pi").resolvingSymlinksInPath().path(percentEncoded: false)
 let mib = 1024.0 * 1024.0
 // Nothing changed in the app's preferences until its frames are read (Astra, review round 25).
 guard let savedFrame = SavedFrame() else {
@@ -42,8 +42,8 @@ signal(SIGTERM, SIG_IGN)
 let interrupts = [SIGINT, SIGTERM].map { signalNumber in
 	let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: .global())
 	source.setEventHandler {
-		// Also one being launched: its process waited for (Astra, review round 27: one not registered yet stayed).
-		if let pid = launched.instance() {
+		// No launch from now on; one under way is waited for (Astra, review rounds 27 and 28: else it stayed).
+		if let pid = launched.interrupt() {
 			kill(pid, SIGTERM)
 			_ = try? waitFor("the app gone", seconds: 20) { kill(pid, 0) != 0 ? true : nil }
 		}
@@ -97,12 +97,8 @@ report(results)
 func launchAndMeasure(_ directory: String, settle: Bool) throws -> Run {
 	let log = try LogLines()
 	defer { log.stop() }
-	let before = Set(pids().filter { path(of: $0) == binary })
 	try savedFrame.remove()
-	launched.launching(besides: before)
-	run("/usr/bin/open", ["-n", app.path(percentEncoded: false), "--args", "-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"])
-	let pid = try waitFor("the app's process", seconds: 20) { newInstance(besides: before) }
-	launched.running(pid)
+	let pid = try launched.launch { try openInstance(on: directory) }
 	defer { quit(pid) }
 	let started = try startTime(of: pid)
 	let shown = try waitFor("window: shown", seconds: 60) { () -> Double? in
@@ -196,42 +192,71 @@ func quit(_ pid: pid_t) {
 	Thread.sleep(forTimeInterval: 2)
 }
 
-/// The process of an instance of the app that is not one of `others`, if one runs.
-func newInstance(besides others: Set<pid_t>) -> pid_t? {
-	pids().first { path(of: $0) == binary && !others.contains($0) }
+/// Opens a new instance of the app on the Pi in `directory`; its process, as Launch Services gives it (Astra, review
+/// round 28: a new process of the app's executable may be another's instance).
+func openInstance(on directory: String) throws -> pid_t {
+	let configuration = NSWorkspace.OpenConfiguration()
+	configuration.createsNewApplicationInstance = true
+	configuration.arguments = ["-PiDataDirectory", directory, "-ApplePersistenceIgnoreState", "YES"]
+	let opened = Opened()
+	NSWorkspace.shared.openApplication(at: app, configuration: configuration) { running, error in
+		opened.answer(running.map { .success($0.processIdentifier) } ?? .failure(error ?? Failure(description: "no instance")))
+	}
+	return try opened.result(within: 20)
 }
 
-/// The app instance launched last, for an interruption to quit: also while it is being launched, before its process
-/// is known.
+/// The answer of Launch Services to an open, which comes on another queue.
+final class Opened: @unchecked Sendable {
+	private let done = DispatchSemaphore(value: 0)
+	private var answered: Result<pid_t, any Error>?
+
+	func answer(_ result: Result<pid_t, any Error>) {
+		answered = result
+		done.signal()
+	}
+
+	func result(within seconds: Double) throws -> pid_t {
+		guard done.wait(timeout: .now() + seconds) == .success, let answered else {
+			throw Failure(description: "the app did not open within \(Int(seconds)) s")
+		}
+		return try answered.get()
+	}
+}
+
+/// The app instance launched last, for an interrupt to quit. An interrupt admits no launch after it, and waits for one
+/// under way (Astra, review round 28: one that began after an interrupt's look stayed running).
 final class Launched: @unchecked Sendable {
-	private enum State {
-		case none
-		/// Being launched: the instances running before it are not it.
-		case launching(besides: Set<pid_t>)
-		case running(pid_t)
+	private let condition = NSCondition()
+	private var launching = false
+	private var interrupted = false
+	private var pid: pid_t?
+
+	/// The instance `open` launches, unless the measurement was interrupted.
+	func launch(_ open: () throws -> pid_t) throws -> pid_t {
+		try condition.withLock {
+			guard !interrupted else { throw Failure(description: "interrupted") }
+			launching = true
+		}
+		let opened = Result { try open() }
+		condition.withLock {
+			launching = false
+			pid = try? opened.get()
+			condition.broadcast()
+		}
+		return try opened.get()
 	}
 
-	private let lock = NSLock()
-	private var state = State.none
-
-	func launching(besides others: Set<pid_t>) {
-		lock.withLock { state = .launching(besides: others) }
-	}
-
-	func running(_ pid: pid_t) {
-		lock.withLock { state = .running(pid) }
-	}
-
+	/// The instance quit.
 	func ended() {
-		lock.withLock { state = .none }
+		condition.withLock { pid = nil }
 	}
 
-	/// The instance's process: for one being launched, once it runs (up to 20 s).
-	func instance() -> pid_t? {
-		switch lock.withLock({ state }) {
-		case .none: nil
-		case .running(let pid): pid
-		case .launching(let others): try? waitFor("the app's process", seconds: 20) { newInstance(besides: others) }
+	/// Admits no launch from now on; the instance running, also one whose launch was under way.
+	func interrupt() -> pid_t? {
+		condition.withLock {
+			interrupted = true
+			while launching { condition.wait() }
+			return pid
 		}
 	}
 }

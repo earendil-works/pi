@@ -183,7 +183,8 @@ final class PiWindowModel {
 
 	private func measured(_ areas: SafeAreas) {
 		forwarder?.area = areas.titlebarArea
-		followCover()
+		// The values before the drag's area (`apply` follows the cover): the page's answers come from its new layout
+		// (Opus, review round 28).
 		bridge.update(areas)
 		apply(.measured)
 	}

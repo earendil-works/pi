@@ -33,7 +33,7 @@ struct SafeAreas: Equatable, Encodable {
 
 	var insets = Insets()
 	/// The free span of the top bar beside the app's controls: the page may draw there, the window drags from what it
-	/// leaves empty. No height while no bar is on screen.
+	/// marks for dragging and answers free. No height while no bar is on screen.
 	var titlebarArea: CGRect = .zero
 	/// The app's controls in the viewport.
 	var regions: [Region] = []
