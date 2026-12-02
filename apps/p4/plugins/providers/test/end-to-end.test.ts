@@ -12,12 +12,15 @@ import { ModelDefinitions } from "@earendil-works/p4/v1/server";
 import { testModelProvider } from "@earendil-works/p4/v1/testing";
 import {
 	type HeldThing,
+	ModelProviderCode,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type SessionSettings,
+	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { FAUX_MODELS, FauxModelProvider } from "../../../test/plugins/model-provider/contract.ts";
 import fauxServer from "../../../test/plugins/model-provider/server.ts";
+import { scripted } from "../../../test/plugins/model-provider/worker.ts";
 import { within } from "../../../test/until.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 import { type WorkerWorld, workerWorld } from "./worker-world.ts";
@@ -157,5 +160,42 @@ describe("the providers on the real harness", () => {
 		} finally {
 			finish.resolve();
 		}
+	});
+
+	it("runs the next request on a kind's new request code once its plugin reloads (Astra)", async () => {
+		const ann = await s.person("Ann");
+		const session = await s.workspace("s1");
+		const thing = await testModelProvider(s, { workspace: session, by: ann }, context);
+		worker = await workerWorld(s.host, session, context);
+		const { context: holds } = withCancel(context);
+		worker.hold({
+			workspace: session,
+			things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+		});
+		worker.settle(choosing(thing, "faux-1"));
+		const harness = await worker.harness(context);
+		assert.equal(await submitted(harness, "one", "r1"), "done");
+		let loads = 0;
+		const next = {
+			kind: FauxModelProvider.name,
+			load: async () => {
+				loads++;
+				return scripted();
+			},
+		};
+		await worker.reload(
+			"p4-test-model-provider",
+			defineFacet((_host, self) => {
+				thingHarness(self, FauxModelProvider);
+				self.contribute(ModelProviderCode, [next]);
+			}),
+			context,
+		);
+		assert.equal(
+			(await worker.host.registry(ModelProviderCode, context)).value.get(FauxModelProvider.name)?.value,
+			next,
+		);
+		assert.equal(await submitted(harness, "two", "r2"), "done");
+		assert.equal(loads, 1);
 	});
 });

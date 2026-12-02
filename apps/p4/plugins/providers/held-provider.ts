@@ -2,9 +2,10 @@
 // model provider thing's id, so two model providers of one pi-ai provider are two providers and a `ModelChoice`
 // `{ provider, model }` is Durable's `ModelRef { provider, modelId }` by name. Its models are the definitions the
 // session's models in use fetched (`ModelsInUse`); each request is made by its kind's request code (loaded once, at
-// the first request), on the model as the provider holds it now with its provider id restored to pi-ai's, with the
-// auth the thing's `authorize` gives at that request (as the agent: Use taken back refuses the next request; the value
-// lives in memory for that request only). A model no longer held is refused, never sent.
+// the first request), on the model as the provider holds it now with its provider id restored to pi-ai's and the
+// request's address kept (the auth's per-credential endpoint pi-ai laid over it), with the auth the thing's
+// `authorize` gives at that request (as the agent: Use taken back refuses the next request; the value lives in memory
+// for that request only). A model no longer held is refused, never sent.
 
 import { type Api, BACKGROUND_CONTEXT, type Model, PluginError, type Provider } from "@earendil-works/p4/v1";
 import { type InterfaceHeld, lazyStream } from "@earendil-works/p4/v1/worker";
@@ -38,7 +39,8 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV1>, source
 				const now = source.models(thing).find(({ id }) => id === model.id);
 				if (now === undefined)
 					throw new PluginError("providers.notOffered", `providers: ${thing} offers no model ${model.id}`);
-				return run(provider, { ...now, provider: provider.id });
+				// The request's own address kept: pi-ai lays the auth's per-credential endpoint over it (Copilot's).
+				return run(provider, { ...now, baseUrl: model.baseUrl, provider: provider.id });
 			},
 			undefined,
 			signal,

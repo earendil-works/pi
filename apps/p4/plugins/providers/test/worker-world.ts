@@ -14,10 +14,12 @@ import {
 	contribute,
 	createHost,
 	defineFacet,
+	type Facet,
 	type Host,
 	memoryLinkPair,
 	openStore,
 	type P4Principal,
+	type PluginFacet,
 	Session,
 	sqliteBackend,
 	until,
@@ -47,6 +49,8 @@ export type WorkerWorld = {
 	settle(settings: SessionSettings): void;
 	/** The open harness, once it is open. */
 	harness(context: Context): Promise<OpenHarness>;
+	/** Replaces plugin `name`'s facet with `facet` (a live reload of that plugin alone). */
+	reload(name: string, facet: Facet<P4Principal>, context: Context): Promise<void>;
 	close(context: Context): Promise<void>;
 };
 
@@ -87,17 +91,15 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 			object.contribute(SessionSettings, writables.settings);
 		}),
 	);
-	const loaded = await host.load(
-		[
-			{ name: "p4.worker", facet: base },
-			{ name: "@earendil-works/p4-things", facet: thingsWorker },
-			HARNESS,
-			{ name: "@earendil-works/p4-providers", facet: providersWorker },
-			{ name: "p4-test-model-provider", facet: fauxWorker },
-			{ name: "test.session", facet: fixture },
-		],
-		context,
-	);
+	let facets: readonly PluginFacet<P4Principal>[] = [
+		{ name: "p4.worker", facet: base },
+		{ name: "@earendil-works/p4-things", facet: thingsWorker },
+		HARNESS,
+		{ name: "@earendil-works/p4-providers", facet: providersWorker },
+		{ name: "p4-test-model-provider", facet: fauxWorker },
+		{ name: "test.session", facet: fixture },
+	];
+	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) throw new Error("worker world: plugins failed", { cause: loaded.failed[0]!.error });
 	return {
 		host,
@@ -106,6 +108,12 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 		harness: async (ctx) => {
 			const harness = await host.registry(SessionHarness, ctx);
 			return (await until(harness, (value) => value !== undefined, ctx))!;
+		},
+		reload: async (name, facet, ctx) => {
+			facets = facets.map((plugin) => (plugin.name === name ? { ...plugin, facet } : plugin));
+			const report = await host.reload(facets, ctx);
+			if (report.failed.length > 0)
+				throw new Error("worker world: reload failed", { cause: report.failed[0]!.error });
 		},
 		close: async (ctx) => {
 			await host.close(ctx);
