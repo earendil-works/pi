@@ -94,8 +94,8 @@ describe("opening and resuming", () => {
 		const harness = await world.harness(context);
 		assert.ok(await harness.durable.conversation(ROOT_CONVERSATION_ID, context));
 		await eventually(
-			async () => (await scheduling(world!)) === "running",
-			(held) => held,
+			() => scheduling(world!),
+			(state) => state === "running",
 		);
 	});
 
@@ -112,8 +112,8 @@ describe("opening and resuming", () => {
 			if (holdingFirst) world.settle(SETTINGS);
 			else world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 			await eventually(
-				async () => (await scheduling(world!)) === "running",
-				(held) => held,
+				() => scheduling(world!),
+				(state) => state === "running",
 			);
 			await world.close(context);
 			world = undefined;
@@ -161,8 +161,8 @@ describe("a worker's first input", () => {
 		world = first;
 		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await eventually(
-			async () => (await root.agent(context)).model?.modelId === "m1",
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.modelId === "m1",
 		);
 		await first.stop(context);
 		world = await harnessWorld(context, { at: first.path });
@@ -249,8 +249,8 @@ describe("a worker's first input", () => {
 		world = await harnessWorld(context, { session: false });
 		const harness = await world.harness(context);
 		await eventually(
-			async () => (await scheduling(world!)) === "running",
-			(held) => held,
+			() => scheduling(world!),
+			(state) => state === "running",
 		);
 		await world.reload(
 			"test.session",
@@ -279,8 +279,8 @@ describe("a worker's first input", () => {
 		world = first;
 		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await eventually(
-			async () => (await root.agent(context)).compaction?.reserveTokens === 512,
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.compaction?.reserveTokens === 512,
 		);
 		await first.stop(context);
 		world = await harnessWorld(context, {
@@ -295,8 +295,8 @@ describe("a worker's first input", () => {
 			const harness = await world.harness(context);
 			const again = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 			await eventually(
-				async () => (await again.agent(context)).model?.modelId === "m2",
-				(held) => held,
+				() => again.agent(context),
+				(agent) => agent.model?.modelId === "m2",
 			);
 			assert.equal((await again.agent(context)).compaction, undefined);
 		} finally {
@@ -346,8 +346,8 @@ describe("the always-installed extensions", () => {
 		const harness = await world.harness(context);
 		given!.set([defineExtension({ name: "test.first" }), defineExtension({ name: "test.later" })]);
 		await eventually(
-			async () => (await extensions(harness)).some(({ name }) => name === "test.later"),
-			(held) => held,
+			() => extensions(harness),
+			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
 		// Installed at open after code mode and before image fitting; one added later appends after it.
 		assert.deepEqual(
@@ -356,8 +356,8 @@ describe("the always-installed extensions", () => {
 		);
 		given!.set([]);
 		await eventually(
-			async () => !(await extensions(harness)).some(({ name }) => name.startsWith("test.")),
-			(held) => held,
+			() => extensions(harness),
+			(installed) => !installed.some(({ name }) => name.startsWith("test.")),
 		);
 	});
 });
@@ -401,13 +401,13 @@ describe("busy", () => {
 		);
 		const published = await until(harness.deadline, ({ at }) => at !== undefined, context);
 		await eventually(
-			async () => busy.value === 1,
-			(held) => held,
+			() => busy.value,
+			(value) => value === 1,
 		);
 		harness.acknowledged(published);
 		await eventually(
-			async () => busy.value === 0,
-			(held) => held,
+			() => busy.value,
+			(value) => value === 0,
 		);
 		// A later publication with a deadline keeps it busy until that one is acknowledged.
 		await harness.durable.commit(
@@ -423,15 +423,15 @@ describe("busy", () => {
 		);
 		const next = await until(harness.deadline, (value) => value !== published, context);
 		await eventually(
-			async () => busy.value === 1,
-			(held) => held,
+			() => busy.value,
+			(value) => value === 1,
 		);
 		harness.acknowledged(published);
 		assert.equal(busy.value, 1, "an older publication's acknowledgement counts for nothing");
 		harness.acknowledged(next);
 		await eventually(
-			async () => busy.value === 0,
-			(held) => held,
+			() => busy.value,
+			(value) => value === 0,
 		);
 		// A late reply for the older publication never takes the current one's acknowledgement back.
 		harness.acknowledged(published);
@@ -536,8 +536,8 @@ describe("images", () => {
 		});
 		const harness = await world.harness(context);
 		await eventually(
-			async () => (await scheduling(world!)) === "running",
-			(held) => held,
+			() => scheduling(world!),
+			(state) => state === "running",
 		);
 		const calling = (tool: string) => [
 			fauxAssistantMessage([fauxToolCall(tool, {})], { stopReason: "toolUse" }),
@@ -671,8 +671,8 @@ describe("reloads while in use", () => {
 		const old = before.find(({ name }) => name === Tools.name);
 		await world.reload("test.tools", context);
 		await eventually(
-			async () => (await extensions(harness)).find(({ name }) => name === Tools.name) !== old,
-			(held) => held,
+			() => extensions(harness),
+			(installed) => installed.find(({ name }) => name === Tools.name) !== old,
 		);
 		const after = await extensions(harness);
 		assert.deepEqual(
@@ -785,11 +785,8 @@ describe("a worker restart", () => {
 			assert.equal(await settled(resumed, id), "done");
 			assert.equal((await transcript(resumed)).answers.at(-1), "done");
 			await eventually(
-				async () => {
-					const task = await resumed.durable.commit((tx) => tx.task(napper), context);
-					return task?.state.status === "terminal";
-				},
-				(held) => held,
+				() => resumed.durable.commit((tx) => tx.task(napper), context),
+				(task) => task?.state.status === "terminal",
 			);
 		} finally {
 			await first.close(context);
@@ -818,10 +815,7 @@ describe("deadlines at a restart", () => {
 			assert.equal(await status(), "sleeping");
 			world.hold(holdingOf({}));
 			world.settle(SETTINGS);
-			await eventually(
-				async () => (await status()) === "terminal",
-				(held) => held,
-			);
+			await eventually(status, (state) => state === "terminal");
 		} finally {
 			await first.close(context);
 		}
@@ -923,8 +917,8 @@ describe("the ready bound", () => {
 			assert.equal(await scheduling(world), "paused");
 			second.resolve();
 			await eventually(
-				async () => (await scheduling(world!)) === "running",
-				(held) => held,
+				() => scheduling(world!),
+				(state) => state === "running",
 			);
 		} finally {
 			first.resolve();
@@ -960,8 +954,8 @@ describe("the ready bound", () => {
 			assert.equal(await scheduling(world), "paused", "the new kind's part not ready");
 			gate.resolve();
 			await eventually(
-				async () => (await scheduling(world!)) === "running",
-				(held) => held,
+				() => scheduling(world!),
+				(state) => state === "running",
 			);
 		} finally {
 			first.resolve();
@@ -994,8 +988,8 @@ describe("the ready bound", () => {
 			assert.equal(await scheduling(world), "paused");
 			done.resolve();
 			await eventually(
-				async () => (await scheduling(world!)) === "running",
-				(held) => held,
+				() => scheduling(world!),
+				(state) => state === "running",
 			);
 		} finally {
 			done.resolve();
@@ -1029,8 +1023,8 @@ describe("the runner's idle stop", () => {
 		assert.equal(world.closes(), 0);
 		harness.acknowledged(published);
 		await eventually(
-			async () => world!.closes() === 1,
-			(held) => held,
+			() => world!.closes(),
+			(count) => count === 1,
 		);
 	});
 });
@@ -1268,8 +1262,8 @@ describe("the idle handover", () => {
 		const a = await until(harness.deadline, ({ at }) => at === when, context);
 		harness.acknowledged(a);
 		await eventually(
-			async () => busy.value === 0,
-			(held) => held,
+			() => busy.value,
+			(value) => value === 0,
 		);
 		// The reporter sends the clear; the server applies it (no alarm now), its reply still on its way.
 		await harness.durable.abortTask(first, context);
@@ -1286,8 +1280,8 @@ describe("the idle handover", () => {
 		assert.equal(world.closes(), closes);
 		harness.acknowledged(again);
 		await eventually(
-			async () => world!.closes() > closes,
-			(held) => held,
+			() => world!.closes(),
+			(count) => count > closes,
 		);
 	});
 
@@ -1323,8 +1317,8 @@ describe("the idle handover", () => {
 		const current = await until(fresh.deadline, ({ at }) => at === early, context);
 		const busy = await world.host.registry(WorkerBusy, context);
 		await eventually(
-			async () => busy.value === 1,
-			(held) => held,
+			() => busy.value,
+			(value) => value === 1,
 		);
 		const closes = world.closes();
 		// The reply for A reaches the reporter, whose harness is the new one now: the server holds an alarm for A only.
@@ -1333,8 +1327,8 @@ describe("the idle handover", () => {
 		assert.deepEqual({ busy: busy.value, closes: world.closes() - closes }, { busy: 1, closes: 0 });
 		fresh.acknowledged(current);
 		await eventually(
-			async () => world!.closes() > closes,
-			(held) => held,
+			() => world!.closes(),
+			(count) => count > closes,
 		);
 	});
 
@@ -1359,8 +1353,8 @@ describe("the idle handover", () => {
 		await until(harness.deadline, ({ at }) => at !== undefined, context);
 		const closes = world.closes();
 		await eventually(
-			async () => world!.closes() > closes,
-			(held) => held,
+			() => world!.closes(),
+			(count) => count > closes,
 		);
 		assert.equal(harness.deadline.value.at, undefined);
 	});
@@ -1383,8 +1377,8 @@ describe("a withdrawn holding", () => {
 		});
 		const harness = await world.harness(context);
 		await eventually(
-			async () => (await extensions(harness)).some(({ name }) => name === Leased.name),
-			(held) => held,
+			() => extensions(harness),
+			(installed) => installed.some(({ name }) => name === Leased.name),
 		);
 		await world.reload(
 			"test.session",
@@ -1392,8 +1386,8 @@ describe("a withdrawn holding", () => {
 			defineFacet(() => {}),
 		);
 		await eventually(
-			async () => !(await extensions(harness)).some(({ name }) => name === Leased.name),
-			(held) => held,
+			() => extensions(harness),
+			(installed) => !installed.some(({ name }) => name === Leased.name),
 		);
 		assert.equal(stops, 1);
 		assert.ok((await extensions(harness)).some(({ name }) => name === "fit-images"));
@@ -1407,15 +1401,15 @@ describe("the models", () => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		const harness = await world.harness(context);
 		await eventually(
-			async () => (await scheduling(world!)) === "running",
-			(held) => held,
+			() => scheduling(world!),
+			(state) => state === "running",
 		);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		assert.equal((await root.agent(context)).model, undefined);
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		await eventually(
-			async () => (await root.agent(context)).model?.provider === FAUX.provider.id,
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.provider === FAUX.provider.id,
 		);
 	});
 
@@ -1469,8 +1463,8 @@ describe("the models", () => {
 			offered = true;
 			refresh!();
 			await eventually(
-				async () => (await root.agent(context)).model?.modelId === "m9",
-				(held) => held,
+				() => root.agent(context),
+				(agent) => agent.model?.modelId === "m9",
 			);
 			resume.resolve();
 			assert.equal(await settled(harness, id), "done");
@@ -1504,8 +1498,8 @@ describe("the models", () => {
 			const harness = await world.harness(context);
 			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 			await eventually(
-				async () => (await root.agent(context)).model?.modelId === "m1",
-				(held) => held,
+				() => root.agent(context),
+				(agent) => agent.model?.modelId === "m1",
 			);
 			const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 			// The follow's write of the other conversation's compaction waits behind another commit until released.
@@ -1540,8 +1534,8 @@ describe("the models", () => {
 				refresh!();
 				release.resolve();
 				await eventually(
-					async () => (await other.agent(context)).compaction?.reserveTokens === 513,
-					(held) => held,
+					() => other.agent(context),
+					(agent) => agent.compaction?.reserveTokens === 513,
 				);
 				const asked: string[] = [];
 				FAUX.setResponses([
@@ -1607,8 +1601,8 @@ describe("the models", () => {
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await eventually(
-			async () => (await root.agent(context)).model?.modelId === "m1",
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.modelId === "m1",
 		);
 		const ids = await harness.durable.commit(async (tx) => {
 			const made: ConversationId[] = [];
@@ -1645,10 +1639,8 @@ describe("the models", () => {
 			given = false;
 			refresh!();
 			await eventually(
-				async () =>
-					(await (await harness.durable.conversation(ids[0]!, context))!.agent(context)).compaction
-						?.reserveTokens === 512,
-				(held) => held,
+				async () => (await harness.durable.conversation(ids[0]!, context))!.agent(context),
+				(agent) => agent.compaction?.reserveTokens === 512,
 			);
 			const asked: string[] = [];
 			FAUX.setResponses([
@@ -1674,8 +1666,8 @@ describe("the models", () => {
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await eventually(
-			async () => (await root.agent(context)).model?.modelId === "m1",
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.modelId === "m1",
 		);
 		const m2 = { ...CHOICE, model: "m2" };
 		const entries: [string, { model: typeof m2 }][] = [];
@@ -1731,8 +1723,8 @@ describe("the models", () => {
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await eventually(
-			async () => (await root.agent(context)).model?.modelId === "m1",
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.modelId === "m1",
 		);
 		// New conversations wait for a model the other provider doesn't have.
 		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: "late-1", model: "b" } });
@@ -1754,8 +1746,8 @@ describe("the models", () => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		const harness = await world.harness(context);
 		await eventually(
-			async () => (await scheduling(world!)) === "running",
-			(held) => held,
+			() => scheduling(world!),
+			(state) => state === "running",
 		);
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		FAUX.setResponses([fauxAssistantMessage("held")]);
@@ -1771,8 +1763,8 @@ describe("the models", () => {
 		const harness = await world.harness(context);
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		await eventually(
-			async () => (await root.agent(context)).model?.modelId === "m1",
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.modelId === "m1",
 		);
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -1787,8 +1779,8 @@ describe("the models", () => {
 		await entered.promise;
 		world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
 		await eventually(
-			async () => (await root.agent(context)).model?.modelId === "m2",
-			(held) => held,
+			() => root.agent(context),
+			(agent) => agent.model?.modelId === "m2",
 		);
 		gate.resolve();
 		await settled(harness, id);

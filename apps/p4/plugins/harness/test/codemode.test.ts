@@ -288,11 +288,11 @@ describe("a script's worker thread", () => {
 			const harness = await (await shelfWorld(() => [listTool])).harness(context);
 			FAUX.setResponses([answer("plain")]);
 			assert.equal(await ask(harness, "hi", "r-idle"), "done");
-			assert.equal(threads.exited.length, 0, "an idle harness and a turn without a script started a thread");
+			assert.equal(threads.exits.length, 0, "an idle harness and a turn without a script started a thread");
 			FAUX.setResponses([scripted("return 1;"), scripted("return 2;"), answer("ok")]);
 			assert.equal(await ask(harness, "two", "r-two"), "done");
-			assert.equal(threads.exited.length, 2);
-			await Promise.all(threads.exited);
+			assert.equal(threads.exits.length, 2);
+			await Promise.all(threads.exits);
 		} finally {
 			threads.stop();
 		}
@@ -509,8 +509,8 @@ describe("limits", () => {
 		await root.abort(context);
 		assert.equal((await (await harness.durable.submission(spinning, context))!.wait(context)).status, "unanswered");
 		// Opus S6, review round 1: the spinning script's thread itself ends, not only its call.
-		assert.equal(threads.exited.length, 1);
-		await threads.exited[0];
+		assert.equal(threads.exits.length, 1);
+		await threads.exits[0];
 	});
 
 	it("ends a computing script at its `timeout_ms`", async () => {
@@ -719,16 +719,19 @@ describe("tutorial chapter 02 through code mode", () => {
 	});
 });
 
-/** The worker threads started from now on (`worker_threads` of `diagnostics_channel`), each its exit, until `stop`. */
-function watchThreads(): { readonly exited: Promise<void>[]; stop(): void } {
-	const exited: Promise<void>[] = [];
+/**
+ * The worker threads started from now on (`worker_threads` of `diagnostics_channel`), until `stop`: one exit per thread
+ * started, each settling when its thread ends (so `exits.length` is the threads started).
+ */
+function watchThreads(): { readonly exits: Promise<void>[]; stop(): void } {
+	const exits: Promise<void>[] = [];
 	const onWorker = (message: unknown) => {
 		// The channel's message: `{ worker }`, the thread started.
 		const { worker } = message as { worker: Worker };
-		exited.push(new Promise((resolve) => worker.once("exit", () => resolve())));
+		exits.push(new Promise((resolve) => worker.once("exit", () => resolve())));
 	};
 	diagnostics.subscribe("worker_threads", onWorker);
-	return { exited, stop: () => diagnostics.unsubscribe("worker_threads", onWorker) };
+	return { exits, stop: () => diagnostics.unsubscribe("worker_threads", onWorker) };
 }
 
 /** A tool task running (a script's `codemode` call). */
