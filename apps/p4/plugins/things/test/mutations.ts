@@ -270,8 +270,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a page without a token deletes nothing from storage",
 		file: "src/web/page.tsx",
-		find: "\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\tsignOut();",
-		replace: "\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\tlocalStorage.clear();\n\tsignOut();",
+		find: "\t\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\t\tsignOut();",
+		replace: "\t\tsessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);\n\t\tlocalStorage.clear();\n\t\tsignOut();",
 		tests: [HOOKS.signedOut],
 		fails: "storage left as it was",
 	},

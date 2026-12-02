@@ -89,8 +89,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "/me marks the row of the page's own sign-in",
-		file: `${C}/me-page.tsx`,
-		find: "return token === null ? undefined : signInIdOf(token);",
+		file: "src/api/v1/sign-out.ts",
+		find: "return token === null ? undefined : signInOf(token);",
 		replace: "return token === null ? undefined : token;",
 		tests: [`${C}/test/me-page.test.ts`],
 	},
@@ -217,11 +217,25 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/sheet.test.ts"],
 	},
 	{
-		rule: "a dialog whose opening was cancelled is told it closed",
-		file: "plugins/things/dialog.ts",
-		find: "if (open || opening) asked.current = true;",
-		replace: "if (open) asked.current = true;",
-		tests: ["plugins/things/test/manage-dialog.test.ts"],
+		rule: "an opener is told its sheet ended when its opening is dropped",
+		file: "src/api/v1/sheet.ts",
+		find: "\t\t\t\t\tthis.#opening = undefined;\n\t\t\t\t\tended?.();",
+		replace: "\t\t\t\t\tthis.#opening = undefined;",
+		tests: ["test/sheet.test.ts", "plugins/things/test/manage-dialog.test.ts"],
+	},
+	{
+		rule: "an opener is told its sheet ended when its open is ignored",
+		file: "src/api/v1/sheet.ts",
+		find: "\t\t\tended?.();\n\t\t\treturn;",
+		replace: "\t\t\treturn;",
+		tests: ["test/sheet.test.ts", "plugins/things/test/manage-dialog.test.ts"],
+	},
+	{
+		rule: "a dead entry is repaired only after the person's traversal or a reload",
+		file: "src/api/v1/sheet.ts",
+		find: "\t\tif (this.#history.ownTraversal) return;\n",
+		replace: "",
+		tests: ["test/sheet.test.ts"],
 	},
 	{
 		rule: "one sheet opens at a time",
@@ -297,8 +311,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Sign out ends the sign-in the page started with",
 		file: "src/api/v1/sign-out.ts",
-		find: "const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);",
-		replace: "const token = localStorage.getItem(SIGN_IN_STORAGE);",
+		find: "const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);\n\tif (token !== null) {",
+		replace: "const token = localStorage.getItem(SIGN_IN_STORAGE);\n\tif (token !== null) {",
 		tests: ["test/sign-out.test.ts"],
 	},
 	{
