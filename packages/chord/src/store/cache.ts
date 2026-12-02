@@ -78,7 +78,9 @@ type WhereColumn<C extends Columns> = {
  * A cache's `where`: the values non-`opt` `str`, `int` or `bool` columns of the table (never a `host(...)` one) hold
  * in every row the cache keeps, cached or not (an uncached one is read for the check only).
  */
-export type CacheWhere<C extends Columns> = { readonly [N in WhereColumn<C>]?: RowOf<C>[N] };
+export type CacheWhere<C extends Columns> = {
+	readonly [N in keyof C]?: N extends WhereColumn<C> ? RowOf<C>[N] : never;
+};
 
 /** What `self.cache` takes: the cached columns, the rows kept, the indexes and the ordered indexes over them. */
 export type CacheSpec<C extends Columns> = {
@@ -352,8 +354,9 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly #codec: RowCodec;
 	readonly #keyColumns: readonly Column[];
 	/**
-	 * The text fields whose values are interned: the key's, the equality and prefix columns of its indexes, and the
-	 * spec's `intern`; an `opt(...)` one read by own presence.
+	 * The text fields whose values are interned (`InternedField`): the key's, the equality and prefix columns of its
+	 * indexes and the spec's `intern` (an `opt(...)` one read by own presence), and the `where`'s cached `str` columns
+	 * (shared only where the row's own field keeps the value).
 	 */
 	readonly #interned: readonly InternedField[];
 	/** The owner's record of a row (`map`, checked) and the records' schema; none: rows as read. */
@@ -921,13 +924,13 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		if (where !== undefined && (typeof where !== "object" || where === null)) {
 			throw new Error(`${what}: where is an object of column values`);
 		}
-		for (const [name, value] of Object.entries(where ?? {})) {
+		// Its values in their stored form (a lone surrogate as U+FFFD): what a row holds and its SQL read binds.
+		const checked = Object.entries(where ?? {}).map(([name, value]) => {
 			const column = this.#cachedColumn(name, `${what}: where`);
 			if (column.type === "json") throw new Error(`${what}: where: column "${name}" is a json(...) column`);
-			checkScalar(column.type, value, `${what}: where: column "${name}"`);
-		}
-		const index = where as { readonly [column: string]: CacheValue } | undefined;
-		return new EqKey(columns, index, this.heldTerms, this.#interner);
+			return [name, checkScalar(column.type, value, `${what}: where: column "${name}"`)] as const;
+		});
+		return new EqKey(columns, Object.fromEntries(checked), this.heldTerms, this.#interner);
 	}
 
 	/** The table index a form mirrors (its SQL read uses it); none is refused, naming the columns it needs. */
@@ -987,7 +990,7 @@ function cacheWhere(
 			throw new Error(`${what}: column "${name}" is not a non-opt str(), int() or bool() column`);
 		}
 		// Text in its stored form (a lone surrogate as U+FFFD), as SQLite holds and binds it.
-		const checked = checkScalar(column.type, value, `${what}: column "${name}"`) as CacheValue;
+		const checked = checkScalar(column.type, value, `${what}: column "${name}"`);
 		return { column, value: checked, stored: toSqlite(checked) };
 	});
 }
@@ -1014,7 +1017,10 @@ type InternedField =
 	| { readonly kind: "routed"; readonly name: string; readonly optional: boolean }
 	| { readonly kind: "where"; readonly name: string; readonly value: string };
 
-/** The text `row` holds in interned field `field`; `undefined`: none to share (an absent value, a record's other field). */
+/**
+ * The text `row` holds in interned field `field`; `undefined`: none to share (an absent value, a record's other
+ * field).
+ */
 function internedText(row: CachedRow, field: InternedField): string | undefined {
 	if (field.kind === "routed") return valueIn(row, field.name, field.optional) as string | undefined;
 	return Object.hasOwn(row, field.name) && row[field.name] === field.value ? field.value : undefined;

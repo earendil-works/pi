@@ -264,6 +264,13 @@ describe("declaration", () => {
 			self.cache(entries, { columns: ["id"], where: { session } });
 			// @ts-expect-error neither with map
 			self.cache(entries, { columns: ["id"], where: { session }, map: (row) => ({ id: row.id }) });
+			// @ts-expect-error nor beside a column a where may name
+			self.cache(entries, { columns: ["id"], where: { rank: 0, session } });
+			const shared = { rank: 0, session };
+			// @ts-expect-error nor in a condition declared apart
+			self.cache(entries, { columns: ["id"], where: shared });
+			// @ts-expect-error nor that one with map
+			self.cache(entries, { columns: ["id"], where: shared, map: (row) => ({ id: row.id }) });
 			// @ts-expect-error a value of another type
 			self.cache(entries, { where: { rank: "1" } });
 		};

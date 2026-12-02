@@ -27,8 +27,8 @@ export type OwnCaches = { owns(value: unknown): value is TableCache };
 /**
  * Checks the `cached` members of an implementation (declaration policy): each an object with exactly its facts' names,
  * each name this attempt's own cache (`own`) with the facts' row schema, key and `where`, and every index and ordered
- * index the facts declare, by name, of an equal form (it may have more of its own); a reference's read handle re-exposed is
- * refused, as anything else. Errors name the member and the cache.
+ * index the facts declare, by name, of an equal form (it may have more of its own); a reference's read handle
+ * re-exposed is refused, as anything else. Errors name the member and the cache.
  */
 export function checkCached(
 	cached: MembersData["cached"],

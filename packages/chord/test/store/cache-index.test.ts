@@ -254,6 +254,28 @@ describe("declarations", () => {
 	});
 });
 
+describe("stored form", () => {
+	it("an index's own str where is compared in its stored form, as its SQL read binds it, with and without a cache's", async () => {
+		// A label cut by UTF-16 code units: its lone surrogate is stored (and bound) as U+FFFD.
+		const segment = "north\u{1F684}".slice(0, 6);
+		const counts: number[][] = [];
+		for (const where of [undefined, { shown: true }]) {
+			const world = await cacheWorld([link("w", "a", segment, 1)], {
+				...(where === undefined ? {} : { where }),
+				indexes: { hits: byEq("workspace", { where: { path: segment } }) },
+			});
+			const index = world.cache.index("hits");
+			const { sql, params } = index.statement(["w"]);
+			const rows = await world.store.read((executor) => executor.all(sql, ...params), context);
+			counts.push([world.cache.size, rows.length, index.get("w").size]);
+		}
+		expect(counts).toEqual([
+			[1, 1, 1],
+			[1, 1, 1],
+		]);
+	});
+});
+
 describe("plans", () => {
 	/** What SQLite's planner does with `statement`. */
 	async function plan(world: Awaited<ReturnType<typeof cacheWorld>>, statement: { sql: string; params: unknown[] }) {
