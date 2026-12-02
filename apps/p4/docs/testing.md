@@ -293,7 +293,6 @@ names here the test files that cover it:
 | `plugins/things/inherited-app.ts` | `app-address.test.ts`, `page-view.test.ts` (`useInheritedAppEntry`, through the app route and the view order) |
 | `plugins/things/invite-dialog.tsx` | `who-is-here.test.ts` (Invite) |
 | `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add) |
-| `src/api/v1/viewport.ts` (`useNarrowViewport`) | the forms by the viewport: `plugins/layout/test/pane-layout.test.ts` (from the first render, following the viewport), `plugins/chrome/test/viewport.test.ts`, `settings-view.test.ts`, `share-and-ticks.test.ts`, `what-is-here.test.ts`, `who-is-here.test.ts`, `test/sheet.test.ts` |
 | `plugins/things/use-view-order.ts`, `views.ts` | `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `plugins/chrome/test/view-menu.test.ts` |
 | `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |
 | `plugins/things/page-messages.ts` | `page-messages.test.ts` (the catalog) and every component's test (its texts) |

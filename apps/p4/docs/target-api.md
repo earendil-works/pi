@@ -1929,13 +1929,14 @@ section 2's table.
 
 Every component that opens a sheet or dialog (`AddThing`, `Invite`, `ManageDialog`, confirms) opens it through
 `useSheet`, so Back closes the topmost sheet first (section 21), and draws it in `SheetFrame`; each works at both
-widths and is replaceable through `Components`. **The phone form is the viewport's:** below 48rem of the viewport
-(`useNarrowViewport()`, `matchMedia("(width < 48rem)")`), for the chrome, the sheets, these components and the pane
-grid alike. It is known before a component's first render, so nothing is drawn by a guess and nothing is measured: the
-Settings view opens only General on a phone and every section on a desktop, Who may draws cards or the table, its
-Make grants a sheet or a popover. The cost: a narrow pane on a desktop (a Settings view in a 300 px tab) shows the
-desktop form; where only the look should follow the pane (a row that wraps), a CSS container query reflows it, never
-a form chosen by measuring.
+widths and is replaceable through `Components`. **The phone form is the viewport's** (decision 188): below 48rem of
+the viewport (`useNarrowViewport()`, `matchMedia("(width < 48rem)")`), for the chrome, the sheets, these components
+and the pane grid alike. It is known before a component's first render, so nothing is drawn by a guess and nothing is
+measured: the Settings view opens only General on a phone and every section on a desktop, Who may draws cards or the
+table, its Make grants a sheet or a popover (a sheet opened on a phone stays one until it closes, also when the
+viewport widens, so Back finds it shown). The cost: a narrow pane on a desktop (a Settings view in a 300 px tab) shows
+the desktop form; where only the look should follow the pane (a row that wraps), a CSS container query reflows it
+(each pane's body is the query container of the view in it, section 21), never a form chosen by measuring.
 
 **A component's token is a component.** Each component above is a `defineComponent` token (`/v1/web`), and the token
 renders as written: `<Settings target={{ kind: "workspace", workspace }} />` renders the implementation `Components`
@@ -2642,8 +2643,9 @@ with preferences it also writes `views` for that workspace (step 5). **Settings*
 ### The pane grid
 
 `PaneLayout` (the layout plugin's `layout.panes`, section 18) is the one pane grid every view uses: splits and tab
-groups on a wide viewport, chips on a phone, by the viewport (section 18; a grid in a 300 px tab on a desktop still
-splits). **Grids nest:** a
+groups on a wide viewport, chips on a phone, by the viewport (section 18, decision 188; a grid in a 300 px tab on a
+desktop still splits). Each pane's body is a query container (`container-type: inline-size`), so a view's `@container`
+rules follow its pane's width, not the grid's. **Grids nest:** a
 view in a tab keeps its own grid, the outer grid never absorbs a hosted view's panes, and a drag stays within its own
 grid (drop targets are scoped to their layout). A pane has a header row (`Pane.header`); tabs close by ×, middle click
 or a menu (Close others, to the right, all); an overflowing tab bar shows "+n"; a host may accept drops from outside

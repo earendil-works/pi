@@ -986,9 +986,8 @@ problem and recommendation.
        closed only by hand; it is also the developer's view (the owner's Plugins node, tab and chip over
        `control.plugins`, D194.12, D208).
      - **Nested grids** (Mario, D186): an app view in a tab runs as it is, its own grid nested; no full-page button; the
-       tree collapses. `PaneLayout` chooses its form by its own width (superseded: by the viewport, target §18 and
-       §21) and scopes drops to its own layout; each grid's
-       layout is the person's, per device and host (D194.8).
+       tree collapses. `PaneLayout` chooses its form by its own width (superseded by 188: by the viewport) and scopes
+       drops to its own layout; each grid's layout is the person's, per device and host (D194.8).
      - **Each view owns its piece of the address through its host** (D194.3; hosting by piece, U31): the base owns the
        front and `?view=`; `ViewRoute`, `RouteShape` (`opens` names the View menu's owner, U5), `HostedView`,
        `useHostedRoute`, `useViewHost().openTarget` (U30, U39; named apart from Chord React's `useHost`, U52). Addresses
@@ -1379,3 +1378,20 @@ problem and recommendation.
      text as `structuredOutput` on success; an error result leaves it out, so the script's call rejects with the
      result's text. A direct tool may leave it out (the model reads its `output`). Rejected: a guide's rule only, which
      a part could forget.
+
+## The page's forms by the viewport (ERNDL-1311, ERNDL-1254, 2026-12-02)
+
+188. DECIDED (Mario, 2026-12-02: "why do we need any measuring code at all"; supersedes the nested-grids item's "by
+     its own width" and target §18's "below 48rem of its own container"): **the page's phone and desktop forms are the
+     viewport's, nothing is measured.** Problem: the Settings view, Who may and the pane grid took their form from their
+     own container's width, which needs measuring; until a `ResizeObserver` reported they guessed, so a phone's
+     Settings view opened every section for a moment and their effects held their lists, and the pane grid mounted its
+     splits before its chips. Each fix of the guess (a measure as the element attaches, before the first paint; no
+     layout box under a hidden host; a reveal into a box of no size) found another edge in review. Options: keep
+     measuring with those cases handled (and the next ones), or the viewport, as the chrome and the sheets already did.
+     Taken: the viewport, `useNarrowViewport()` of `/v1/web` (`matchMedia("(width < 48rem)")`, known before the first
+     render), for the chrome, the sheets, the things layer's components and the pane grid alike. The cost: a narrow
+     pane on a desktop (a Settings view in a 300 px tab) shows the desktop form; where only a look should follow its
+     pane, a CSS container query reflows it, each pane's body being the query container of the view in it. A sheet
+     opened on a phone stays a sheet until it closes, also when the viewport widens, so its history entry is never
+     hidden.
