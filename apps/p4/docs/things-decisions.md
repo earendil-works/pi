@@ -976,9 +976,9 @@ problem and recommendation.
 
 ## The UI item: Super Admin, views, routes and the pane grid (Mario and the designer, 2026-11-29 and 30)
 
-175. Its family parts are superseded by 184 and 185. DECIDED (Mario: D174, D186, D194 in the p4 decision log; the
-     designer `ux-admin`'s answers taken for him under D195, logged as D197 to D226, D245, D247 and D251 (U58-U60) with
-     the U-numbers; the issues approved by three reviewers, D227; the main session's D246):
+175. Its family parts are superseded by 184 and 185, its one home view by 189. DECIDED (Mario: D174, D186, D194 in the
+     p4 decision log; the designer `ux-admin`'s answers taken for him under D195, logged as D197 to D226, D245, D247 and
+     D251 (U58-U60) with the U-numbers; the issues approved by three reviewers, D227; the main session's D246):
      - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super
        admin view. full tree on the left, whatever is selected on the right, itself a panel grid"): `/` shows the base's
        home view (`homeView`, Super Admin) over the person's topmost workspaces, for everyone; `things.pi` names the
@@ -1396,3 +1396,21 @@ problem and recommendation.
      owner stays mounted, an open sheet follows the viewport as drawer or modal until it closes, so its history entry
      is never hidden; an owner the new form replaces (Who may's cards turning into the table) unmounts and takes its
      sheet and entry with it.
+
+## Home's views (ERNDL-1254's polish, 2026-12-02)
+
+189. DECIDED (Mario, 2026-12-02: "how can i have a different default, like i can for workspaces?"; his example, Max's app
+     switcher as a home view; amends 175's "Super Admin is home"): **home takes several views, chosen as a workspace's
+     are.** `homeView(self, { view, title, View, route? })` registers any number, one per id (a second of an id is
+     reported, the first by plugin name keeps it); Super Admin is one. `/` shows the first match of home's order: a
+     valid `?view=`, the person's remembered choice (with preferences), the install's default, the first home view by
+     plugin name; an id no home view has is skipped; with none registered, "nothing to show yet". It is decided by the
+     same order code as a workspace's (`useViewOrder` with the owner `{ kind: "home" }`), and home addresses pin their
+     view as every address does (`/` becomes `/?view=things.admin`), so a copied home link opens the same view for a
+     reader whose default is another. The install's default is an owner's setting for everyone: one row of the things
+     store (`things.home`), read by every person through `HomeDefault` (`/v1`), its `setView` given by the tick `set`
+     to owners only; an owner sets it from home's View menu ("Use as home for everyone"). Home's View menu lists the
+     home views (no Settings: home has none). Rejected: one home view plus Start in; leaving home addresses unpinned (a
+     copied piece would reach another reader's view, which parses it as its own); the default as a column on every
+     workspace line (used on Pi's only, and people not present in Pi never hold its `Workspace`); setting it in Pi's
+     Settings or on `/me` (home's View menu is where home views are chosen).
