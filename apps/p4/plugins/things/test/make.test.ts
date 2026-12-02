@@ -812,6 +812,9 @@ describe("fixed things", () => {
 			write: async () => {
 				throw new Error("reached the commit");
 			},
+			offered: async () => {
+				throw new Error("reached the model check");
+			},
 			tree: undefined as never,
 			pending: { begin: async () => {}, settled: () => {}, undo: async () => {} } as unknown as PendingMakesRun,
 		};

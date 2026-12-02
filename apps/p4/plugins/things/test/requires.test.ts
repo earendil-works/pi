@@ -2,12 +2,17 @@
 // `answer` requirement lost while `making` awaited refuses the make (`forbidden`, `requirementLost`) and runs the
 // parts' `deleted` (the fixed thing's too), with and without `tick`; with `tick`, an answer without it refuses too;
 // `"agents"` asks for the Agents party's answer: given, withheld where the thing is linked, and vetoed below on the
-// Agents row.
+// Agents row. A `model` requirement (ERNDL-1260) asks whether a new session's agents there are offered the model, just
+// before the commit: offered makes; not offered, no models there, or lost while `making` awaited (Use withheld, the
+// model provider unlinked) refuses the make (`forbidden`, `modelNotOffered`) and runs the parts' `deleted`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type Reference, until } from "@earendil-works/p4/v1";
+import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { eventually } from "../../../test/until.ts";
+import { providersServer } from "../../providers/test/server-world.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { Requirement } from "../requires.ts";
@@ -137,5 +142,79 @@ describe("an `answer` requirement", () => {
 			},
 		];
 		assert.equal(await outcome(room()), "made");
+	});
+});
+
+describe("a `model` requirement (ERNDL-1260)", () => {
+	/** The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`. */
+	async function models() {
+		const p = await providersServer([], [FIXED_FACET, { name: "p4-test-model-provider", facet: fauxServer }]);
+		await until(await p.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+		const ada = await p.person("Ada");
+		const space = await p.things.makeWorkspace(
+			{ kind: "things.plain", workspace: p.pi, name: "Space", input: {}, by: BY },
+			context,
+		);
+		const room = () =>
+			p.things.makeWorkspace(
+				{ kind: TestRoom.name, name: "Room", workspace: space, input: {}, by: { kind: "person", person: ada.id } },
+				context,
+			);
+		return { p, ada, space, room };
+	}
+
+	it("makes with a model offered there; refuses one not offered, and any in a workspace with no models", async () => {
+		const { p, ada, space, room } = await models();
+		try {
+			const require = (provider: string, model: string) => {
+				FIXED.requires = [{ kind: "model", workspace: space, model: { provider, model, thinking: "off" } }];
+			};
+			require("no-provider", "faux-1");
+			assert.equal(await outcome(room()), "forbidden modelNotOffered", "no models here");
+			const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
+			require(thing, "faux-1");
+			assert.equal(await outcome(room()), "made");
+			require(thing, "no-such-model");
+			assert.equal(await outcome(room()), "forbidden modelNotOffered");
+		} finally {
+			await p.close();
+		}
+	});
+
+	it("lost while `making` awaited (the agents' Use withheld, or the provider unlinked) refuses the make and runs its parts' `deleted`", async () => {
+		const { p, ada, space, room } = await models();
+		try {
+			for (const lose of ["withhold", "unlink"] as const) {
+				resetFixed();
+				const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
+				FIXED.requires = [
+					{ kind: "model", workspace: space, model: { provider: thing, model: "faux-1", thinking: "off" } },
+				];
+				const gate = Promise.withResolvers<void>();
+				FIXED.gate = gate.promise;
+				const made = outcome(room());
+				await eventually(
+					() => FIXED.making.length,
+					(n) => n > 0,
+				);
+				if (lose === "withhold")
+					await p.things.setTicks(
+						{
+							source: BY,
+							ticks: [{ workspace: space, thing, party: { kind: "agents" }, tick: "use", gives: false }],
+						},
+						context,
+					);
+				else await p.things.unlink({ workspace: space, thing }, context);
+				gate.resolve();
+				assert.equal(await made, "forbidden modelNotOffered", lose);
+				await eventually(
+					() => FIXED.deleted.length,
+					(n) => n >= FIXED.making.length,
+				);
+			}
+		} finally {
+			await p.close();
+		}
 	});
 });

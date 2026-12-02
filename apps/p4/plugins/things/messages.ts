@@ -48,6 +48,7 @@ export const messages = defineMessages("things", {
 		fixedHereOnly: "This belongs to its workspace: it can't be linked anywhere else.",
 		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
 		requirementLost: "This could not be made: something it needs is no longer available to you. Try again.",
+		modelNotOffered: "This could not be made: its model is not offered here any more. Choose another.",
 		aThing: "A thing",
 		workspaces: "Workspaces",
 		pi: "Pi",

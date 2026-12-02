@@ -66,6 +66,7 @@ import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
+import { modelOffered } from "./model-offered.ts";
 import { MarkWrites } from "./my-marks.ts";
 import { OneSeeding } from "./one.ts";
 import { type MadeNow, PendingMakesRun } from "./pending-makes.ts";
@@ -372,6 +373,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hooks: () => hooks.value,
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
 			makes: async (workspace, caller) => world!.answerNow(workspace, workspace, caller)?.makes ?? [],
+			offered: modelOffered(() => runtime.value.host),
 			tree,
 			pending: pendingRun,
 		};

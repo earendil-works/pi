@@ -42,7 +42,7 @@ import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { PendingMake, PendingMakesRun } from "./pending-makes.ts";
-import { checkRequirements, type Requirement } from "./requires.ts";
+import { checkModels, checkRequirements, type ModelOffered, type Requirement } from "./requires.ts";
 import type { Changes } from "./tables.ts";
 import { type Made, makeRefusal, makeWorkspaceRefusal, type TreeWrites } from "./tree.ts";
 import type { Without, WorkspaceKindInfo } from "./workspace.ts";
@@ -58,6 +58,8 @@ export type MakeStore = {
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked): Promise<R>;
 	/** What `caller` may make in `workspace` now (one question of the World, not live). */
 	makes(workspace: string, caller: Caller, ctx: Ctx<P4Principal>): Promise<Makes>;
+	/** Whether a new session's agents in a workspace are offered a model (a `model` requirement). */
+	readonly offered: ModelOffered;
 	readonly tree: TreeWrites;
 	readonly pending: PendingMakesRun;
 };
@@ -140,6 +142,8 @@ export async function make(
 				: { thing, workspace: request.workspace, input: request.input, by: request.by };
 		const answer = answerOf(target, await prepare(store, own, args, ctx));
 		const fixed = await prepareFixed(store, thing, answer.fixed, request.by, parts, ctx);
+		// Just before the commit: what no commit can read (the models a new session's agents there are offered).
+		await checkModels(answer.requires, store.offered, ctx);
 		const made: Made = {
 			...request,
 			thing,
