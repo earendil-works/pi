@@ -100,6 +100,7 @@ describe("the entry points", () => {
 			"ThingRowOrder",
 			"ThingsList",
 			"ThinkingLevel",
+			"VIEW_ID_PATTERN",
 			"WhoMay",
 			"Workspace",
 			"checkValue",

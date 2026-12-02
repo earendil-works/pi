@@ -1,5 +1,5 @@
-// The page's address (`src/api/v1/route.ts`): `routeOf` reads home with its view and piece, `/me`, a target in a face with the
-// view's piece, and nothing else; `targetPath` and `homePath` write them back, so every address round-trips; a
+// The page's address (`src/api/v1/route.ts`): `routeOf` reads home with its view and piece, `/me`, a target in a face
+// with the view's piece, and nothing else; `targetPath` and `homePath` write them back, so every address round-trips; a
 // malformed escape is no address; the reserved first segments are the base's.
 
 import assert from "node:assert/strict";

@@ -11,18 +11,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1";
-import {
-	BROWSER_SKIP,
-	DESKTOP,
-	type OpenedPage,
-	openPage,
-	PHONE,
-	SHOTS,
-	type Viewport,
-} from "@earendil-works/p4/v1/testing";
-import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { at, chromePage, locate } from "./chrome-page.ts";
+import { recordFrames, releaseFrames } from "../../things/test/page-world.ts";
+import { at, chromePage, locate, ownerPage } from "./chrome-page.ts";
 
 /** The chrome's thing fixtures: a card kind of two views implementing a shape, whose interface view is its outline. */
 const KINDS = "test/plugins/chrome-kinds";
@@ -192,6 +184,35 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
+	// Opus, rw-1254h round 1, should 3: the menu rendered while home had no view yet, its trigger reading "View".
+	it("at home shows no menu until home shows a view, as a target's waits for its page", async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				await recordFrames(page);
+				// The install's default held back from the document's start: home's order waits for it.
+				await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+					source: `window.gate.match = "things.home-default";`,
+				});
+				await page.open("/");
+				await page.browser.wait(`window.gate.held.length > 0 && document.querySelector("[data-top-bar]") !== null`);
+				await page.browser.evaluate(
+					"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))",
+				);
+				assert.deepEqual(
+					await page.browser.evaluate(
+						`[document.querySelector("[data-frame]").dataset.frame, document.querySelector("[data-view-menu]") === null]`,
+					),
+					["home", true],
+				);
+				await releaseFrames(page);
+				await at(page, "/?view=test-app.home");
+				await page.browser.wait(`document.querySelector("[data-view-menu]")?.textContent === "Home view"`);
+			},
+			{ viewport: DESKTOP, plugins: ["test/plugins/test-home"] },
+		);
+	});
+
 	for (const colorScheme of ["light", "dark"] as const) {
 		it(`at home lists the home views; an owner makes the shown one everyone's (desktop, ${colorScheme})`, async () => {
 			await asOwner({ viewport: DESKTOP, colorScheme }, async (page) => {
@@ -241,7 +262,10 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 		it(`at home on a phone: the View sheet's Home section, with the owner's button (${colorScheme})`, async () => {
 			await asOwner({ viewport: PHONE, colorScheme }, async (page) => {
 				await page.open("/?view=test-home.launcher");
-				await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
+				// Connected, so the bar's buttons no longer move (the connection chip shows only until then).
+				await page.browser.wait(
+					`document.querySelector("[data-launcher]") !== null && document.querySelector("[data-connection]") === null`,
+				);
 				await page.browser.click("[data-view-button]");
 				await page.browser.wait(
 					`document.querySelector("[data-view-sheet-workspace] [data-view-set-home]") !== null`,
@@ -268,43 +292,12 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
-/**
- * A page of the chrome with the test app and the second home view, signed in as the machine's owner, whose roots the
- * fixtures answer (none): closed however `fn` ends, after checking the page and the server reported nothing.
- */
-async function asOwner(
+/** A page of the chrome with the test app and the second home view, signed in as the machine's owner. */
+function asOwner(
 	look: { readonly viewport: Viewport; readonly colorScheme: "light" | "dark" },
 	fn: (page: OpenedPage) => Promise<void>,
 ): Promise<void> {
-	const page = await openPage(
-		{
-			plugins: ["test/plugins/test-app", "test/plugins/test-home", "test/plugins/things-fixtures"],
-			as: async (server, ctx) => {
-				const owner = await server.host.root(
-					async (rctx) => (await rctx.get(ThingsStore, {})).machineOwner({}, rctx),
-					ctx,
-				);
-				const caller = `person:${owner.person}`;
-				await server.host.root(async (rctx) => {
-					const fixtures = await rctx.get(Fixtures, {});
-					const list = "things.roots-list";
-					await fixtures.rows({ list, params: { archived: false }, caller, rows: [] }, rctx);
-					await fixtures.admit({ list, params: { archived: false }, caller, admitted: true }, rctx);
-				}, ctx);
-				return { kind: "person", id: owner.person, name: owner.name };
-			},
-			viewport: look.viewport,
-			colorScheme: look.colorScheme,
-		},
-		context,
-	);
-	try {
-		await fn(page);
-		assert.deepEqual(page.browser.errors, []);
-		assert.deepEqual(page.server.errors, []);
-	} finally {
-		await page.close(context);
-	}
+	return ownerPage(["test/plugins/test-app", "test/plugins/test-home"], look, fn);
 }
 
 /** The install's default home view as the server's store has it (`null`: none). */

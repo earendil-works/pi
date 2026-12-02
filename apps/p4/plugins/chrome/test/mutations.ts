@@ -530,8 +530,30 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1254 home: the View menu at home lists the home views",
 		file: `${C}/view-menu.tsx`,
-		find: 'page.kind === "home" ? HOME : undefined',
+		find: "shownHome === undefined ? undefined : HOME",
 		replace: "undefined",
+		tests: [`${C}/test/view-menu.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 home: the View menu at home waits for home's view",
+		file: `${C}/view-menu.tsx`,
+		find: "shownHome === undefined ? undefined : HOME",
+		replace: 'page.kind === "home" ? HOME : undefined',
+		tests: [`${C}/test/view-menu.test.ts`],
+	},
+	{
+		rule: "ERNDL-1254 phone: an open View sheet closes when the page's view changes in place",
+		file: `${C}/phone-bar.tsx`,
+		find: "if (changed && viewOpen) close();",
+		replace: "",
+		tests: [`${C}/test/phone-bar.test.ts`],
+		fails: "[data-view-sheet]",
+	},
+	{
+		rule: "ERNDL-1254 phone: an open View sheet stays while the page's view stays",
+		file: `${C}/phone-bar.tsx`,
+		find: "const changed = opened.current !== props.view;",
+		replace: "const changed = true;",
 		tests: [`${C}/test/view-menu.test.ts`],
 	},
 	{

@@ -139,8 +139,13 @@ function home(view: string): HomeEntry {
 	return { view, title: { namespace: "test", key: view, params: [] }, View: () => null, route: undefined };
 }
 
+/** Home views as the registry composes them: by id, in plugin order. */
+function byId(...entries: readonly HomeEntry[]): ReadonlyMap<string, { readonly value: HomeEntry }> {
+	return new Map(entries.map((value) => [value.view, { value }]));
+}
+
 describe("the order of home", () => {
-	const views = [home("things.admin"), home("apps.switcher")];
+	const views = byId(home("things.admin"), home("apps.switcher"));
 	const of = (over: Partial<HomeFacts>) =>
 		picked(orderHome({ asked: undefined, installDefault: null, views, ...over }));
 
@@ -162,6 +167,31 @@ describe("the order of home", () => {
 	});
 
 	it("is none with no home view, whatever the address and the default name", () => {
-		assert.equal(picked(orderHome({ asked: "things.admin", installDefault: "things.admin", views: [] })), "none");
+		assert.equal(picked(orderHome({ asked: "things.admin", installDefault: "things.admin", views: byId() })), "none");
+	});
+
+	// Astra, rw-1254h round 1, should 4: each step is one keyed read, never a walk of the home views.
+	it("reads the home views by id: no other entry is looked at", () => {
+		let reads = 0;
+		const counted = (view: string): HomeEntry => ({
+			get view() {
+				reads += 1;
+				return view;
+			},
+			title: { namespace: "test", key: view, params: [] },
+			View: () => null,
+			route: undefined,
+		});
+		const many = new Map(
+			Array.from({ length: 100 }, (_, i) => [`home.${i}`, { value: counted(`home.${i}`) }] as const),
+		);
+		const asked = orderHome({ asked: "home.99", installDefault: null, views: many });
+		const fallback = orderHome({ asked: "gone", installDefault: "home.42", views: many });
+		const first = orderHome({ asked: undefined, installDefault: null, views: many });
+		assert.equal(reads, 0);
+		// Compared by identity (`Object.is`): no comparison reads an id either.
+		assert.equal(asked.kind === "shown" ? asked.entry : undefined, many.get("home.99")?.value);
+		assert.equal(fallback.kind === "shown" ? fallback.entry : undefined, many.get("home.42")?.value);
+		assert.equal(first.kind === "shown" ? first.entry : undefined, many.get("home.0")?.value);
 	});
 });

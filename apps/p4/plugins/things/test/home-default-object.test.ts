@@ -15,7 +15,6 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { VIEW_ID } from "../../../src/api/v1/route.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { THINGS, type World, world } from "./world.ts";
 
@@ -75,16 +74,18 @@ describe("the install's default home view", () => {
 		await assert.rejects(w.host.get(HomeDefault, {}, context, { readyTimeout: 500 }), forbidden);
 	});
 
-	it("takes exactly the ids the base's view id rule takes", async () => {
-		for (const view of ["things.admin", "a", "x".repeat(64), "Not a view", "", "a/b", "-a", "x".repeat(65)]) {
-			const taken = await setAsOwner(view).then(
+	it("takes a view id's characters only", async () => {
+		const taken = ["things.admin", "a", "x".repeat(64), "test-home.launcher", "a_b-c.d"];
+		const refused = ["Not a view", "", "a/b", "-a", ".a", "x".repeat(65), "Things.admin"];
+		for (const view of [...taken, ...refused]) {
+			const answer = await setAsOwner(view).then(
 				() => true,
 				(error: unknown) => {
 					if (isChordError(error)) return false;
 					throw error;
 				},
 			);
-			assert.equal(taken, VIEW_ID.test(view), view);
+			assert.equal(answer, taken.includes(view), view);
 		}
 	});
 

@@ -1,14 +1,14 @@
 // The page host, the view order and hosting in a browser (`page-view.ts`, `page-view.tsx`, `hosted-view.tsx`,
 // `app-reading.ts`), on the test app (`test/plugins/test-app/`): an address lacking its view gets the resolved one in
-// place (no Back step); a link to a child of the app is canonicalized to the app's workspace, for a member and a guest of
-// the child alike, the guest's app view at the child; the guest is denied the app's start; one address carries three
+// place (no Back step); a link to a child of the app is canonicalized to the app's workspace, for a member and a guest
+// of the child alike, the guest's app view at the child; the guest is denied the app's start; one address carries three
 // levels (the app's open, the child pane's tab, the items' focused pane) and Back steps through them; an opened id the
 // app no longer shows gives the guest the child's own view and a member the start; the Settings face and its stray
 // piece; home: `/` pinned in place to the first home view by plugin name, the install's default over it and the
-// address's view over that, a stale `?view=` replaced and the piece kept, at the phone's and the desktop's width, light
-// and dark; Pi opens no view of its own here (Super Admin's isn't installed: Settings); the tabs host keeps
-// the focused tab's piece in the address and the others' in storage, a reload restoring them. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// address's view over that, a stale `?view=` replaced and the piece kept (a piece addressed to one home view reaches it
+// only with its `?view=`), at the phone's and the desktop's width, light and dark; Pi opens no view of its own here
+// (Super Admin's isn't installed: Settings); the tabs host keeps the focused tab's piece in the address and the others'
+// in storage, a reload restoring them. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -129,6 +129,12 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await page.open("/w.x?view=test-app.home");
 						await page.browser.wait(`document.querySelector("[data-home]")?.dataset.home === "w.x"`);
 						assert.equal(await page.browser.evaluate("location.search"), "?view=test-app.home");
+						// Astra, rw-1254h round 1, must 2: a link made for one home view names it, so another default
+						// doesn't take its piece (Super Admin's tab keys, ERNDL-1274's links).
+						await page.open("/plugins");
+						await at(page, "/?view=test-home.launcher");
+						await page.open("/plugins?view=test-app.home");
+						await page.browser.wait(`document.querySelector("[data-home]")?.dataset.home === "plugins"`);
 						// A default no home view has is skipped: the first by plugin name opens.
 						await page.server.host.root(
 							async (ctx) => (await ctx.get(ThingsStore, {})).setHomeView({ view: "gone.view" }, ctx),
