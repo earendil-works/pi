@@ -5,6 +5,9 @@
 ### Added
 
 - `RemoteExecutionEnv.flushDir` and the daemon's `fsyncdir` operation (feature `fsyncdir`): a directory's list of names flushed to disk, Durable's new `FileSystem.flushDir`. A daemon released before it reports `not_supported` ([#12683](https://github.com/earendil-works/pi/issues/12683)).
+- `pi-env agent`: the daemon as a Radius relay host. `pi-env install` enrolls the machine with Radius (an enrollment code on stdin, `PI_ENV_CODE` or the device flow) and installs a user service (systemd user unit, LaunchAgent, scheduled task or Termux:Boot); the agent then serves pi-env sessions and HTTP/WebSocket port forwards (private, or public for anyone with the link) to the owner through Radius, with no open port. `enroll`, `status` and `uninstall` manage it (`docs/agent.md`).
+- `Connection`'s `transport` option: a connection over any byte stream to a daemon (`Transport`, `TransportEvents`) instead of a command, such as a Radius client channel to a machine running `pi-env agent`.
+- `runDaemon`: runs a deployed daemon once over SSH with arguments and stdin (for one-shot commands such as `pi-env install`).
 
 ### Fixed
 
