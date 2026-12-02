@@ -708,6 +708,10 @@ export const Hub = defineWorkspace("team.hub", {
   defaultTicks: { everyone: [makeTick(Team)] },
 });
 ```
+```ts
+// team/server.ts
+  workspaceServer(host, Hub, {});                            // no hooks: registered, so it can be made
+```
 ```tsx
 // team/contract.web.tsx
 /** One workspace kind the hub shows: its pane, given the piece after the opened id. */
@@ -778,6 +782,7 @@ export function HubView({ workspace, route }: WorkspaceViewProps<string | undefi
   components, so the token lives in `contract.web.tsx`.
 - Navigate inside the app with `route.go(id)` (a history step); the View menu is the way out.
 - A guest of one team gets that team as the app's `workspace`, never a name above it.
+- Every workspace kind is served with `workspaceServer`, hooks or not: one that isn't can't be made.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "App addresses"](target-api.md#the-address-the-base-owns-the-front-each-view-its-piece);
 tutorial [ch12](tutorial/12-an-app.md).
