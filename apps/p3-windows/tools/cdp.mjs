@@ -1,5 +1,5 @@
-// Talks to the app's page over the Chrome DevTools Protocol (CDP) from the Mac, through tools/vm's SSH tunnel to
-// WebView2's DevTools port (opened by WebView2's own environment variable, no code in the app).
+// Talks to the app's page (the stand-in Pi's) over the Chrome DevTools Protocol (CDP) from the Mac, through tools/vm's
+// SSH tunnel to WebView2's DevTools port (opened by WebView2's own environment variable, no code in the app).
 //   node cdp.mjs <port> eval '<expression>'      prints the JSON value (promises are awaited)
 //   node cdp.mjs <port> screenshot <file.png>    the page's pixels only
 import { writeFile } from "node:fs/promises";
@@ -15,7 +15,11 @@ const page = await (async () => {
 			const listed = await fetch(`http://127.0.0.1:${port}/json/list`, {
 				signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
 			});
-			const found = (await listed.json()).find((t) => t.type === "page");
+			// The stand-in Pi's page: WebView2's first `about:blank` may be listed before it (Pi.UITests/DevTools.cs
+			// waits the same way).
+			const found = (await listed.json()).find(
+				(t) => t.type === "page" && t.url.startsWith("https://pi-stand-in.example/"),
+			);
 			if (found) return found;
 			failure = new Error(`no page target on port ${port}`);
 		} catch (error) {

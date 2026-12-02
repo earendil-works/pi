@@ -583,6 +583,20 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void ARecoveryANewDocumentOvertookIsDropped() => TestThread.Run(thread =>
+	{
+		// Astra, review round 7: the document's script and its retry failed, and before the queued sign-in ran a new
+		// document committed with its own show; the sign-in then spent an owner link and navigated away from it.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("the first document's"));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
+	});
+
+	[TestMethod]
 	public void AFailureAgainBeforeAPageWasShownEndsTheApp() => TestThread.Run(thread =>
 	{
 		// No loop of sign-ins; the app ends through the view (Opus, the Polish re-review: thrown into WebView2's

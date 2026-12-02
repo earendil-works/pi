@@ -102,11 +102,18 @@ shot() {
 	rm -f "$file"
 	case $TARGET in
 		qemu)
-			printf 'screendump %s -f png\n' "$file" | nc -U "$QEMU_DIR/monitor.sock" -w 1 >/dev/null
-			for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$file" ] && break; sleep 0.3; done ;;
+			# QEMU's monitor reads a path from its own working directory and splits one with a space: it writes to an
+			# absolute path of its own, moved into place.
+			local dump
+			dump=$(mktemp -d /tmp/pi-vm-shot.XXXXXX)/screen.png
+			printf 'screendump %s -f png\n' "$dump" | nc -U "$QEMU_DIR/monitor.sock" -w 1 >/dev/null
+			for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$dump" ] && break; sleep 0.3; done
+			[ -s "$dump" ] && mv "$dump" "$file"
+			rm -rf "$(dirname "$dump")" ;;
 		parallels)
 			prlctl capture "$PRL_VM" --file "$file" >/dev/null ;;
 	esac
+	[ -s "$file" ] || { echo "shot: no screenshot was written" >&2; exit 1; }
 	echo "$file"
 }
 

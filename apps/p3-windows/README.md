@@ -36,9 +36,9 @@ do). SSH commands run in Windows' service session, where windows are invisible, 
 signed-in user's session through a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened
 by WebView2's own environment variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the
 app, and reached through an SSH tunnel; any process in the VM can reach that port, which is harmless with the stand-in
-but would give it the owner's page once p3 runs there. Under QEMU, WebView2 renders on the CPU, so numbers need
-Parallels (with its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the window's first
-frames come late.
+but gives it the owner's page once the window shows a real Pi (ERNDL-1227). Under QEMU, WebView2 renders on the CPU, so
+numbers need Parallels (with its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the
+window's first frames come late.
 
 On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64 -p:Platform=x64`, `dotnet test
 Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests` on the desktop (`tools/vm` passes
@@ -107,7 +107,8 @@ check` does not cover C#.
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20
   starts; 0 of 40 once the page waits for its first contentful paint).
 - Alt+Left and the mouse's back button go back in the page's history (WebView2's browser keys are on): to the used owner
-  link, once p3 runs there. Swipe navigation is off.
+  link, once a real Pi's owner link loads (ERNDL-1227; redeeming the link natively, as the Mac does, avoids it). Swipe
+  navigation is off.
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
   XAML keyboard accelerator never sees F11 once the page has the keyboard (`Pi/FullScreenKey.cs`).
 - The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
