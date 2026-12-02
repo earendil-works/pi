@@ -15,23 +15,16 @@ import {
 	type StoreSelf,
 	type TableDefinition,
 } from "@earendil-works/p4/v1";
-import type { GroupMembers, Groups, Persons } from "./people.ts";
-import type {
-	Links,
-	Marks,
-	SummaryForms,
-	Switches,
-	Tables,
-	Things,
-	TickRows,
-	WorkspaceMembers,
-	Workspaces,
-} from "./tables.ts";
+import { foldName } from "./fold.ts";
+import type { GroupMembers } from "./people.ts";
+import type { Links, Marks, SummaryForms, Switches, Tables, TickRows, WorkspaceMembers } from "./tables.ts";
 
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
 
-const THINGS = { columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "linkCount", ...FACTS] } as const;
+const THINGS = {
+	columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "linkCount", "fixed", ...FACTS],
+} as const;
 
 const WORKSPACES = {
 	columns: [
@@ -107,14 +100,14 @@ type CacheOf<D, S> = D extends TableDefinition<infer C, infer K>
 
 /** The things store's caches (see `openCaches`). */
 export type Caches = {
-	readonly things: CacheOf<typeof Things, typeof THINGS>;
-	readonly workspaces: CacheOf<typeof Workspaces, typeof WORKSPACES>;
+	readonly things: ReturnType<typeof cacheThings>;
+	readonly workspaces: ReturnType<typeof cacheWorkspaces>;
 	readonly links: CacheOf<typeof Links, typeof LINKS>;
 	readonly members: CacheOf<typeof WorkspaceMembers, typeof MEMBERS>;
 	readonly switches: CacheOf<typeof Switches, typeof SWITCHES>;
 	readonly ticks: CacheOf<typeof TickRows, typeof TICKS>;
-	readonly persons: CacheOf<typeof Persons, typeof PERSONS>;
-	readonly groups: CacheOf<typeof Groups, typeof GROUPS>;
+	readonly persons: ReturnType<typeof cachePersons>;
+	readonly groups: ReturnType<typeof cacheGroups>;
 	readonly groupMembers: CacheOf<typeof GroupMembers, typeof GROUP_MEMBERS>;
 	readonly marks: CacheOf<typeof Marks, typeof MARKS>;
 	readonly forms: CacheOf<typeof SummaryForms, typeof SUMMARY_FORMS>;
@@ -149,18 +142,39 @@ export function readsOf(c: Caches, read: CheckRead): Reads {
 /** Every cached table of the things store, opened in its factory over its tables `t`. */
 export function openCaches(self: StoreSelf, t: Tables): Caches {
 	return {
-		things: self.cache(t.things, THINGS),
-		workspaces: self.cache(t.workspaces, WORKSPACES),
+		things: cacheThings(self, t),
+		workspaces: cacheWorkspaces(self, t),
 		links: self.cache(t.links, LINKS),
 		members: self.cache(t.workspaceMembers, MEMBERS),
 		switches: self.cache(t.switches, SWITCHES),
 		ticks: self.cache(t.ticks, TICKS),
-		persons: self.cache(t.persons, PERSONS),
-		groups: self.cache(t.groups, GROUPS),
+		persons: cachePersons(self, t),
+		groups: cacheGroups(self, t),
 		groupMembers: self.cache(t.groupMembers, GROUP_MEMBERS),
 		marks: self.cache(t.marks, MARKS),
 		forms: self.cache(t.summaryForms, SUMMARY_FORMS),
 	};
+}
+
+/*
+ * The named rows are kept with their name folded (`sort`, `fold.ts`): what lists order by and a comparison reads with
+ * no allocation (the name itself when folding changes nothing).
+ */
+
+function cacheThings(self: StoreSelf, t: Tables) {
+	return self.cache(t.things, { ...THINGS, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+}
+
+function cacheWorkspaces(self: StoreSelf, t: Tables) {
+	return self.cache(t.workspaces, { ...WORKSPACES, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+}
+
+function cachePersons(self: StoreSelf, t: Tables) {
+	return self.cache(t.persons, { ...PERSONS, map: (row) => ({ ...row, sort: foldName(row.name) }) });
+}
+
+function cacheGroups(self: StoreSelf, t: Tables) {
+	return self.cache(t.groups, { ...GROUPS, map: (row) => ({ ...row, sort: foldName(row.name) }) });
 }
 
 /** A cached row of each table, as the World reads it. */

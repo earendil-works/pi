@@ -478,6 +478,7 @@ export class TreeWrites {
 			madeByKey: sourceKey(by),
 			madeAt: now,
 			linkCount: links,
+			fixed: false,
 			...newFacts(now),
 		});
 	}

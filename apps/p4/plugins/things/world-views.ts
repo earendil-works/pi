@@ -126,7 +126,7 @@ export class Views implements WorldReads {
 		return this.#w.isLeaf(kind);
 	}
 
-	/** The names from below the root down to `workspace` (memoized for workspaces holding others). */
+	/** The folded names from below the root down to `workspace` (memoized for workspaces holding others). */
 	pathNames(workspace: string): string {
 		const known = this.#paths.get(workspace);
 		if (known !== undefined) return known;
@@ -134,7 +134,7 @@ export class Views implements WorldReads {
 		const line = this.c.workspaces.get(this.#lineKey);
 		if (line === undefined) return "";
 		// A root's names are none (the names start below it).
-		const names = line.parent === "" ? "" : join(this.pathNames(line.parent), line.name);
+		const names = line.parent === "" ? "" : join(this.pathNames(line.parent), line.sort);
 		if (this.c.workspaces.index("children").get(workspace).size > 0) this.#paths.set(workspace, names);
 		return names;
 	}

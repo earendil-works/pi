@@ -215,6 +215,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				madeByKey: "plugin/test",
 				madeAt: 0,
 				linkCount: 1,
+				fixed: false,
 				...NO_FACTS,
 			});
 			tx.put(tables.links, { workspace, thing, of: Board.name });

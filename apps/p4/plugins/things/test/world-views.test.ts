@@ -708,6 +708,21 @@ function sessionsIn(put: Awaited<ReturnType<typeof setUp>>["put"], tx: Tx, under
 }
 
 describe("views, fixed cases", () => {
+	it("orders by the folded name: case and accents dropped, the id breaking ties", async (t) => {
+		const { world, write, put } = await setUp(t);
+		await write((tx) => {
+			for (const name of ["Zebra", "apple", "Ärger", "Arm"]) put.line(tx, name, "p2");
+		});
+		const view = world.views.open("by-name", {
+			viewer: { kind: "person", person: "owner" },
+			under: "p2",
+			depth: "here",
+			of: { kind: "kinds", kinds: [Plain.name] },
+			sort: [{ by: "name", dir: "asc" }],
+		});
+		assert.deepEqual(view.rows.map(keyOfRef), ["apple", "Ärger", "Arm", "Zebra"]);
+	});
+
 	it("a group viewer sees what a person in that group alone would: a private session it is put in, not another", async (t) => {
 		const { world, write, put } = await setUp(t);
 		await write((tx) => {

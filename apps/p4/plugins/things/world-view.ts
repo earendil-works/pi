@@ -19,7 +19,8 @@
 //
 // A comparison allocates nothing: the row being placed or found has its order computed once (`Decorated`); the row it
 // is compared with is read field by field as far as the comparison needs, its records through reused keys, its viewer's
-// marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts.
+// marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts. A text sort by name or
+// place compares the folded names the records keep (`sort`), so "apple" comes before "Zebra".
 
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention } from "./contract.ts";
@@ -56,7 +57,10 @@ export type WorldReads = {
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean;
 	/** Whether owner `state` sees thing `row` at its link in `workspace` (a route there keeps a tick). */
 	ownerSeesLink(state: ViewerState, row: ThingLine, workspace: string): boolean;
-	/** The names from below the root down to `workspace`, joined by `PATH_SEPARATOR` (memoized for containers). */
+	/**
+	 * The folded names (`sort`) from below the root down to `workspace`, joined by `PATH_SEPARATOR` (memoized for
+	 * containers).
+	 */
 	pathNames(workspace: string): string;
 	/** The memoized names of `workspace` (a container's), else `undefined`. */
 	knownNames(workspace: string): string | undefined;
@@ -587,13 +591,13 @@ export class View {
 	#compareText(sort: TextSort, ref: Ref, at: string, row: WorkspaceLine | ThingLine, other: string): number {
 		switch (sort.by) {
 			case "name":
-				return compareText(row.name, other);
+				return compareText(row.sort, other);
 			case "kind":
 				return compareText(row.kind, other);
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isLink(ref)) return this.#comparePlace(at, row.name, other);
-				return ref.parent === "" ? compareText("", other) : this.#comparePlace(ref.parent, ref.name, other);
+				if (isLink(ref)) return this.#comparePlace(at, row.sort, other);
+				return ref.parent === "" ? compareText("", other) : this.#comparePlace(ref.parent, ref.sort, other);
 		}
 	}
 
@@ -606,7 +610,7 @@ export class View {
 		if (known !== undefined) return compareJoined(known, tail, "", other);
 		const line = this.#lineOf(workspace);
 		if (line === undefined || line.parent === "") return compareJoined("", tail, "", other);
-		return compareJoined(this.#w.pathNames(line.parent), line.name, tail, other);
+		return compareJoined(this.#w.pathNames(line.parent), line.sort, tail, other);
 	}
 
 	/** The names down to workspace `workspace` (see `#comparePlace`), built: a decorated row's. */
@@ -614,7 +618,7 @@ export class View {
 		const known = this.#w.knownNames(workspace);
 		if (known !== undefined) return known;
 		const line = this.#lineOf(workspace);
-		return line === undefined || line.parent === "" ? "" : join(this.#w.pathNames(line.parent), line.name);
+		return line === undefined || line.parent === "" ? "" : join(this.#w.pathNames(line.parent), line.sort);
 	}
 
 	/** Workspace `workspace`'s line: before the commit inside a lookup, else now. */
@@ -778,13 +782,13 @@ export class View {
 	#textOf(sort: TextSort, ref: Ref, at: string, row: WorkspaceLine | ThingLine): string {
 		switch (sort.by) {
 			case "name":
-				return row.name;
+				return row.sort;
 			case "kind":
 				return row.kind;
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isLink(ref)) return join(this.#placeNames(at), row.name);
-				return ref.parent === "" ? "" : join(this.#placeNames(ref.parent), ref.name);
+				if (isLink(ref)) return join(this.#placeNames(at), row.sort);
+				return ref.parent === "" ? "" : join(this.#placeNames(ref.parent), ref.sort);
 		}
 	}
 
