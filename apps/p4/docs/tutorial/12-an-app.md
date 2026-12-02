@@ -2,8 +2,8 @@
 
 This chapter teaches the coding app as decided: no seeds, Coding's coding tools and subagents fixed things made in its
 own commit (target §8, "Fixed things"), everything else people make ([ERNDL-1275 p4: Coding app: the coding and
-project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail over World views, with read
-marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over
+project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail over World
+views, with read marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over
 World views](https://linear.app/earendil/issue/ERNDL-1276) and [ERNDL-1277 p4: Coding app: the
 rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4: kinds declare
 no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404), planned). None of
