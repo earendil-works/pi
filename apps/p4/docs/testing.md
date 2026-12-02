@@ -127,8 +127,10 @@ image with the installed pi-images and collects after it), the page's base built
 reloaded, `GET /_chord/web/base` answers its hash), and a third-party plugin written against the installed API alone
 (type-checked; its own tests run on the installed `/v1/testing`, the plugin tier and end to end, the installed server
 forking its workers from the release's bundle; loaded from the Pi's user root, asked over the data directory's socket: a
-launched server has no sign-in to connect a client with). Run the bench against the install with `--release` (or the
-script's `--bench`).
+launched server has no sign-in to connect a client with), and a third party's web facet (JSX, the page's host
+packages, `/v1/web`'s icons) type-checked against the install's declarations alone: every file the check reads is the
+facet's, the install's or TypeScript's library, and an icon outside `/v1/web`'s set is refused. Run the bench against
+the install with `--release` (or the script's `--bench`).
 
 **6. An edit of the base** (`test/apply.test.ts`): a copy of p4 (`test/copied.ts`, rule 9's layout) launched as
 `p4 server`, its base files edited as an owner editing p4 does, then applied: the apply names them as restart needed
