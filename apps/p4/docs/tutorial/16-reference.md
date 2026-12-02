@@ -34,7 +34,7 @@ main, the open points, the order the rework is built in, and a glossary.
     </div>
     <div class="main">
       <span class="input">claude-sonnet-4-5 ▾</span> <span class="chip">~/p3-things</span>
-      <div class="note">ModelPicker over useSessionModels; setModel behind steer on the agent thing (useHere(AgentKind))</div>
+      <div class="note">ModelPicker over useSessionModels; setModel behind configure (Settings) on the agent thing (useHere(AgentKind))</div>
       <div class="row"><span class="badge">$</span> bash · npm run check</div>
       <div class="row"><span class="badge k-notes">N</span> Changed · Deploy notes</div>
       <div class="note">Transcript; each tool call's card from toolCard (the generic card otherwise)</div>
@@ -240,7 +240,7 @@ What the tables leave out, with the target API's section:
 | `serveThing`, `ThingParts`, `Views`, `PluginTitles`, `MeSections`, `thingHarnessPart` | `thingServer`, `thingPage`, `workspacePage`, `interfaceHeading`, `interfaceViews`, `pluginTitle`, `preferenceView`, `thingHarness` |
 | no code mode in main's harness | code mode, kind tools deferred, `structuredOutputSchema` |
 | the session kind with Read, Send, Stop, Manage | the session workspace kind and the agent thing `harness.agent`, served on the server |
-| model and location written on the worker | the agent thing's `setModel` and `moveLocation` behind `steer`, also at spawn |
+| model and location written on the worker | the agent thing's `setModel` and `moveLocation` behind `configure` (Settings), also at spawn |
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `input`, `requires`, `without` |
 | `Made.workspace` (the parent) | `made({ workspace, parent })`, seed keys, `fixed`, `info.seeds` |
 | `thingsOfKind`, `WorkspaceChildren`, `Roots`, `UsableMachines`, unpaged | the lists of chapters 5 and 12, paged through the index |

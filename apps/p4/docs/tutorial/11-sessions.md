@@ -14,8 +14,8 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 - **The session workspace and its agent thing:** the workspace kind `sessions.session` (leaf, `agent: true`), the agent
   thing `harness.agent` (`AgentKind`) made as a **fixed seed** (`makeThing(..., { fixed, seed })`), served on the
   server.
-- **The agent thing's ticks:** Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive; private
-  sessions (`shared: false`).
+- **The agent thing's ticks:** Read, Send (every message; includes Read), Stop, Settings (`configure`: `setModel`,
+  `moveLocation`), Archive; private sessions (`shared: false`).
 - **Starting a session:** `makeIn` with the session's make input, start locations, the model picker
   (`useNewSessionModels`, `ModelPicker`), the nearest defaults shown but not sent (`useNearest`), and handing the new
   session to the app, which opens it in its own route (chapter 12).
@@ -98,11 +98,16 @@ Read without Send on A.
 | Read (`read`) | people and agents | see the transcripts (gives no member) |
 | Send (`send`) | people | write to the agents; includes Read |
 | Stop (`stop`) | people | stop a run; includes Read |
-| Model & location (`steer`) | people and agents | `setModel`, `moveLocation` |
+| Settings (`configure`) | people and agents | `setModel`, `moveLocation`; no Read |
 | Archive (`archive`) | people | `setArchived` |
 
-A's defaults: Everyone here Read and Send, a share's guests Read, the agents `steer`. The maker gets every tick. S
+A's defaults: Everyone here Read and Send, a share's guests Read, the agents `configure`. The maker gets every tick. S
 keeps the session's data (its row, its worker folder); A holds none and exposes S's settings behind its ticks.
+
+**Send is every message.** A turn, a steering message while a run goes on and a queued follow-up all need Send, and
+Send includes Read, as an editing tick includes the reading one (chapter 3): nobody writes to agents whose transcripts
+they can't see. Stop includes Read too. Settings changes the session's settings and gives no Read: the agents hold it
+by default to switch their own model or move, and that must not open every session's transcripts to them.
 
 **A fixed seed.** A is made with `fixed: true`: it is linked in S only, can't be unlinked or linked elsewhere, goes with
 S, and S has exactly one. While it is missing the session can't work. Its seed key (`seed: "agent"`) makes the make
@@ -254,10 +259,10 @@ export const AgentKind = defineThing("harness.agent", {
     read: { label: m("tickRead"), for: "all" },
     send: { label: m("tickSend"), for: "people", gives: ["read"] },   // Send includes Read
     stop: { label: m("tickStop"), for: "people", gives: ["read"] },   // Stop includes Read
-    steer: { label: m("tickModelLocation"), for: "all", gives: ["setModel", "moveLocation"] },
+    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation"] },   // "Settings"; no Read
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
-  defaultTicks: { everyone: ["read", "send"], agents: ["steer"], guests: ["read"] },
+  defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
 });
 ```
 
@@ -440,18 +445,18 @@ export function SessionHeader({ session }: { session: string }) {
   const main = settings?.find((chosen) => chosen.conversation === MAIN_CONVERSATION);
   const model = main?.model !== undefined ? main.model : sessionModel;
   const location = main?.location !== undefined ? main.location : sessionLocation;
-  const steer = agent && withTicks(agent.ref, "steer");                       // absent without Model & location
+  const settable = agent && withTicks(agent.ref, "configure");                // absent without Settings
   const archive = agent && withTicks(agent.ref, "archive");                   // absent without Archive
   return (
     <>
       <header>
         {models && (
           <ModelPicker models={models} value={model ?? null}
-            onChange={steer && ((next) => action.run((ctx) => steer.setModel({ conversation: MAIN_CONVERSATION, model: next }, ctx)))} />
+            onChange={settable && ((next) => action.run((ctx) => settable.setModel({ conversation: MAIN_CONVERSATION, model: next }, ctx)))} />
         )}
-        {steer && location !== undefined && (
+        {settable && location !== undefined && (
           <LocationChip session={session} value={location}
-            onMove={(next) => action.run((ctx) => steer.moveLocation({ conversation: MAIN_CONVERSATION, location: next }, ctx))} />
+            onMove={(next) => action.run((ctx) => settable.moveLocation({ conversation: MAIN_CONVERSATION, location: next }, ctx))} />
         )}
         {archive && archived !== undefined && (
           <button onClick={() => action.run((ctx) => archive.setArchived({ archived: !archived }, ctx))}>
@@ -484,7 +489,8 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 ```
 
 - **Every hook runs on every render.** `useWatch(agent?.ref.model)` reads `undefined` until A is found.
-- **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no `steer`, so no menu.
+- **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no Settings (`configure`), so no
+  menu.
 - **Below the header, `Transcript { session, conversation }`** draws a conversation with its composer and tool cards
   (inside the session view, chapter 12). It asks the worker, which checks the viewer's Read, Send and Stop on A for
   each call: Kim gets the transcript without a composer; Leo gets the composer but no Stop button.
@@ -524,10 +530,10 @@ function locationMove(things: readonly Machine[], session: HarnessSession) {
     execute: async ({ machine, folder }, api, ctx) => {
       const id = machineNamed(things, machine);
       const agent = session.things(AgentKind).at(-1);                     // the session's own agent thing
-      const steer = agent === undefined ? undefined : withTicks(agent.ref, "steer");
-      if (steer === undefined) throw forbidden("location_move: you may not move this conversation");
+      const settable = agent === undefined ? undefined : withTicks(agent.ref, "configure");
+      if (settable === undefined) throw forbidden("location_move: you may not move this conversation");
       // The server checks Work on the machine and the full path, with the message the agent reads.
-      await steer.moveLocation({ conversation: conversationKey(api.conversationId), location: { machine: id, folder } }, ctx);
+      await settable.moveLocation({ conversation: conversationKey(api.conversationId), location: { machine: id, folder } }, ctx);
       const result = { machine: id, folder };
       return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
     },
@@ -546,8 +552,8 @@ function machineNamed(things: readonly Machine[], named: string): string {
 
 - **`conversationKey(api.conversationId)`** turns Durable's conversation id into the key the agent thing uses
   (`ConversationKey`, the id as decimal text); `MAIN_CONVERSATION` is the main conversation's key.
-- **`session.things(AgentKind)`** gives the held things of another kind. The agent holds its own A (it has `steer` by
-  default), so the machine part finds it there.
+- **`session.things(AgentKind)`** gives the held things of another kind. The agent holds its own A (it has `configure`
+  by default), so the machine part finds it there.
 - **Kind tools are behind code mode;** the model finds `location_move` in the `location` namespace and calls it from a
   script, or the harness offers it directly if the plugin marks it `direct: true`.
 
@@ -583,7 +589,7 @@ toolCard(self, "location_move", {
 2. `making` reads p3's nearest defaults as the server: gpt-5.5, location This device, `~/p3-things`, shared. Anna has
    Use on This device, so the start is `at` that folder. `requires` names her Use and the model.
 3. The commit writes S, puts Anna and S's agent party in, gives Anna every workspace tick in S. `made` makes A, fixed,
-   with A's defaults: Everyone here Read and Send, guests Read, the agents `steer`, Anna every tick.
+   with A's defaults: Everyone here Read and Send, guests Read, the agents `configure`, Anna every tick.
 4. Leo is present in p3 and, because the session is shared, in S (people from above show). His rail lists Deploy fix
    with its run state; opening it shows the transcript and a composer (Read and Send from Everyone here), no Stop.
 
@@ -606,7 +612,7 @@ sees doesn't change.
 | API | What it does |
 |---|---|
 | `sessions.session` (`SessionWorkspace`) | the session workspace kind: a leaf with `agent: true`; its make input and `resolved` ([reference](16-reference.md)) |
-| `harness.agent` (`AgentKind`) | the agent thing: Read, Send, Stop, Model & location (`setModel`, `moveLocation`), Archive (`setArchived`) |
+| `harness.agent` (`AgentKind`) | the agent thing: Read, Send (includes Read), Stop (includes Read), Settings (`configure`: `setModel`, `moveLocation`), Archive (`setArchived`) |
 | `makeThing(things, Kind, { ..., seed, fixed, without }, ctx)` | the server's make; `seed` makes it retry-safe, `fixed` ties it to its workspace |
 | `resolved`, `requires`, `showsPeople` in `making`'s answer | what `made` gets; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |

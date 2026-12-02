@@ -267,7 +267,7 @@ The modal holds `<ShareAndTicks workspace thing />`, which any view may also emb
 ### `send-switches.tsx`: "may write to the agent"
 
 **Problem.** A session's ticks on its agents live on one thing, its agent thing (chapter 11). Its full table has five
-ticks (Read, Send, Stop, Model & location, Archive) and every party; Anna wants one question per person. **Example.**
+ticks (Read, Send, Stop, Settings, Archive) and every party; Anna wants one question per person. **Example.**
 Everyone here has Send on Weekly shop's agent thing by default, so Leo has it; Kim, a guest, doesn't (the agent thing
 gives guests Read only). Turning Leo off must withhold Leo's own row, not take Everyone's Send from Gran too; turning
 Kim on must give her row Send. **Rule.** A switch is one tick for one kind of party: show `effective`, write with

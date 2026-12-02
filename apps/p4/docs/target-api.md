@@ -510,7 +510,7 @@ export default defineFacet((_host, self) => {
   `{ thing, workspace, depth, kind, implements, ref, granted }`; `kind` names the thing's kind, `implements` the
   interface it implements (`""`: none). An interface-wide part (`thingHarness(self, Interface, part)`, section 7) is
   called with `InterfaceHeld<I>[]`: the same, its `ref` typed as the interface.
-- **The agent thing is held like any kind:** the agent has `steer` on its own agent thing by default (section 9), so
+- **The agent thing is held like any kind:** the agent has `configure` on its own agent thing by default (section 9), so
   `session.things(AgentKind)` has it.
 - **No tick, not held:** ✕ on every tick in the Agents row removes a thing from the list.
 - **A grant is checked twice:** `HeldThing.granted` (as published) decides which tools to install; the reference
@@ -1148,12 +1148,19 @@ export const AgentKind = defineThing("harness.agent", {
     read: { label: m("tickRead"), for: "all" },                                     // see the transcripts (gives no member)
     send: { label: m("tickSend"), for: "people", gives: ["read"] },                 // write to the agents; includes Read
     stop: { label: m("tickStop"), for: "people", gives: ["read"] },                 // stop a run; includes Read
-    steer: { label: m("tickModelLocation"), for: "all", gives: ["setModel", "moveLocation"] },
+    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation"] },   // "Settings"; no Read
     archive: { label: m("tickArchive"), for: "people", gives: ["setArchived"] },
   },
-  defaultTicks: { everyone: ["read", "send"], agents: ["steer"], guests: ["read"] },   // agents choose models, move
+  defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },   // agents choose models, move
 });                                                  // no make input: A holds no data, S does
 ```
+
+- **Send is every message:** a turn, a steering message during a run, a queued follow-up all need Send, and Send
+  includes Read (an editing tick includes the reading one, section 3): nobody writes to agents whose transcripts they
+  can't see. Stop includes Read the same way.
+- **Settings (`configure`) gives the session's settings, no Read:** the methods that choose models and locations
+  (with ERNDL-1250 also `setCompaction`). The agents hold it by default to switch their own model or move, which must
+  not open every session's transcripts to them.
 
 The agent thing's `archived`, `setArchived` and `archive` tick go with [ERNDL-1250 p4: The agent thing and
 SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) and [ERNDL-1264 p4: sessions reimplemented (session
@@ -1234,8 +1241,8 @@ How `making` resolves the input:
 - **S owns the session's data.** Its workspace kind's hooks, keyed by S, insert the session row and allocate the worker
   folder (`making`) and remove both (`deleted`, also after a refused make). A only reads and writes them; undoing a
   losing agent-thing seed never removes a surviving S's data.
-- **The session's own agent always runs its conversations.** Its ticks on A only gate the methods: with `steer`, it may
-  switch its model or move itself, through the same methods and checks.
+- **The session's own agent always runs its conversations.** Its ticks on A only gate the methods: with `configure`, it
+  may switch its model or move itself, through the same methods and checks.
 - **Subagents stay their own kind** (`subagents.subagents`). Its Use gives the `subagent` tool, so subagents can be
   switched on for a whole workspace from above; it configures a subagent's tool list only. Messages already queued
   for a subagent are delivered whatever happens to the subagents thing (withheld, hidden, unlinked); losing Use only
@@ -1285,8 +1292,8 @@ implement: ({ workspace, caller, self }) => {
 
 ### Models and locations: one writer
 
-- **Every explicit choice goes through A's `setModel` or `moveLocation`,** spawn included. Agents get `steer` on their
-  own A by default, so choosing a subagent's model and moving a conversation (where Work allows) work as on main.
+- **Every explicit choice goes through A's `setModel` or `moveLocation`,** spawn included. Agents get `configure` on
+  their own A by default, so choosing a subagent's model and moving a conversation (where Work allows) work as on main.
   There is no worker-side config write.
 - **Scope:** with `conversation`, that conversation (it wins over the default; `location: null` undoes a move, so it
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
@@ -1304,10 +1311,10 @@ implement: ({ workspace, caller, self }) => {
   inherited). A conversation with its own entry follows it: change it through A, as a change made in Durable directly
   is overwritten. A submit or a resume configures nothing; each waits, as for the holding, until the worker has applied
   the current settings.
-- **Checks:** A's admission gives the method (`steer`, `archive`). `SessionConfig` checks the rest: a model the
+- **Checks:** A's admission gives the method (`configure`, `archive`). `SessionConfig` checks the rest: a model the
   session's logins offer (`SessionModels`); a conversation of S; for a move, the machine rule (section 14) for the
-  caller, and Work there for S's agents. A coordinator moving another session's agent needs its own `steer` on that A
-  and that session's agents' Work.
+  caller, and Work there for S's agents. A coordinator moving another session's agent needs its own `configure` on that
+  A and that session's agents' Work.
 
 ### Reaching the worker
 
@@ -2321,9 +2328,9 @@ const settings = useWatch(agent?.ref.settings);                    // what was c
 const sessionModel = useWatch(agent?.ref.model);
 const chosen = settings?.find((c) => c.conversation === MAIN_CONVERSATION)?.model;
 const value = chosen !== undefined ? chosen : sessionModel;
-const steer = agent && withTicks(agent.ref, "steer");             // absent without "Model & location"
+const settable = agent && withTicks(agent.ref, "configure");      // absent without "Settings"
 <ModelPicker models={useSessionModels(session)} value={value}
-  onChange={steer && ((model) => action.run((ctx) => steer.setModel({ conversation: MAIN_CONVERSATION, model }, ctx)))} />
+  onChange={settable && ((model) => action.run((ctx) => settable.setModel({ conversation: MAIN_CONVERSATION, model }, ctx)))} />
 // below it: <Transcript session={session} conversation={MAIN_CONVERSATION} />, and <SettingsButton workspace={session} />
 ```
 
@@ -3127,7 +3134,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | machines: `everyone: []` with `@open` | people's Use, `everyone: ["use"]`; Work stays a tick that gives no member |
 | session kind with Read/Send/Stop/Manage | session workspace kind; the agent thing `harness.agent`, served on the server; the transcript stays on the worker; `Session({ id })` stays |
 | worker-local `local("harness.agent")` | renamed `harness.runtime` |
-| `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `steer`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
+| `HarnessSession.moveLocation`, `SessionFacts.moveLocation`, `configureAgent` writing the roster | the agent thing's `setModel`/`moveLocation` behind `configure`, on the server, for people and agents alike, also at spawn; `facts.moveLocation` retired |
 | a session default applied on every submit | applied when a conversation starts |
 | `harness.subagents`; queued subagent messages withdrawn when Use is withheld | `subagents.subagents`; queued messages are delivered whatever happens to the subagents thing; losing Use only stops offering the tool |
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? }) → { thing }` on each host (the wire method `Workspace.makeThing`; a workspace kind's `Workspace.makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `input`, `requires` and `without` |
