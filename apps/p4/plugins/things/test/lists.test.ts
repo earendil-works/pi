@@ -56,7 +56,6 @@ describe("the lists' orders", () => {
 			kind: "things.plain",
 			name: sort,
 			sort,
-			archived: { kind: "no" } as const,
 		});
 		const children = [child("w2", "a"), child("w1", "a"), child("w0", "b")];
 		assert.deepEqual(

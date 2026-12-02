@@ -6,8 +6,9 @@
 // `setShowsPeople`, `makeGroup`, `invite`; Manage ticks: `setTick`, one cell's manual row), and the internal
 // tick `make` (`makeThing`) is granted while `makes` offers anything (decision 173). Every change is one write of the
 // things store; a person's or an agent's is by hand (source `manual`, no one's to take back), the server's the things
-// plugin's; a make and an archive keep who did them (the person, the agent or the plugin) as history. What the design
-// checks at the commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation.
+// plugin's; a make keeps who did it (the person, the agent or the plugin) as history. What the design checks at the
+// commit (a make's pair, a move's two ends, an archive's Link) is checked in the write's own operation. An archived
+// workspace is held by nobody: its line is no workspace of the World's until restored (target §8).
 
 import {
 	type Admission,
@@ -30,7 +31,7 @@ import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
 import { DELETED, lastLink } from "./tree.ts";
-import { type ArchivedInfo, Workspace, type WorkspaceInfo } from "./workspace.ts";
+import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 
 /** What a holder of `Workspace` is admitted with: the workspace ticks granted. */
 type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[] };
@@ -85,7 +86,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				moveThing: ({ thing, from, without }, ctx) =>
 					store.move({ workspace, from, thing, ...(without === undefined ? {} : { without }), caller }, ctx),
 				archiveThing: ({ thing, archived }, ctx) =>
-					store.setArchived({ parent: workspace, thing, archived, by: actor, caller }, ctx),
+					store.setArchived({ parent: workspace, thing, archived, caller }, ctx),
 				hideThing: async ({ thing, shown }, ctx) => {
 					if (await isLinked(store, workspace, thing, ctx)) {
 						throw invalid("args", `things: ${thing} is linked in ${workspace}, not from above`, {
@@ -160,8 +161,8 @@ function admitWorkspace(
 }
 
 /**
- * A workspace's info as its holder sees it: its parent named only if they are present there (item 96), whether it is
- * archived and the app it inherits (from the answer), and its Opens with and two defaults (from its line).
+ * A workspace's info as its holder sees it: its parent named only if they are present there (item 96) and the app it
+ * inherits (from the answer), and its Opens with and two defaults (from its line).
  */
 function infoOf(
 	workspace: string,
@@ -174,7 +175,6 @@ function infoOf(
 		name: line?.name ?? "",
 		kind: line?.kind ?? "",
 		parent: parentOf(line, parent, answer),
-		archived: archivedOf(line, answer),
 		app: answer?.app ?? null,
 		// The line keeps "" for none (`setView` with "" clears it).
 		view: line === undefined || line.view === "" ? null : line.view,
@@ -182,16 +182,6 @@ function infoOf(
 		showsPeople: line?.showsPeople ?? true,
 	};
 }
-
-/** Whether a workspace is archived (target §8): its own mark (when, by whom) from its line, from above by the index. */
-function archivedOf(line: WorkspaceRow | undefined, answer: Answer | undefined): ArchivedInfo {
-	if (line !== undefined && line.archivedBy !== null)
-		return { kind: "here", at: line.archivedAt, by: line.archivedBy };
-	return answer?.archived === "above" ? ABOVE : NO;
-}
-
-const NO: ArchivedInfo = { kind: "no" };
-const ABOVE: ArchivedInfo = { kind: "above" };
 
 /** Where a workspace's parent is, under the hidden-names rule: none for the root, named only where the caller is present. */
 function parentOf(

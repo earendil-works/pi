@@ -1,10 +1,10 @@
 // `Settings` (target §18): the generic Settings view of a workspace or a thing, its sections stacked and each
-// collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so
-// it holds no list). A workspace: General (its name with Rename and Opens with where its parent gives them, its
-// archived state with Archive or Restore where the parent gives Link), What is here, Who is here, Who may. A thing as
-// seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens with and,
-// unless fixed, Remove or Delete by `onlyHere` (with `expect`); from above, its Hide switch and where it comes from;
-// then its kind's Settings part, then Who may. A bare row shows Who may only (a Manage ticks holder's).
+// collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so it holds no
+// list). A workspace: General (its name with Rename and Opens with where its parent gives them, Archive where the
+// parent gives Link: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
+// Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens
+// with and, unless fixed, Remove or Delete by `onlyHere` (with `expect`); from above, its Hide switch and where it
+// comes from; then its kind's Settings part, then Who may. A bare row shows Who may only (a Manage ticks holder's).
 
 import {
 	Button,
@@ -77,14 +77,7 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; 
 					target={{ kind: "workspace", workspace }}
 					view={info.view}
 				/>
-				{info.archived.kind === "no" ? null : (
-					<Text data-things-archived={info.archived.kind}>
-						{info.archived.kind === "here" ? t("archived") : t("archivedAbove")}
-					</Text>
-				)}
-				{parent === undefined ? null : (
-					<ArchiveButton archived={info.archived.kind === "here"} parent={parent} workspace={workspace} />
-				)}
+				{parent === undefined ? null : <ArchiveButton parent={parent} workspace={workspace} />}
 			</Section>
 			<Section marker="what" narrow={narrow} title={t("whatIsHere")}>
 				<WhatIsHere workspace={workspace} />
@@ -341,16 +334,11 @@ function GeneralView({
 	);
 }
 
-/** Archive or Restore a workspace right below `parent`, where `parent`'s reference gives Link. */
-function ArchiveButton({
-	workspace,
-	parent,
-	archived,
-}: {
-	readonly workspace: string;
-	readonly parent: string;
-	readonly archived: boolean;
-}) {
+/**
+ * Archive a workspace right below `parent`, where `parent`'s reference gives Link: it leaves this page's reach (the
+ * page shows it not available), restored from the parent's archive.
+ */
+function ArchiveButton({ workspace, parent }: { readonly workspace: string; readonly parent: string }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(parent);
 	const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
@@ -359,11 +347,11 @@ function ArchiveButton({
 	return (
 		<Stack gap="xSmall">
 			<Button
-				data-things-archive={archived ? "restore" : "archive"}
+				data-things-archive="archive"
 				hierarchy="secondary"
-				onClick={() => action.run((ctx) => link.archiveThing({ thing: workspace, archived: !archived }, ctx))}
+				onClick={() => action.run((ctx) => link.archiveThing({ thing: workspace, archived: true }, ctx))}
 			>
-				{archived ? t("restore") : t("archive")}
+				{t("archive")}
 			</Button>
 			<ActionError text={action.error} />
 		</Stack>

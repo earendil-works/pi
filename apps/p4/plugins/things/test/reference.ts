@@ -1,7 +1,8 @@
 // The reference model (testing.md: the differential test's other side): the rules of the access model, deliberately
 // dumb. It reads the store's whole SQLite file for every question, through a connection of its own, and walks from the
 // root with arrays and filters: no memory, no sharing, no index, no code of the plugin (it makes its own key texts).
-// The differential test compares the things plugin's answers with it. Every kind runs at version 1 there.
+// The differential test compares the things plugin's answers with it. Every kind runs at version 1 there. An archived
+// row (`archivedAt` not 0) is no row of the model's: an archived workspace is no workspace until restored (target §8).
 
 import { DatabaseSync } from "node:sqlite";
 
@@ -13,8 +14,7 @@ export type Caller =
 
 /**
  * What a caller gets for one thing: its kind, version, ticks (sorted), depth and name, or nothing; on a workspace's own
- * thing also the workspaces above it the caller is present in, what they may make there, whether it is archived, and
- * the app it inherits.
+ * thing also the workspaces above it the caller is present in, what they may make there, and the app it inherits.
  */
 export type Answer =
 	| {
@@ -26,7 +26,6 @@ export type Answer =
 			readonly implements: string;
 			readonly above?: string[];
 			readonly makes?: string[];
-			readonly archived?: "no" | "here" | "above";
 			readonly app?: {
 				view: string;
 				kind: string;
@@ -102,7 +101,6 @@ export type Everything = {
 		parent: string;
 		showsThings: boolean;
 		showsPeople: boolean;
-		archived: boolean;
 	}[];
 	readonly things: { thing: string; kind: string; name: string }[];
 	readonly links: { workspace: string; thing: string; of: string }[];
@@ -139,29 +137,32 @@ function keyOf(party: Json): string {
 	}
 }
 
-/** Reads every table of the store in `path` (its tables' owner object `owner`). */
+/** Reads every live row of every table of the store in `path` (its tables' owner object `owner`). */
 export function readEverything(path: string, owner = "things.store"): Everything {
 	const db = new DatabaseSync(path, { readOnly: true });
 	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:things.${table}"`).all();
+	const live = (table: string) => db.prepare(`SELECT * FROM "${owner}:things.${table}" WHERE "archivedAt" = 0`).all();
 	const parsed = (value: unknown) => JSON.parse(String(value)) as Json;
 	const everything: Everything = {
-		workspaces: all("workspaces").map((r) => ({
+		workspaces: live("workspaces").map((r) => ({
 			id: String(r.workspace),
 			kind: String(r.kind),
 			name: String(r.name),
 			parent: String(r.parent),
 			showsThings: r.showsThings === 1,
 			showsPeople: r.showsPeople === 1,
-			archived: r.archivedAt !== 0,
 		})),
-		things: all("things").map((r) => ({
+		things: live("things").map((r) => ({
 			thing: String(r.thing),
 			kind: String(r.kind),
 			name: String(r.name),
 		})),
-		links: all("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
-		members: all("workspace-members").map((r) => ({ workspace: String(r.workspace), party: keyOf(parsed(r.party)) })),
-		switches: all("switches").map((r) => {
+		links: live("links").map((r) => ({ workspace: String(r.workspace), thing: String(r.thing), of: String(r.of) })),
+		members: live("workspace-members").map((r) => ({
+			workspace: String(r.workspace),
+			party: keyOf(parsed(r.party)),
+		})),
+		switches: live("switches").map((r) => {
 			const item = parsed(r.item);
 			const party = item.party as Json | undefined;
 			return {
@@ -171,7 +172,7 @@ export function readEverything(path: string, owner = "things.store"): Everything
 				shown: r.shown === 1,
 			};
 		}),
-		grants: all("ticks").map((r) => {
+		grants: live("ticks").map((r) => {
 			const party = parsed(r.party);
 			return {
 				workspace: String(r.workspace),
@@ -244,8 +245,7 @@ function wayTo(all: Everything, workspace: string): Everything["workspaces"] | u
 /**
  * The rules on workspace `workspace`'s own thing (item 88): its grants written at itself; anyone counted there is let
  * in, with zero ticks too (decision 146: presence lets into a workspace); the workspaces above the caller is present
- * in (item 96). The owner gets every workspace tick. Also what they may make there, whether it is archived, and the
- * app it inherits (target §8).
+ * in (item 96). The owner gets every workspace tick. Also what they may make there and the app it inherits (target §8).
  */
 export function ownFrom(
 	all: Everything,
@@ -270,10 +270,7 @@ export function ownFrom(
 		present.set(step.id, here);
 		if (here) above.push(step.id);
 	}
-	const extra = {
-		archived: archivedFrom(way),
-		app: appFrom(all, way, present, makeKinds),
-	};
+	const extra = { app: appFrom(all, way, present, makeKinds) };
 	const named = namedOf(caller);
 	const grants = all.grants.filter((g) => g.workspace === workspace && g.thing === workspace);
 	// A Make tick covers a kind when it names every kind, the kind, or its interface.
@@ -354,12 +351,6 @@ function makesFrom(
 		.filter((kind) => kind.workspace === undefined || (holds && (kind.workspace.madeIn ?? [here]).includes(here)))
 		.filter((kind) => offered(kind))
 		.map((kind) => kind.name);
-}
-
-/** Whether the last workspace of `way` is archived: by its own mark, below one marked, or not. */
-function archivedFrom(way: Everything["workspaces"]): "no" | "here" | "above" {
-	if (way[way.length - 1]!.archived) return "here";
-	return way.slice(0, -1).some((w) => w.archived) ? "above" : "no";
 }
 
 /**

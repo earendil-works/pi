@@ -89,7 +89,6 @@ export {
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export {
-	ArchivedMark,
 	ChildRow,
 	ChildRowOrder,
 	ChildrenList,

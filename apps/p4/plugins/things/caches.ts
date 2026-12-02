@@ -1,8 +1,10 @@
-// The things store's tables in memory (Chord's cached tables, design §10): every live table the World reads, cached
-// whole in the store's factory, with the indexes its rules and lists read. Each index mirrors a table index
-// (`tables.ts`, `people.ts`). The `json` columns a rule, a list or a Who may line shows are listed (a tick row's party
-// and source, a member's source, an archived mark's author, a row's summary, a mark's value); the rest stay on disk (a
-// path, a maker). The summary forms the store recorded are cached too: a fact write's check reads its kind's.
+// The things store's tables in memory (Chord's cached tables, design §10): every table the World reads, cached in the
+// store's factory, with the indexes its rules and lists read; of a workspace's content only the live rows (each cache's
+// `where`: `archivedAt` 0, `tables.ts`), so an archive takes its rows out of memory in its commit and a restore brings
+// them back. Each index mirrors a table index (`tables.ts`, `people.ts`). The `json` columns a rule, a list or a Who
+// may line shows are listed (a tick row's party and source, a member's source, a row's summary, a mark's value); the
+// rest stay on disk (a path, a maker). The summary forms the store recorded are cached too: a fact write's check reads
+// its kind's.
 
 import {
 	byEq,
@@ -20,14 +22,19 @@ import { kindFormOf } from "./kind-forms.ts";
 import type { GroupMembers } from "./people.ts";
 import type { Links, Marks, Switches, Tables, TickRows, WorkspaceMembers } from "./tables.ts";
 
+/** Only live rows (an archived one is no row of the World's: target §8). */
+const LIVE = { archivedAt: 0 } as const;
+
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
 
 const THINGS = {
+	where: LIVE,
 	columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "linkCount", "fixed", ...FACTS],
 } as const;
 
 const WORKSPACES = {
+	where: LIVE,
 	columns: [
 		"workspace",
 		"kind",
@@ -39,8 +46,6 @@ const WORKSPACES = {
 		"parent",
 		"showsThings",
 		"showsPeople",
-		"archivedAt",
-		"archivedBy",
 		"pathText",
 		...FACTS,
 	],
@@ -62,22 +67,31 @@ const WORKSPACES = {
 
 // A workspace's links of one kind: the one-here rule (index `by_kind`).
 const LINKS = {
+	where: LIVE,
+	columns: ["workspace", "thing", "of"],
 	indexes: { here: byEq("workspace"), byThing: byEq("thing"), ofKind: byEq("workspace", "of") },
 } as const;
 
 const MEMBERS = {
+	where: LIVE,
 	columns: ["workspace", "partyKey", "source", "sourceKey"],
 	indexes: { here: byEq("workspace"), byParty: byEq("partyKey") },
 } as const;
 
-const SWITCHES = { columns: ["workspace", "itemKey", "shown"], indexes: { here: byEq("workspace") } } as const;
+const SWITCHES = {
+	where: LIVE,
+	columns: ["workspace", "itemKey", "shown"],
+	indexes: { here: byEq("workspace") },
+} as const;
 
 const TICKS = {
+	where: LIVE,
 	columns: ["workspace", "thing", "kind", "partyKey", "party", "tick", "gives", "version", "source", "sourceKey"],
 	indexes: { here: byEq("workspace"), at: byEq("workspace", "thing"), byThing: byEq("thing") },
 } as const;
 
 const MARKS = {
+	where: LIVE,
 	columns: ["person", "row", "mark", "value"],
 	indexes: { byRow: byEq("row"), mine: byEq("person", "mark") },
 } as const;

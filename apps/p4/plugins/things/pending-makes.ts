@@ -259,6 +259,11 @@ export class PendingMakesRun {
 		);
 	}
 
+	/** Whether a committed make of any of `things` (workspaces or things) has not run its `made` yet. */
+	makingIn(things: ReadonlySet<string>): boolean {
+		return this.#made.running.value.some((run) => run.phase !== "blocked" && things.has(run.args.thing));
+	}
+
 	/** Things `things` were removed (after the removal's commit): the `made` still pending for them is aborted. */
 	removed(things: ReadonlySet<string>, ctx: Ctx<P4Principal>): void {
 		for (const run of this.#made.running.value) {

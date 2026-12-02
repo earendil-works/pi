@@ -48,9 +48,15 @@ export function guarded(
 	permission: (caller: Caller) => Permission,
 	structure: (asks: Asks) => void,
 ): Checked {
-	return caller === undefined || caller.kind === "server"
-		? { structure }
-		: { permission: permission(caller), structure };
+	return { permission: permitted(caller, permission), structure };
+}
+
+/** `permission` for a caller over the wire; none for server code (its writes are trusted, target §10). */
+export function permitted(
+	caller: Caller | undefined,
+	permission: (caller: Caller) => Permission,
+): Permission | undefined {
+	return caller === undefined || caller.kind === "server" ? undefined : permission(caller);
 }
 
 /** What checks read besides the caches: the registries now, and the store's live context. */

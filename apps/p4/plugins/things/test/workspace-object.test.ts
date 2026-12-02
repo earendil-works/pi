@@ -7,8 +7,9 @@
 // `setView` only what is linked here or a workspace right below, and a rename reaches the holder's `info`. Workspace
 // and Make ticks never come down. `moveThing` is one commit checked at both ends (Link, let in at `from`, not hidden on
 // the way down, not linked here, one nearest-stacking thing, no workspace), its defaults but `without`, atomic;
-// `unlinkThing`'s `expect` is compared in the commit; `archiveThing` (the parent's Link) marks a workspace right below,
-// races and repeats included, `info.archived` comes down and decides no access, `Things.archivedOf` reads by key;
+// `unlinkThing`'s `expect` is compared in the commit; `archiveThing` (the parent's Link) archives a workspace right below
+// or restores one through the nearest live workspace above, races and repeats included, waits for a make's `made`, and
+// makes it and what is below unreadable until restored (holders denied, let in again); `Things.archivedOf` by key;
 // `info` shows the switches and the inherited app (following its member); `makes` is computed again only when its
 // rows, the caller's parties or the catalog changed, and a member's registration asks the views only when it changes
 // what they read.
@@ -38,7 +39,6 @@ import { World as TheWorld } from "../world.ts";
 import { refused } from "./kind-server.ts";
 import {
 	Board,
-	BUILDS,
 	Defaults,
 	HOOKS,
 	MADE,
@@ -134,7 +134,6 @@ describe("who is let in", () => {
 				name: "Team",
 				kind: "things.plain",
 				parent: { kind: "aboveUnnamed" },
-				archived: { kind: "no" },
 				app: null,
 				view: null,
 				showsThings: true,
@@ -708,20 +707,24 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 			await give(team, ada.party, ["link"]);
 			await until(ref.state, () => ref.archiveThing !== undefined, within("Link", ctx));
 			assert.deepEqual(await ref.archiveThing!({ thing: kids, archived: true }, ctx), { archived: true });
-			// Idempotent: archived again, nothing written.
+			// Archived again, nothing to do: its value stays.
+			const at = (await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt;
 			assert.deepEqual(await ref.archiveThing!({ thing: kids, archived: true }, ctx), { archived: true });
+			assert.equal((await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt, at);
 			await give(team, ada.party, ["link"], false);
 			await until(ref.state, () => ref.archiveThing === undefined, within("Link withheld", ctx));
 		});
 		// Checked again in the commit (Link withheld while a call was on its way): refused, nothing written.
 		const caller = { kind: "person", person: ada.party.kind === "person" ? ada.party.person : "" } as const;
-		await refused(store.setArchived({ parent: team, thing: kids, archived: false, by: BY, caller }, context));
+		await refused(store.setArchived({ parent: team, thing: kids, archived: false, caller }, context));
 		assert.equal((await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt > 0, true);
 		const agent = { kind: "worker", session: "s1" } as const;
 		await store.putParty({ workspace: team, party: { kind: "agent", session: "s1" }, source: BY }, context);
 		await holding(agent, team, async (ref) => assert.equal(ref.archiveThing, undefined));
 		await give(team, { kind: "agent", session: "s1" }, ["link"]);
 		await holding(agent, team, async (ref, ctx) => {
+			assert.deepEqual(await ref.archiveThing!({ thing: kids, archived: false }, ctx), { archived: false });
+			// Restored again, nothing to do.
 			assert.deepEqual(await ref.archiveThing!({ thing: kids, archived: false }, ctx), { archived: false });
 		});
 		const owner = { kind: "person", id: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
@@ -752,7 +755,36 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 		});
 	});
 
-	it("races: a removal or an unlink before it refuses it, after it goes as usual; a make in the child commits; once is enough", async () => {
+	it("restores only through the nearest live workspace above: a live one or an unknown id below is refused there", async () => {
+		const team = await plain(pi, "Team");
+		const kids = await plain(team, "Kids");
+		const inner = await plain(kids, "Inner");
+		const club = await plain(pi, "Club");
+		const owner = { kind: "person", id: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
+		await store.setArchived({ parent: team, thing: kids, archived: true }, context);
+		await holding(owner, pi, async (ref, ctx) => {
+			// Team is live between Pi and Kids: Kids is restored through Team.
+			await refused(ref.archiveThing!({ thing: kids, archived: false }, ctx), "invalid", "restoreFromNearest");
+			// A workspace that isn't below Pi's archive (Club, live), or none: nothing of it to restore here.
+			assert.deepEqual(await ref.archiveThing!({ thing: club, archived: false }, ctx), { archived: false });
+			await refused(ref.archiveThing!({ thing: "nowhere", archived: false }, ctx), "invalid", "notWorkspaceBelow");
+		});
+		await holding(owner, club, async (ref, ctx) => {
+			// Inner is archived, but not below Club.
+			await refused(ref.archiveThing!({ thing: inner, archived: false }, ctx), "invalid", "notWorkspaceBelow");
+		});
+		await holding(owner, team, async (ref, ctx) => {
+			// Inner, through Team, the nearest live one above it: Kids between comes back with it.
+			assert.deepEqual(await ref.archiveThing!({ thing: inner, archived: false }, ctx), { archived: false });
+		});
+		const after = await (await w.host.get(Things, {}, context)).archivedOf({ workspaces: [kids, inner] }, context);
+		assert.deepEqual(
+			after.map(({ archived }) => archived),
+			[false, false],
+		);
+	});
+
+	it("races: a removal or an unlink before it refuses it, after it goes as usual; a make in the child is refused", async () => {
 		const team = await plain(pi, "Team");
 		const owner = { kind: "person", id: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
 		await holding(owner, team, async (ref, ctx) => {
@@ -763,11 +795,12 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 				await refused(ref.archiveThing!({ thing: kids, archived: true }, ctx), "invalid", "notWorkspaceBelow");
 				const later = await plain(team, "Later");
 				await ref.archiveThing!({ thing: later, archived: true }, ctx);
+				// An archived workspace right below is removed as a live one is.
 				if (gone === "removal") await store.removeWorkspace({ workspace: later }, context);
 				else assert.deepEqual(await ref.unlinkThing!({ thing: later }, ctx), { kind: "deleted" });
 				assert.ok(!w.rows("workspaces").some((row) => row.workspace === kids || row.workspace === later));
 			}
-			// A make in the child while it is archived: archiving decides nothing about making.
+			// A make in the child while it is archived: the make's commit finds no workspace there, nothing is made.
 			const kids = await plain(team, "Kids");
 			const gate = Promise.withResolvers<void>();
 			MADE.gate = gate.promise;
@@ -780,89 +813,82 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 			await ref.archiveThing!({ thing: kids, archived: true }, ctx);
 			gate.resolve();
 			MADE.gate = undefined;
-			const seed = await making;
-			assert.ok(w.rows("links").some((row) => row.workspace === kids && row.thing === seed));
-			// Once is enough: archiving again writes nothing (the mark keeps its time).
-			const at = (await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt;
-			assert.ok(at > 0);
-			assert.deepEqual(await ref.archiveThing!({ thing: kids, archived: true }, ctx), { archived: true });
-			assert.equal((await store.workspaces.one.page({ workspace: kids }, 1, context)).items[0]!.archivedAt, at);
+			await assert.rejects(making, /no workspace/);
+			assert.ok(!w.rows("links").some((row) => row.workspace === kids));
 		});
 	});
 
-	it("`info.archived`: here (when, by whom) on the child, above on every workspace below it, never naming it", async () => {
+	it("waits for a make in the subtree to run its `made`: refused until it has, then archived", async () => {
+		const team = await plain(pi, "Team");
+		const kids = await plain(team, "Kids");
+		const inner = await plain(kids, "Inner");
+		const gate = Promise.withResolvers<void>();
+		MADE.madeGate = gate.promise;
+		const calls = MADE.calls;
+		await store.make({ kind: Seeded.name, name: "Seed", workspace: inner, input: {}, by: BY }, context);
+		await eventually(
+			() => MADE.calls,
+			(n) => n === calls + 1,
+		);
+		await refused(
+			store.setArchived({ parent: team, thing: kids, archived: true }, context),
+			"invalid",
+			"stillMaking",
+		);
+		gate.resolve();
+		MADE.madeGate = undefined;
+		await until(store.madePending, (pending) => pending.length === 0, within("made", context));
+		assert.deepEqual(await store.setArchived({ parent: team, thing: kids, archived: true }, context), {
+			archived: true,
+		});
+	});
+
+	it("makes it unreadable until restored: holders at and below it, of the workspaces and their things, denied as if it were none; restored, the same holds let in again", async () => {
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
 		const inner = await plain(kids, "Inner");
 		const ada = await person("Ada", team);
+		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: inner, input: {}, by: BY }, context);
 		await give(team, ada.party, ["link"]);
-		const leo = await person("Leo", inner);
-		await holding(leo.principal, inner, async (below, lctx) => {
-			assert.deepEqual(below.info.value.archived, { kind: "no" });
-			await holding(ada.principal, team, async (ref, ctx) => {
-				await ref.archiveThing!({ thing: kids, archived: true }, ctx);
-				await until(below.info, (info) => info.archived.kind === "above", within("archived above", lctx));
-				assert.deepEqual(below.info.value.archived, { kind: "above" });
-				await holding(ada.principal, kids, async (child) => {
-					const archived = child.info.value.archived;
-					assert.ok(archived.kind === "here" && archived.at > 0);
-					assert.deepEqual(archived.kind === "here" ? archived.by : undefined, ada.party);
-				});
-				// Inner's own mark stays when Kids is restored.
-				await store.setArchived({ parent: kids, thing: inner, archived: true, by: BY }, context);
-				await ref.archiveThing!({ thing: kids, archived: false }, ctx);
-				await until(below.info, (info) => info.archived.kind === "here", within("its own mark", lctx));
-			});
-		});
+		await w.host.root(
+			async (ctx) => {
+				const below = await ctx.get(Workspace, { workspace: inner }, { readyTimeout: 500 });
+				const board = await ctx.get(Board.contract, { workspace: inner, thing: plan }, { readyTimeout: 500 });
+				const parent = await ctx.get(Workspace, { workspace: team }, { readyTimeout: 500 });
+				await parent.archiveThing!({ thing: kids, archived: true }, ctx);
+				// Told in the archive's commit: no workspace of anyone's any more.
+				assert.deepEqual([below.state.value.kind, board.state.value.kind], ["failed", "failed"]);
+				assert.equal(parent.state.value.kind, "live");
+				await refused(
+					holding(ada.principal, kids, async () => null),
+					"forbidden",
+					"notGiven",
+				);
+				await parent.archiveThing!({ thing: kids, archived: false }, ctx);
+				await until(below.state, (state) => state.kind === "live", within("Inner let in again", ctx));
+				await until(board.state, (state) => state.kind === "live", within("the board let in again", ctx));
+				assert.equal(below.info.value.name, "Inner");
+			},
+			context,
+			{ principal: ada.principal },
+		);
 	});
 
-	it("changes no access: things' answers keep their objects, no holder of a thing or of `Workspace` is admitted again", async () => {
-		const team = await plain(pi, "Team");
-		const kids = await plain(team, "Kids");
-		const ada = await person("Ada", team);
-		const plan = await store.make({ kind: Board.name, name: "Plan", workspace: kids, input: {}, by: BY }, context);
-		await give(team, ada.party, ["link"]);
-		const caller = `person:${ada.party.kind === "person" ? ada.party.person : ""}`;
-		const gives = await w.host.get(Gives, { workspace: kids, caller }, context);
-		const before = gives.answers.value;
-		await holding(ada.principal, kids, async (child, cctx) => {
-			await w.host.root(
-				async (bctx) => {
-					const board = await bctx.get(Board.contract, { workspace: kids, thing: plan });
-					const builds = BUILDS.length;
-					const workspaceBuilds = w.count("chord.objects.attempts");
-					await holding(ada.principal, team, (ref, ctx) =>
-						ref.archiveThing!({ thing: kids, archived: true }, ctx),
-					);
-					await until(child.info, (info) => info.archived.kind === "here", within("archived", cctx));
-					assert.equal(gives.answers.value[plan], before[plan]);
-					assert.deepEqual(gives.answers.value[kids]?.ticks, before[kids]?.ticks);
-					assert.equal(BUILDS.length, builds);
-					assert.equal(w.count("chord.objects.attempts"), workspaceBuilds);
-					assert.ok(board.doRead !== undefined);
-				},
-				context,
-				{ principal: ada.principal },
-			);
-		});
-		gives.release();
-	});
-
-	it("`Things.archivedOf` reads by key: here, above, no, and unknown ids left out", async () => {
+	it("`Things.archivedOf` reads by key: archived (its own line or taken with one above), live, and unknown ids left out", async () => {
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
 		const inner = await plain(kids, "Inner");
 		const club = await plain(pi, "Club");
-		await store.setArchived({ parent: team, thing: kids, archived: true, by: BY }, context);
+		await store.setArchived({ parent: team, thing: kids, archived: true }, context);
 		const things = await w.host.get(Things, {}, context);
 		const loads = w.count("things.world.computes");
 		const answer = await things.archivedOf({ workspaces: [kids, inner, club, "nowhere"] }, context);
 		assert.deepEqual(
 			answer.sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
 			[
-				{ workspace: kids, archived: "here" },
-				{ workspace: inner, archived: "above" },
-				{ workspace: club, archived: "no" },
+				{ workspace: kids, archived: true },
+				{ workspace: inner, archived: true },
+				{ workspace: club, archived: false },
 			].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
 		);
 		// Never through the World.
@@ -873,13 +899,12 @@ describe("archiving a workspace right below (`archiveThing`, Link in the parent)
 		const team = await plain(pi, "Team");
 		const kids = await plain(team, "Kids");
 		const inner = await plain(kids, "Inner");
-		await store.setArchived({ parent: pi, thing: team, archived: true, by: BY }, context);
-		await store.setArchived({ parent: team, thing: kids, archived: true, by: BY }, context);
+		await store.setArchived({ parent: pi, thing: team, archived: true }, context);
 		const things = await w.host.get(Things, {}, context);
 		const before = await things.archivedOf({ workspaces: [kids, inner] }, context);
 		assert.deepEqual(
 			before.map(({ workspace, archived }) => `${workspace === kids ? "kids" : "inner"} ${archived}`).sort(),
-			["inner above", "kids here"],
+			["inner true", "kids true"],
 		);
 		// The removal's background sweep held (each clear refused, its job trying again later): the lines below Team's
 		// cut line stay on disk.

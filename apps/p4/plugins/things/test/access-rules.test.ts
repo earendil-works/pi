@@ -101,7 +101,7 @@ describe("a checked write decides the caller's permission before its target", ()
 			],
 			[
 				"setArchived",
-				() => store.setArchived({ parent: team, thing: "missing", archived: true, by: BY, caller }, context),
+				() => store.setArchived({ parent: team, thing: "missing", archived: true, caller }, context),
 				/no Link in/,
 			],
 			[
@@ -146,8 +146,8 @@ describe("a checked write decides the caller's permission before its target", ()
 		const { caller, party } = await person("Ada", team);
 		await give(team, party, ["link", "managePeople"]);
 		await assert.rejects(
-			store.setArchived({ parent: team, thing: "missing", archived: true, by: BY, caller }, context),
-			/is not a workspace right below/,
+			store.setArchived({ parent: team, thing: "missing", archived: true, caller }, context),
+			/is not a workspace below/,
 		);
 		// Server code skips the permission: the structure decides.
 		await assert.rejects(store.link({ workspace: team, thing: "missing" }, context), /no thing missing/);

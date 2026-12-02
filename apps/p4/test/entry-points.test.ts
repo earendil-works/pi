@@ -41,7 +41,6 @@ describe("the entry points", () => {
 			"ATTENTION",
 			"AppliedHost",
 			"ApplyRecord",
-			"ArchivedMark",
 			"BACKGROUND_CONTEXT",
 			"BaseComparison",
 			"Caller",

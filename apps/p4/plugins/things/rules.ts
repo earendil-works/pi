@@ -9,10 +9,10 @@
 // agent maker's count for nothing under it); the owner's route can be withheld like anyone's (`takenFromNamed` of
 // their person), but never their Manage ticks on a workspace; and a person in a workspace's own Guests group counts
 // there as that group only, never Everyone, its ticks live: the kind's `guests` defaults the Everyone row gives there.
-// A workspace's own Make ticks are kept apart for `makes` (`makes.ts`); archived comes down.
+// A workspace's own Make ticks are kept apart for `makes` (`makes.ts`).
 
 import type { Static } from "@earendil-works/p4/v1";
-import type { Answer as AnswerSchema, Archived } from "./contract.server.ts";
+import type { Answer as AnswerSchema } from "./contract.server.ts";
 import type { TickFor } from "./contract.ts";
 import { AGENTS, EVERYONE, type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
 import type { Stacking } from "./kind.ts";
@@ -74,8 +74,6 @@ export type WorkspaceEntries = {
 	readonly ticks: readonly TickEntry[];
 	/** The tick rows written here on the workspace's own thing (item 88), Make ticks among them. */
 	readonly ownTicks: readonly TickEntry[];
-	/** Its own archived mark (target §8, "Archived workspaces"): when and by whom; `undefined`: not archived here. */
-	readonly archived: { readonly at: number; readonly by: Source } | undefined;
 };
 
 /**
@@ -108,7 +106,6 @@ export type WorkspaceAccess = {
 	readonly present: ReadonlySet<PartyKey>;
 	readonly hidden: ReadonlySet<PartyKey>;
 	readonly own: OwnHere | undefined;
-	readonly archived: Archived;
 };
 
 /**
@@ -167,7 +164,6 @@ export const ABOVE_THE_ROOT: WorkspaceAccess = {
 	present: new Set(),
 	hidden: new Set(),
 	own: undefined,
-	archived: "no",
 };
 
 /**
@@ -179,7 +175,6 @@ export const GONE: WorkspaceAccess = {
 	present: new Set(),
 	hidden: new Set(),
 	own: undefined,
-	archived: "no",
 };
 
 /** Counts as nothing. */
@@ -190,8 +185,7 @@ const NO_NAMES_SET: ReadonlySet<string> = new Set();
 
 /**
  * What a workspace ends up with (rules 1 to 3): shares with `above` whatever its own entries leave as it is; its own
- * thing `ownThing` (what `ownHere` makes of `own`, which the index keeps while `own` stands); archived by its own mark,
- * or from above.
+ * thing `ownThing` (what `ownHere` makes of `own`, which the index keeps while `own` stands).
  */
 export function accessHere(
 	above: WorkspaceAccess,
@@ -205,7 +199,6 @@ export function accessHere(
 		present: partiesHere(above.present, own),
 		hidden: hiddenHere(above.hidden, own),
 		own: ownThing,
-		archived: own.archived !== undefined ? "here" : above.archived === "no" ? "no" : "above",
 	};
 }
 
@@ -618,7 +611,7 @@ export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolea
 	if (a === undefined || b === undefined || a.kind !== b.kind || a.version !== b.version) return false;
 	if (a.depth !== b.depth || a.name !== b.name) return false;
 	if (a.implements !== b.implements) return false;
-	if (a.archived !== b.archived || !sameApp(a.app, b.app)) return false;
+	if (!sameApp(a.app, b.app)) return false;
 	if (a.makes !== b.makes && (a.makes === undefined || b.makes === undefined || !sameMakes(a.makes, b.makes))) {
 		return false;
 	}

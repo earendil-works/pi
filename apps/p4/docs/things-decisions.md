@@ -1280,13 +1280,21 @@ problem and recommendation.
        `input`) accepts it; otherwise it waits, reported, for code that can. No input adapter: an upgrade keeps
        `resolved` accepting what pending makes stored. A member that declares `resolved` and gets no input from `making`
        is refused unless the input fits it.
-     - **Archived is a workspace property** (amending 152's tick list: the agent thing's Archive tick goes): the
-       workspace's own mark in its line, set by `archiveThing` on the parent behind Link, coming down as `above` (never
-       naming the marked workspace), deciding no access; lists fold by the own mark only, with no count.
-       `info.archived.by` is the stored `Source` of who archived it, named under the people rules where drawn; like
-       `madeBy` it is history (`actorOfPrincipal`: the person or the agent, not 182's `manual`). `Things.archivedOf`
-       reads two keyed sets and has no bound of its own (server code only; a wire caller is bounded at its own method).
-       Rejected: a tick on the workspace itself; a per-row mark from the session family member.
+     - **Archived is a workspace property** (amending 152's tick list: the agent thing's Archive tick goes), set by
+       `archiveThing` on the parent behind Link. Amended with ERNDL-1379 (Mario, 2026-12-02: "unreadable until
+       restored sounds fine"): **archived means unreadable until restored.** Archiving is one commit that sets one
+       value, unique per archive, on every live row of the subtree (lines, links, members, switches, ticks, the rows
+       naming its sessions' agents elsewhere, the things no live link keeps, the marks on all of these); the World's
+       caches keep only live rows, so the archive takes them out of memory and every holder at or below is denied,
+       a new hold refused as for no workspace. Restore, through the nearest live workspace above, brings back exactly
+       what that archive took, and each archived workspace between with what is at it (not their other children); one
+       commit each, no job and no half state. The archived children and roots lists read the store: a source of the
+       visible archived children, recomputed by three statements and judged by the same access rules, while the fold
+       is open. `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its own (server code only;
+       a wire caller is bounded at its own method). Rejected: archived readable as before through a second access path
+       over archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark that decided no access
+       (it kept every archived row in memory for good); a tick on the workspace itself; a per-row mark from the
+       session family member.
      - **`moveThing`** is one commit on the destination's `Workspace`: Link at both ends, the caller let in on the thing
        at `from`, the thing not hidden on the way when `from` is above (a sideways move has no way down to hide it on),
        not linked here already, the nearest-stacking rule; a workspace is never moved (79). Rejected: refusing sideways

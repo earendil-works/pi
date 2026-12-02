@@ -25,7 +25,7 @@ import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
-const child = { workspace: "w", kind: "things.plain", name: "W", sort: "w", archived: { kind: "no" } };
+const child = { workspace: "w", kind: "things.plain", name: "W", sort: "w" };
 const managed = {
 	thing: "t",
 	kind: "notes.notes",

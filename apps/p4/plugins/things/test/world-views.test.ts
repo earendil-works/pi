@@ -1,13 +1,14 @@
 // The World's views (`world-views.ts`, `world-view.ts`; target §14, "Views"), against two oracles: after every one of
 // hundreds of random commits of every kind (a session made or removed, people put in and taken out, hides, a workspace
 // made private, facts and summaries for one session or many at once, what no view reads, marks, group memberships,
-// renames, a board linked or an owner's tick withheld, the screen's `since` and `keep` moved), every open view's rows
-// equal a view built afresh over the same caches by a fresh World (nothing memoized) and are the current records, and
-// the lines a view without `where` holds are those the reference model (`reference.ts`, reading the store's file) lets
-// its viewer into. Then counted cases: a fact asks only the views that can hold its row, a mark only its person's; a
-// chain of commits with no event between them leaves no view stale; a comparison decorates and allocates nothing (one
-// row changed: three orders computed, no mark read from the cache); a mass change settles in one pass, a small one row
-// by row; a row not migrated shows no summary; views opened and closed leave nothing held.
+// renames, a board linked or an owner's tick withheld, a project or a session archived and restored, the screen's
+// `since` and `keep` moved), every open view's rows equal a view built afresh over the same caches by a fresh World
+// (nothing memoized) and are the current records, and the lines a view without `where` holds are those the reference
+// model (`reference.ts`, reading the store's file) lets its viewer into. Then counted cases: a fact asks only the views
+// that can hold its row, a mark only its person's; a chain of commits with no event between them leaves no view stale;
+// a comparison decorates and allocates nothing (one row changed: three orders computed, no mark read from the cache); a
+// mass change settles in one pass, a small one row by row; a row not migrated shows no summary; views opened and closed
+// leave nothing held.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -173,7 +174,7 @@ async function setUp(t: TestContext, kinds = KINDS) {
 describe("the views against a fresh build and the reference", () => {
 	for (const seed of [1, 2, 3]) {
 		it(`random commits leave every view equal to one built afresh, seed ${seed}`, async (t) => {
-			const { world, write, put, tables, fresh, file, owner, caches } = await setUp(t);
+			const { world, write, put, tables, fresh, archive, file, owner, caches } = await setUp(t);
 			// A view holds the cached records themselves, current: never one a commit replaced.
 			const current = (ref: Ref) =>
 				isLink(ref)
@@ -185,6 +186,11 @@ describe("the views against a fresh build and the reference", () => {
 			let now = 1000;
 			let since = 0;
 			const sessions: string[] = [];
+			// Each session's and project's parent (Coding's projects; a session's container).
+			const parents = new Map<string, string>(PROJECTS.map((project) => [project, "coding"]));
+			const removed = new Set<string>();
+			let archives = 0;
+			let restores = 0;
 			const boards: { thing: string; at: string }[] = [];
 			const open = new Map<string, View>();
 			// Each view's rows as its observers are told them, projected as told (as a window takes them): each splice
@@ -217,8 +223,10 @@ describe("the views against a fresh build and the reference", () => {
 					const session = `s${sessions.length}`;
 					sessions.push(session);
 					const maker = pick(PERSONS);
+					const container = pick(containers);
+					parents.set(session, container);
 					return write((tx) => {
-						put.line(tx, session, pick(containers), { kind: Session.name, showsPeople: chance(0.5) });
+						put.line(tx, session, container, { kind: Session.name, showsPeople: chance(0.5) });
 						put.member(tx, session, { kind: "person", person: maker });
 						now += 10;
 						tx.update(
@@ -353,6 +361,7 @@ describe("the views against a fresh build and the reference", () => {
 				() => {
 					if (sessions.length === 0) return Promise.resolve();
 					const session = pick(sessions);
+					removed.add(session);
 					return write((tx) => {
 						tx.delete(tables.workspaces, { workspace: session });
 						tx.deleteWhere(tables.workspaceMembers, (m) => eq(m.workspace, session));
@@ -386,6 +395,29 @@ describe("the views against a fresh build and the reference", () => {
 					boards.push(board);
 					return write((tx) => put.board(tx, board.thing, board.at));
 				},
+				// A project or a session archived with its subtree, or an archived one restored through the nearest live
+				// workspace above it (the store's archive writes).
+				async () => {
+					// Half as often as the other commits: an archive takes whole subtrees out of the views.
+					if (chance(0.5)) return;
+					const live = (id: string) => caches.workspaces.get({ workspace: id }) !== undefined;
+					const known = [...PROJECTS, ...sessions];
+					const archived = known.filter((id) => !live(id) && !removed.has(id));
+					// Restored once a few are archived (the tree stays mostly live), else now and then.
+					if (archived.length > 2 || (archived.length > 0 && chance(0.5))) {
+						const thing = pick(archived);
+						let through = parents.get(thing)!;
+						while (!live(through)) through = parents.get(through)!;
+						await archive(through, thing, false);
+						if (live(thing)) restores++;
+						return;
+					}
+					// A project now and then (its sessions with it), mostly a session.
+					const thing = pick((chance(0.25) || sessions.length === 0 ? PROJECTS : sessions).filter(live));
+					if (thing === undefined) return;
+					await archive(parents.get(thing)!, thing, true);
+					archives++;
+				},
 				// The screen moves `since` on, and what it keeps open.
 				async () => {
 					since = now - 30 - Math.floor(random() * 30);
@@ -397,10 +429,16 @@ describe("the views against a fresh build and the reference", () => {
 			];
 			// The commits made, by their place in `commits`: a failure names them, to replay.
 			const made: number[] = [];
+			// The most rows the views held after a commit (an archive takes many out for a while).
+			let peak = 0;
 			for (let step = 0; step < 250; step++) {
 				const which = Math.floor(random() * commits.length);
 				made.push(which);
 				await commits[which]!();
+				peak = Math.max(
+					peak,
+					[...open.values()].reduce((sum, view) => sum + view.rows.length, 0),
+				);
 				const other = fresh();
 				try {
 					const all = readEverything(file, owner);
@@ -452,8 +490,8 @@ describe("the views against a fresh build and the reference", () => {
 				}
 			}
 			assert.ok(sessions.length > 10, "few sessions were made");
-			const held = [...open.values()].reduce((sum, view) => sum + view.rows.length, 0);
-			assert.ok(held > 40, `the views held only ${held} rows at the end`);
+			assert.ok(archives > 0 && restores > 0, `${archives} archives, ${restores} restores`);
+			assert.ok(peak > 40, `the views held only ${peak} rows at most`);
 		});
 	}
 });

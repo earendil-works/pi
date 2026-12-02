@@ -13,7 +13,6 @@ import {
 	bool,
 	int,
 	listOf,
-	lit,
 	method,
 	nul,
 	num,
@@ -79,14 +78,11 @@ export const ManagedRow = obj({ ...thingRow(), onlyHere: bool() });
 /** A row of the management listing (see `ManagedRow`). */
 export type ManagedRow = Static<typeof ManagedRow>;
 
-/** Whether a workspace is archived, as a list shows it: by its own mark (`here`), from above (`above`), or not. */
-export const ArchivedMark = union([obj({ kind: lit("no") }), obj({ kind: lit("here") }), obj({ kind: lit("above") })]);
-
 /**
- * A workspace right below, as a list shows it: its id, workspace kind, name, `sort` (its name folded) and whether it
- * is archived (its `info.archived` without when and by whom, so a list needs no people check per row).
+ * A workspace right below, as a list shows it: its id, workspace kind, name and `sort` (its name folded). Whether it is
+ * archived is the list's (`ChildrenList`'s and `RootsList`'s `archived`): a workspace anyone holds is live.
  */
-export const ChildRow = obj({ workspace: str(), kind: str(), name: str(), sort: str(), archived: ArchivedMark });
+export const ChildRow = obj({ workspace: str(), kind: str(), name: str(), sort: str() });
 
 /** A workspace right below (see `ChildRow`). */
 export type ChildRow = Static<typeof ChildRow>;

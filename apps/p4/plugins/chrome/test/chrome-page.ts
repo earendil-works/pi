@@ -152,7 +152,7 @@ export async function statusNames(page: OpenedPage): Promise<readonly (string | 
 
 /** A child row of `workspace` named `name` of kind `kind`. */
 export function child(workspace: string, name: string, kind = "things.plain"): ChildRow {
-	return { workspace, kind, name, sort: name.toLowerCase(), archived: { kind: "no" } };
+	return { workspace, kind, name, sort: name.toLowerCase() };
 }
 
 /** Where a workspace sits for a reader: its chain (the reader's highest present workspace first) and its own row. */

@@ -1,11 +1,12 @@
 // The generic Settings view (`settings-view.tsx`) in a browser, on the real store: a workspace's General with Rename
-// where its parent gives it (and the rename reaching `info`), "Archived" for its own mark and "Archived above" for an
-// inherited one, Archive or Restore with Link in the parent; a thing linked here with Rename, Opens with and Delete by
-// `onlyHere` (the confirm ends on the workspace's Settings), one from above with only its Hide switch and where it
-// comes from, a bare row with Who may only; sections collapsible, by the viewport: all open on a desktop, only General
-// on a phone, from the first render (every section ever opened recorded), a closed one holding nothing (counted from
-// the frames the page sends: no list held, and one object per section shown), following the viewport across 48rem;
-// every role at both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// where its parent gives it (and the rename reaching `info`), Archive with Link in the parent (archived, it and what is
+// below it are unreadable until restored: the page's hold denied, let in again at the restore); a thing linked here
+// with Rename, Opens with and Delete by `onlyHere` (the confirm ends on the workspace's Settings), one from above with
+// only its Hide switch and where it comes from, a bare row with Who may only; sections collapsible, by the viewport:
+// all open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed
+// one holding nothing (counted from the frames the page sends: no list held, and one object per section shown),
+// following the viewport across 48rem; every role at both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -33,7 +34,7 @@ const inPi = (w: PageWorld, ticks: readonly string[]) =>
 	});
 
 describe("the Settings view", { skip: BROWSER_SKIP }, () => {
-	it("a workspace: Rename where the parent gives it, archived here and above, Archive and Restore with the parent's Link", async () => {
+	it("a workspace: Rename where the parent gives it; Archive with the parent's Link, unreadable until restored, below it too", async () => {
 		const w = await pageWorld();
 		try {
 			await inPi(w, ["rename", "link"]);
@@ -42,21 +43,22 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.type("[data-things-rename-input]", " B");
 			await w.page.browser.click("[data-things-rename]");
 			await w.page.browser.wait(`document.querySelector("[data-things-rename-input]").value === "Team B"`);
-			assert.ok(await w.gone("[data-things-archived]"));
+			// Archived, it is unreadable until restored: the page's hold of it is denied, its sections go; restored (from
+			// the parent's archive), the same hold is let in again.
 			await w.page.browser.click(`[data-things-archive="archive"]`);
-			await w.shows(`[data-things-archived="here"]`);
-			await w.page.browser.click(`[data-things-archive="restore"]`);
-			await w.page.browser.wait(`document.querySelector("[data-things-archived]") === null`);
-			// A workspace below an archived one: "Archived above", never naming it; no Archive there without Link in Team.
+			await w.page.browser.wait(`document.querySelector("[data-things-general]") === null`);
+			await w.store((store, ctx) => store.setArchived({ parent: w.pi, thing: w.team, archived: false }, ctx));
+			await w.shows(`[data-things-general="held"]`);
+			// A workspace below: no Archive there without Link in Team; Team archived, it is unreadable too.
 			const inner = await w.store((store, ctx) =>
 				store.makeWorkspace({ kind: "things.plain", workspace: w.team, name: "Inner", input: {}, by: BY }, ctx),
 			);
-			await w.store((store, ctx) => store.setArchived({ parent: w.pi, thing: w.team, archived: true, by: BY }, ctx));
 			await w.probe("settings", { w: inner });
 			// Absence is read once the parent (Team) is held: Archive comes from its Link.
 			await w.shows(`[data-things-general="held"]`);
-			await w.shows(`[data-things-archived="above"]`);
 			assert.ok(await w.gone("[data-things-archive]"));
+			await w.store((store, ctx) => store.setArchived({ parent: w.pi, thing: w.team, archived: true }, ctx));
+			await w.page.browser.wait(`document.querySelector("[data-things-general]") === null`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

@@ -1,13 +1,13 @@
 // The World's access against the reference model (testing.md: the differential test, main's randomized proof ported
 // from the access index): random trees (plain workspaces and leaves), things (some of a `nearest` kind), persons (the
 // machine's owner among them), groups (some outside), agents and sources, written through `ThingsStore`; watchers
-// holding `Gives`; then random writes, renames among them. After every write the dumb reference (`reference.ts`,
-// reading the store's file) must say what every watcher was last told and what a sample of fresh questions answer; a
-// watcher told what it already had fails the run; after the run the store's next object (a reload) answers the same.
-// The World's own mechanics follow, counted: what a change asks (a rename only the views showing the thing, a write
-// deciding no access nothing), what is memoized (containers and watched workspaces, never a leaf nobody watches),
-// group views asked only by the commits that touch them, answers that never change once handed out, the end of an
-// attempt.
+// holding `Gives`; then random writes, renames, archives and restores among them. After every write the dumb reference
+// (`reference.ts`, reading the store's file) must say what every watcher was last told and what a sample of fresh
+// questions answer; a watcher told what it already had fails the run; after the run the store's next object (a reload)
+// answers the same. The World's own mechanics follow, counted: what a change asks (a rename only the views showing the
+// thing, a write deciding no access nothing), what is memoized (containers and watched workspaces, never a leaf nobody
+// watches), group views asked only by the commits that touch them, answers that never change once handed out, the end
+// of an attempt.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -105,9 +105,15 @@ class Run {
 	readonly w: World;
 	store!: Reference<typeof ThingsStore>;
 	renames = 0;
+	/** Whether the random writes archive and restore workspaces too (the differential run's). */
+	readonly archiving: boolean;
+	/** Archives and restores that took or brought back a workspace. */
+	archives = 0;
+	restores = 0;
 
-	constructor(w: World, seed: number) {
+	constructor(w: World, seed: number, writes: { readonly archiving: boolean } = { archiving: false }) {
 		this.w = w;
+		this.archiving = writes.archiving;
 		this.random = seeded(seed);
 		this.sources = [
 			{ kind: "plugin", plugin: BOARD_PLUGIN },
@@ -247,6 +253,12 @@ class Run {
 		await this.make(Defaults.name, "d-fixed", v, by);
 	}
 
+	/** The run's workspaces an archive took (`Things.archivedOf`). */
+	async archived(): Promise<ReadonlySet<string>> {
+		const answers = await this.store.archivedOf({ workspaces: this.workspaces }, context);
+		return new Set(answers.filter((a) => a.archived).map((a) => a.workspace));
+	}
+
 	make(kind: string, name: string, workspace: string, by: Source): Promise<string> {
 		return this.store.make({ kind, name, workspace, input: {}, by }, context);
 	}
@@ -276,12 +288,25 @@ class Run {
 			if (this.chance(0.1)) await s.setDefaults({ workspace: id, showsPeople: false }, context);
 			if (this.chance(0.7))
 				await s.putParty({ workspace: id, party: { kind: "agent", session: id }, source: by }, context);
-		} else if (roll < 12 && this.chance(0.3)) {
-			// Archived or restored, by its own mark: what is below reads it from above.
-			const thing = this.pick(this.workspaces.slice(1));
-			const parent = this.parents.get(thing);
-			if (thing !== undefined && parent !== undefined) {
-				await s.setArchived({ parent, thing, archived: this.chance(0.6), by: this.pick(this.sources) }, context);
+		} else if (roll < 12 && this.archiving && this.chance(0.6)) {
+			// Archived with its subtree (no workspace of anyone's until restored; below the first level, so most of the
+			// tree stays asked), or an archived one restored through the nearest live workspace above it.
+			const archived = await this.archived();
+			if (this.chance(0.5)) {
+				const thing = this.pick(this.workspaces.filter((w) => (this.depth.get(w) ?? 0) >= 2 && !archived.has(w)));
+				const parent = this.parents.get(thing);
+				if (thing !== undefined && parent !== undefined) {
+					await s.setArchived({ parent, thing, archived: true }, context);
+					this.archives++;
+				}
+			} else {
+				const thing = this.pick(this.workspaces.filter((w) => archived.has(w)));
+				let parent = this.parents.get(thing);
+				while (parent !== undefined && archived.has(parent)) parent = this.parents.get(parent);
+				if (thing !== undefined && parent !== undefined) {
+					await s.setArchived({ parent, thing, archived: false }, context);
+					this.restores++;
+				}
 			}
 		} else if (roll < 12) {
 			const shown = this.chance(0.7);
@@ -432,7 +457,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 async function run(t: TestContext, seed: number, writes: number): Promise<void> {
 	const w = await world(context);
 	t.after(() => w.close(context));
-	const r = new Run(w, seed);
+	const r = new Run(w, seed, { archiving: true });
 	await r.setUp();
 	// The veto's case, before any random write: the agent of S gets Read, not Draw, and the reference agrees.
 	const agentOfS: Caller = { kind: "agent", session: r.veto.session };
@@ -451,6 +476,7 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 	let nearest = 0;
 	let withTicks = 0;
 	let withOwn = 0;
+	let sampledLive = 0;
 	for (let step = 0; step < writes; step++) {
 		await r.write();
 		await settle();
@@ -478,6 +504,8 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 				`step ${step}: a question`,
 			);
 			sampled++;
+			// An archived workspace is asked too (it answers nothing); the own ticks are counted over live ones.
+			if (all.workspaces.some(({ id }) => id === workspace)) sampledLive++;
 			if (Object.entries(answers).some(([thing]) => thing !== workspace)) withTicks++;
 			if ((answers[workspace]?.ticks.length ?? 0) > 0) withOwn++;
 		}
@@ -504,11 +532,12 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 	assert.ok(leaves, "no leaf was made");
 	assert.ok(nearest > 0, "no nearest thing was linked while the watchers were checked");
 	assert.ok(r.renames > 0, "no rename");
-	assert.ok(withOwn / sampled > 0.05, `only ${withOwn} of ${sampled} questions gave a workspace's own ticks`);
+	assert.ok(r.archives > 0 && r.restores > 0, `${r.archives} archives, ${r.restores} restores`);
+	assert.ok(withOwn / sampledLive > 0.05, `only ${withOwn} of ${sampledLive} questions gave a workspace's own ticks`);
 	assert.ok(calls > 30, `watchers were told only ${calls} times`);
 	assert.deepEqual(w.errors, []);
 	t.diagnostic(
-		`seed ${seed}: ${r.workspaces.length} workspaces, ${sampled} questions (${Math.round((100 * withTicks) / sampled)}% with things, ${Math.round((100 * withOwn) / sampled)}% with own ticks), ${r.renames} renames, ${calls} watcher calls`,
+		`seed ${seed}: ${r.workspaces.length} workspaces, ${sampled} questions (${Math.round((100 * withTicks) / sampled)}% with things, ${Math.round((100 * withOwn) / sampled)}% with own ticks), ${r.renames} renames, ${r.archives} archives, ${r.restores} restores, ${calls} watcher calls`,
 	);
 }
 
@@ -1274,7 +1303,7 @@ describe("the Agents party against Who may's Agents line", () => {
 // Decision 28 of the World's lists: a row hidden at W (for a Hide holder) carries the answer the thing would give at W
 // if shown, the caller counted as at W: the reference's answer with W's switch of the thing turned on.
 describe("a hidden row's answer against the reference", () => {
-	for (const seed of [31, 33, 34, 35]) {
+	for (const seed of [31, 32, 33, 35]) {
 		it(`equals the reference's answer with the thing shown there, after random commits, seed ${seed}`, async (t) => {
 			const { w, engine } = await worldWithEngine(context);
 			t.after(() => w.close(context));

@@ -383,7 +383,6 @@ describe("the rules alone", () => {
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
 		id: "w",
 		kind: "things.plain",
-		archived: undefined,
 		name: "w",
 		ownTicks: [],
 		parent: "",

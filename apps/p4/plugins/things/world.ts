@@ -1103,8 +1103,7 @@ function decidesAccess(before: WorkspaceLine, after: WorkspaceLine): boolean {
 		before.parent !== after.parent ||
 		before.pathText !== after.pathText ||
 		before.showsThings !== after.showsThings ||
-		before.showsPeople !== after.showsPeople ||
-		(before.archivedBy === null) !== (after.archivedBy === null)
+		before.showsPeople !== after.showsPeople
 	);
 }
 

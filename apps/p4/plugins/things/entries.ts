@@ -46,7 +46,6 @@ export function entriesOf(
 		switches,
 		ticks,
 		ownTicks,
-		archived: line.archivedBy === null ? undefined : { at: line.archivedAt, by: line.archivedBy },
 	};
 }
 

@@ -369,7 +369,7 @@ export class AccessRules implements Asks {
 	 * The answer `who` gets on workspace `workspace`'s own thing (its `access`'s), `counted` there: an owner's and the
 	 * server's every workspace tick (less the owner's withheld ones but Manage ticks), anyone else's as their parties
 	 * give it, present or not let in; with the workspaces above it they are present in (item 96), what they may make
-	 * there (reused from `memo` while its basis stands), whether it is archived, and the app it inherits.
+	 * there (reused from `memo` while its basis stands), and the app it inherits.
 	 */
 	ownAnswer(
 		workspace: string,
@@ -400,7 +400,7 @@ export class AccessRules implements Asks {
 			path.push({ id: at, kind: up.kind, present });
 			at = up.parent;
 		}
-		return { ...answer, above, makes, archived: access.archived, app: appOf(path, catalog) };
+		return { ...answer, above, makes, app: appOf(path, catalog) };
 	}
 
 	/**

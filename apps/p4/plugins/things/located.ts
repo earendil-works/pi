@@ -65,10 +65,7 @@ function chainOf(r: ListReads, here: Here, under: string): ChildRow[] | undefine
 	for (let i = top; i >= 0; i--) {
 		const workspace = chain[i]!;
 		const { kind, name, sort } = r.c.workspaces.get({ workspace })!;
-		rows.push({ workspace, kind, name, sort, archived: ARCHIVED[r.rules.accessOf(workspace).archived] });
+		rows.push({ workspace, kind, name, sort });
 	}
 	return rows;
 }
-
-/** A workspace's archived mark as a child row has it, by its access's. */
-const ARCHIVED = { no: { kind: "no" }, here: { kind: "here" }, above: { kind: "above" } } as const;

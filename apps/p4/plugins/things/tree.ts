@@ -5,7 +5,7 @@
 // A thing's link count is kept here, in the commit of every link and unlink (the store is its one writer). None checks
 // a caller: server code.
 
-import { and, eq, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
+import { and, eq, gt, invalid, query, type TableItem, type Tx } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import type { Cleanup } from "./cleanup.ts";
 import {
@@ -200,14 +200,21 @@ export class TreeWrites {
 		const ofKind = line?.kind ?? kind;
 		const going = [];
 		const staying = [];
+		// The things staying only through archived links: archived with them (an archive's restore brings them back).
+		const archived = new Map<string, number>();
 		for await (const link of tx.rows(
 			t.links,
 			query(Links).where((l) => eq(l.workspace, workspace)),
 		)) {
 			if (await this.#linkedOnlyIn(tx, workspace, link.thing)) going.push(link.thing);
-			else staying.push(link.thing);
+			else {
+				staying.push(link.thing);
+				const value = await this.#archivedOnlyElsewhere(tx, workspace, link.thing);
+				if (value !== undefined) archived.set(link.thing, value);
+			}
 		}
 		for (const thing of staying) await this.#countLinks(tx, thing, -1);
+		for (const [thing, value] of archived) tx.update(t.things, { thing }, { archivedAt: value });
 		// Its own groups; the cleanup's last step counts what is written here as gone.
 		await this.#cleanup.retireWorkspace(tx, changes, workspace);
 		for (const thing of going) await this.removeThing(tx, changes, thing);
@@ -280,10 +287,13 @@ export class TreeWrites {
 		if (link === undefined) return REMOVED;
 		const last = await this.#linkedOnlyIn(tx, workspace, thing);
 		if (last && expect === "remove") throw lastLink(thing);
+		const archived = last ? undefined : await this.#archivedOnlyElsewhere(tx, workspace, thing);
 		tx.deleteWhere(this.#t.ticks, (g) => and(eq(g.workspace, workspace), eq(g.thing, thing)));
 		tx.delete(this.#t.links, { workspace, thing });
 		if (!last) {
 			await this.#countLinks(tx, thing, -1);
+			// Its last live link gone, its archived ones keep it: archived with them (an archive's restore brings it back).
+			if (archived !== undefined) tx.update(this.#t.things, { thing }, { archivedAt: archived });
 			return REMOVED;
 		}
 		await this.removeThing(tx, changes, thing);
@@ -310,26 +320,6 @@ export class TreeWrites {
 		tx.put(this.#t.links, { workspace, thing, of: row.kind });
 		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultTicks, without });
 		return null;
-	}
-
-	/**
-	 * Archives (`archived`) or restores workspace `thing`, right below `parent` (target §8): its own mark, written by
-	 * `by` now; an unchanged mark writes nothing. Its write's check refuses it (`archivedRefusal`) unless `thing` is a
-	 * workspace right below. Answers the mark after the write.
-	 */
-	async setArchived(
-		tx: Tx,
-		{ thing, archived, by }: { parent: string; thing: string; archived: boolean; by: Source },
-	): Promise<{ archived: boolean }> {
-		// Decided by its check (`archivedRefusal`): a workspace right below `parent`.
-		const line = await tx.get(this.#t.workspaces, { workspace: thing });
-		if (line === undefined || (line.archivedBy !== null) === archived) return { archived };
-		tx.update(
-			this.#t.workspaces,
-			{ workspace: thing },
-			archived ? { archivedAt: Date.now(), archivedBy: by } : { archivedAt: 0, archivedBy: null },
-		);
-		return { archived };
 	}
 
 	/**
@@ -457,6 +447,27 @@ export class TreeWrites {
 		return links.items.every((other) => other.workspace === workspace);
 	}
 
+	/**
+	 * The archive value of one of `thing`'s archived links when none of its links but the one in `workspace` is live
+	 * (the thing then goes with its archived links, target §8); `undefined` when another live link keeps it live, or
+	 * none is archived. Two reads of at most two links each (index `by_thing`).
+	 */
+	async #archivedOnlyElsewhere(tx: Tx, workspace: string, thing: string): Promise<number | undefined> {
+		const t = this.#t;
+		const live = await tx.page(
+			t.links,
+			query(Links).where((l) => and(eq(l.thing, thing), eq(l.archivedAt, 0))),
+			2,
+		);
+		if (live.items.some((other) => other.workspace !== workspace)) return undefined;
+		const archived = await tx.page(
+			t.links,
+			query(Links).where((l) => and(eq(l.thing, thing), gt(l.archivedAt, 0))),
+			1,
+		);
+		return archived.items[0]?.archivedAt;
+	}
+
 	/** Adds `delta` to `thing`'s link count (the lists read it; no answer does). */
 	async #countLinks(tx: Tx, thing: string, delta: 1 | -1): Promise<void> {
 		const row = (await tx.get(this.#t.things, { thing }))!;
@@ -506,8 +517,6 @@ export class TreeWrites {
 			...shows,
 			path,
 			pathText: pathTextOf(path),
-			archivedAt: 0,
-			archivedBy: null,
 			...newFacts(now),
 		});
 	}
@@ -654,19 +663,6 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
 		throw invalid("args", `things: ${thing} is linked in ${workspace} already`);
 	}
 	oneHere(c, workspace, kinds.kind(row.kind).value);
-}
-
-/** Throws unless `thing` is a workspace right below `parent` (`TreeWrites.setArchived`'s check). */
-export function archivedRefusal(
-	c: Reads,
-	{ parent, thing }: { readonly parent: string; readonly thing: string },
-): void {
-	const line = c.workspaces.get({ workspace: thing });
-	if (line === undefined || line.parent !== parent || parent === "") {
-		throw invalid("args", `things: ${thing} is not a workspace right below ${parent}`, {
-			message: messages.message("notWorkspaceBelow"),
-		});
-	}
 }
 
 /**

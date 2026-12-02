@@ -1065,8 +1065,9 @@ async function implementingHolds(
 /**
  * The workspace kinds' rows (p4, ERNDL-1246), medians: a new session (a leaf kind with its agent party whose `made`
  * makes one board) to its commit and to `made` done; a team with 400 sessions below archived and restored, to the
- * commit and to the last of 100 session workers' `Workspace` holds seeing it (`info.archived`), with the objects
- * built meanwhile (none: archived decides no access); `Things.archivedOf` over the 2,000 sessions, cold and warm;
+ * commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of anyone's) or let
+ * in again (restored), with the objects built meanwhile (the holders' again at each restore); `Things.archivedOf` over
+ * the 2,000 sessions, cold and warm;
  * the own answer (with `info.app`'s walk up) per call at each depth; a workspace kind installed and removed with
  * those 100 holders offered it: to the last holder's `makes`, the views asked and the objects built.
  */
@@ -1121,10 +1122,11 @@ async function workspaceRows(
 	for (let round = 0; round < 10; round++) {
 		const archived = round % 2 === 0;
 		const t0 = performance.now();
-		await store.setArchived({ parent: org, thing: team, archived, by }, context);
+		await store.setArchived({ parent: org, thing: team, archived }, context);
 		archiveCommits.push(performance.now() - t0);
-		const kind = archived ? "above" : "no";
-		for (const space of spaces) await until(space.info, (info) => info.archived.kind === kind, context);
+		// Archived, the subtree is no workspace of anyone's: its holders are denied; restored, let in again.
+		const state = archived ? "failed" : "live";
+		for (const space of spaces) await until(space.state, (now) => now.kind === state, context);
 		archiveLasts.push(performance.now() - t0);
 	}
 	const archiveAttempts = counted("chord.objects.attempts") - attempts;

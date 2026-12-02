@@ -1,7 +1,8 @@
 // The World alone on the things store's tables, for its own tests: a probe object of its own (no store, no kinds'
 // plugins) opens the things tables, caches them and makes a World over them with the test's kinds and marks; the
 // tests write rows straight into the tables (one commit each, followed by the World as the store's are), and may make a
-// fresh World over the same caches (a view built from scratch: the oracle of the views' upkeep).
+// fresh World over the same caches (a view built from scratch: the oracle of the views' upkeep), and archive and restore
+// through the store's own archive writes.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -26,6 +27,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
+import { ArchiveWrites } from "../archive.ts";
 import { type Caches, openCaches } from "../caches.ts";
 import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
 import { foldName } from "../fold.ts";
@@ -37,6 +39,7 @@ import { openPeopleTables } from "../people.ts";
 import { Summaries } from "../summaries.ts";
 import type { SummaryDeclaration } from "../summary.ts";
 import {
+	ArchiveClock,
 	KindForms,
 	Links,
 	Marks,
@@ -137,6 +140,7 @@ const probeFacet = defineFacet((host) => {
 			ticks: self.table(TickRows),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
+			archiveClock: self.table(ArchiveClock),
 			...openPeopleTables(self),
 		};
 		const caches = openCaches(self, t);
@@ -215,7 +219,6 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				showsPeople: more.showsPeople ?? true,
 				path,
 				archivedAt: 0,
-				archivedBy: null,
 				pathText: path.map((id) => `${id}/`).join(""),
 				...NO_FACTS,
 			});
@@ -263,5 +266,30 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 			.reduce((sum, metric) => sum + metric.value, 0);
 	/** A World over the same caches, built afresh (nothing memoized): close it when done. */
 	const fresh = () => new World(caches, sourcesOf(with_, summaries, caches), context);
-	return { world, self, write, put, tables, caches, count, fresh, file, owner: PROBE_OWNER, summaries, forms };
+	// The store's archive writes over the probe's tables: no make runs here, and a test names live targets (no check).
+	const archives = new ArchiveWrites(tables, () => false);
+	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */
+	const archive = (parent: string, thing: string, archived: boolean) =>
+		self.tx(
+			(tx) =>
+				archived
+					? archives.archive(tx, { parent, thing }, undefined, () => {})
+					: archives.restore(tx, { parent, thing }, undefined, () => {}),
+			context,
+		);
+	return {
+		world,
+		self,
+		write,
+		put,
+		tables,
+		caches,
+		count,
+		fresh,
+		archive,
+		file,
+		owner: PROBE_OWNER,
+		summaries,
+		forms,
+	};
 }

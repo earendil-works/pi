@@ -107,8 +107,8 @@ export const WorkspaceRow = obj({
 	showsPeople: bool(),
 	path: arr(str()),
 	pathText: str(),
+	/** 0 while live, else the value of the archive that took it (target §8, `archive.ts`). */
 	archivedAt: int(),
-	archivedBy: union([Source, nul()]),
 });
 
 /** A workspace (see `WorkspaceRow`). */
@@ -180,18 +180,12 @@ const GroupMemberNamed = obj({ person: str(), name: str(), source: Source });
 /** A person in a group, as one source put them there, with whether the group is outside. */
 export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
 
-/** Whether a workspace is archived (target §8): by its own mark (`here`), below one marked (`above`), or not. */
-export const Archived = oneOf("no", "here", "above");
-
-/** Whether a workspace is archived (see `Archived`). */
-export type Archived = Static<typeof Archived>;
-
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
  * own: none, its kind is `things.workspace`'s contract, target §7, §8); on a workspace's own thing also the workspaces
- * above it the caller is present in (item 96), what they may make there (`makes`), whether it is archived (by its own
- * mark or from above) and the app it inherits (target §8).
+ * above it the caller is present in (item 96), what they may make there (`makes`) and the app it inherits (target
+ * §8). An archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
 export const Answer = obj({
 	kind: str(),
@@ -202,7 +196,6 @@ export const Answer = obj({
 	implements: str(),
 	above: opt(arr(str())),
 	makes: opt(Makes),
-	archived: opt(Archived),
 	app: opt(union([AppInfo, nul()])),
 });
 
@@ -226,7 +219,7 @@ export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()
 export const HomeRow = obj({ view: str() });
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
-export const ArchivedOf = obj({ workspace: str(), archived: Archived });
+export const ArchivedOf = obj({ workspace: str(), archived: bool() });
 
 /** Whether one workspace is archived now (see `ArchivedOf`). */
 export type ArchivedOf = Static<typeof ArchivedOf>;
@@ -322,12 +315,14 @@ export const ThingsStore = local("things.store", {
 		 */
 		move: method(obj({ workspace: str(), from: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
 		/**
-		 * Archives (`archived`) or restores workspace `thing`, right below `parent`, marked by `by` (target §8). With
-		 * `caller` (`Workspace.archiveThing`'s, not the server), Link in `parent` checked in the same operation as the
-		 * write. Answers the mark after it.
+		 * Archives workspace `thing`, a live one right below `parent`, with everything live below it (`archived`), or
+		 * restores `thing`, archived below `parent`, the nearest live workspace above it: what its archive took, and each
+		 * archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an archived
+		 * one archived again, or a live one restored, changes nothing. With `caller` (`Workspace.archiveThing`'s, not
+		 * the server), Link in `parent` checked in the same operation as the write. Answers whether it is archived after.
 		 */
 		setArchived: method(
-			obj({ parent: str(), thing: str(), archived: bool(), by: Source, caller: opt(Caller) }),
+			obj({ parent: str(), thing: str(), archived: bool(), caller: opt(Caller) }),
 			obj({ archived: bool() }),
 		),
 		/** Whether each of `workspaces` is archived now (see `Things.archivedOf`). */
@@ -458,10 +453,11 @@ export const Things = local("things.things", {
 		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
 		answerOf: method(obj({ workspace: str(), thing: str(), caller: str() }), union([Answer, nul()])),
 		/**
-		 * Whether each of `workspaces` is archived now (not live; the sessions waker's check, target §8): by its own mark,
-		 * below one marked, or not; ids of no workspace are left out. Read by key from the lines and their paths'
-		 * ancestors (two keyed reads), never through the World. Server code only: it has no bound of its own; a
-		 * caller over the wire is bounded at its own method.
+		 * Whether each of `workspaces` is archived now (the sessions waker's check, target §8): its line on disk taken by
+		 * an archive (a live line's ancestors are live, so none is archived from above); ids of no workspace, and of one
+		 * below a removed workspace, are left out. Read by key from the lines and their paths' ancestors (two keyed
+		 * reads), never through the World. Server code only: it has no bound of its own; a caller over the wire is
+		 * bounded at its own method.
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
 		/**

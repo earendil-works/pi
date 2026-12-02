@@ -79,7 +79,6 @@ describe("the tree", () => {
 			path: [pi, team],
 			pathText: `${pi}/${team}/`,
 			archivedAt: 0,
-			archivedBy: null,
 		});
 		await assert.rejects(plain("nowhere", "x"), /no workspace nowhere/);
 		// After a reload of the plugin Pi is still the one root.

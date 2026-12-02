@@ -31,7 +31,7 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { Origin, Party, Source, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
+import { Origin, Party, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
 import { checkDefaults, checkName } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
@@ -49,19 +49,6 @@ export const Without = obj({
 
 /** What a new link leaves out of the default ticks (see `Without`). */
 export type Without = Static<typeof Without>;
-
-/**
- * Whether a workspace is archived (target §8, "Archived workspaces"): no; here, by its own mark (when and by whom); or
- * above, below a workspace archived by its own mark (never named: the hidden-names rule).
- */
-export const ArchivedInfo = union([
-	obj({ kind: lit("no") }),
-	obj({ kind: lit("here"), at: int(), by: Source }),
-	obj({ kind: lit("above") }),
-]);
-
-/** Whether a workspace is archived (see `ArchivedInfo`). */
-export type ArchivedInfo = Static<typeof ArchivedInfo>;
 
 /**
  * The app a workspace inherits (target §8, "The inherited app"): the nearest workspace at or above it (itself included)
@@ -83,7 +70,7 @@ export type AppInfo = Static<typeof AppInfo>;
 /**
  * A workspace as everyone present sees it: its id, name and workspace kind; its parent under the hidden-names rule
  * (decision 96): `above` with its name where the caller is present, `aboveUnnamed` where not, `null` for a root;
- * whether it is archived; the app it inherits; the view it opens with ("Opens with", `setView` on its parent; `null`:
+ * the app it inherits; the view it opens with ("Opens with", `setView` on its parent; `null`:
  * none); and whether things and people from above show here by default.
  */
 export const WorkspaceInfo = obj({
@@ -91,7 +78,6 @@ export const WorkspaceInfo = obj({
 	name: str(),
 	kind: str(),
 	parent: union([Origin, nul()]),
-	archived: ArchivedInfo,
 	app: union([AppInfo, nul()]),
 	view: union([str(), nul()]),
 	showsThings: bool(),
@@ -161,7 +147,10 @@ export const Workspace = remote("things.workspace", {
 		 * commit: Link here and at `from`, the caller let in on the thing at `from`, not linked here, not a workspace.
 		 */
 		moveThing: method(obj({ thing: str(), from: str(), without: opt(Without) })),
-		/** Archives or restores `thing`, a workspace right below (target §8, "Archived workspaces"). */
+		/**
+		 * Archives `thing`, a workspace right below, with everything in it (it is unreadable until restored), or restores
+		 * `thing`, archived below with every workspace between it and here (target §8, "Archived workspaces").
+		 */
 		archiveThing: method(obj({ thing: str(), archived: bool() }), obj({ archived: bool() })),
 		/** Shows or hides `thing`, which comes from above, here and below. */
 		hideThing: method(obj({ thing: str(), shown: bool() })),

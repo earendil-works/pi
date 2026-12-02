@@ -723,10 +723,10 @@ entry goes with it; the frame never closes itself.
   this screen, and only a reader present in Coding reaches it (a project-only reader's links always name what they
   open).
 - **`useChildren(level, { kinds, archived: false })`** lists the workspaces right below whose workspace kind the
-  registry shows, for whoever is present in them: rows `{ workspace, kind, name, archived }`, paged.
-- **`useWorldView(ProjectSessions, level)`** gives the level's sessions as World rows (`ViewRow`: `id`, `name`, the
-  facts `touchedAt` and `attention`, the summary, the reader's marks), with the generic list answer (`moreAfter`,
-  `more`). One per level, each with its own paging; a report moves its session in every view holding it.
+  registry shows, for whoever is present in them: rows `{ workspace, kind, name, sort }`, paged.
+- **`useSessionRows(workspace, { archived, depth, since })`** gives `rows`, `shells`, `count`, `moreAfter` (one end flag
+  per list: `{ list, shells }`), `more(list, ctx)` and `markRead(session, conversation, through, ctx)`. One per level,
+  `depth: 1`, each with its own paging.
 - **The new-session form is a sheet** (`useSheet`, target §18 and §21): a modal on desktop, a full-screen sheet on a
   phone; Back, Escape, the backdrop and the close button close it (`sheet.close()`). Each `useSheet()` keys its sheets
   apart, so the start's New session and every level's "+" can all use the id `"new-session"`. `onOpen(session)` is a

@@ -49,7 +49,7 @@ export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
 /**
  * The source of what `principal` does by hand (a put-in, a member added, a group made): `manual` for a person or a
  * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin (`THINGS`) for
- * the server. Not who made or archived a thing: that is `actorOfPrincipal`.
+ * the server. Not who made a thing: that is `actorOfPrincipal`.
  */
 export function sourceOfPrincipal(principal: P4Principal): Source {
 	return principal.kind === "server" ? THINGS : MANUAL;
@@ -67,8 +67,8 @@ export function actsAs(by: Source): Source {
 }
 
 /**
- * Who acts as `principal`, kept as history (a thing's `madeBy`, a workspace's `archivedBy`): a person, a session's
- * agent, or (the server) the things plugin (`THINGS`).
+ * Who acts as `principal`, kept as history (a thing's or a workspace's `madeBy`): a person, a session's agent, or (the
+ * server) the things plugin (`THINGS`).
  */
 export function actorOfPrincipal(principal: P4Principal): Source {
 	switch (principal.kind) {

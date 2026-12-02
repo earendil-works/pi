@@ -3,6 +3,13 @@
 // install's default home view, with the indexes their named queries and writes search; the people tables are
 // `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in place. What a write tells
 // besides the rows it changed (`Changes`).
+// workspace's own line: no workspace is a thing), links, who is put in where, switches and tick rows (item 112), with
+// the indexes their named queries and writes search; the people tables are `people.ts`'s. Version 1 in p4's own data
+// directory; until p4's first deploy they change in place. What a write tells besides the rows it changed (`Changes`).
+//
+// The archive (target §8, "Archived workspaces"; `archive.ts`): every table of a workspace's content has `archivedAt`,
+// 0 while live, else the value of the archive that took the row (one value per archive, `ArchiveClock`); the store's
+// caches keep only live rows (`caches.ts`: a cache's `where`), each table's index `live` is what such a cache loads by.
 
 import {
 	arr,
@@ -38,6 +45,9 @@ export const ThingColumns = defineColumns("things.thing-columns", {
 	key: ["thing"],
 });
 
+/** 0 while a row is live, else the value of the archive that took it (see the file's head). */
+const ARCHIVED_AT = { archivedAt: int({ default: 0 }) };
+
 /**
  * A row's facts every list may show, filter and sort by (target §14, "Row facts, summaries and marks"), on things and
  * workspaces alike: when it was last active (`touchedAt`, ms; its making at first), what it asks of its viewers
@@ -72,19 +82,19 @@ export const Things = defineTable("things.things", {
 		linkCount: int(),
 		fixed: bool(),
 		...ROW_FACTS,
+		...ARCHIVED_AT,
 	},
 	key: ["thing"],
-	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source".
-	indexes: { by_maker: ["madeByKey", "kind"] },
+	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source"; the live rows (the cache's load).
+	indexes: { by_maker: ["madeByKey", "kind"], live: ["archivedAt", "thing"] },
 	exposes: ThingColumns,
 });
 
 /**
  * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, own default view
  * (`""`: none), who made it and when; its parent (`""`: Pi, the root), its two defaults, its path from the root (itself
- * last), also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); and its
- * own archived mark (target §8: by whom, `null` for none, which is what tells a mark; and when, 0 for none); and its
- * row facts (a session's activity and summary).
+ * last), also as text (each id and a `/`): children by parent, a subtree by the text's prefix (decision 107); its
+ * row facts (a session's activity and summary); and its archive (see the file's head).
  */
 export const Workspaces = defineTable("things.workspaces", {
 	version: 1,
@@ -105,15 +115,19 @@ export const Workspaces = defineTable("things.workspaces", {
 		showsThings: bool(),
 		showsPeople: bool(),
 		path: json(arr(str()), { version: 1 }),
-		archivedAt: int(),
-		archivedBy: json(union([SourceSchema, nul()]), { version: 1 }),
 		pathText: str(),
 		...ROW_FACTS,
+		...ARCHIVED_AT,
 	},
 	key: ["workspace"],
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
-	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks).
+	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks); the live
+	// lines (the cache's load); the lines one archive took under a path (a restore's); a parent's archived children by
+	// name (the archived children list).
 	indexes: {
+		live: ["archivedAt", "workspace"],
+		archived_under: ["archivedAt", "pathText"],
+		archived_children: ["parent", "archivedAt", "sort", "workspace"],
 		by_name: ["kind", "sort", "workspace"],
 		by_activity: ["kind", "touchedAt", "workspace"],
 		children: ["parent", "workspace"],
@@ -132,9 +146,9 @@ export const Workspaces = defineTable("things.workspaces", {
  */
 export const Links = defineTable("things.links", {
 	version: 1,
-	columns: { workspace: str(), thing: str(), of: str() },
+	columns: { workspace: str(), thing: str(), of: str(), ...ARCHIVED_AT },
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"] },
+	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"], live: ["archivedAt", "workspace", "thing"] },
 });
 
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
@@ -146,9 +160,10 @@ export const WorkspaceMembers = defineTable("things.workspace-members", {
 		party: json(Party, { version: 1 }),
 		source: json(SourceSchema, { version: 1 }),
 		sourceKey: str(),
+		...ARCHIVED_AT,
 	},
 	key: ["workspace", "partyKey"],
-	indexes: { by_party: ["partyKey"], by_source: ["sourceKey"] },
+	indexes: { by_party: ["partyKey"], by_source: ["sourceKey"], live: ["archivedAt", "workspace", "partyKey"] },
 });
 
 /**
@@ -158,9 +173,9 @@ export const WorkspaceMembers = defineTable("things.workspace-members", {
  */
 export const Marks = defineTable("things.marks", {
 	version: 1,
-	columns: { person: str(), row: str(), mark: str(), value: json(unknown(), { version: 1 }) },
+	columns: { person: str(), row: str(), mark: str(), value: json(unknown(), { version: 1 }), ...ARCHIVED_AT },
 	key: ["person", "row", "mark"],
-	indexes: { by_row: ["row"], by_person_mark: ["person", "mark"] },
+	indexes: { by_row: ["row"], by_person_mark: ["person", "mark"], live: ["archivedAt", "person", "row", "mark"] },
 });
 
 /**
@@ -198,12 +213,22 @@ export const KindForms = defineTable("things.kind-forms", {
 	key: ["kind"],
 });
 
+/**
+ * The last archive's value (`archive.ts`): one row. An archive takes the clock's time, or one past the last value when
+ * the clock went back, so no two archives share a value and a restore brings back exactly what its archive took.
+ */
+export const ArchiveClock = defineTable("things.archive-clock", {
+	version: 1,
+	columns: { clock: str(), last: int() },
+	key: ["clock"],
+});
+
 /** A thing or party from above, shown or hidden in a workspace by hand. By item: a deleted thing's switches. */
 export const Switches = defineTable("things.switches", {
 	version: 1,
-	columns: { workspace: str(), itemKey: str(), item: json(Item, { version: 1 }), shown: bool() },
+	columns: { workspace: str(), itemKey: str(), item: json(Item, { version: 1 }), shown: bool(), ...ARCHIVED_AT },
 	key: ["workspace", "itemKey"],
-	indexes: { by_item: ["itemKey"] },
+	indexes: { by_item: ["itemKey"], live: ["archivedAt", "workspace", "itemKey"] },
 });
 
 /**
@@ -226,9 +251,15 @@ export const TickRows = defineTable("things.ticks", {
 		version: int(),
 		source: json(SourceSchema, { version: 1 }),
 		sourceKey: str(),
+		...ARCHIVED_AT,
 	},
 	key: ["workspace", "thing", "partyKey", "tick", "sourceKey"],
-	indexes: { by_source: ["sourceKey"], by_party: ["partyKey"], by_thing: ["thing"] },
+	indexes: {
+		by_source: ["sourceKey"],
+		by_party: ["partyKey"],
+		by_thing: ["thing"],
+		live: ["archivedAt", "workspace", "thing", "partyKey", "tick", "sourceKey"],
+	},
 });
 
 /** The install's default home view (row `home`; `HomeDefault`): its view id, set by an owner. No row: none set. */
@@ -279,4 +310,5 @@ export type Tables = PeopleTables & {
 	readonly home: TableOf<typeof HomeMark>;
 	readonly marks: TableOf<typeof Marks>;
 	readonly kindForms: TableOf<typeof KindForms>;
+	readonly archiveClock: TableOf<typeof ArchiveClock>;
 };

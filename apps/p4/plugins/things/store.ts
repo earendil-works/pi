@@ -27,6 +27,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ArchiveWrites } from "./archive.ts";
 import { openCaches } from "./caches.ts";
 import { callerOfKey } from "./callers.ts";
 import {
@@ -39,6 +40,7 @@ import {
 	linkHereCheck,
 	moveCheck,
 	offerCheck,
+	permitted,
 } from "./checks.ts";
 import { Cleanup } from "./cleanup.ts";
 import {
@@ -84,6 +86,7 @@ import { serveSignOuts } from "./sign-outs.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import {
+	ArchiveClock,
 	type Changes,
 	HomeMark,
 	KindForms,
@@ -100,7 +103,7 @@ import {
 	Workspaces,
 } from "./tables.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
-import { archivedRefusal, linkRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
+import { linkRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
@@ -120,6 +123,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			home: self.table(HomeMark),
 			marks: self.table(Marks),
 			kindForms: self.table(KindForms),
+			archiveClock: self.table(ArchiveClock),
 			...openPeopleTables(self),
 		};
 		const kinds = self.registry(ThingKinds);
@@ -167,6 +171,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		const treeKinds: TreeKinds = { kind: kindOf, find: kindItem, workspaceKind };
 		const tree = new TreeWrites(t, caches, treeKinds, grants, cleanup);
+		// A make still to run `made` holds its subtree's archive back (set once the make jobs are declared, below).
+		const archive = new ArchiveWrites(t, (ids) => pendingRun.makingIn(ids));
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const worldViewsRegistry = self.registry(WorldViews);
@@ -421,16 +427,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => moveRefusal(asks.reads, treeKinds, args),
 					),
 				),
-			setArchived: ({ caller, ...args }, ctx) =>
-				write(
-					(tx) => tree.setArchived(tx, args),
+			setArchived: ({ caller, archived, ...args }, ctx) => {
+				const permission = permitted(caller, (c) => linkHereCheck(args.parent, c));
+				const check = (tx: Tx) => (checked: Checked) => checks.put(tx, checked);
+				return write(
+					(tx) =>
+						archived
+							? archive.archive(tx, args, permission, check(tx))
+							: archive.restore(tx, args, permission, check(tx)),
 					ctx,
-					guarded(
-						caller,
-						(c) => linkHereCheck(args.parent, c),
-						(asks) => archivedRefusal(asks.reads, args),
-					),
-				),
+				);
+			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
@@ -547,10 +554,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * Whether each of `workspaces` is archived now (target §8): its line's own mark, else one of its path's ancestors'.
- * Two keyed reads (the lines, then the ancestors they name), never the World; ids of no workspace are left out,
- * and so are those below a removed workspace (a removal cuts a subtree's top line at once and sweeps the lines below
- * later: such a line is no workspace any more).
+ * Whether each of `workspaces` is archived now (target §8): its line on disk taken by an archive (a live line's
+ * ancestors are live, so none is archived from above). Two keyed reads (the lines, then the ancestors they name),
+ * never the World; ids of no workspace are left out, and so are those below a removed workspace (a removal cuts a
+ * subtree's top line at once and sweeps the lines below later: such a line is no workspace any more).
  */
 async function archivedOf(
 	q: ReturnType<typeof namedQueries>,
@@ -558,23 +565,17 @@ async function archivedOf(
 	ctx: Context,
 ): Promise<ArchivedOf[]> {
 	const lines = await readAll(q.workspaces.ofIds, { workspaces: [...new Set(workspaces)] }, ctx);
-	const marked = new Map(lines.map(({ workspace, archivedBy }) => [workspace, archivedBy !== null]));
+	const found = new Set(lines.map(({ workspace }) => workspace));
 	const ancestors = new Set<string>();
-	for (const { path } of lines) for (const at of path.slice(0, -1)) if (!marked.has(at)) ancestors.add(at);
+	for (const { path } of lines) for (const at of path.slice(0, -1)) if (!found.has(at)) ancestors.add(at);
 	if (ancestors.size > 0) {
-		for (const { workspace, archivedBy } of await readAll(q.workspaces.ofIds, { workspaces: [...ancestors] }, ctx)) {
-			marked.set(workspace, archivedBy !== null);
+		for (const { workspace } of await readAll(q.workspaces.ofIds, { workspaces: [...ancestors] }, ctx)) {
+			found.add(workspace);
 		}
 	}
-	const answers: ArchivedOf[] = [];
-	for (const { workspace, path } of lines) {
-		const above = path.slice(0, -1);
-		if (!above.every((at) => marked.has(at))) continue;
-		const archived =
-			marked.get(workspace) === true ? "here" : above.some((at) => marked.get(at) === true) ? "above" : "no";
-		answers.push({ workspace, archived });
-	}
-	return answers;
+	return lines
+		.filter(({ path }) => path.slice(0, -1).every((at) => found.has(at)))
+		.map(({ workspace, archivedAt }) => ({ workspace, archived: archivedAt !== 0 }));
 }
 
 /**
@@ -672,7 +673,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.workspaces,
 			{
 				// A workspace's own line: its kind and name are its own (a workspace is no thing).
-				map: ({
+				map: ({ workspace, kind, name, view, parent, showsThings, showsPeople, path, pathText, archivedAt }) => ({
 					workspace,
 					kind,
 					name,
@@ -683,19 +684,6 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					path,
 					pathText,
 					archivedAt,
-					archivedBy,
-				}) => ({
-					workspace,
-					kind,
-					name,
-					view,
-					parent,
-					showsThings,
-					showsPeople,
-					path,
-					pathText,
-					archivedAt,
-					archivedBy,
 				}),
 			},
 			{

@@ -135,8 +135,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				s.makeWorkspaceGroup({ workspace: team, name: "Lemurs", source: BY }, ctx),
 			);
 			const fixed = { workspace: team, archived: true, kinds: "lists-probe.alpha/lists-probe.beta" };
-			const child = { workspace: "c", kind: "things.plain", name: "C", sort: "c", archived: { kind: "here" } };
-			const root = { workspace: "r", kind: "things.plain", name: "R", sort: "r", archived: { kind: "no" } };
+			const child = { workspace: "c", kind: "things.plain", name: "C", sort: "c" };
+			const root = { workspace: "r", kind: "things.plain", name: "R", sort: "r" };
 			for (const [list, params, row] of [
 				["things.children-list", fixed, child],
 				["things.roots-list", { archived: false }, root],
