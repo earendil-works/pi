@@ -6,6 +6,9 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/things";
 
+/** The children, inert ancestors and paths to presence (ERNDL-1410). */
+const WORKSPACE_CHILDREN = `${T}/test/workspace-children.test.ts`;
+
 /** The page hooks' browser tests (ERNDL-1271, moved there from ERNDL-1244): run with `P4_BROWSER_TESTS=1`. */
 const HOOKS = {
 	page: `${T}/test/thing-page.test.ts`,
@@ -496,6 +499,101 @@ const BY_VIEWPORT: readonly Mutation[] = [
 ];
 
 /** The mutations, one per rule or fix the design names. */
+/** ERNDL-1410: whole levels through `Workspace.children`, inert ancestors, whole lists, Selections. */
+const RESHAPED: Mutation[] = [
+	{
+		rule: "target §8: a workspace on a path to the caller's presence is held inert",
+		file: `${T}/workspace-object.ts`,
+		find: "if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;",
+		replace: "if (mine === undefined) return DENIED;",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: `present` gives `makes`: an inert holder has none",
+		file: `${T}/workspace-object.ts`,
+		find: 'if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;',
+		replace: 'if (mine === undefined) return inert ? allow({ granted: ["present"] as TickName<typeof Workspace>[], workspace: id }) : DENIED;',
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: an inert hold's info has no facts",
+		file: `${T}/workspace-object.ts`,
+		find: ": self.derive([line], ([info]) => inertInfo(workspace, info)),",
+		replace: ": self.derive([line], ([info]) => presentInfo(workspace, info, undefined)),",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: a children list shows the workspaces toward the viewer's presence",
+		file: `${T}/world-view.ts`,
+		find: "if (!this.#w.seesLine(this.state, line) && this.paths?.has(line.workspace) !== true) return undefined;",
+		replace: "if (!this.#w.seesLine(this.state, line)) return undefined;",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: a child the viewer doesn't see is inert, with no facts",
+		file: `${T}/world-view.ts`,
+		find: "if (!this.#w.seesLine(this.state, line)) return { id, kind, name, presence: INERT };",
+		replace: "",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: a path starts only where the asker is present",
+		file: `${T}/presence-paths.ts`,
+		find: "if (set.has(workspace) || !this.#rules.presentAt(workspace, who)) continue;",
+		replace: "if (set.has(workspace)) continue;",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: a presence change below a children view's scope touches the child on its path",
+		file: `${T}/world-views.ts`,
+		find: 'else if (view.paths !== undefined) touch(view, { table: "line", id: childOnPath(line, scope) });',
+		replace: "",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §8: `Workspace { workspace: \"\" }` is Pi",
+		file: `${T}/world.ts`,
+		find: 'return workspace === "" ? this.pi : workspace;',
+		replace: "return workspace;",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "an attachment's detach works unbound (Chord calls it so)",
+		file: `${T}/world-views.ts`,
+		find: "\treadonly detach = (): void => {\n\t\tthis.#views.detach(this);\n\t};",
+		replace: "\tdetach(): void {\n\t\tthis.#views.detach(this);\n\t}",
+		tests: [WORKSPACE_CHILDREN],
+	},
+	{
+		rule: "target §14: the archived fold admits a caller inert in its workspace",
+		file: `${T}/list-objects.ts`,
+		find: "answers[workspace] !== undefined || inert ? PRESENT : DENIED,",
+		replace: "answers[workspace] !== undefined ? PRESENT : DENIED,",
+		tests: [`${T}/test/archived-lists.test.ts`],
+	},
+	{
+		rule: "target §14: the people and groups picker is asked again by any presence change",
+		file: `${T}/world.ts`,
+		find: "if (pending.presence) for (const list of this.#pickers) asked.add(list);",
+		replace: "",
+		tests: [`${T}/test/picker.test.ts`],
+	},
+	{
+		rule: "target §14: a Selection's rows carry every mark the viewer has",
+		file: `${T}/world-views.ts`,
+		find: "for (const [name, { value }] of declared) marks.set(name, value);",
+		replace: "",
+		tests: [`${T}/test/world-views.test.ts`],
+	},
+	{
+		rule: "the page's name order breaks ties by id",
+		file: `${T}/fold.ts`,
+		find: "return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;",
+		replace: "return 0;",
+		tests: [`${T}/test/fold.test.ts`],
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",
@@ -525,13 +623,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
-	{
-		rule: "the World's views: keep reaches a thing at each of its links",
-		file: `${T}/world-view.ts`,
-		find: '\t\t\tfor (const link of this.#w.c.links.index("byThing").get(id).values()) {\n\t\t\t\tthis.touch({ table: "link", thing: id, at: link.workspace }, false);\n\t\t\t}\n',
-		replace: "",
-		tests: [`${T}/test/world-views.test.ts`],
-	},
+
 	{
 		rule: "the World's views: a missing number sorts after every number",
 		file: `${T}/world-view.ts`,
@@ -1042,13 +1134,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (line === undefined) return false;",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
-	{
-		rule: "decision 96: the parent named only where the caller is present",
-		file: `${T}/workspace-object.ts`,
-		find: "if (parent !== undefined && answer?.above?.includes(parent.workspace) === true) {",
-		replace: "if (parent !== undefined) {",
-		tests: [`${T}/test/workspace-object.test.ts`],
-	},
+
 	{
 		rule: "target §22: the server is denied a thing that is gone",
 		file: `${T}/admission.ts`,
@@ -1366,14 +1452,14 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an invite may join only groups whose manager check the caller passes",
-		file: `${T}/list-rows.ts`,
+		file: `${T}/picker.ts`,
 		find: "if (r.rules.manages(by, who, new Set())) managers.push(managedByKey(by));",
 		replace: "managers.push(managedByKey(by));",
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
 		rule: "an owner's invite may join the groups people manage too",
-		file: `${T}/list-rows.ts`,
+		file: `${T}/picker.ts`,
 		find: 'if (who.entries?.owner === true) managers.push(managedByKey({ kind: "people" }));',
 		replace: "",
 		tests: [`${T}/test/picker.test.ts`],
@@ -2088,21 +2174,21 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/archive.ts`,
 		find: "\t\t// below them is open.\n\t\tchanges.archivedUnder.add(args.parent);\n",
 		replace: "\t\t// below them is open.\n",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "a registration changed copies the marks its new spec reads (round 8)",
 		file: `${T}/world-views.ts`,
 		find: "\t\t\tfor (const mark of view.resolved.marks.keys()) this.#readMarks(view.state, mark);\n\t\t\tviewers.add(view.state);\n\t\t\tthis.#file(view);",
 		replace: "\t\t\tviewers.add(view.state);\n\t\t\tthis.#file(view);",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a registration changed drops the mark copies no view reads any more (round 8)",
 		file: `${T}/world-views.ts`,
 		find: "\t\t\tthis.#rebuild(view);\n\t\t}\n\t\tfor (const state of viewers) this.#keepMarksRead(state);\n\t}\n\n\t/** The open view of",
 		replace: "\t\t\tthis.#rebuild(view);\n\t\t}\n\t}\n\n\t/** The open view of",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "the agents' cursor newest first carries no folded name (round 8)",
@@ -2153,21 +2239,21 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world.ts`,
 		find: "\t\tif (list.queued) return;\n",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "a read of an archived fold that got its turn takes what is asked from then on",
 		file: `${T}/world.ts`,
 		find: "\t\tlist.queued = false;\n\t}\n",
 		replace: "\t}\n",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "a thing's switch is no presence change for the archived folds",
 		file: `${T}/world.ts`,
 		find: "\t\t\tif (!namesParty(row.itemKey)) continue;\n",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "renameWorkspace and setWorkspaceView refuse no workspace as an archived one, by the write's check",
@@ -2217,28 +2303,22 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/archive.ts`,
 		find: '\t\tif (found.kind !== "archive") return ARCHIVED;\n\t\tchanges.archivedUnder.add(args.parent);\n',
 		replace: '\t\tif (found.kind !== "archive") return ARCHIVED;\n',
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "the removal of an archived workspace asks its parent's archived folds (round 8)",
 		file: `${T}/tree.ts`,
 		find: "\t\tif (line.archivedAt !== 0) changes.archivedUnder.add(line.parent);\n",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
-	{
-		rule: "an archive-family write asks every archived roots list (round 8)",
-		file: `${T}/list-watches.ts`,
-		find: "\t\tfor (const watch of this.#roots) if (watch.archived) asked.add(watch);\n",
-		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
+
 	{
 		rule: "a commit asks an archived children fold only for presence at or above it (round 8)",
 		file: `${T}/list-watches.ts`,
 		find: "if (reaches(changes.presence, above(workspace))) for (const watch of watches) asked.add(watch);",
 		replace: "for (const watch of watches) asked.add(watch);",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "an archive waits for a `made` whose hook runs in its subtree, wherever the made thing is linked",
@@ -2361,110 +2441,86 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 	{
-		rule: "target §14: a children list without kinds lists every workspace kind",
+		rule: "target §8: a workspace's children are every workspace kind right in it",
 		file: `${T}/world.ts`,
-		find: 'of: kinds.length === 0 ? EVERY_WORKSPACE : { kind: "kinds", kinds: [...kinds] },',
-		replace: 'of: { kind: "kinds", kinds: [...kinds] },',
-		tests: [`${T}/test/tree-lists.test.ts`],
+		find: 'const CHILDREN: ViewShape = { of: { kind: "workspaces" }, depth: "here", sort: [] };',
+		replace: 'const CHILDREN: ViewShape = { of: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
+		tests: [`${T}/test/workspace-children.test.ts`],
 	},
 	{
 		rule: "target §14: a view of every workspace kind selects the registered workspace kinds",
 		file: `${T}/world.ts`,
 		find: '(of.kind === "workspaces" && catalog.workspaceKind(kind) !== undefined) ||',
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
+
+
 	{
-		rule: "target §14: a root is a workspace the caller isn't present at the parent of",
-		file: `${T}/list-rows.ts`,
-		find: 'if (line.parent === "" || !rules.presentAt(line.parent, who)) roots.set(workspace, childRowOf(line));',
-		replace: "roots.set(workspace, childRowOf(line));",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
-	{
-		rule: "target §14: an owner's root is Pi",
-		file: `${T}/list-rows.ts`,
-		find: "\tif (who.everything) {\n\t\t// Pi: the one line without a parent.",
-		replace: "\tif (false) {\n\t\t// Pi: the one line without a parent.",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
-	{
-		rule: "target §14: a roots list is asked for its parties' member and switch rows",
+		rule: "target §14: the paths to presence are asked for their parties' member and switch rows",
 		file: `${T}/list-watches.ts`,
 		find: "for (const party of changes.parties) for (const watch of this.#byParty.get(party) ?? []) asked.add(watch);",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/workspace-children.test.ts`],
 	},
 	{
-		rule: "target §14: a roots list is refiled by its person's groups",
+		rule: "target §14: the paths to presence are refiled by their person's groups",
 		file: `${T}/list-watches.ts`,
 		find: "watch.parties = partiesOf(person);",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/workspace-children.test.ts`],
 	},
 	{
 		rule: "target §14: an archived children list is asked for its person's groups",
 		file: `${T}/list-watches.ts`,
 		find: "for (const watch of this.#childrenOf.get(person) ?? []) asked.add(watch);",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
-		rule: "target §14: a roots list is asked for a line's place",
+		rule: "target §8: the paths to presence are asked for a line moved, gone or made private",
 		file: `${T}/list-watches.ts`,
-		find: "if (before !== undefined) everyRoot = true;",
+		find: "\t\t\tfor (const watch of this.#paths) asked.add(watch);\n",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/workspace-children.test.ts`],
 	},
-	{
-		rule: "target §14: a roots list is asked for a rename of a line it shows",
-		file: `${T}/list-watches.ts`,
-		find: "for (const watch of this.#roots) if (watch.shows(after.workspace)) asked.add(watch);",
-		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
+
 	{
 		rule: "target §14: an archived children list is asked for what decides access at or above it",
 		file: `${T}/list-watches.ts`,
 		find: "if (reaches(changes.presence, above(workspace))) for (const watch of watches) asked.add(watch);",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "target §14: the archived children are those the caller would be present in",
 		file: `${T}/archived-lists.ts`,
-		find: "return lines.filter((line) => counts(above, line, parties, members, switches)).map(childRowOf);",
-		replace: "return lines.map(childRowOf);",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		find: "return lines.filter((line) => counts(above, line, parties, members, switches)).map(archivedRowOf);",
+		replace: "return lines.map(archivedRowOf);",
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
 		rule: "target §14: an owner's archived children are every one",
 		file: `${T}/archived-lists.ts`,
-		find: "\tif (who.everything) return lines.map(childRowOf);\n",
+		find: "\tif (who.everything) return lines.map(archivedRowOf);\n",
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
-	{
-		rule: "target §14: an archived root is no root where the caller is present at the parent",
-		file: `${T}/archived-lists.ts`,
-		find: ".filter((line) => !rules.presentAt(line.parent, who))",
-		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
+
 
 	{
 		rule: "target §14: an archived list read again tells its rows",
 		file: `${T}/world.ts`,
 		find: '\t\t\tlist.observer.advance({ kind: "value", value: rows, ops: [["r", rows]], retired: false }, this.#context);\n',
 		replace: "",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 	{
-		rule: "target §14: the tree's lists are a person's",
+		rule: "target §14: the archived fold is a person's",
 		file: `${T}/list-objects.ts`,
-		find: 'principal.kind === "person" ? admitPresent(params, principal, self) : constant(NOT_A_PERSON),',
-		replace: "admitPresent(params, principal, self),",
-		tests: [`${T}/test/tree-lists.test.ts`],
+		find: 'principal.kind === "person" ? admitStanding(params, principal, self) : constant(NOT_A_PERSON),',
+		replace: "admitStanding(params, principal, self),",
+		tests: [`${T}/test/archived-lists.test.ts`],
 	},
 
 	{
@@ -3274,13 +3330,7 @@ const MUTATIONS: readonly Mutation[] = [
 			'\t\tfor (const child of reads.workspaces.index("children").get(id).values())\n\t\t\treads.workspaces.get({ workspace: child.workspace });\n\t\tconst access = computed?.access ?? GONE;\n',
 		tests: [`${T}/test/access-rules.test.ts`],
 	},
-	{
-		rule: "a keep change checks only the ids whose membership changed",
-		file: `${T}/world-view.ts`,
-		find: "\t\tfor (const id of after) if (!before.has(id)) changed(id);\n",
-		replace: "\t\tfor (const id of after) changed(id);\n",
-		tests: [`${T}/test/world-views.test.ts`],
-	},
+
 	{
 		rule: "an agent's label follows the reader's presence: a presence change re-rows every shown agent",
 		file: `${T}/world.ts`,
@@ -3586,21 +3636,9 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "tx.update(this.#t.workspaces, { workspace }, { name });",
 		tests: [`${T}/test/picker.test.ts`],
 	},
-	{
-		rule: "a search of the linkable list sets its source's input",
-		file: `${T}/list-objects.ts`,
-		find: "searched.set(wordsOf(query));",
-		replace: "",
-		tests: [`${T}/test/list-objects.test.ts`],
-	},
 
-	{
-		rule: "a picker's search reads its rows again at its turn",
-		file: `${T}/list-objects.ts`,
-		find: "typed.set({ query });",
-		replace: "",
-		tests: [`${T}/test/picker.test.ts`],
-	},
+
+
 
 	{
 		rule: "a hidden thing's row only for a Hide holder there",
@@ -3609,13 +3647,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/locate.test.ts`],
 	},
-	{
-		rule: "a row's origin is named only where the caller is present",
-		file: `${T}/list-rows.ts`,
-		find: "if (!here.who.everything && !here.named.has(at)) return ABOVE_UNNAMED;",
-		replace: "",
-		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/locate.test.ts`],
-	},
+
 	{
 		rule: "onlyHere only for a Link holder and a thing linked here alone",
 		file: `${T}/list-rows.ts`,
@@ -3713,21 +3745,21 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world-views.ts`,
 		find: "if (view.observers.size === 1 && !this.#byId.has(key)) {",
 		replace: "if (false) {",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a World view another screen shares never moves",
 		file: `${T}/world-views.ts`,
 		find: "if (view.observers.size === 1 && !this.#byId.has(key)) {",
 		replace: "if (!this.#byId.has(key)) {",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a place key names only the workspaces its viewer is present in",
 		file: `${T}/world-views.ts`,
 		find: "const part = this.#w.seesLine(state, line) ? line.sort : line.workspace;",
 		replace: "const part = line.sort;",
-		tests: [`${T}/test/world-view-list.test.ts`, `${T}/test/world-views.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`, `${T}/test/world-views.test.ts`],
 	},
 	{
 		rule: "a row's order fields mark a missing number apart",
@@ -3741,7 +3773,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/world-view.ts`,
 		find: "return n === MISSING ? MISSING : key.desc ? 0 - n : n;",
 		replace: "return n === MISSING ? MISSING : key.desc ? -n : n;",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a view's key compares as its projected id",
@@ -3755,28 +3787,28 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/selection-list.ts`,
 		find: "return !isOwner && selectsThings(registered.spec.of, workspaceKinds) ? OWNERS : PRESENT;",
 		replace: "return PRESENT;",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a World view no plugin registers is denied",
 		file: `${T}/selection-list.ts`,
 		find: "if (registered === undefined) return UNKNOWN;",
 		replace: "if (registered === undefined) return PRESENT;",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a World view is held by those present in its scope",
 		file: `${T}/selection-list.ts`,
 		find: "if (answers[scope] === undefined) return DENIED;",
 		replace: "",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a registration changed builds its views again",
 		file: `${T}/world-views.ts`,
 		find: "if (registered === named.registered) continue;",
 		replace: "continue;",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a presence change forgets the viewer's place keys at and below it",
@@ -3785,19 +3817,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
-	{
-		rule: "a screen's keep is bounded on the wire",
-		file: `${T}/lists.ts`,
-		find: "keep: method(arr(str({ max: 100 }), { max: KEEP_MAX })),",
-		replace: "keep: method(arr(str({ max: 100 }))),",
-		tests: [`${T}/test/world-view-list.test.ts`],
-	},
+
 	{
 		rule: "a source re-pointed while it attached resolves at the new key",
 		file: `${T}/selection-list.ts`,
-		find: "if (since !== asked.since || keep !== asked.keep) attached.point(since, keep);",
+		find: "if (since !== asked) attached.point(since);",
 		replace: "",
-		tests: [`${T}/test/world-view-list.test.ts`],
+		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a container's place key is memoized for its viewer",
@@ -4100,6 +4126,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...MOVED_IN,
 	...BY_VIEWPORT,
 	...HOME_VIEWS,
+	...RESHAPED,
 ];
 
 await mutate(MUTATIONS);
