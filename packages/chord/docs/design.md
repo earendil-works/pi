@@ -2342,27 +2342,27 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
 - **The end** is set by the first run (with more than `first` rows: the `first`-th row's position; else none) and by
   `more` (the next `first` rows behind it, the end moved to the last of them, or gone when none follows); deleting or
   moving the row it was taken from changes nothing.
-- **A list read whole** (ERNDL-1411): `self.list(name, source)` without options, over a named query or an ordered
-  member (below), returns `WholeList<T>`, `{ value }`: a list that never has an end, so every row from its first value,
+- **A list read whole** (ERNDL-1411): `self.list(name, source)` without options, over a named query or an ordered member
+  (below), returns `WholeList<T>`, `{ value }`: a list that never has an end, so every row from its first value,
   `moreAfter` always false, and no `more` (nothing lies behind it; the type has none, so nothing can ask for a page).
-  Written as a number (`{ first: Number.MAX_SAFE_INTEGER }`) the same list would carry a page size that means "no
-  page", and a SQL window's page arithmetic would leave the safe integers. Options given must hold `first`, a positive
-  integer: `{}` is refused naming both forms (`{ first: n } is a positive integer; omit the options for a whole list`),
-  in a reload's staging too. Everything else is a list's: its value is a `listOf` member's, it backs only a followed
-  member, runs only while followed, follows each commit by the rows it wrote, keeps its rows through a failure and
-  heals, and moves across restarts. Its object keeps no end for it, both ways: it always opens whole (an end kept by
-  paged code before it, a reload from `{ first }` to whole, is forgotten, since opening through it would show the rows
-  through that end only), and a paged successor (a reload to `{ first }`) opens a first page, not every row through
-  "no end": a page size asked for is shown.
-  **Its cost over a named query** is a paged list's after `more` loaded every row, a state any list may reach: its first
-  run reads every matching row (`LIMIT -1`, as a run through an end does); a commit follows its written rows by key (one
-  keyed statement per written row, never the list's length); a bulk write or more written rows than the follow takes
-  run it whole, as they run any window through its end. Its memory is every row it holds (stored, keyed and decoded):
-  about 0.5 KiB a row of two or three columns read (`benchmarks.md`, "Lists over an ordered source": 479.5 KiB a list
-  at 1,000 rows, 106.8 KiB at 150 rows), more for wider rows; its named query has a plan
-  test as every named query does (section 10). Over an ordered member it holds references to the provider's rows (or,
-  with `project`, its own projections). A live query keeps its required `first`: it runs again whole on every commit
-  that can change it, and the bound is what keeps that cheap.
+  Written as a number (`{ first: Number.MAX_SAFE_INTEGER }`) the same list would carry a page size that means "no page",
+  and a SQL window's page arithmetic would leave the safe integers. Options given must hold `first`, a positive integer:
+  `{}` is refused naming both forms (`{ first: n } is a positive integer; omit the options for a whole list`), in a
+  reload's staging too. Everything else is a list's: its value is a `listOf` member's, it backs only a followed member,
+  runs only while followed, follows each commit by the rows it wrote, keeps its rows through a failure and heals, and
+  moves across restarts. Its object keeps no end for it, both ways, from its declaration (whatever follows: no value
+  yet, never followed, a failed first read): it always opens whole (an end kept by paged code before it, a reload from
+  `{ first }` to whole, is forgotten, since opening through it would show the rows through that end only), and a paged
+  successor (a reload to `{ first }`) opens a first page, not every row through "no end": a page size asked for is
+  shown. **Its cost over a named query** is a paged list's after `more` loaded every row, a state any list may reach:
+  its first run reads every matching row (`LIMIT -1`, as a run through an end does); a commit follows its written rows
+  by key (one keyed statement per written row, never the list's length); a bulk write or more written rows than the
+  follow takes run it whole, as they run any window through its end. Its memory is every row it holds (stored, keyed and
+  decoded): about 0.5 KiB a row of two or three columns read (`benchmarks.md`, "Lists over an ordered source": 479.5 KiB
+  a list at 1,000 rows, 106.8 KiB at 150 rows), more for wider rows; its named query has a plan test as every named
+  query does (section 10). Over an ordered member it holds references to the provider's rows (or, with `project`, its
+  own projections). A live query keeps its required `first`: it runs again whole on every commit that can change it, and
+  the bound is what keeps that cheap.
 - **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
   query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
   with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, no order), applied to the rows the

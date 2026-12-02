@@ -445,8 +445,8 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `self.list(name, source)` without options returns `WholeList<T>`, `{ value }`, over a named query or an ordered
   member; its pages (`WindowPages`, `pagesOf` in `read-declarations.ts`) are `{ kind: "whole" }`, so its window's
   first run reads every row (`LIMIT -1`) or takes every row of the source, it never has an end, nothing asks it for a
-  page; its object keeps no end for it (`ListLifecycle.keptFor` and `keep`): it always opens whole, and a paged
-  successor opens a first page.
+  page; its object keeps no end for it from its declaration (`ListLifecycle`'s constructor, `keptFor` and `keep`): it
+  always opens whole, and a paged successor opens a first page, also when it never showed a value.
 - Every list's lifecycle (D241; `list-lifecycle.ts`): `ListLifecycle`, the base of both lists, holds a list's name,
   pages (`first` rows each, or the whole list), `more` requests, the end its object keeps, the gap while what it reads
   stopped serving, and its failure, retirement, pause (which ends the gap, D3), attempt's end and `more`'s wait; each

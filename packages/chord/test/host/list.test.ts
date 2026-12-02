@@ -631,6 +631,23 @@ describe("a whole list over a named query (ERNDL-1411)", () => {
 		await close();
 	});
 
+	// Round 2 (Astra must): the end paged code kept was forgotten only once the whole list published a value; one whose
+	// first read failed left it to the next paged successor.
+	it("forgets an end paged code kept from its declaration, also when its first read fails", async () => {
+		// Row 1 sorts last: neither the two pages nor a first page reads it; the whole list's first run does, and
+		// fails.
+		const { screen, host, plugins, close } = await hosted(2, 10, undefined, { unmapped: 1 });
+		await screen.more(context);
+		expect(ids(screen.list.value)).toEqual([10, 9, 8, 7]);
+		expect((await host.reload([plugins.store, screenPlugin("whole")], context)).failed).toEqual([]);
+		await flushed();
+		expect(screen.state.value.kind).toBe("failed");
+		expect((await host.reload([plugins.store, screenPlugin(2)], context)).failed).toEqual([]);
+		await flushed();
+		expect([ids(screen.list.value), screen.list.value.moreAfter]).toEqual([[10, 9], true]);
+		await close();
+	});
+
 	it("forgets an end paged code kept before it: pages, whole, then pages again is a first page", async () => {
 		const { screen, host, plugins, close } = await hosted(3, 10);
 		await screen.more(context);

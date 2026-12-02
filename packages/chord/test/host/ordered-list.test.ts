@@ -26,6 +26,7 @@ import { ListRequests, type OrderedRead } from "../../src/host/list-requests.ts"
 import { OrderedList } from "../../src/host/ordered-list.ts";
 import type { ReferenceOrdered } from "../../src/host/ordered-member.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
+import { constant } from "../../src/state/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import {
 	valuesOf as callValues,
@@ -1680,6 +1681,43 @@ describe("a whole list (ERNDL-1411)", () => {
 		await flushed();
 		expect(screen.list.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
 		await w.host.close(context);
+	});
+
+	// Round 2 (Astra must): the end paged code kept was forgotten only once the whole list published a value; one
+	// never followed left it to the next paged successor.
+	it("forgets an end paged code kept from its declaration, also never followed: a paged successor opens a first page", async () => {
+		const Panel = local("app.panel", {
+			version: 1,
+			params: {},
+			members: { overview: listOf(Row), details: listOf(Row), more: method() },
+		});
+		const runtime = new Runtime(rowsOf("abcdefgh"));
+		const source = sourcePlugin(new Map([["g", runtime]]), { sources: 0, screens: 0 });
+		// The same named list, paged in the watched overview, or whole in the details nobody watches.
+		const panels = (whole: boolean) => ({
+			name: "@test/panel",
+			facet: defineFacet((h) =>
+				h.serve(Panel, (_params, self) => {
+					const rows = self.get(Source, { group: "g" }).rows;
+					const none = constant({ rows: [] as Row[], moreAfter: false });
+					if (whole) return { overview: none, details: self.list("rows", rows).value, more: async () => null };
+					const list = self.list("rows", rows, { first: 2 });
+					return { overview: list.value, details: none, more: (ctx) => list.more(ctx) };
+				}),
+			),
+		});
+		const host: Host = createHost({ onError: () => {} });
+		await host.load([source, panels(false)], context);
+		const panel = await following(await host.get(Panel, {}, context), "overview");
+		await panel.more(context);
+		expect(panel.overview.value).toEqual({ rows: rowsOf("abcd"), moreAfter: true });
+		expect((await host.reload([source, panels(true)], context)).failed).toEqual([]);
+		await flushed();
+		expect([panel.state.value.kind, panel.overview.value.rows, runtime.attached]).toEqual(["live", [], []]);
+		expect((await host.reload([source, panels(false)], context)).failed).toEqual([]);
+		await flushed();
+		expect(panel.overview.value).toEqual({ rows: rowsOf("ab"), moreAfter: true });
+		await host.close(context);
 	});
 
 	it("keeps its rows while its source failed; the next value heals it whole", async () => {

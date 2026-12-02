@@ -74,6 +74,10 @@ export abstract class ListLifecycle extends FramedSource {
 		this.pages = kept.pages;
 		this.#kept = kept.memory;
 		this.#serving = kept.serving;
+		// A whole list keeps no end from its declaration, whatever happens after (no value yet, never followed, a
+		// failed first read): an end paged code kept before it would otherwise reach a paged successor. Staging
+		// declares no list, so a refused reload's old code keeps its end.
+		if (kept.pages.kind === "whole") kept.memory.memory = NO_MEMORY;
 	}
 
 	/**
@@ -142,8 +146,8 @@ export abstract class ListLifecycle extends FramedSource {
 
 	/**
 	 * Keeps `end`, a position of `read`, as what its object restores; a new memory only when it changed. A whole list
-	 * keeps nothing (its object forgets an end paged code kept before it): a paged successor (a reload to `{ first }`)
-	 * opens a first page, not every row through "no end".
+	 * keeps nothing (its object forgot any end at its declaration, and forgets one kept meanwhile): a paged successor
+	 * (a reload to `{ first }`) opens a first page, not every row through "no end".
 	 */
 	protected keep(read: QueryRead, end: Position | undefined): void;
 	protected keep(read: OrderedRead, end: OrderedEnd | undefined): void;
