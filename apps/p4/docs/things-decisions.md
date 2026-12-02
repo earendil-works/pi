@@ -1399,18 +1399,23 @@ problem and recommendation.
 
 ## Home's views (ERNDL-1254's polish, 2026-12-02)
 
-189. DECIDED (Mario, 2026-12-02: "how can i have a different default, like i can for workspaces?"; his example, Max's app
-     switcher as a home view; amends 175's "Super Admin is home"): **home takes several views, chosen as a workspace's
-     are.** `homeView(self, { view, title, View, route? })` registers any number, one per id (a second of an id is
-     reported, the first by plugin name keeps it); Super Admin is one. `/` shows the first match of home's order: a
-     valid `?view=`, the person's remembered choice (with preferences), the install's default, the first home view by
+189. DECIDED (Mario, 2026-12-02: "how can i have a different default, like i can for workspaces?"; his example, Max's
+     app switcher as a home view; amends 175's "Super Admin is home"): **home takes several views, chosen as a
+     workspace's are.** `homeView(self, { view, title, View, route? })` registers any number, one per id (a second of an
+     id is reported, the first by plugin name keeps it); Super Admin is one. `/` shows the first match of home's order:
+     a valid `?view=`, the person's remembered choice (with preferences), the install's default, the first home view by
      plugin name; an id no home view has is skipped; with none registered, "nothing to show yet". It is decided by the
      same order code as a workspace's (`useViewOrder` with the owner `{ kind: "home" }`), and home addresses pin their
      view as every address does (`/` becomes `/?view=things.admin`), so a copied home link opens the same view for a
      reader whose default is another. The install's default is an owner's setting for everyone: one row of the things
-     store (`things.home`), read by every person through `HomeDefault` (`/v1`), its `setView` given by the tick `set`
-     to owners only; an owner sets it from home's View menu ("Use as home for everyone"). Home's View menu lists the
-     home views (no Settings: home has none). Rejected: one home view plus Start in; leaving home addresses unpinned (a
-     copied piece would reach another reader's view, which parses it as its own); the default as a column on every
-     workspace line (used on Pi's only, and people not present in Pi never hold its `Workspace`); setting it in Pi's
-     Settings or on `/me` (home's View menu is where home views are chosen).
+     store (`things.home`), read by every person through `HomeDefault` (`/v1`), its `setView` given by the tick `set` to
+     owners only; an owner sets it from home's View menu ("Use as home for everyone"). Home's View menu lists the home
+     views (no Settings: home has none), once home shows one. A link made for one home view names it (Super Admin's tab
+     keys and its Plugins address carry `?view=things.admin`): under another default the other view would parse the
+     piece. On a phone a View sheet asked for closes when the page's view changes in place (a home view uninstalled
+     while it shows), open or still opening: what it offered was that view's. Rejected: one home view plus Start in;
+     leaving home addresses unpinned (a copied piece would reach another reader's view, which parses it as its own); the
+     default as a column on every workspace line (used on Pi's only, and people not present in Pi never hold its
+     `Workspace`); setting it in Pi's Settings or on `/me` (home's View menu is where home views are chosen); closing
+     only a View sheet left empty (whether a view fills its This tab is known only a commit or more after it shows: a
+     newly mounted component token renders nothing until its registry read answers).

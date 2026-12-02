@@ -719,7 +719,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 
 | API | What it does |
 |---|---|
-| `homeView(self, { view, title, View, route })` | a view `/` shows over the person's topmost workspaces (Super Admin), by home's order |
+| `homeView(self, { view, title, View, route? })` | a view `/` shows over the person's topmost workspaces (Super Admin), by home's order |
 | `workspaceView(self, { view, title, View, route, nests })` | a view on every workspace, of any workspace kind; `nests: false` keeps it out of hosts |
 | the View menu, `?view=` | the page's workspace's views (at home the home views, and the owner's "Use as home for everyone"); choosing pushes the address with the view's id |
 | `useRoots()`, `useChildren(ws, { archived })` | the caller's topmost workspaces; the workspaces below, and the Archived fold |

@@ -130,7 +130,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Astra, rw-1254h round 1, must 1 (D687): the empty View sheet stayed open over the new home after an uninstall.
+	// Astra, rw-1254h round 1, must 1: the empty View sheet stayed open over the new home after an uninstall.
 	for (const [survivor, plugin, shows] of [
 		["no slot", "test/plugins/test-home", "/?view=test-home.launcher"],
 		["a slot", "test/plugins/test-app", "/?view=test-app.home"],

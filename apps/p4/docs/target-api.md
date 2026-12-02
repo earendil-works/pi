@@ -2732,8 +2732,9 @@ it. Opened on a workspace W (`/w/<W>?view=things.admin`) the tree starts at W; a
   "failed · changed since"), Apply, the last apply's outcome per host (the server, each worker, the page build), each
   failure's lines as Chord gives them (`file:line:column: text` where the build located it), discovery's problems, and a
   banner when base code changed: "Restart needed" with the files (section 2). The top bar's Plugins chip ("2 plugins
-  changed") is a status (The chrome, below): a click on it opens this tab once Super Admin is built. A failed build
-  keeps the old code, so every tab keeps its last good view; the owner sees the error above it.
+  changed") is a status (The chrome, below): a click on it opens this tab once Super Admin is built, at
+  `/plugins?view=things.admin` (the home form with Super Admin's view, whatever home view the reader's order would
+  pick). A failed build keeps the old code, so every tab keeps its last good view; the owner sees the error above it.
   The data is the owner's remote object `control.plugins` (the control plugin's contract, admitted for the owner only
   with `admitOwner`, section 10): `plugins` and `problems` (followed only while watched, so the chip never gets them),
   `marks` (`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the

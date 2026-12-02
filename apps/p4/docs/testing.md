@@ -293,7 +293,8 @@ names here the test files that cover it:
 | `plugins/things/inherited-app.ts` | `app-address.test.ts`, `page-view.test.ts` (`useInheritedAppEntry`, through the app route and the view order) |
 | `plugins/things/invite-dialog.tsx` | `who-is-here.test.ts` (Invite) |
 | `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add) |
-| `plugins/things/use-view-order.ts`, `views.ts` | `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `plugins/chrome/test/view-menu.test.ts` |
+| `plugins/things/use-view-order.ts`, `views.ts` | `use-view-order.test.ts` (the hooks' signatures, a type test), `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `thing-page.test.ts` (the view registries), `plugins/chrome/test/view-menu.test.ts` |
+| `plugins/things/home-default.ts` | `home-default-object.test.ts` (who holds it, `set` for owners only, the view-id rule), `plugins/chrome/test/frame.test.ts` (the page hold) |
 | `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |
 | `plugins/things/page-messages.ts` | `page-messages.test.ts` (the catalog) and every component's test (its texts) |
 | `plugins/things/web.tsx` | every page test of the things plugin |
@@ -374,9 +375,13 @@ try {
   `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, each with whether a
   menu or sheet was shown or hit-testable then (`historyMoves` reads them): no move may leave an entry with a popup on
   it. A case that lands a click, a Back or a rotation inside one of the history owner's waits holds the page's
-  animation frames (`requestAnimationFrame` replaced until the case lets them go); the owner's own rules are pinned
+  animation frames (`requestAnimationFrame` replaced until the case lets them go: `holdFrames`, with `PAINTED` for a
+  painted frame, in `plugins/chrome/test/chrome-page.ts`); the owner's own rules are pinned
   frame by frame on a recorded window (`test/recorded-window.ts`: entries with keys, `navigate` and
   `currententrychange` events, traversals in a later task, frames run by `paint`).
+- **The chrome as the owner:** `ownerPage(plugins, look, fn)` (`plugins/chrome/test/chrome-page.ts`) opens the chrome
+  with the plugins a case names, signed in as the machine's owner; `press` clicks one of the owner's bar buttons by
+  element, since the owner's Plugins chip arrives with its hold and moves the bar under a click at a measured point.
 - **A page hook's world:** `hooksWorld()` (`plugins/things/test/hooks-world.ts`) opens a page on the hooks probe
   (`test/plugins/hooks-probe/`: a kind with a state, a method and an event, and one hook per `?probe=`) with the
   things fixtures and the recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
