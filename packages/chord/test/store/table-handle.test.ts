@@ -221,10 +221,10 @@ describe("rows over a list of keys (ERNDL-1403)", () => {
 		const links = await linked(await memoryStore(), 250, (index) => index % 5);
 		const keys = keysOf(262);
 		const byKey = query(Links).where((l) => inArray(l.workspace, keys));
-		const first = linkNames((await links.page(byKey, rowsPage(byKey), context)).items);
-		const after = (await links.page(byKey, rowsPage(byKey), context)).next!;
-		const second = linkNames((await links.page(byKey, rowsPage(byKey), context, { after })).items);
-		expect([first.length, first.at(-1), second[0]]).toEqual([262, "w00132/t00", "w00132/t01"]);
+		const first = await links.page(byKey, rowsPage(byKey), context);
+		const second = await links.page(byKey, rowsPage(byKey), context, { after: first.next! });
+		const [firstNames, secondNames] = [linkNames(first.items), linkNames(second.items)];
+		expect([firstNames.length, firstNames.at(-1), secondNames[0]]).toEqual([262, "w00132/t00", "w00132/t01"]);
 		for (const q of [
 			byKey,
 			query(Links)
