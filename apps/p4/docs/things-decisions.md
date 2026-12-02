@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 186, newest
+The decisions behind the target API (`target-api.md`), items 1 to 187, newest
 last, with who decided and why. Later items win over earlier ones; `target-api.md` states the result and wins where an
 old item differs. Items marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he
 overturns them. References to review notes and scratch files of the time are kept as names only; those files are not in
@@ -1371,3 +1371,9 @@ problem and recommendation.
        failed leaves its person without one and a retry is a new person (several uses make distinct people by design); a
        several-use link can't be revoked before it expires (at most 90 days); a browser signed in as a person and lured
        to a link is put in as themself (a link always comes from someone with Manage people there).
+187. DECIDED (Mario, 2026-11-30, with the code-mode item, ERNDL-1252): **a tool behind code mode declares what
+     scripts get back.** A kind part's tool that is not `direct` must declare `structuredOutputSchema` and return
+     `structuredOutput`, and `HarnessTool`'s type refuses one without; a script always gets a value, never JSON text to
+     parse. A tool with no real output schema (an MCP server's tool, a skill's text) declares `str()` and returns its
+     text as `structuredOutput`. A direct tool may leave it out (the model reads its `output`). Rejected: a guide's rule
+     only, which a part could forget.

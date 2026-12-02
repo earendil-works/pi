@@ -374,7 +374,6 @@ are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarne
 | A crashed server's successor started a session's worker while the previous one still closed the same store | a lock per session, taken before the store opens; the successor waits for it |
 | A session lock of p3's own (sockets in a `locks/` directory, a wait for their close) beside Chord's `processLock`, which is that lock | Chord's `processLock`, named per session; check Chord before building a mechanism it may have |
 | A test helper read `/proc/<pid>/task/<pid>/children`, which Android's kernel lacks | scan `/proc/*/stat` for the parent |
-| A worker thread per code-mode script (p2): 10 to 28 MiB per worker | QuickJS inline, opened on first use |
 | Braille glyphs for the working dots: Android's font draws one frame in the wrong column | draw the dots ourselves |
 | Two starters after a crash both found the killed server's socket file stale, both removed it and both took the lock: a second look at the inode narrowed the window, never closed it | clear and take a socket under a kernel-owned guard (Chord's `processLock`); a release removes only its own file (same inode) |
 | An apply that came while a worker's start still awaited its preparation (the lock directory) shipped nothing to it: the start had read the scripts, the apply saw no worker yet | a rollout reaches every worker of the runner, a start that has not forked yet included |

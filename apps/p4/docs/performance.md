@@ -27,7 +27,8 @@ Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, U
 
 The margin is about 7 MiB. **A package that adds to the worker says so in its plan, and the memory test's rows of the
 daily run show what it added once it lands.** Known
-costs to plan for: code mode inline adds about 10 MiB after its first script and peaks near the budget; an SSH
+costs to plan for: code mode adds about 9 MiB once its first script ran (the QuickJS wasm compiled, kept for the next),
+and a worker thread per script while the script runs or waits (below, "Traps": three at once pass the budget); an SSH
 environment adds under 1 MiB in the worker plus 1.6 MiB for its `ssh` process; a provider's first request loads its
 SDK and Node's HTTP client.
 
@@ -474,7 +475,7 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
   to Mario first.
 - Two plugins inlining the same library load it twice per process: share it through a contract or a registry.
 - Open natives (sandboxes, connections) on first use and reuse one per worker; a process or thread per task is
-  expensive.
+  expensive (code mode's thread per script is decided, as p2's: its cost under "Traps").
 - Hot values (streaming text, progress) never go into a table a list reads.
 - No new dependency, flag or process without its expected cost stated in the plan; the daily run's rows show it once
   it lands, and a regression gets a fix item.
@@ -485,7 +486,7 @@ heavy.sh bench -- timeout 7200 npm run bench:compare -- --against p3 runner appl
 | Trap | Cost | Fix |
 | --- | --- | --- |
 | recording every telemetry span (p2) | 1 GB and a third of a core in 15 h on the phone | keep failed or slow traces only |
-| a worker thread per code-mode script (p2) | 10 to 28 MiB per worker | QuickJS inline, opened on first use |
+| a worker thread per code-mode script (p2; p4 decided the same, ERNDL-1252) | p4 on slayer (`bench/codemode.ts`, the release, Node 26.11.1, 10 workers, settled USS, median, 2026-12-02, commit 507998148): 20.0 MiB idle with code mode unused, 29.4 after one script, 41.2 with one script computing, 58.8 with three at once, 43.0 with one waiting on a parked call, 55.4 with three: about 9 MiB per further script computing, 6 per further one waiting (no parking: a script holds its thread for a gated call's whole wait) | none yet: three scripts at once pass the 55 MiB budget; an admission cap or parking would bound it (ERNDL-1252, "For Armin") |
 | several SSH connections opened one after another (p2) | about 2 s on the phone | one connection per worker, reused |
 | the worker sharing a bundle chunk with the server | 5 MiB per worker | a bundle per process |
 | SDKs loaded from `node_modules` instead of bundled | 4 to 5 MiB per worker | bundled, per provider |
