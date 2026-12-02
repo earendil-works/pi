@@ -3,7 +3,7 @@
 // (`defineComponent`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`, `useRoute`,
 // `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons p4 offers.
 // The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`, `pluginTitle`, its
-// hooks and props); later items add theirs. Browser only.
+// hooks and props) and the environments plugin's machine picker (`useMachines`); later items add theirs. Browser only.
 
 /// <reference path="./css.d.ts" />
 

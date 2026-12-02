@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 203, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 204, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1786,3 +1786,30 @@ builds it.
      - **A test kind for other plugins' tests** (`testModelProvider`, `/v1/testing`): its own store and its own
        `ModelDefinitions` and `ModelProviderCode` entries, shipped as source with the API so an installed release finds
        it.
+## Machines as an interface (ERNDL-1261, 2026-12-03)
+
+204. DECIDED (the main session on the plan of [ERNDL-1261 p4: environments
+     reimplemented](https://linear.app/earendil/issue/ERNDL-1261), applying 162, 184 and Mario's interfaces): **This
+     device is a kind with no data and no tick of its own; native environments come through a registry keyed by kind;
+     the machine picker is whole over `givesTo`; a location's folder is a full path.**
+     - **This device has no tick of its own:** the interface `environments.machine` gives people Use and the agents
+       Work, both giving no member, with Everyone's Use and the Agents' Work as default ticks and nothing for a share's
+       guests (126); This device implements it with no data and no tick of its own, `makers: "plugin"`, its `one`
+       thing made in Pi (made again when its last link goes), so the owner gets Use by the owner route. Rejected: an
+       Edit tick on This device (nothing to edit).
+     - **The machine rule asks Use of a person, not any answer** (`machineTick`, `machineAvailable`, `checkMachine`):
+       a person let in only by a kind's own tick (an SSH host's Edit) sees the machine and edits it, but may not start
+       sessions on it; an agent needs Work; server code always may. Rejected: p3's rule (any answer for a person),
+       which counted an Edit holder as a user.
+     - **Native code per kind on the worker:** `MachineEnvs` (`environments.envs`), the owner's registry of each machine
+       kind's execution environment, keyed by kind (the first by plugin name keeps a kind, the second is reported); the
+       owner's one interface-wide part gives `env` and the line saying where tools run, never naming a kind: a held
+       machine whose kind has no entry on the worker gives no environment. Rejected: the part checking a type by name
+       (p3's), which a second machine plugin would have to edit.
+     - **The picker is whole, over `givesTo`:** `Machines { workspace }` derives its rows from what the workspace gives
+       the caller and the Agents party, keeping the things whose kind implements the interface (an uninstalled kind
+       implements nothing, so its things drop out); no query of its own, the page sorting by name. Rejected: a paged
+       picker over an interface-filtered source (`thingsSourceOf`, built by nobody; a workspace has a few machines).
+     - **A location's folder is a full path:** `Location`'s schema (the harness's shared name) refuses an empty machine
+       and a folder not starting with `/`, so every writer (a move, a session's input, session defaults) gets the rule
+       from the wire check. POSIX paths only, as the base.

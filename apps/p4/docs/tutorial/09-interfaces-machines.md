@@ -17,7 +17,8 @@ designed yet (end of "The code"); until then build-box serves Files and Terminal
   its own store, views, Settings, Make and ticks.
 - **Consumers that never name a kind:** an interface-wide harness part (`thingHarness(self, MachineV1, part)`), the add
   dialog's group heading (`interfaceHeading`) and views for every machine (`interfaceViews`), holding a thing through
-  the interface (`thingAs`, `useThingAs`), and the owner's registries keyed by kind (`MachineHosts`, `MachineEnvs`).
+  the interface (`thingAs`, `useThingAs`), and the owner's registries keyed by kind (`MachineEnvs` on the worker;
+  `MachineHosts` on the server, [ERNDL-1261](https://linear.app/earendil/issue/ERNDL-1261) polish, planned).
 - **The machine's ticks and `env`:** Use (people), Work (agents); the harness part's `env(location, ctx)` and
   `session.location`.
 - **Pickers and Make:** the location picker on `useMachines` (the machine rule), Make for every machine kind with
@@ -170,14 +171,11 @@ implement it get it through `/v1`, where p4 promises every built-in kind and int
 ```ts
 // environments/contract.ts: what every machine is (the interface), and this device's kind.
 
-import { defineInterface, defineThing, obj, oneOf, str } from "@earendil-works/p4/v1";
+import { arr, bool, defineInterface, defineThing, obj, oneOf, remote, Server, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** Whether a machine can be used. */
 export const MachineStatus = oneOf("ready", "unavailable");
-
-/** Where a conversation works: a machine thing and a full folder path on it. */
-export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: str({ min: 1, max: 4096, pattern: "^/" }) });
 
 /** What every machine is: its status, and the people's and agents' ticks on it. */
 export const MachineV1 = defineInterface("environments.machine", {
@@ -199,6 +197,18 @@ export const ThisDevice = defineThing("environments.this-device", {
   input: obj({}),
   ticks: {},                                                         // none of its own: the interface's Use and Work
 });
+
+/** A machine as the picker shows it: whether the machine rule lets the caller use it, whether the agents may work. */
+export const MachineRow = obj({ id: str(), name: str(), usable: bool(), agentsWork: bool() });
+
+/** The machines a caller is let in on in `workspace`, of every machine kind, whole and live (see the picker below). */
+export const Machines = remote("environments.machines", {
+  version: 1,
+  params: { workspace: str() },
+  hostAddress: () => Server(),
+  admission: obj({}),                                                // a person or an agent present in `workspace`
+  state: { machines: arr(MachineRow) },
+});
 ```
 
 What is new:
@@ -208,6 +218,8 @@ What is new:
 - **`implements: MachineV1`** merges the interface into This device's contract: `ThisDevice.contract` has `status`,
   Use and Work, their labels and the default ticks. This device has no data of its own, so it declares no tick of its
   own: the owner gets Use, the agents Work.
+- **Where a conversation works** is the harness's shared `Location` (`/v1`): a machine thing's id and a full folder
+  path on it (`folder` must start with `/`), checked by its schema wherever a location is written.
 - **Use (for people) and Work (for agents) give no member;** consumers read them with `granted.has`. Machines are the
   kind where people's tick and agents' tick differ in meaning: Leo with Use may start his sessions there; the agents
   with Work run commands there.
@@ -215,33 +227,42 @@ What is new:
 ### `environments/server.ts`: the owner, This device's object, and its connector
 
 ```ts
-// environments/server.ts: the machine interface's owner, this device's object, and its connector to the native host.
+// environments/server.ts: the machine interface's owner, this device's object, and the machine picker's projection.
 
-import { constant, defineFacet, Translations } from "@earendil-works/p4/v1";
-import { machineGone, MachineHosts, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
+import { constant, defineFacet } from "@earendil-works/p4/v1";
+import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { MachineV1, ThisDevice } from "./contract.ts";
-import { messages } from "./messages.ts";
-import { thisDevice } from "./this-device.ts";
+import { serveMachines } from "./machines.ts";
 
-export default defineFacet((host, self) => {
+export default defineFacet((host) => {
   thingInterface(host, MachineV1);                                        // the owner: the interface's history
-  thingServer(host, ThisDevice, {
-    implement: () => ({ status: constant("ready") }),                     // this device is here while its plugin is
-    deleted: async (machine, ctx) => machineGone(machine, ctx),           // closes its terminals and its connection
-  });
-  self.contribute(MachineHosts, [{ kind: ThisDevice.name, connect: (_thing, ctx) => thisDevice(ctx) }]);
-  self.contribute(Translations, messages.translations);
+  thingServer(host, ThisDevice, { implement: () => ({ status: constant("ready" as const) }) });   // here while served
+  serveMachines(host);                                                    // Machines { workspace }, below
 });
+```
+
+The machine's server host, which Files and Terminals need, comes later ([ERNDL-1261](https://linear.app/earendil/issue/ERNDL-1261) polish,
+planned): there the owner's registry `MachineHosts` takes each machine kind's connector, and every machine kind's
+`deleted` calls `machineGone`:
+
+```ts
+// environments/server.ts, with the server host ([ERNDL-1261](https://linear.app/earendil/issue/ERNDL-1261) polish, planned)
+thingServer(host, ThisDevice, {
+  implement: () => ({ status: constant("ready" as const) }),
+  deleted: async (machine, ctx) => machineGone(machine, ctx),             // closes its terminals and its connection
+});
+self.contribute(MachineHosts, [{ kind: ThisDevice.name, connect: (_thing, ctx) => thisDevice(ctx) }]);
 ```
 
 - **`thingInterface`** makes the environments plugin the interface's owner: its history (each version's identity) goes
   to the things layer's `ThingInterfaces`, and pages and workers read it from `ThingKindsView`.
-- **`MachineHosts`** is the owner's registry, keyed by kind: each machine kind's server facet contributes its connector,
-  and Files and Terminals reach a machine's native host (PTY, files) through it. The connection never enters the
-  interface: a remote reference carries data, not handles.
+- **`MachineHosts`** (planned, above) is the owner's registry, keyed by kind: each machine kind's server facet
+  contributes its connector, and Files and Terminals reach a machine's native host (PTY, files) through it. The
+  connection never enters the interface: a remote reference carries data, not handles.
 - **Every machine kind's `deleted` calls `machineGone`** (it closes the machine's terminals and its connection): an
   author rule of the machine interface. There is no hook that runs for every kind; each kind calls it.
 - **`thisDevice`** is the plugin's own code (Node here, Pi's data folder hidden), not p4 API.
+- **`serveMachines`** (`environments/machines.ts`) serves the machine picker's projection, below.
 
 ### `environments/worker.ts`: `env`, and where tools run
 
@@ -255,7 +276,7 @@ main one, and one per subagent); the part finds the held machine there, checks W
 // execution environment at a location on a machine the agent holds with Work (from that machine's kind's MachineEnvs
 // entry), and a prompt section saying where tools run. This device's registration and environment: Node, in the folder.
 
-import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { type ComposeContext, contribute, defineFacet, type RegistryTable } from "@earendil-works/p4/v1";
 import {
   type HarnessSession,
   type InterfaceHeld,
@@ -264,14 +285,17 @@ import {
   thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { MachineV1, ThisDevice } from "./contract.ts";
-import { MachineEnvs } from "./contract.worker.ts";
+import { type MachineEnvironment, MachineEnvs } from "./contract.worker.ts";
 
 /** A machine the agent holds, of any kind. */
 type Machine = InterfaceHeld<typeof MachineV1>;
 
 export default defineFacet((host, self) => {
+  host.serve(MachineEnvs, { compose: envsByKind });                  // the owner composes its registry, by kind
   thingHarness(self, ThisDevice);                                    // registers the kind on the worker (no part)
-  self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async (_thing, location) => new NodeExecutionEnv({ cwd: location.folder }) }]);
+  self.contribute(MachineEnvs, [
+    { kind: ThisDevice.name, env: async (_thing, { folder }) => new NodeExecutionEnv({ cwd: folder }) },
+  ]);
   // The part reads `MachineEnvs`: registries are read from an object's `self` (a facet's setup only contributes), so the
   // part comes from a host-lifetime object of its own.
   contribute(host, "environments.machine-part", (part) => {
@@ -304,6 +328,24 @@ function whereSection(session: HarnessSession, working: (machine: string) => Mac
     },
   };
 }
+
+/** `MachineEnvs`' value: every contribution's entries by kind, in plugin order; a kind taken already is reported. */
+function envsByKind(table: RegistryTable<readonly MachineEnvironment[]>, { report }: ComposeContext) {
+  const byKind = new Map<string, MachineEnvironment>();
+  const owners = new Map<string, string>();
+  for (const { value, plugin } of table) {
+    for (const entry of value) {
+      const owner = owners.get(entry.kind);
+      if (owner !== undefined) {
+        report({ message: `the environment of "${entry.kind}" is contributed twice`, plugins: [owner, plugin] });
+        continue;
+      }
+      owners.set(entry.kind, plugin);
+      byKind.set(entry.kind, entry);
+    }
+  }
+  return byKind;
+}
 ```
 
 - **`thingHarness(self, MachineV1, part)`** is one part over the held things of every kind implementing the interface,
@@ -314,36 +356,38 @@ function whereSection(session: HarnessSession, working: (machine: string) => Mac
   owner's, else the session's. Moving a conversation goes through the session's agent thing, which
   [chapter 11](11-sessions.md) introduces together with the `location_move` tool.
 - **The part never knows a kind:** This device's Node environment is its kind's `MachineEnvs` entry (the owner's
-  worker registry in `environments/contract.worker.ts`: `{ kind, env(thing, location, ctx) }` entries keyed by kind). A kind without an
-  entry gives no environment, and the prompt says so.
+  worker registry in `environments/contract.worker.ts`, `{ kind, env(thing, location, ctx) }` entries keyed by kind,
+  through `/v1/worker` for other machine plugins). A kind without an entry gives no environment, and the prompt says
+  so. Two plugins contributing one kind's entry: the first by plugin name keeps it, the second is reported.
 - **Why Node only for This device.** The worker runs on the same device as the server. Running a remote machine's
   commands here would run them on the wrong machine.
 
 ### `environments/web.tsx`: the group's heading, the machine view, This device's look
 
 ```tsx
-// environments/web.tsx: the machine interface's page side: the add dialog's group heading and the machine view, for
-// every machine; This device's look; the plugin's heading.
+// environments/web.tsx: the machine interface's page side: the add dialog's group heading for every machine; This
+// device's look.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { BuildIcon, ComputerIcon, interfaceHeading, interfaceViews, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { BuildIcon, ComputerIcon, interfaceHeading, thingPage } from "@earendil-works/p4/v1/web";
 import { MachineV1, ThisDevice } from "./contract.ts";
-import { MachineView } from "./machine-view.tsx";
 import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
-  pluginTitle(self, { title: messages.message("plugin"), Icon: BuildIcon });
   interfaceHeading(self, MachineV1, { title: messages.message("machines"), Icon: BuildIcon });
-  interfaceViews(self, MachineV1, [{ view: "environments.machine", title: messages.message("view"), area: "main", View: MachineView }]);
   thingPage(self, ThisDevice, { title: messages.message("thisDevice"), Icon: ComputerIcon, views: [] });
   self.contribute(Translations, messages.translations);
 });
 ```
 
+The machine view for every machine (status, Files, Terminals) comes with the server host ([ERNDL-1261](https://linear.app/earendil/issue/ERNDL-1261) polish,
+planned): one more line, `interfaceViews(self, MachineV1, [{ view: "environments.machine", title:
+messages.message("view"), area: "main", View: MachineView }])`.
+
 - **`interfaceHeading`** names the Machines group in the add dialog; only the owner's counts.
-- **`interfaceViews`** offers the machine view (status, Files, Terminals) for every machine, whichever kind, beside
+- **`interfaceViews`** (planned, above) offers the machine view (status, Files, Terminals) for every machine, whichever kind, beside
   the kind's own views. Any plugin may add views for an interface.
-- **`MachineView`** holds the thing as the interface, `useThingAs(MachineV1, workspace, thing)`, which answers loading,
+- **`MachineView`** (planned with it) holds the thing as the interface, `useThingAs(MachineV1, workspace, thing)`, which answers loading,
   denied, unavailable (with why: its plugin not installed, this page lacking the kind's page facet, a version this code
   doesn't know) or ready with the reference.
 
@@ -426,6 +470,8 @@ export default defineFacet((host, self) => {
   (`making`, `made`, `deleted`, ...).
 - **`SshStore`** (`ssh/store.ts`) is the plugin's own `local` store keyed by thing, as notes has; `probe` and `sshHost`
   (`ssh/connection.ts`) are its SSH transport. None is p4 API.
+- **`MachineHosts` and `machineGone`** come with the machine's server host
+  ([ERNDL-1261](https://linear.app/earendil/issue/ERNDL-1261) polish, planned), as for This device above.
 
 ```tsx
 // ssh/web.tsx: the SSH host's page entry: its look, its Settings (the address, under Edit) and its make step.
@@ -504,10 +550,10 @@ version differs).
 ### The location picker: the machine rule on the page
 
 A new session and a project ask where they work: a machine and a folder on it. The picker lists the machines the
-person may use there with `useMachines(workspace)`, a paged list like every list ([chapter 5](05-workspaces.md)):
-`{ kind: "loading" | "denied" }` or `{ kind: "ready", rows, moreAfter, more }`, each row
-`{ machine, name, usable, agentsWork }`. Machines the person
-may only edit show as not usable. This is **the machine rule**, the same in the picker, in Files, in Terminals and when
+person may use there with `useMachines(workspace)`: the projection `Machines { workspace }`, whole (a workspace has a
+few machines), live, `undefined` while it loads or where the person is not present, each row
+`{ id, name, usable, agentsWork }`, in no promised order: the page sorts them by name, as every whole list. Machines
+the person may only edit show as not usable. This is **the machine rule**, the same in the picker, in Files, in Terminals and when
 a session starts: a person needs Use, an agent Work, server code always may.
 
 ```tsx
@@ -516,7 +562,7 @@ a session starts: a person needs Use, an agent Work, server code always may.
 
 import { useState } from "react";
 import type { Location } from "@earendil-works/p4/v1";
-import { useAction, useMachines, useMessages } from "@earendil-works/p4/v1/web";
+import { compareNames, useMachines, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A half-typed location (a machine and the folder text) and the value it last handed up. */
@@ -528,14 +574,13 @@ export function LocationPicker({ workspace, value, onChange }: {
   onChange: (next: Location | null) => void;
 }) {
   const { t } = useMessages(messages);
-  const machines = useMachines(workspace);                       // loading | denied | ready { rows, moreAfter, more }
-  const action = useAction();
+  const machines = useMachines(workspace);                       // MachineRow[], or undefined while loading or denied
   const [editing, setEditing] = useState<Editing | undefined>(undefined);
   // A value changed from outside (defaults loaded, a move reported) drops the local edit: the picker shows `value` now.
   if (editing !== undefined && !sameLocation(editing.handed, value)) setEditing(undefined);
-  if (machines.kind !== "ready") return null;
-  const rows = machines.rows;
-  const shown = editing ?? { machine: value?.machine ?? rows.find((row) => row.usable)?.machine ?? "", folder: value?.folder ?? "" };
+  if (machines === undefined) return null;
+  const rows = [...machines].sort(compareNames);                 // whole, in no promised order: sorted by name here
+  const shown = editing ?? { machine: value?.machine ?? rows.find((row) => row.usable)?.id ?? "", folder: value?.folder ?? "" };
   const hand = (machine: string, folder: string) => {
     const next = machine === "" || folder.trim() === "" ? null : { machine, folder: folder.trim() };
     setEditing({ machine, folder, handed: next });
@@ -545,12 +590,11 @@ export function LocationPicker({ workspace, value, onChange }: {
     <fieldset>
       <select value={shown.machine} onChange={(event) => hand(event.target.value, shown.folder)}>
         {rows.map((row) => (
-          <option key={row.machine} value={row.machine} disabled={!row.usable}>
+          <option key={row.id} value={row.id} disabled={!row.usable}>
             {row.name} {row.usable ? (row.agentsWork ? t("agentsWorkHere") : "") : t("notUsable")}
           </option>
         ))}
       </select>
-      {machines.moreAfter && <button type="button" onClick={() => action.run((ctx) => machines.more(ctx))}>{t("moreMachines")}</button>}
       <input value={shown.folder} placeholder="/home/leo/project" onChange={(event) => hand(shown.machine, event.target.value)} />
     </fieldset>
   );
@@ -570,7 +614,10 @@ function sameLocation(a: Location | null, b: Location | null): boolean {
 - **`agentsWork`** tells the person whether the agents hold Work there: the permission, not a working environment
   (build-box's bash still waits for its worker part). A machine Leo may use but the agents may not work on would start
   a session whose bash can't run. The label reads "agents have Work" (`agentsWorkHere`).
-- The coding plugin's `messages.ts` gains `agentsWorkHere`, `notUsable` and `moreMachines`. The new-session form
+- **Sorted on the page:** `compareNames` (`/v1/web`; with [ERNDL-1410 p4: the World's lists
+  reshaped](https://linear.app/earendil/issue/ERNDL-1410), planned) orders rows by their folded names, the id breaking
+  ties, as every whole list.
+- The coding plugin's `messages.ts` gains `agentsWorkHere` and `notUsable`. The new-session form
   ([chapter 11](11-sessions.md)) and the project's make step ([chapter 12](12-an-app.md)) use the picker.
 
 
@@ -666,11 +713,12 @@ export const SshHostV2 = SshHost.evolve((e) => e, { implements: MachineV2 });
 | `thingHarness(self, Interface, part)` | one harness part over the held things of every kind implementing the interface (`InterfaceHeld`), one per plugin, all applied |
 | `interfaceHeading(self, Interface, { title, Icon })`, `interfaceViews(self, Interface, views)` | the add dialog's group heading (the owner's only); views for every thing implementing the interface |
 | `thingAs(self, Interface)`, `useThingAs(Interface, workspace, thing)` | holds a thing through the interface (server, page): the real object of its kind, at the newest version that implements exactly this copy, typed as the interface; `uninstalled`, `interface_version`, `interface_mismatch` otherwise |
-| `MachineHosts`, `MachineEnvs` | the machine interface's registries keyed by kind: each kind's native host (server) and environment (worker) |
+| `MachineHosts` (planned), `MachineEnvs` | the machine interface's registries keyed by kind: each kind's native host (server) and environment (worker) |
 | `one: { name, input }`, `OneThing { kind }` | a kind's single thing (This device), made in Pi; found from server code |
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine part) |
 | `session.location(conversation, ctx)` | where a conversation works |
-| `useMachines(workspace)` | the machines a person may use there, of every machine kind, paged: rows `{ machine, name, usable, agentsWork }` |
+| `useMachines(workspace)` | the machines a person is let in on there, of every machine kind, whole: rows `{ id, name, usable, agentsWork }` (`Machines { workspace }`), sorted on the page |
+| `machineTick`, `machineAvailable`, `checkMachine` | the machine rule for server code: Use of a person, Work of an agent, the server always |
 | `makeTick(Interface)`, `makeTick(Kind)` | Make for every kind implementing the interface (kinds installed later included), or for one kind |
 
 Next: [10 · Logins and secrets](10-logins-and-secrets.md), where Anna signs in to OpenAI and the agent asks for a

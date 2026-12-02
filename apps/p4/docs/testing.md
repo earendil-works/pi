@@ -8,10 +8,10 @@ its cause is known.
 
 p4 needs Node 26.3.1 or newer, tests included. On slayer the default `node` is 24:
 `export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`. p4's base has no terminals yet: they come with the
-environments and terminals items ([ERNDL-1261 p4: environments
-reimplemented](https://linear.app/earendil/issue/ERNDL-1261), [ERNDL-1263 p4: terminals
-reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with pi-env's daemon. p3 builds that daemon today, and
-p4 will once those items bring it: a checkout builds it with Rust (`cargo`, on the `PATH` or in rustup's
+terminals item ([ERNDL-1263 p4: terminals reimplemented](https://linear.app/earendil/issue/ERNDL-1263)), with the
+machine's terminal host and pi-env's daemon (moved there from [ERNDL-1261 p4: environments
+reimplemented](https://linear.app/earendil/issue/ERNDL-1261)). p3 builds that daemon today, and
+p4 will once that item brings it: a checkout builds it with Rust (`cargo`, on the `PATH` or in rustup's
 `~/.cargo/bin`; https://rustup.rs), in `apps/p3` with `npm run build:daemon`, which p3's `npm test` runs first (a single
 test file run by hand needs it built once, and again after a change of `packages/env/daemon`). On slayer `cc` is a zig
 shim, whose linker warning ("ignoring deprecated linker optimization setting") each build prints:
@@ -307,6 +307,8 @@ names here the test files that cover it:
 | `plugins/layout/pane-chips.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-drag.ts`, `contract.web.ts`, `web.tsx` | `plugins/layout/test/pane-layout.test.ts` (outside drags included); `messages.ts`: `messages.test.ts` |
 | `plugins/chrome/error-line.tsx`, `sign-out.ts` | `account-menu.test.ts`, `corner-button.test.ts`, `me-page.test.ts`, `page-sheets.test.ts` |
 | `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
+| `plugins/environments/contract.worker.ts`, `worker.ts` | `plugins/environments/test/worker.test.ts` (`MachineEnvs` composed by kind, the machine part over real references) |
+| `plugins/environments/contract.web.ts`, `web.tsx` | `plugins/environments/test/web.test.ts` (This device's look, `useMachines` on the probe `test/plugins/machines-probe/`) |
 | `plugins/sign-in/contract.ts` | `plugins/sign-in/test/mine.test.ts`, `sign-out.test.ts` |
 | `plugins/sign-in/web.ts` | `plugins/chrome/test/me-page.test.ts` (the providers' titles on `/me`, in the reader's language) |
 | `src/api/v1/page-history.ts`, `route.ts`'s `startPageHistory` | `test/page-history.test.ts` (the owner) and `test/sheet.test.ts` (the stack of sheets in one entry); `sheet.test.ts`'s `startHistoryOf` case (the page's start keying the entry it settles on); in a browser `plugins/chrome/test/history-moves.test.ts` (every chrome flow's calls, end to end, made when asked); `test/release/release.test.ts` (one copy of the history's and the sheets' modules in the installed page) |

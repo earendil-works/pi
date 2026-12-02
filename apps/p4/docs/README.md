@@ -4,11 +4,11 @@ p4 is one Pi per person: a server on the person's machine, one worker process pe
 plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It is the target API built clean beside p3,
 in `apps/p4/` on main ([ERNDL-702 Area: Services](https://linear.app/earendil/issue/ERNDL-702)): today
 its base (the server, the session workers, the `p4` command, the API plugins import) with the runner and control
-plugins, the things layer (with the page's components, its page host and the view order), the notes kind, sign-in, the
-harness, the pane grid (`layout`) and the page's chrome; the other built-in kinds and the apps come with their own
-items, each a Linear issue with its full design. This folder holds the target API, its decisions, its tutorial and the
-guides an agent needs while building. p3's history (its decisions, slice briefs and older designs) stays in
-`apps/p3/docs/`.
+plugins, the things layer (with the page's components, its page host and the view order), the notes kind, the machines
+(`environments`), sign-in, the harness, the pane grid (`layout`) and the page's chrome; the other built-in kinds and the
+apps come with their own items, each a Linear issue with its full design. This folder holds the target API, its
+decisions, its tutorial and the guides an agent needs while building. p3's history (its decisions, slice briefs and
+older designs) stays in `apps/p3/docs/`.
 
 ## What to read
 
@@ -35,7 +35,7 @@ guides an agent needs while building. p3's history (its decisions, slice briefs 
 6. `names.md`: one name per thing; use these words in code, contracts and text.
 
 Then the target API: `target-api.md` (what plugins and apps are written against, section by section),
-`things-decisions.md` (the decisions behind it, items 1 to 203, newest last) and `tutorial/` (the target API taught
+`things-decisions.md` (the decisions behind it, items 1 to 204, newest last) and `tutorial/` (the target API taught
 chapter by chapter, one story; `tutorial/README.md`), kept true to the build with `target-api.md`. `recipes.md` is the
 shortcut between them: task-first recipes ("I want a workspace kind"), each with its code, the rules that bite and a
 test, type-checked and run against main.
@@ -115,7 +115,7 @@ Radius still titles both with p3, their names from before the move to p4.
 | `apps/p4/README.md` | the `p4` command, the session workers, plugins and the repository layout |
 | `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's recovery (`route-recovery.ts`, `closing-link.ts`), the open links by sign-in (`links.ts`) |
 | `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`, and for page tests `openPage` with the browser driver `Browser`) |
-| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session), `control` (the command's `apply` and its answer, and the owner's `control.plugins`), `things` (the things layer, with the page host and the view order), `sign-in`, `harness`, `notes`, `layout` (the pane grid, `PaneLayout`, and each grid's storage), and `chrome` (the page's frame: the top bar, the breadcrumb, the switcher, the View menu, the corner button, `/me`) |
+| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session), `control` (the command's `apply` and its answer, and the owner's `control.plugins`), `things` (the things layer, with the page host and the view order), `sign-in`, `harness`, `notes`, `environments` (the machine interface, This device, the machine rule and picker, the worker's environments), `layout` (the pane grid, `PaneLayout`, and each grid's storage), and `chrome` (the page's frame: the top bar, the breadcrumb, the switcher, the View menu, the corner button, `/me`) |
 | `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`: the base's `probe` and `bridge`, and the probes the page tests open, the test app (its home view `test-app.home`), `test-home` (a second home view) and the frame); a plugin's own tests sit in its `test/` folder |
 | `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `route.ts`, `apply.ts`, `things.ts`, `harness.ts`, `codemode.ts`); their result format and readings (`support/`); `npm run bench:compare`, the A/B against a base ref (`compare/`) |
 | `apps/p3/` | p3, frozen except where a Chord change migrates it: its plugins are the reference for a kind's shape (below) |
@@ -134,7 +134,8 @@ it.
 | `notes` (the reference), `checklist` | a kind with a store and a view | `useAction` and `failureText` copied into both views (p4's is the shared `useAction` of `/v1/web`, on `useErrorText`); a draft kept in `useState` is lost on an apply (`usePageState` if it must survive); neither has a browser test of its view (`canvas/test/view.test.ts` has); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (notes and checklist: a table `<plugin>.gone`); notes' page cursor is a joined text (`<order>:<cursor>`), and its authors' read with `first: Number.MAX_SAFE_INTEGER` is no model for a bounded read |
 | `tools` | a flag kind with a harness part and no view | – (cleaned up in `2798b9be8`) |
 | `prompt` | two kinds in one plugin | `server.ts` compares `by.plugin` with its own package name written out to seed the first instructions (declare a `create.input` instead) |
-| `environments`, `files` | a family of types; HTTP routes held as the person | the machine's worker part builds this device's environment itself, by the type's name; `files/transfers.ts` checks one right in several overlapping ways and races the request's body by hand; `files/test/server.test.ts` holds the routes' cases named after a review round |
+| `environments` (p4's own: `apps/p4/plugins/environments/`) | an interface and its owner (`MachineV1`), a kind implementing it with no data of its own (This device, its `one` thing), the owner's registry keyed by kind on the worker (`MachineEnvs`) read by an interface-wide part from a host-lifetime object, a server projection over `givesTo` for another plugin's picker (`Machines`), a rule other plugins' server code imports (the machine rule) | – |
+| `files` | HTTP routes held as the person | `files/transfers.ts` checks one right in several overlapping ways and races the request's body by hand; `files/test/server.test.ts` holds the routes' cases named after a review round |
 | `sessions` | a workspace kind | a joined text key built by hand (`person:<id>` in `new-session.tsx`), which also holds the old owner-only `Environments` list (no model for a machine picker); a one-time rewrite of rows in `store.ts`; `serveStore` is one function of about 180 lines |
 | every kind with a harness part | – | what a part does with nothing held: main skips empty kinds, so not every part checks (tools and terminals do; notes and canvas would still offer their list and read tools). Write `kind-pattern.md`'s section 8, "nothing held": `if (things.length === 0) return {};`, tasks kept |
 | `canvas` | flag ticks, a people-only tick, a member's behaviour by a flag (`granted.has`), live events, a view split into components (`board-view.tsx`, `toolbar.tsx`, `drawing.tsx`), a browser test of the view (`test/view.test.ts`) | its view runs its changes by hand (`run`, `failure`; the text through `useErrorText`), as each p3 view does (p4's views use the shared `useAction` of `/v1/web`); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (canvas: a bit beside each board's count); in `test/view.test.ts` one case sets up the next (`ownerName`: shared setup belongs in `before`), and some `it` names carry a reviewer and round |

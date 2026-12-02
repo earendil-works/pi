@@ -4,8 +4,9 @@
 // (a plugin's own trust boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
 // their hooks' types, a workspace kind's fixed things and requirements among them, `Things`, `People`, `OneThing`,
-// `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`); later items add
-// theirs.
+// `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and
+// `admitOwner`) and the environments plugin's machine rule (`machineTick`, `machineAvailable`, `checkMachine`); later
+// items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
