@@ -9,6 +9,7 @@ import {
 	type AdmitSelf,
 	allow,
 	type Contract,
+	constant,
 	deny,
 	type FacetHost,
 	type P4Principal,
@@ -18,7 +19,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { askerOfKey, callerOfPrincipal, SERVER } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, type ThingRow, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, attachToWorld, Gives, OnPath, type ThingRow, ThingsStore } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
@@ -110,8 +111,23 @@ const CATCHING_UP: Admission<never> = deny(
 	messages.message("catchingUp"),
 );
 
-/** Serves `Gives` on `host`: what a workspace gives one caller, following the World the store contributes. */
+/**
+ * Serves `Gives` on `host` (what a workspace gives one caller) and `OnPath` (whether it is on a path to where they are
+ * present), following the World the store contributes.
+ */
 export function serveGives(host: FacetHost<P4Principal>): void {
+	host.serve(OnPath, ({ workspace, caller }, self) => {
+		const asker = askerOfKey(caller);
+		// The server is present wherever a workspace exists, and the Agents party holds nothing: no path is inert.
+		if (asker.kind !== "person" && asker.kind !== "agent") return { onPath: constant(false) };
+		const handles = self.registry(AccessHandles);
+		self.retryOn(handles);
+		return {
+			onPath: self.follow<boolean>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.onPath(workspace, asker, observer, ctx), ctx),
+			) as Watchable<boolean>,
+		};
+	});
 	host.serve(Gives, ({ workspace, caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended (it failed) ends this one's watchers: the next store's handle attaches again.

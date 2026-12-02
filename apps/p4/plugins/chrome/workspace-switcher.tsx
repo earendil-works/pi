@@ -1,24 +1,42 @@
 // `WorkspaceSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): Elanor's project switcher over the person's
-// topmost workspaces and Home. The roots are the page's own list (`screen: PAGE_SCREEN`), which the frame holds for
-// the page's life, so opening the menu fetches nothing and a navigation keeps the one hold; "More" pages it. A pick
-// navigates to the workspace's own address (the page host writes its view in place) or to home.
+// topmost workspaces and Home. The roots are Pi's children as the person sees them (present, or inert toward where they
+// are present; an interim until the switcher lists the apps the reader can reach, ERNDL-1409): Pi's hold
+// (`useWorkspace()`) and its `children`, which the frame holds for the page's life, so opening the menu fetches nothing
+// and a navigation keeps the one hold. A pick navigates to the workspace's own address (the page host writes its view
+// in place) or to home.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
-import { homePath, navigate, targetPath, useAction, useMessages, usePopup, useRoots } from "@earendil-works/p4/v1/web";
+import type { ChildRow } from "@earendil-works/p4/v1";
+import {
+	compareNames,
+	homePath,
+	navigate,
+	targetPath,
+	useMessages,
+	usePopup,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { messages } from "./messages.ts";
 import styles from "./workspace-switcher.module.css";
 
-/**
- * The screen the switcher's list belongs to: the page, not a history entry (`useScreenId`'s default), so the frame's
- * hold of the person's roots serves it for the page's life and a navigation opens no new list.
- */
-export const PAGE_SCREEN = "p4.page";
+/** No roots yet (Pi's hold or its children loading). */
+const NO_ROOTS: readonly ChildRow[] = [];
+
+/** The person's topmost workspaces: Pi's children as they see them, by name (empty while they load). */
+export function useRoots(): readonly ChildRow[] {
+	const held = useWorkspace();
+	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+	const rows = children?.rows;
+	// Sorted again only when the rows change (a new array per change).
+	return useMemo(() => (rows === undefined ? NO_ROOTS : [...rows].sort(compareNames)), [rows]);
+}
 
 /** The switcher: `current` on its trigger, Home and the roots in its menu. */
 export function WorkspaceSwitcherPart({ current }: { readonly current: string }) {
 	const { t } = useMessages(messages);
-	const roots = useRoots({ screen: PAGE_SCREEN });
-	const action = useAction();
+	const roots = useRoots();
 	const popup = usePopup();
 	return (
 		<ProjectSwitcher.Root {...popup}>
@@ -31,29 +49,20 @@ export function WorkspaceSwitcherPart({ current }: { readonly current: string })
 						<ProjectSwitcher.Item data-switcher-home="" onClick={() => navigate(homePath([]))}>
 							{t("home")}
 						</ProjectSwitcher.Item>
-						{roots.kind === "ready" && roots.rows.length > 0 ? (
+						{roots.length > 0 ? (
 							<>
 								<ProjectSwitcher.Separator />
 								<ProjectSwitcher.Group>
 									<ProjectSwitcher.GroupLabel>{t("workspaces")}</ProjectSwitcher.GroupLabel>
-									{roots.rows.map((row) => (
+									{roots.map((row) => (
 										<ProjectSwitcher.Item
-											data-switcher-root={row.workspace}
-											key={row.workspace}
-											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
+											data-switcher-root={row.id}
+											key={row.id}
+											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.id }))}
 										>
 											{row.name}
 										</ProjectSwitcher.Item>
 									))}
-									{roots.moreAfter ? (
-										<ProjectSwitcher.Item
-											closeOnClick={false}
-											data-switcher-more=""
-											onClick={() => action.run((ctx) => roots.more(ctx))}
-										>
-											{t("more")}
-										</ProjectSwitcher.Item>
-									) : null}
 								</ProjectSwitcher.Group>
 							</>
 						) : null}

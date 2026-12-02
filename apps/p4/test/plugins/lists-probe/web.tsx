@@ -1,39 +1,43 @@
-// The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one
-// hook or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children`, `roots`,
-// `people`, `picker`, `locate`: of thing `t=`; `world`: the probe's World view, `since=` and `keep=` (ids joined by
-// `,`); `part`: `ThingPart` of thing `t=` with `part=`; `make`: `KindMake` of `kind=`), on the workspace `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `kinds=1`,
-// `query=...`), its answer as JSON and a button for `more`; the screen's id (`useScreenId`); buttons that navigate
-// away, replace the address in place, and go to a new entry showing the roots again (page-wide with `screen=p4.page`),
-// each keeping `w=`. Test code: plain elements.
+// The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one hook
+// or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children` (the workspace's
+// hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
+// probe's Selection, `since=`; `part`: `ThingPart` of thing `t=` with `part=`; `make`: `KindMake` of `kind=`), on the
+// workspace `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`),
+// its answer as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate
+// away, replace the address in place, and go to a new entry showing the archived fold again (page-wide with
+// `screen=p4.page`), each keeping `w=`. Test code: plain elements.
 
 import { defineFacet, defineThing, NotesKind, obj, str } from "@earendil-works/p4/v1";
 import {
 	KindMake,
 	type ListFrom,
-	type ListHold,
 	type ListOf,
 	type MakeProps,
 	navigate,
+	type PagedHold,
 	PageRoot,
 	redirect,
 	SettingsIcon,
 	ThingPart,
 	thingPage,
 	useAction,
-	useChildren,
+	useAgentsPicker,
+	useArchived,
 	useLinkable,
 	useLocate,
 	useManagedThings,
+	usePeople,
 	usePicker,
-	useRoots,
 	useRoute,
 	useScreenId,
+	useSelection,
 	useThings,
-	useWorkspacePeople,
-	useWorldView,
+	useWatch,
+	useWorkspace,
+	type WholeHold,
 } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
-import { Alpha, Beta, Recent } from "./views.ts";
+import { useState } from "react";
+import { Recent } from "./views.ts";
 
 /** A kind registered on the page only, for `KindMake`: its make step asks a title. */
 const Poster = defineThing("lists-probe.poster", {
@@ -76,11 +80,11 @@ function ListsProbe() {
 			<button type="button" data-redirect onClick={() => redirect(go("replaced"))}>
 				redirect
 			</button>
-			<button type="button" data-go-roots onClick={() => navigate(go("roots"))}>
-				roots
+			<button type="button" data-go-archived onClick={() => navigate(go("archived"))}>
+				archived
 			</button>
-			<button type="button" data-go-roots-page onClick={() => navigate(`${go("roots")}&screen=p4.page`)}>
-				the page's roots
+			<button type="button" data-go-archived-page onClick={() => navigate(`${go("archived")}&screen=p4.page`)}>
+				the page's archived fold
 			</button>
 			<Probe probe={query.get("probe") ?? ""} query={query} w={w} />
 		</main>
@@ -98,17 +102,19 @@ function Probe({ probe, query, w }: { readonly probe: string; readonly query: UR
 		case "linkable":
 			return <Linkable query={query} w={w} />;
 		case "children":
-			return <Children query={query} w={w} />;
-		case "roots":
-			return <Roots query={query} />;
+			return <Children w={w} />;
+		case "archived":
+			return <Archived query={query} w={w} />;
 		case "people":
 			return <People w={w} />;
 		case "picker":
 			return <Picker query={query} w={w} />;
+		case "agents":
+			return <Agents query={query} w={w} />;
 		case "locate":
 			return <Located w={w} t={t} />;
-		case "world":
-			return <WorldView query={query} w={w} />;
+		case "selection":
+			return <SelectionProbe query={query} w={w} />;
 		case "part":
 			return (
 				<div data-part>
@@ -135,42 +141,52 @@ function filters(query: URLSearchParams): { of?: ListOf; from?: ListFrom } {
 type ProbeProps = { readonly query: URLSearchParams; readonly w: string };
 
 function Things({ query, w }: ProbeProps) {
-	return <Shown hold={useThings(w, filters(query))} />;
+	return <ShownWhole hold={useThings(w, filters(query))} />;
 }
 
 function Managed({ query, w }: ProbeProps) {
-	return <Shown hold={useManagedThings(w, filters(query))} />;
+	return <ShownWhole hold={useManagedThings(w, filters(query))} />;
 }
 
 function Linkable({ query, w }: ProbeProps) {
-	return <Shown hold={useLinkable(w, { of: filters(query).of, query: query.get("query") ?? undefined })} />;
+	return <ShownWhole hold={useLinkable(w, { of: filters(query).of })} />;
 }
 
-function Children({ query, w }: ProbeProps) {
-	const kinds = query.get("kinds") === "1" ? [Beta, Alpha] : undefined;
-	return <Shown hold={useChildren(w, { archived: query.get("archived") === "1", kinds })} />;
+/** The workspace's hold: its state, its `info` and its `children` (watched: the level expanded). */
+function Children({ w }: { readonly w: string }) {
+	const held = useWorkspace(w);
+	const ref = held.kind === "ready" ? held.ref : undefined;
+	const info = useWatch(ref?.info);
+	const children = useWatch(ref?.children);
+	const makes = ref?.makes === undefined ? "none" : "given";
+	return (
+		<p data-answer>
+			{JSON.stringify(held.kind === "ready" ? { kind: "ready", info, makes, children: children?.rows } : held)}
+		</p>
+	);
 }
 
-function Roots({ query }: { readonly query: URLSearchParams }) {
-	return <Shown hold={useRoots({ screen: query.get("screen") ?? undefined })} />;
+function Archived({ query, w }: ProbeProps) {
+	return <ShownPaged hold={useArchived(w, { screen: query.get("screen") ?? undefined })} />;
 }
 
 function People({ w }: { readonly w: string }) {
-	return <Shown hold={useWorkspacePeople(w)} />;
+	return <ShownWhole hold={usePeople(w)} />;
 }
 
 function Picker({ query, w }: ProbeProps) {
 	// As the address says, unchecked: a case sends a purpose the host refuses (the list's `failed` state).
-	const purpose = (query.get("purpose") ?? "people") as "people" | "agents" | "inviteGroup";
-	return <Shown hold={usePicker(w, { query: query.get("query") ?? "", purpose })} />;
+	const purpose = (query.get("purpose") ?? "people") as "people" | "inviteGroup";
+	return <ShownWhole hold={usePicker(w, { purpose })} />;
 }
 
-function WorldView({ query, w }: ProbeProps) {
+function Agents({ query, w }: ProbeProps) {
+	return <ShownPaged hold={useAgentsPicker(w, { query: query.get("query") ?? "" })} />;
+}
+
+function SelectionProbe({ query, w }: ProbeProps) {
 	const since = query.get("since");
-	const kept = query.get("keep");
-	// One array per address: the hook compares the ids, an array a render makes anew would do too.
-	const keep = useMemo(() => (kept === null ? undefined : kept.split(",")), [kept]);
-	return <Shown hold={useWorldView(Recent, w, { since: since === null ? undefined : Number(since), keep })} />;
+	return <ShownPaged hold={useSelection(Recent, { under: w, since: since === null ? undefined : Number(since) })} />;
 }
 
 function Located({ w, t }: { readonly w: string; readonly t: string }) {
@@ -188,11 +204,16 @@ function Make({ kind, w }: { readonly kind: string; readonly w: string }) {
 	);
 }
 
+/** A whole list hook's answer as JSON. */
+function ShownWhole({ hold }: { readonly hold: WholeHold<unknown> }) {
+	return <p data-answer>{JSON.stringify(hold)}</p>;
+}
+
 /**
- * A list hook's `more` and its answer as JSON. The button comes first: below the answer, any reflow of the rows' text
- * between a click's aim and its press would move it.
+ * A paged list hook's `more` and its answer as JSON. The button comes first: below the answer, any reflow of the rows'
+ * text between a click's aim and its press would move it.
  */
-function Shown({ hold }: { readonly hold: ListHold<unknown> }) {
+function ShownPaged({ hold }: { readonly hold: PagedHold<unknown> }) {
 	const action = useAction();
 	return (
 		<>

@@ -1,32 +1,29 @@
-// `FromLabel` (target §18): where something comes from, as the reader may see it (the hidden-names rule): "set here",
-// "from Coding" for a workspace above the reader is present in, "from above" otherwise.
+// `FromLabel` (target §18): where something comes from: "set here" (`from` null), else "from Coding", the workspace
+// above it comes from, on the reader's own path (they are present or inert there, so its name is theirs to see: its
+// hold's `info.name`); "from above" while that hold loads.
 
 import { Text } from "@earendil-works/elanor-react";
-import type { Origin } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { useThingHold } from "./thing-page.ts";
+import { Workspace } from "./workspace.ts";
 
-/** `origin` in words. */
-export function FromLabel({ origin }: { readonly origin: Origin }) {
+/** Where something comes from, in words: `from` the workspace's id, `null` for here. */
+export function FromLabel({ from }: { readonly from: string | null }) {
 	return (
-		<Text className={styles.from} data-things-from={origin.kind} render={<span />}>
-			{useFromText()(origin)}
+		<Text className={styles.from} data-things-from={from === null ? "here" : "above"} render={<span />}>
+			{useFromText(from)}
 		</Text>
 	);
 }
 
-/** `origin` in words, as a function (for a component that places the text itself). */
-export function useFromText(): (origin: Origin) => string {
+/** Where something comes from, in words (for a component that places the text itself). */
+export function useFromText(from: string | null): string {
 	const { t } = useMessages(page);
-	return (origin) => {
-		switch (origin.kind) {
-			case "here":
-				return t("setHere");
-			case "above":
-				return t("fromNamed", origin.name);
-			case "aboveUnnamed":
-				return t("fromAbove");
-		}
-	};
+	// Nothing held for here.
+	const held = useThingHold(Workspace, from === null ? undefined : { workspace: from });
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	if (from === null) return t("setHere");
+	return info === undefined ? t("fromAbove") : t("fromNamed", info.name);
 }

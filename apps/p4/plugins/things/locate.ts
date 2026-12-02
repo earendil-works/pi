@@ -8,19 +8,25 @@
 // Import order: `/v1` is the entry (see `contract.ts`).
 
 import { arr, lit, obj, oneOf, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
-import { ChildRow, ManagedRow, PartyRow } from "./lists.ts";
+import { ManagedRow, PartyRow } from "./lists.ts";
+
+/** A workspace of a located target's path: its id, workspace kind and name. */
+export const PathRow = obj({ id: str(), kind: str(), name: str() });
+
+/** A workspace of a located target's path (see `PathRow`). */
+export type PathRow = Static<typeof PathRow>;
 
 /**
- * Where a target sits: `path`, the child rows of the chain of workspaces the caller is present in ending at
+ * Where a target sits: `path`, the rows of the chain of workspaces the caller is present in ending at
  * `workspace` (from the highest such, or from `under`); then, tagged by `placement`, a thing's row as the management
  * listing has it (`here`, `above`, `hidden`), a person's or group's row as Who is here has it (`people`), or the
- * workspace's own child row (`workspace`: no thing, person or group asked).
+ * workspace's own path row (`workspace`: no thing, person or group asked).
  */
 export const LocateAnswer = union([
 	obj({ kind: lit("denied") }),
-	obj({ kind: lit("ready"), placement: oneOf("here", "above", "hidden"), path: arr(ChildRow), row: ManagedRow }),
-	obj({ kind: lit("ready"), placement: lit("people"), path: arr(ChildRow), row: PartyRow }),
-	obj({ kind: lit("ready"), placement: lit("workspace"), path: arr(ChildRow), row: ChildRow }),
+	obj({ kind: lit("ready"), placement: oneOf("here", "above", "hidden"), path: arr(PathRow), row: ManagedRow }),
+	obj({ kind: lit("ready"), placement: lit("people"), path: arr(PathRow), row: PartyRow }),
+	obj({ kind: lit("ready"), placement: lit("workspace"), path: arr(PathRow), row: PathRow }),
 ]);
 
 /** Where a target sits (see `LocateAnswer`). */

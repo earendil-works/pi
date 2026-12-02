@@ -192,9 +192,13 @@ export function useThing<K extends AnyKind>(Kind: K, workspace: string, thing: s
 	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)));
 }
 
-/** Workspace `workspace`: the page's one reference (`useHeld`) while it is mounted (anyone present there is let in). */
-export function useWorkspace(workspace: string): ThingHold<typeof Workspace> {
-	return thingHoldOf(useThingHold(Workspace, { workspace }));
+/**
+ * Workspace `workspace`, Pi when left out: the page's one reference (`useHeld`) while it is mounted (anyone present
+ * there is let in; inert on a path to where they are present).
+ */
+export function useWorkspace(workspace?: string): ThingHold<typeof Workspace> {
+	// No id: Pi, resolved on the server (`""`), so a reader's tree starts without naming it.
+	return thingHoldOf(useThingHold(Workspace, { workspace: workspace ?? "" }));
 }
 
 /**

@@ -18,7 +18,6 @@ import {
 	useAction,
 	useMe,
 	useMessages,
-	useRoots,
 } from "@earendil-works/p4/v1/web";
 import type { MouseEvent, ReactNode } from "react";
 import type { Crumbs } from "./breadcrumb.tsx";
@@ -27,7 +26,7 @@ import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { signingOut } from "./sign-out.ts";
 import { choiceKey, choicePath, choose, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
-import { PAGE_SCREEN } from "./workspace-switcher.tsx";
+import { useRoots } from "./workspace-switcher.tsx";
 
 /**
  * The places sheet: where the page is, then Home and the person's topmost workspaces; with `menu`, the View menu's
@@ -42,7 +41,7 @@ export function PlacesSheet(props: {
 }) {
 	const { t } = useMessages(messages);
 	const { sheet, crumbs, menu } = props;
-	const roots = useRoots({ screen: PAGE_SCREEN });
+	const roots = useRoots();
 	const action = useAction();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
@@ -53,9 +52,9 @@ export function PlacesSheet(props: {
 						<SideNavigation.List>
 							{crumbs.path.map((row) => (
 								<Entry
-									data={{ "data-crumb": row.workspace }}
-									key={row.workspace}
-									path={targetPath({ kind: "workspace", workspace: row.workspace })}
+									data={{ "data-crumb": row.id }}
+									key={row.id}
+									path={targetPath({ kind: "workspace", workspace: row.id })}
 								>
 									{row.name}
 								</Entry>
@@ -70,28 +69,16 @@ export function PlacesSheet(props: {
 						<Entry data={{ "data-switcher-home": "" }} path={homePath([])}>
 							{t("home")}
 						</Entry>
-						{roots.kind === "ready"
-							? roots.rows.map((row) => (
-									<Entry
-										data={{ "data-switcher-root": row.workspace }}
-										key={row.workspace}
-										path={targetPath({ kind: "workspace", workspace: row.workspace })}
-									>
-										{row.name}
-									</Entry>
-								))
-							: null}
+						{roots.map((row) => (
+							<Entry
+								data={{ "data-switcher-root": row.id }}
+								key={row.id}
+								path={targetPath({ kind: "workspace", workspace: row.id })}
+							>
+								{row.name}
+							</Entry>
+						))}
 					</SideNavigation.List>
-					{roots.kind === "ready" && roots.moreAfter ? (
-						<Button
-							data-switcher-more=""
-							density="compact"
-							hierarchy="tertiary"
-							onClick={() => action.run((ctx) => roots.more(ctx))}
-						>
-							{t("more")}
-						</Button>
-					) : null}
 				</SideNavigation.Group>
 				{menu === undefined ? null : (
 					<>

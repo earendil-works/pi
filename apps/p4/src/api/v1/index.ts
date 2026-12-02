@@ -72,7 +72,6 @@ export {
 	ATTENTION,
 	type Attention,
 	Caller,
-	Origin,
 	Party,
 	partyKey,
 	Source,
@@ -90,9 +89,14 @@ export {
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
 export {
+	AgentsPage,
+	AgentsPicker,
+	ArchivedList,
+	ArchivedRow,
+	ArchivedRowOrder,
+	ChildPresence,
 	ChildRow,
 	ChildRowOrder,
-	ChildrenList,
 	LinkableList,
 	ManagedRow,
 	ManagedRowOrder,
@@ -104,25 +108,39 @@ export {
 	PickerRow,
 	PickerRowOrder,
 	QUERY_MAX,
-	RootsList,
+	SelectionList,
 	ThingListRow,
 	ThingRowOrder,
 	ThingsList,
-	ViewList,
 } from "../../../plugins/things/lists.ts";
-export { Locate, LocateAnswer } from "../../../plugins/things/locate.ts";
+export { Locate, LocateAnswer, PathRow } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
 export { defineMark, type Mark, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
-export { defineSummary, type SummaryDeclaration, type SummaryField } from "../../../plugins/things/summary.ts";
+export {
+	allOf,
+	anyOf,
+	attention,
+	type ConditionField,
+	defineSelection,
+	marked,
+	type Selection,
+	type SelectionDefinition,
+	type SelectionKinds,
+	SelectionRow,
+	SelectionRowOrder,
+	SelectionSpec,
+	touchedSince,
+	unread,
+} from "../../../plugins/things/selection-spec.ts";
+export {
+	type DefinedSummary,
+	defineSummary,
+	type SummaryDeclaration,
+	type SummaryField,
+	type SummaryFieldRef,
+} from "../../../plugins/things/summary.ts";
 export { Cell, CellValue, Column, Line, LineOrder, WhoMay } from "../../../plugins/things/who-may.ts";
 export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
-export {
-	defineWorldView,
-	ViewRow,
-	ViewRowOrder,
-	type WorldView,
-	WorldViewSpec,
-} from "../../../plugins/things/world-view-spec.ts";
 export {
 	LINK_PROTOCOL,
 	P4Principal,

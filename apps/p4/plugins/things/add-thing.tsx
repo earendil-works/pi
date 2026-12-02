@@ -1,11 +1,11 @@
 // `AddThing` (target §18): the add dialog, in a sheet (Back closes it first). Two parts: Make, what `makes` offers
 // (thing kinds and workspace kinds in one list, grouped by interface under its owner's heading, then by plugin under
 // its title, a plugin with one entry a plain row; then the kind's make step when it has one, else a name), and Link,
-// what may be linked here (`useLinkable`, Link alone): two modes of one dialog, a segmented control on every width.
-// One search field over both, bounded by the query's wire bound (Make's offers filtered on the page, Link's through the
-// list's `query`, debounced). Before the make or the link, the kind's default ticks per party in plain words, one
-// checkbox each; unticked sends `without: { <party>: "all" }`. Done, the sheet closes and `onAdded` gets the new thing
-// (the dialog it was opened from stays).
+// what may be linked here (`useLinkable`, Link alone): two modes of one dialog, a segmented control on every width. One
+// search field over both, bounded by the query's wire bound, filtering both on the page (Make's offers, and Link's
+// whole list by the server's word rule, `matchesWords`). Before the make or the link, the kind's default ticks per
+// party in plain words, one checkbox each; unticked sends `without: { <party>: "all" }`. Done, the sheet closes and
+// `onAdded` gets the new thing (the dialog it was opened from stays).
 
 import {
 	Button,
@@ -20,9 +20,11 @@ import {
 } from "@earendil-works/elanor-react";
 import { type MessageData, QUERY_MAX, type ThingListRow, ticksOf, Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
+	compareNames,
 	DescriptionIcon,
 	KindMake,
 	type ListOf,
+	matchesWords,
 	SheetFrame,
 	useAction,
 	useHeld,
@@ -34,10 +36,9 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useRef, useState } from "react";
+import { type ComponentType, useMemo, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type DefaultParty, defaultsOf, groupOffers, listed, type Offer, withoutOf } from "./add-offers.ts";
-import { useDebounced } from "./debounced.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { isMakeTick, makeTickTarget } from "./makes.ts";
@@ -269,7 +270,7 @@ function useKindIcon(): (kind: string) => ComponentType {
 	return (kind) => things?.get(kind)?.value.Icon ?? workspaces?.get(kind)?.value.Icon ?? DescriptionIcon;
 }
 
-/** What may be linked here, searched by `query` (debounced: each query its own list). */
+/** What may be linked here, whole, those whose name matches `query` (the server's word rule), by name. */
 function LinkChoices({
 	workspace,
 	of,
@@ -284,20 +285,22 @@ function LinkChoices({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
-	const linkable = useLinkable(workspace, { of, query: useDebounced(query) });
-	const action = useAction();
+	const linkable = useLinkable(workspace, { of });
+	const rows = linkable.kind === "ready" ? linkable.rows : undefined;
+	// Filtered and sorted again only when the rows (a new array per change) or the query change.
+	const shown = useMemo(() => rows?.filter((row) => matchesWords(row.name, query)).sort(compareNames), [rows, query]);
 	if (linkable.kind === "failed") return <ActionError failure={linkable.error} />;
-	if (linkable.kind !== "ready") return null;
-	if (linkable.rows.length === 0) return <p className={styles.faded}>{t("nothingToAdd")}</p>;
+	if (shown === undefined) return null;
+	if (shown.length === 0) return <p className={styles.faded}>{t("nothingToAdd")}</p>;
 	return (
 		<Stack data-things-link-choices="" gap="xSmall">
 			<ul className={styles.rows}>
-				{linkable.rows.map((row) => {
+				{shown.map((row) => {
 					const Icon = icon(row.kind);
 					return (
-						<li className={styles.row} key={row.thing}>
+						<li className={styles.row} key={row.id}>
 							<Button
-								data-things-link={row.thing}
+								data-things-link={row.id}
 								hierarchy="tertiary"
 								iconStart={<Icon />}
 								onClick={() => onChoose(row)}
@@ -308,11 +311,6 @@ function LinkChoices({
 					);
 				})}
 			</ul>
-			{linkable.moreAfter ? (
-				<Button density="compact" hierarchy="tertiary" onClick={() => action.run((ctx) => linkable.more(ctx))}>
-					{t("more")}
-				</Button>
-			) : null}
 		</Stack>
 	);
 }
@@ -402,7 +400,7 @@ function LinkStep({
 	const action = useAction();
 	const title = names.thing(row.kind, row.name);
 	return (
-		<Stack data-things-link-step={row.thing} gap="medium">
+		<Stack data-things-link-step={row.id} gap="medium">
 			<Heading level={4}>{title}</Heading>
 			<Defaults kind={row.kind} onChange={setUnticked} title={title} unticked={unticked} />
 			<ActionError text={action.error} />
@@ -413,8 +411,8 @@ function LinkStep({
 					onClick={() =>
 						action.run(async (ctx) => {
 							if (link === undefined) return;
-							await link.linkThing({ thing: row.thing, without: withoutOf(unticked) }, ctx);
-							onAdded(row.thing);
+							await link.linkThing({ thing: row.id, without: withoutOf(unticked) }, ctx);
+							onAdded(row.id);
 						})
 					}
 				>

@@ -12,12 +12,12 @@ import { serveGives } from "./admission.ts";
 import {
 	AccessHandles,
 	KindHooks,
+	Selections,
 	SignOuts,
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
 	WorkspaceKinds,
-	WorldViews,
 } from "./contract.server.ts";
 import { THINGS_PLUGIN } from "./contract.ts";
 import { serveGroup } from "./group-object.ts";
@@ -29,13 +29,13 @@ import { serveMe } from "./me-object.ts";
 import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
+import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
 import { workspaceServer } from "./thing-server.ts";
 import { serveThingsObjects } from "./things-object.ts";
 import { Pi, Plain } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
-import { serveViewList } from "./world-view-list.ts";
 
 export default defineFacet((host) => {
 	host.serve(ThingKinds, {
@@ -53,7 +53,7 @@ export default defineFacet((host) => {
 	host.serve(ThingMarks, {
 		compose: (table, { report }) => keyedEntries(table, (mark) => ({ [mark.name]: mark }), report),
 	});
-	host.serve(WorldViews, {
+	host.serve(Selections, {
 		compose: (table, { report }) => keyedEntries(table, (view) => ({ [view.name]: view }), report),
 	});
 	// Only the things plugin's own store contributes the index admissions read; any other contribution is ignored.
@@ -84,7 +84,7 @@ export default defineFacet((host) => {
 	serveInterfaceReports(host);
 	serveGives(host);
 	serveLists(host);
-	serveViewList(host);
+	serveSelectionList(host);
 	serveOne(host);
 	serveThingsObjects(host);
 	serveWorkspace(host);

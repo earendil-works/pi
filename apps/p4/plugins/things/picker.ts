@@ -4,25 +4,29 @@
 // (a taken-out Guests group is put back so); the owner every person and group, and the agents as anyone else gets
 // them. Anyone else comes by an invite link. Everyone here and the agents are no one to put in. One rule, read by key
 // (`AccessRules.offering`, `offers`): `offers`, the check a put-in and an added member run at their write's turn
-// (`tx.check`, over the caches through the step), and `picked`, the rows a picker shows (`PickerList`), built when it
-// is held or searched and never followed: a pick no longer offered is refused by the check.
+// (`tx.check`, over the caches through the step), and the rows a picker shows: a pick no longer offered is refused by
+// the check.
 //
-// A picker's rows by purpose: "people", every person and group offered (a few hundred at most: no index walk); "agents",
-// never the whole offer (a session's agent for every session the caller sees people in: tens of thousands), but a page
-// at a time along the session lines (those of workspace kinds that put in their named agent) newest first, or by
-// folded name from what is searched (the workspaces' ordered cache indexes), each line's agent checked by key, the walk
-// going on from where it stopped; a name searched matches only the agents the reader may name (an agent offered but not
-// named is in the list unsearched only: its session's name is no field the reader sees); "inviteGroup", the groups an
-// invite from here may join (`list-rows.ts`).
+// A picker's rows by purpose: "people", every person and group offered (a few hundred at most: no index walk), and
+// "inviteGroup", the groups an invite from here may join (`inviteGroupRows`): whole lists the World keeps live
+// (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words);
+// the agents never a whole list (a session's agent for every session the caller sees people in: tens of thousands),
+// but read now a page at a time (`agentsPage`) along the session lines (those of workspace kinds that put in their
+// named agent) newest first, or by folded name from what is searched (the workspaces' ordered cache indexes), each
+// line's agent checked by key, the walk going on from where it stopped; a name searched matches only the agents the
+// reader may name (an agent offered but not named is in the list unsearched only: its session's name is no field the
+// reader sees).
 
 import type { Asks } from "./access-rules.ts";
 import type { Reads, WorkspaceLine } from "./caches.ts";
-import { type Caller, managedByKey, type Party, partyKey } from "./contract.ts";
-import { foldName, matches, wordsOf } from "./fold.ts";
+import type { Asker } from "./callers.ts";
+import { type Caller, type ManagedBy, managedByKey, type Party, partyKey, partyOf } from "./contract.ts";
+import { foldName } from "./fold.ts";
 import { labelOf } from "./labels.ts";
-import { groupRow, inviteGroupRows, type ListReads } from "./list-rows.ts";
+import type { ListReads } from "./list-rows.ts";
 import type { PickerRow } from "./lists.ts";
 import { isNamedParty } from "./rules.ts";
+import type { Computed } from "./world-rows.ts";
 
 /**
  * Whether the picker offers `caller` the party `party` in `workspace` (none: a group's page): an owner any person or
@@ -48,70 +52,102 @@ export function managesGroup(reads: Reads, workspace: string, group: string): bo
 	return reads.groups.get({ group })?.managedByKey === managedByKey({ kind: "workspace", workspace });
 }
 
-/** What a picker shows (`PickerList`): its purpose, in which workspace, for whom, and what was searched (as typed). */
-export type PickSource = {
+/** Which whole picker (`PickerList`): its purpose, in which workspace, for whom. */
+export type PickerSource = {
 	readonly workspace: string;
-	readonly caller: Caller;
-	readonly purpose: "people" | "agents" | "inviteGroup";
-	readonly query: string;
+	readonly asker: Asker;
+	readonly purpose: "people" | "inviteGroup";
 };
 
-/** Where an agents' walk stopped: the last session line it read, by the walk's order (see `picked`). */
+/** Which agents' page (`AgentsPicker`): in which workspace, for whom, what was searched (as typed). */
+export type AgentsSource = { readonly workspace: string; readonly caller: Caller; readonly query: string };
+
+/** Where an agents' walk stopped: the last session line it read, by the walk's order (see `agentsPage`). */
 export type PickCursor = { readonly workspace: string; readonly sort: string; readonly touchedAt: number };
 
-/** A picker's rows: those found, and where its walk stopped (`undefined`: nothing follows). */
+/** A page of the agents: those found, and where its walk stopped (`undefined`: nothing follows). */
 export type Picked = { readonly rows: PickerRow[]; readonly next: PickCursor | undefined };
 
 /**
- * The rows of `source`'s picker (see the file's head): every one for "people" and "inviteGroup"; for "agents" at most
- * `count` from after `after` (`undefined`: the start), and where the walk stopped. Counted: `things.picker.read`, each
- * person, group or session line read.
+ * The rows of `source`'s picker, whole (see the file's head), and a party's row by key over the same offering (a
+ * name's change patches it). Counted: `counted`, each person or group line read.
  */
-export function picked(
-	r: ListReads,
-	source: PickSource,
-	after: PickCursor | undefined,
-	count: number,
-	counted: () => void,
-): Picked {
-	const { workspace, caller, purpose, query } = source;
-	switch (purpose) {
-		case "people":
-			return { rows: peopleRows(r, source, counted), next: undefined };
-		case "inviteGroup":
-			return { rows: inviteGroupRows(r, workspace, caller, wordsOf(query)), next: undefined };
-		case "agents":
-			return agentRows(r, source, after, count, counted);
+export function pickerList(r: ListReads, source: PickerSource, counted: () => void): Computed<PickerRow> {
+	const { workspace, asker, purpose } = source;
+	if (purpose === "inviteGroup") {
+		const rows = inviteGroupRows(r, workspace, asker);
+		const byKey = new Map(rows.map((row) => [row.id, row]));
+		return { rows, rowOf: (key) => (byKey.has(key) ? groupRowOf(r, key) : undefined) };
 	}
-}
-
-/** Every person and group `source`'s caller is offered, whose words start with the query's (see `offers`). */
-function peopleRows(r: ListReads, { workspace, caller, query }: PickSource, counted: () => void): PickerRow[] {
-	const words = wordsOf(query);
-	const who = r.rules.who(caller);
+	const who = r.rules.who(asker);
 	// An owner every person and group; anyone else what the rule offers them, the topmost of their places found once.
 	const offering = who.everything ? undefined : r.rules.offering(who);
 	const offered = (key: string) => offering === undefined || r.rules.offers(offering, key);
-	const rows: PickerRow[] = [];
-	for (const { person, name, sort } of r.c.persons.rows()) {
-		counted();
-		const key = partyKey({ kind: "person", person });
-		if (matches(sort, words) && offered(key)) rows.push(personRow(person, name, sort));
-	}
-	for (const { group, name, sort } of r.c.groups.rows()) {
-		counted();
-		const key = partyKey({ kind: "group", group });
-		if (!matches(sort, words)) continue;
+	const rowOf = (key: string): PickerRow | undefined => {
+		const party = partyOf(key);
+		if (party.kind === "person") return offered(key) ? personRowOf(r, party.person) : undefined;
+		if (party.kind !== "group") return undefined;
 		// A workspace's own groups for a put-in there, also put in nowhere.
-		if (managesGroup(r.c, workspace, group) || offered(key)) rows.push(groupRow(group, name, sort));
+		return managesGroup(r.c, workspace, party.group) || offered(key) ? groupRowOf(r, key) : undefined;
+	};
+	const rows: PickerRow[] = [];
+	for (const { person, name } of r.c.persons.rows()) {
+		counted();
+		if (offered(partyKey({ kind: "person", person }))) rows.push(personRow(person, name));
+	}
+	for (const { group, name } of r.c.groups.rows()) {
+		counted();
+		if (managesGroup(r.c, workspace, group) || offered(partyKey({ kind: "group", group })))
+			rows.push(groupRow(group, name));
+	}
+	return { rows, rowOf };
+}
+
+/**
+ * The groups an invite from `workspace` may join, for `asker` (`PickerList`'s `inviteGroup`; target §10): those
+ * managed by `workspace` or a workspace above it whose manager check they pass (Manage people at the managing
+ * workspace itself, a keyed check at each: O(depth)), for an owner also those `people` manage; a share's, a
+ * provider's or a plugin's never.
+ */
+export function inviteGroupRows(r: ListReads, workspace: string, asker: Asker): PickerRow[] {
+	const who = r.rules.who(asker);
+	const managers: string[] = [];
+	for (let at = workspace; at !== ""; at = r.c.workspaces.get({ workspace: at })?.parent ?? "") {
+		const by: ManagedBy = { kind: "workspace", workspace: at };
+		if (r.rules.manages(by, who, new Set())) managers.push(managedByKey(by));
+	}
+	if (who.entries?.owner === true) managers.push(managedByKey({ kind: "people" }));
+	const rows: PickerRow[] = [];
+	for (const key of managers) {
+		for (const { group, name } of r.c.groups.index("ofManager").get(key).values()) rows.push(groupRow(group, name));
 	}
 	return rows;
 }
 
-/** A person's picker row (ordered by name: `rank` 0). */
-function personRow(person: string, name: string, sort: string): PickerRow {
+/** A group's picker row. */
+export function groupRow(group: string, name: string): PickerRow {
+	const party = { kind: "group", group } as const;
+	return { id: partyKey(party), party, name, unnamed: false, rank: 0 };
+}
+
+/** Person `person`'s picker row now (`undefined`: gone). */
+function personRowOf(r: ListReads, person: string): PickerRow | undefined {
+	const row = r.c.persons.get({ person });
+	return row === undefined ? undefined : personRow(person, row.name);
+}
+
+/** The picker row of group key `key` now (`undefined`: gone). */
+function groupRowOf(r: ListReads, key: string): PickerRow | undefined {
+	const party = partyOf(key);
+	if (party.kind !== "group") return undefined;
+	const row = r.c.groups.get({ group: party.group });
+	return row === undefined ? undefined : groupRow(party.group, row.name);
+}
+
+/** A person's picker row. */
+function personRow(person: string, name: string): PickerRow {
 	const party: Party = { kind: "person", person };
-	return { party, key: partyKey(party), label: name, unnamed: false, sort, rank: 0 };
+	return { id: partyKey(party), party, name, unnamed: false, rank: 0 };
 }
 
 /**
@@ -119,9 +155,9 @@ function personRow(person: string, name: string, sort: string): PickerRow {
  * lines by folded name from the query (its folded text a prefix of the name), or newest first for no query, from
  * after `after`, merged across the kinds in that order, until `count` are found; where it stopped.
  */
-function agentRows(
+export function agentsPage(
 	r: ListReads,
-	source: PickSource,
+	source: AgentsSource,
 	after: PickCursor | undefined,
 	count: number,
 	counted: () => void,
@@ -161,11 +197,11 @@ function agentRows(
 		const label = labelOf(r, party, who) ?? UNNAMED;
 		// The walk went by the session's own name; a reader who may not name it searched nothing it sees.
 		if (byName && label.unnamed) continue;
-		rows.push({ party, key, ...label, rank: byName ? 0 : -line.touchedAt });
+		rows.push({ id: key, party, name: label.label, unnamed: label.unnamed, rank: byName ? 0 : -line.touchedAt });
 	}
 }
 
-const UNNAMED = { label: "", unnamed: true, sort: "" } as const;
+const UNNAMED = { label: "", unnamed: true } as const;
 
 /**
  * A session line's place in a walk, as the page gets it: only what its order compares (by name: the folded name a

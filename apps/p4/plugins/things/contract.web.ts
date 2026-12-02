@@ -11,7 +11,7 @@
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
 import { defineComponent, type OnPiece, type Target, useHost } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useState } from "react";
-import type { Origin, Party } from "./contract.ts";
+import type { Party } from "./contract.ts";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListOf } from "./lists-page.ts";
@@ -20,24 +20,26 @@ import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
 export { type AppEntry, type AppRegistry, type AppShows, composeAppEntries } from "./app-entries.ts";
+export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
 export { InHostedView, useHostedView } from "./hosted-view-scope.ts";
 export { type InheritedAppAnswer, useInheritedApp } from "./inherited-app.ts";
 export {
 	type ListFrom,
-	type ListHold,
 	type ListOf,
 	type ListScreen,
-	useChildren,
+	type PagedHold,
+	useAgentsPicker,
+	useArchived,
 	useLinkable,
 	useLocate,
 	useManagedThings,
+	usePeople,
 	usePicker,
-	useRoots,
+	useSelection,
 	useThings,
-	useWorkspacePeople,
-	useWorldView,
+	type WholeHold,
 } from "./lists-page.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
 export { useOpenWorkspace } from "./open-workspace.ts";
@@ -176,8 +178,11 @@ export const ManageDialog = defineComponent<
 	)
 >("things.manage-dialog");
 
-/** Where something comes from, under the hidden-names rule: "set here", "from Coding", "from above". */
-export const FromLabel = defineComponent<{ readonly origin: Origin }>("things.from-label");
+/**
+ * Where something comes from: "set here" (`from` null), else "from Coding", the workspace above (on the reader's own
+ * path: its name is theirs to see).
+ */
+export const FromLabel = defineComponent<{ readonly from: string | null }>("things.from-label");
 
 /** A gear that opens `workspace`'s Settings through the nearest view host. */
 export const SettingsButton = defineComponent<{ readonly workspace: string }>("things.settings-button");

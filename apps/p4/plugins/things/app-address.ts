@@ -8,7 +8,7 @@
 // Pure: the base's app route (`app-route.tsx`) gathers the reads and acts on the answer.
 
 import type { Face, Target } from "@earendil-works/p4/v1/web";
-import type { WorkspaceInfo } from "./workspace.ts";
+import { appOf, type WorkspaceInfo } from "./workspace.ts";
 
 /** One workspace's `Workspace` hold as the reading needs it: loading, denied, or its info. */
 export type InfoRead =
@@ -100,7 +100,7 @@ function byOpened(
 ): AppReading | undefined {
 	if (opened.kind === "loading") return LOADING;
 	if (opened.kind === "denied") return undefined;
-	const app = opened.info.app;
+	const app = appOf(opened.info);
 	const appWorkspace = appWorkspaceOf(address);
 	if (app === null || app.view !== address.view) return undefined;
 	if (appWorkspace === LOADING) return LOADING;
@@ -116,8 +116,9 @@ function appWorkspaceOf(address: AppAddress): string | typeof LOADING | undefine
 	if (address.host.kind === "page") return address.host.workspace;
 	if (address.at?.kind !== "ready") return LOADING;
 	const { info } = address.at;
-	if (address.declares(info.kind) === address.view) return info.workspace;
-	return info.app?.view === address.view ? info.app.workspace : undefined;
+	if (address.declares(info.kind) === address.view) return info.id;
+	const app = appOf(info);
+	return app?.view === address.view ? app.workspace : undefined;
 }
 
 /**
@@ -136,7 +137,8 @@ function invalid(address: AppAddress, open: string): AppReading {
 function presentInAppWorkspace(address: AppAddress): boolean {
 	if (address.at?.kind !== "ready") return false;
 	const { info } = address.at;
-	return address.declares(info.kind) === address.view || info.app?.highest === info.app?.workspace;
+	const app = appOf(info);
+	return address.declares(info.kind) === address.view || app?.highest === app?.workspace;
 }
 
 /** Steps 2 to 4 on the page: F must be readable; F declares the app, F inherits it, or V isn't F's view. */
@@ -155,7 +157,7 @@ function onPage(
 		if (open === undefined) return { kind: "run", appKind: info.kind, workspace, open: undefined, inner: [] };
 		return START;
 	}
-	const app = info.app;
+	const app = appOf(info);
 	if (app?.view === address.view) {
 		// F inherits the app: F becomes `open`, the piece follows as F's pane's, an F already in front not repeated.
 		const piece = open === workspace ? inner : address.piece;
@@ -179,7 +181,7 @@ function inTab(address: AppAddress, target: string, open: string | undefined): A
 		if (open === undefined) return { kind: "run", appKind: info.kind, workspace: target, open: undefined, inner: [] };
 		return presentInAppWorkspace(address) ? START : OWN;
 	}
-	if (info.app?.view !== address.view) return OWN;
+	if (appOf(info)?.view !== address.view) return OWN;
 	// The inherited app chosen in X's tab opens X (written in place when the tab's piece lacks it); an invalid opened id
 	// gives X's tab the app's start or X's own view.
 	if (open === undefined) return { kind: "piece", piece: [target] };

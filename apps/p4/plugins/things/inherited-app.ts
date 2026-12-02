@@ -9,7 +9,7 @@ import { useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import type { AppEntry } from "./app-entries.ts";
 import { type OwnView, thingHoldOf, useThingHold, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
-import { type AppInfo, Workspace } from "./workspace.ts";
+import { type AppInfo, appOf, Workspace } from "./workspace.ts";
 
 /**
  * The app `workspace` inherits: loading, none (no app above it, or its app's look isn't on this page), or the app with
@@ -47,7 +47,7 @@ export function useInheritedAppEntry(workspace: string | undefined): InheritedRe
 	const held = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const pages = useRegistry(WorkspacePages);
-	const app = info?.app ?? null;
+	const app = info === undefined ? null : appOf(info);
 	const entry = app === null ? undefined : appEntryOf(pages?.get(app.kind)?.value.views, app.view);
 	const shows = useRegistry(entry?.shows);
 	if (workspace === undefined || held.kind === "denied") return NONE;

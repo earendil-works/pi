@@ -7,7 +7,7 @@
 // every crumb stays visible and clickable.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { ChildRow } from "@earendil-works/p4/v1";
+import type { PathRow } from "@earendil-works/p4/v1";
 import { ChevronRightIcon, navigate, type Target, targetPath, useLocate, useMessages } from "@earendil-works/p4/v1/web";
 import { Fragment } from "react";
 import styles from "./breadcrumb.module.css";
@@ -17,7 +17,7 @@ import { messages } from "./messages.ts";
  * What the breadcrumb shows: the workspaces from the reader's highest present one down to the owner's, and its name.
  */
 export type Crumbs = {
-	readonly path: readonly ChildRow[];
+	readonly path: readonly PathRow[];
 	/** A thing's, person's or group's name ending the path; none for a workspace owner. */
 	readonly end: string | undefined;
 };
@@ -30,7 +30,7 @@ export function useCrumbs(owner: Target | undefined): Crumbs | undefined {
 		case "workspace":
 			return { path: located.path, end: undefined };
 		case "people":
-			return { path: located.path, end: located.row.label };
+			return { path: located.path, end: located.row.name };
 		default:
 			return { path: located.path, end: located.row.name };
 	}
@@ -62,15 +62,15 @@ export function Breadcrumb({ crumbs }: { readonly crumbs: Crumbs }) {
 	return (
 		<nav aria-label={t("breadcrumb")} className={styles.crumbs} data-crumbs="">
 			{crumbs.path.map((row, index) => (
-				<Fragment key={row.workspace}>
+				<Fragment key={row.id}>
 					{index > 0 ? <ChevronRightIcon aria-hidden="true" className={styles.chevron} /> : null}
 					<Button
 						aria-current={index === last ? "page" : undefined}
 						className={styles.crumb}
-						data-crumb={row.workspace}
+						data-crumb={row.id}
 						density="compact"
 						hierarchy="tertiary"
-						onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
+						onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.id }))}
 					>
 						<span className={styles.label}>{row.name}</span>
 					</Button>

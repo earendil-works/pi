@@ -27,12 +27,26 @@ export type SummaryDeclaration<S extends Schema = Schema> = {
 };
 
 /**
+ * A summary's field as a Selection's condition names it (`unread(ReadAt, SessionSummary.field("answeredAt"))`): made
+ * only by a defined summary's `field`, so an undeclared field is refused in the types and at definition.
+ */
+export type SummaryFieldRef = { readonly kind: "summary"; readonly field: string };
+
+/** A declared summary (see `defineSummary`): its declaration, and `field` naming one of its declared fields. */
+export type DefinedSummary<S extends Schema = Schema, F extends string = string> = SummaryDeclaration<S> & {
+	/** Its declared field `name`, for a Selection's condition; an undeclared one throws (JavaScript callers). */
+	field(name: F): SummaryFieldRef;
+};
+
+/**
  * Declares a summary (see `SummaryDeclaration`): its fields are typed by its schema; checked here is what types can't
  * state: a version that is a safe integer of 1 or more, a `migrate` from version 2 on, and an object schema
  * (`Schema` admits others).
  */
-export function defineSummary<const S extends Schema>(declaration: SummaryDeclaration<S>): SummaryDeclaration<S> {
-	const { version, schema, migrate } = declaration;
+export function defineSummary<const S extends Schema, const F extends SummaryField<Static<S>>>(
+	declaration: SummaryDeclaration<S> & { readonly fields: readonly F[] },
+): DefinedSummary<S, F> {
+	const { version, schema, migrate, fields } = declaration;
 	// A safe integer: the version is stored in an integer column, and compared exactly.
 	if (!Number.isSafeInteger(version) || version < 1) {
 		throw new Error(`a summary's version is a safe integer of 1 or more, not ${version}`);
@@ -40,7 +54,14 @@ export function defineSummary<const S extends Schema>(declaration: SummaryDeclar
 	if (version > 1 && migrate === undefined) throw new Error(`a summary of version ${version} migrates the one before`);
 	// A Chord schema is a JSON Schema: an object's is of type `object`.
 	if ((schema as { readonly type?: unknown }).type !== "object") throw new Error("a summary's schema is an object");
-	return declaration;
+	return {
+		...declaration,
+		field: (name) => {
+			// Declaration policy: a JavaScript caller may name any text.
+			if (!fields.includes(name)) throw new Error(`the summary declares no field ${name}`);
+			return { kind: "summary", field: name };
+		},
+	};
 }
 
 /** A summary's form, as the store records it per kind: its version and its schema's fingerprint. */

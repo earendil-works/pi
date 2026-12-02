@@ -69,8 +69,9 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; 
 	const { t } = useMessages(page);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const parent = info?.parent?.kind === "above" ? info.parent.workspace : undefined;
-	if (info === undefined) return null;
+	// An inert holder has no settings (nothing here is theirs to change).
+	if (info?.present !== true) return null;
+	const parent = info.parent ?? undefined;
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
@@ -125,7 +126,7 @@ function ThingSettings({
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
-				{row.from.kind === "here" ? (
+				{row.from === null ? (
 					<>
 						<General
 							kind={row.kind}
@@ -148,7 +149,7 @@ function ThingSettings({
 				) : (
 					<Stack gap="small">
 						<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
-						<FromLabel origin={row.from} />
+						<FromLabel from={row.from} />
 						{hide === undefined ? null : (
 							<SelectionControlAndLabel
 								control={

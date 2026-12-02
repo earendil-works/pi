@@ -415,7 +415,7 @@ function AddParty({
 				<PartyPicker
 					label={t("search")}
 					onPick={(row) => {
-						onPick(row.party, row.key, row.label);
+						onPick(row.party, row.id, row.name);
 						sheet.close();
 					}}
 					purpose="people"

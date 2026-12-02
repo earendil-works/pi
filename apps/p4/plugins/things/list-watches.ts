@@ -1,32 +1,32 @@
-// What asks the lists that follow no workspace's access alone again (target §14): a person's roots, live or archived,
-// and a workspace's archived children. A roots list is filed by its person's party keys (the person's own and their
-// groups'): a commit asks it when it changed a member or switch row of one of those parties, the person (their groups,
-// their owner mark), a line it shows (a rename), or any line's place or what decides presence there (a workspace moved,
-// gone or made private: rare, so every roots list is asked). An archived children list is filed by its workspace and
-// person: a commit asks it only when it changed who is present at or above that workspace (a member or switch row, a
-// line's place or its people from above) or the person (their groups). What is archived below a workspace changes
-// only by an archive, a restore or the removal of an archived workspace, which the caches can't tell: those writes ask
-// the archived children lists of the workspaces they changed, and every archived roots list, after their commit
-// (`archived`); an archived list asked by both reads once (`World`). Each list asked once per commit.
+// What asks again the World's parts that follow no workspace's access alone (target §8, §14): an asker's paths to
+// presence (`presence-paths.ts`: the workspaces on a path from the root to where they are present) and a workspace's
+// archived children. A paths watch is filed by its asker's party keys (a person's own and their groups', an agent's
+// own) and its person: a commit asks it when it changed a member or switch row of one of those parties, the person
+// (their groups, their owner mark), or any line's place or what decides presence there (a workspace moved, gone or made
+// private: rare, so every paths watch is asked). An archived children list is filed by its workspace and person: a
+// commit asks it only when it changed who is present at or above that workspace (a member or switch row, a line's
+// place or its people from above) or the person (their groups). What is archived below a workspace changes only by an
+// archive, a restore or the removal of an archived workspace, which the caches can't tell: those writes ask the
+// archived children lists of the workspaces they changed after their commit (`archived`); an archived list asked by
+// both reads once (`World`). Each watch asked once per commit.
 
 import type { WorkspaceLine } from "./caches.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 
-/** A roots list's filing: its person, the party keys it is filed by now, the workspaces it shows, how to ask it. */
-export type RootsWatch = {
-	readonly person: string;
-	/** Whether it lists archived roots (an archive-family write asks it). */
-	readonly archived: boolean;
+/**
+ * A paths watch's filing: its person (`undefined` for an agent, whose party keys never change), the party keys it is
+ * filed by now, how to ask it.
+ */
+export type PathsWatch = {
+	readonly person: string | undefined;
 	parties: readonly string[];
-	/** The workspaces its rows show now (a live list's: a rename re-rows them), or none (an archived one's). */
-	shows(workspace: string): boolean;
 	ask(): void;
 };
 
 /** An archived children list's filing: its workspace, its person and how to ask it. */
 export type ChildrenWatch = { readonly workspace: string; readonly person: string; ask(): void };
 
-/** What one commit changed that these lists read (`World.apply`'s part of it). */
+/** What one commit changed that these watches read (`World.apply`'s part of it). */
 export type WatchedChanges = {
 	/** The party keys of the member and switch rows it changed. */
 	readonly parties: ReadonlySet<string>;
@@ -40,25 +40,25 @@ export type WatchedChanges = {
 
 /** The filings (see the file's head). */
 export class ListWatches {
-	readonly #roots = new Set<RootsWatch>();
-	readonly #byParty = new Map<string, Set<RootsWatch>>();
-	readonly #byPerson = new Map<string, Set<RootsWatch>>();
+	readonly #paths = new Set<PathsWatch>();
+	readonly #byParty = new Map<string, Set<PathsWatch>>();
+	readonly #byPerson = new Map<string, Set<PathsWatch>>();
 	readonly #children = new Map<string, Set<ChildrenWatch>>();
 	readonly #childrenOf = new Map<string, Set<ChildrenWatch>>();
 
 	/** Whether nothing is filed (a commit then reads nothing here). */
 	get empty(): boolean {
-		return this.#roots.size === 0 && this.#children.size === 0;
+		return this.#paths.size === 0 && this.#children.size === 0;
 	}
 
 	/** Files `watch` under its person and parties; answers its removal. */
-	roots(watch: RootsWatch): () => void {
-		this.#roots.add(watch);
-		addTo(this.#byPerson, watch.person, watch);
+	paths(watch: PathsWatch): () => void {
+		this.#paths.add(watch);
+		if (watch.person !== undefined) addTo(this.#byPerson, watch.person, watch);
 		for (const party of watch.parties) addTo(this.#byParty, party, watch);
 		return () => {
-			this.#roots.delete(watch);
-			removeFrom(this.#byPerson, watch.person, watch);
+			this.#paths.delete(watch);
+			if (watch.person !== undefined) removeFrom(this.#byPerson, watch.person, watch);
 			for (const party of watch.parties) removeFrom(this.#byParty, party, watch);
 		};
 	}
@@ -73,27 +73,21 @@ export class ListWatches {
 		};
 	}
 
-	/**
-	 * Asks the archived lists an archive-family write changed (after its commit): the archived children lists of
-	 * `under`, and every archived roots list (such writes are rare acts).
-	 */
+	/** Asks the archived children lists of `under`, which an archive-family write changed (after its commit). */
 	archived(under: ReadonlySet<string>): void {
-		const asked = new Set<RootsWatch | ChildrenWatch>();
-		for (const workspace of under) for (const watch of this.#children.get(workspace) ?? []) asked.add(watch);
-		for (const watch of this.#roots) if (watch.archived) asked.add(watch);
-		for (const watch of asked) watch.ask();
+		for (const workspace of under) for (const watch of this.#children.get(workspace) ?? []) watch.ask();
 	}
 
 	/**
-	 * Asks the lists `changes` reaches, each once: `partiesOf(person)` the party keys a person's lists are filed by now
-	 * (refiled for a person it changed), `above(workspace)` the workspaces at and above one (its path, live).
+	 * Asks the watches `changes` reaches, each once: `partiesOf(person)` the party keys a person's watches are filed by
+	 * now (refiled for a person it changed), `above(workspace)` the workspaces at and above one (its path, live).
 	 */
 	apply(
 		changes: WatchedChanges,
 		partiesOf: (person: string) => readonly string[],
 		above: (workspace: string) => Iterable<string>,
 	): void {
-		const asked = new Set<RootsWatch | ChildrenWatch>();
+		const asked = new Set<PathsWatch | ChildrenWatch>();
 		for (const person of changes.persons) {
 			for (const watch of this.#byPerson.get(person) ?? []) {
 				for (const party of watch.parties) removeFrom(this.#byParty, party, watch);
@@ -104,17 +98,14 @@ export class ListWatches {
 			for (const watch of this.#childrenOf.get(person) ?? []) asked.add(watch);
 		}
 		for (const party of changes.parties) for (const watch of this.#byParty.get(party) ?? []) asked.add(watch);
-		let everyRoot = false;
-		for (const { before, after } of changes.lines) {
-			if (before === undefined || after === undefined || placed(before, after)) {
-				// Every roots list for a line moved, gone or made private (a made one decides nobody's roots: its member
-				// rows do), once for the commit.
-				if (before !== undefined) everyRoot = true;
-			} else if (!everyRoot && (before.name !== after.name || before.sort !== after.sort)) {
-				for (const watch of this.#roots) if (watch.shows(after.workspace)) asked.add(watch);
-			}
-		}
-		if (everyRoot) for (const watch of this.#roots) asked.add(watch);
+		// Every paths watch for a line moved, gone or made private (a made one is on nobody's path: its member rows put
+		// it there), once for the commit.
+		if (
+			changes.lines.some(
+				({ before, after }) => before !== undefined && (after === undefined || placed(before, after)),
+			)
+		)
+			for (const watch of this.#paths) asked.add(watch);
 		if (changes.presence.size > 0) {
 			for (const [workspace, watches] of this.#children) {
 				if (reaches(changes.presence, above(workspace))) for (const watch of watches) asked.add(watch);

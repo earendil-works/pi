@@ -3,17 +3,20 @@
 // app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`,
 // `defaultTicks`, `showsPeople`, `showsThings`, `app`, `views`), its hooks (`workspaceServer`) and its look (`workspacePage`). A
 // workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside its place in the tree.
-// Everyone present sees `info` and `makes`; the workspace ticks give only management methods (Link, Hide, Rename; Manage
-// people's calls and `invite`; Manage ticks' `setTick`, the contract changing in place at version 1 until p4's first
-// deploy). Make is no stored tick: Make ticks are reserved names (`makes.ts`), and the contract's internal tick
-// `make`, which gives `makeThing` and `makeWorkspace`, is granted by the admission while `makes` offers anything
-// (decision 173): never written, listed or given by default. The things plugin declares its two workspace kinds itself,
-// `things.pi`, the root, and `things.plain`.
+// Everyone present sees `info`, `makes` and `children`; the workspace ticks give only management methods (Link, Hide,
+// Rename; Manage people's calls and `invite`; Manage ticks' `setTick`, the contract changing in place at version 1 until
+// p4's first deploy). A workspace on a path to where the caller is present, where they aren't present themselves, is
+// held inert: `info` without facts, `children` toward their presence, nothing else (target §8, "Inert ancestors").
+// Two ticks are internal, granted by the admission, never written, listed or given by default (decision 173): `present`,
+// which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives `makeThing` and
+// `makeWorkspace`, while `makes` offers anything (Make ticks are reserved names, `makes.ts`). The things plugin
+// declares its two workspace kinds itself, `things.pi`, the root, and `things.plain`.
 
 import {
 	arr,
 	bool,
 	int,
+	listOf,
 	lit,
 	method,
 	nul,
@@ -31,9 +34,10 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { Origin, Party, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
+import { ATTENTION, Party, RowSummary, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
 import { checkDefaults, checkName } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
+import { ChildRow } from "./lists.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -68,24 +72,37 @@ export const AppInfo = obj({
 export type AppInfo = Static<typeof AppInfo>;
 
 /**
- * A workspace as everyone present sees it: its id, name and workspace kind; its parent under the hidden-names rule
- * (decision 96): `above` with its name where the caller is present, `aboveUnnamed` where not, `null` for a root;
- * the app it inherits; the view it opens with ("Opens with", `setView` on its parent; `null`:
- * none); and whether things and people from above show here by default.
+ * A workspace as its holder sees it, by how they stand there. Present: its id, name and workspace kind; its parent's id
+ * (`null` for Pi; its name comes from its own hold or row); the app it inherits; the view it opens with ("Opens with",
+ * `setView` on its parent; `null`: none); whether things and people from above show here by default; and its row's
+ * facts (when it was last touched, what it asks of its viewers, its summary). Inert (on a path to where they are
+ * present, not present here): its id, name, kind and parent only.
  */
-export const WorkspaceInfo = obj({
-	workspace: str(),
-	name: str(),
-	kind: str(),
-	parent: union([Origin, nul()]),
-	app: union([AppInfo, nul()]),
-	view: union([str(), nul()]),
-	showsThings: bool(),
-	showsPeople: bool(),
-});
+export const WorkspaceInfo = union([
+	obj({
+		present: lit(true),
+		id: str(),
+		name: str(),
+		kind: str(),
+		parent: union([str(), nul()]),
+		app: union([AppInfo, nul()]),
+		view: union([str(), nul()]),
+		showsThings: bool(),
+		showsPeople: bool(),
+		touchedAt: int(),
+		attention: oneOf(...ATTENTION),
+		summary: RowSummary,
+	}),
+	obj({ present: lit(false), id: str(), name: str(), kind: str(), parent: union([str(), nul()]) }),
+]);
 
-/** A workspace as everyone present sees it (see `WorkspaceInfo`). */
+/** A workspace as its holder sees it (see `WorkspaceInfo`). */
 export type WorkspaceInfo = Static<typeof WorkspaceInfo>;
+
+/** The app a workspace inherits as its holder sees it: a present holder's `info.app`; none for an inert one. */
+export function appOf(info: WorkspaceInfo): AppInfo | null {
+	return info.present ? info.app : null;
+}
 
 /** A minute, in ms: the shortest an invite is valid (a link is sent before it is used). */
 const MINUTE = 60_000;
@@ -102,8 +119,11 @@ const MakeArgs = obj({
 });
 
 /**
- * A workspace, held by anyone present there (target §8): its info and what the caller may make here, and every change
- * one of its ticks gives. Method names differ from tick names (decision 173): Link gives `linkThing`, `unlinkThing`,
+ * A workspace, held by anyone present there (target §8): its info, what the caller may make here, the workspaces right
+ * below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every change
+ * one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children` toward
+  * heir presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick names
+  * (decision 173): Link gives `linkThing`, `unlinkThing`,
  * `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide
  * `hideThing`/`setShowsThings`; Rename `renameThing`/`setView` (things) and `renameWorkspace`/`setWorkspaceView` (a
  * live workspace right below); Manage people the people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`,
@@ -112,10 +132,12 @@ const MakeArgs = obj({
  */
 export const Workspace = remote("things.workspace", {
 	version: 1,
+	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace()` without naming Pi's id (a
+	// param can't be optional: Chord's params are required scalars).
 	params: { workspace: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { info: WorkspaceInfo, makes: Makes },
+	state: { info: WorkspaceInfo, makes: Makes, children: listOf(ChildRow) },
 	methods: {
 		/**
 		 * Makes a thing of thing kind `kind` linked here, as the caller: only a kind `makes` offers at the make's commit;
@@ -204,6 +226,7 @@ export const Workspace = remote("things.workspace", {
 		setTick: method(obj({ thing: str(), party: Party, tick: str(), value: oneOf("none", "given", "withheld") })),
 	},
 	ticks: {
+		present: { label: messages.message("tickPresent"), gives: ["makes"] },
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
 		link: {
 			label: messages.message("tickLink"),
@@ -223,13 +246,13 @@ export const Workspace = remote("things.workspace", {
 });
 
 /**
- * The workspace's internal ticks (decision 173): granted by the admission (`make` while `makes` offers anything), never
- * stored, listed for an owner, given by default or shown in Who may.
+ * The workspace's internal ticks (decision 173): granted by the admission (`present` to everyone present, `make` while
+ * `makes` offers anything), never stored, listed for an owner, given by default or shown in Who may.
  */
-const INTERNAL_TICKS: ReadonlySet<string> = new Set(["make"]);
+const INTERNAL_TICKS: ReadonlySet<string> = new Set(["present", "make"]);
 
 /** The workspace's internal ticks (see `INTERNAL_TICKS`). */
-type InternalTick = "make";
+type InternalTick = "present" | "make";
 
 /** A workspace tick (decisions 80, 148, 163): `Workspace`'s stored ticks, each for people and agents alike. */
 export type WorkspaceTick = Exclude<TickName<typeof Workspace>, InternalTick>;

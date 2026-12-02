@@ -12,7 +12,7 @@ import type { AppEntry } from "./app-entries.ts";
 import { appEntryOf, showsAll } from "./inherited-app.ts";
 import { thingHoldOf, useThingHold, type WorkspacePage, WorkspacePages } from "./thing-page.ts";
 import type { WorkspaceEntry } from "./views.ts";
-import { Workspace } from "./workspace.ts";
+import { appOf, Workspace } from "./workspace.ts";
 
 /** An app address read: the reading, and the app view's entry where the reading runs the app. */
 export type AppRead = { readonly reading: AppReading; readonly entry: WorkspaceEntry | undefined };
@@ -76,10 +76,12 @@ function appKindOf(
 	at: InfoRead | undefined,
 	declares: (kind: string) => WorkspacePage["app"],
 ): string | undefined {
-	if (opened?.kind === "ready" && opened.info.app?.view === view) return opened.info.app.kind;
+	const openedApp = opened?.kind === "ready" ? appOf(opened.info) : null;
+	if (openedApp?.view === view) return openedApp.kind;
 	if (at?.kind !== "ready") return undefined;
 	if (declares(at.info.kind) === view) return at.info.kind;
-	return at.info.app?.view === view ? at.info.app.kind : undefined;
+	const app = appOf(at.info);
+	return app?.view === view ? app.kind : undefined;
 }
 
 /** Workspace `workspace` with its hold as the reading takes it (`undefined`: none asked). */

@@ -1,12 +1,13 @@
-// `WhoIsHere` (target §18): the persons, groups and agent parties put in here or coming down (`useWorkspacePeople`,
-// labels under the hidden-names rule; a guest gets their own row only), for a Manage people holder each from above
+// `WhoIsHere` (target §18): the persons, groups and agent parties put in here or coming down (`usePeople`, names
+// under the hidden-names rule; a guest gets their own row only), for a Manage people holder each from above
 // with its switch (`hideParty`, the hidden ones folded), Take out for one put in here (never a session's own agent in
 // its session), the workspace's default "Show people from above", Make group, Add (someone already on this Pi, through
-// the picker) and Invite. Paged with "More", no counts.
+// the picker) and Invite. Whole, sorted on the page (named parties by name, then the unnamed agents), no counts.
 
 import { Button, Field, Input, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
 import { type Context, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
 import {
+	compareNames,
 	FromLabel,
 	Invite,
 	PersonAddIcon,
@@ -14,9 +15,9 @@ import {
 	useAction,
 	useMessages,
 	useNarrowViewport,
+	usePeople,
 	useWatch,
 	useWorkspace,
-	useWorkspacePeople,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
@@ -35,19 +36,19 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
 	const manage = ws && withTicks(ws, "managePeople");
-	const people = useWorkspacePeople(workspace);
+	const people = usePeople(workspace);
 	const label = usePartyLabel();
 	const action = useAction();
 	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
 	const row = (party: PartyRow) => (
-		<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.key} key={party.key}>
-			<span className={styles.name}>{label(party.party, party.label)}</span>
-			{party.from.kind === "here" ? null : <FromLabel origin={party.from} />}
-			{manage === undefined ? null : party.from.kind === "here" ? (
+		<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.id} key={party.id}>
+			<span className={styles.name}>{label(party.party, party.name)}</span>
+			{party.from === null ? null : <FromLabel from={party.from} />}
+			{manage === undefined ? null : party.from === null ? (
 				// A session's own agent stays in its session.
 				party.party.kind === "agent" && party.party.session === workspace ? null : (
 					<Button
-						data-things-take-out={party.key}
+						data-things-take-out={party.id}
 						density="compact"
 						hierarchy="tertiary"
 						onClick={() => action.run((ctx) => manage.takeOut({ party: party.party }, ctx))}
@@ -59,7 +60,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 				<Switch.Root
 					aria-label={t("shownHere")}
 					checked={!party.hidden}
-					data-things-hide-party={party.key}
+					data-things-hide-party={party.id}
 					onCheckedChange={(shown) => action.run((ctx) => manage.hideParty({ party: party.party, shown }, ctx))}
 				>
 					<Switch.Thumb />
@@ -77,7 +78,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 		>
 			{manage === undefined ? null : (
 				<div className={styles.head}>
-					{info === undefined ? null : (
+					{info?.present !== true ? null : (
 						<SelectionControlAndLabel
 							control={
 								<Switch.Root
@@ -111,7 +112,14 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 				</div>
 			)}
 			<ActionError text={action.error} />
-			<FoldedRows empty={t("nobodyHere")} hidden={isHidden} hold={people} marker="people" render={row} />
+			<FoldedRows
+				empty={t("nobodyHere")}
+				hidden={isHidden}
+				hold={people}
+				marker="people"
+				order={byParty}
+				render={row}
+			/>
 			{manage !== undefined && dialog === "add" ? (
 				<AddPerson
 					onClose={() => setDialog(undefined)}
@@ -211,3 +219,8 @@ function MakeGroup({
 
 /** Whether a party is hidden here (folded under "Hidden"). */
 const isHidden = (row: PartyRow) => row.hidden;
+
+/** Who is here's order: the named parties by name, then the agents the reader may not name. */
+function byParty(a: PartyRow, b: PartyRow): number {
+	return a.unnamed === b.unnamed ? compareNames(a, b) : a.unnamed ? 1 : -1;
+}

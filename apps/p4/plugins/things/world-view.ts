@@ -28,12 +28,14 @@
 
 import type { OrderedValueOp } from "@earendil-works/p4/v1";
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
-import type { Attention } from "./contract.ts";
+import type { Attention, RowSummary } from "./contract.ts";
 import { foldName } from "./fold.ts";
+import type { ChildRow } from "./lists.ts";
 import type { Mark, MarkValue } from "./marks.ts";
+import type { PathsHold } from "./presence-paths.ts";
+import type { Condition, SelectionRow, Sort, ViewSpec, Where } from "./selection-spec.ts";
 import type { Summary } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
-import type { Condition, Sort, ViewRow, ViewSpec, Where } from "./world-view-spec.ts";
 
 /** A row a view holds: a workspace's line, or a link (its thing at that workspace). */
 export type Ref = WorkspaceLine | LinkLine;
@@ -184,6 +186,11 @@ export class View {
 	id: string;
 	spec: ViewSpec;
 	readonly state: ViewerState;
+	/**
+	 * Its viewer's paths to presence, for a children list (`presence-paths.ts`): a line it doesn't see but that leads
+	 * toward where its viewer is present is a row too, inert. `undefined`: only the lines it sees.
+	 */
+	readonly paths: PathsHold | undefined;
 	resolved: Resolved;
 	/** The row fields its where, sort and group read (a change of another field leaves its order alike). */
 	reads: ReadonlySet<string> = new Set();
@@ -199,7 +206,6 @@ export class View {
 	#numbers: readonly NumberKey[] = [];
 	#text: TextSort | undefined;
 	since: number;
-	keep: ReadonlySet<string>;
 	/** Its rows, in its order: the cached records themselves. */
 	rows: Ref[] = [];
 	/** Told each change as it is made (see the file's head). */
@@ -215,14 +221,21 @@ export class View {
 	readonly #thingKey = { thing: "" };
 	readonly #lineKey = { workspace: "" };
 
-	constructor(id: string, spec: ViewSpec, resolved: Resolved, state: ViewerState, world: WorldReads) {
+	constructor(
+		id: string,
+		spec: ViewSpec,
+		resolved: Resolved,
+		state: ViewerState,
+		world: WorldReads,
+		paths?: PathsHold,
+	) {
 		this.id = id;
 		this.spec = spec;
 		this.resolved = resolved;
 		this.state = state;
+		this.paths = paths;
 		this.#w = world;
 		this.since = spec.since ?? 0;
-		this.keep = new Set(spec.keep ?? []);
 		this.#derive();
 	}
 
@@ -253,7 +266,7 @@ export class View {
 	}
 
 	/**
-	 * Takes spec `spec` (its registration changed: the same viewer, scope, `since` and `keep`) resolved as `resolved`
+	 * Takes spec `spec` (its registration changed: the same viewer, scope and `since`) resolved as `resolved`
 	 * (`undefined`: it no longer resolves, and holds nothing); built again by the World.
 	 */
 	respec(spec: ViewSpec, resolved: Resolved | undefined): void {
@@ -324,7 +337,7 @@ export class View {
 	/**
 	 * The plan of a `here` view of lines whose `where` is an `or` of plannable conditions: `since` on `touchedAt` walks
 	 * the scope's lines newest first down to `since` (ordered index `recent`), `attention` reads index `attentive`, the
-	 * viewer's marks its own map, `kept` the screen's ids; the ids, each once. `undefined`: no plan.
+	 * viewer's marks its own map; the ids, each once. `undefined`: no plan.
 	 */
 	#plan(scope: WorkspaceLine): Set<string> | undefined {
 		const where = this.spec.where;
@@ -375,9 +388,6 @@ export class View {
 			}
 			case "before":
 				markedHere(condition.mark);
-				return true;
-			case "kept":
-				for (const id of this.keep) if (c.workspaces.get({ workspace: id })?.parent === under) ids.add(id);
 				return true;
 		}
 	}
@@ -446,26 +456,6 @@ export class View {
 			return;
 		}
 		for (const ref of this.rows) this.touch(candidateOf(ref), false);
-		this.settle(NO_BEFORES);
-	}
-
-	/**
-	 * Replaces `keep`: only the ids whose membership changed (in one set and not the other) are checked again, a line,
-	 * or a thing at each of its links. Costs the comparison of the two sets, O(|keep| before and after), plus the
-	 * candidates the changed ids reach, then settling them as any changed rows.
-	 */
-	setKeep(keep: readonly string[]): void {
-		const before = this.keep;
-		const after = new Set(keep);
-		this.keep = after;
-		const changed = (id: string) => {
-			this.touch({ table: "line", id }, false);
-			for (const link of this.#w.c.links.index("byThing").get(id).values()) {
-				this.touch({ table: "link", thing: id, at: link.workspace }, false);
-			}
-		};
-		for (const id of before) if (!after.has(id)) changed(id);
-		for (const id of after) if (!before.has(id)) changed(id);
 		this.settle(NO_BEFORES);
 	}
 
@@ -744,7 +734,7 @@ export class View {
 	}
 
 	/**
-	 * A key's text (`ViewRow`'s `s`): a text summary field's value folded as names are (`""`: missing, which its number
+	 * A key's text (`SelectionRow`'s `s`): a text summary field's value folded as names are (`""`: missing, which its number
 	 * part orders last), `""` for every other key.
 	 */
 	#textKey(key: NumberKey, row: WorkspaceLine | ThingLine): string {
@@ -776,7 +766,7 @@ export class View {
 			const line = c.workspaces.get({ workspace: candidate.id });
 			if (line === undefined || !this.resolved.lineKinds.has(line.kind) || !this.#inScopeLine(line))
 				return undefined;
-			if (!this.#w.seesLine(this.state, line)) return undefined;
+			if (!this.#w.seesLine(this.state, line) && this.paths?.has(line.workspace) !== true) return undefined;
 			return this.#kept(candidate.id, line) ? line : undefined;
 		}
 		const row = c.things.get({ thing: candidate.thing });
@@ -828,8 +818,6 @@ export class View {
 				return this.#mark(condition.mark, id) === condition.value;
 			case "before":
 				return this.#before(condition.mark, condition.field, id, row);
-			case "kept":
-				return this.keep.has(id);
 		}
 	}
 
@@ -898,15 +886,14 @@ export class View {
 	}
 
 	/**
-	 * The row a page shows for `ref` (a window's rows only): id, its order's fields (`ViewRow`, as the comparisons read
+	 * The row a page shows for `ref` (a window's rows only): id, its order's fields (`SelectionRow`, as the comparisons read
 	 * them), place, kind, name, facts, summary, marks it reads.
 	 */
-	project(ref: Ref): ViewRow {
+	project(ref: Ref): SelectionRow {
 		const link = isLink(ref);
 		const row = this.#rowOf(ref)!;
 		const id = link ? ref.thing : ref.workspace;
-		const marks: Record<string, MarkValue> = {};
-		for (const name of this.resolved.marks.keys()) marks[name] = this.#mark(name, id);
+		const marks = this.#marksOn(id);
 		const { g, n1, s1, n2, s2, t } = this.#orderOf(ref);
 		return {
 			id: link ? linkKey(ref.thing, ref.workspace) : ref.workspace,
@@ -918,17 +905,49 @@ export class View {
 			n2: n2 === MISSING ? 0 : n2,
 			s2,
 			t,
-			at: link ? ref.workspace : ref.parent,
+			parent: link ? ref.workspace : ref.parent,
 			kind: row.kind,
 			name: row.name,
 			touchedAt: row.touchedAt,
 			attention: row.attention as Attention,
 			// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
-			summary: this.summaryOf(row) as ViewRow["summary"],
+			summary: this.summaryOf(row) as SelectionRow["summary"],
 			marks,
 		};
 	}
+
+	/**
+	 * The row a children list shows for `line` (a children view holds lines only): present, with its facts and every
+	 * mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no fact.
+	 */
+	projectChild(line: WorkspaceLine): ChildRow {
+		const { workspace: id, kind, name } = line;
+		if (!this.#w.seesLine(this.state, line)) return { id, kind, name, presence: INERT };
+		return {
+			id,
+			kind,
+			name,
+			presence: {
+				kind: "present",
+				touchedAt: line.touchedAt,
+				attention: line.attention as Attention,
+				// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
+				summary: this.summaryOf(line) as RowSummary,
+				marks: this.#marksOn(id),
+			},
+		};
+	}
+
+	/** Every mark its viewer has on row `id` (a line's id, a thing's): each mark it reads, by name. */
+	#marksOn(id: string): Record<string, MarkValue> {
+		const marks: Record<string, MarkValue> = {};
+		for (const name of this.resolved.marks.keys()) marks[name] = this.#mark(name, id);
+		return marks;
+	}
 }
+
+/** An inert child's presence: one value. */
+const INERT: ChildRow["presence"] = { kind: "inert" };
 
 const SUMMARY = "summary.";
 const SEPARATOR_CODE = PATH_SEPARATOR.charCodeAt(0);

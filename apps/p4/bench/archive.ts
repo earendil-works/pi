@@ -13,7 +13,7 @@ import { mock } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import {
-	ChildrenList,
+	ArchivedList,
 	type CommitChanges,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
@@ -117,12 +117,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		async (ctx) => {
 			const before = await heap();
 			const started = performance.now();
-			const fold = await ctx.get(ChildrenList, {
-				view: `fold-${round}`,
-				workspace: project,
-				kinds: "",
-				archived: true,
-			});
+			const fold = await ctx.get(ArchivedList, { view: `fold-${round}`, workspace: project });
 			(await fold.list.watch(ctx)).start(async () => {});
 			await until(fold.list, (list) => list !== undefined && list.rows.length > 0, ctx);
 			opens.push(performance.now() - started);
@@ -132,7 +127,7 @@ for (let round = 0; round < ROUNDS; round++) {
 			const next = await session(project, `!${String(ROUNDS - round).padStart(3, "0")}`);
 			const archivedAt = performance.now();
 			await store.setArchived({ parent: project, thing: next, archived: true }, context);
-			await until(fold.list, (list) => list.rows[0]?.workspace === next, ctx);
+			await until(fold.list, (list) => list.rows[0]?.id === next, ctx);
 			changes.push(performance.now() - archivedAt);
 			shown = fold.list.value.rows.length;
 			fold.release();

@@ -1,23 +1,24 @@
-// The things layer's computed lists on the server (target §14): each list object of `lists.ts` per screen, admitted
-// for a caller present in its workspace (the picker: holding Manage people or Manage ticks there), its rows a Chord
-// list (`self.list`) over the ordered member of a source object per list, workspace, caller and filter (shared by
-// every screen with equal params), which follows the World through the handle the store contributes (`AccessHandles`,
-// as `Gives` does): the World computes the rows and tells their splices in the commit that changed them
-// (`world-rows.ts`, `list-rows.ts`). A list taking a typed query takes it as a call (`search`), never a param, so a
-// search makes no object: the linkable list's source follows the words searched last; the picker's rows are read when
-// it is held and at each search (`picker.ts`), never followed, and the agents a page at a time by its `agents` call. And
-// `Locate`, a keyed answer followed the same way (one source object per target and caller), whose admission is its
-// answer: denied wherever no list would show the target.
+// The things layer's computed lists on the server (target §14): each list object of `lists.ts`, admitted for a caller
+// present in its workspace (the pickers: holding Manage people or Manage ticks there; the archived fold: present or
+// inert there). A whole list (things, the management listing, people, the people and groups picker, the linkable list)
+// is one object per question and caller: its rows a Chord list read whole (`self.list` without a page size) over the
+// ordered member of a source object per list, workspace, caller and filter, which follows the World through the handle
+// the store contributes (`AccessHandles`, as `Gives` does): the World computes the rows and tells their splices in the
+// commit that changed them (`world-rows.ts`, `list-rows.ts`), so a list comes whole and then as row diffs. The paged
+// ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archived fold read from the store
+// (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
+// target and caller), whose admission is its answer: denied wherever no list would show the target.
 
 import {
 	type Admission,
 	type AdmitSelf,
+	AgentsPicker,
+	ArchivedList,
+	type ArchivedRow,
+	ArchivedRowOrder,
 	allow,
 	arr,
 	bool,
-	type ChildRow,
-	ChildRowOrder,
-	ChildrenList,
 	Column,
 	constant,
 	deny,
@@ -32,10 +33,7 @@ import {
 	local,
 	ManagedRowOrder,
 	ManagedThingsList,
-	method,
-	type NativeWatchable,
 	type OrderedRows,
-	type OrderedValueObserver,
 	obj,
 	oneOf,
 	type P4Principal,
@@ -43,13 +41,10 @@ import {
 	PartyRowOrder,
 	PeopleList,
 	PickerList,
-	type PickerRow,
 	PickerRowOrder,
-	RootsList,
 	type Self,
 	type Static,
 	str,
-	type ThingListRow,
 	ThingRowOrder,
 	ThingsList,
 	union,
@@ -58,16 +53,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
-import type { ArchivedSource } from "./archived-lists.ts";
-import type { WorkspaceLine } from "./caches.ts";
-import { askerOfKey, callerOfKey } from "./callers.ts";
-import { type AccessHandle, AccessHandles, attachToWorld, Gives } from "./contract.server.ts";
-import { wordsOf } from "./fold.ts";
-import { type ComputedSource, childRowOf } from "./list-rows.ts";
+import { askerOfKey, callerOfKey, callerOfPrincipal } from "./callers.ts";
+import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.ts";
+import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
-import type { Ref } from "./world-view.ts";
 
-/** How many rows a list's first page and each `more` take (target §14: a page of 50). */
+/** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
 const PAGE = 50;
 
 /** Where things come from, as a list's param says it (`""`: both). */
@@ -80,26 +71,18 @@ const ThingRows = local("things.thing-rows", {
 	members: { rows: ThingRowOrder },
 });
 
-/**
- * What one screen's linkable list reads (`LinkableList`): the things the caller may link into a workspace, of `of`,
- * of the words last searched (`search` sets them: the ordered member's input, so the list starts again at a first
- * page of the new words).
- */
+/** The things a caller may link into a workspace, of `of` (`LinkableList`). */
 const LinkableRows = local("things.linkable-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), of: str(), view: str() },
-	members: { rows: ThingRowOrder, search: method(str()) },
+	params: { workspace: str(), caller: str(), of: str() },
+	members: { rows: ThingRowOrder },
 });
 
-/**
- * What one screen's picker reads (`PickerList`, "people" or "inviteGroup"): what is offered at the query's turn, read
- * when the list first reads it and at each `search` (the ordered member's input: a first page of the new query),
- * never followed.
- */
+/** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = local("things.picker-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), purpose: oneOf("people", "inviteGroup"), view: str() },
-	members: { rows: PickerRowOrder, search: method(str()) },
+	params: { workspace: str(), caller: str(), purpose: oneOf("people", "inviteGroup") },
+	members: { rows: PickerRowOrder },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
@@ -116,77 +99,27 @@ const PartyRows = local("things.party-rows", {
 	members: { rows: PartyRowOrder },
 });
 
-/**
- * The workspaces right below one that one caller is present in, of `kinds` (`"/"`-joined names, `""`: every kind),
- * live or archived (`ChildrenList`).
- */
-const ChildRows = local("things.child-rows", {
+/** The archived fold of a workspace for one person (`ArchivedList`), read from the store. */
+const ArchivedRows = local("things.archived-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), kinds: str(), archived: bool() },
-	members: { rows: ChildRowOrder },
-});
-
-/** One caller's topmost workspaces, live or archived (`RootsList`). */
-const RootRows = local("things.root-rows", {
-	version: 1,
-	params: { caller: str(), archived: bool() },
-	members: { rows: ChildRowOrder },
+	params: { workspace: str(), caller: str() },
+	members: { rows: ArchivedRowOrder },
 });
 
 /** Serves the computed lists' sources and list objects, `Locate` and `WhoMay`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	serveWhoMay(host);
-	serveChildren(host);
+	serveArchived(host);
 	host.serve(ThingRows, ({ workspace, caller, of, from }, self) => ({
 		rows: rowsOf(self, { list: "things", workspace, asker: askerOfKey(caller), of, from }),
 	}));
-	host.serve(LinkableRows, ({ workspace, caller, of }, self) => {
-		const handles = self.registry(AccessHandles);
-		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
-		self.retryOn(handles);
-		const asker = askerOfKey(caller);
-		const searched = self.writable<readonly string[]>(NO_WORDS);
-		return {
-			rows: self.ordered(searched, (words, observer, ctx) =>
-				attachToWorld(
-					handles,
-					// The World's rows of a linkable source are linkable rows (`rowsSpecOf`).
-					async (handle) =>
-						(await handle.rows({ list: "linkable", workspace, asker, of, words }, observer, ctx)) as
-							| FollowAttachment<ThingListRow[]>
-							| undefined,
-					ctx,
-				),
-			),
-			search: async (query) => {
-				searched.set(wordsOf(query));
-				return null;
-			},
-		};
-	});
-	host.serve(PickerRows, ({ workspace, caller, purpose }, self) => {
-		const handles = self.registry(AccessHandles);
-		self.retryOn(handles);
-		const asked = { workspace, caller: callerOfKey(caller), purpose };
-		// A search is an input of its own, the same words too: its rows are read fresh at its turn.
-		const typed = self.writable<{ readonly query: string }>({ query: "" });
-		return {
-			// What is offered at the query's turn: read now, nothing told after (a stale pick is refused by its put-in).
-			rows: self.ordered(typed, async ({ query }, _observer, ctx) => {
-				const picked = await attachToWorld(
-					handles,
-					(handle) => handle.pick({ ...asked, query }, undefined, 0, ctx),
-					ctx,
-				);
-				return { value: sortedPicks(picked.rows), detach: () => {} };
-			}),
-			search: async (query) => {
-				typed.set({ query });
-				return null;
-			},
-		};
-	});
+	host.serve(LinkableRows, ({ workspace, caller, of }, self) => ({
+		rows: rowsOf(self, { list: "linkable", workspace, asker: askerOfKey(caller), of }),
+	}));
+	host.serve(PickerRows, ({ workspace, caller, purpose }, self) => ({
+		rows: rowsOf(self, { list: "picker", workspace, asker: askerOfKey(caller), purpose }),
+	}));
 	host.serve(ManagedRows, ({ workspace, caller, of, from }, self) => ({
 		rows: rowsOf(self, { list: "managed", workspace, asker: askerOfKey(caller), of, from }),
 	}));
@@ -195,57 +128,51 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	}));
 	host.serve(
 		ThingsList,
-		({ workspace, of, from }, principal, _admitted, self) => {
-			const source = self.get(ThingRows, { workspace, caller: callerKey(principal), of, from });
-			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
-		},
+		({ workspace, of, from }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(ThingRows, { workspace, caller: callerKey(principal), of, from }).rows).value,
+		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		LinkableList,
-		({ workspace, of, view }, principal, _admitted, self) => {
-			const source = self.get(LinkableRows, { workspace, caller: callerKey(principal), of, view });
-			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx), search: (query, ctx) => source.search(query, ctx) };
-		},
+		({ workspace, of }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(LinkableRows, { workspace, caller: callerKey(principal), of }).rows).value,
+		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		ManagedThingsList,
-		({ workspace, of, from }, principal, _admitted, self) => {
-			const source = self.get(ManagedRows, { workspace, caller: callerKey(principal), of, from });
-			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
-		},
+		({ workspace, of, from }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(ManagedRows, { workspace, caller: callerKey(principal), of, from }).rows)
+				.value,
+		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		PeopleList,
-		({ workspace }, principal, _admitted, self) => {
-			const source = self.get(PartyRows, { workspace, caller: callerKey(principal) });
-			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
-		},
+		({ workspace }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(PartyRows, { workspace, caller: callerKey(principal) }).rows).value,
+		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		PickerList,
-		({ workspace, purpose, view }, principal, _admitted, self) => {
-			const caller = callerKey(principal);
-			const picker = self.get(PickerRows, { workspace, caller, purpose, view });
-			const list = self.list("rows", picker.rows, { first: PAGE });
+		({ workspace, purpose }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(PickerRows, { workspace, caller: callerKey(principal), purpose }).rows).value,
+		}),
+		{ admit: admitManager },
+	);
+	host.serve(
+		AgentsPicker,
+		({ workspace }, principal, _admitted, self) => {
 			const handles = self.registry(AccessHandles);
-			const agents = { workspace, caller: callerOfKey(caller), purpose: "agents" } as const;
+			const caller = callerOfPrincipal(principal);
 			return {
-				list: list.value,
-				more: (ctx) => list.more(ctx),
-				search: (query, ctx) => picker.search(query, ctx),
 				// One page of the agents read now (never the whole offer, never held): from `after`, by the walk's order.
 				agents: async ({ query, after }, ctx) => {
 					const page = await attachToWorld(
 						handles,
-						(handle) => handle.pick({ ...agents, query }, after, PAGE, ctx),
+						(handle) => handle.agents({ workspace, caller, query }, after, PAGE, ctx),
 						ctx,
 					);
 					return { rows: page.rows, next: page.next ?? null };
@@ -257,86 +184,41 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * Serves `ChildrenList` and `RootsList` over their source objects: the live ones the World's (a World view of the
- * children; a person's roots, computed), the archived ones read from the store (`archived-lists.ts`). Persons only:
- * the lists are a person's tree.
+ * Serves `ArchivedList` over its source object: the archived fold read from the store through the World
+ * (`World.attachArchived`), for a person present or inert in its workspace.
  */
-function serveChildren(host: FacetHost<P4Principal>): void {
-	host.serve(ChildRows, ({ workspace, caller, kinds, archived }, self) => {
+function serveArchived(host: FacetHost<P4Principal>): void {
+	host.serve(ArchivedRows, ({ workspace, caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
-		const source = { workspace, person: personOfKey(caller), kinds: kinds === "" ? [] : kinds.split("/") };
-		if (archived) return { rows: archivedOf(self, handles, { of: "children", ...source }) };
+		const of = callerOfKey(caller);
+		// The admission lets in persons only.
+		const source = { workspace, person: of.kind === "person" ? of.person : "" };
 		return {
-			rows: self.ordered(
-				(observer: OrderedValueObserver<Ref>, ctx) =>
-					attachToWorld(handles, (handle) => handle.children(source, observer, ctx), ctx),
-				// A children view selects workspace kinds only (`World.attachChildren`): its rows are lines.
-				{ project: (ref: Ref) => childRowOf(ref as WorkspaceLine) },
-			),
-		};
-	});
-	host.serve(RootRows, ({ caller, archived }, self) => {
-		const handles = self.registry(AccessHandles);
-		self.retryOn(handles);
-		const person = personOfKey(caller);
-		if (archived) return { rows: archivedOf(self, handles, { of: "roots", person }) };
-		return {
-			rows: self.ordered<ChildRow>((observer, ctx) =>
+			rows: self.ordered<ArchivedRow>((observer, ctx) =>
 				attachToWorld(
 					handles,
-					// Told arrays are never changed (the World makes a new one per change).
+					// Told arrays are never changed (each read makes a new one).
 					async (handle) =>
-						(await handle.roots(person, observer, ctx)) as FollowAttachment<ChildRow[]> | undefined,
+						(await handle.archived(source, observer, ctx)) as FollowAttachment<ArchivedRow[]> | undefined,
 					ctx,
 				),
 			),
 		};
 	});
 	host.serve(
-		ChildrenList,
-		({ workspace, kinds, archived }, principal, _admitted, self) => {
-			const source = self.get(ChildRows, { workspace, caller: callerKey(principal), kinds, archived });
+		ArchivedList,
+		({ workspace }, principal, _admitted, self) => {
+			const source = self.get(ArchivedRows, { workspace, caller: callerKey(principal) });
 			const list = self.list("rows", source.rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
 		{
 			admit: (params, principal, self) =>
-				principal.kind === "person" ? admitPresent(params, principal, self) : constant(NOT_A_PERSON),
+				principal.kind === "person" ? admitStanding(params, principal, self) : constant(NOT_A_PERSON),
 		},
 	);
-	host.serve(
-		RootsList,
-		({ archived }, principal, _admitted, self) => {
-			const source = self.get(RootRows, { caller: callerKey(principal), archived });
-			const list = self.list("rows", source.rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
-		},
-		{ admit: (_params, principal) => constant(principal.kind === "person" ? PRESENT : NOT_A_PERSON) },
-	);
-}
-
-/** An archived list's rows (`source`), read from the store through the World (`World.attachArchived`). */
-function archivedOf(
-	self: Self,
-	handles: NativeWatchable<AccessHandle | undefined>,
-	source: ArchivedSource,
-): OrderedRows<ChildRow> {
-	return self.ordered<ChildRow>((observer, ctx) =>
-		attachToWorld(
-			handles,
-			// Told arrays are never changed (each read makes a new one).
-			async (handle) => (await handle.archived(source, observer, ctx)) as FollowAttachment<ChildRow[]> | undefined,
-			ctx,
-		),
-	);
-}
-
-/** The person of a list source's caller key: the lists of children and roots admit persons only. */
-function personOfKey(caller: string): string {
-	const of = callerOfKey(caller);
-	return of.kind === "person" ? of.person : "";
 }
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
@@ -445,14 +327,6 @@ function serveWhoMay(host: FacetHost<P4Principal>): void {
 
 const NO_COLUMNS: Static<typeof Column>[] = [];
 
-/** No words searched yet: a linkable list's first input. */
-const NO_WORDS: readonly string[] = [];
-
-/** `rows` in the picker's order. */
-function sortedPicks(rows: readonly PickerRow[]): PickerRow[] {
-	return [...rows].sort((a, b) => PickerRowOrder.compare(a, b));
-}
-
 /**
  * A source's rows: the World's list `source` names, followed through the store's handle; a store that ended (its next
  * attempt's handle not yet there) is waited for, never attached to.
@@ -497,10 +371,28 @@ function admitManager(
 	});
 }
 
+/**
+ * The archived fold's admission: the caller present in its workspace, or inert there (on a path to where they are
+ * present: `OnPath`), live.
+ */
+function admitStanding(
+	{ workspace }: { readonly workspace: string },
+	principal: P4Principal,
+	self: AdmitSelf,
+): Watchable<Admission<Present>> {
+	const caller = callerKey(principal);
+	const gives = self.get(Gives, { workspace, caller }).answers;
+	const onPath = self.get(OnPath, { workspace, caller }).onPath;
+	return self.derive([gives, onPath], ([answers, inert]) =>
+		answers[workspace] !== undefined || inert ? PRESENT : DENIED,
+	);
+}
+
 /** What a present caller is admitted with: nothing (a list has no ticks). */
 type Present = Record<string, never>;
 
 /** A present caller's admission: one value, so an unchanged one re-admits nobody. */
-const NOT_A_PERSON: Admission<never> = deny("things: the tree's lists are a person's", messages.message("notGiven"));
-
 const PRESENT: Admission<Present> = allow({});
+
+/** The archived fold is a page's: a person's. */
+const NOT_A_PERSON: Admission<never> = deny("things: the archived fold is a person's", messages.message("notGiven"));

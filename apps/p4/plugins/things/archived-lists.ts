@@ -1,47 +1,37 @@
-// The archived children and roots lists (target §14, "Archived workspaces fold"): an archived workspace is no row of
-// the World's (the caches keep live rows), so these lists read the store, judged by the same access rules as every
-// list. One read at the store's turn, three statements: for a workspace W's archived children, W's archived child lines
-// (index `archived_children`), the person's parties' member rows at them and their switches there (the keys); for a
-// person's archived roots, their parties' archived member rows (index `by_party`), those workspaces' lines, and their
-// switches there. A child is shown to whom W's live access and the child's own rows count there (`countsAt`); a root
-// is an archived workspace right below a live one they would be present in and aren't present at that parent. An
-// owner sees every archived child, and has no archived root (theirs is Pi). O(archived children of W) or O(the
-// parties' archived member rows), read while the fold is open: at its opening and whenever a change reaches it
-// (`list-watches.ts`), never while it is closed.
+// The archived fold of a workspace (target §14, "Archived workspaces fold"; `useArchived`): an archived workspace is
+// no row of the World's (the caches keep live rows), so the fold reads the store, judged by the same access rules as
+// every list. One read at the store's turn, three statements: W's archived child lines (index `archived_children`),
+// the person's parties' member rows at them and their switches there (the keys). A child is shown to whom W's live
+// access and the child's own rows count there (`countsAt`): whom a restore would make present there, at every level
+// they hold, present or inert. An owner sees every archived child. O(archived children of W), read while the fold is
+// open: at its opening and whenever a change reaches it (`list-watches.ts`), never while it is closed.
 
 import { and, eq, gt, inArray, query, type Tx } from "@earendil-works/p4/v1";
-import { partyKeysOf, type Who } from "./access-rules.ts";
-import { childRowOf, type ListReads } from "./list-rows.ts";
-import type { ChildRow } from "./lists.ts";
+import { partyKeysOf } from "./access-rules.ts";
+import type { ListReads } from "./list-rows.ts";
+import type { ArchivedRow } from "./lists.ts";
 import { countsAt, type WorkspaceAccess } from "./rules.ts";
 import { Switches, type Tables, WorkspaceMembers, Workspaces } from "./tables.ts";
 
-/** Which archived list: a workspace's children (of `kinds`, none: every kind) or a person's roots, as the person. */
-export type ArchivedSource =
-	| { readonly of: "children"; readonly workspace: string; readonly person: string; readonly kinds: readonly string[] }
-	| { readonly of: "roots"; readonly person: string };
+/** Which archived fold: a workspace's, as a person. */
+export type ArchivedSource = { readonly workspace: string; readonly person: string };
 
-/** The rows of archived list `source` now, unsorted: read in `tx` (`t`'s tables), judged over the World's `reads`. */
-export async function archivedRows(tx: Tx, t: Tables, reads: ListReads, source: ArchivedSource): Promise<ChildRow[]> {
-	const who = reads.rules.who({ kind: "person", person: source.person });
-	return source.of === "children" ? children(tx, t, reads, who, source) : roots(tx, t, reads, who);
-}
-
-/** W's archived children `who` would be present in, of the source's kinds. */
-async function children(
+/**
+ * The rows of archived fold `source` now, unsorted: W's archived children its person would be present in, read in
+ * `tx` (`t`'s tables), judged over the World's `reads`.
+ */
+export async function archivedRows(
 	tx: Tx,
 	t: Tables,
 	reads: ListReads,
-	who: Who,
-	{ workspace, kinds }: { readonly workspace: string; readonly kinds: readonly string[] },
-): Promise<ChildRow[]> {
+	{ workspace, person }: ArchivedSource,
+): Promise<ArchivedRow[]> {
 	if (reads.c.workspaces.get({ workspace }) === undefined) return [];
+	const who = reads.rules.who({ kind: "person", person });
 	const lines: ArchivedLine[] = [];
 	const below = query(Workspaces).where((w) => and(eq(w.parent, workspace), gt(w.archivedAt, 0)));
-	for await (const line of tx.rows(t.workspaces, below)) {
-		if (kinds.length === 0 || kinds.includes(line.kind)) lines.push(line);
-	}
-	if (who.everything) return lines.map(childRowOf);
+	for await (const line of tx.rows(t.workspaces, below)) lines.push(line);
+	if (who.everything) return lines.map(archivedRowOf);
 	if (lines.length === 0) return [];
 	const parties = [...partyKeysOf(who)];
 	const ids = lines.map((line) => line.workspace);
@@ -50,38 +40,12 @@ async function children(
 	for await (const row of tx.rows(t.workspaceMembers, put)) members.set(row.workspace, row.partyKey, true);
 	const switches = await switchesAt(tx, t, ids, parties);
 	const above = reads.rules.accessOf(workspace);
-	return lines.filter((line) => counts(above, line, parties, members, switches)).map(childRowOf);
+	return lines.filter((line) => counts(above, line, parties, members, switches)).map(archivedRowOf);
 }
 
-/** `who`'s archived roots: archived workspaces right below a live one, put in there, not present at that parent. */
-async function roots(tx: Tx, t: Tables, reads: ListReads, who: Who): Promise<ChildRow[]> {
-	if (who.everything) return [];
-	const parties = [...partyKeysOf(who)];
-	const members = new RowsAt<true>();
-	const theirs = query(WorkspaceMembers).where((m) => and(inArray(m.partyKey, parties), gt(m.archivedAt, 0)));
-	for await (const row of tx.rows(t.workspaceMembers, theirs)) members.set(row.workspace, row.partyKey, true);
-	const ids = [...members.workspaces()];
-	if (ids.length === 0) return [];
-	const { rules } = reads;
-	const lines: ArchivedLine[] = [];
-	for await (const line of tx.rows(
-		t.workspaces,
-		query(Workspaces).where((w) => inArray(w.workspace, ids)),
-	)) {
-		if (line.archivedAt > 0) lines.push(line);
-	}
-	const switches = await switchesAt(
-		tx,
-		t,
-		lines.map((line) => line.workspace),
-		parties,
-	);
-	// Right below a live workspace: one deeper is reached by restoring the archived one above it (its parent's access
-	// is none, so nobody counts there).
-	return lines
-		.filter((line) => !rules.presentAt(line.parent, who))
-		.filter((line) => counts(rules.accessOf(line.parent), line, parties, members, switches))
-		.map(childRowOf);
+/** An archived line as the fold shows it. */
+function archivedRowOf({ workspace, kind, name, sort }: ArchivedLine): ArchivedRow {
+	return { id: workspace, kind, name, sort };
 }
 
 /** The archived lines' fields a list row and the presence rule read. */
@@ -105,10 +69,6 @@ class RowsAt<V> {
 
 	get(workspace: string, party: string): V | undefined {
 		return this.#at.get(workspace)?.get(party);
-	}
-
-	workspaces(): Iterable<string> {
-		return this.#at.keys();
 	}
 }
 

@@ -6,8 +6,7 @@
 import type { Asker } from "./callers.ts";
 import { type Party, partyKey } from "./contract.ts";
 import { EVERY_THING, type Here, hereOf, type ListReads, managedRow, peopleOf, thingAt } from "./list-rows.ts";
-import type { ChildRow } from "./lists.ts";
-import type { LocateAnswer } from "./locate.ts";
+import type { LocateAnswer, PathRow } from "./locate.ts";
 
 /** Where one target sits, as `Locate` asks: from `workspace`, for `asker`, a thing, a person or a group (`""`: not). */
 export type LocateSource = {
@@ -52,7 +51,7 @@ const DENIED: LocateAnswer = { kind: "denied" };
  * The child rows of the workspaces the caller is present in, from the highest of the unbroken chain up from theirs
  * (a presence gap starts it) down to theirs; from `under` when it is on the chain (`""`: none), else `undefined`.
  */
-function chainOf(r: ListReads, here: Here, under: string): ChildRow[] | undefined {
+function chainOf(r: ListReads, here: Here, under: string): PathRow[] | undefined {
 	const chain = [here.workspace];
 	for (let at = r.c.workspaces.get({ workspace: here.workspace })!.parent; at !== ""; ) {
 		if (!r.rules.presentAt(at, here.who)) break;
@@ -61,11 +60,11 @@ function chainOf(r: ListReads, here: Here, under: string): ChildRow[] | undefine
 	}
 	const top = under === "" ? chain.length - 1 : chain.indexOf(under);
 	if (top === -1) return undefined;
-	const rows: ChildRow[] = [];
+	const rows: PathRow[] = [];
 	for (let i = top; i >= 0; i--) {
-		const workspace = chain[i]!;
-		const { kind, name, sort } = r.c.workspaces.get({ workspace })!;
-		rows.push({ workspace, kind, name, sort });
+		const id = chain[i]!;
+		const { kind, name } = r.c.workspaces.get({ workspace: id })!;
+		rows.push({ id, kind, name });
 	}
 	return rows;
 }

@@ -48,13 +48,13 @@ import {
 	type ArchivedOf,
 	type KindHook,
 	KindHooks,
+	Selections,
 	SignOuts,
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
 	ThingsStore,
 	WorkspaceKinds,
-	WorldViews,
 } from "./contract.server.ts";
 import { WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
@@ -176,7 +176,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const archive = new ArchiveWrites(t, caches, (workspaces, things) => pendingRun.makingIn(workspaces, things));
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
-		const worldViewsRegistry = self.registry(WorldViews);
+		const selectionsRegistry = self.registry(Selections);
 		const marks = new MarkWrites(t, () => marksRegistry.value);
 		// Each kind's summary in use, judged against the form recorded for the kind.
 		const summaries = new Summaries(caches.forms);
@@ -242,7 +242,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						catalog,
 						marks: () => marksRegistry.value,
 						summaries,
-						worldViews: () => worldViewsRegistry.value,
+						selections: () => selectionsRegistry.value,
 						// At the store's turn: the caches and the World's memos are those of every earlier commit.
 						archived: (source, started) =>
 							self.tx(async (tx) => {
@@ -270,11 +270,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
 			rows: async (source, observer) => world?.attachList(source, observer),
-			pick: async (source, after, count) => world?.pick(source, after, count),
+			agents: async (source, after, count) => world?.agents(source, after, count),
 			value: async (source, observer) => world?.attachValue(source, observer),
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
-			roots: async (person, observer) => world?.attachRoots(person, observer),
+			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
+			line: async (workspace, observer) => world?.attachLine(workspace, observer),
+			// Asked only once the handle is open: the World exists then.
+			pi: () => world!.pi,
 			archived: async (source, observer) => world?.attachArchived(source, observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
@@ -424,7 +427,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		// A mark declared or gone: the views naming marks resolve again.
 		self.on(marksRegistry, () => world?.views.redeclared());
-		self.on(worldViewsRegistry, () => world?.worldViewsChanged());
+		self.on(selectionsRegistry, () => world?.selectionsChanged());
 		// A workspace kind registered or gone: its summary judged, the World's catalog follows it (and resolves its
 		// views again).
 		self.on(workspaceKinds, (_kinds, ctx) => {

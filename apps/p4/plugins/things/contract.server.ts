@@ -46,15 +46,17 @@ import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy,
 import type { RegisteredHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
+import type { LineInfo } from "./line-infos.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
-import type { ChildRow } from "./lists.ts";
+import type { ArchivedRow } from "./lists.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
-import type { PickCursor, Picked, PickSource } from "./picker.ts";
+import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
+import type { PathAsker } from "./presence-paths.ts";
+import type { Selection } from "./selection-spec.ts";
 import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
-import type { WorldView } from "./world-view-spec.ts";
 import type { ViewHold } from "./world-views.ts";
 
 /**
@@ -499,6 +501,17 @@ export const Gives = local("things.gives", {
 });
 
 /**
+ * Whether `workspace` is on a path to where `caller` (`callerKey` of their principal) is present: where they are held
+ * inert when not present themselves (target §8, "Inert ancestors"). One per caller and workspace, following the
+ * store's World. Server code only.
+ */
+export const OnPath = local("things.on-path", {
+	version: 1,
+	params: { workspace: str(), caller: str() },
+	members: { onPath: bool() },
+});
+
+/**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
  * machine); or, for `AGENTS`, what the Agents party gets there (every session's agents before any session's own row:
  * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing. Takes an
@@ -576,11 +589,11 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
 	/**
-	 * A picker's rows now (`source`: its purpose, where, for whom, what was searched), not live: every one for people
-	 * and invite groups, at most `count` of the agents' walk from `after`, with where it stopped; `undefined` once ended.
+	 * A page of the agents a picker offers, read now (`source`: where, for whom, what was searched): at most `count` of
+	 * the agents' walk from `after`, with where it stopped; `undefined` once ended.
 	 */
-	pick(
-		source: PickSource,
+	agents(
+		source: AgentsSource,
 		after: PickCursor | undefined,
 		count: number,
 		context: Context,
@@ -595,34 +608,44 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<unknown> | undefined>;
 	/**
-	 * Attaches one screen to the World view `source` names (its source object follows it, `world-view-list.ts`): the
+	 * Attaches one screen to the World view `source` names (its source object follows it, `selection-list.ts`): the
 	 * view's rows (cached records, projected by the hold's `project`), re-pointed by `point`; `undefined` once ended.
 	 */
 	view(source: ViewSource, observer: OrderedValueObserver<Ref>, context: Context): Promise<ViewHold | undefined>;
 	/**
-	 * Attaches one screen to the live children list `source` names (`ChildrenList`): the World view the World builds
-	 * for it, its rows the workspaces' cached lines; `undefined` once ended.
+	 * Attaches a `Workspace` hold to the children `source` names (`Workspace.children`): the World view the World
+	 * builds for it, its rows the workspaces' cached lines (projected by the hold's `projectChild`); `undefined` once
+	 * ended.
 	 */
 	children(
 		source: ChildrenSource,
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): Promise<ViewHold | undefined>;
-	/** Attaches to person `person`'s live roots (`RootsList`), its rows in `ChildRowOrder`; `undefined` once ended. */
-	roots(
-		person: string,
+	/**
+	 * Attaches to whether `workspace` is on a path to where `asker` is present (`Workspace`'s inert admission);
+	 * `undefined` once ended.
+	 */
+	onPath(
+		workspace: string,
+		asker: PathAsker,
 		observer: FollowObserver<unknown>,
 		context: Context,
-	): Promise<FollowAttachment<readonly ChildRow[]> | undefined>;
-	/**
-	 * Attaches to an archived children or roots list (`ChildrenList`, `RootsList` with `archived`), read from the
-	 * store, its rows in `ChildRowOrder`; `undefined` once ended.
-	 */
+	): Promise<FollowAttachment<boolean> | undefined>;
+	/** Pi's id: fixed for the store's life (`Workspace { workspace: "" }` holds Pi). */
+	pi(): string;
+	/** Attaches to `workspace`'s line as `Workspace.info` shows it (`null`: none); `undefined` once ended. */
+	line(
+		workspace: string,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<LineInfo | null> | undefined>;
+	/** Attaches to an archived fold (`ArchivedList`), read from the store, its rows by name; `undefined` once ended. */
 	archived(
 		source: ArchivedSource,
 		observer: FollowObserver<unknown>,
 		context: Context,
-	): Promise<FollowAttachment<readonly ChildRow[]> | undefined>;
+	): Promise<FollowAttachment<readonly ArchivedRow[]> | undefined>;
 	/** Attaches to what `caller` may do with `group` (`GroupAccess` follows it); `undefined` once ended. */
 	group(
 		group: string,
@@ -718,10 +741,10 @@ export const KindHooks = defineRegistry<KindHook, ReadonlyMap<string, TableItem<
 export const ThingMarks = defineRegistry<Mark, ReadonlyMap<string, TableItem<Mark>>>("things.marks", { version: 1 });
 
 /**
- * Every registered World view, by name, each with its plugin (`serveWorldViews`: the first by plugin name wins a
- * name): what a screen's `ViewList` names.
+ * Every registered World view, by name, each with its plugin (`serveSelections`: the first by plugin name wins a
+ * name): what a screen's `SelectionList` names.
  */
-export const WorldViews = defineRegistry<WorldView, ReadonlyMap<string, TableItem<WorldView>>>("things.world-views", {
+export const Selections = defineRegistry<Selection, ReadonlyMap<string, TableItem<Selection>>>("things.selections", {
 	version: 1,
 });
 

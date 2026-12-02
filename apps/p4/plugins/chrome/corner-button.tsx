@@ -71,9 +71,9 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 									<Menu.GroupLabel>{t("breadcrumb")}</Menu.GroupLabel>
 									{crumbs.path.map((row) => (
 										<Menu.Item
-											data-crumb={row.workspace}
-											key={row.workspace}
-											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
+											data-crumb={row.id}
+											key={row.id}
+											onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.id }))}
 										>
 											{row.name}
 										</Menu.Item>

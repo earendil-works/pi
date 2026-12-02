@@ -1,11 +1,12 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
 // written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open` (its
 // `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `two-dialogs` (What is here's Manage and Add,
-// each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`,
-// `button`) on workspace `w` (thing `t`, `of=notes` where it narrows); a dialog's close and add are shown
-// (`[data-closed]`, `[data-added]`). Test code: plain elements around the components.
+// each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
+// (of `?from=`, a workspace's id, none for here), `button`) on workspace `w` (thing `t`, `of=notes` where it narrows);
+// a dialog's close and add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the
+// components.
 
-import { defineFacet, NotesKind, type Origin } from "@earendil-works/p4/v1";
+import { defineFacet, NotesKind } from "@earendil-works/p4/v1";
 import {
 	AddThing,
 	FromLabel,
@@ -34,7 +35,7 @@ function ThingsProbe() {
 	const of = query.get("of") === "notes" ? NotesKind : undefined;
 	return (
 		<main data-things-probe={route.kind}>
-			<Probe of={of} probe={query.get("probe") ?? ""} t={t} w={w} origin={query.get("origin") ?? ""} />
+			<Probe of={of} probe={query.get("probe") ?? ""} t={t} w={w} from={query.get("from")} />
 		</main>
 	);
 }
@@ -45,13 +46,13 @@ function Probe({
 	w,
 	t,
 	of,
-	origin,
+	from,
 }: {
 	readonly probe: string;
 	readonly w: string;
 	readonly t: string;
 	readonly of: typeof NotesKind | undefined;
-	readonly origin: string;
+	readonly from: string | null;
 }) {
 	switch (probe) {
 		case "settings":
@@ -107,7 +108,7 @@ function Probe({
 				</div>
 			);
 		case "from":
-			return <FromLabel origin={JSON.parse(origin) as Origin} />;
+			return <FromLabel from={from} />;
 		case "button":
 			return <SettingsButton workspace={w} />;
 		default:

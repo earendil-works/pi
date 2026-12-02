@@ -205,7 +205,13 @@ function useFacts(owner: ViewOwner | undefined, asked: string | undefined): Fact
 			const own = ownViews(workspacePages.get(info.kind)?.value.views ?? [], wide);
 			return {
 				kind: "workspace",
-				facts: { asked, opensWith: info.view, wide: [...wide.values()].map(({ value }) => value), own, app },
+				facts: {
+					asked,
+					opensWith: info.present ? info.view : null,
+					wide: [...wide.values()].map(({ value }) => value),
+					own,
+					app,
+				},
 			};
 		}
 		case "thing": {
