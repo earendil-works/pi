@@ -1,0 +1,42 @@
+// The machine rule (target §14), for server code of any plugin through `/v1/server`: the one place that says who may
+// use a machine. A person needs Use on it, an agent Work, the server (trusted code) always may. The caller's answer on
+// the machine comes from the things layer (`givesTo`, `Things.answerOf`), which lists every tick the given ones give
+// (things-decisions 193), so a person let in only by a kind's own tick (an SSH host's Edit) sees the machine but may
+// not use it. A session's start location and `requires`, a move, the machine picker (`Machines`) and later Files and
+// Terminals ask it.
+
+import { type Caller, forbidden } from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+
+/** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
+export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
+
+/** The tick the machine rule asks of `caller`: Use of a person, Work of an agent; none of the server (it always may). */
+export function machineTick(caller: Caller): "use" | "work" | undefined {
+	switch (caller.kind) {
+		case "person":
+			return "use";
+		case "agent":
+			return "work";
+		case "server":
+			return undefined;
+	}
+}
+
+/** Whether `caller` may use a machine, given its answer on it in a workspace: the server always; else `machineTick`. */
+export function machineAvailable(caller: Caller, answer: MachineAnswer): boolean {
+	const tick = machineTick(caller);
+	return tick === undefined || answer?.ticks.includes(tick) === true;
+}
+
+/**
+ * Refuses `caller` machine `machine` unless `machineAvailable`, with the message the person or agent reads: not
+ * available here (no answer), no Use (a person let in otherwise), no Work (an agent let in otherwise).
+ */
+export function checkMachine(machine: string, caller: Caller, answer: MachineAnswer): void {
+	if (machineAvailable(caller, answer)) return;
+	const key = answer === undefined ? "notHere" : caller.kind === "agent" ? "noWork" : "noUse";
+	throw forbidden(`environments: machine ${machine} is not available to the caller here (${key})`, {
+		message: messages.message(key),
+	});
+}

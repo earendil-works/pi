@@ -60,13 +60,19 @@ export { createModels, ModelsError } from "@earendil-works/pi-ai";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
 export {
+	checkMachine,
+	type MachineAnswer,
+	machineAvailable,
+	machineTick,
+} from "../../../plugins/environments/contract.server.ts";
+export {
 	SignInFlow,
 	type SignInProvider,
 	SignInProviders,
 	type SignInRoute,
 	SignIns,
 } from "../../../plugins/sign-in/contract.server.ts";
-export { callerOf } from "../../../plugins/things/callers.ts";
+export { callerOf, callerOfPrincipal } from "../../../plugins/things/callers.ts";
 export {
 	abortWhenLost,
 	givesTo,

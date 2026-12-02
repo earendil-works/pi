@@ -33,11 +33,14 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * The promised declarations `/v1` re-exports, which every base reads (ERNDL-1244, ERNDL-1265, ERNDL-1311, ERNDL-1312):
  * the things layer's shared names, kinds, lists, marks, summaries and World views (what they import of the things plugin
  * with them; the install's default home view, ERNDL-1254), the harness's shared names, the control plugin's contract,
- * the sign-in plugin's page object (ERNDL-1271), the built-in kinds, and the providers plugin's interface, kinds and
- * model lists (ERNDL-1260).
+ * the sign-in plugin's page object (ERNDL-1271), the built-in kinds and interfaces (the machine interface and This
+ * device, ERNDL-1261, whose machine rule, worker registry and picker hook the other bases read), and the providers
+ * plugin's interface, kinds and model lists (ERNDL-1260).
  */
 const PROMISED = [
 	"plugins/control/contract.ts",
+	"plugins/environments/contract.ts",
+	"plugins/environments/messages.ts",
 	"plugins/harness/contract.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
@@ -85,6 +88,7 @@ describe("the bases", () => {
 			[
 				...PROMISED,
 				"plugins/chrome/contract.web.ts",
+				"plugins/environments/contract.web.ts",
 				"plugins/layout/contract.web.ts",
 				"plugins/layout/grid-store.ts",
 				"plugins/layout/pane-drag.ts",
@@ -144,6 +148,7 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/environments/contract.worker.ts",
 				"plugins/harness/again-when.ts",
 				"plugins/harness/contract.worker.ts",
 				"plugins/providers/contract.worker.ts",
@@ -167,6 +172,7 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/environments/contract.server.ts",
 				"plugins/providers/contract.server.ts",
 				"plugins/sign-in/contract.server.ts",
 				"plugins/things/admission.ts",

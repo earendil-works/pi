@@ -86,6 +86,7 @@ export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 export { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
 export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor } from "@earendil-works/pi-durable/tools";
+export { type MachineEnvironment, MachineEnvs } from "../../../plugins/environments/contract.worker.ts";
 export { againWhen } from "../../../plugins/harness/again-when.ts";
 export {
 	type Deadline,

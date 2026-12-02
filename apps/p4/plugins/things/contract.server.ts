@@ -501,7 +501,8 @@ export const Gives = local("things.gives", {
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
  * machine); or, for `AGENTS`, what the Agents party gets there (every session's agents before any session's own row:
- * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing.
+ * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing. Takes an
+ * object's or an admission's `self` (only its `get`), so an admission decides from it too (the machine picker's).
  */
 export function givesTo(
 	self: Pick<Self, "get">,

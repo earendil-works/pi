@@ -260,6 +260,13 @@ export {
 } from "../../../plugins/control/contract.ts";
 // The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
 // above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
+export {
+	MachineRow,
+	MachineStatus,
+	Machines,
+	MachineV1,
+	ThisDevice,
+} from "../../../plugins/environments/contract.ts";
 export { NotesKind } from "../../../plugins/notes/contract.ts";
 // The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
 // and the model lists.

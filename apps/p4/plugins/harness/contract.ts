@@ -25,8 +25,11 @@ export function conversationId(key: ConversationKey): ConversationId {
 /** The session's main conversation: Durable's root (`ROOT_CONVERSATION_ID`, always 1). */
 export const MAIN_CONVERSATION: ConversationKey = "1";
 
-/** Where a conversation works: a machine (its thing's id) and a folder on it. */
-export const Location = obj({ machine: str({ max: 200 }), folder: str({ max: 4096 }) });
+/**
+ * Where a conversation works: a machine (its thing's id) and a full folder path on it (POSIX: starting with `/`), so
+ * every writer (a move, a session's input, session defaults) gets the rule from the schema's check at the wire.
+ */
+export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: str({ min: 1, max: 4096, pattern: "^/" }) });
 
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;

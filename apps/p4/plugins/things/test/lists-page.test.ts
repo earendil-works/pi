@@ -397,7 +397,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual([mine.length, theirs.length], [1, 1], "a list each");
 				assert.notEqual(mine[0]!.params, theirs[0]!.params);
 				await page.browser.click("[data-more]");
-				await shows(page, `a.rows?.length === 51`);
+				// The 51 made in Team, and This device from Pi (the environments plugin's one thing).
+				await shows(page, `a.rows?.length === 52`);
 				assert.equal(
 					await other.evaluate<number>(
 						`JSON.parse(document.querySelector("[data-answer]").textContent).rows.length`,
