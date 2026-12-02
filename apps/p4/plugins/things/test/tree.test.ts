@@ -345,7 +345,7 @@ describe("a fixed thing", () => {
 	it("linking elsewhere gives the fixed refusal even when the kind is not currently served", async () => {
 		const { team, room } = await fixedWorld();
 		// A room whose fixed thing is of the seeded kind, whose plugin then goes.
-		FIXED.fixed = [{ kind: Seeded, name: "Seed", input: {} }];
+		FIXED.things = [{ kind: Seeded, name: "Seed", input: {}, fixed: true }];
 		const seededRoom = await store.makeWorkspace(
 			{ kind: TestRoom.name, name: "Seeded room", workspace: team, input: {}, by: BY },
 			context,

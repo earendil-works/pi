@@ -286,10 +286,10 @@ export const ThingsStore = local("things.store", {
 		 */
 		make: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), str()),
 		/**
-		 * Makes a workspace of workspace kind `kind` right below `workspace` (see `make`): its `making` (no `made`), then
-		 * one commit: its line, its maker put in, its kind's default ticks at itself but those `without` (and `making`'s)
-		 * name, and the fixed things its `making` names (target §8), checked against its requirements. With `caller`
-		 * (`Workspace.makeWorkspace`'s), only a kind its `makes` offers there. Answers its id.
+		 * Makes a workspace of workspace kind `kind` right below `workspace` (see `make`): its `making`, then one commit:
+		 * its line, its maker put in, its kind's default ticks at itself but those `without` (and `making`'s) name, and
+		 * the things its `making` names (target §8), checked against its requirements; then its `made`, retried until it
+		 * succeeds. With `caller` (`Workspace.makeWorkspace`'s), only a kind its `makes` offers there. Answers its id.
 		 */
 		makeWorkspace: method(obj({ ...MAKE_FIELDS, caller: opt(Caller) }), str()),
 		/**

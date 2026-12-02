@@ -8,6 +8,8 @@ import { BadgeKind, Bare, Crew } from "./contract.ts";
 export default defineFacet((host) => {
 	thingServer(host, BadgeKind, { implement: () => ({}) });
 	for (const Kind of [Crew, Bare]) {
-		workspaceServer(host, Kind, { making: async () => ({ fixed: [{ kind: BadgeKind, name: "Badge", input: {} }] }) });
+		workspaceServer(host, Kind, {
+			making: async () => ({ things: [{ kind: BadgeKind, name: "Badge", input: {}, fixed: true }] }),
+		});
 	}
 });

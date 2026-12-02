@@ -107,7 +107,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 /**
  * Serves workspace kind `Kind` on `host` (target §8): its data in `WorkspaceKinds` and its hooks in `KindHooks`, from
  * an object of its own, `<kind>.kind` (one plugin serves a name); its `making` gets the new workspace and its parent,
- * and may answer its fixed things, private creation and requirements. It has no `made`.
+ * and may answer the things it is made with, private creation and requirements; its `made` runs after the commit.
  */
 export function workspaceServer<I>(
 	host: FacetHost<P4Principal>,

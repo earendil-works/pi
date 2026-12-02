@@ -5,7 +5,10 @@
 // again. A failing `made` is tried again with backoff, its attempts and last error kept in its state (`madePending`);
 // it waits while its kind's plugin is gone and runs once it is back, and waits too, reported, while the kind's code
 // can't read its stored input, until code that can is back; a removal of the thing before its `made` succeeded aborts
-// it, and its hook never starts after the thing went. A making job whose start is refused leaves nothing behind.
+// it, and its hook never starts after the thing went. A making job whose start is refused leaves nothing behind. A
+// workspace kind's `made` runs the same way, with the new workspace and its parent and no input: after the commit,
+// again after a throw and after a crash, never for a refused make, ended by the workspace's removal, an archive of its
+// subtree waiting for it.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -30,6 +33,7 @@ import {
 	SPACES_PLUGIN,
 	spacesFacet,
 	TestRoom,
+	TestStudio,
 } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -60,10 +64,10 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** Stops the world and opens one on its file (a restart); the first is closed with the case. */
-async function restart(t: TestContext): Promise<void> {
+async function restart(t: TestContext, more: Parameters<typeof world>[1] = []): Promise<void> {
 	const first = w;
 	await first.stop(context);
-	await open(await world(context, [], { at: first.path }));
+	await open(await world(context, more, { at: first.path }));
 	const second = w;
 	t.after(() => first.close(context));
 	w = second;
@@ -511,5 +515,110 @@ describe("`made` and the code that reads its stored input", () => {
 			() => seen,
 			(inputs) => inputs.join() === JSON.stringify({ path: "/p" }),
 		);
+	});
+});
+
+describe("a workspace kind's `made`", () => {
+	/** A world with the fixed things' fixtures (the studio's `made` among them), `FIXED` reset. */
+	async function studioWorld(): Promise<void> {
+		await w.close(context);
+		await open(await world(context, [FIXED_FACET]));
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestStudio.name), context);
+		resetFixed();
+	}
+
+	/** A studio made in `parent` by server code. */
+	const studio = (parent: string) =>
+		store.makeWorkspace({ kind: TestStudio.name, name: "Studio", workspace: parent, input: {}, by: BY }, context);
+
+	it("runs after the commit, with the new workspace and its parent and no input", async () => {
+		await studioWorld();
+		const made = await studio(pi);
+		await eventually(
+			() => FIXED.studioMade,
+			(ran) => ran.join() === `${made} ${pi}`,
+		);
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+	});
+
+	it("is tried again after a throw, its attempts kept meanwhile", async () => {
+		await studioWorld();
+		FIXED.studioMadeFails = 1;
+		const made = await studio(pi);
+		await eventually(
+			() => store.madePending.value.map(({ thing, attempts }) => `${thing} ${attempts}`),
+			(pending) => pending.join() === `${made} 1`,
+			10_000,
+		);
+		await eventually(
+			() => FIXED.studioMade,
+			(ran) => ran.join() === `${made} ${pi}`,
+			15_000,
+		);
+	});
+
+	it("runs again at the next start after a crash cut it off", async (t) => {
+		await studioWorld();
+		FIXED.studioMadeGate = new Promise<void>(() => {});
+		const made = await studio(pi);
+		await eventually(
+			() => store.madePending.value.map(({ thing }) => thing),
+			(pending) => pending.join() === made,
+		);
+		FIXED.studioMadeGate = undefined;
+		await restart(t, [FIXED_FACET]);
+		await eventually(
+			() => FIXED.studioMade,
+			(ran) => ran.join() === `${made} ${pi}`,
+		);
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+	});
+
+	it("never runs for a refused make", async () => {
+		await studioWorld();
+		const leaf = await store.makeWorkspace(
+			{ kind: "test.leaf", name: "Leaf", workspace: pi, input: {}, by: BY },
+			context,
+		);
+		// A leaf holds no workspaces: refused in the commit, after the studio's `making` ran.
+		await assert.rejects(studio(leaf), /holds no workspaces/);
+		assert.equal(w.runs("things.made"), 0);
+		assert.deepEqual(FIXED.studioMade, []);
+	});
+
+	it("ends when the workspace is removed, and holds an archive of its subtree back until it ran", async () => {
+		await studioWorld();
+		const gate = Promise.withResolvers<void>();
+		FIXED.studioMadeGate = gate.promise;
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", name: "Team", workspace: pi, input: {}, by: BY },
+			context,
+		);
+		const made = await studio(team);
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 1,
+		);
+		// Its hook runs in the new workspace: archiving it, or the team above it, waits ("still being set up").
+		for (const [parent, thing] of [
+			[team, made],
+			[pi, team],
+		] as const) {
+			await assert.rejects(store.setArchived({ parent, thing, archived: true }, context), /still being made/);
+		}
+		// Removed while its `made` waits: the run ends, its hook never completes.
+		await store.removeWorkspace({ workspace: made }, context);
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+		gate.resolve();
+		assert.deepEqual(FIXED.studioMade, []);
 	});
 });

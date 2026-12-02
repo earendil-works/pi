@@ -69,7 +69,7 @@ import { catalogOf } from "./makes.ts";
 import { modelOffered } from "./model-offered.ts";
 import { MarkWrites } from "./my-marks.ts";
 import { OneSeeding } from "./one.ts";
-import { type MadeNow, PendingMakesRun } from "./pending-makes.ts";
+import { type MadeAs, type MadeNow, PendingMakesRun } from "./pending-makes.ts";
 import {
 	addToGroupRefusal,
 	GroupColumns,
@@ -358,7 +358,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			exists: async (tx, thing) =>
 				(await tx.get(t.things, { thing })) !== undefined ||
 				(await tx.get(t.workspaces, { workspace: thing })) !== undefined,
-			madeNow: (make) => madeOf(kinds.value, hooks.value, make),
+			madeNow: (make) => madeOf(kinds.value, workspaceKinds.value, hooks.value, make),
 			changed: (make, ctx) => untilRegistrationChange(hooks, make.kind, ctx),
 			retireIn: (tx, row) => lifecycle.retireIn(tx, row),
 			// Under the store's own context: a cancelled make's request still leaves its cleanup due.
@@ -608,22 +608,30 @@ async function archivedOf(
 }
 
 /**
- * Whether the `made` hook of what a pending make makes can run now (target §4): `absent` while no plugin registers its
- * kind (its hooks); `unfit` while the code registered can't read the stored input (its `input` refuses it: an upgrade
- * that changed it), so a pending make waits for code that can instead of handing it a value its types don't describe.
- * Only thing kinds have `made` (a workspace kind's make starts none, target §8).
+ * Whether the `made` hook of what a pending make makes can run now (target §4, §8): `absent` while no plugin registers
+ * its kind (its hooks); for a thing, `unfit` while the code registered can't read the stored input (its `input` refuses
+ * it: an upgrade that changed it), so a pending make waits for code that can instead of handing it a value its types
+ * don't describe. A workspace's make stores no input: its kind registered is all it waits for.
  */
 function madeOf(
 	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
+	workspaceKinds: ReadonlyMap<string, TableItem<WorkspaceKindInfo>>,
 	hooks: ReadonlyMap<string, TableItem<KindHook>>,
-	make: { readonly kind: string; readonly input: unknown },
+	make: { readonly kind: string; readonly made: MadeAs },
 ): MadeNow {
 	const own = hooks.get(make.kind)?.value;
-	const schema = kinds.get(make.kind)?.value.input;
-	if (own === undefined || schema === undefined) return ABSENT;
-	const reason = checkValue(schema, make.input);
-	if (reason !== undefined) return { kind: "unfit", reason };
-	return { kind: "ready", made: own.made };
+	if (own === undefined) return ABSENT;
+	switch (make.made.of) {
+		case "workspace":
+			return workspaceKinds.has(make.kind) ? { kind: "ready", made: own.made } : ABSENT;
+		case "thing": {
+			const schema = kinds.get(make.kind)?.value.input;
+			if (schema === undefined) return ABSENT;
+			const reason = checkValue(schema, make.made.input);
+			if (reason !== undefined) return { kind: "unfit", reason };
+			return { kind: "ready", made: own.made };
+		}
+	}
 }
 
 /** No `made` hook registered for a pending make (see `madeOf`). */

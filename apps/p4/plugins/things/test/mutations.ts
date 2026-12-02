@@ -1988,8 +1988,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a74: `made` is retried until it succeeds",
 		file: `${T}/pending-makes.ts`,
-		find: "if (now.made !== undefined) await now.made({ thing, workspace, input, by }, ctx);",
-		replace: "if (now.made !== undefined) await now.made({ thing, workspace, input, by }, ctx).catch(() => {});",
+		find: "if (now.made !== undefined) await now.made(madeArgsOf(make), ctx);",
+		replace: "if (now.made !== undefined) await now.made(madeArgsOf(make), ctx).catch(() => {});",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -2243,7 +2243,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an archive waits for a `made` whose hook runs in its subtree, wherever the made thing is linked",
 		file: `${T}/pending-makes.ts`,
-		find: "(things.has(run.args.thing) || workspaces.has(run.args.workspace))",
+		find: "(things.has(run.args.thing) || workspaces.has(workspaceOf(run.args)))",
 		replace: "things.has(run.args.thing)",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
@@ -2630,8 +2630,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: a make starts its `made` job only with a `made` hook",
 		file: `${T}/make.ts`,
-		find: 'if (target.of === "thing" && own.hooks?.made !== undefined) {',
-		replace: 'if (target.of === "thing") {',
+		find: "if (own.hooks?.made !== undefined) {\n\t\t\t\t\tconst madeAs",
+		replace: "if (true) {\n\t\t\t\t\tconst madeAs",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -3851,8 +3851,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's kind's `made` runs after the commit",
 		file: `${T}/make.ts`,
-		find: "if (one.part.hooks?.made !== undefined) store.pending.commit(tx, one.part.make, one.input, request.by);",
-		replace: "",
+		find: "if (one.part.hooks?.made !== undefined) {\n\t\t\t\t\t\tstore.pending.commit(",
+		replace: "if (false) {\n\t\t\t\t\t\tstore.pending.commit(",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -4005,6 +4005,41 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\tif (info === undefined || pages === undefined) return null;\n\tconst line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "\tconst line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;",
 		tests: [`${T}/test/settings-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408: a starter thing is made unfixed, an ordinary thing",
+		file: `${T}/make.ts`,
+		find: '\t\t\tview: "",\n\t\t\tfixed,\n',
+		replace: '\t\t\tview: "",\n\t\t\tfixed: true,\n',
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408: a workspace kind's `made` is started in its commit",
+		file: `${T}/make.ts`,
+		find: "\t\t\t\t\tstore.pending.commit(tx, own.make, madeAs, request.by);\n",
+		replace: "",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408: a workspace kind's `made` gets the new workspace and its parent",
+		file: `${T}/pending-makes.ts`,
+		find: "\t\t\treturn { thing, workspace: thing, parent: workspace, by };",
+		replace: "\t\t\treturn { thing, workspace, parent: workspace, by };",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408: a workspace's `made` waits for its workspace kind",
+		file: `${T}/store.ts`,
+		find: 'return workspaceKinds.has(make.kind) ? { kind: "ready", made: own.made } : ABSENT;',
+		replace: "return ABSENT;",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408: an archive waits for a workspace's `made`, which runs in the new workspace",
+		file: `${T}/pending-makes.ts`,
+		find: '\treturn make.made.of === "workspace" ? make.thing : make.workspace;',
+		replace: "\treturn make.workspace;",
+		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	...MOVED_IN,
 	...BY_VIEWPORT,

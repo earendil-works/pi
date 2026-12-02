@@ -1,7 +1,8 @@
 // What a kind's and a workspace kind's server hooks get and answer (target §4, §8): the make step's arguments, given to
-// `making` before the commit that makes the thing (or workspace) and, for a thing kind, to `made` after it; a workspace
-// kind's `making` may answer its fixed things, private creation and its requirements. Types only, shared by the kind
-// declarations and the server side (`thing-server.ts`), so a contract file never imports server code.
+// `making` before the commit that makes the thing (or workspace) and to `made` after it; a workspace kind's `making`
+// may answer the things it is made with (fixed or starter things), private creation and its requirements. Types only,
+// shared by the kind declarations and the server side (`thing-server.ts`), so a contract file never imports server
+// code.
 
 import type { Ctx, P4Principal } from "@earendil-works/p4/v1";
 import type { Source } from "./contract.ts";
@@ -30,22 +31,24 @@ export type WorkspaceMaking<I> = Making<I> & { readonly parent: string };
 export type MakingAnswer = { readonly view?: string } | undefined;
 
 /**
- * A fixed thing a workspace kind's `making` names (target §8, "Fixed things"): made in the workspace's own make commit,
- * linked there for good. Its kind (a thing kind), its name, its input (checked against its kind's on the server) and
- * the default ticks its link leaves out.
+ * A thing a workspace kind's `making` names (target §8, "Things a workspace is made with"): made in the workspace's own
+ * make commit and linked there. Its kind (a thing kind), its name, its input (checked against its kind's on the
+ * server), the default ticks its link leaves out, and whether it is fixed (linked there for good: never unlinked, moved
+ * or linked elsewhere) or a starter thing (an ordinary thing from then on).
  */
-export type FixedThing = {
+export type WorkspaceThing = {
 	readonly kind: Pick<ThingKind, "of" | "name">;
 	readonly name: string;
 	readonly input: unknown;
 	readonly without?: Without;
+	readonly fixed: boolean;
 };
 
 /**
  * What a workspace kind's `making` may answer (target §8), all written in the make's commit: whether things and people
  * from above show at first (its declaration's when left out), its own default view, the default ticks the workspace
- * leaves out (beside the request's: both only subtract), its fixed things, and what must still hold at the commit.
- * It resolves its one `input` inside itself and answers none: a workspace kind has no `made`.
+ * leaves out (beside the request's: both only subtract), the things it is made with, and what must still hold at the
+ * commit. It resolves its one `input` inside itself and answers none: its `made` gets no input.
  */
 export type WorkspaceMakingAnswer =
 	| {
@@ -53,7 +56,7 @@ export type WorkspaceMakingAnswer =
 			readonly showsPeople?: boolean;
 			readonly view?: string;
 			readonly without?: Without;
-			readonly fixed?: readonly FixedThing[];
+			readonly things?: readonly WorkspaceThing[];
 			readonly requires?: readonly Requirement[];
 	  }
 	| undefined;
@@ -78,8 +81,20 @@ export type ServerHooks<I> = {
 };
 
 /**
- * A workspace kind's hooks on the server (target §8): before its make's commit, and after a workspace of it went. No
- * `made`: what a workspace starts with is answered by `making` and written in its own commit.
+ * What a workspace kind's `made` gets (target §8): the new workspace (its id, `thing` too), its parent and who made it;
+ * no input (the make stores none: `made` reads what it needs from the kind's own store).
+ */
+export type WorkspaceMade = {
+	readonly thing: string;
+	readonly workspace: string;
+	readonly parent: string;
+	readonly by: Source;
+};
+
+/**
+ * A workspace kind's hooks on the server (target §8): before its make's commit and after it (`made`, retried until it
+ * succeeds), and after a workspace of it went. What a workspace starts with is answered by `making` and written in its
+ * own commit; `made` is for work that must come after it.
  */
 export type WorkspaceHooks<I> = {
 	/**
@@ -88,6 +103,11 @@ export type WorkspaceHooks<I> = {
 	 */
 	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
 	readonly making?: (made: WorkspaceMaking<I>, ctx: Ctx<P4Principal>) => Promise<WorkspaceMakingAnswer | void>;
+	/**
+	 * After the commit that made the workspace: retried with backoff and at every start until it succeeds, so it is safe
+	 * to repeat; it waits while its plugin is not installed, and ends when the workspace is removed.
+	 */
+	readonly made?: (made: WorkspaceMade, ctx: Ctx<P4Principal>) => Promise<void>;
 	/**
 	 * Clears what is in a workspace that went (also one whose commit was refused after `making`); safe to repeat,
 	 * retried.
@@ -100,14 +120,18 @@ export type WorkspaceHooks<I> = {
 /**
  * A kind's or a workspace kind's hooks as the registry keeps them, their input untyped: `making` gets a thing's
  * arguments, or a workspace's with its `parent`, and answers a workspace kind's wider answer or a thing kind's view
- * (a hook that answers nothing resolves to `undefined`).
+ * (a hook that answers nothing resolves to `undefined`); `made` gets a thing's arguments, or a workspace's with its
+ * `parent` and no input.
  */
 export type RegisteredHooks = {
 	readonly making?: (
 		made: Making<unknown> & { readonly parent?: string },
 		ctx: Ctx<P4Principal>,
 	) => Promise<WorkspaceMakingAnswer>;
-	readonly made?: ServerHooks<unknown>["made"];
+	readonly made?: (
+		made: Omit<Making<unknown>, "input"> & { readonly input?: unknown; readonly parent?: string },
+		ctx: Ctx<P4Principal>,
+	) => Promise<void>;
 	readonly deleted?: ServerHooks<unknown>["deleted"];
 	readonly workspaceGone?: ServerHooks<unknown>["workspaceGone"];
 };

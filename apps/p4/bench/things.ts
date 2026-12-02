@@ -426,7 +426,7 @@ const BenchSession = defineWorkspace("bench.session", {
 });
 
 /**
- * The same shape, its `making` naming no fixed thing: both sides pay the workspace's `making` and its job, so what the
+ * The same shape, its `making` naming no thing: both sides pay the workspace's `making` and its job, so what the
  * fixed board adds to the commit is the difference.
  */
 const BenchBareSession = defineWorkspace("bench.bare-session", {
@@ -446,9 +446,9 @@ const BenchArea = defineWorkspace("bench.area", {
 /** The session kinds' server side: a session's `making` names its fixed board; the bare one's names none. */
 const sessionFacet = defineFacet((host) => {
 	workspaceServer(host, BenchSession, {
-		making: async () => ({ fixed: [{ kind: Board, name: "seed", input: {} }] }),
+		making: async () => ({ things: [{ kind: Board, name: "seed", input: {}, fixed: true }] }),
 	});
-	workspaceServer(host, BenchBareSession, { making: async () => ({ fixed: [] }) });
+	workspaceServer(host, BenchBareSession, { making: async () => ({ things: [] }) });
 });
 
 /** The further workspace kind's plugin (`installed: false`: as after its removal). */
