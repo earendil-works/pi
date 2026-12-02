@@ -29,6 +29,7 @@
 import type { OrderedValueOp } from "@earendil-works/p4/v1";
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention } from "./contract.ts";
+import { foldName } from "./fold.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import type { Summary } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -93,6 +94,8 @@ export type Resolved = {
 	readonly lineKinds: ReadonlySet<string>;
 	readonly thingKinds: ReadonlySet<string>;
 	readonly marks: ReadonlyMap<string, Mark>;
+	/** The summary fields it sorts by whose values are texts (every selected kind's schema says so). */
+	readonly texts: ReadonlySet<string>;
 };
 
 /**
@@ -109,7 +112,7 @@ export type Befores = {
 };
 
 /** What a spec that no longer resolves selects: nothing. */
-const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map() };
+const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map(), texts: new Set() };
 
 /** No changes: the befores outside a commit's `apply`. */
 export const NO_BEFORES: Befores = { lines: new Map(), links: new Map(), things: new Map(), marks: new Map() };
@@ -154,17 +157,22 @@ type Decorated = {
 	readonly ref: Ref;
 	readonly g: string;
 	readonly n1: number;
+	readonly s1: string;
 	readonly n2: number;
+	readonly s2: string;
 	readonly t: string;
 	/** The key: a line's id or a link's thing, then its workspace (`""` for a line). */
 	readonly id: string;
 	readonly second: string;
 };
 
-/** A number sort key, resolved once: a fact, a summary's field or a mark, and its direction. */
+/**
+ * A key sort, resolved once: a fact, a summary's field (a number, or a text: `text`, ascending) or a mark, and its
+ * direction.
+ */
 type NumberKey =
 	| { readonly kind: "fact"; readonly field: "touchedAt" | "madeAt"; readonly desc: boolean }
-	| { readonly kind: "summary"; readonly field: string; readonly desc: boolean }
+	| { readonly kind: "summary"; readonly field: string; readonly text: boolean; readonly desc: boolean }
 	| { readonly kind: "mark"; readonly name: string; readonly desc: boolean };
 
 /** A text sort key. */
@@ -224,7 +232,9 @@ export class View {
 		this.#numbers = spec.sort.flatMap((sort): NumberKey[] => {
 			const desc = sort.dir === "desc";
 			if (sort.by === "mark") return [{ kind: "mark", name: sort.mark, desc }];
-			if (sort.by === "summary") return [{ kind: "summary", field: sort.field, desc }];
+			if (sort.by === "summary") {
+				return [{ kind: "summary", field: sort.field, text: this.resolved.texts.has(sort.field), desc }];
+			}
 			if (sort.by === "touchedAt" || sort.by === "madeAt") return [{ kind: "fact", field: sort.by, desc }];
 			return [];
 		});
@@ -248,7 +258,6 @@ export class View {
 	 */
 	respec(spec: ViewSpec, resolved: Resolved | undefined): void {
 		this.spec = spec;
-		this.#derive();
 		this.redeclare(resolved);
 	}
 
@@ -266,6 +275,8 @@ export class View {
 	redeclare(resolved: Resolved | undefined): void {
 		this.#unresolved = resolved === undefined;
 		this.resolved = resolved ?? NOTHING;
+		// Its keys follow what the spec resolves to (a summary field a text or a number).
+		this.#derive();
 	}
 
 	/**
@@ -625,9 +636,12 @@ export class View {
 			if (order !== 0) return order;
 		}
 		for (let i = 0; i < this.#numbers.length; i++) {
-			const n = this.#value(this.#numbers[i]!, id, row);
+			const key = this.#numbers[i]!;
+			const n = this.#value(key, id, row);
 			const other = i === 0 ? d.n1 : d.n2;
 			if (n !== other) return n < other ? -1 : 1;
+			const order = compareText(this.#textKey(key, row), i === 0 ? d.s1 : d.s2);
+			if (order !== 0) return order;
 		}
 		if (this.#text !== undefined) {
 			const order = this.#compareText(this.#text, ref, at, row, d.t);
@@ -712,7 +726,7 @@ export class View {
 		const id = link ? ref.thing : ref.workspace;
 		const second = link ? ref.workspace : "";
 		const row = this.#rowOf(ref);
-		if (row === undefined) return { ref, g: "", n1: 0, n2: 0, t: "", id, second };
+		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id, second };
 		const at = link ? ref.workspace : ref.parent;
 		const n1 = this.#numbers[0];
 		const n2 = this.#numbers[1];
@@ -720,14 +734,26 @@ export class View {
 			ref,
 			g: this.spec.group === undefined ? "" : this.spec.group === "kind" ? row.kind : this.#placeNames(at),
 			n1: n1 === undefined ? 0 : this.#value(n1, id, row),
+			s1: n1 === undefined ? "" : this.#textKey(n1, row),
 			n2: n2 === undefined ? 0 : this.#value(n2, id, row),
+			s2: n2 === undefined ? "" : this.#textKey(n2, row),
 			t: this.#text === undefined ? "" : this.#textOf(this.#text, ref, at, row),
 			id,
 			second,
 		};
 	}
 
-	/** A number sort key's value (a descending one negated; missing: last either way). */
+	/**
+	 * A key's text (`ViewRow`'s `s`): a text summary field's value folded as names are (`""`: missing, which its number
+	 * part orders last), `""` for every other key.
+	 */
+	#textKey(key: NumberKey, row: WorkspaceLine | ThingLine): string {
+		if (key.kind !== "summary" || !key.text) return "";
+		const summary = this.summaryOf(row);
+		return summary === null ? "" : foldedField(summary, key.field);
+	}
+
+	/** A key's number (a descending one negated; missing: last either way; a present text 0, its text deciding). */
 	#value(key: NumberKey, id: string, row: WorkspaceLine | ThingLine): number {
 		const n = this.#number(key, id, row);
 		// `0 - n`, not `-n`: a descending 0 stays 0 (a row's order field is JSON, which has no -0).
@@ -852,6 +878,7 @@ export class View {
 				return row[key.field];
 			case "summary": {
 				const value = this.summaryOf(row)?.[key.field];
+				if (key.text) return typeof value === "string" ? 0 : MISSING;
 				return typeof value === "number" ? value : MISSING;
 			}
 		}
@@ -880,14 +907,16 @@ export class View {
 		const id = link ? ref.thing : ref.workspace;
 		const marks: Record<string, MarkValue> = {};
 		for (const name of this.resolved.marks.keys()) marks[name] = this.#mark(name, id);
-		const { g, n1, n2, t } = this.#orderOf(ref);
+		const { g, n1, s1, n2, s2, t } = this.#orderOf(ref);
 		return {
 			id: link ? linkKey(ref.thing, ref.workspace) : ref.workspace,
 			g,
 			m1: n1 === MISSING,
 			n1: n1 === MISSING ? 0 : n1,
+			s1,
 			m2: n2 === MISSING,
 			n2: n2 === MISSING ? 0 : n2,
+			s2,
 			t,
 			at: link ? ref.workspace : ref.parent,
 			kind: row.kind,
@@ -938,6 +967,28 @@ function compareText(a: string, b: string): number {
 	return a === b ? 0 : a < b ? -1 : 1;
 }
 
+/** The folded text fields of each summary object (`foldedField`). */
+const FOLDED = new WeakMap<Summary, Map<string, string>>();
+
+/**
+ * Text field `field` of summary `summary` folded as names are (`""`: not a text), made once per summary object (a
+ * record's, or its migration's, collected with it) so comparisons allocate nothing.
+ */
+function foldedField(summary: Summary, field: string): string {
+	let fields = FOLDED.get(summary);
+	if (fields === undefined) {
+		fields = new Map();
+		FOLDED.set(summary, fields);
+	}
+	let folded = fields.get(field);
+	if (folded === undefined) {
+		const value = summary[field];
+		folded = typeof value === "string" ? foldName(value) : "";
+		fields.set(field, folded);
+	}
+	return folded;
+}
+
 /** The key's order against `d`'s (see `compareIds`). */
 function compareKey(id: string, second: string, d: Decorated): number {
 	return compareIds(id, second, d.id, d.second);
@@ -970,7 +1021,9 @@ function idCodeAt(id: string, second: string, i: number): number {
 function compareDecorated(a: Decorated, b: Decorated): number {
 	if (a.g !== b.g) return a.g < b.g ? -1 : 1;
 	if (a.n1 !== b.n1) return a.n1 < b.n1 ? -1 : 1;
+	if (a.s1 !== b.s1) return a.s1 < b.s1 ? -1 : 1;
 	if (a.n2 !== b.n2) return a.n2 < b.n2 ? -1 : 1;
+	if (a.s2 !== b.s2) return a.s2 < b.s2 ? -1 : 1;
 	if (a.t !== b.t) return a.t < b.t ? -1 : 1;
 	return compareIds(a.id, a.second, b.id, b.second);
 }

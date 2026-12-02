@@ -9,7 +9,7 @@
 // A plugin registers what a screen shows as a World view by name (`defineWorldView`, served with `serveWorldViews`): its
 // spec without the viewer (the caller), the scope (the screen's workspace), `since` and `keep` (the screen's, sent to
 // its list object): a page names a registered view, never sends a spec. A row carries the view's order as fields of its
-// own (`ViewRow`'s `g`, `m1`, `n1`, `m2`, `n2`, `t` and its `id`, `ViewRowOrder`), so a list's kept end, which Chord
+// own (`ViewRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `id`, `ViewRowOrder`), so a list's kept end, which Chord
 // keeps as those fields, is restored exactly after a restart.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
@@ -76,8 +76,8 @@ export const Where = union([
 export type Where = Static<typeof Where>;
 
 /**
- * One sort key: a fact, a summary field or a mark (ascending or descending), or a text (ascending). Missing values sort
- * last.
+ * One sort key: a fact, a summary field or a mark (ascending or descending; a summary field holding texts ascending,
+ * folded as names are), or a text (ascending). Missing values sort last.
  */
 export const Sort = union([
 	obj({ by: oneOf("touchedAt", "madeAt"), dir: oneOf("asc", "desc") }),
@@ -183,17 +183,19 @@ const SummaryValue = unknown() as Schema<JsonValue>;
  * a thing's link), its kind, name, facts, summary (`null`: none, or not migrated yet) and the viewer's marks the view
  * reads, by name; and its place in the view's order (`ViewRowOrder`): `g` its group (its kind, or where it is: the
  * folded names down to it of the workspaces its viewer is present in, an id for one they aren't, so no hidden name
- * leaves the server; `""` ungrouped), each of the view's number keys as two fields, `m` (true when the row has no
- * value: it sorts last either way) and `n` (the value, negated for a descending key; 0 when missing), and `t` its text
- * key (`""` for none).
+ * leaves the server; `""` ungrouped), each of the view's two keys as three fields, `m` (true when the row has no
+ * value: it sorts last either way), `n` (a number's value, negated for a descending key; 0 when missing or a text) and
+ * `s` (a text summary field's value folded as names are, `""` otherwise), and `t` its text key (`""` for none).
  */
 export const ViewRow = obj({
 	id: str(),
 	g: str(),
 	m1: bool(),
 	n1: num(),
+	s1: str(),
 	m2: bool(),
 	n2: num(),
+	s2: str(),
 	t: str(),
 	at: str(),
 	kind: str(),
@@ -208,4 +210,7 @@ export const ViewRow = obj({
 export type ViewRow = Static<typeof ViewRow>;
 
 /** A view's rows in its order (see `ViewRow`): what a World view's list declares, the id last. */
-export const ViewRowOrder = ordered(ViewRow, { key: ["id"], order: ["g", "m1", "n1", "m2", "n2", "t", "id"] });
+export const ViewRowOrder = ordered(ViewRow, {
+	key: ["id"],
+	order: ["g", "m1", "n1", "s1", "m2", "n2", "s2", "t", "id"],
+});

@@ -189,8 +189,8 @@ function Make({ kind, w }: { readonly kind: string; readonly w: string }) {
 }
 
 /**
- * A list hook's `more` and its answer as JSON. The button comes first: below the answer it moved whenever the rows'
- * text reflowed (a font arriving late), so a click aimed at where it was missed it.
+ * A list hook's `more` and its answer as JSON. The button comes first: below the answer, any reflow of the rows' text
+ * between a click's aim and its press would move it.
  */
 function Shown({ hold }: { readonly hold: ListHold<unknown> }) {
 	const action = useAction();

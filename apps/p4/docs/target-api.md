@@ -2012,7 +2012,8 @@ const marks = useHeld(MyMarks, {});   // marks?.set({ workspace, row, mark: Pinn
   kind (`summary: defineSummary(...)` on `defineThing` or `defineWorkspace`), checked as strict JSON of its schema
   when written, held in memory for every row of its kind (the kind keeps it small; no bound is enforced). Anyone who
   sees the row sees it, so it holds nothing a tick guards. Lists filter and sort by its declared `fields` only
-  (numbers and texts at its top level, `summary.<field>` in a World view's spec).
+  (numbers and texts at its top level, `summary.<field>` in a World view's spec; a text field sorts ascending, folded
+  as names are, and a field that is a text in one selected kind and a number in another sorts no view).
 - **Summary versions:** a new shape is a higher `version` with a pure `migrate(old, from)` from every version before.
   Stored summaries are read through it, never migrated by a job, and a row is stored in the new shape when its summary
   is next written. The store records each kind's summary form (its version and its schema's fingerprint) at every
@@ -2068,12 +2069,12 @@ const rows = useWorldView(OtherSessions, project, { since, keep: openSessions })
   holding its view alone moves it in place, any other goes to the view of its new key, so a view another screen shares
   never moves. `useWorldView` sends them whenever they change and again at every hold that becomes live (its source
   starts with none after a restart).
-- **A row** (`ViewRow`) is `{ id, g, m1, n1, m2, n2, t, at, kind, name, touchedAt, attention, summary, marks }`: its
-  id (a link's `<thing>@<workspace>`), where it is, its facts, its summary in its kind's current shape, the viewer's
-  marks the view reads, and its place in the view's order as fields of its own (`ViewRowOrder`: `g`, `m1`, `n1`,
-  `m2`, `n2`, `t`, `id`), so a list's kept end is restored exactly after a restart: `g` the group, each number or mark
-  key two fields (`m` true when missing, so a missing one sorts last both ways; `n` the value, negated when
-  descending), `t` the text key. A place (`group: "where"`, a sort by where) is named by the folded names of the
+- **A row** (`ViewRow`) is `{ id, g, m1, n1, s1, m2, n2, s2, t, at, kind, name, touchedAt, attention, summary, marks
+  }`: its id (a link's `<thing>@<workspace>`), where it is, its facts, its summary in its kind's current shape, the
+  viewer's marks the view reads, and its place in the view's order as fields of its own (`ViewRowOrder`: `g`, `m1`,
+  `n1`, `s1`, `m2`, `n2`, `s2`, `t`, `id`), so a list's kept end is restored exactly after a restart: `g` the group,
+  each fact, summary or mark key three fields (`m` true when missing, so a missing one sorts last both ways; `n` a
+  number's value, negated when descending; `s` a text summary field's value folded as names are), `t` the text key. A place (`group: "where"`, a sort by where) is named by the folded names of the
   workspaces the viewer is present in and by the id of one above them they aren't: no hidden name leaves the server.
 - **A registration changed** (the plugin reloaded with another spec, or uninstalled) builds that name's views again
   with the new spec, their screens told their rows whole; one no longer registered holds nothing (reported).

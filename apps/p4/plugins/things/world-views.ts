@@ -490,7 +490,34 @@ export class Views implements WorldReads {
 				if (!fieldsOf.includes(name)) throw invalid("args", `things: ${kind}'s summary declares no field ${name}`);
 			}
 		}
-		return { lineKinds: lines, thingKinds: things, marks };
+		const texts = new Set<string>();
+		for (const sort of spec.sort) {
+			if (sort.by !== "summary") continue;
+			if (!this.#textField(sort.field, [...lines, ...things])) continue;
+			// A text sorts ascending, as names do (a row's order fields are compared ascending).
+			if (sort.dir === "desc")
+				throw invalid("args", `things: summary field ${sort.field} is a text: it sorts ascending`);
+			texts.add(sort.field);
+		}
+		return { lineKinds: lines, thingKinds: things, marks, texts };
+	}
+
+	/**
+	 * Whether summary field `field` holds texts in every one of `kinds` (their summaries in use: a field is declared a
+	 * number or a text, `SummaryField`), or numbers; a text in one and a number in another sorts no list.
+	 */
+	#textField(field: string, kinds: readonly string[]): boolean {
+		const types = new Set<unknown>();
+		for (const kind of kinds) {
+			// A summary's schema is an object (`defineSummary`), a JSON Schema whose properties carry their type.
+			const schema = this.#w.summaries.of(kind)?.schema as
+				| { readonly properties?: Readonly<Record<string, { readonly type?: unknown }>> }
+				| undefined;
+			types.add(schema?.properties?.[field]?.type === "string");
+		}
+		if (types.size > 1)
+			throw invalid("args", `things: summary field ${field} is a text in one kind, a number in another`);
+		return types.has(true);
 	}
 
 	/** The viewer state of `viewer`, made once while a view of it is open. */
@@ -915,4 +942,4 @@ const NOTHING_REGISTERED: ViewShape = { of: { kind: "kinds", kinds: [] }, depth:
 type Named = { readonly name: string; registered: ViewShape | undefined; readonly built: boolean };
 
 /** What a view that does not resolve resolves to: nothing. */
-const UNRESOLVED: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map() };
+const UNRESOLVED: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map(), texts: new Set() };

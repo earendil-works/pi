@@ -24,6 +24,7 @@ import {
 	isChordError,
 	obj,
 	opt,
+	str,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
@@ -757,6 +758,85 @@ function sessionsIn(put: Awaited<ReturnType<typeof setUp>>["put"], tx: Tx, under
 }
 
 describe("views, fixed cases", () => {
+	// Astra, round 9: target §14's example sorts by a summary's text field (`title`).
+	it("sorts by a summary's text field ascending, folded as names are, a missing one last; the folded text held per summary", async (t) => {
+		const Titled = defineWorkspace("test.titled", {
+			leaf: true,
+			makers: "anyone",
+			input: obj({}),
+			summary: defineSummary({ version: 1, schema: obj({ title: opt(str()) }), fields: ["title"] }),
+		});
+		const { world, write, tables, put, caches } = await setUp(t, probeKinds([Titled]));
+		await write((tx) => {
+			for (const [id, title] of [
+				["a", "Zebra"],
+				["b", "apple"],
+				["c", undefined],
+				["d", "Ärger"],
+			] as const) {
+				put.line(tx, id, "coding", { kind: Titled.name });
+				tx.update(
+					tables.workspaces,
+					{ workspace: id },
+					{ summaryVersion: 1, summary: title === undefined ? {} : { title } },
+				);
+			}
+		});
+		const view = world.views.open("title", {
+			viewer: { kind: "person", person: "owner" },
+			under: "coding",
+			of: { kind: "kinds", kinds: [Titled.name] },
+			depth: "here",
+			sort: [{ by: "summary", field: "title", dir: "asc" }],
+		});
+		assert.deepEqual(view.rows.map(keyOfRef), ["b", "d", "a", "c"]);
+		// Projected inside a function: a projected row holds its summary.
+		(() => {
+			const projected = view.rows.map((ref) => view.project(ref));
+			assert.deepEqual(
+				projected.map(({ m1, s1 }) => [m1, s1]),
+				[
+					[false, "apple"],
+					[false, foldName("Ärger")],
+					[false, "zebra"],
+					[true, ""],
+				],
+			);
+		})();
+		// A title written again moves its row; the summary it replaced, folded once, is let go of with its record.
+		const old = (() => new WeakRef(caches.workspaces.get({ workspace: "a" })!.summary as object))();
+		await write((tx) => tx.update(tables.workspaces, { workspace: "a" }, { summary: { title: "aardvark" } }));
+		assert.deepEqual(view.rows.map(keyOfRef), ["a", "b", "d", "c"]);
+		assert.ok(await collected([old]), "a replaced summary is held by its folded text");
+	});
+
+	it("refuses a descending sort by a summary's text field, and a field that is a text in one kind and a number in another", async (t) => {
+		const Titled = defineWorkspace("test.titled", {
+			leaf: true,
+			makers: "anyone",
+			input: obj({}),
+			summary: defineSummary({ version: 1, schema: obj({ title: str() }), fields: ["title"] }),
+		});
+		const Numbered = defineWorkspace("test.numbered", {
+			leaf: true,
+			makers: "anyone",
+			input: obj({}),
+			summary: defineSummary({ version: 1, schema: obj({ title: int() }), fields: ["title"] }),
+		});
+		const { world } = await setUp(t, probeKinds([Titled, Numbered]));
+		const open = (kinds: string[], dir: "asc" | "desc") =>
+			world.views.open(`title-${dir}-${kinds.length}`, {
+				viewer: { kind: "person", person: "owner" },
+				under: "coding",
+				of: { kind: "kinds", kinds },
+				depth: "here",
+				sort: [{ by: "summary", field: "title", dir }],
+			});
+		assert.throws(() => open([Titled.name], "desc"), /is a text: it sorts ascending/);
+		assert.throws(() => open([Titled.name, Numbered.name], "asc"), /a text in one kind, a number in another/);
+		assert.equal(open([Numbered.name], "desc").rows.length, 0);
+	});
+
 	it("orders by the folded name: case and accents dropped, the id breaking ties", async (t) => {
 		const { world, write, put } = await setUp(t);
 		await write((tx) => {
