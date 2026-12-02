@@ -252,7 +252,10 @@ export class ArchiveWrites {
 	 * held out, back; each group of rows naming parties to its stamp, named by the workspaces and keys its rows were
 	 * matched by (any row of an involved archive in one of them naming one of the keys is one of the group's: it is
 	 * matched by the same reads and takes the same stamp); the things whose links come back and the marks on all of
-	 * these, back. The groups' rows and the rest are apart, so the order of the writes changes nothing.
+	 * these, back. The move back to live runs first, and that order matters in one case: a group may name a workspace
+	 * coming back together with a key held out only elsewhere (not in `held`), and a row of that workspace naming that
+	 * key belongs back live; the move to live takes it first, so the group's move after it (of the archives' values) no
+	 * longer matches it. Run the other way round, the group would stamp it.
 	 */
 	#writeRestore(tx: Tx, plan: RestorePlan): void {
 		const t = this.#t;

@@ -46,7 +46,9 @@ describe("the workspace switcher", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-switcher]");
 			await page.browser.wait(`document.querySelectorAll("[data-switcher-root]").length === 61`);
 			assert.equal(
-				await page.browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(`[data-switcher-root="${outer}"]`)}) !== null`),
+				await page.browser.evaluate<boolean>(
+					`document.querySelector(${JSON.stringify(`[data-switcher-root="${outer}"]`)}) !== null`,
+				),
 				true,
 			);
 			assert.equal(

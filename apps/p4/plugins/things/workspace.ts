@@ -122,9 +122,8 @@ const MakeArgs = obj({
  * A workspace, held by anyone present there (target §8): its info, what the caller may make here, the workspaces right
  * below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every change
  * one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children` toward
-  * heir presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick names
-  * (decision 173): Link gives `linkThing`, `unlinkThing`,
- * `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide
+ * their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace()`). Method names differ from tick names
+ * (decision 173): Link gives `linkThing`, `unlinkThing`, `moveThing` (things only), `archiveWorkspace` and `removeWorkspace` (a workspace right below); Hide
  * `hideThing`/`setShowsThings`; Rename `renameThing`/`setView` (things) and `renameWorkspace`/`setWorkspaceView` (a
  * live workspace right below); Manage people the people calls (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`,
  * `makeGroup`, `invite`; whom to put in is `PickerList`'s); Manage ticks `setTick`; the internal tick `make` gives

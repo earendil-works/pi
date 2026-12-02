@@ -316,9 +316,8 @@ export class World {
 
 	/**
 	 * Attaches `observer` to what workspace `at` (`""`: Pi) gives `asker` (a caller, or the Agents party: what every
-	  * ession's agents get there): answers the answers now, and tells the observer each changed value from then on,
-	  * until `detach`.
-	 * `undefined` once it closed.
+	 * session's agents get there): answers the answers now, and tells the observer each changed value from then on,
+	 * until `detach`. `undefined` once it closed.
 	 */
 	async attach(at: string, asker: Asker, observer: FollowObserver<unknown>): Promise<Attachment | undefined> {
 		if (!this.open) return undefined;
@@ -381,10 +380,9 @@ export class World {
 	}
 
 	/**
-	  * ttaches a `Workspace` hold's `observer` to the children of `source`'s workspace (`""`: Pi;
-	  * `Workspace.children`): those its
-	 * viewer is present in, and those leading toward where they are present (inert), every workspace kind, by key; a
-	 * view the World builds itself, shared by equal sources.
+	 * Attaches a `Workspace` hold's `observer` to the children of `source`'s workspace (`""`: Pi; `Workspace.children`):
+	 * those its viewer is present in, and those leading toward where they are present (inert), every workspace kind, by
+	 * key; a view the World builds itself, shared by equal sources.
 	 */
 	async attachChildren(source: ChildrenSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
 		if (!this.open) return undefined;
@@ -407,9 +405,9 @@ export class World {
 	}
 
 	/**
-	  * ttaches `observer` to workspace `workspace`'s (`""`: Pi) line as `Workspace.info` shows it (`line-infos.ts`):
-	  * answers it now
-	 * (`null`: no such live workspace), and tells each change in the commit that made it; `undefined` once closed.
+	 * Attaches `observer` to workspace `workspace`'s (`""`: Pi) line as `Workspace.info` shows it (`line-infos.ts`):
+	 * answers it now (`null`: no such live workspace), and tells each change in the commit that made it; `undefined`
+	 * once closed.
 	 */
 	async attachLine(
 		workspace: string,
