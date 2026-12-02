@@ -173,6 +173,23 @@ export type Begun = Static<typeof Begun>;
  * Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads): no
  * target chosen; the target not reachable now (retried by itself); the target unusable until the owner changes it.
  */
+/**
+ * A copy's id: a session continued on two Pis diverges, and the one finding the target's history is not its own uploads
+ * its whole store as a copy, under the name `<session>.<copy>` (`copyName`), like a conflicted copy.
+ */
+export const CopyId = str({ pattern: "^[0-9a-f]{8}$" });
+
+/** Where a copy came from, as the target keeps it in the copy's metadata. */
+export const CopyMeta = obj({ copyOf: str(), reason: oneOf("diverged"), from: str(), at: str() });
+
+/** What the target keeps of a copy. */
+export type CopyMeta = Static<typeof CopyMeta>;
+
+/** The name at the target of session `session`'s store, or of its copy `copy`. */
+export function copyName(session: string, copy: string | undefined): string {
+	return copy === undefined ? session : `${session}.${copy}`;
+}
+
 export const NO_TARGET = "backup.noTarget";
 export const UNREACHABLE = "backup.unreachable";
 export const INVALID_TARGET = "backup.invalidTarget";
@@ -189,16 +206,20 @@ export const INVALID_TARGET = "backup.invalidTarget";
  * refused with `NO_TARGET`, `UNREACHABLE` or `INVALID_TARGET`. `append` sends the body's chunks in order, each taken by
  * the target before it answers; `finish` ends the body and answers the result; `abort` drops the upload. One upload at
  * a time per session; one a worker stops sending to is dropped.
+ *
+ * Copies (version 4): `begin`'s `copy` uploads to the session's copy instead (`copyName`); `describe` writes the copy's
+ * metadata at the target, what it is a copy of and from which Pi server filled in by the server, never the worker.
  */
 export const SessionBackup = remote("backup.session", {
-	// Version 3: `device` and `target`, what the worker's uploader names its slots and bookmarks by.
-	version: 3,
+	// Version 3: `device` and `target`, what the worker's uploader names its slots and bookmarks by. Version 4: copies.
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	state: { enabled: bool(), device: str(), target: union([str(), nul()]) },
 	methods: {
 		report: method(obj({ status: BackupStatus })),
-		begin: method(obj({ after: int(), to: int(), archive: opt(bool()) }), Begun),
+		begin: method(obj({ after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) }), Begun),
+		describe: method(obj({ copy: CopyId, at: str() })),
 		append: method(obj({ upload: str(), bytes: bytes({ max: CHUNK_BYTES }) })),
 		finish: method(obj({ upload: str() }), PutResult),
 		abort: method(obj({ upload: str() })),

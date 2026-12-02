@@ -66,6 +66,7 @@ export default defineFacet((host) => {
 			append: (chunk, ctx) => uploads.append({ session, ...chunk }, ctx),
 			finish: (args, ctx) => uploads.finish({ session, ...args }, ctx),
 			abort: (args, ctx) => uploads.abort({ session, ...args }, ctx),
+			describe: (args, ctx) => uploads.describe({ session, ...args }, ctx),
 		};
 	});
 });

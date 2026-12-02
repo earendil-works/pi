@@ -1,7 +1,7 @@
 // A session's worker uploads its store through the server's `SessionBackup`: a slot's body sent in chunks of at most
 // `CHUNK_BYTES` (Chord carries bytes only as whole method arguments), streamed on to the target as they arrive (the
-// relay, `uploads.ts`). A worker only uploads its own store, which the server names from the worker's principal. Ported
-// from p2's backup (`apps/p2/plugins/backup/chunked-remote.ts`), unchanged in behaviour.
+// relay, `uploads.ts`). A worker only uploads its own store, or its copy (`copyName`), which the server names from the
+// worker's principal. Ported from p2's backup (`apps/p2/plugins/backup/chunked-remote.ts`), with copies.
 
 import { type Context, type Ctx, invalid, type P3Principal, type Reference } from "@earendil-works/p3/v1";
 import type { PutBatchResult, SessionSyncUploader, SyncBody } from "@earendil-works/p3/v1/worker";
@@ -23,7 +23,8 @@ export class ChunkedRemote implements SessionSyncUploader {
 		this.#with = withRemote;
 	}
 
-	putBatch(
+	// Async: a refused name rejects the returned promise, as every other failure does, instead of throwing at the call.
+	async putBatch(
 		sessionId: string,
 		after: number,
 		to: number,
@@ -32,9 +33,10 @@ export class ChunkedRemote implements SessionSyncUploader {
 		context: Context,
 		options: { readonly archive?: boolean } = {},
 	): Promise<PutBatchResult> {
-		this.#own(sessionId);
+		const copy = this.#copyOf(sessionId);
 		return this.#with(async (remote, ctx) => {
-			const begun = await remote.begin({ after, to, ...(options.archive === true ? { archive: true } : {}) }, ctx);
+			const slot = { after, to, ...(options.archive === true ? { archive: true } : {}) };
+			const begun = await remote.begin(copy === undefined ? slot : { ...slot, copy }, ctx);
 			if (begun.kind === "result") return begun.result;
 			const { upload } = begun;
 			try {
@@ -48,9 +50,11 @@ export class ChunkedRemote implements SessionSyncUploader {
 		}, context);
 	}
 
-	#own(sessionId: string): void {
-		if (sessionId !== this.#name)
-			throw invalid("args", `backup: a worker uploads only its own store, not ${sessionId}`);
+	/** The copy `sessionId` names (`copyName`), `undefined` for the store itself; another session's name is refused. */
+	#copyOf(sessionId: string): string | undefined {
+		if (sessionId === this.#name) return undefined;
+		if (sessionId.startsWith(`${this.#name}.`)) return sessionId.slice(this.#name.length + 1);
+		throw invalid("args", `backup: a worker uploads only its own store, not ${sessionId}`);
 	}
 }
 

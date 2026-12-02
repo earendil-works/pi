@@ -162,6 +162,8 @@ async function upload(dir: string): Promise<void> {
 			report: (status) => {
 				last = status;
 			},
+			// One store, alone at the target: it never diverges, so it never makes a copy.
+			describe: async () => {},
 			intervalMs: 1,
 			urgentMs: 1,
 		});

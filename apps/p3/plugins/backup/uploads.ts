@@ -9,6 +9,7 @@ import {
 	BACKGROUND_CONTEXT,
 	bool,
 	bytes,
+	type Ctx,
 	type FacetHost,
 	int,
 	invalid,
@@ -21,7 +22,17 @@ import {
 	PluginError,
 	str,
 } from "@earendil-works/p3/v1";
-import { Begun, CHUNK_BYTES, INVALID_TARGET, NO_TARGET, PutResult, UNREACHABLE } from "./contract.ts";
+import {
+	Begun,
+	CHUNK_BYTES,
+	CopyId,
+	type CopyMeta,
+	copyName,
+	INVALID_TARGET,
+	NO_TARGET,
+	PutResult,
+	UNREACHABLE,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";
@@ -32,7 +43,8 @@ export const Uploads = local("backup.uploads", {
 	version: 1,
 	params: {},
 	members: {
-		begin: method(obj({ session: str(), after: int(), to: int(), archive: opt(bool()) }), Begun),
+		begin: method(obj({ session: str(), after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) }), Begun),
+		describe: method(obj({ session: str(), copy: CopyId, at: str() })),
 		append: method(obj({ session: str(), upload: str(), bytes: bytes({ max: CHUNK_BYTES }) })),
 		finish: method(obj({ session: str(), upload: str() }), PutResult),
 		abort: method(obj({ session: str(), upload: str() })),
@@ -60,6 +72,15 @@ export function serveUploads(host: FacetHost<P3Principal>): void {
 			open.get(id)?.upload.abort();
 			open.delete(id);
 		};
+		/** The owner's target, open; refused with why when there is none or it does not open now. */
+		const openTarget = async (ctx: Ctx<P3Principal>): Promise<OpenTarget> => {
+			const choice = store.target.value;
+			if (choice === null) throw refusal(NO_TARGET, "no target chosen", messages.message("noTarget"));
+			const opened = await openChoice(targets.value, choice, ctx);
+			if (opened.kind === "unreachable") throw refusal(UNREACHABLE, "target not reachable", opened.message);
+			if (opened.kind === "invalid") throw refusal(INVALID_TARGET, "target unusable", opened.message);
+			return opened.target;
+		};
 		/** Upload `id` of `session`: a session never reaches another's. */
 		const of = (session: string, id: string): Open => {
 			const found = open.get(id);
@@ -67,18 +88,13 @@ export function serveUploads(host: FacetHost<P3Principal>): void {
 			return found;
 		};
 		return {
-			begin: async ({ session, after, to, archive }, ctx) => {
-				const choice = store.target.value;
-				if (choice === null) throw refusal(NO_TARGET, "no target chosen", messages.message("noTarget"));
-				const opened = await openChoice(targets.value, choice, ctx);
-				if (opened.kind === "unreachable") throw refusal(UNREACHABLE, "target not reachable", opened.message);
-				if (opened.kind === "invalid") throw refusal(INVALID_TARGET, "target unusable", opened.message);
-				const { target } = opened;
+			begin: async ({ session, after, to, archive, copy }, ctx) => {
+				const target = await openTarget(ctx);
 				for (const [id, earlier] of open) if (earlier.upload.session === session) drop(id);
 				// The target's write runs under no caller's context: it outlives the call that began it.
 				const upload = new StreamedUpload(session, (body) =>
 					target.remote.putBatch(
-						session,
+						copyName(session, copy),
 						after,
 						to,
 						target.device,
@@ -108,6 +124,17 @@ export function serveUploads(host: FacetHost<P3Principal>): void {
 			},
 			abort: async ({ session, upload }) => {
 				if (open.get(upload)?.upload.session === session) drop(upload);
+				return null;
+			},
+			describe: async ({ session, copy, at }, ctx) => {
+				const target = await openTarget(ctx);
+				try {
+					// What it is a copy of and where it came from are the server's to say: the worker names only the copy.
+					const meta: CopyMeta = { copyOf: session, reason: "diverged", from: target.device, at };
+					await target.remote.putMeta(copyName(session, copy), meta, ctx);
+				} finally {
+					await target.close(ctx);
+				}
 				return null;
 			},
 		};

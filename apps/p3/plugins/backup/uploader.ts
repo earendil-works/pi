@@ -5,8 +5,9 @@
 // (`uploads.ts`) become states: no target is `paused` (`no_target`), a target not reachable `retrying`, an invalid
 // one `stopped` (`invalid_target`).
 
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT, type ChordStore, type Context, PluginError } from "@earendil-works/p3/v1";
+import { BACKGROUND_CONTEXT, type ChordStore, type Context, checkValue, PluginError } from "@earendil-works/p3/v1";
 import {
 	FileSyncStateStore,
 	FlushScheduler,
@@ -15,7 +16,7 @@ import {
 	type UploadResult,
 	uploadSession,
 } from "@earendil-works/p3/v1/worker";
-import { type BackupState, type BackupStatus, INVALID_TARGET, NO_TARGET } from "./contract.ts";
+import { type BackupState, type BackupStatus, CopyId, copyName, INVALID_TARGET, NO_TARGET } from "./contract.ts";
 
 /** What `BackupUploader` is given: the store, where it uploads to and as which device, and where it reports. */
 export type BackupUploaderOptions = {
@@ -32,6 +33,8 @@ export type BackupUploaderOptions = {
 	readonly files: SyncFileSystem;
 	/** Where the backup stands, after each upload or failure. */
 	readonly report: (status: BackupStatus) => void;
+	/** Writes copy `copy`'s metadata at the target (`SessionBackup.describe`), made at `at` (ISO time). */
+	readonly describe: (copy: string, at: string, context: Context) => Promise<void>;
 	/** Scheduler delays, for tests. */
 	readonly intervalMs?: number;
 	readonly urgentMs?: number;
@@ -44,6 +47,8 @@ export class BackupUploader {
 	readonly #state: FileSyncStateStore;
 	/** A history that cannot be fixed by retrying, or an invalid target, stopped uploads: no flush runs again. */
 	#stopped = false;
+	/** The store's name at the target, once read (`#name`). */
+	#current: string | undefined;
 
 	constructor(options: BackupUploaderOptions) {
 		this.#options = options;
@@ -83,21 +88,27 @@ export class BackupUploader {
 	async #flush(context: Context): Promise<void> {
 		// Stopped: nothing is retried (the scheduler's backoff, or the next commit, would retry forever).
 		if (this.#stopped) return;
-		this.#report({ kind: "uploading" }, await this.#synced(context));
-		let result = await this.#upload(context);
+		let name = await this.#name(context);
+		this.#report({ kind: "uploading" }, await this.#synced(name, context));
+		let result = await this.#upload(name, context);
 		if (result.type === "remote_empty") {
 			// The backup was deleted at the target, maybe while this Pi was offline, so nothing cleared the bookmark:
 			// start over, the whole store from the start.
-			await this.#state.delete(this.#options.session, context);
-			result = await this.#upload(context);
+			await this.#state.delete(name, context);
+			result = await this.#upload(name, context);
 		}
-		const synced = await this.#synced(context);
+		if (result.type === "diverged" && name === this.#options.session) {
+			// Another Pi continued the session first: this store goes up whole as a copy, both histories kept.
+			name = await this.#copy(context);
+			result = await this.#upload(name, context);
+		}
+		const synced = await this.#synced(name, context);
 		switch (result.type) {
 			case "uploaded":
 			case "idle":
 				this.#report({ kind: "synced" }, synced);
 				return;
-			// A target emptied again within this flush: a target that does not keep what it took.
+			// A target emptied again within this flush (a target that does not keep what it took), or a copy diverged.
 			case "remote_empty":
 			case "diverged":
 				this.#stop(
@@ -127,9 +138,47 @@ export class BackupUploader {
 		else this.#report({ kind: "retrying", error: message }, undefined);
 	}
 
-	#upload(context: Context): Promise<UploadResult> {
-		const { store, session, device, remote } = this.#options;
-		return uploadSession({ sessionId: session, device, source: store, store: remote, state: this.#state, context });
+	#upload(name: string, context: Context): Promise<UploadResult> {
+		const { store, device, remote } = this.#options;
+		return uploadSession({ sessionId: name, device, source: store, store: remote, state: this.#state, context });
+	}
+
+	/** The store's name at the target: the session, or its copy once it diverged (`<session>.copy`, read once). */
+	async #name(context: Context): Promise<string> {
+		if (this.#current !== undefined) return this.#current;
+		const { files, bookmarks, session } = this.#options;
+		const read = await files.readTextFile(join(bookmarks, `${session}.copy`), context);
+		// A missing pointer is a store not copied; any other failure to read it fails (the file system's answer).
+		if (!read.ok && (read.error as { readonly code?: unknown }).code !== "not_found") throw read.error;
+		const copy = read.ok ? copyOf(read.value) : undefined;
+		this.#current = copyName(session, copy);
+		return this.#current;
+	}
+
+	/**
+	 * Starts a copy: its metadata at the target first (what it is a copy of, filled in by the server), then the pointer
+	 * beside the bookmark, written whole (flushed, renamed, its folder flushed), so the next start uploads the copy too.
+	 * A crash in between leaves a copy with metadata only, and the next start makes another.
+	 */
+	async #copy(context: Context): Promise<string> {
+		const { files, bookmarks, session, describe } = this.#options;
+		const copy = randomBytes(4).toString("hex");
+		const at = new Date().toISOString();
+		await describe(copy, at, context);
+		const pointer = join(bookmarks, `${session}.copy`);
+		const temporary = `${pointer}.tmp`;
+		for (const step of [
+			() => files.createDir(bookmarks, { recursive: true }, context),
+			() => files.writeFile(temporary, JSON.stringify({ copy, copyOf: session, at }), context),
+			() => files.flushFile(temporary, context),
+			() => files.renameFile(temporary, pointer, context),
+			() => files.flushDir(bookmarks, context),
+		]) {
+			const done = await step();
+			if (!done.ok) throw done.error;
+		}
+		this.#current = copyName(session, copy);
+		return this.#current;
 	}
 
 	/**
@@ -145,12 +194,24 @@ export class BackupUploader {
 		this.#options.report({ state, ...(syncedHead === undefined ? {} : { syncedHead }), at: Date.now() });
 	}
 
-	async #synced(context: Context): Promise<number | undefined> {
-		return (await this.#state.get(this.#options.session, context))?.syncedHead;
+	async #synced(name: string, context: Context): Promise<number | undefined> {
+		return (await this.#state.get(name, context))?.syncedHead;
 	}
 }
 
 /** The folder of a session's upload bookmarks for target `target`, beside its store in the worker's directory `dir`. */
 export function bookmarksOf(dir: string, target: string): string {
 	return join(dir, "backup", target);
+}
+
+/** The copy a pointer file names, or `undefined` for one this code did not write (a file on disk: a trust boundary). */
+function copyOf(text: string): string | undefined {
+	try {
+		const stored: unknown = JSON.parse(text);
+		const copy =
+			typeof stored === "object" && stored !== null ? (stored as { readonly copy?: unknown }).copy : undefined;
+		return checkValue(CopyId, copy) === undefined ? (copy as string) : undefined;
+	} catch {
+		return undefined;
+	}
 }

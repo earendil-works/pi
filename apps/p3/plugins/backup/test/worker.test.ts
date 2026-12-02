@@ -107,6 +107,7 @@ const standIn = defineFacet((host) => {
 			append: async () => null,
 			finish: async () => ({ type: "created" }),
 			abort: async () => null,
+			describe: async () => null,
 		};
 	});
 });

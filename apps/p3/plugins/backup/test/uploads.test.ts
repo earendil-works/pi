@@ -96,6 +96,37 @@ describe("a worker's upload", () => {
 		});
 	});
 
+	it("uploads a copy under its own name, with metadata the server fills in; a malformed copy id is refused", async () => {
+		await withTargets(async (world) => {
+			await folderChosen(world);
+			await world.t.root(
+				async (ctx) => {
+					const backup = await ctx.get(SessionBackup, {});
+					const begun = await backup.begin({ after: 0, to: 3, copy: "7f3a2c1e" }, ctx);
+					assert.ok(begun.kind === "upload");
+					await backup.append({ upload: begun.upload, bytes: new Uint8Array([1]) }, ctx);
+					assert.deepEqual(await backup.finish({ upload: begun.upload }, ctx), { type: "created" });
+					assert.ok(existsSync(join(world.folder, "s1.7f3a2c1e", "slots", `${slot(0)}.json`)));
+					assert.equal(existsSync(join(world.folder, "s1")), false);
+					await backup.describe({ copy: "7f3a2c1e", at: "2026-12-01T16:40:00.000Z" }, ctx);
+					const meta = JSON.parse(await readFile(join(world.folder, "s1.7f3a2c1e", "meta.json"), "utf8"));
+					assert.deepEqual(meta, {
+						copyOf: "s1",
+						reason: "diverged",
+						from: backup.device.value,
+						at: "2026-12-01T16:40:00.000Z",
+					});
+					// Only a copy id: never a name that leaves the session's own (`../other`).
+					await assert.rejects(backup.begin({ after: 0, to: 3, copy: "../other" }, ctx), (error) =>
+						isChordError(error, "invalid"),
+					);
+				},
+				context,
+				{ principal: { kind: "worker", session: "s1" } },
+			);
+		});
+	});
+
 	it("reaches its own session's uploads only, and a new begin drops the one it abandoned", async () => {
 		await withTargets(async (world) => {
 			await folderChosen(world);

@@ -66,6 +66,10 @@ export default defineFacet((host) => {
 					bookmarks: bookmarksOf(dir, target),
 					files,
 					report,
+					describe: (copy, at, context) =>
+						worker.root(async (inner) => {
+							await (await inner.get(SessionBackup, {})).describe({ copy, at }, inner);
+						}, context),
 				});
 				running = { target, uploader };
 			};
