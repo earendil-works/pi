@@ -18,7 +18,7 @@ public sealed class ScriptFailureTests
 		Assert.AreEqual(0, heard.Count, "not inside the call");
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { refused }, heard);
-		// Reported, not thrown on: a throw would end the app (Run.Unawaited; Astra, the fixes' re-review).
+		// Reported, not thrown on: a throw would end the app (Unawaited; Astra, the fixes' re-review).
 		Assert.IsTrue(first.IsCompletedSuccessfully);
 
 		var later = new TaskCompletionSource();

@@ -21,7 +21,8 @@ public interface IPiChannel
 {
 	/// <summary>
 	/// The key of the Pi's WebView2 profile (PiProfile), known before the Pi answers and the same in every run: a remote
-	/// Pi's id (ERNDL-1088); a Pi on this PC's data directory's real path in upper case, as the stand-in's folder is.
+	/// Pi's id (ERNDL-1088); a Pi on this PC's data directory's real path in upper case until its id is readable (the
+	/// stand-in's folder for now).
 	/// </summary>
 	string Key { get; }
 

@@ -88,7 +88,7 @@ public sealed class FirstValuesInstaller(Func<string, Task<string>> add, Action<
 			{
 				id = await add(HostBridge.FirstValues(values, trusted));
 			}
-			catch (Exception) when (Done || !values.Equals(areas) || trusted != origin)
+			catch (Exception) when (!values.Equals(areas) || trusted != origin)
 			{
 				// Values or an origin a later change replaced: an add no longer needed fails nothing; the next round puts
 				// the current ones in place (or finds them there), and its own failure fails the run.

@@ -146,18 +146,19 @@ check` does not cover C#.
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`) and their DevTools client (`DevTools.cs`).
-- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), Windows input by hand (`input.ps1`; the
-  UI tests do the same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the
-  page shown through UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page
-  `measure` puts in place of the stand-in's page in the published folder).
-- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development
-  build never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner,
-  2026-11-28), named from SHA-256 of `p3:<key>`, the key its data directory's real path in upper case until its id is
-  readable (ERNDL-1088), so no Pi receives another's cookies; as the macOS app's website data store per Pi. A directory
-  moved, or first seen through a link or a short name before it existed, gets a new profile (the page's local storage
-  starts empty, the old profile stays on disk); so does every Pi once, when the key becomes its id, and the stand-in
-  once, after a build from before the key was upper case. Two Pis in a case-sensitive directory (as WSL marks them)
-  whose names differ only in case share a profile. A build from before
+- `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session,
+  which releases the VM's lock when they end (`ui-test.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
+  same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through
+  UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page `measure` puts in place
+  of the stand-in's page in the published folder).
+- The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development build
+  never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
+  named from SHA-256 of `p3:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
+  in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies; as the
+  macOS app's website data store per Pi. A directory moved, or first seen through a link or a short name before it
+  existed, gets a new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi
+  once, when the key becomes its id, and the stand-in once, after a build from before the key was upper case. Two Pis in
+  a case-sensitive directory (as WSL marks them) whose names differ only in case share a profile. A build from before
   this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).
