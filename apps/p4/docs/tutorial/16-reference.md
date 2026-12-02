@@ -127,7 +127,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-interfaces-machines.md) |
 | `machineTick`, `machineAvailable`, `checkMachine` (with the type `MachineAnswer`) | the machine rule: Use of a person, Work of an agent, the server always; a refusal saying why | [9](09-interfaces-machines.md), [11](11-sessions.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
-| `callerOf`, `callerOfPrincipal`\*, `thingsSourceOf`\* (planned), `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
+| `callerOf`, `callerOfPrincipal`\*, `thingsSourceOf`\* (ERNDL-1427, planned), `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
 | `SessionAgent`\*, `callerKey`\* | the base's contract the route to a session's worker holds (declared by the base, served by the sessions plugin: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned, main names the harness plugin), and a principal's key in it | [11](11-sessions.md) |
 
 ## Page (`/v1/web`)

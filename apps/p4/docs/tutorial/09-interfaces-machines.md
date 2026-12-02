@@ -423,8 +423,8 @@ export default defineFacet((_host, self) => {
 ```
 
 The machine view for every machine (status, and Files and Terminals once they exist) comes later
-([ERNDL-1261](https://linear.app/earendil/issue/ERNDL-1261) polish, planned): one more line, `interfaceViews(self,
-MachineV1, [{ view: "environments.machine", title: messages.message("view"), area: "main", View: MachineView }])`.
+([ERNDL-1426](https://linear.app/earendil/issue/ERNDL-1426), planned): one more line, `interfaceViews(self, MachineV1,
+[{ view: "environments.machine", title: messages.message("view"), area: "main", View: MachineView }])`.
 
 - **`interfaceHeading`** names the Machines group in the add dialog; only the owner's counts.
 - **`interfaceViews`** (planned, above) offers the machine view (status, Files, Terminals) for every machine, whichever
