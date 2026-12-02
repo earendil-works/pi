@@ -148,7 +148,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			pi ??= things.pi({}, ctx);
 			return join(runtime.value.workRoot, await pi, session);
 		};
-		/** Runs `change` on agent thing `agent`'s row when it is there (`false`: it went, nothing written). */
+		/** Runs `change` while agent thing `agent`'s row is there (it went: nothing written). */
 		const onRow = (agent: string, change: (tx: Tx) => Promise<void>, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => {
 				if ((await tx.get(agents, { agent })) === undefined) return null;
@@ -302,8 +302,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 
 		/**
-		 * Writes conversation `conversation`'s choices `chosen` (the others kept): `MAIN_CONVERSATION`, or one the worker
-		 * reported; any other is refused.
+		 * Writes conversation `conversation`'s choices `chosen` (the others kept; none left: no row): `MAIN_CONVERSATION`,
+		 * or one the worker reported; any other is refused.
 		 */
 		async function choose(
 			tx: Tx,
@@ -320,13 +320,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				});
 			}
 			const before = await tx.get(settings, { agent, conversation });
-			tx.put(settings, {
-				agent,
-				conversation,
-				model: chosen.model ?? before?.model ?? UNSET,
-				location: chosen.location ?? before?.location ?? UNSET,
-				compaction: chosen.compaction ?? before?.compaction ?? UNSET,
-			});
+			const model = chosen.model ?? before?.model ?? UNSET;
+			const location = chosen.location ?? before?.location ?? UNSET;
+			const compaction = chosen.compaction ?? before?.compaction ?? UNSET;
+			// A conversation with no choice of its own left (a dropped move) has no row.
+			if (model.kind === "unset" && location.kind === "unset" && compaction.kind === "unset") {
+				tx.delete(settings, { agent, conversation });
+			} else tx.put(settings, { agent, conversation, model, location, compaction });
 		}
 
 		/**

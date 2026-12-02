@@ -263,8 +263,6 @@ describe("choices", () => {
 			{ conversation: MAIN_CONVERSATION, location: at },
 		]);
 		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, [
-			{ conversation: MAIN_CONVERSATION },
-		]);
+		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, []);
 	});
 });
