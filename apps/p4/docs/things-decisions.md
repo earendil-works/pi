@@ -986,7 +986,8 @@ problem and recommendation.
        closed only by hand; it is also the developer's view (the owner's Plugins node, tab and chip over
        `control.plugins`, D194.12, D208).
      - **Nested grids** (Mario, D186): an app view in a tab runs as it is, its own grid nested; no full-page button; the
-       tree collapses. `PaneLayout` chooses its form by its own width and scopes drops to its own layout; each grid's
+       tree collapses. `PaneLayout` chooses its form by its own width (superseded: by the viewport, target §18 and
+       §21) and scopes drops to its own layout; each grid's
        layout is the person's, per device and host (D194.8).
      - **Each view owns its piece of the address through its host** (D194.3; hosting by piece, U31): the base owns the
        front and `?view=`; `ViewRoute`, `RouteShape` (`opens` names the View menu's owner, U5), `HostedView`,

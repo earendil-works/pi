@@ -205,7 +205,7 @@ Every form that gives or withholds ticks stands on the same three layers. Use th
      local cell so that `effective` becomes `on`: off withholds when another route gives the tick, else clears; on
      gives, or clears a local ✕ when another route gives it. It is what a switch wants.
 3. **Component.** `<ShareAndTicks workspace thing layout? ticks? parties? />` draws the Who may table (`layout`:
-   `"table"` or `"cards"`, by the component's own width when left out); the Share modal is that table in a modal or
+   `"table"` or `"cards"`, by the viewport when left out: cards on a phone); the Share modal is that table in a modal or
    a phone sheet.
 
 *The three layers: the component and any custom form share the hook; the hook reads `WhoMay` and writes through

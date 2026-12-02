@@ -293,7 +293,7 @@ names here the test files that cover it:
 | `plugins/things/inherited-app.ts` | `app-address.test.ts`, `page-view.test.ts` (`useInheritedAppEntry`, through the app route and the view order) |
 | `plugins/things/invite-dialog.tsx` | `who-is-here.test.ts` (Invite) |
 | `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add) |
-| `plugins/things/use-narrow.ts` | the components at `PHONE`: `settings-view.test.ts`, `share-and-ticks.test.ts`, `what-is-here.test.ts`, `who-is-here.test.ts` |
+| `src/api/v1/viewport.ts` (`useNarrowViewport`) | the forms by the viewport: `plugins/layout/test/pane-layout.test.ts` (from the first render, following the viewport), `plugins/chrome/test/viewport.test.ts`, `settings-view.test.ts`, `share-and-ticks.test.ts`, `what-is-here.test.ts`, `who-is-here.test.ts`, `test/sheet.test.ts` |
 | `plugins/things/use-view-order.ts`, `views.ts` | `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `plugins/chrome/test/view-menu.test.ts` |
 | `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |
 | `plugins/things/page-messages.ts` | `page-messages.test.ts` (the catalog) and every component's test (its texts) |
@@ -365,6 +365,12 @@ try {
   the holds; its gate holds back every frame from the first one naming a text until the test lets them go
   (`gateFrames`, `gatedFrames`, `heldFrames`, `releaseFrames(page, count?)`), so a hold stays loading, or a call
   under way, for exactly as long as the case needs.
+- **A component's first form:** `recordAttribute(page, name)` (`plugins/things/test/page-world.ts`) records every
+  value an attribute takes on the page from its next document on, also on an element rendered and replaced before the
+  browser painted (a `MutationObserver` from the document's start), and `attributeValues` reads them (each distinct
+  value, in no defined order): a phone's Settings view only ever opens General, its pane grid is only ever chips, a
+  desktop's Who may only ever the table (`settings-view.test.ts`, `share-and-ticks.test.ts`,
+  `plugins/layout/test/pane-layout.test.ts`; the tool's own case `page-world.test.ts`).
 - **The page's history moves:** `recordHistory(page)` (`plugins/things/test/test-app-page.ts`) records every
   `pushState`, `replaceState`, `go` and `navigation.traverseTo` from the page's next document on, each with whether a
   menu or sheet was shown or hit-testable then (`historyMoves` reads them): no move may leave an entry with a popup on
