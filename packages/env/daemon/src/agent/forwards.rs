@@ -381,8 +381,12 @@ mod tests {
 
     #[test]
     fn keeps_the_forwards_when_saving_fails() {
+        // A path below a regular file cannot be written on any system (`/dev/null/…` can be on Windows).
+        let file =
+            std::env::temp_dir().join(format!("pi-env-forwards-file-{}", std::process::id()));
+        std::fs::write(&file, b"").unwrap();
         let store = Forwards {
-            path: PathBuf::from("/dev/null/forwards.json"),
+            path: file.join("forwards.json"),
             origin: None,
             list: Mutex::new(Vec::new()),
             visitors: Visitors::default(),
@@ -392,6 +396,7 @@ mod tests {
             store.handle("forwards", &json!({})).unwrap()["forwards"],
             json!([])
         );
+        std::fs::remove_file(&file).unwrap();
     }
 
     #[test]
