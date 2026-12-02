@@ -1,5 +1,6 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the providers plugin's rules and the harness's
-// interface-wide parts. Run by hand (through `heavy.sh test`), not by `npm test`:
+// The mutation check (testing.md rule 9; `test/mutate.ts`) for the providers plugin's rules, the harness's
+// interface-wide parts and readiness, and the things layer's `model` requirement. Run by hand (through `heavy.sh
+// test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/providers/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -118,6 +119,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (error instanceof PluginError && error.code === NOT_OFFERED) {",
 		replace: "if (true) {",
 		tests: [`${P}/test/models-in-use.test.ts`],
+	},
+	{
+		rule: "a model requirement refuses a model no longer offered",
+		file: "plugins/things/requires.ts",
+		find: "if (!(await offered(workspace, model, context))) {",
+		replace: "if (false) {",
+		tests: ["plugins/things/test/requires.test.ts"],
+	},
+	{
+		rule: "a model requirement asks for the model, not only its provider",
+		file: "plugins/things/model-offered.ts",
+		find: "const offered = rows.value.some(({ id }) => id === model.model);",
+		replace: "const offered = true;",
+		tests: ["plugins/things/test/requires.test.ts"],
 	},
 	{
 		rule: "a cancelled sign-in holds up no later one",
