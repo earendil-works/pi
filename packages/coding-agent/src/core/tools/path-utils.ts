@@ -43,10 +43,21 @@ export function expandPath(filePath: string): string {
 
 /**
  * Resolve a path relative to the given cwd.
- * Handles ~ expansion and absolute paths.
+ * Handles ~ expansion and absolute paths. A leading @ that some models copy from `@file` references is
+ * dropped, unless the path's first segment exists with it, such as a project's `@types` directory.
  */
 export function resolveToCwd(filePath: string, cwd: string): string {
-	return resolvePath(filePath, cwd, { normalizeUnicodeSpaces: true, stripAtPrefix: true });
+	return resolvePath(filePath, cwd, {
+		normalizeUnicodeSpaces: true,
+		stripAtPrefix: !startsWithAtEntry(filePath, cwd),
+	});
+}
+
+/** Whether the path's first segment is an existing entry whose name starts with @, such as `@types`. */
+function startsWithAtEntry(filePath: string, cwd: string): boolean {
+	const normalized = normalizePath(filePath, { normalizeUnicodeSpaces: true, expandTilde: false });
+	const firstSegment = normalized.split(/[\\/]/, 1)[0];
+	return firstSegment.length > 1 && firstSegment.startsWith("@") && fileExists(resolvePath(firstSegment, cwd));
 }
 
 export function resolveReadPath(filePath: string, cwd: string): string {

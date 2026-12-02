@@ -1536,6 +1536,31 @@ describe("tool cwd resolution", () => {
 		expect(output).toContain("ctx-cwd-ls.txt");
 	});
 
+	// #12758
+	it("write and read keep the @ of an existing @types directory", async () => {
+		mkdirSync(join(testDir, "@types"));
+		writeFileSync(join(testDir, "@types", "global.d.ts"), "declare const A: string;\n");
+
+		await createWriteToolDefinition("/").execute(
+			"test-write-at-dir",
+			{ path: "@types/env.d.ts", content: "declare const B: string;\n" },
+			undefined,
+			undefined,
+			fakeCtx(testDir),
+		);
+		const result = await createReadToolDefinition("/").execute(
+			"test-read-at-dir",
+			{ path: "@types/global.d.ts" },
+			undefined,
+			undefined,
+			fakeCtx(testDir),
+		);
+
+		expect(readFileSync(join(testDir, "@types", "env.d.ts"), "utf-8")).toBe("declare const B: string;\n");
+		expect(existsSync(join(testDir, "types"))).toBe(false);
+		expect(getTextOutput(result)).toBe("declare const A: string;\n");
+	});
+
 	it("bash uses ctx.cwd when provided", async () => {
 		const tool = createBashToolDefinition("/", { exposeSessionEnvironment: false });
 		const result = await tool.execute(
