@@ -144,6 +144,7 @@ describe("the entry points", () => {
 			"allOf",
 			"anyOf",
 			"attention",
+			"awaitWithContext",
 			"checkValue",
 			"contribute",
 			"conversationId",

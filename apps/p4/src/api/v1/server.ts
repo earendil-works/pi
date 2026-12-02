@@ -276,8 +276,9 @@ export type WorkerRunner = {
 	/**
 	 * Stops session `id`'s worker, if one runs, and deletes what its workers keep here (their directory): the session
 	 * is gone. Resolves once it is deleted; a failure rejects, and the caller tries again. An id that names no session
-	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted. `context`'s abort rejects and starts
-	 * nothing more; a deletion already begun completes (deleting again is harmless).
+	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted. `context`'s abort rejects at once (the
+	 * stop goes on without the caller) and nothing is deleted after it; a deletion begun before it finishes, and the call
+	 * resolves.
 	 */
 	remove(id: string, context: Context): Promise<void>;
 	/**

@@ -15,10 +15,11 @@
 // naming its worker's number, higher for each next worker of a session (also one a new runner starts).
 
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { getEventListeners } from "node:events";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { closeSync, constants, openSync } from "node:fs";
+import { mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -563,6 +564,75 @@ describe("the local runner's stops and exits", () => {
 		await assert.rejects(t.runner.remove("kept", aborted), /the caller left/);
 		assert.deepEqual(t.route, [], "nothing was stopped");
 		assert.deepEqual(await readdir(workers), ["kept"]);
+	});
+
+	// Astra, ERNDL-1250 core round 4: an aborted listing waited for a busy file system thread.
+	it("lets a listing's caller go at the abort while the file system is busy", async () => {
+		await mkdir(join(t.runtime.dataDir, "workers"), { recursive: true });
+		// Every thread of libuv's pool held by an open of a FIFO with no writer: the listing's read waits behind them.
+		const threads = Number(process.env.UV_THREADPOOL_SIZE ?? 4);
+		const fifos = Array.from({ length: threads }, (_, i) => join(t.runtime.dataDir, `fifo-${i}`));
+		for (const fifo of fifos) execFileSync("mkfifo", [fifo]);
+		const opens = fifos.map((fifo) => open(fifo, constants.O_RDONLY));
+		try {
+			const { context: own, cancel } = withCancel(context);
+			const listing = t.runner.stored(own);
+			cancel(new Error("test: the pass was abandoned"));
+			assert.equal(await settledSoon(listing), true, "the aborted listing waited for the file system");
+			await assert.rejects(listing, /the pass was abandoned/);
+		} finally {
+			// A writer each lets the opens finish, and the pool goes on.
+			const writers = fifos.map((fifo) => openSync(fifo, constants.O_RDWR));
+			for (const handle of await Promise.all(opens)) await handle.close();
+			for (const writer of writers) closeSync(writer);
+		}
+	});
+
+	// Astra, ERNDL-1250 core round 4: a cancel during the stop waited for the old worker's drain, then deleted.
+	it("lets its caller go at the abort while the worker's stop drains, and deletes nothing after it", async () => {
+		await mkdir(join(t.runtime.dataDir, "workers", "a"), { recursive: true });
+		await ready(t, "a");
+		const drained = Promise.withResolvers<void>();
+		const draining = Promise.withResolvers<void>();
+		t.settled = () => {
+			draining.resolve();
+			return drained.promise;
+		};
+		try {
+			const { context: own, cancel } = withCancel(context);
+			const removing = t.runner.remove("a", own);
+			await draining.promise;
+			cancel(new Error("test: the pass was abandoned"));
+			const left = await settledSoon(removing);
+			drained.resolve();
+			await assert.rejects(removing, /the pass was abandoned/);
+			assert.ok(left, "the aborted removal waited for the old worker's drain");
+			// The worker exited: the removal's stop answered and its deletion step is queued; a stop queued now runs after it.
+			await eventually(
+				() => t.reported,
+				(reported) => reported.includes("exited a"),
+			);
+			await t.runner.stop("a");
+			assert.ok((await readdir(join(t.runtime.dataDir, "workers"))).includes("a"));
+		} finally {
+			drained.resolve();
+		}
+	});
+
+	// Astra, ERNDL-1250 core round 4: a cancel right after the call, the stop of a session with no worker answering,
+	// still deleted.
+	it("deletes nothing when the abort comes right after the call, before its deletion began", async () => {
+		const workers = join(t.runtime.dataDir, "workers");
+		await mkdir(join(workers, "kept"), { recursive: true });
+		const { context: own, cancel } = withCancel(context);
+		const removing = t.runner.remove("kept", own);
+		// Before the deletion's step runs: `stop` of an id with no worker is still answering.
+		queueMicrotask(() => cancel(new Error("test: the pass was abandoned")));
+		const result = await removing.then(
+			() => "resolved",
+			() => "rejected",
+		);
+		assert.deepEqual([result, await readdir(workers)], ["rejected", ["kept"]]);
 	});
 
 	it("an exit counts once the server's store settled, its link closed first; the next start forks only then (Sol S2, S6)", async () => {

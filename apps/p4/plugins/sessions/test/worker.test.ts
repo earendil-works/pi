@@ -14,7 +14,9 @@ import {
 	contribute,
 	conversationKey,
 	defineFacet,
+	type Link,
 	MAIN_CONVERSATION,
+	memoryLinkPair,
 	type P4Principal,
 	type RefState,
 	until,
@@ -72,6 +74,22 @@ const Sleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
 	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
 });
 
+/** A deadline an hour from the test's start: every `FixedSleeper` sleeps until it. */
+const AT = Date.now() + 3_600_000;
+
+/** A sleep until `AT` (two of them, one after the other, arm the same deadline). */
+const FixedSleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
+	name: "test.fixed-sleeper",
+	version: 1,
+	initial: () => ({ phase: "sleep" }),
+	phases: {
+		sleep: (_task, runtime, ctx) => runtime.sleepUntil(AT, { phase: "end" }, ctx),
+		end: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+	},
+	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+});
+
 /** The test's worker facet: the device kind registered, a part over the interface, the sleeper. */
 const parts = defineFacet((_host, self) => {
 	thingHarness(self, Local);
@@ -79,7 +97,7 @@ const parts = defineFacet((_host, self) => {
 		called.devices = things.map(({ thing }) => thing);
 		return {};
 	});
-	self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper] })]);
+	self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper] })]);
 	contribute(_host, "test.subagents", (object) => {
 		named = object.writable<SessionAgentsMap>(new Map());
 		object.contribute(SessionAgents, named);
@@ -166,6 +184,64 @@ describe("the reporter", () => {
 			() => busy.value,
 			(value) => value === 0,
 		);
+	});
+	// Astra, ERNDL-1250 core round 4: a clear the server applied, its answer lost, then the same deadline armed again
+	// offline: nothing differed from the last answered report, so nothing was sent.
+	it("sends a whole report after one whose answer didn't arrive: a sleep armed again at the same deadline reaches A", async (t) => {
+		const session = await s.session("Robot");
+		// The server's link to the worker, its answers withheld while `withheld`.
+		let link: Link | undefined;
+		let withheld = false;
+		const accept = s.n.host.accept.bind(s.n.host);
+		t.mock.method(
+			s.n.host,
+			"accept",
+			(to: Link, ...rest: Parameters<typeof accept> extends [Link, ...infer R] ? R : never) => {
+				link = to;
+				const gated: Link = {
+					send: (bytes) => {
+						if (!withheld) to.send(bytes);
+					},
+					onMessage: (listener) => to.onMessage(listener),
+					onClose: (listener) => to.onClose(listener),
+					close: () => to.close(),
+				};
+				return accept(gated, ...rest);
+			},
+		);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const row = async () => (await s.store.agents.ofSession.page({ session }, 1, context)).items[0]!;
+		const sleep = () =>
+			harness.durable.commit(
+				(tx) =>
+					tx.createTask(FixedSleeper, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					}),
+				context,
+			);
+		const first = await sleep();
+		await eventually(row, (now) => now.wakeAt === AT);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		// The clear is applied; its answer never reaches the worker, whose link then drops.
+		withheld = true;
+		await harness.durable.abortTask(first, context);
+		await eventually(row, (now) => now.wakeAt === 0);
+		link!.close();
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		withheld = false;
+		const second = await sleep();
+		await until(harness.deadline, (value) => value.at === AT, within("armed again", context));
+		// The same worker linked again.
+		const [up, down] = memoryLinkPair();
+		worker.host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+		s.n.host.accept(down, { principal: { kind: "worker", session }, trusted: true }, context);
+		try {
+			await eventually(row, (now) => now.wakeAt === AT);
+		} finally {
+			await harness.durable.abortTask(second, context);
+		}
 	});
 });
 

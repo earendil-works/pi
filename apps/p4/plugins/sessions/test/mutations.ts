@@ -56,6 +56,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
+		rule: "a report whose answer didn't arrive makes the next one whole",
+		file: `${S}/reporter.ts`,
+		find: "this.#whole = true;\n\t\t\t\t\treturn;",
+		replace: "return;",
+		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
 		rule: "removing A removes the worker's data through the runner the route uses",
 		file: `${S}/store.ts`,
 		find: "await (await runtime.value.runner(ctx))?.remove(row.session, ctx);",

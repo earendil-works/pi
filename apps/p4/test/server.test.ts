@@ -186,11 +186,16 @@ async function server(
 	return { running: await started, ...rest };
 }
 
-/** A copy of the built-in plugins, without their tests, that a case edits and applies; removed after it. */
+/**
+ * A copy of the built-in plugins, without their tests and without the sessions plugin, that a case edits and applies;
+ * removed after it. These cases hold made-up session ids as the server, and the sessions plugin's sweep, run when a case
+ * replaces the runner, deletes what a runner keeps of a session with no agent thing's row (target §9).
+ */
 async function builtInCopy(t: TestContext): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-builtin-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	await cp(PLUGINS, dir, { recursive: true, filter: (path) => basename(path) !== "test" });
+	const sessions = join(PLUGINS, "sessions");
+	await cp(PLUGINS, dir, { recursive: true, filter: (path) => basename(path) !== "test" && path !== sessions });
 	return dir;
 }
 

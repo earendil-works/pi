@@ -30,6 +30,8 @@ import type { P4Principal } from "../../app.ts";
 // Chord's.
 export * from "@earendil-works/chord";
 export {
+	/** Waits for `promise` until it settles or `context` aborts (the abort rejects this wait only; the work goes on). */
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
 	/** A child of a context that also aborts with `signal` (a deadline: `AbortSignal.timeout(ms)`). */

@@ -1,24 +1,24 @@
 // The start pass (target §9, "Keeping a session's work going"): a session's worker keeps itself up while it has work (a
 // run under way, a Durable sleep armed), so the server starts a worker only when it could have lost it: whenever the
 // runner the route uses changes (a runner appears: the server's start, a reload of the runner plugin, whose old runner
-// stopped every worker; or a wrap over it changes), it sweeps what the workers of sessions gone kept (`sweep.ts`),
-// then starts every session whose agent thing's row says it had work in the foreground or a sleep pending, each once,
+// stopped every worker; or a wrap over it changes), it sweeps what the workers of sessions gone kept (`sweep.ts`), then
+// starts every session whose agent thing's row says it had work in the foreground or a sleep pending, each once,
 // archived ones skipped (`Things.archivedOf`); each worker arms its own sleeps again. Its source is A's own rows, what
-// the worker reported in the commit that reported it, never the World's `attention` (a projection published after
-// that commit, without the wake). Starting is holding the worker's `SessionStart` until it answers, at most four at
-// once: a Pi with many sessions to start does not fork them all in one moment.
+// the worker reported in the commit that reported it, never the World's `attention` (a projection published after that
+// commit, without the wake). Starting is holding the worker's `SessionStart` until it answers, at most four at once: a
+// Pi with many sessions to start does not fork them all in one moment.
 //
 // No order between starts and sweeps is kept across passes, and none is needed: the sweep deletes what a runner keeps
 // only for a session with no agent thing's row, and every start (this pass's, or the route's for a caller) is of a
-// session with one, whose row its `making` wrote before the commit that made the session. So a start the route
-// retries on a new runner before that runner's sweep loses nothing; it costs at most one extra hold of a session
-// already pending. A removal under way (the worker's data deleted, then the rows) may meet a start of a page read
-// before it: that start leaves data with no row, which the next sweep deletes.
+// session with one, whose row its `making` wrote before the commit that made the session. So a start the route retries
+// on a new runner before that runner's sweep loses nothing; it costs at most one extra hold of a session already
+// pending. A removal under way (the worker's data deleted, then the rows) may meet a start of a page read before it:
+// that start leaves data with no row, which the next sweep deletes.
 //
 // One pass at a time, for the runner the route uses now (the passes are the routine's calls, so a pass that fails is
-// run again after its backoff, or at once when the runner changes). A change of the runner or of the wraps abandons
-// the pass under way: its context aborts, and every runner call takes it (`stored`, `remove`), so a pass never waits
-// on an old runner's call before the next one runs.
+// run again after its backoff, or at once when the runner changes). A change of the runner or of the wraps abandons the
+// pass under way: its context aborts, and every runner call takes it (`stored`, `remove`), so a pass waits on an old
+// runner's call at most until a deletion that runner had begun finishes.
 
 import {
 	type Context,
