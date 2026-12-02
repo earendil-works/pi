@@ -28,13 +28,14 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	type InterfaceHarness,
 	type KindPart,
 	type Registry,
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { collected } from "../../../test/until.ts";
-import { AgentParts, type Own, type Parts, type Plugins } from "../agent-parts.ts";
+import { AgentParts, type InterfaceParts, type Own, type Parts, type Plugins } from "../agent-parts.ts";
 import { effectsOf } from "../effects.ts";
 
 const SESSION: HarnessSession = {
@@ -69,6 +70,12 @@ const task = (name: string) =>
 
 /** A held thing of `kind` (the parts here read only its id). */
 const held = (thing: string): HeldThing => ({ thing }) as unknown as HeldThing;
+
+/** The session's settings the readiness is asked with (one value throughout, unless a case changes it). */
+const CHOSEN = Symbol("the settings");
+
+/** No interface-wide parts. */
+const NO_INTERFACES: InterfaceParts = new Map();
 
 /** The parts table with `parts` by kind name, each from plugin `test`. */
 const partsOf = (parts: Record<string, KindPart>): Parts =>
@@ -144,6 +151,7 @@ describe("the kinds' extensions", () => {
 					return { namespace: { name: "board", description: "Boards." }, tasks: [run] };
 				},
 			}),
+			NO_INTERFACES,
 		);
 		assert.deepEqual(seen, [[]]);
 		const installed = registry.snapshot().extension("test.board");
@@ -162,11 +170,11 @@ describe("the kinds' extensions", () => {
 		const table = partsOf({ a: part("a"), b: part("b"), c: part("c") });
 		// The holding keeps an unchanged kind's array: the same arrays for a and c.
 		const [a, c] = [[], []];
-		parts.apply(holdingOf({ a, b: [held("one")], c }), table);
+		parts.apply(holdingOf({ a, b: [held("one")], c }), table, NO_INTERFACES);
 		const [beforeA, beforeC] = [registry.snapshot().extension("a"), registry.snapshot().extension("c")];
 		calls.length = 0;
 		publications = 0;
-		parts.apply(holdingOf({ a, b: [held("one"), held("two")], c }), table);
+		parts.apply(holdingOf({ a, b: [held("one"), held("two")], c }), table, NO_INTERFACES);
 		assert.deepEqual(calls, ["b"]);
 		assert.equal(publications, 1);
 		assert.deepEqual(names(), ["a", "b", "c"]);
@@ -185,10 +193,10 @@ describe("the kinds' extensions", () => {
 		const parts = agentParts();
 		const same = tool("same");
 		const table = partsOf({ a: () => ({ tools: [same] }) });
-		parts.apply(holdingOf({ a: [held("x")] }), table);
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
 		const installed = registry.snapshot().extension("a");
 		publications = 0;
-		parts.apply(holdingOf({ a: [held("x")] }), table);
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
 		assert.equal(publications, 0);
 		assert.equal(registry.snapshot().extension("a"), installed);
 	});
@@ -199,23 +207,23 @@ describe("the kinds' extensions", () => {
 		const prompts: HarnessPart["prompt"][] = [section, [section], section, undefined, [], undefined];
 		let i = 0;
 		const table = partsOf({ a: () => ({ prompt: prompts[i] }) });
-		parts.apply(holdingOf({ a: [held("0")] }), table);
+		parts.apply(holdingOf({ a: [held("0")] }), table, NO_INTERFACES);
 		const first = registry.snapshot().extension("a");
-		for (i = 1; i < 3; i++) parts.apply(holdingOf({ a: [held(String(i))] }), table);
+		for (i = 1; i < 3; i++) parts.apply(holdingOf({ a: [held(String(i))] }), table, NO_INTERFACES);
 		assert.equal(registry.snapshot().extension("a"), first);
-		parts.apply(holdingOf({ a: [held("3")] }), table);
+		parts.apply(holdingOf({ a: [held("3")] }), table, NO_INTERFACES);
 		const none = registry.snapshot().extension("a");
 		assert.notEqual(none, first);
-		for (i = 4; i < 6; i++) parts.apply(holdingOf({ a: [held(String(i))] }), table);
+		for (i = 4; i < 6; i++) parts.apply(holdingOf({ a: [held(String(i))] }), table, NO_INTERFACES);
 		assert.equal(registry.snapshot().extension("a"), none);
 	});
 
 	it("appends a kind registered later and uninstalls one whose part is gone", () => {
 		const parts = agentParts();
-		parts.apply(holdingOf({}), partsOf({ a: () => ({}), b: () => ({}) }));
-		parts.apply(holdingOf({}), partsOf({ b: () => ({}), c: () => ({}), a: () => ({}) }));
+		parts.apply(holdingOf({}), partsOf({ a: () => ({}), b: () => ({}) }), NO_INTERFACES);
+		parts.apply(holdingOf({}), partsOf({ b: () => ({}), c: () => ({}), a: () => ({}) }), NO_INTERFACES);
 		assert.deepEqual(names(), ["a", "b", "c"]);
-		parts.apply(holdingOf({}), partsOf({ c: () => ({}) }));
+		parts.apply(holdingOf({}), partsOf({ c: () => ({}) }), NO_INTERFACES);
 		assert.deepEqual(names(), ["c"]);
 	});
 
@@ -223,11 +231,11 @@ describe("the kinds' extensions", () => {
 		const parts = agentParts();
 		const shared = task("test.shared");
 		const ok = { a: () => ({ tasks: [shared] }), b: () => ({}) };
-		parts.apply(holdingOf({}), partsOf(ok));
+		parts.apply(holdingOf({}), partsOf(ok), NO_INTERFACES);
 		// b's new extension takes a's task name: refused; b was installed before and is left out now.
 		const refusing = { ...ok, b: () => ({ tasks: [task("test.shared")] }) };
-		parts.apply(holdingOf({ b: [held("x")] }), partsOf(refusing));
-		parts.apply(holdingOf({ b: [held("y")] }), partsOf(refusing));
+		parts.apply(holdingOf({ b: [held("x")] }), partsOf(refusing), NO_INTERFACES);
+		parts.apply(holdingOf({ b: [held("y")] }), partsOf(refusing), NO_INTERFACES);
 		assert.deepEqual(names(), ["a"]);
 		assert.equal(errors.filter((line) => String(line).includes("b:")).length, 1);
 	});
@@ -242,8 +250,8 @@ describe("the kinds' extensions", () => {
 					return {};
 				},
 			});
-		parts.apply(holdingOf({}), table(false));
-		parts.apply(holdingOf({ b: [held("x")] }), table(true));
+		parts.apply(holdingOf({}), table(false), NO_INTERFACES);
+		parts.apply(holdingOf({ b: [held("x")] }), table(true), NO_INTERFACES);
 		assert.deepEqual(names(), ["a"]);
 		assert.ok(errors.some((line) => String(line).includes("broken part")));
 	});
@@ -253,7 +261,7 @@ describe("the kinds' extensions", () => {
 			{ before: [defineExtension({ name: "codemode" })], after: [defineExtension({ name: "fit-images" })] },
 			pluginsOf(defineExtension({ name: "dispatcher" })),
 		);
-		parts.apply(holdingOf({}), partsOf({ a: () => ({}) }));
+		parts.apply(holdingOf({}), partsOf({ a: () => ({}) }), NO_INTERFACES);
 		assert.deepEqual(names(), ["codemode", "dispatcher", "fit-images", "a"]);
 	});
 });
@@ -287,20 +295,22 @@ describe("effects", () => {
 			await h.inspect(ctx);
 			await ran.promise;
 		};
-		parts.apply(holdingOf({}), partsOf({ a: () => ({ tasks: [old] }) }));
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ tasks: [old] }) }), NO_INTERFACES);
 		const table = partsOf({ a: () => ({ tasks: [old, renamed], effect }) });
-		parts.apply(holdingOf({ a: [held("x")] }), table);
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, [old]);
 		let ready = false;
-		const waiting = parts.ready(context).then(() => {
-			ready = true;
-		});
+		const waiting = parts
+			.ready(context, () => CHOSEN)
+			.then(() => {
+				ready = true;
+			});
 		await Promise.resolve();
 		assert.equal(ready, false);
 		ran.resolve();
 		await waiting;
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, [old, renamed]);
-		parts.apply(holdingOf({ a: [held("y")] }), table);
+		parts.apply(holdingOf({ a: [held("y")] }), table, NO_INTERFACES);
 		assert.equal(effects, 1);
 	});
 
@@ -311,13 +321,13 @@ describe("effects", () => {
 			if (fail) throw new Error("effect failed");
 		};
 		const table = partsOf({ a: () => ({ tasks: [task("test.new")], effect }) });
-		parts.apply(holdingOf({ a: [held("x")] }), table);
-		await parts.ready(context);
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
+		await parts.ready(context, () => CHOSEN);
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
 		assert.ok(errors.some((line) => String(line).includes("effect failed")));
 		fail = false;
-		parts.apply(holdingOf({ a: [held("y")] }), table);
-		await parts.ready(context);
+		parts.apply(holdingOf({ a: [held("y")] }), table, NO_INTERFACES);
+		await parts.ready(context, () => CHOSEN);
 		assert.deepEqual(
 			registry
 				.snapshot()
@@ -349,7 +359,7 @@ describe("again", () => {
 				return {};
 			},
 		});
-		parts.apply(holdingOf({}), table);
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
 		calls.length = 0;
 		refresh?.();
 		assert.deepEqual(calls, ["a"]);
@@ -370,12 +380,13 @@ describe("providers, environments, readiness", () => {
 		parts.apply(
 			holdingOf({}),
 			partsOf({ a: () => ({ providers: [one.provider] }), b: () => ({ providers: [two.provider] }) }),
+			NO_INTERFACES,
 		);
 		assert.notEqual(parts.models, first);
 		assert.equal(parts.models.getProvider("one"), one.provider);
 		assert.ok(errors.some((line) => String(line).includes("provider one")));
 		const before = parts.models;
-		parts.apply(holdingOf({ c: [] }), partsOf({ a: () => ({ providers: [] }) }));
+		parts.apply(holdingOf({ c: [] }), partsOf({ a: () => ({ providers: [] }) }), NO_INTERFACES);
 		assert.notEqual(parts.models, before);
 		assert.equal(before.getProvider("one"), one.provider, "a running stream keeps the Models it took");
 		assert.deepEqual(parts.models.getProviders(), []);
@@ -389,9 +400,9 @@ describe("providers, environments, readiness", () => {
 			a: () => ({ providers }),
 			b: (things) => ({ tools: things.map(({ thing }) => tool(thing)) }),
 		});
-		parts.apply(holdingOf({}), table);
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
 		const models = parts.models;
-		parts.apply(holdingOf({ b: [held("x")] }), table);
+		parts.apply(holdingOf({ b: [held("x")] }), table, NO_INTERFACES);
 		assert.equal(parts.models, models);
 		// Each new Models is told (the settings follower writes a model once the models have it).
 		assert.equal(composed, 1);
@@ -409,6 +420,7 @@ describe("providers, environments, readiness", () => {
 				}),
 				taken: () => ({ providers: provider("l2") }),
 			}),
+			NO_INTERFACES,
 		);
 		assert.deepEqual(parts.models.getProviders(), []);
 	});
@@ -425,6 +437,7 @@ describe("providers, environments, readiness", () => {
 				}),
 				b: () => ({ env: async () => ({ cwd: "/b" }) as never }),
 			}),
+			NO_INTERFACES,
 		);
 		assert.deepEqual(await parts.env({ machine: "m", folder: "/w" }, context), { cwd: "/b" });
 		assert.ok(errors.some((line) => String(line).includes("env broke")));
@@ -434,18 +447,26 @@ describe("providers, environments, readiness", () => {
 		const env = (cwd: string) => async () => ({ cwd }) as never;
 		// Opus's repro E: the kind's name is an always-installed extension's.
 		const losing = agentParts({}, pluginsOf(defineExtension({ name: "test.machine" })));
-		losing.apply(holdingOf({}), partsOf({ "test.machine": () => ({ env: env("/losing") }) }));
+		losing.apply(holdingOf({}), partsOf({ "test.machine": () => ({ env: env("/losing") }) }), NO_INTERFACES);
 		assert.equal(await losing.env({ machine: "m", folder: "/w" }, context), undefined);
 		// Opus's repro F: Durable refuses the kind's extension (its task is an always-installed one's).
 		registry = createRegistry();
 		const refused = agentParts({}, pluginsOf(defineExtension({ name: "p", tasks: [task("test.t")] })));
-		refused.apply(holdingOf({}), partsOf({ k: () => ({ tasks: [task("test.t")], env: env("/refused") }) }));
+		refused.apply(
+			holdingOf({}),
+			partsOf({ k: () => ({ tasks: [task("test.t")], env: env("/refused") }) }),
+			NO_INTERFACES,
+		);
 		assert.equal(registry.snapshot().extension("k"), undefined);
 		assert.equal(await refused.env({ machine: "m", folder: "/w" }, context), undefined);
 		// Astra's: a losing kind ahead of an installed one leaves the environment to the installed one.
 		registry = createRegistry();
 		const both = agentParts({}, pluginsOf(defineExtension({ name: "k" })));
-		both.apply(holdingOf({}), partsOf({ k: () => ({ env: env("/losing") }), ok: () => ({ env: env("/present") }) }));
+		both.apply(
+			holdingOf({}),
+			partsOf({ k: () => ({ env: env("/losing") }), ok: () => ({ env: env("/present") }) }),
+			NO_INTERFACES,
+		);
 		assert.deepEqual(await both.env({ machine: "m", folder: "/w" }, context), { cwd: "/present" });
 	});
 
@@ -463,11 +484,14 @@ describe("providers, environments, readiness", () => {
 				}),
 				c: () => ({ ready: () => slow.promise }),
 			}),
+			NO_INTERFACES,
 		);
 		let done = false;
-		const waiting = parts.ready(context).then(() => {
-			done = true;
-		});
+		const waiting = parts
+			.ready(context, () => CHOSEN)
+			.then(() => {
+				done = true;
+			});
 		await settled();
 		assert.equal(done, false);
 		slow.resolve();
@@ -478,18 +502,22 @@ describe("providers, environments, readiness", () => {
 		stuck.apply(
 			holdingOf({}),
 			partsOf({ a: () => ({ ready: (ctx) => untilAborted(ctx).then(() => ctx.abortSignal?.throwIfAborted()) }) }),
+			NO_INTERFACES,
 		);
 		const { context: cancelled, cancel } = withCancel(context);
-		const rejected = assert.rejects(stuck.ready(cancelled));
+		const rejected = assert.rejects(stuck.ready(cancelled, () => CHOSEN));
 		cancel(new Error("caller gone"));
 		await rejected;
 	});
 
 	it("lets the caller leave a part's ready that ignores its context", { timeout: 5000 }, async () => {
 		const parts = agentParts();
-		parts.apply(holdingOf({}), partsOf({ a: () => ({ ready: () => new Promise<void>(() => {}) }) }));
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ ready: () => new Promise<void>(() => {}) }) }), NO_INTERFACES);
 		const { context: own, cancel } = withCancel(context);
-		const rejected = assert.rejects(parts.ready(own), /the caller went/);
+		const rejected = assert.rejects(
+			parts.ready(own, () => CHOSEN),
+			/the caller went/,
+		);
 		cancel(new Error("the caller went"));
 		await rejected;
 	});
@@ -499,12 +527,14 @@ describe("providers, environments, readiness", () => {
 		const first = Promise.withResolvers<void>();
 		const second = Promise.withResolvers<void>();
 		const table = partsOf({ a: (things) => ({ ready: () => (things.length === 0 ? first : second).promise }) });
-		parts.apply(holdingOf({}), table);
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
 		let done = false;
-		const waiting = parts.ready(context).then(() => {
-			done = true;
-		});
-		parts.apply(holdingOf({ a: [held("x")] }), table);
+		const waiting = parts
+			.ready(context, () => CHOSEN)
+			.then(() => {
+				done = true;
+			});
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
 		first.resolve();
 		await settled();
 		assert.equal(done, false);
@@ -528,11 +558,14 @@ describe("providers, environments, readiness", () => {
 					},
 				}),
 			}),
+			NO_INTERFACES,
 		);
 		let done = false;
-		const waiting = parts.ready(context).then(() => {
-			done = true;
-		});
+		const waiting = parts
+			.ready(context, () => CHOSEN)
+			.then(() => {
+				done = true;
+			});
 		parts.plugins(new Map());
 		assert.equal(ran, true);
 		ready.resolve();
@@ -544,9 +577,9 @@ describe("providers, environments, readiness", () => {
 
 	it("stops waiting for an effect that ended: its kind left while it hangs", async () => {
 		const parts = agentParts();
-		parts.apply(holdingOf({}), partsOf({ a: () => ({ effect: () => new Promise<void>(() => {}) }) }));
-		const waiting = parts.ready(context);
-		parts.apply(holdingOf({}), partsOf({}));
+		parts.apply(holdingOf({}), partsOf({ a: () => ({ effect: () => new Promise<void>(() => {}) }) }), NO_INTERFACES);
+		const waiting = parts.ready(context, () => CHOSEN);
+		parts.apply(holdingOf({}), partsOf({}), NO_INTERFACES);
 		await waiting;
 	});
 
@@ -558,10 +591,11 @@ describe("providers, environments, readiness", () => {
 			parts.apply(
 				holdingOf({}),
 				partsOf({ a: () => (hang === "effect" ? { effect: () => loading } : { ready: () => loading }) }),
+				NO_INTERFACES,
 			);
 			const left = async () => {
 				const { context: own, cancel } = withCancel(context);
-				const waiting = parts.ready(own);
+				const waiting = parts.ready(own, () => CHOSEN);
 				cancel(new Error("left"));
 				await assert.rejects(waiting, /left/);
 				// A caller's context's signal: what a waiter still registered on the effect would keep.
@@ -579,10 +613,10 @@ describe("providers, environments, readiness", () => {
 		// Astra's repro (review round 3): a new caller was ready at once while the old one waited for the gone part.
 		const parts = agentParts();
 		const loading = Promise.withResolvers<void>();
-		parts.apply(holdingOf({}), partsOf({ provider: () => ({ ready: () => loading.promise }) }));
-		const old = parts.ready(context);
+		parts.apply(holdingOf({}), partsOf({ provider: () => ({ ready: () => loading.promise }) }), NO_INTERFACES);
+		const old = parts.ready(context, () => CHOSEN);
 		parts.withdraw();
-		await parts.ready(context);
+		await parts.ready(context, () => CHOSEN);
 		await old;
 		loading.resolve();
 	});
@@ -599,9 +633,17 @@ describe("providers, environments, readiness", () => {
 			},
 		});
 		const third = () => ({ env: () => ({ cwd: "third" }) as never });
-		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => void old++ as never }), third }));
+		parts.apply(
+			holdingOf({}),
+			partsOf({ first, second: () => ({ env: () => void old++ as never }), third }),
+			NO_INTERFACES,
+		);
 		const resolving = parts.env({ machine: "m", folder: "/" }, context);
-		parts.apply(holdingOf({}), partsOf({ first, second: () => ({ env: () => ({ cwd: "new" }) as never }), third }));
+		parts.apply(
+			holdingOf({}),
+			partsOf({ first, second: () => ({ env: () => ({ cwd: "new" }) as never }), third }),
+			NO_INTERFACES,
+		);
 		gate.resolve();
 		// The gives of the call's start: the replaced one is skipped, the next kind answers.
 		assert.deepEqual(await resolving, { cwd: "third" });
@@ -621,9 +663,13 @@ describe("providers, environments, readiness", () => {
 				},
 			});
 			const next = () => ({ env: () => ({ cwd: "next" }) as never });
-			parts.apply(holdingOf({}), partsOf({ a: slow, b: next }));
+			parts.apply(holdingOf({}), partsOf({ a: slow, b: next }), NO_INTERFACES);
 			const resolving = parts.env({ machine: "m", folder: "/" }, context);
-			parts.apply(holdingOf({}), partsOf({ a: () => ({ env: () => ({ cwd: "new" }) as never }), b: next }));
+			parts.apply(
+				holdingOf({}),
+				partsOf({ a: () => ({ env: () => ({ cwd: "new" }) as never }), b: next }),
+				NO_INTERFACES,
+			);
 			gate.resolve();
 			assert.deepEqual(await resolving, { cwd: "next" });
 			assert.ok(!errors.some((line) => String(line).includes("the old environment went")));
@@ -641,9 +687,10 @@ describe("providers, environments, readiness", () => {
 					},
 				}),
 			}),
+			NO_INTERFACES,
 		);
-		await Promise.all([parts.ready(context), parts.ready(context)]);
-		await parts.ready(context);
+		await Promise.all([parts.ready(context, () => CHOSEN), parts.ready(context, () => CHOSEN)]);
+		await parts.ready(context, () => CHOSEN);
 		assert.equal(calls, 1);
 	});
 
@@ -656,12 +703,15 @@ describe("providers, environments, readiness", () => {
 				a: () => ({ env: async () => undefined, ready: () => ready.promise }),
 				b: () => ({ env: async (location) => ({ cwd: location.folder }) as never }),
 			}),
+			NO_INTERFACES,
 		);
 		assert.deepEqual(await parts.env({ machine: "m", folder: "/w" }, context), { cwd: "/w" });
 		let done = false;
-		const waiting = parts.ready(context).then(() => {
-			done = true;
-		});
+		const waiting = parts
+			.ready(context, () => CHOSEN)
+			.then(() => {
+				done = true;
+			});
 		await Promise.resolve();
 		assert.equal(done, false);
 		ready.resolve();
@@ -673,8 +723,8 @@ describe("one owner per name, departures before arrivals", () => {
 	it("keeps a task that moves to a renamed kind in one change (the old kind leaves first)", () => {
 		const parts = agentParts();
 		const sweep = task("test.sweep");
-		parts.apply(holdingOf({}), partsOf({ "test.old": () => ({ tasks: [sweep] }) }));
-		parts.apply(holdingOf({}), partsOf({ "test.new": () => ({ tasks: [sweep] }) }));
+		parts.apply(holdingOf({}), partsOf({ "test.old": () => ({ tasks: [sweep] }) }), NO_INTERFACES);
+		parts.apply(holdingOf({}), partsOf({ "test.new": () => ({ tasks: [sweep] }) }), NO_INTERFACES);
 		assert.deepEqual(names(), ["test.new"]);
 		assert.deepEqual(errors, []);
 	});
@@ -687,8 +737,8 @@ describe("one owner per name, departures before arrivals", () => {
 				b: () => ({ tasks: owner === "b" ? [moving] : [] }),
 				a: () => ({ tasks: owner === "a" ? [moving] : [] }),
 			});
-		parts.apply(holdingOf({}), table("a"));
-		parts.apply(holdingOf({ a: [held("x")], b: [held("x")] }), table("b"));
+		parts.apply(holdingOf({}), table("a"), NO_INTERFACES);
+		parts.apply(holdingOf({ a: [held("x")], b: [held("x")] }), table("b"), NO_INTERFACES);
 		assert.deepEqual(registry.snapshot().extension("b")?.tasks, [moving]);
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
 		assert.deepEqual(errors, []);
@@ -704,16 +754,16 @@ describe("one owner per name, departures before arrivals", () => {
 		};
 		const table = (aHas: boolean) => partsOf({ a: () => ({ tasks: aHas ? [shared] : [] }), b });
 		const things = [held("b")];
-		parts.apply(holdingOf({ b: things }), table(true));
+		parts.apply(holdingOf({ b: things }), table(true), NO_INTERFACES);
 		assert.equal(registry.snapshot().extension("b"), undefined);
-		parts.apply(holdingOf({ a: [held("x")], b: things }), table(false));
+		parts.apply(holdingOf({ a: [held("x")], b: things }), table(false), NO_INTERFACES);
 		assert.deepEqual(calls, ["b"]);
 		assert.deepEqual(registry.snapshot().extension("b")?.tasks, [shared]);
 	});
 
 	it("refuses an always-installed extension named like a kind, and its removal leaves the kind", () => {
 		const parts = agentParts();
-		parts.apply(holdingOf({}), partsOf({ "test.a": () => ({ tasks: [task("test.a.sweep")] }) }));
+		parts.apply(holdingOf({}), partsOf({ "test.a": () => ({ tasks: [task("test.a.sweep")] }) }), NO_INTERFACES);
 		const kinds = registry.snapshot().extension("test.a");
 		parts.plugins(pluginsOf(defineExtension({ name: "test.a" })));
 		assert.equal(registry.snapshot().extension("test.a"), kinds);
@@ -730,18 +780,18 @@ describe("one owner per name, departures before arrivals", () => {
 		const parts = agentParts({ after: [fit] }, pluginsOf(defineExtension({ name: "fit-images", tasks: [] })));
 		assert.equal(registry.snapshot().extension("fit-images"), fit);
 		parts.plugins(pluginsOf());
-		parts.apply(holdingOf({}), partsOf({ "fit-images": () => ({}) }));
-		parts.apply(holdingOf({}), partsOf({}));
+		parts.apply(holdingOf({}), partsOf({ "fit-images": () => ({}) }), NO_INTERFACES);
+		parts.apply(holdingOf({}), partsOf({}), NO_INTERFACES);
 		assert.equal(registry.snapshot().extension("fit-images"), fit);
 	});
 
 	it("gives a name back to the waiting source once its owner leaves", () => {
 		const parts = agentParts();
-		parts.apply(holdingOf({}), partsOf({ shared: () => ({}) }));
+		parts.apply(holdingOf({}), partsOf({ shared: () => ({}) }), NO_INTERFACES);
 		const plugin = defineExtension({ name: "shared" });
 		parts.plugins(pluginsOf(plugin));
 		assert.notEqual(registry.snapshot().extension("shared"), plugin);
-		parts.apply(holdingOf({}), partsOf({}));
+		parts.apply(holdingOf({}), partsOf({}), NO_INTERFACES);
 		assert.equal(registry.snapshot().extension("shared"), plugin);
 	});
 
@@ -799,6 +849,7 @@ describe("calls into a part, guarded per kind", () => {
 				}),
 				b: () => ({}),
 			}),
+			NO_INTERFACES,
 		);
 		assert.deepEqual(names(), ["b"]);
 		assert.ok(errors.some((line) => String(line).includes("again broke")));
@@ -825,6 +876,7 @@ describe("calls into a part, guarded per kind", () => {
 					};
 				},
 			}),
+			NO_INTERFACES,
 		);
 		assert.equal(calls, 2);
 		assert.equal(registry.snapshot().extension("a")?.namespace?.description, "new");
@@ -842,8 +894,8 @@ describe("calls into a part, guarded per kind", () => {
 				}),
 				b: () => ({}),
 			});
-		parts.apply(holdingOf({}), table("one"));
-		parts.apply(holdingOf({ a: [held("x")] }), table("two"));
+		parts.apply(holdingOf({}), table("one"), NO_INTERFACES);
+		parts.apply(holdingOf({ a: [held("x")] }), table("two"), NO_INTERFACES);
 		assert.equal(registry.snapshot().extension("a")?.namespace?.description, "two");
 		parts.close();
 		assert.ok(errors.some((line) => String(line).includes("stop broke")));
@@ -864,8 +916,8 @@ describe("calls into a part, guarded per kind", () => {
 				};
 			},
 		});
-		parts.apply(holdingOf({}), table);
-		parts.apply(holdingOf({ a: [held("x")] }), table);
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
 		calls = 0;
 		refreshes[0]!();
 		assert.equal(calls, 0);
@@ -889,14 +941,14 @@ describe("effects, once per kind and part", () => {
 				},
 			}),
 		});
-		parts.apply(holdingOf({}), table);
-		await parts.ready(context);
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
+		await parts.ready(context, () => CHOSEN);
 		await settled();
 		assert.equal(runs, 1);
 		assert.deepEqual(installedAtRun?.tasks, []);
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, [work]);
-		parts.apply(holdingOf({ a: [held("x")] }), table);
-		await parts.ready(context);
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
+		await parts.ready(context, () => CHOSEN);
 		assert.equal(runs, 1);
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, [work]);
 	});
@@ -920,8 +972,9 @@ describe("effects, once per kind and part", () => {
 					},
 				}),
 			}),
+			NO_INTERFACES,
 		);
-		await parts.ready(context);
+		await parts.ready(context, () => CHOSEN);
 		assert.equal(refused, 0);
 		assert.ok(errors.some((line) => String(line).includes("effect threw")));
 		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
@@ -942,6 +995,7 @@ describe("effects, once per kind and part", () => {
 					},
 				}),
 			}),
+			NO_INTERFACES,
 		);
 		assert.deepEqual(registry.snapshot().extension("k")?.tasks, []);
 		parts.close();
@@ -959,11 +1013,11 @@ describe("effects, once per kind and part", () => {
 				aborted.push(ctx.abortSignal?.aborted === true);
 			},
 		});
-		parts.apply(holdingOf({}), partsOf({ a: part() }));
-		parts.apply(holdingOf({}), partsOf({ a: part() }));
+		parts.apply(holdingOf({}), partsOf({ a: part() }), NO_INTERFACES);
+		parts.apply(holdingOf({}), partsOf({ a: part() }), NO_INTERFACES);
 		await settled();
 		latch.resolve();
-		await parts.ready(context);
+		await parts.ready(context, () => CHOSEN);
 		assert.deepEqual(aborted, [true, false]);
 	});
 });
@@ -986,12 +1040,145 @@ describe("a withdrawn holding", () => {
 					},
 				}),
 			}),
+			NO_INTERFACES,
 		);
 		parts.withdraw();
 		await settled();
 		assert.deepEqual(names(), ["fit-images"]);
 		assert.deepEqual([stops, effectAborted], [1, true]);
 		assert.deepEqual(parts.models.getProviders(), []);
+	});
+});
+
+describe("readiness for the settings", () => {
+	it("asks a give's ready again for other settings, once each, and waits for that one", async () => {
+		const parts = agentParts();
+		const asked: unknown[] = [];
+		const gate = Promise.withResolvers<void>();
+		parts.apply(
+			holdingOf({}),
+			partsOf({
+				a: () => ({
+					ready: async () => {
+						asked.push(asked.length);
+						if (asked.length === 2) await gate.promise;
+					},
+				}),
+			}),
+			NO_INTERFACES,
+		);
+		await parts.ready(context, () => "first");
+		await parts.ready(context, () => "first");
+		let done = false;
+		const waiting = parts
+			.ready(context, () => "second")
+			.then(() => {
+				done = true;
+			});
+		await settled();
+		assert.equal(done, false, "waits for the readiness of the new settings");
+		gate.resolve();
+		await waiting;
+		await parts.ready(context, () => "second");
+		assert.equal(asked.length, 2);
+	});
+});
+
+describe("interface-wide parts", () => {
+	/** A held thing of `kind` implementing `face`, linked `depth` above. */
+	const implementing = (thing: string, kind: string, face: string, depth = 0): HeldThing =>
+		({ thing, kind, implements: face, depth }) as unknown as HeldThing;
+	/** The interface parts table: per interface name, each plugin's part. */
+	const interfacesOf = (parts: Record<string, Record<string, KindPart>>): InterfaceParts =>
+		new Map(
+			Object.entries(parts).map(([name, byPlugin]) => [
+				name,
+				Object.entries(byPlugin).map(([plugin, part]) => ({
+					value: {
+						interface: { name, version: 1, fingerprint: "f" },
+						part: part as unknown as InterfaceHarness["part"],
+					},
+					plugin,
+				})),
+			]),
+		);
+
+	it("gives each plugin's part every held thing implementing its interface, of every kind, the farthest first", () => {
+		const parts = agentParts();
+		const seen: string[][] = [];
+		const watching = (things: readonly HeldThing[]) => {
+			seen.push(things.map(({ thing }) => thing));
+			return { namespace: { name: "models", description: "Models." } };
+		};
+		parts.apply(
+			holdingOf({
+				"test.anthropic": [
+					implementing("b", "test.anthropic", "test.provider", 1),
+					implementing("c", "test.anthropic", "test.provider"),
+				],
+				"test.openai": [implementing("a", "test.openai", "test.provider", 1)],
+				"test.box": [implementing("x", "test.box", "test.machine")],
+			}),
+			new Map(),
+			interfacesOf({ "test.provider": { "test-models": watching } }),
+		);
+		assert.deepEqual(seen, [["a", "b", "c"]]);
+		assert.deepEqual(names(), ["test.provider@test-models"]);
+	});
+
+	it("applies every plugin's part for one interface, each under its own name, also with nothing held", () => {
+		const parts = agentParts();
+		parts.apply(
+			holdingOf({}),
+			new Map(),
+			interfacesOf({
+				"test.provider": { one: () => ({ tools: [tool("one_list")] }), two: () => ({ tools: [tool("two_list")] }) },
+			}),
+		);
+		assert.deepEqual(names(), ["test.provider@one", "test.provider@two"]);
+	});
+
+	it("calls the part again only when its things change, not when another kind's do", () => {
+		const parts = agentParts();
+		let calls = 0;
+		const table = interfacesOf({
+			"test.provider": {
+				p: () => {
+					calls++;
+					return {};
+				},
+			},
+		});
+		const anthropic = [implementing("a", "test.anthropic", "test.provider")];
+		parts.apply(holdingOf({ "test.anthropic": anthropic }), new Map(), table);
+		parts.apply(
+			holdingOf({ "test.anthropic": anthropic, "test.box": [implementing("x", "test.box", "")] }),
+			new Map(),
+			table,
+		);
+		// A new array of the same things gives nothing again.
+		parts.apply(holdingOf({ "test.anthropic": [...anthropic] }), new Map(), table);
+		assert.equal(calls, 1);
+		parts.apply(
+			holdingOf({ "test.anthropic": [...anthropic, implementing("b", "test.anthropic", "test.provider")] }),
+			new Map(),
+			table,
+		);
+		assert.equal(calls, 2);
+	});
+
+	it("composes the providers an interface part gives, and drops them with its plugin's part", () => {
+		const parts = agentParts();
+		const one = fauxProvider({ provider: "thing-1" });
+		parts.apply(
+			holdingOf({}),
+			new Map(),
+			interfacesOf({ "test.provider": { p: () => ({ providers: [one.provider] }) } }),
+		);
+		assert.equal(parts.models.getProvider("thing-1"), one.provider);
+		parts.apply(holdingOf({}), new Map(), new Map());
+		assert.deepEqual(parts.models.getProviders(), []);
+		assert.deepEqual(names(), []);
 	});
 });
 

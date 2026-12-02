@@ -306,6 +306,43 @@ describe("a worker's first input", () => {
 });
 
 describe("a submit", () => {
+	it("asks the parts' readiness again when the settings change while it waits, and waits for that one", async () => {
+		const Slow = defineThing("test.slow", { version: 1, ticks: {}, input: obj({}) });
+		const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const asked = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		let readies = 0;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Slow.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.slow", Slow, () => ({
+					ready: async () => {
+						const at = readies++;
+						asked[at]?.resolve();
+						await gates[at]?.promise;
+					},
+				})),
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		let submitted = false;
+		const submitting = harness.submit(undefined, { text: "hi", requestId: "r-settings" }, context).then((id) => {
+			submitted = true;
+			return id;
+		});
+		await asked[0]!.promise;
+		// New settings while the part's readiness for the old ones runs: its readiness is asked again for them.
+		world.settle({ ...SETTINGS, conversations: new Map() });
+		gates[0]!.resolve();
+		await asked[1]!.promise;
+		await settledFor(30);
+		assert.equal(submitted, false, "the submit waits for the readiness of the settings it runs on");
+		gates[1]!.resolve();
+		const settled = await (await harness.durable.submission(await submitting, context))!.wait(context);
+		assert.equal(settled.status, "done");
+	});
+
 	it("reaches the model the session chose, through the model provider the agent holds", async () => {
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),

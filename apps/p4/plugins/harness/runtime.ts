@@ -29,6 +29,7 @@ import {
 	HarnessSettings,
 	HeldThings,
 	type Holding,
+	InterfaceHarnessParts,
 	type OpenHarness,
 	type RunSettings,
 	SessionHarness,
@@ -74,6 +75,7 @@ type Opened = {
 export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const runtime = self.registry(WorkerRuntime);
 	const parts = self.registry(ThingHarnessParts);
+	const interfaces = self.registry(InterfaceHarnessParts);
 	const plugins = self.registry(HarnessPlugins);
 	const holding = self.registry(HeldThings);
 	const settings = self.registry(SessionSettings);
@@ -117,7 +119,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			opened.value.parts.withdraw();
 		} else if (now !== undefined) {
 			held = now;
-			opened.value.parts.apply(now, parts.value);
+			opened.value.parts.apply(now, parts.value, interfaces.value);
 		}
 	};
 	/**
@@ -125,7 +127,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 * and then, both at once, the parts are ready with their effects run and the follower has written what the settings
 	 * and the models allow (the settings and the holding come apart, and a worker's first input must run on the row's
 	 * model; settings known as none don't delay). A give started while the settings were waited for (a model provider
-	 * added) is waited for too, then the settings again, as its models may offer a choice still to write. Past the
+	 * added) is waited for too, then the settings again, as its models may offer a choice still to write; settings that
+	 * changed meanwhile ask the parts' readiness again (a new choice may wait for its model's definition). Past the
 	 * bound, or on a failure, it goes on, reported; the caller's own cancellation stays one and lets go of the caller at
 	 * once (each shared wait a `Completion` the caller leaves).
 	 */
@@ -139,7 +142,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			for (;;) {
 				const generation = opened.value.parts.generation;
 				waiting = "the parts";
-				await opened.value.parts.ready(bound);
+				// The parts' readiness is for the settings now (a changed choice may wait for a model's definition).
+				await opened.value.parts.ready(bound, () => settings.value);
 				waiting = "the settings";
 				await opened.value.settings.applied(bound);
 				if (opened.value.parts.generation === generation) break;
@@ -161,6 +165,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	);
 	self.on(holding, apply);
 	self.on(parts, apply);
+	self.on(interfaces, apply);
 	self.on(plugins, ({ value }) => opened.value.parts.plugins(value));
 	// The settings are written into the conversations' agents when they or the models change, never at a submit.
 	self.on(settings, changed);

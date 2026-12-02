@@ -130,7 +130,7 @@ function p4Side(kinds: number): ApplySide {
 		apply: (grant) => {
 			const things = new Map<string, readonly HeldThing[]>(others);
 			if (kinds > 0) things.set("bench.k0", [heldThing(0, grant === 0 ? 3 : 2)]);
-			parts.apply({ workspace: "w1", things }, table);
+			parts.apply({ workspace: "w1", things }, table, new Map());
 		},
 		publications: () => publications,
 	};

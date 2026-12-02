@@ -1,9 +1,11 @@
 // What a session's agent gets from what it holds (target §6; decisions 135, 142; p3's `agent-parts.ts`, made tidy to
 // the target): one Durable registry, one `Models` and the execution environments, kept in step with the holding
-// (`HeldThings`), the kinds' parts on this worker (`ThingHarnessParts`) and the always-installed extensions
-// (`HarnessPlugins`). At open the harness's own extensions and the always-installed ones are installed (code mode, the
-// `HarnessPlugins` ones, image fitting); each kind's part is called with every held thing of its kind (also none) and
-// its extension is installed under the kind's name (`installs.ts`: one owner per name, departures before arrivals,
+// (`HeldThings`), the kinds' parts on this worker (`ThingHarnessParts`), the interface-wide parts
+// (`InterfaceHarnessParts`) and the always-installed extensions (`HarnessPlugins`). At open the harness's own
+// extensions and the always-installed ones are installed (code mode, the `HarnessPlugins` ones, image fitting); each
+// kind's part is called with every held thing of its kind (also none), each plugin's interface-wide part with every
+// held thing implementing its interface whatever its kind (also none), and each part's extension is installed under
+// its kind's name (an interface part's under `<interface>@<plugin>`) (`installs.ts`: one owner per name, departures before arrivals,
 // never reordered), its tools behind code mode unless direct (`installed-tool.ts`). A part is another plugin's code:
 // every call into it is guarded per kind. An effect runs once per kind and part function, after the extension that
 // holds the part's new tasks back is installed; once it ran, those tasks are installed. Providers of the installed
@@ -20,6 +22,7 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	type InterfaceHarness,
 	type KindPart,
 	type Models,
 	type PromptSection,
@@ -33,6 +36,9 @@ import { Completion } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
 export type Parts = ReadonlyMap<string, TableItem<ThingHarness>>;
+
+/** The interface-wide parts by interface name, each plugin's (the composed `InterfaceHarnessParts`). */
+export type InterfaceParts = ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>;
 
 /** The always-installed extensions by name (the composed `HarnessPlugins`). */
 export type Plugins = ReadonlyMap<string, TableItem<Extension>>;
@@ -56,8 +62,11 @@ type Given = {
 	readiness: Readiness | undefined;
 };
 
-/** One give's `ready` under way or done, in a context of its own that ends with the give. */
-type Readiness = { readonly done: Completion; readonly cancel: () => void };
+/**
+ * One give's `ready` under way or done, in a context of its own that ends with the give, and the session's settings it
+ * was asked with (a part's readiness is for what the session chose: other settings ask it again).
+ */
+type Readiness = { readonly done: Completion; readonly cancel: () => void; readonly settings: unknown };
 
 /** One kind's effect, run once per part function: running (its new tasks held back) or ran. */
 type Effect = {
@@ -69,8 +78,11 @@ type Effect = {
 	readonly cancel: () => void;
 };
 
-/** What the parts were last given: the holding and the parts table. */
-type Inputs = { readonly holding: Holding; readonly parts: Parts };
+/** What the parts were last given: the holding and the parts tables. */
+type Inputs = { readonly holding: Holding; readonly parts: Parts; readonly interfaces: InterfaceParts };
+
+/** What one part is to be given: its function and the held things it is called with. */
+type Wanted = { readonly part: KindPart; readonly things: readonly HeldThing[] };
 
 /** No held thing (the same array for every kind not held, so it never counts as a change). */
 const NOTHING: readonly HeldThing[] = Object.freeze([]);
@@ -202,12 +214,14 @@ export class AgentParts {
 	}
 
 	/**
-	 * Applies `holding` with `parts`: calls each part whose held things or function changed (or that asked again),
-	 * installs what changed, and composes the providers again when they changed. Synchronous, so a submit that applies
-	 * first never runs against an older registry.
+	 * Applies `holding` with `parts` and `interfaces`: calls each part whose held things or function changed (or that
+	 * asked again), installs what changed, and composes the providers again when they changed. Synchronous, so a submit
+	 * that applies first never runs against an older registry.
 	 */
-	apply(holding: Holding, parts: Parts): void {
-		if (holding !== this.#inputs?.holding || parts !== this.#inputs.parts) this.#inputs = { holding, parts };
+	apply(holding: Holding, parts: Parts, interfaces: InterfaceParts): void {
+		const inputs = this.#inputs;
+		if (holding !== inputs?.holding || parts !== inputs.parts || interfaces !== inputs.interfaces)
+			this.#inputs = { holding, parts, interfaces };
 		this.#settle();
 	}
 
@@ -220,16 +234,19 @@ export class AgentParts {
 	/**
 	 * Resolves once every kind's contribution is complete (`ready`: a model provider's models) and every effect under
 	 * way ran, for what the parts were given last when it resolves (a give or an effect started during the wait is
-	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once,
-	 * in the give's own context, and shared by every caller; one that fails is reported and counts as ready. Rejects
-	 * when `context` is cancelled, keeping nothing of the caller in what it waited on (`Completion`).
+	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once
+	 * per value of the session's settings (`settings()`, read anew each round, so every caller asks for the same: a
+	 * changed choice may need what the part hasn't got yet, a model's definition), in the give's own context, and shared
+	 * by every caller; one that fails is reported and counts as ready. Rejects when `context` is cancelled, keeping
+	 * nothing of the caller in what it waited on (`Completion`).
 	 */
-	async ready(context: Context): Promise<void> {
+	async ready(context: Context, settings: () => unknown): Promise<void> {
 		for (;;) {
 			const generation = this.#generation;
+			const chosen = settings();
 			const waits: Promise<void>[] = [];
 			for (const [kind, given] of this.#given)
-				if (given.result.ready !== undefined) waits.push(this.#readiness(kind, given).wait(context));
+				if (given.result.ready !== undefined) waits.push(this.#readiness(kind, given, chosen).wait(context));
 			for (const effect of this.#running.values()) if (!effect.ran) waits.push(effect.done.wait(context));
 			await Promise.all(waits);
 			if (this.#generation === generation) return;
@@ -265,10 +282,11 @@ export class AgentParts {
 		this.#stale = new Map();
 		const before = this.#given;
 		const next = new Map<string, Given>();
-		for (const kind of inputs === undefined ? [] : [...before.keys(), ...inputs.parts.keys()]) {
-			const part = inputs?.parts.get(kind)?.value.part;
-			if (part === undefined || next.has(kind)) continue;
-			const things = inputs?.holding.things.get(kind) ?? NOTHING;
+		const wanted = inputs === undefined ? new Map<string, Wanted>() : wantedOf(inputs, before);
+		for (const kind of [...before.keys(), ...wanted.keys()]) {
+			const entry = wanted.get(kind);
+			if (entry === undefined || next.has(kind)) continue;
+			const { part, things } = entry;
 			const old = before.get(kind);
 			const same = old !== undefined && old.things === things && old.part === part && stale.get(kind) !== old;
 			next.set(kind, same ? old : this.#give(kind, things, part, old));
@@ -405,14 +423,22 @@ export class AgentParts {
 	}
 
 	/**
-	 * `given`'s readiness: its part's `ready` called the first time it is waited for, in a child of the harness's
-	 * context that ends with the give; a failure is reported and counts as ready (also a synchronous throw).
+	 * `given`'s readiness for `settings`: its part's `ready` called the first time it is waited for with them, in a child
+	 * of the harness's context that ends with the give (or with the next settings it is asked for: the earlier
+	 * readiness ends, its waiters go round again); a failure is reported and counts as ready (also a synchronous
+	 * throw).
 	 */
-	#readiness(kind: string, given: Given): Completion {
-		if (given.readiness !== undefined) return given.readiness.done;
+	#readiness(kind: string, given: Given, settings: unknown): Completion {
+		const before = given.readiness;
+		if (before !== undefined && before.settings === settings) return before.done;
+		if (before !== undefined) {
+			before.cancel();
+			before.done.complete();
+			this.#generation++;
+		}
 		const { context, cancel } = withCancel(this.#context);
 		const done = new Completion();
-		given.readiness = { done, cancel };
+		given.readiness = { done, cancel, settings };
 		// Called inside the async function, so a synchronous throw is a rejection like any other; only gives with a
 		// `ready` are waited for.
 		(async () => given.result.ready!(context))().then(
@@ -470,6 +496,40 @@ export class AgentParts {
 		this.#reported.add(reported);
 		reportError(`p4 harness: session ${this.#session.session}: ${key}`, error, BACKGROUND_CONTEXT);
 	}
+}
+
+/**
+ * What each part is to be given, by the name its extension is installed under: each kind's part its kind's held things;
+ * each plugin's interface-wide part (`<interface>@<plugin>`) the held things implementing its interface, of every kind,
+ * the farthest first, then by thing id (the holding's order within a kind), the array it was given last while the same
+ * things are (so an unchanged set gives nothing again). Each thing is held at its kind's current binding, the one the
+ * holding holds; a part built against an older copy of the interface gets the binding selected for it with
+ * ERNDL-1250's holding.
+ */
+function wantedOf({ holding, parts, interfaces }: Inputs, before: ReadonlyMap<string, Given>): Map<string, Wanted> {
+	const wanted = new Map<string, Wanted>();
+	for (const [kind, { value }] of parts)
+		if (value.part !== undefined) wanted.set(kind, { part: value.part, things: holding.things.get(kind) ?? NOTHING });
+	for (const [name, entries] of interfaces) {
+		const things = implementing(holding, name);
+		for (const { value, plugin } of entries) {
+			const key = `${name}@${plugin}`;
+			const old = before.get(key)?.things;
+			// An interface part is given its things as interface references: the same objects (one binding per thing here).
+			const part = value.part as unknown as KindPart;
+			wanted.set(key, { part, things: old !== undefined && sameList(old, things) ? old : things });
+		}
+	}
+	return wanted;
+}
+
+/** The held things implementing interface `name`, of every kind: the farthest first, then by thing id. */
+function implementing(holding: Holding, name: string): readonly HeldThing[] {
+	const found: HeldThing[] = [];
+	for (const things of holding.things.values())
+		for (const held of things) if (held.implements === name) found.push(held);
+	if (found.length === 0) return NOTHING;
+	return found.sort((a, b) => b.depth - a.depth || (a.thing < b.thing ? -1 : a.thing > b.thing ? 1 : 0));
 }
 
 /**
