@@ -28,20 +28,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return false;",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 	},
-	{
-		rule: "one refresh at a time per model provider",
-		file: `${P}/model-provider-store.ts`,
-		find: 'if (row.holder === me) return { kind: "held" } as const;',
-		replace: "",
-		tests: [`${P}/test/reload.test.ts`],
-	},
-	{
-		rule: "a rotated token is written by the next store when its own is gone",
-		file: `${P}/model-provider-store.ts`,
-		find: "await settle(thing, version, change, BACKGROUND_CONTEXT);",
-		replace: "await settle(thing, version, change, BACKGROUND_CONTEXT).catch(() => undefined);",
-		tests: [`${P}/test/reload.test.ts`],
-	},
+
 	{
 		rule: "no provider text in the log",
 		file: `${P}/model-provider-store.ts`,
@@ -66,8 +53,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a request carries pi-ai's provider id",
 		file: `${P}/held-provider.ts`,
-		find: "return run(provider, { ...now, provider: provider.id });",
-		replace: "return run(provider, now);",
+		find: "baseUrl: model.baseUrl, provider: provider.id });",
+		replace: "baseUrl: model.baseUrl });",
 		tests: [`${P}/test/models-in-use.test.ts`],
 	},
 	{

@@ -5,8 +5,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Provider, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Provider, type Reference, withCancel } from "@earendil-works/p4/v1";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
+import { eventually } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -94,6 +95,22 @@ describe("refreshing", () => {
 		mock.method(Date, "now", () => now + 2 * 60_000 + 1);
 		assert.equal((await store.authorize({ thing: "t1" }, context)).auth.apiKey, "a2");
 		assert.equal((await rowOf("t1"))?.status, "signedIn");
+	});
+});
+
+describe("a refresh whose caller went away", () => {
+	it("keeps the token its provider rotated", async () => {
+		await store.create({ thing: "t1", provider: "test-oauth", credential: EXPIRED }, context);
+		const caller = withCancel(context);
+		const first = store.authorize({ thing: "t1" }, caller.context).catch(() => undefined);
+		caller.cancel(new Error("the caller went away"));
+		await first;
+		// The refresh it started still ran and stored its rotation (written under a context nothing ends).
+		await eventually(
+			() => store.authorize({ thing: "t1" }, context),
+			(auth) => auth.auth.apiKey === "a1",
+		);
+		assert.equal(test.state.refreshes, 1);
 	});
 });
 
