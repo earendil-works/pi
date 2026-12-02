@@ -76,19 +76,16 @@ const MARKS = {
 	indexes: { byRow: byEq("row"), mine: byEq("person", "mark") },
 } as const;
 
-// Every person, an owner or not (index `by_owner`: the owner's picker, which walks both values to read every person
-// until a cache's rows can be read whole: ERNDL-1395).
-const PERSONS = { columns: ["person", "name", "owner"], indexes: { byOwner: byEq("owner") } } as const;
+// Every person, by key; the owner's directory reads them all (`rows()`).
+const PERSONS = { columns: ["person", "name", "owner"] } as const;
 
-// A workspace's own Guests group by its manager (index `outside_of`); a manager's groups (index `by_manager`); every
-// group, outside or not (index `by_outside`: the owner's picker, which walks both values to read every group until a
-// cache's rows can be read whole: ERNDL-1395, which removes this index).
+// A workspace's own Guests group by its manager (index `outside_of`); a manager's groups (index `by_manager`); the
+// owner's directory reads them all (`rows()`).
 const GROUPS = {
 	columns: ["group", "name", "managedBy", "managedByKey", "outside"],
 	indexes: {
 		outsideOf: byEq("managedByKey", "outside"),
 		ofManager: byEq("managedByKey"),
-		byOutside: byEq("outside"),
 	},
 } as const;
 

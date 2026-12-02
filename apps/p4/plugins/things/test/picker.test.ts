@@ -519,16 +519,8 @@ function offeredTo(caller: Caller): ReadonlySet<string> {
 	const who: Who = rules.who(caller);
 	const offered = new Set<string>();
 	if (who.everything) {
-		for (const owner of [0, 1]) {
-			for (const { person } of c.persons.index("byOwner").get(owner).values()) {
-				offered.add(partyKey({ kind: "person", person }));
-			}
-		}
-		for (const outside of [false, true]) {
-			for (const { group } of c.groups.index("byOutside").get(outside).values()) {
-				offered.add(partyKey({ kind: "group", group }));
-			}
-		}
+		for (const { person } of c.persons.rows()) offered.add(partyKey({ kind: "person", person }));
+		for (const { group } of c.groups.rows()) offered.add(partyKey({ kind: "group", group }));
 		return offered;
 	}
 	const root = c.workspaces.get({ workspace: pi })!;

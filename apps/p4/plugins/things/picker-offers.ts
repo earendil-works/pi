@@ -158,18 +158,9 @@ export class PickerOffers {
 		if (who.everything) {
 			offer.keys = NONE;
 			offer.places = [];
-			// Every person and group, through an index over both values of a column: a cache's rows can't be read
-			// whole yet (ERNDL-1395, Chord: a cached table's rows iterable).
-			for (const owner of [0, 1]) {
-				for (const { person } of c.persons.index("byOwner").get(owner).values()) {
-					count(offer, partyKey({ kind: "person", person }));
-				}
-			}
-			for (const outside of [false, true]) {
-				for (const { group } of c.groups.index("byOutside").get(outside).values()) {
-					count(offer, partyKey({ kind: "group", group }));
-				}
-			}
+			// Every person and group: the caches' rows, each once.
+			for (const { person } of c.persons.rows()) count(offer, partyKey({ kind: "person", person }));
+			for (const { group } of c.groups.rows()) count(offer, partyKey({ kind: "group", group }));
 			return;
 		}
 		const keys = partyKeysOf(who);

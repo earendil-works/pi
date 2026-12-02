@@ -66,9 +66,8 @@ export const Groups = defineTable("things.groups", {
 		outside: bool(),
 	},
 	key: ["group"],
-	// By manager (a source's cleanup, a manager's groups); by manager and outside (a workspace's Guests group); by
-	// outside (every group, the owner's picker, in two reads).
-	indexes: { by_manager: ["managedByKey"], outside_of: ["managedByKey", "outside"], by_outside: ["outside"] },
+	// By manager (a source's cleanup, a manager's groups); by manager and outside (a workspace's Guests group).
+	indexes: { by_manager: ["managedByKey"], outside_of: ["managedByKey", "outside"] },
 	exposes: GroupColumns,
 });
 
