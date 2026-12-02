@@ -310,15 +310,14 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */
 	const archive = async (parent: string, thing: string, archived: boolean) => {
 		const changes = { archivedUnder: new Set<string>() };
-		let turn = 0;
-		const after = await self.tx(async (tx) => {
-			const done = await (archived
-				? archives.archive(tx, { parent, thing }, undefined, () => {}, changes)
-				: archives.restore(tx, { parent, thing }, undefined, () => {}, changes));
-			turn = world.turn();
-			return done;
-		}, context);
-		world.archivedChanged(changes.archivedUnder, turn);
+		const after = await self.tx(
+			(tx) =>
+				archived
+					? archives.archive(tx, { parent, thing }, undefined, () => {}, changes)
+					: archives.restore(tx, { parent, thing }, undefined, () => {}, changes),
+			context,
+		);
+		world.archivedChanged(changes.archivedUnder);
 		return after;
 	};
 	return {

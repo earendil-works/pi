@@ -2119,13 +2119,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
-		rule: "an archive takes the rows naming its sessions' agents whatever their stamp (round 8)",
-		file: `${T}/archive.ts`,
-		find: "tx.updateWhere(t.workspaceMembers, (m) => inArray(m.partyKey, agents), set);",
-		replace: "tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, 0)), set);",
-		tests: [`${T}/test/archive.test.ts`],
-	},
-	{
 		rule: "a restore gives a row staying out the stamp of a workspace it names that stays archived",
 		file: `${T}/archive.ts`,
 		find: '\t\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });\n',
@@ -2163,24 +2156,17 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
-		rule: "an open archived fold reads once per write: one read started since an archive-family write's turn saw it",
+		rule: "an open archived fold reads once while a read asked waits for its turn",
 		file: `${T}/world.ts`,
-		find: "\t\tif (list.queued || (since !== undefined && list.readAt > since)) return;\n",
-		replace: "\t\tif (since === undefined && list.queued) return;\n",
-		tests: [`${T}/test/tree-lists.test.ts`],
-	},
-	{
-		rule: "an archive-family write names its turn on the store's line, which an archived fold read before it hasn't seen",
-		file: `${T}/store.ts`,
-		find: "\t\t\t\tif (archivedUnder.size > 0) turn = world?.turn() ?? 0;\n",
-		replace: "\t\t\t\tif (archivedUnder.size > 0) turn = Number.MAX_SAFE_INTEGER;\n",
+		find: "\t\tif (list.queued) return;\n",
+		replace: "",
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
 	{
 		rule: "a read of an archived fold that got its turn takes what is asked from then on",
 		file: `${T}/world.ts`,
-		find: "\t\tlist.queued = false;\n\t\tlist.readAt = this.turn();\n",
-		replace: "\t\tlist.readAt = this.turn();\n",
+		find: "\t\tlist.queued = false;\n\t}\n",
+		replace: "\t}\n",
 		tests: [`${T}/test/tree-lists.test.ts`],
 	},
 	{
@@ -2279,7 +2265,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: an archive takes the rows naming its sessions' agents elsewhere",
 		file: `${T}/archive.ts`,
-		find: "tx.updateWhere(t.workspaceMembers, (m) => inArray(m.partyKey, agents), set);",
+		find: "tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, 0)), set);",
 		replace: "",
 		tests: [`${T}/test/archive.test.ts`],
 	},

@@ -291,7 +291,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
 			const archivedUnder = new Set<string>();
-			let turn = 0;
 			const result = await self.tx(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
@@ -309,8 +308,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					retiring,
 				};
 				const result = await fn(tx, changes);
-				// An archive-family write's turn on the store's line: an archived list read since saw it.
-				if (archivedUnder.size > 0) turn = world?.turn() ?? 0;
 				// The cleanup's last step, once all the write retires is known: the persons its sources made.
 				await cleanup.settle(tx, changes);
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
@@ -322,7 +319,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return result;
 			}, ctx);
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
-			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder, turn);
+			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);

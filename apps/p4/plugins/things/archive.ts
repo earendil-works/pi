@@ -7,10 +7,10 @@
 // archive took (a row archived before by another archive keeps its own value), and each archived workspace between
 // with every row at it (its line, links, members, switches, ticks, marks; not its other children), since a live row's
 // ancestors are live; the things whose links come back come back whatever took them. A row's stamp is the archive that
-// holds it out, the value of a workspace it names that is archived: a row about a session's agent sits in a workspace
-// too, so an archive of the session takes it whatever its stamp, and a restore is one computation over that rule: a
-// row of an archive it involves comes back iff every workspace it names is live after it, else it takes the stamp of
-// one it names that stays archived. Each tells the archived folds it changes after its commit
+// holds it out, the value of a workspace it names that is archived (a row about a session's agent sits in a workspace
+// too: an archive of either takes it while it is live, and an archived one keeps the stamp it has), and a restore is one
+// computation over that rule: a row of an archive it involves comes back iff every workspace it names is live after it,
+// else it takes the stamp of one it names that stays archived. Each tells the archived folds it changes after its commit
 // (`Changes.archivedUnder`): the caches tell nothing of archived rows.
 //
 // Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
@@ -166,8 +166,8 @@ export class ArchiveWrites {
 	/**
 	 * Takes the rows of `workspaces` whose `archivedAt` is 0 into archive `value`: their lines, what is linked, given,
 	 * switched and put in there, and what other workspaces wrote about their sessions' agents (present, given or hidden
-	 * there); and every row naming those agents an archive took before (a row's stamp is the archive that holds it out:
-	 * restoring the workspace it sits in leaves it out while its session stays archived).
+	 * there). A row an archive took before keeps its stamp: a workspace it names is archived with it, and a restore gives
+	 * it the stamp of one staying archived until every one it names is live.
 	 */
 	#take(tx: Tx, workspaces: readonly string[], value: number): void {
 		const t = this.#t;
@@ -178,9 +178,9 @@ export class ArchiveWrites {
 		tx.updateWhere(t.ticks, (g) => and(inArray(g.workspace, workspaces), eq(g.archivedAt, 0)), set);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, 0)), set);
 		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.workspace, workspaces), eq(m.archivedAt, 0)), set);
-		tx.updateWhere(t.workspaceMembers, (m) => inArray(m.partyKey, agents), set);
-		tx.updateWhere(t.ticks, (g) => inArray(g.partyKey, agents), set);
-		tx.updateWhere(t.switches, (s) => inArray(s.itemKey, agents), set);
+		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, 0)), set);
+		tx.updateWhere(t.ticks, (g) => and(inArray(g.partyKey, agents), eq(g.archivedAt, 0)), set);
+		tx.updateWhere(t.switches, (s) => and(inArray(s.itemKey, agents), eq(s.archivedAt, 0)), set);
 	}
 
 	/**
