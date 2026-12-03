@@ -225,6 +225,22 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 		message: { kind: "route", version: 1, key: "/", title: "t".repeat(257), entry: "replace" },
 		expect: "report",
 	},
+	// Lengths are code points, as JSON Schema counts them, a lone surrogate one (the Windows app's review, round 1).
+	{
+		name: "route with a title of 256 supplementary characters",
+		message: { kind: "route", version: 1, key: "/", title: "\u{1F600}".repeat(256), entry: "replace" },
+		expect: "take",
+	},
+	{
+		name: "route with a title of 257 supplementary characters",
+		message: { kind: "route", version: 1, key: "/", title: "\u{1F600}".repeat(257), entry: "replace" },
+		expect: "report",
+	},
+	{
+		name: "route with a title of 256 lone surrogates",
+		message: { kind: "route", version: 1, key: "/", title: "\ud800".repeat(256), entry: "replace" },
+		expect: "take",
+	},
 	{
 		name: "route with an empty key",
 		message: { kind: "route", version: 1, key: "", title: "", entry: "push" },

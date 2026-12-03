@@ -70,9 +70,10 @@ function conformance(): string {
 		traces: TRACES,
 	};
 	// ASCII only: a character past it written as itself (DEL among them) reached the file as U+FFFD through the
-	// formatter (ERNDL-1199's report), and every host reads `\u` escapes alike.
+	// formatter (ERNDL-1199's report), and every host reads `\u` escapes alike. By UTF-16 unit, so a supplementary
+	// character is its escaped surrogate pair.
 	const ascii = JSON.stringify(cases).replace(
-		/[\u007f-\uffff]/gu,
+		/[\u007f-\uffff]/g,
 		(character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
 	);
 	return formatted(ascii, "conformance.json");
