@@ -18,12 +18,15 @@ export const PROBE = fileURLToPath(new URL("./plugins/probe/", import.meta.url))
 
 /**
  * The agents probe (`test/plugins/agents-probe/`): `SessionAgent` from the probe's answers (`letIn`, `shut`), in the
- * sessions plugin's place: `testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: ["sessions"] })`.
+ * sessions plugin's place: `testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS })`.
  */
 export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", import.meta.url));
 
-/** What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAgent`. */
-export const WITHOUT_SESSIONS = ["sessions"] as const;
+/**
+ * What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAgent`, and the
+ * coding plugin, which builds on it (its project kind reads the sessions plugin's nearest defaults).
+ */
+export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
 
 /** A person the tests sign in as. */
 export const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
