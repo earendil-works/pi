@@ -1,10 +1,11 @@
-// The agent's answer (Max's Answer spec): Elanor's `Message` without a bubble, its Markdown (the stand-in, by block),
-// its thinking folded under "Thought", and below a finished answer one quiet row: Copy answer, Quote (when the host
-// quotes into its composer: `onQuote`) and its time. A note between steps has no footer. The streaming answer is the
+// The agent's answer (Max's Answer spec; Ramiz's 4d05188c9 in p3): Markdown (the stand-in, by block, in `Prose`) in an
+// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a Message
+// is what was said to the model), its thinking folded under "Thought", and below a finished answer the answer's own
+// foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the start, its time at the end. A note between steps has no footer. The streaming answer is the
 // same row, keyed as its committed entry will be, its text from the live slice: only it re-renders per frame, and its
 // Markdown lexes only its open block.
 
-import { Collapsible, CopyButton, IconButton, Message } from "@earendil-works/elanor-react";
+import { Collapsible, CopyButton, IconButton } from "@earendil-works/elanor-react";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
@@ -69,13 +70,14 @@ function Answer(props: {
 }) {
 	const { t } = useMessages(messages);
 	const { tracker, at } = props;
-	const root = useRef<HTMLElement | null>(null);
+	const root = useRef<HTMLElement>(null);
 	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at)), [tracker, at]);
 	const format = useMessageTime();
-	// Only a finished answer shows its time: none formatted on a streaming frame.
-	const time = props.final ? format(at) : undefined;
+	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
+	// lack its time, and an invalid date throws in `toISOString` (Ramiz's).
+	const time = props.final && Number.isFinite(at) ? format(at) : undefined;
 	return (
-		<Message.Root ref={root} time={time?.label} data-transcript-answer={props.final ? "final" : "note"}>
+		<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>
 			{props.thinking === "" ? null : (
 				<Collapsible.Root>
 					<Collapsible.Trigger className={styles.thinkingTrigger}>{t("thought")}</Collapsible.Trigger>
@@ -85,19 +87,23 @@ function Answer(props: {
 				</Collapsible.Root>
 			)}
 			{props.text === "" ? null : <Markdown blocks={props.blocks} />}
-			{time === undefined ? null : (
-				<Message.Footer>
-					<Message.Actions>
+			{props.final ? (
+				<div className={styles.answerFoot}>
+					<div className={styles.answerActions}>
 						<CopyButton value={props.text} aria-label={t("copyAnswer")} copiedLabel={t("copied")} />
 						{props.onQuote === undefined ? null : (
 							<IconButton aria-label={t("quote")} data-transcript-quote="" onClick={props.onQuote}>
 								<ReplyIcon />
 							</IconButton>
 						)}
-					</Message.Actions>
-					<Message.Time dateTime={time.dateTime} />
-				</Message.Footer>
-			)}
-		</Message.Root>
+					</div>
+					{time === undefined ? null : (
+						<time className={styles.answerTime} dateTime={time.dateTime}>
+							{time.label}
+						</time>
+					)}
+				</div>
+			) : null}
+		</article>
 	);
 }

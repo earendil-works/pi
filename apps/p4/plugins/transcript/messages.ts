@@ -20,6 +20,7 @@ export const messages = defineMessages("transcript", {
 		/** A person's message (entries don't record who sent one: a neutral name, never "You"). */
 		personMessage: "Message",
 		loading: "Loading…",
+		loadingConversation: "Loading the conversation",
 		earlier: "Earlier messages",
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",

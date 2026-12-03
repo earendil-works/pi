@@ -4,7 +4,7 @@
 // (a commit, a page), the live tail only when its rows come or go. It reports the newest answer shown (`onShown`) and
 // writes no read mark. Without Read it says so; while the feed loads, a skeleton.
 
-import { Message, Text } from "@earendil-works/elanor-react";
+import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
 import {
 	type AssistantMessage,
@@ -14,7 +14,7 @@ import {
 	usePageState,
 	useRefState,
 } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { answerOf, contentOf, imagesOf, textOf } from "./content.ts";
 import { TranscriptFeed } from "./contract.ts";
 import type { Quote, TranscriptProps } from "./contract.web.ts";
@@ -78,13 +78,39 @@ function Held(props: TranscriptProps & { readonly parts: TranscriptParts; readon
 	}
 }
 
-/** A conversation still loading: a few message-shaped placeholders. */
+/**
+ * A conversation in its simplest shape while it loads: a question of one line, then an answer of this many lines, three
+ * times; it ends with an answer, as the transcript opens at its end (Ramiz's 4d05188c9).
+ */
+const LOADING_ANSWERS = [3, 4, 3] as const;
+
+/**
+ * A conversation still loading: a question is a loading bubble at the end side (`Message.Skeleton`), an answer lines of
+ * text across the column, not a bubble (Max's Message spec: "For a conversation that is still loading: use Skeleton
+ * instead"). A progress bar, not a live region: Elanor's skeletons are hidden from assistive technology, and
+ * "Loading…" is no announcement.
+ */
 function Loading() {
+	const { t } = useMessages(messages);
 	return (
-		<div className={styles.loading} aria-busy="true" data-transcript-loading="">
-			<Message.Skeleton />
-			<Message.Skeleton align="end" lines={1} />
-			<Message.Skeleton lines={3} />
+		<div
+			className={styles.loading}
+			role="progressbar"
+			aria-label={t("loadingConversation")}
+			aria-busy="true"
+			data-transcript-loading=""
+		>
+			{LOADING_ANSWERS.map((lines, index) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: the rows are a fixed list.
+				<Fragment key={index}>
+					<Message.Skeleton align="end" lines={1} />
+					<Prose>
+						<Text>
+							<SkeletonText lines={lines} />
+						</Text>
+					</Prose>
+				</Fragment>
+			))}
 		</div>
 	);
 }

@@ -233,6 +233,60 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.ok(labels.length > 0 && labels.every((label) => label === "Message"), JSON.stringify(labels));
 			});
 
+			// Ramiz's 4d05188c9 (p3): the agent's answer is Markdown in an article of its own, never a Message; its foot is
+			// the transcript's own.
+			it("draws a finished answer as an article of its own, its foot Copy and Quote, then its time", async () => {
+				await w.show(deploy);
+				await w.shows('[data-transcript-answer="final"]');
+				const answer = await read<{ tag: string; message: boolean; foot: string[]; time: string }>(
+					w,
+					`(() => { const answer = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
+						const time = answer.querySelector("time");
+						return {
+							tag: answer.tagName,
+							message: answer.hasAttribute("data-align") || answer.hasAttribute("aria-roledescription"),
+							foot: [...time.parentElement.querySelectorAll("button, time")].map((e) => e.getAttribute("aria-label") ?? "time"),
+							time: time.textContent,
+						}; })()`,
+				);
+				assert.equal(answer.tag, "ARTICLE");
+				assert.equal(answer.message, false, "an answer is no Message");
+				assert.deepEqual(answer.foot, ["Copy answer", "Quote", "time"], "the actions first, the time at the end");
+				assert.match(answer.time, /^\d{2}:\d{2}$/);
+			});
+
+			// Ramiz's 4d05188c9 (p3): while a conversation loads, a question's bubble and an answer's lines, three times,
+			// as a progress bar.
+			it("while a conversation loads, a progress bar of question bubbles and answer lines", async () => {
+				const loading = await w.session("Loading");
+				await w.show(deploy, loading);
+				// The other conversation's hold is held back: it stays loading until released.
+				await gateFrames(w.page, loading);
+				await w.page.browser.click("[data-probe-switch]");
+				await w.shows("[data-transcript-loading]");
+				const skeleton = await read<{
+					role: string | null;
+					label: string | null;
+					bubbles: number;
+					answers: number;
+				}>(
+					w,
+					`(() => { const l = document.querySelector("[data-transcript-loading]"); return {
+						role: l.getAttribute("role"),
+						label: l.getAttribute("aria-label"),
+						bubbles: l.querySelectorAll("[data-align='end']").length,
+						answers: [...l.children].filter((e) => !e.hasAttribute("data-align")).length,
+					}; })()`,
+				);
+				await releaseFrames(w.page);
+				assert.deepEqual(
+					skeleton,
+					{ role: "progressbar", label: "Loading the conversation", bubbles: 3, answers: 3 },
+					"the skeleton: a progress bar of three questions and answers",
+				);
+				await w.shows("[data-transcript-scroller]");
+			});
+
 			// Ramiz's 0aadb2233 (p3): a person's message on Elanor's Message, its pictures on ImageGrid.
 			it("draws a person's message as Ramiz's: pictures above the text, Show more, its time; a lone picture at its shape", async () => {
 				const pictures = await w.session("Pictures");

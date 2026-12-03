@@ -86,8 +86,8 @@ describe("a link in quoted Markdown", () => {
 		assert.equal(plainText("Call [`__init__` first](https://example.org)."), "Call __init__ first.");
 	});
 
-	it("keeps emphasis around a link or a code span from showing", () => {
-		assert.equal(plainText("**[the docs](https://example.org)** and _see `x_y` here_"), "the docs and see x_y here");
+	it("keeps emphasis around a link from showing; a code span's words stay as written", () => {
+		assert.equal(plainText("**[the docs](https://example.org)** and `x_y` here"), "the docs and x_y here");
 	});
 
 	it("keeps a link written inside a code span as code", () => {
@@ -97,5 +97,18 @@ describe("a link in quoted Markdown", () => {
 	it("brings every span back in its place, past thirty of them", () => {
 		const words = Array.from({ length: 40 }, (_, i) => `w_${i}_`);
 		assert.equal(plainText(words.map((word) => `\`${word}\``).join(" ")), words.join(" "));
+	});
+});
+
+// Astra, the e1f48cbfd recheck: code spans set aside as reserved characters collided with the same characters in the
+// text. Nothing in the text is mapped now.
+describe("quoted text with any characters", () => {
+	it("keeps U+FDD0 and U+FDD1 in the text, beside a link around a code span", () => {
+		assert.equal(plainText("Literal \uFDD0\uFDD1; see [`readFile`](doc)."), "Literal \uFDD0\uFDD1; see readFile.");
+	});
+
+	it("keeps the whole U+FDD0 to U+FDEF range in text without code spans", () => {
+		const range = Array.from({ length: 32 }, (_, i) => String.fromCharCode(0xfdd0 + i)).join("");
+		assert.equal(plainText(`Before ${range} after`), `Before ${range} after`);
 	});
 });

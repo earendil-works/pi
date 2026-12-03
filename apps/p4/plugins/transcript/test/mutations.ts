@@ -360,15 +360,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a code span keeps its words verbatim",
 		file: `${T}/quote-text.ts`,
-		find: "const masked = joined.replace(CODE_SPAN, (_span, _ticks, words: string) => mark(spans.push(words) - 1));",
-		replace: 'const masked = joined.replace(CODE_SPAN, "$2");',
+		find: "plain += unemphasized(linked.slice(at, span.index)) + span[2];",
+		replace: "plain += unemphasized(linked.slice(at, span.index)) + unemphasized(span[2]);",
 		tests: [`${T}/test/quote-text.test.ts`],
 	},
 	{
 		rule: "a link around a code span shows its label",
 		file: `${T}/quote-text.ts`,
-		find: '.replace(/!?\\[([^\\]]*)\\]\\([^)]*\\)/g, "$1")',
-		replace: '.replace(/!?\\[([^\\]\\uFDD0]*)\\]\\([^)]*\\)/g, "$1")',
+		find: "|!?\\[((?:[^\\]`]|(`+)[\\s\\S]*?\\3)*)\\]",
+		replace: "|!?\\[([^\\]`]*)\\]",
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
+		rule: "a link written inside a code span stays code",
+		file: `${T}/quote-text.ts`,
+		find: "const LINK_OR_SPAN = /(`+)[\\s\\S]*?\\1|!?",
+		replace: "const LINK_OR_SPAN = /(?!x)x(`+)[\\s\\S]*?\\1|!?",
 		tests: [`${T}/test/quote-text.test.ts`],
 	},
 	{
@@ -385,6 +392,23 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (true) return",
 		tests: PAGE,
 		fails: "the quote in plain text",
+	},
+	{
+		rule: "the loading skeleton is a progress bar, not a live region",
+		file: `${T}/transcript-view.tsx`,
+		find: 'role="progressbar"',
+		replace: 'role="status"',
+		tests: PAGE,
+		fails: "the skeleton: a progress bar of three questions and answers",
+	},
+	{
+		rule: "an answer is no Message",
+		file: `${T}/rows/answer-row.tsx`,
+		find: '<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>',
+		replace:
+			'<article ref={root} className={styles.answer} aria-roledescription="message" data-transcript-answer={props.final ? "final" : "note"}>',
+		tests: PAGE,
+		fails: "an answer is no Message",
 	},
 	{
 		rule: "a skeleton until the first view arrives",

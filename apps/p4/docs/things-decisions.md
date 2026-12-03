@@ -2137,5 +2137,6 @@ builds it.
        before keeps the last (no oscillation at an edge); earlier pages load within 3 viewports of the loaded start,
        or while following with less than a viewport above.
      - **Stand-ins until Elanor has the parts:** Markdown (Marked's lexer onto Elanor's parts), Marker, Ticker and
-       Notice live in `transcript/stand-ins/`, each naming the Elanor component that replaces it; the answer is
-       Elanor's `Message` without a bubble. Elanor's Markdown must take one block at a time with the same memo.
+       Notice live in `transcript/stand-ins/`, each naming the Elanor component that replaces it; the answer is its
+       Markdown in an article of its own with the transcript's own foot, never a `Message` (Max's Message spec: a
+       Message is what was said to the model). Elanor's Markdown must take one block at a time with the same memo.
