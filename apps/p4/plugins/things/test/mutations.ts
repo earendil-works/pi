@@ -341,6 +341,15 @@ const APPS: readonly Mutation[] = [
 		fails: "one step to the Settings face, the entries before it kept",
 	},
 	{
+		rule: "ERNDL-1504 the address's resolution is written in place: a cold link leaves no entry behind (in a browser)",
+		file: "src/api/v1/route.ts",
+		find: 'historyOf(window).replace(undefined, (state) => (keyOf(state) === "" ? keyed(state) : undefined));',
+		// Astra, ERNDL-1504 round 1 recheck: the first entry keyed by a push left `…/t/<tag>` behind its Settings.
+		replace: 'if (keyOf(window.history.state) === "") historyOf(window).push(location.href, keyed);',
+		tests: [`${T}/test/page-view.test.ts`],
+		fails: "no entry names no face",
+	},
+	{
 		rule: "ERNDL-1409 DefaultApp: only an owner is granted set",
 		file: `${T}/default-app-object.ts`,
 		find: "(owner ? OWNER : PERSON)",

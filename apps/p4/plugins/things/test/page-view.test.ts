@@ -282,6 +282,9 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 							face,
 							"a kind with no view opens its Settings face, written in place",
 						);
+						// In place: no history entry is left naming the address without a face.
+						const { urls } = await page.browser.history();
+						assert.equal(urls.filter((url) => url.endsWith(`/t/${tag}`)).length, 0, "no entry names no face");
 						await settingsOf(page, "thing");
 						// From its workspace's What is here, as a person reaches it: exactly one step, and one Back returns.
 						await page.open(pathTo([tree.pi, P], "/settings"));
