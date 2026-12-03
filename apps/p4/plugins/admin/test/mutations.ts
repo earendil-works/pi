@@ -123,8 +123,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1509: a tab's content renders again only for its own key, face, piece and host",
 		file: `${A}/admin-tabs.tsx`,
-		find: "}, (a, b) => samePart(a, b) && a.host === b.host && samePiece(a.piece, b.piece));",
-		replace: "}, () => false);",
+		find: "(a, b) => samePart(a, b) && a.host === b.host && samePiece(a.piece, b.piece),",
+		replace: "() => false,",
 		tests: [`${A}/test/tab-renders.test.ts`],
 		fails: "Coding's tab rendered for Recipes' opening",
 	},
