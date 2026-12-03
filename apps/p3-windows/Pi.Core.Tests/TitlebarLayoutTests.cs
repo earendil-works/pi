@@ -99,6 +99,22 @@ public sealed class TitlebarLayoutTests
 	}
 
 	[TestMethod]
+	public void TheCursorIsLookedAtEachFrameOnlyInAShownPagesTitlebarArea()
+	{
+		// Astra, review of the migration, round 9 and 10: covered, the whole bar is caption, and the poll cost a frame
+		// each.
+		layout.Measure(Windowed);
+		layout.Pointer(new PhysicalPoint(30, 45));
+		Assert.IsFalse(layout.LookEachFrame, "covered");
+		layout.Cover(false);
+		Assert.IsTrue(layout.LookEachFrame, "in a shown page's bar");
+		layout.Pointer(new PhysicalPoint(30, 72));
+		Assert.IsFalse(layout.LookEachFrame, "below the bar");
+		layout.Pointer(null);
+		Assert.IsFalse(layout.LookEachFrame, "not over the window");
+	}
+
+	[TestMethod]
 	public void ShownTheCaptionIsOnlyThePixelThePageAnsweredFree()
 	{
 		layout.Measure(Windowed);

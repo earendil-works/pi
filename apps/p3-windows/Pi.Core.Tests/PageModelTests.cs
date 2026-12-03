@@ -73,18 +73,21 @@ public sealed class PageModelTests
 		/// <summary>The model's <c>Stamp</c>, taken as PageHost takes it when the hello's script is sent.</summary>
 		public Func<long, ScriptStamp> Stamp { get; set; } = null!;
 
-		/// <summary>The numbers the model took: one it took but never sent is never <see cref="Sequence"/>.</summary>
+		/// <summary>The numbers taken, for the hellos and the test's changes (<c>Change</c>), as the bridge's.</summary>
 		long taken;
 
+		/// <summary>Takes the next number, as the bridge does for a hello or a change: none while signed out.</summary>
 		public long? TakeNumber() => Trusted is null ? null : ++taken;
 
 		public long LatestNumber => taken;
 
-		public void SendHello(long number)
+		public long? SendHello()
 		{
+			if (TakeNumber() is not { } number) return null;
 			Sequence = number;
 			Hellos.Add(number);
 			Asked.Add(Stamp(number));
+			return number;
 		}
 
 		public void GiveAgain() => GivenAgain++;
@@ -301,7 +304,8 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.NavigationCompleted(2, unreachable: false);
-		Assert.AreEqual(Loading(null, document: false), model.State, "nothing to ask yet");
+		Assert.AreEqual(
+			Loading(null, navigating: true, document: false), model.State, "nothing asked; navigation 1 may commit");
 		int givenAgain = view.GivenAgain;
 		model.ContentLoading(1, errorPage: false, PiPage);
 		Assert.AreEqual(Loading(view.Sequence), model.State);
@@ -388,6 +392,39 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void AReadyKeptIsShownOnlyOnceNoNavigationMayStillCommit()
+	{
+		// Astra, review of the migration, round 10: document C asked, A and B start, C says ready, B ends as a download
+		// while A may still commit: C was shown at B's end, and covered again at A's commit.
+		foreach (bool commits in new[] { false, true })
+		{
+			Make();
+			SignInAndLoad();
+			model.ContentLoading(1, errorPage: false, PiPage);
+			model.NavigationCompleted(1, unreachable: false);
+			long c = view.Sequence;
+			model.NavigationStarting(2, Link.ToString(), ByPage);
+			model.NavigationStarting(3, Link.ToString(), ByPage);
+			model.Message(Pi.ToString(), Ready(c));
+			model.NavigationCompleted(3, unreachable: false);
+			Assert.IsInstanceOfType<WindowState.Loading>(model.State, $"2 may still commit (commits: {commits})");
+			if (commits)
+			{
+				// Its document is the window's to ask: C's ready counts no more.
+				model.ContentLoading(2, errorPage: false, PiPage);
+				Assert.AreEqual(Loading(view.Sequence), model.State);
+				model.Message(Pi.ToString(), Ready(view.Sequence));
+			}
+			else
+			{
+				// Cancelled: C stays, and its ready kept shows it.
+				model.NavigationCompleted(2, unreachable: false);
+			}
+			Assert.AreEqual(new WindowState.Shown(Pi, false), model.State, $"commits: {commits}");
+		}
+	}
+
+	[TestMethod]
 	public void AnAboutPageAReplacedNavigationLeftIsNoDocumentOfThePi()
 	{
 		// Astra, review of the migration, round 3: an `about:blank` the window let load was kept when the latest
@@ -411,7 +448,7 @@ public sealed class PageModelTests
 		Make();
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false, "about:blank");
-		Assert.AreEqual(Loading(view.Sequence, navigating: true, document: false), model.State);
+		Assert.AreEqual(Loading(view.Sequence, document: false), model.State, "no navigation may still commit");
 	}
 
 	[TestMethod]
@@ -1202,7 +1239,10 @@ public sealed class PageModelTests
 		var redirect = new NavigationCause(UserInitiated: false, Redirected: true);
 		Assert.AreEqual(new Navigation.Allow(), model.NavigationStarting(1, LinkOf(5).ToString(), redirect));
 		model.ContentLoading(2, errorPage: false, PiPage);
-		Assert.AreEqual(Loading(view.Sequence), model.State, "2 is still the latest");
+		// The redirect did not start a navigation of its own: 1 may still commit as it was.
+		Assert.AreEqual(Loading(view.Sequence, navigating: true), model.State, "1 may still commit");
+		model.NavigationCompleted(1, unreachable: false);
+		Assert.AreEqual(Loading(view.Sequence), model.State);
 	}
 
 	[TestMethod]

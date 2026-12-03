@@ -74,11 +74,8 @@ public sealed partial class PiWindow : Window
 		FullScreenKey.Attach(this, messages, ToggleFullScreen);
 		CursorWatch.Start(this, messages.Window, cursor =>
 		{
-			var at = layout.Pointer(cursor);
-			page?.PointerAt(at);
-			// Each frame only where a shown page hears of the pointer: covered, the whole bar is caption anyway (Astra,
-			// review of the migration, round 9).
-			return at is not null && !layout.Covered;
+			page?.PointerAt(layout.Pointer(cursor));
+			return layout.LookEachFrame;
 		});
 		Root.Loaded += OnLoaded;
 		Root.SizeChanged += OnSizeChanged;

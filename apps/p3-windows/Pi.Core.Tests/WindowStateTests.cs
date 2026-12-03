@@ -1,19 +1,19 @@
 // The window's states and their transitions (WindowState.cs), event by event as the macOS app's: signing in, waiting
-// for a Pi and measuring before the first load; a commit covers the new document and has the app say hello, and only
-// the latest navigation's document of the Pi ends the wait for it (a replaced navigation's or an error page's leaves it
-// under way, and a ready kept is dropped); whether a document of the Pi is there (committed since the sign-in on its
-// origin, by whichever navigation; no error page, no `about:` page); the hello's number is what a ready must reach, and
-// the pointer is given again; a ready with that number or a later one shows the document of the Pi there, an older one,
-// one with nothing asked or one with no document of the Pi there shows nothing; a ready during a navigation away is
-// kept and shows the document when the latest navigation ends without a commit, also when another replaced the first;
-// a page hello covers and has the app say hello again, a hello in another version and a bye cover and ask nothing (both
-// drop what was asked and a ready kept); the window lost its Pi, and signs in again, once no navigation is under way,
-// when the latest navigation failed as if the Pi were gone and left no document of the Pi, or when the document there
-// was cut off before it was shown; a download does not itself sign in; each reachable state's debug string and
-// progress indicator, in the macOS app's words; the owner link is in no state's or event's text; and which navigation
-// counts (NavigationIds.cs): the latest of this sign-in, none of an earlier one, and whether the navigation that
-// committed the document there failed before it was shown. The shared traces: ConformanceTests; the events in the
-// order WebView2 raises them, through the production glue: PageModelTests.
+// for a Pi and measuring before the first load; a commit covers the new document and has the app say hello, and ends
+// the wait once no navigation may still commit (a commit while one may leaves it under way, and a ready kept is
+// dropped); whether a document of the Pi is there (committed since the sign-in on its origin, by whichever navigation;
+// no error page, no `about:` page); the hello's number is what a ready must reach, and the pointer is given again; a
+// ready with that number or a later one shows the document of the Pi there, an older one, one with nothing asked or one
+// with no document of the Pi there shows nothing; a ready during a navigation away is kept and shows the document once
+// no navigation may still commit, also when another replaced the first; a page hello covers and has the app say hello
+// again, a hello in another version and a bye cover and ask nothing (both drop what was asked and a ready kept); the
+// window lost its Pi, and signs in again, once no navigation may still commit, when the latest navigation failed as if
+// the Pi were gone and left no document of the Pi, or when the document there was cut off before it was shown; a
+// download does not itself sign in; each reachable state's debug string and progress indicator, in the macOS app's
+// words; the owner link is in no state's or event's text; and what is known of the navigations (NavigationIds.cs):
+// which of this sign-in's may still commit and when they settled, none of an earlier one's, whether the latest failed,
+// and whether the navigation that committed the document there failed before it was shown. The shared traces:
+// ConformanceTests; the events in the order WebView2 raises them, through the production glue: PageModelTests.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -93,17 +93,24 @@ public sealed class WindowStateTests
 	}
 
 	static readonly WindowEvent Started = new WindowEvent.NavigationStarted();
-	static readonly WindowEvent Ended = new WindowEvent.NavigationEnded(Replaced: false);
-	static readonly WindowEvent Replaced = new WindowEvent.NavigationEnded(Replaced: true);
+	/// <summary>A navigation ended, and none may still commit.</summary>
+	static readonly WindowEvent Ended = new WindowEvent.NavigationEnded(Settled: true);
 
-	/// <summary>The latest navigation's document of the Pi.</summary>
-	static readonly WindowEvent LatestsDocument = new WindowEvent.Committed(PiDocument: true, Latest: true);
+	/// <summary>
+	/// A navigation ended while another may still commit (a replaced one's end, or the latest's before it).
+	/// </summary>
+	static readonly WindowEvent Replaced = new WindowEvent.NavigationEnded(Settled: false);
 
-	/// <summary>A replaced navigation's document of the Pi.</summary>
-	static readonly WindowEvent ReplacedsDocument = new WindowEvent.Committed(PiDocument: true, Latest: false);
+	/// <summary>A document of the Pi, and no navigation may still commit (the latest's, as a rule).</summary>
+	static readonly WindowEvent LatestsDocument = new WindowEvent.Committed(PiDocument: true, Settled: true);
 
-	/// <summary>WebView2's error page, committed as a navigation's own failure, or an <c>about:</c> page.</summary>
-	static readonly WindowEvent ErrorPage = new WindowEvent.Committed(PiDocument: false, Latest: false);
+	/// <summary>A document of the Pi while another navigation may still commit (a replaced one's, as a rule).</summary>
+	static readonly WindowEvent ReplacedsDocument = new WindowEvent.Committed(PiDocument: true, Settled: false);
+
+	/// <summary>
+	/// WebView2's error page or an <c>about:</c> page while another navigation may still commit.
+	/// </summary>
+	static readonly WindowEvent ErrorPage = new WindowEvent.Committed(PiDocument: false, Settled: false);
 
 	[TestMethod]
 	public void SigningInWaitsForAPiAndMeasuresTheWindowBeforeTheFirstLoad()
@@ -133,7 +140,7 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void ACommitOfTheLatestNavigationCoversTheNewDocumentAsksItAndEndsTheWait()
+	public void ACommitWithNoNavigationThatMayStillCommitCoversTheNewDocumentAsksItAndEndsTheWait()
 	{
 		WindowState[] states =
 		[
@@ -147,10 +154,10 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void AReplacedNavigationsCommitOrAnErrorPageLeavesTheLatestUnderWayAndItsEndChangesNothing()
+	public void ACommitWhileAnotherNavigationMayStillCommitLeavesItUnderWayAndAnEndBeforeItsChangesNothing()
 	{
-		// The latest navigation is still under way: its end still counts; a ready kept is dropped. Asked all the same: a
-		// document of the Pi that stays answers it.
+		// Another navigation may still commit (the latest, or a replaced one): its commit or end decides; a ready kept is
+		// dropped. Asked all the same: a document of the Pi that stays answers it.
 		foreach (var (commit, document) in new[] { (ReplacedsDocument, true), (ErrorPage, false) })
 		{
 			AssertNext(Loading(3, navigating: true, readyMeanwhile: true), commit,
@@ -162,9 +169,9 @@ public sealed class WindowStateTests
 				Loading(null, navigating: true, document: document), Hello);
 			foreach (var state in BeforeADocument) AssertNext(state, commit, state, Nothing);
 		}
-		// An `about:` page the latest navigation committed: no document of the Pi, and its end still counts.
-		AssertNext(Loading(null, navigating: true), new WindowEvent.Committed(PiDocument: false, Latest: true),
-			Loading(null, navigating: true, document: false), Hello);
+		// An `about:` page with no navigation that may still commit: no document of the Pi, and the wait is over.
+		AssertNext(Loading(null, navigating: true), new WindowEvent.Committed(PiDocument: false, Settled: true),
+			Loading(null, document: false), Hello);
 		foreach (var (state, _, _) in Table) AssertNext(state, Replaced, state, Nothing);
 	}
 
@@ -245,13 +252,15 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void ANavigationEndingWithoutACommitShowsWhatWasReadyAlsoWhenAnotherReplacedIt()
+	public void ANavigationEndingWithoutACommitShowsWhatWasReadyOnceNoneMayStillCommit()
 	{
 		AssertNext(Loading(4), Started, Loading(4, navigating: true), Nothing);
 		AssertNext(Shown(), Started, Shown(navigating: true), Nothing);
 		var kept = Loading(4, navigating: true, readyMeanwhile: true);
 		AssertNext(kept, Ended, Shown(), Nothing);
-		AssertNext(kept, Replaced, kept, Nothing, "another navigation is under way");
+		// Another navigation may still commit (the latest, or a replaced one after the latest ended as a download): the
+		// ready stays kept (Astra, review of the migration, round 10: the cover lifted, and rose again at its commit).
+		AssertNext(kept, Replaced, kept, Nothing, "another navigation may still commit");
 		// A navigation replacing the one under way keeps it: the page answers a hello once only (Astra, Fable, review of
 		// the state machine: it stayed covered for good).
 		AssertNext(kept, Started, kept, Nothing);
@@ -333,10 +342,20 @@ public sealed class WindowStateTests
 	public void OnlyTheLatestNavigationOfThisSignInCountsAndAFailureOfTheOneThatCommittedCutsTheDocumentOff()
 	{
 		var ids = new NavigationIds();
+		Assert.IsFalse(ids.Settled, "none started: the owner link's still to come");
 		ids.Started(1);
 		ids.Started(2);
-		Assert.IsFalse(ids.IsLatest(1), "replaced by 2");
-		Assert.IsTrue(ids.IsLatest(2));
+		ids.Failed(1);
+		Assert.IsFalse(ids.LatestUnreachable, "replaced by 2");
+		// Settled once none may still commit: each leaves at its commit or its end (Astra, review of the migration,
+		// rounds 9 and 10).
+		ids.Ended(2);
+		Assert.IsFalse(ids.Settled, "1 may still commit");
+		ids.Committed(1);
+		Assert.IsTrue(ids.Settled);
+		ids = new NavigationIds();
+		ids.Started(1);
+		ids.Started(2);
 		// Only a failure of the navigation that committed the document there cuts it off, also once it was replaced.
 		ids.Failed(2);
 		Assert.IsFalse(ids.DocumentCutOff, "nothing committed yet");
@@ -362,7 +381,9 @@ public sealed class WindowStateTests
 		Assert.IsTrue(ids.Pending);
 		ids.Forget();
 		Assert.IsFalse(ids.Pending);
-		Assert.IsFalse(ids.IsLatest(3));
+		Assert.IsFalse(ids.Settled, "3 is no navigation of this sign-in");
+		ids.Failed(3);
+		Assert.IsFalse(ids.LatestUnreachable, "3 is an earlier sign-in's");
 		Assert.IsFalse(ids.DocumentCutOff);
 		Assert.IsFalse(ids.LatestUnreachable);
 	}

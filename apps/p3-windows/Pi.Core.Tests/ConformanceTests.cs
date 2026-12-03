@@ -55,7 +55,7 @@ public sealed class ConformanceTests
 	}
 
 	[TestMethod]
-	public void TheWindowFollowsEveryTraceForAnyHostAndForTheApps()
+	public void TheWindowFollowsEveryTraceForAnyHostAndForTheApps() => TestThread.Run(thread =>
 	{
 		var traces = Cases().GetProperty("traces").EnumerateArray().ToList();
 		Assert.IsTrue(traces.Count > 0);
@@ -69,6 +69,9 @@ public sealed class ConformanceTests
 			{
 				step++;
 				var sent = host.Take(expected.GetProperty("event"));
+				// A script's failure is heard on a later turn: none may come (each ran).
+				thread.Drain();
+				CollectionAssert.AreEqual(Array.Empty<string>(), host.Failures, $"{name}, step {step}: every script ran");
 				var sends = expected.GetProperty("sends").EnumerateArray()
 					.Select(send => $"{send.GetProperty("kind").GetString()} {send.GetProperty("sequence").GetInt64()}")
 					.ToArray();
@@ -77,7 +80,7 @@ public sealed class ConformanceTests
 					expected.GetProperty("covered").GetBoolean(), host.Covered, $"{name}, step {step}: {host.State}");
 			}
 		}
-	}
+	});
 
 	/// <summary>
 	/// A host as the app runs one, without WebView2: the window's model, its state machine and the bridge, at a trace's
@@ -86,11 +89,8 @@ public sealed class ConformanceTests
 	sealed class Host : IPageView, IPiChannel
 	{
 		readonly PageModel model;
-		readonly WebViewBridge bridge;
-		/// <summary>
-		/// The pointer as PageHost wires it: given again at each hello, its scripts in the bridge's chain.
-		/// </summary>
-		readonly PagePointer pointer;
+		/// <summary>The link to the page, as PageHost has it: the bridge's scripts and the pointer.</summary>
+		readonly PageLink link;
 		/// <summary>The Pi the model trusts, which the bridge trusts from the trace's start.</summary>
 		Uri? trusted;
 		bool started;
@@ -101,17 +101,18 @@ public sealed class ConformanceTests
 		/// <summary>The bridge's hellos and values for the event under way, as the trace writes them.</summary>
 		readonly List<string> sent = [];
 		/// <summary>
-		/// Every script the bridge sent: each ran (a failed one would be a script the trace does not read).
+		/// Every failure the link reported (a failed script would be one the trace does not read): none, the test checks.
 		/// </summary>
-		readonly List<Task> scripts = [];
+		public List<string> Failures { get; } = [];
 
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
-			bridge = new WebViewBridge(Run, model.Stamp, (sent, _) => scripts.Add(sent), (sent, _) => scripts.Add(sent));
-			pointer = new PagePointer(bridge.Pointer, _ => { });
-			bridge.Update(Values());
+			link = new PageLink(
+				Run, model.Stamp, (called, _) => Failures.Add($"script {called.Number}"), _ => { },
+				error => Failures.Add(error.Message));
+			link.Update(Values());
 			model.Measured();
 			model.Start();
 			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
@@ -119,7 +120,7 @@ public sealed class ConformanceTests
 			model.NavigationCompleted(navigation, unreachable: false);
 			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
 			started = true;
-			bridge.Trust(trusted);
+			link.Trust(trusted);
 		}
 
 		public WindowState State => model.State;
@@ -144,13 +145,12 @@ public sealed class ConformanceTests
 					break;
 				case "values-changed":
 					width++;
-					bridge.Update(Values());
+					link.Update(Values());
 					break;
 				case var kind:
 					Assert.Fail($"an event the app does not know: {kind}");
 					break;
 			}
-			Assert.IsTrue(scripts.All(script => script.IsCompletedSuccessfully), "every script the bridge sent ran");
 			return [.. sent];
 		}
 
@@ -175,28 +175,22 @@ public sealed class ConformanceTests
 		public void Show(WindowState state)
 		{
 			Covered = state is not WindowState.Shown;
-			pointer.Cover(Covered);
+			link.Cover(Covered);
 		}
 
 		public void Trust(Uri? origin)
 		{
 			trusted = origin;
-			if (started) bridge.Trust(origin);
+			if (started) link.Trust(origin);
 		}
 
-		public long? TakeNumber() => bridge.TakeNumber();
+		public long LatestNumber => link.LatestNumber;
 
-		public long LatestNumber => bridge.LatestNumber;
+		public long? SendHello() => link.SendHello();
 
-		public void SendHello(long number)
-		{
-			bridge.Hello(number);
-			pointer.Hello(number);
-		}
+		public void GiveAgain() => link.GiveAgain();
 
-		public void GiveAgain() => pointer.GiveAgain();
-
-		public void Answered(PageMessage.Pointer answer) => pointer.Take(answer);
+		public void Answered(PageMessage.Pointer answer) => link.Answered(answer);
 
 		public void Follow(Appearance preference)
 		{

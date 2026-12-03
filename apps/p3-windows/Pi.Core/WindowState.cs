@@ -26,18 +26,19 @@
 //   `hello` would drop the ask, and the page would stay covered until a later `hello`.
 // - The page is shown on a `ready` that counts with no navigation away from it under way. A `ready` during such a
 //   navigation is kept, also when another navigation replaces it (the page says `ready` once per `hello`, and a
-//   navigation cancelled fires no `pagehide`, so no new `hello` comes): the document is shown once the latest
-//   navigation ends without a commit. A commit, a page `hello` (any version) and a `bye` drop it.
+//   navigation cancelled fires no `pagehide`, so no new `hello` comes): the document is shown once no navigation may
+//   still commit (`NavigationIds.Settled`: a replaced one may too). A commit, a page `hello` (any version) and a `bye`
+//   drop it.
 // - The page is given the pointer again after each `hello` the app sends, at each `bye`, at a `hello` in another
 //   version and at a sign-in's start (`WindowEffect.GiveAgain`), its answers before forgotten.
 //
 // Trust. A document of the Pi is one on its origin, no error page and no `about:` page, committed since the sign-in
 // (`Loading.Document`); only its `ready` counts, whichever navigation committed it: answering the latest `hello`, it is
 // shown, or kept while a navigation away is under way (ERNDL-1474, section 4). The latest navigation failing as if the
-// Pi were gone signs in again only when no document of the Pi is there (the owner link's load failed, an error page). A
-// navigation another replaced is not the one whose end counts (`NavigationIds`), except that its failure cuts off the
-// document it committed (`LostThePi`). A Pi that went away, or a web view whose process ended, starts over at
-// SigningIn: the document it showed is trusted no more, and its `ready` counts for nothing until a document commits
+// Pi were gone signs in again only when no document of the Pi is there (the owner link's load failed, an error page),
+// once no navigation may still commit; a navigation another replaced fails no sign-in itself, except that its failure
+// cuts off the document it committed (`LostThePi`). A Pi that went away, or a web view whose process ended, starts over
+// at SigningIn: the document it showed is trusted no more, and its `ready` counts for nothing until a document commits
 // since.
 namespace Pi.Core;
 
@@ -143,16 +144,17 @@ public abstract record WindowEvent
 
 	/// <summary>
 	/// A new document committed: a document of the Pi if <paramref name="PiDocument"/> (on its origin, no error page, no
-	/// <c>about:</c> page). <paramref name="Latest"/>: the latest navigation of this sign-in committed it, which ends
-	/// the wait for that navigation if it is a document of the Pi (after another's, its end still counts).
+	/// <c>about:</c> page). <paramref name="Settled"/>: with it, no navigation of this sign-in may still commit
+	/// (<see cref="NavigationIds.Settled"/>), which ends the wait.
 	/// </summary>
-	public sealed record Committed(bool PiDocument, bool Latest) : WindowEvent;
+	public sealed record Committed(bool PiDocument, bool Settled) : WindowEvent;
 
 	/// <summary>
-	/// A navigation ended: without a commit (cancelled, failed, a download), or after one (for the latest navigation's
-	/// own document that changes nothing); <paramref name="Replaced"/>: a newer one had started.
+	/// A navigation ended: without a commit (cancelled, failed, a download), or after one (then nothing changes);
+	/// <paramref name="Settled"/>: with it, no navigation of this sign-in may still commit, which ends the wait (one
+	/// that may, a replaced one too, could still bring another document).
 	/// </summary>
-	public sealed record NavigationEnded(bool Replaced) : WindowEvent;
+	public sealed record NavigationEnded(bool Settled) : WindowEvent;
 
 	/// <summary>The page's bridge said <c>hello</c> in the app's version.</summary>
 	public sealed record Hello : WindowEvent;
@@ -227,7 +229,7 @@ public static class WindowStates
 				_ => state,
 			}, []),
 			WindowEvent.Committed committed => Commit(state, committed),
-			WindowEvent.NavigationEnded { Replaced: true } => (state, []),
+			WindowEvent.NavigationEnded { Settled: false } => (state, []),
 			WindowEvent.NavigationEnded => (state switch
 			{
 				WindowState.Loading { Navigation: NavigationState.UnderWay { ReadyMeanwhile: true } } loading =>
@@ -271,17 +273,15 @@ public static class WindowStates
 	static WindowState.Loading Loads(Uri origin) => new(origin, false, null, new NavigationState.UnderWay(false));
 
 	/// <summary>
-	/// A commit (<paramref name="committed"/>): a new document, covered, asked with the app's <c>hello</c>; the latest
-	/// navigation's document of the Pi ends the wait for it.
+	/// A commit (<paramref name="committed"/>): a new document, covered, asked with the app's <c>hello</c>; the wait for
+	/// the navigations ends once none may still commit.
 	/// </summary>
 	static (WindowState, IReadOnlyList<WindowEffect>) Commit(WindowState state, WindowEvent.Committed committed)
 	{
-		// A replaced navigation's document, or an error page: a navigation under way stays under way (the latest, or the
-		// error page's own, which ends next), and its end still counts. The latest navigation's own commit ends its wait.
+		// A navigation that may still commit keeps one under way (the latest after a replaced one's document, or a
+		// replaced one after the latest's): its commit or end decides.
 		NavigationState Navigation(bool navigating) =>
-			navigating && !(committed.Latest && committed.PiDocument)
-				? new NavigationState.UnderWay(false)
-				: new NavigationState.None();
+			navigating && !committed.Settled ? new NavigationState.UnderWay(false) : new NavigationState.None();
 		return state switch
 		{
 			WindowState.Loading loading => (

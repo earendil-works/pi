@@ -39,23 +39,17 @@ public interface IPageView
 	void Trust(Uri? origin);
 
 	/// <summary>
-	/// Takes the next number of the values, for the <c>hello</c> sent next (<see cref="SendHello"/>); none before any
-	/// values or while signed out.
-	/// </summary>
-	long? TakeNumber();
-
-	/// <summary>
 	/// The number taken last, for a <c>hello</c> or for a change of the values the bridge sent itself: a failed script
 	/// with an older one was superseded, if not a <c>hello</c>.
 	/// </summary>
 	long LatestNumber { get; }
 
 	/// <summary>
-	/// Sends the document there the app's <c>hello</c>: the current values with <paramref name="number"/>
-	/// (<see cref="TakeNumber"/>, taken in this turn). A failure of the script reaches
+	/// Sends the document there the app's <c>hello</c>, the current values with a new number, and tells the pointer that
+	/// number: the number; none before any values or while signed out (nothing sent). A failure of the script reaches
 	/// <see cref="PageModel.ScriptFailed"/> on a later turn, never inside this call (ScriptFailure).
 	/// </summary>
-	void SendHello(long number);
+	long? SendHello();
 
 	/// <summary>Gives the page the pointer again with a new number; its answers before count no more.</summary>
 	void GiveAgain();
@@ -192,7 +186,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>
 	/// The navigation <paramref name="id"/> committed a new document at <paramref name="uri"/> (WebView2's error page if
 	/// <paramref name="errorPage"/>): it is covered and asked with the app's <c>hello</c>, and shown once it said ready
-	/// with that number or a later one (kept while the latest navigation is under way). The last navigation that could
+	/// with that number or a later one (kept while a navigation may still commit). The last navigation that could
 	/// still commit having committed, the window may sign in again for a Pi gone or a refused load.
 	/// </summary>
 	public void ContentLoading(ulong id, bool errorPage, string uri)
@@ -202,7 +196,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// which the window lets load).
 		bool piDocument = !errorPage && PiOrigin.Contains(uri, State.TrustedOrigin);
 		navigations.Committed(id);
-		Handle(new WindowEvent.Committed(piDocument, navigations.IsLatest(id)));
+		Handle(new WindowEvent.Committed(piDocument, navigations.Settled));
 		// The last navigation that could still commit did, with no document of the Pi (an `about:` page) after the latest
 		// had failed: the recoveries decide now, not at its end, which may come late.
 		if (!SignInIfLostThePi()) Recover();
@@ -215,14 +209,12 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void NavigationCompleted(ulong id, bool unreachable)
 	{
 		if (Closed) return;
-		bool latest = navigations.IsLatest(id);
 		navigations.Ended(id);
 		// Also for a replaced navigation: it may be the one that committed the document there.
 		if (unreachable) navigations.Failed(id);
-		// Also after a commit of the latest navigation, which already ended the wait (then nothing changes); after an
-		// error page's or a replaced navigation's commit, which left the navigation under way, the latest navigation's
-		// end ends it; and for a navigation within the document, which commits nothing.
-		Handle(new WindowEvent.NavigationEnded(!latest));
+		// The wait ends once no navigation may still commit: also after a commit, which may have ended it already (then
+		// nothing changes), and for a navigation within the document, which commits nothing.
+		Handle(new WindowEvent.NavigationEnded(navigations.Settled));
 		if (SignInIfLostThePi()) return;
 		// The document a navigation aborted a script of stays once none is under way: it is given what it is owed now (a
 		// commit's own `hello` would have carried it).
@@ -328,8 +320,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			case RetryAsk.Replace:
 				SendHello();
 				break;
-			case RetryAsk.Retry when view.TakeNumber() is { } number:
-				Say(number);
+			case RetryAsk.Retry when Say() is { } number:
 				retry = RetryStates.Next(retry, new RetryEvent.RetrySent(number), Now).State;
 				break;
 		}
@@ -344,17 +335,20 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// </summary>
 	void SendHello()
 	{
-		if (view.TakeNumber() is not { } number) return;
-		Say(number);
+		if (Say() is null) return;
 		Take(new RetryEvent.HelloSent());
 	}
 
-	/// <summary>Sends the <c>hello</c> numbered <paramref name="number"/> and tells the state machine.</summary>
-	void Say(long number)
+	/// <summary>
+	/// Sends the app's <c>hello</c> and tells the state machine its number: the number, none without values or a Pi
+	/// trusted.
+	/// </summary>
+	long? Say()
 	{
+		if (view.SendHello() is not { } number) return null;
 		lastHello = number;
-		view.SendHello(number);
 		Handle(new WindowEvent.Said(number));
+		return number;
 	}
 
 	/// <summary>

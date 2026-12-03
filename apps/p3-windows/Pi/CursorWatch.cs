@@ -23,15 +23,15 @@ static partial class CursorWatch
 	static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16), Away = TimeSpan.FromMilliseconds(100);
 
 	/// <summary>
-	/// Tells <paramref name="moved"/> the cursor's pixel in <paramref name="window"/>'s client area (its handle
+	/// Tells <paramref name="looked"/> the cursor's pixel in <paramref name="window"/>'s client area (its handle
 	/// <paramref name="hwnd"/>; none: not over it) on each look, until the window closes; it says whether to look again
-	/// in a frame (the cursor is in the titlebar area).
+	/// in a frame (the cursor is in a shown page's titlebar area: TitlebarLayout.LookEachFrame).
 	/// </summary>
-	public static void Start(Window window, nint hwnd, Func<PhysicalPoint?, bool> moved)
+	public static void Start(Window window, nint hwnd, Func<PhysicalPoint?, bool> looked)
 	{
 		var timer = window.DispatcherQueue.CreateTimer();
 		timer.Interval = Away;
-		TypedEventHandler<DispatcherQueueTimer, object> tick = (_, _) => Tick(timer, hwnd, moved);
+		TypedEventHandler<DispatcherQueueTimer, object> tick = (_, _) => Tick(timer, hwnd, looked);
 		timer.Tick += tick;
 		timer.Start();
 		window.Closed += (_, _) =>
@@ -42,11 +42,11 @@ static partial class CursorWatch
 		};
 	}
 
-	static void Tick(DispatcherQueueTimer timer, nint window, Func<PhysicalPoint?, bool> moved)
+	static void Tick(DispatcherQueueTimer timer, nint window, Func<PhysicalPoint?, bool> looked)
 	{
 		try
 		{
-			var next = moved(Look(window)) ? Frame : Away;
+			var next = looked(Look(window)) ? Frame : Away;
 			if (timer.Interval != next) timer.Interval = next;
 		}
 		catch (Exception error)

@@ -142,7 +142,8 @@ check` does not cover C#.
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
   bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p4/plugins/host-bridge/bridge.ts`),
   its calls into one web view through the web view's script runner (`WebViewBridge.cs`: the numbers, the scripts in
-  order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), the window's titlebar as
+  order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), both wired as the model of the
+  page needs them (`PageLink.cs`, which the app's web view and the conformance tests share), the window's titlebar as
   measured and its caption (`TitlebarLayout.cs`), what the window shows, as one state machine (`WindowState.cs`, with
   `NavigationIds.cs`), what the page is given again after a failed script, as a second state machine (`RetryState.cs`),
   the model of the page that drives both with the web view's events, the sign-in and the failures of calls into the

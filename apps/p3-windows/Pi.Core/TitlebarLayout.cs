@@ -60,6 +60,12 @@ public sealed class TitlebarLayout(
 	/// </summary>
 	public bool Covered { get; private set; } = true;
 
+	/// <summary>
+	/// Whether the cursor, as looked at last, is in a shown page's titlebar area: it is looked at again each frame then
+	/// (CursorWatch), every 100 ms otherwise (covered, the whole bar is caption, and the page hears of no pointer).
+	/// </summary>
+	public bool LookEachFrame => pointer is not null && !Covered;
+
 	/// <summary>Takes what the window measured: the safe areas and the caption again, if it changed.</summary>
 	public void Measure(WindowMeasure next)
 	{

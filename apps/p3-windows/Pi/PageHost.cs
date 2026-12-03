@@ -1,6 +1,6 @@
-// One web view showing the Pi's page, and everything that lives and dies with it: the host bridge into it
-// (WebViewBridge in Pi.Core, which runs its scripts with WebView2), the pointer as the page hears of it (PagePointer in
-// Pi.Core) and WebView2's navigation, message and process events, each told to the window's model of the page
+// One web view showing the Pi's page, and everything that lives and dies with it: the app's link to the page (PageLink
+// in Pi.Core: the host bridge's scripts, which it runs with WebView2, and the pointer as the page hears of it) and
+// WebView2's navigation, message and process events, each told to the window's model of the page
 // (PageModel in Pi.Core), which signs in, says what the window shows and decides what to do. This is the model's view:
 // it does what the model asks with WebView2. The window (PiWindow.xaml.cs) measures, follows the cursor, draws the
 // cover and marks the caption; it makes a new PageHost when this one is done (WebView2's browser process ended). A host
@@ -42,10 +42,9 @@ sealed class PageHost : IPageView
 	// Set in SetUp, before the model starts: the model calls into the view only once started (`IPageView`'s calls below
 	// use them unchecked).
 	CoreWebView2? core;
-	WebViewBridge? bridge;
+	/// <summary>The app's link to the page; a pointer or a cover before it is set up goes nowhere.</summary>
+	PageLink? link;
 	SafeAreas? areas;
-	/// <summary>The pointer as the page hears of it; given before the bridge is set up, it goes nowhere.</summary>
-	readonly PagePointer pointer;
 	/// <summary>WebView2's environment, once started: it says when its browser ended.</summary>
 	CoreWebView2Environment? environment;
 	/// <summary>WebView2's browser process as known last: unknown, held by its handle, or found ended.</summary>
@@ -69,7 +68,6 @@ sealed class PageHost : IPageView
 		this.events = events;
 		this.prepare = prepare;
 		key = channel.Key;
-		pointer = new PagePointer((ask, at) => bridge?.Pointer(ask, at), events.Drag);
 		model = new PageModel(channel, this, budget, TimeSpan.FromSeconds(1));
 	}
 
@@ -123,9 +121,9 @@ sealed class PageHost : IPageView
 		started.Settings.IsPinchZoomEnabled = false;
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(
-			source => started.ExecuteScriptAsync(source).AsTask(), model.Stamp, ObserveScript, ObservePointer);
-		if (areas is not null) bridge.Update(areas);
+		link = new PageLink(
+			source => started.ExecuteScriptAsync(source).AsTask(), model.Stamp, model.ScriptFailed, events.Drag, App.End);
+		if (areas is not null) link.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;
 		started.NewWindowRequested += OnNewWindowRequested;
@@ -162,7 +160,7 @@ sealed class PageHost : IPageView
 	/// </summary>
 	public void PointerAt(CssPoint? at)
 	{
-		if (!model.Closed) pointer.Give(at);
+		if (!model.Closed) link?.PointerAt(at);
 	}
 
 	/// <summary>The window's safe areas changed: to the page, and the owner link loaded if it waited for them.</summary>
@@ -170,7 +168,7 @@ sealed class PageHost : IPageView
 	{
 		if (model.Closed) return;
 		areas = measured;
-		bridge?.Update(measured);
+		link?.Update(measured);
 		model.Measured();
 	}
 
@@ -179,7 +177,7 @@ sealed class PageHost : IPageView
 	{
 		model.Close();
 		// Nothing waiting in the bridge runs in the closed web view.
-		bridge?.Trust(null);
+		link?.Trust(null);
 		if (environment is not null) environment.BrowserProcessExited -= OnBrowserProcessExited;
 		View.Close();
 		if (browser is BrowserProcess.Held held) held.Process.Dispose();
@@ -236,31 +234,24 @@ sealed class PageHost : IPageView
 	public void Show(WindowState state)
 	{
 		// The page's pointer leaves as the cover rises, before the window hears of it.
-		pointer.Cover(state is not WindowState.Shown);
+		link?.Cover(state is not WindowState.Shown);
 		events.State(state);
 	}
 
 	/// <inheritdoc/>
-	public void Trust(Uri? origin) => bridge!.Trust(origin);
+	public void Trust(Uri? origin) => link!.Trust(origin);
 
 	/// <inheritdoc/>
-	public long? TakeNumber() => bridge!.TakeNumber();
+	public long LatestNumber => link!.LatestNumber;
 
 	/// <inheritdoc/>
-	public long LatestNumber => bridge!.LatestNumber;
+	public long? SendHello() => link!.SendHello();
 
 	/// <inheritdoc/>
-	public void SendHello(long number)
-	{
-		bridge!.Hello(number);
-		pointer.Hello(number);
-	}
+	public void GiveAgain() => link!.GiveAgain();
 
 	/// <inheritdoc/>
-	public void GiveAgain() => pointer.GiveAgain();
-
-	/// <inheritdoc/>
-	public void Answered(PageMessage.Pointer answer) => pointer.Take(answer);
+	public void Answered(PageMessage.Pointer answer) => link!.Answered(answer);
 
 	/// <inheritdoc/>
 	public void Follow(Appearance preference) => events.Follow(preference);
@@ -275,32 +266,12 @@ sealed class PageHost : IPageView
 	public void Gone()
 	{
 		// Nothing waiting in the bridge runs in a web view that is done.
-		bridge?.Trust(null);
+		link?.Trust(null);
 		events.Gone(this);
 	}
 
 	/// <inheritdoc/>
 	public void EndApp(Exception error) => App.End(error);
-
-	/// <summary>
-	/// Tells the model if the script <paramref name="sent"/> fails, with its <paramref name="stamps"/> (when WebView2
-	/// was called, and when it failed), on a later turn of the dispatcher (ScriptFailure): never in the middle of the
-	/// event that sent it.
-	/// </summary>
-	void ObserveScript(Task sent, Func<(ScriptStamp Called, ScriptStamp Failed)> stamps) =>
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () =>
-		{
-			var (called, failed) = stamps();
-			model.ScriptFailed(called, failed);
-		}), App.End);
-
-	/// <summary>
-	/// Tells the pointer if its script <paramref name="sent"/> fails while it is still the <paramref name="latest"/>
-	/// pointer then, on a later turn of the dispatcher: given again at the next look, never a matter for the model (the
-	/// browser's end, if that was why, the model hears from WebView2's own events).
-	/// </summary>
-	void ObservePointer(Task sent, Func<bool> latest) =>
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, latest, pointer.Lost), App.End);
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{
