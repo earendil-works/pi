@@ -52,6 +52,7 @@ export type {
 // The contracts p3 promises to third-party plugins (Chord decision "The app kit, point 5"): the built-in plugins'
 // own files, re-exported; a plugin built against `/v1` keeps v1's contracts.
 export * from "../../../plugins/environments/contract.ts";
+export * from "../../../plugins/harness/contract.ts";
 export { LoginProviders } from "../../../plugins/providers/login-providers.ts";
 // The sessions plugin's: what a session is as data, its kinds, the admission of a session's objects on its worker;
 // what only its own facets use (`AgentThings`) stays out; `SessionStart` is server code's (`/v1/server`).
@@ -76,6 +77,7 @@ export { SessionDefaultsKind, SessionKind, SessionObject } from "../../../plugin
 export {
 	admitOwner,
 	Caller,
+	callerOf,
 	Group,
 	Item,
 	MAKE_ANY,

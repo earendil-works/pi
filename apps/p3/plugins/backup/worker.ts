@@ -13,7 +13,7 @@
 // (paused, or stopped), a long pause or a large outbox drops its pending commits (`pause.ts`); resuming then uploads a
 // full copy.
 
-import { BACKGROUND_CONTEXT, contribute, defineFacet } from "@earendil-works/p3/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet, INPUT_ENTRY } from "@earendil-works/p3/v1";
 import {
 	FileSyncStateStore,
 	FlushScheduler,
@@ -122,8 +122,11 @@ export function followUrgent(
 /** One commit of the session's Durable, as its harness publishes it. */
 type CommitPublication = Parameters<Parameters<Harness["observeCommits"]>[0]["advance"]>[0];
 
-/** Entries that should leave the machine soon: what a person sent and an answer. */
-const URGENT_ENTRIES: ReadonlySet<string> = new Set(["pi.user", "pi.assistant"]);
+/**
+ * Entries that should leave the machine soon: an input and an answer. `pi.user` is an input too: Durable's own
+ * continuations, and inputs placed before authors were recorded.
+ */
+const URGENT_ENTRIES: ReadonlySet<string> = new Set([INPUT_ENTRY, "pi.user", "pi.assistant"]);
 
 /**
  * Whether a session commit should be uploaded soon (about 200 ms) rather than with the next ordinary flush (5 s): what

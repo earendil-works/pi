@@ -10,6 +10,7 @@ import {
 	SessionObject,
 	Transcript,
 	WorkspaceContents,
+	WorkspacePeople,
 	withGranted,
 } from "@earendil-works/p3/v1";
 import type { ConversationView } from "@earendil-works/p3/v1/web";
@@ -38,7 +39,7 @@ import styles from "./chat/chat.module.css";
 import { ChatView } from "./chat/chat-view.tsx";
 import { selectedMarkdown } from "./chat/quote-text.ts";
 import { StepsView } from "./chat/steps.tsx";
-import { ConversationPane, type Queued, type Quoting } from "./chat/transcript.tsx";
+import { ConversationPane, type PersonNameOf, type Queued, type Quoting } from "./chat/transcript.tsx";
 import {
 	DEFAULT,
 	fromSaved,
@@ -113,6 +114,23 @@ function useSessionViews(session: string): readonly [Views, (change: (views: Vie
 	return [views, change];
 }
 
+/**
+ * The names of the people of `session` by person id, for the sender lines; a new function only when the list changes.
+ * `WorkspacePeople` is read whole (it has no further pages), with the same params as the composer's suggestions, so
+ * both share one hold on the wire.
+ */
+function usePersonNames(session: string): PersonNameOf {
+	const list = useWatch(useLive(useHold(WorkspacePeople, { workspace: session, view: useScreenId() }))?.list);
+	return useMemo(() => {
+		const names = new Map(
+			(list?.rows ?? []).flatMap(({ party, name }) =>
+				party.kind === "person" && name !== "" ? [[party.person, name] as const] : [],
+			),
+		);
+		return (person) => names.get(person);
+	}, [list]);
+}
+
 /** The first message of a session made on the new-session screen; `requestId` is made once, `sent` set once sent. */
 export type FirstMessage = {
 	readonly text: string;
@@ -148,6 +166,7 @@ export function RoamSessionView(props: {
 	);
 	const earlier = useEarlier(read, view ?? undefined);
 	const me = useWatch(useLive(useHold(Me, {}))?.me);
+	const personNames = usePersonNames(session);
 	// The first message of a session made on the new-session screen, sent once: a later mount reuses `first.sent`. The
 	// composer shows a refusal (`sending`). The send is kept in state as well as reported: it may settle before
 	// `firstMessage` comes back with it.
@@ -190,15 +209,7 @@ export function RoamSessionView(props: {
 		[transcript.items, transcript.working],
 	);
 	const queued = useMemo<readonly Queued[]>(
-		() =>
-			transcript.queued.map((entry) => ({
-				key: `queued:${entry.id}`,
-				mode: entry.mode,
-				text: entry.text,
-				// PORT: p3 writes no author on queued inputs; a person's own queue reads as theirs.
-				author: entry.author ?? { kind: "owner", id: "owner", name: "" },
-				...(entry.agent === undefined ? {} : { agent: entry.agent }),
-			})),
+		() => transcript.queued.map((entry) => ({ ...entry, key: `queued:${entry.id}` })),
 		[transcript.queued],
 	);
 
@@ -363,7 +374,8 @@ export function RoamSessionView(props: {
 				working={transcript.working}
 				retrying={transcript.retry}
 				tools={toolActivities}
-				owner={me?.kind === "person"}
+				reader={me?.kind === "person" ? me.id : undefined}
+				names={personNames}
 				list={list}
 				heights={heightsOf(session)}
 				detail={detail}

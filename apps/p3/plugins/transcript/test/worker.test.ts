@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/p3/v1/worker";
 import { assertGranted } from "../../../test/granted.ts";
 import { collected, eventually, within } from "../../../test/until.ts";
-import { sessionRow, standIns } from "../../harness/test/stubs.ts";
+import { SENDER, sessionRow, standIns } from "../../harness/test/stubs.ts";
 
 const SESSION = "s1";
 
@@ -463,7 +463,7 @@ describe("the transcript plugin on a worker", () => {
 		const handed = Promise.withResolvers<void>();
 		control.attached = async (opens, harness) => {
 			if (opens !== 2) return;
-			await harness.submit(undefined, { text: "early", requestId: "early" }, context);
+			await harness.submit(undefined, { text: "early", requestId: "early", author: SENDER }, context);
 			const root = await harness.durable.root(context);
 			await eventually(
 				async () => texts({ entries: (await root.entries({ order: "ascending" }, 50, undefined, context)).items }),

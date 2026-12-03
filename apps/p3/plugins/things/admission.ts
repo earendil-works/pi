@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p3/v1";
 import type { Answers } from "./access.ts";
 import { AccessHandles, Gives } from "./contract.server.ts";
-import type { Caller } from "./contract.ts";
+import { type Caller, callerOf, SERVER_CALLER } from "./contract.ts";
 import { ownTicks, type ThingKind } from "./kind.ts";
 import { messages } from "./messages.ts";
 import type { Answer } from "./rules.ts";
@@ -46,7 +46,7 @@ export function admitThing(Kind: ThingKind) {
 	): Watchable<Decision> => {
 		// The kind's names are its contract's; of any kind (`ThingKind`'s default contract) they are plain strings.
 		if (principal.kind === "server")
-			return constant(allow({ granted: [...(Kind.all as readonly string[])], caller: SERVER }));
+			return constant(allow({ granted: [...(Kind.all as readonly string[])], caller: SERVER_CALLER }));
 		const caller = callerOf(principal);
 		const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
 		return self.derive([gives], ([answers]) => {
@@ -68,21 +68,6 @@ const DENIED: Decision = deny("things: nothing given here", messages.message("no
 
 /** The denial while the index reads a reloaded kind's grants anew (see `admitThing`). */
 const CATCHING_UP: Decision = deny("things: the kind's grants are being read again", messages.message("catchingUp"));
-
-/** The server as a caller. */
-const SERVER: Caller = { kind: "server" };
-
-/** Who `principal` is as a caller: a person, a session's agent (its worker), the server. */
-export function callerOf(principal: P3Principal): Caller {
-	switch (principal.kind) {
-		case "person":
-			return { kind: "person", person: principal.id };
-		case "worker":
-			return { kind: "agent", session: principal.session };
-		case "server":
-			return SERVER;
-	}
-}
 
 /** Serves `Gives` on `host`: what a workspace gives one caller, following the access index the store contributes. */
 export function serveGives(host: FacetHost<P3Principal>): void {
@@ -111,6 +96,6 @@ export function serveGives(host: FacetHost<P3Principal>): void {
 export function callerOfKey(key: string): Caller {
 	if (key.startsWith("person:")) return { kind: "person", person: key.slice("person:".length) };
 	if (key.startsWith("worker:")) return { kind: "agent", session: key.slice("worker:".length) };
-	if (key === "server") return SERVER;
+	if (key === "server") return SERVER_CALLER;
 	throw invalid("params", `things: ${key} is no caller key`);
 }

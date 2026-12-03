@@ -13,6 +13,7 @@ import type {
 
 type ArtifactState = { artifacts: ArtifactInfo[] };
 
+import { type InputAuthor, inputAuthor, reportBody } from "@earendil-works/p3/v1";
 import { type AgentMessage, agentMessage, peerMessage } from "./support/entries.ts";
 import type { JsonValue } from "./support/json.ts";
 import type { ArtifactInfo } from "./support/schemas.ts";
@@ -61,12 +62,15 @@ export type NestedCall = {
 	durationMs?: number;
 	error?: string;
 };
+/** Who wrote a person's message: p2's author (named in its entry), or a p3 person by id (the page names them). */
+export type MessageAuthor = Author | { readonly kind: "person"; readonly id: string };
+
 export type Item =
 	| {
 			type: "user";
 			key: string;
 			text: string;
-			author?: Author;
+			author?: MessageAuthor;
 			peer?: Pick<ConversationPeer, "id" | "title">;
 			/** A subagent's message (its report, a question or a note), from the entry's data. */
 			agent?: Pick<AgentMessage, "from" | "intent">;
@@ -136,12 +140,42 @@ export type Transcript = {
 		id: number;
 		mode: string;
 		text: string;
-		author?: Author;
+		author?: MessageAuthor;
 		agent?: Pick<AgentMessage, "from" | "intent">;
 		peer?: Pick<ConversationPeer, "id" | "title">;
 	}[];
 	agent: AgentState;
 };
+
+/** The author of an input p3 placed before it recorded authors (`pi.user` without data): the reader's own. */
+const EARLIER_INPUT: Author = { kind: "owner", id: "owner", name: "" };
+
+/**
+ * A user item's sender and text for an input (`harness.input`) by `author`, `said` its model text: a person, a subagent
+ * or another session; no sender for the session's own conversations or the server.
+ */
+function inputItem(
+	author: InputAuthor,
+	said: string,
+): Pick<Extract<Item, { type: "user" }>, "author" | "agent" | "peer" | "text"> {
+	switch (author.kind) {
+		case "person":
+			return { author: { kind: "person", id: author.person }, text: said };
+		// The sender line shows its name and outcome: the text leaves them out.
+		case "subagent":
+			return {
+				agent: { from: { name: author.name, conversationId: author.conversation }, intent: author.outcome },
+				text: reportBody(said, author),
+			};
+		// The page does not look up the session's title yet: the sender line shows the robot and "Agent".
+		case "agent":
+			return { peer: { id: author.session, title: "" }, text: said };
+		// The session's own agent or the server: no sender, so the sender line shows the robot and "Agent".
+		case "conversation":
+		case "server":
+			return { text: said };
+	}
+}
 
 function text(content: string | readonly { type: string; text?: string }[]): string {
 	return typeof content === "string"
@@ -477,8 +511,14 @@ export function buildTranscript(
 				...cachedItems(entry, [display], () => {
 					const images =
 						typeof message.content === "string" ? [] : message.content.filter((part) => part.type === "image");
-					// A person's input from its data.
 					const at = message.timestamp;
+					// An input the harness placed (`harness.input`).
+					const author = inputAuthor(entry);
+					if (author) {
+						const shown = inputItem(author, text(message.content));
+						return [{ type: "user", key, entryId: entry.id, at, images, ...shown, files: [] }];
+					}
+					// A person's input from its data (p2's entry kinds).
 					const person = messageData(entry.data);
 					if (person) return [personItem(entry, person, images, false, at)];
 					const fromAgent = agentMessage(entry.kind, entry.data);
@@ -494,8 +534,7 @@ export function buildTranscript(
 						return [
 							{ type: "user", key, entryId: entry.id, at, images, peer: peer.from, text: peer.text, files: [] },
 						];
-					// PORT: p3 writes no data on a person's input entry (p2 always wrote the author); without any, the
-					// message is the person's own, not an agent's.
+					// PORT: p3 placed inputs as `pi.user` without data before it recorded authors (`harness.input`).
 					return [
 						{
 							type: "user",
@@ -503,7 +542,7 @@ export function buildTranscript(
 							entryId: entry.id,
 							at,
 							images,
-							author: { kind: "owner", id: "owner", name: "" },
+							author: EARLIER_INPUT,
 							text: text(message.content),
 							files: [],
 						},
@@ -651,19 +690,18 @@ export function buildTranscript(
 		})),
 		queued: (inbox?.items ?? []).flatMap((item) => {
 			if (item.mode === "write") return [];
+			const { id, mode } = item;
+			// With the sender it shows once placed (above).
+			const author = item.entry ? inputAuthor(item.entry) : undefined;
+			if (author) return [{ id, mode, ...inputItem(author, text(item.content)) }];
 			const person = messageData(item.entry?.data);
+			if (person) return [{ id, mode, text: person.text, author: person.author }];
 			const fromAgent = item.entry ? agentMessage(item.entry.kind, item.entry.data) : undefined;
+			if (fromAgent)
+				return [{ id, mode, text: fromAgent.text, agent: { from: fromAgent.from, intent: fromAgent.intent } }];
 			const peer = item.entry ? peerMessage(item.entry.kind, item.entry.data) : undefined;
-			return [
-				{
-					id: item.id,
-					mode: item.mode,
-					text: person?.text ?? fromAgent?.text ?? peer?.text ?? text(item.content),
-					...(person ? { author: person.author } : {}),
-					...(fromAgent ? { agent: { from: fromAgent.from, intent: fromAgent.intent } } : {}),
-					...(peer ? { peer: peer.from } : {}),
-				},
-			];
+			if (peer) return [{ id, mode, text: peer.text, peer: peer.from }];
+			return [{ id, mode, text: text(item.content), author: EARLIER_INPUT }];
 		}),
 		agent: (view.docs["pi.agent"] ?? {}) as AgentState,
 	};

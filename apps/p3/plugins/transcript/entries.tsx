@@ -3,6 +3,7 @@
 // was summarized or started over, the answer being streamed (`pi.live`'s partial message), and the messages queued
 // for the run (`pi.inbox`), marked queued.
 
+import { INPUT_ENTRY } from "@earendil-works/p3/v1";
 import type {
 	AssistantMessage,
 	EntryRecord,
@@ -102,6 +103,8 @@ const EntryItem = memo(function EntryItem(props: EntryItemProps) {
 	const message = props.entry.model?.[0];
 	const { t } = useMessages(messages);
 	switch (props.entry.kind) {
+		// Who sent an input (`INPUT_ENTRY`'s author) is not shown here yet.
+		case INPUT_ENTRY:
 		case "pi.user":
 			return message?.role === "user" ? (
 				<li className={styles.user} data-entry="user">

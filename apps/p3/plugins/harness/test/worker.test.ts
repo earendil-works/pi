@@ -53,6 +53,7 @@ import {
 	login,
 	other,
 	runs,
+	SENDER,
 	type Server,
 	type Step,
 	says,
@@ -175,7 +176,7 @@ describe("the harness plugin on a worker", () => {
 		const held = [login("login", "faux", script), coding()];
 		const server = await start(held);
 		const open = await harness();
-		await open.submit(undefined, { text: "go", requestId: "go" }, context);
+		await open.submit(undefined, { text: "go", requestId: "go", author: SENDER }, context);
 		await eventually(() => existsSync(join(folder, "started")), Boolean);
 		server.hold([held[0]!]);
 		await writeFile(join(folder, "gate"), "");
@@ -328,7 +329,7 @@ describe("the harness plugin on a worker", () => {
 		const open = await harness();
 		const release = Promise.withResolvers<void>();
 		server.slow(release.promise);
-		const submitted = open.submit(undefined, { text: "hi", requestId: "hi" }, context);
+		const submitted = open.submit(undefined, { text: "hi", requestId: "hi", author: SENDER }, context);
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		const root = await open.durable.root(context);
 		assert.deepEqual(
@@ -350,7 +351,7 @@ describe("the harness plugin on a worker", () => {
 		]);
 		const open = await harness();
 		const busy = await tested().host.registry(WorkerBusy, context);
-		await open.submit(undefined, { text: "go", requestId: "go" }, context);
+		await open.submit(undefined, { text: "go", requestId: "go", author: SENDER }, context);
 		await until(busy, (count) => count === 1, within("busy", context));
 		await writeFile(join(folder, "gate"), "");
 		await until(busy, (count) => count === 0, within("idle", context));
@@ -360,7 +361,7 @@ describe("the harness plugin on a worker", () => {
 		await start([login("login", "faux", [says("", "ok")])], { archivedAt: 5 });
 		const open = await harness();
 		await assert.rejects(
-			open.submit(undefined, { text: "hi", requestId: "hi" }, context),
+			open.submit(undefined, { text: "hi", requestId: "hi", author: SENDER }, context),
 			(error) => isChordError(error) && error.code === "forbidden",
 		);
 		assert.equal((await open.durable.inspect(context)).scheduling, "paused");
@@ -581,7 +582,7 @@ describe("the harness plugin on a worker", () => {
 		const held = [login("login", "faux", [says("", "ok")]), coding()];
 		const server = await start([], {}, [], { ready: false });
 		const open = await harness();
-		const submitted = open.submit(undefined, { text: "hi", requestId: "hi" }, context);
+		const submitted = open.submit(undefined, { text: "hi", requestId: "hi", author: SENDER }, context);
 		// The holding is slow: nothing reached the model while it was not ready.
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.deepEqual(requests(), []);
@@ -596,7 +597,7 @@ describe("the harness plugin on a worker", () => {
 		const held = [login("login", "faux", [says("", "ok")])];
 		const server = await start(held, {}, [], { ready: false });
 		const open = await harness();
-		const pending = open.submit(undefined, { text: "hello", requestId: "hi" }, context);
+		const pending = open.submit(undefined, { text: "hello", requestId: "hi", author: SENDER }, context);
 		server.row({ archivedAt: 5 });
 		const facts = await tested().host.get(SessionFacts, {}, context);
 		await until(facts.session, (row) => row?.archivedAt === 5, within("the archive on the worker", context));

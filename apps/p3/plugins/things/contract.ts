@@ -137,6 +137,21 @@ export function callerKeyOf(caller: Caller): string {
 	}
 }
 
+/** The server as a caller. */
+export const SERVER_CALLER: Caller = { kind: "server" };
+
+/** Who `principal` is as a caller: a person, a session's agent (its worker), the server. */
+export function callerOf(principal: P3Principal): Caller {
+	switch (principal.kind) {
+		case "person":
+			return { kind: "person", person: principal.id };
+		case "worker":
+			return { kind: "agent", session: principal.session };
+		case "server":
+			return SERVER_CALLER;
+	}
+}
+
 /** The admission data of every thing's object besides `granted`: who calls. */
 export const ThingAdmission = obj({ caller: Caller });
 
