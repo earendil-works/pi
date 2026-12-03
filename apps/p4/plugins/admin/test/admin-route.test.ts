@@ -14,11 +14,11 @@ function roundTrip(segments: readonly string[]): readonly string[] | undefined {
 describe("adminRoute", () => {
 	it("round-trips every tab key with its view or Settings face, the hosted piece after it", () => {
 		for (const key of ["w.ws-1", "t.ws-1.th-2", "p.ws-1.pe-3", "g.ws-1.gr-4"]) {
-			assert.deepEqual(roundTrip([`${key}~v.transcript.session`, "pane-1", "x"]), [
-				`${key}~v.transcript.session`,
-				"pane-1",
-				"x",
-			]);
+			assert.deepEqual(
+				roundTrip([`${key}~v.transcript.session`, "pane-1", "x"]),
+				[`${key}~v.transcript.session`, "pane-1", "x"],
+				"a tab key round-trips",
+			);
 		}
 		for (const key of ["w.ws-1", "t.ws-1.th-2"])
 			assert.deepEqual(roundTrip([`${key}~settings`]), [`${key}~settings`]);

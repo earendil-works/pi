@@ -55,14 +55,11 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await page.browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
 			await page.browser.wait(`${OFFERED}.length === 0`);
 			await menuOf(page, `[data-admin-node='${world.pi}']`);
-			assert.deepEqual(await page.browser.evaluate(OFFERED), [
-				"open",
-				"new",
-				"add",
-				"whoMay",
-				"invite",
-				"makeGroup",
-			]);
+			assert.deepEqual(
+				await page.browser.evaluate(OFFERED),
+				["open", "new", "add", "whoMay", "invite", "makeGroup"],
+				"Pi offers none of its parent's actions",
+			);
 		});
 	});
 
@@ -131,7 +128,11 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			const row = `[data-admin-things='${world.coding}'] [data-admin-thing='${world.recipes}']`;
 			await menuOf(page, row);
-			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "remove", "whoMay"]);
+			assert.deepEqual(
+				await page.browser.evaluate(OFFERED),
+				["open", "rename", "remove", "whoMay"],
+				"a thing linked twice offers Remove from here",
+			);
 			await pick(page, "remove");
 			await shows(page, "[data-admin-confirm]");
 			await writes.store((store, ctx) => store.unlink({ workspace: world.pi, thing: world.recipes }, ctx));

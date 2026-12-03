@@ -14,7 +14,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (!node.present || ws === undefined) return { items: [], dialog: null };",
 		replace: "if (ws === undefined) return { items: [], dialog: null };",
 		tests: [`${A}/test/admin-tree.test.ts`],
-		fails: "Pi inert with no actions",
+		fails: "an inert node has no menu",
 	},
 	{
 		rule: "ERNDL-1274: a tab key names its target (a thing with the workspace it is seen from), its face after `~`",
@@ -22,7 +22,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'return { kind: "thing", workspace, thing: other };',
 		replace: 'return { kind: "thing", workspace: other, thing: workspace };',
 		tests: [`${A}/test/admin-route.test.ts`],
-		fails: "round-trips every tab key",
+		fails: "a tab key round-trips",
 	},
 	{
 		rule: "ERNDL-1274: Rename, Archive and Delete of a workspace by its parent's ticks",
@@ -30,7 +30,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const parentRename = parent && withTicks(parent, "rename");',
 		replace: 'const parentRename = withTicks(ws, "rename");',
 		tests: [`${A}/test/admin-actions.test.ts`],
-		fails: "Pi none of its parent's",
+		fails: "Pi offers none of its parent's actions",
 	},
 	{
 		rule: "ERNDL-1274: Delete when it is the thing's only link, else Remove from here",
@@ -38,15 +38,23 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tonlyHere\n",
 		replace: "\t\t\t!onlyHere\n",
 		tests: [`${A}/test/admin-actions.test.ts`],
-		fails: "asks again with Delete",
+		fails: "a thing linked twice offers Remove from here",
 	},
 	{
-		rule: "ERNDL-1274: the Plugins node and tab are the owner's only",
+		rule: "ERNDL-1274: the Plugins tab holds control.plugins for an owner only",
 		file: `${A}/plugins-tab.tsx`,
-		find: "if (!owner) return <NotAvailable />;",
-		replace: "if (!owner) return null;",
+		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
+		replace: "useHeld(ControlPlugins, {})",
 		tests: [`${A}/test/plugins-tab.test.ts`],
-		fails: "no one's but an owner's",
+		fails: "a non-owner never holds control.plugins",
+	},
+	{
+		rule: "ERNDL-1274: the Plugins node is the owner's only",
+		file: `${A}/admin-tree.tsx`,
+		find: "{admin.owner ? <PluginsNode /> : null}",
+		replace: "<PluginsNode />",
+		tests: [`${A}/test/admin-tree.test.ts`],
+		fails: "no Plugins node for a non-owner",
 	},
 	{
 		rule: "ERNDL-1274: a closed node holds nothing",
@@ -54,7 +62,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "{open && ref !== undefined ? (",
 		replace: "{ref !== undefined ? (",
 		tests: [`${A}/test/admin-tree.test.ts`],
-		fails: "only while it is open",
+		fails: "a closed node holds no list",
 	},
 	{
 		rule: "ERNDL-1274: closing a tab replaces the address (no Back step)",
@@ -62,7 +70,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'route.replace({ kind: "tab", tab: next, face: shown.face }, shown.piece);',
 		replace: 'route.go({ kind: "tab", tab: next, face: shown.face }, shown.piece);',
 		tests: [`${A}/test/admin-tabs.test.ts`],
-		fails: "closes a tab by hand",
+		fails: "closing a tab adds no history entry",
 	},
 ];
 

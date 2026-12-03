@@ -38,7 +38,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			const before = (await page.browser.history()).urls.length;
 			await press(page, `[data-pane-close='w.${world.family}']`);
 			await at(page, `/-/w.${world.coding}~settings?app=admin.app`);
-			assert.equal((await page.browser.history()).urls.length, before);
+			assert.equal((await page.browser.history()).urls.length, before, "closing a tab adds no history entry");
 			assert.deepEqual(await page.browser.evaluate(TABS), [`w.${world.coding}`]);
 			// An unfocused tab closed: the address stays; Back to an entry naming it opens it again.
 			await press(page, `[data-admin-node='${world.family}']`);

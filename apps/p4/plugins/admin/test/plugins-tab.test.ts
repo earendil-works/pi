@@ -58,7 +58,10 @@ describe("the Plugins tab", { skip: BROWSER_SKIP }, () => {
 			await shows(page, "[data-admin-not-available]");
 			await shows(page, `[data-admin-node='${world.family}']`);
 			assert.ok(await gone(page, "[data-admin-plugins-node]"));
-			assert.ok(!(await sentHolds(page)).some(({ contract }) => contract === "control.plugins"));
+			assert.ok(
+				!(await sentHolds(page)).some(({ contract }) => contract === "control.plugins"),
+				"a non-owner never holds control.plugins",
+			);
 		});
 	});
 });

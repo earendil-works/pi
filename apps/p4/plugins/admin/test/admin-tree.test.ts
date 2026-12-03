@@ -48,13 +48,13 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				await shows(page, `[data-admin-node='${world.family}']:not([data-admin-inert])`);
 				await shows(page, `[data-admin-node='${world.coding}']:not([data-admin-inert])`);
 				// Pi inert: its row has no menu; and no Plugins node for a member.
-				assert.equal(
+				assert.ok(
 					await page.browser.evaluate(
-						`document.querySelector("[data-admin-node='${world.pi}']").parentElement.querySelector("[data-admin-more]")`,
+						`document.querySelector("[data-admin-node='${world.pi}']").parentElement.querySelector("[data-admin-more]") === null`,
 					),
-					null,
+					"an inert node has no menu",
 				);
-				assert.ok(await gone(page, "[data-admin-plugins-node]"));
+				assert.ok(await gone(page, "[data-admin-plugins-node]"), "no Plugins node for a non-owner");
 				assert.ok(await gone(page, `[data-admin-things='${world.pi}']`));
 			},
 			"tree-member-desktop",
@@ -84,7 +84,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				(await sentHolds(page)).filter(
 					({ contract, params }) => contract === "things.managed-things-list" && params.includes(workspace),
 				).length;
-			assert.equal(await thingsOf(world.coding), 0);
+			assert.equal(await thingsOf(world.coding), 0, "a closed node holds no list");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await shows(page, `[data-admin-things='${world.coding}']`);
 			assert.equal(await thingsOf(world.coding), 1);
