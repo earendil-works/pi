@@ -1696,7 +1696,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   only themself (no one renames another person in this rework; an owner's view of another person's sign-ins is
   [ERNDL-706 Sign-in and identity](https://linear.app/earendil/issue/ERNDL-706)'s, with removal). A rename decides
   nobody's access: the World patches the person's label by key in every list and `Locate` showing them (things-decisions
-  209), and `Me`, `Group.members` and `People`'s `persons.ofIds` follow the row as live queries do. What anyone else
+  208), and `Me`, `Group.members` and `People`'s `persons.ofIds` follow the row as live queries do. What anyone else
   sees of a person is their row in the people lists (`usePeople`, `Locate`).
 - **The person and group pages** are the things plugin's views `things.person` and `things.group` (`personView`,
   `groupView`; another plugin's view of persons or groups registered first by plugin name comes first). A person's page:

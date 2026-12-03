@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 207, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 208, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1916,7 +1916,7 @@ builds it.
 
 ## The people pages (ERNDL-1273, 2026-12-03)
 
-209. DECIDED (the main session on [ERNDL-1273 People pages (person and group
+208. DECIDED (the main session on [ERNDL-1273 People pages (person and group
      views)](https://linear.app/earendil/issue/ERNDL-1273)'s plan, api-guide reviewing; Mario: "go" on the route
      through a group): **persons and groups have pages; a person renames themself; a name is a label; a member here
      through a group is found through it.**
