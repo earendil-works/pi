@@ -126,9 +126,13 @@ async function stopStreamed(
 	await chat.stop(BACKGROUND_CONTEXT);
 }
 
+// The hang guard of this file's cases, far above their time: each starts dev servers and their workers again and
+// again (35 s alone, 95 s at a load of 55; the suite's 120 s was hit at load 43 with nothing wrong, ERNDL-1412).
+const DEV_CASE = { timeout: 600_000 };
+
 test(
 	"manual button/CLI reloads are atomic during streaming; explicit restarts preserve workers and inputs",
-	{ timeout: 120_000 },
+	DEV_CASE,
 	async () => {
 		const directory = await mkdtemp(join(tmpdir(), "p2-dev-"));
 		const project = join(directory, "apps/p2");
@@ -625,7 +629,7 @@ test(
 	},
 );
 
-test("a forced dev restart reaps locked workers before resuming their stores", async () => {
+test("a forced dev restart reaps locked workers before resuming their stores", DEV_CASE, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "p2-dev-forced-restart-"));
 	const project = join(directory, "apps/p2");
 	const dataDir = join(directory, "data");
