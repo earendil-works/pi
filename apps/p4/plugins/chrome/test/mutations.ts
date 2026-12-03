@@ -46,10 +46,17 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/view-menu.test.ts`],
 	},
 	{
-		rule: "the switcher's roots are the page's list, not a history entry's",
+		rule: "the switcher's levels are the frame's, held for the page's life (opening it sends no hold)",
+		file: `${C}/web.tsx`,
+		find: "\tpageHold(self, PlacesHold);\n",
+		replace: "",
+		tests: [`${C}/test/workspace-switcher.test.ts`],
+	},
+	{
+		rule: "the switcher's places come in one list by name",
 		file: `${C}/workspace-switcher.tsx`,
-		find: "const roots = useRoots({ screen: PAGE_SCREEN });",
-		replace: "const roots = useRoots();",
+		find: "[...levels.values()].flat().sort(compareNames)",
+		replace: "[...levels.values()].flat()",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
 	{
