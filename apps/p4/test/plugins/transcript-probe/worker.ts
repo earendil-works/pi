@@ -191,6 +191,16 @@ export default defineFacet((host, self) => {
 					);
 					return null;
 				},
+				failed: async ({ error }, ctx) => {
+					await (await open(ctx)).durable.commit(
+						(tx) =>
+							tx.appendEntry(AssistantEntry, MAIN, {
+								model: [{ ...answer("", now()), stopReason: "error" as const, errorMessage: error }],
+							}),
+						ctx,
+					);
+					return null;
+				},
 				note: async ({ from, text }, ctx) => {
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await tx.appendEntry(ProbeNote, MAIN, { data: { from, text } });

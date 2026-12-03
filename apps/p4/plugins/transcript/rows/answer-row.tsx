@@ -71,13 +71,11 @@ function Answer(props: {
 	const { tracker, at } = props;
 	const root = useRef<HTMLElement | null>(null);
 	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at)), [tracker, at]);
-	const time = useMessageTime()(props.at);
+	const format = useMessageTime();
+	// Only a finished answer shows its time: none formatted on a streaming frame.
+	const time = props.final ? format(at) : undefined;
 	return (
-		<Message.Root
-			ref={root}
-			time={props.final ? time.label : undefined}
-			data-transcript-answer={props.final ? "final" : "note"}
-		>
+		<Message.Root ref={root} time={time?.label} data-transcript-answer={props.final ? "final" : "note"}>
 			{props.thinking === "" ? null : (
 				<Collapsible.Root>
 					<Collapsible.Trigger className={styles.thinkingTrigger}>{t("thought")}</Collapsible.Trigger>
@@ -87,7 +85,7 @@ function Answer(props: {
 				</Collapsible.Root>
 			)}
 			{props.text === "" ? null : <Markdown blocks={props.blocks} />}
-			{props.final ? (
+			{time === undefined ? null : (
 				<Message.Footer>
 					<Message.Actions>
 						<CopyButton value={props.text} aria-label={t("copyAnswer")} copiedLabel={t("copied")} />
@@ -99,7 +97,7 @@ function Answer(props: {
 					</Message.Actions>
 					<Message.Time dateTime={time.dateTime} />
 				</Message.Footer>
-			) : null}
+			)}
 		</Message.Root>
 	);
 }

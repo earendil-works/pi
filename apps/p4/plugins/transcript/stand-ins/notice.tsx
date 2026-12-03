@@ -10,20 +10,17 @@ import { messages } from "../messages.ts";
 import styles from "./stand-ins.module.css";
 
 /**
- * A notice (see the file's head): an event (a refused send, a run that ended without an answer) is negative, with a ×
- * where it can be dismissed (`onClose`) and a `detail` line where it has one; a state (the draft not saved) is a
- * warning without a × and stays while the state holds.
+ * A notice (see the file's head): an event (the composer's refused send or pick) is negative, an alert, with a ×; a
+ * failure (a row's: a run that ended without an answer, a failed answer) is negative with its detail, never an alert
+ * nor closed (rows mount and unmount as the reader scrolls: an alert would be announced each time); a state (the draft
+ * not saved) is a warning without a ×, announced politely, and stays while the state holds.
  */
 export type NoticeOf =
-	| {
-			readonly kind: "event";
-			readonly text: string;
-			readonly detail?: string | undefined;
-			readonly onClose?: (() => void) | undefined;
-	  }
+	| { readonly kind: "event"; readonly text: string; readonly onClose: () => void }
+	| { readonly kind: "failure"; readonly text: string; readonly detail: string | undefined }
 	| { readonly kind: "state"; readonly text: string };
 
-/** One notice: an event is an alert, announced at once; a state is announced politely after it renders. */
+/** One notice (see `NoticeOf`). */
 export function Notice({ notice }: { readonly notice: NoticeOf }) {
 	const { t } = useMessages(messages);
 	const element = useRef<HTMLDivElement>(null);
@@ -35,22 +32,22 @@ export function Notice({ notice }: { readonly notice: NoticeOf }) {
 	return (
 		<div
 			className={styles.notice}
-			data-notice={notice.kind === "event" ? "negative" : "warning"}
+			data-notice={kind === "state" ? "warning" : "negative"}
 			ref={element}
-			role={notice.kind === "event" ? "alert" : undefined}
+			role={kind === "event" ? "alert" : undefined}
 		>
-			{notice.kind === "event" ? (
-				<ErrorIcon className={styles.noticeIcon} />
-			) : (
+			{kind === "state" ? (
 				<WarningIcon className={styles.noticeIcon} />
+			) : (
+				<ErrorIcon className={styles.noticeIcon} />
 			)}
 			<span className={styles.noticeText}>
 				{text}
-				{notice.kind === "event" && notice.detail !== undefined ? (
+				{notice.kind === "failure" && notice.detail !== undefined ? (
 					<span className={styles.noticeDetail}>{notice.detail}</span>
 				) : null}
 			</span>
-			{notice.kind === "event" && notice.onClose !== undefined ? (
+			{notice.kind === "event" ? (
 				<IconButton aria-label={t("close")} className={styles.noticeClose} onClick={notice.onClose}>
 					<CloseIcon />
 				</IconButton>

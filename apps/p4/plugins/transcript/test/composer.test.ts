@@ -468,14 +468,115 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 							`document.querySelector(${JSON.stringify(`${scope} [data-message]`.trim())}).textContent.trim() === ""`,
 						);
 					},
-					/** Unlinks the provider (once): the server refuses its models from now. */
+					/**
+					 * Unlinks the provider (once: the server refuses its models from now), then lets any held frames go (a case
+					 * that failed may have left some).
+					 */
 					drop: async () => {
-						if (dropped) return;
-						dropped = true;
-						await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+						if (!dropped) {
+							dropped = true;
+							await w.world.store((store, ctx) =>
+								store.unlink({ workspace: w.world.team, thing: provider }, ctx),
+							);
+						}
+						await releaseFrames(w.world.page);
 					},
 				};
 			};
+
+			// Astra, round 2 recheck (item 3): refusals answered out of order came back in the order they were answered.
+			it("refused sends come back in the order sent, also when answered out of order", async () => {
+				await w.show("&controlled=1");
+				const b = w.world.page.browser;
+				await w.world.shows("[data-composer] [data-message]");
+				for (const text of ["ONE", "TWO"]) {
+					await b.type("[data-message]", text);
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
+				}
+				await b.type("[data-message]", "THREE");
+				await b.evaluate("window.answerSend.TWO(true)");
+				await b.wait(`document.querySelector("[data-message]").innerText.includes("TWO")`);
+				await b.evaluate("window.answerSend.ONE(true)");
+				await b.wait(`document.querySelector("[data-message]").innerText.includes("ONE")`);
+				assert.equal(
+					await b.evaluate(`document.querySelector("[data-message]").innerText.trim()`),
+					"ONE\nTWO\nTHREE",
+					"the refusals back in the order sent",
+				);
+			});
+
+			// Astra, round 2 recheck (item 2a): a second tab put a send still waiting in the first back in the draft; once
+			// the first sent it, it stayed in the draft as unsent.
+			it("a second tab leaves a send still waiting in the first alone", async () => {
+				const { b, pick, send, drop } = await pickers();
+				try {
+					await gateFrames(w.world.page, '"faux-thinking"');
+					await pick("faux-thinking");
+					await gatedFrames(w.world.page);
+					await send("unique message");
+					// Another tab of the page while the first document lives (opened by a click: a script may open windows then).
+					await b.evaluate(
+						`document.querySelector("[data-probe-hide]").addEventListener("click", () => { window.otherTab = window.open(location.href, "_blank"); }, { once: true })`,
+					);
+					await b.click("[data-probe-hide]");
+					await b.wait(`window.otherTab?.document.querySelector("[data-message]") != null`);
+					// The other tab's draft looked for waiting sends (a Web Lock query) when it opened; one more query there
+					// answers after that one (the lock manager answers in order). This tab is in the background now: no frames.
+					await b.evaluate("window.otherTab.navigator.locks.query().then(() => true)");
+					const other = await b.evaluate<string>(
+						`window.otherTab.document.querySelector("[data-message]").innerText`,
+					);
+					assert.ok(!other.includes("unique message"), `the other tab took it into its draft: ${other}`);
+					await b.evaluate("window.otherTab.close()");
+					await b.call("Page.bringToFront");
+					await releaseFrames(w.world.page);
+					await b.click("[data-probe-hide]");
+					await b.wait(
+						`[...document.querySelectorAll("[data-transcript-user]")].some((row) => row.innerText.includes("unique message"))`,
+					);
+					await w.reload();
+					await w.world.shows("[data-message]");
+					await b.evaluate("navigator.locks.query().then(() => true)");
+					await frames(b, 4);
+					const draft = await b.evaluate<string>(`document.querySelector("[data-message]").innerText`);
+					assert.ok(!draft.includes("unique message"), `sent, and also back in the draft: ${draft}`);
+				} finally {
+					await drop();
+				}
+			});
+
+			// Astra, round 2 recheck (item 2b): near the storage quota, moving a saved draft to a waiting send needed a second
+			// copy, and the draft was lost.
+			it("near the storage quota a sent draft still comes back after a page load", async () => {
+				const { b, pick, drop } = await pickers();
+				try {
+					await gateFrames(w.world.page, '"faux-thinking"');
+					await pick("faux-thinking");
+					await gatedFrames(w.world.page);
+					await b.evaluate(`localStorage.setItem("test-filler", "x".repeat(4_600_000))`);
+					await b.click("[data-message]");
+					await b.call("Input.insertText", { text: "a".repeat(400_000) });
+					assert.equal(
+						await b.evaluate(`Object.values(localStorage).some((value) => value.includes("a".repeat(400000)))`),
+						true,
+						"the draft was saved",
+					);
+					await b.click("[data-composer-send]");
+					await b.wait(`document.querySelector("[data-message]").textContent.trim() === ""`);
+					await b.type("[data-message]", "new draft");
+					await w.reload();
+					await w.world.shows("[data-message]");
+					// The draft looks for waiting sends (a Web Lock query) once it is read; one more query answers after it.
+					await b.evaluate("navigator.locks.query().then(() => true)");
+					await frames(b, 4);
+					const length = await b.evaluate<number>(`document.querySelector("[data-message]").innerText.length`);
+					assert.ok(length >= 400_000, `the sent draft is back after the page load (${length} characters)`);
+				} finally {
+					await b.evaluate(`localStorage.removeItem("test-filler")`);
+					await drop();
+				}
+			});
 
 			// Astra, round 2 (must 1): a pick made after Send was written before that send went out.
 			it("a pick made after Send waits behind it: the message goes to the model picked before it", async () => {

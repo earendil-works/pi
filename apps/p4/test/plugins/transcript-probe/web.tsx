@@ -1,10 +1,11 @@
 // The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
 // transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`), an answer's Quote
-// quoting into the composer; a card for the
-// probe's tool and a renderer for its entry kind.
+// quoting into the composer; a card for the probe's tool and a renderer for its entry kind. With `controlled`, the
+// composer alone with a send the test answers (`window.answerSend[text](refused)`).
 
 import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
 import {
+	Composer,
 	type ComposerHandle,
 	entryRenderer,
 	PageRoot,
@@ -19,6 +20,8 @@ declare global {
 	interface Window {
 		/** Every time the transcript reported as shown, in order. */
 		transcriptShown: number[];
+		/** With `controlled`: each send's answer, by its text (refused with an error, or taken). */
+		answerSend: Record<string, (refused: boolean) => void>;
 	}
 }
 
@@ -58,6 +61,7 @@ function ProbePage() {
 	const other = params.get("other") ?? "";
 	const composer = useRef<ComposerHandle>(null);
 	window.transcriptShown ??= [];
+	if (params.has("controlled")) return <ControlledComposer session={session} />;
 	return (
 		<main data-probe-page="" style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
 			<div style={{ display: "flex" }}>
@@ -90,5 +94,22 @@ function ProbePage() {
 				</div>
 			) : null}
 		</main>
+	);
+}
+
+/** The composer alone, its sends going out at once and answered by the test (`window.answerSend`). */
+function ControlledComposer({ session }: { readonly session: string }) {
+	window.answerSend ??= {};
+	return (
+		<Composer
+			workspace={session}
+			draft={`controlled/${session}`}
+			send={(text, _context, dispatched) => {
+				dispatched();
+				return new Promise((resolve, reject) => {
+					window.answerSend[text] = (refused) => (refused ? reject(new Error("refused")) : resolve(null));
+				});
+			}}
+		/>
 	);
 }

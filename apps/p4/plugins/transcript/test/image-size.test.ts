@@ -76,6 +76,14 @@ describe("an image's size from its header", () => {
 		assert.deepEqual(imageSize(jpeg(1, true), "image/jpeg"), { width: 1280, height: 720 });
 	});
 
+	// Astra, round 2 recheck: fill bytes (0xFF) before a marker are legal; the reader lost the size on them.
+	it("skips fill bytes before a JPEG marker", () => {
+		const frame = Buffer.from([0xff, 0xff, 0xff, 0xc0, 0, 17, 8, 0x02, 0xd0, 0x05, 0x00, 3]);
+		const app0 = Buffer.from([0xff, 0xff, 0xe0, 0, 4, 0, 0]);
+		const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app0, frame, Buffer.alloc(20)]);
+		assert.deepEqual(imageSize(b64(jpeg), "image/jpeg"), { width: 1280, height: 720 });
+	});
+
 	it("finds a JPEG's frame header after 100 KB of metadata", () => {
 		const metadata = Buffer.alloc(100_004);
 		metadata.writeUInt16BE(0xffe1, 0);

@@ -1,9 +1,9 @@
-// The order a conversation's writes leave the page in (Astra, round 2): a pick waits for the writes before it to be
-// answered, and a send for the pick before it, so a pick made after Send never overtakes that send (set A, then the
-// message, then set B) and the message goes to the model picked before it. Sends among themselves keep the order they
-// were called in (the link's). One per conversation, on its model, so every placement of the same composer shares it.
-// A send queued behind a pick that is refused is refused with that pick's reason, never sent to the previous model; a
-// send made after the refusal was answered goes as usual.
+// The order a conversation's writes leave the page in (Astra, round 2): a pick waits for every write before it to be
+// answered (each send still out, also one answered after a newer send), and a send for the pick before it, so a pick
+// made after Send never overtakes that send (set A, then the message, then set B) and the message goes to the model
+// picked before it. Sends among themselves keep the order they were called in (the link's). One per conversation, on
+// its model, so every placement of the same composer shares it. A send queued behind a pick that is refused is refused
+// with that pick's reason, never sent to the previous model; a send made after the refusal was answered goes as usual.
 
 /** A send refused because the pick before it was: the pick's error, and who made the pick. */
 export class PickRefused extends Error {
@@ -52,7 +52,9 @@ export class WriteOrder {
 			dispatched();
 			return submit();
 		});
-		this.#tail = answered.catch(() => undefined);
+		// Every send still out stays in the barrier: one answered first (refused at once) never lets a pick past an older
+		// one. Settled to `undefined`, so a run of sends holds no nest of answers.
+		this.#tail = Promise.all([this.#tail, answered.catch(() => undefined)]).then(() => undefined);
 		return answered;
 	}
 

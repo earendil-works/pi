@@ -261,6 +261,17 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(longOne!.showMore, true, "a long message folds under Show more");
 			});
 
+			// Opus, round 2 recheck (R1): a failed answer's row was an alert, announced every time it scrolled into the drawn
+			// band.
+			it("shows a failed answer as a notice with its reason, never an alert", async () => {
+				const failing = await w.session("Failing");
+				await w.writer(failing, (probe) => probe.failed({ error: "the provider said no" }, context));
+				await w.show(failing);
+				await w.page.browser.wait(`document.body.textContent.includes("the provider said no")`);
+				assert.equal(await w.gone('[data-transcript] [data-notice="negative"]'), false);
+				assert.equal(await w.gone("[data-transcript] [role=alert]"), true, "no alert inside the transcript");
+			});
+
 			// Astra, round 1 (must 10): the bench's empty session shows its start and no answer.
 			it("an empty conversation shows its start and no answer", async () => {
 				const empty = await w.session("Empty");

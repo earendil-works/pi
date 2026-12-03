@@ -77,6 +77,35 @@ describe("a conversation's writes", () => {
 		assert.deepEqual(log, ["pick", "dispatched", "sent"]);
 	});
 
+	// Astra, round 2 recheck: a pick went past an older send still out once a newer send had failed.
+	it("a pick waits for every send still out, also after a newer send failed", async () => {
+		const order = new WriteOrder();
+		const first = Promise.withResolvers<void>();
+		const log: string[] = [];
+		const older = order.send(
+			async () => {
+				log.push("older submit began");
+				await first.promise;
+				log.push("older submit answered");
+			},
+			() => undefined,
+		);
+		const newer = order.send(
+			async () => {
+				throw new Error("newer submit refused");
+			},
+			() => undefined,
+		);
+		await assert.rejects(newer);
+		const pick = order.pick(async () => {
+			log.push("set B");
+		}, {});
+		await settle();
+		first.resolve();
+		await Promise.all([older, pick]);
+		assert.deepEqual(log, ["older submit began", "older submit answered", "set B"]);
+	});
+
 	it("go on after a send that failed", async () => {
 		const order = new WriteOrder();
 		const log: string[] = [];

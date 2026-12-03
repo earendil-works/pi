@@ -51,7 +51,10 @@ function jpegSize(bytes: Prefix): { width: number; height: number } | undefined 
 	let offset = 2;
 	let turned = false;
 	for (;;) {
-		if (bytes.at(offset + 8) === undefined || bytes.at(offset) !== 0xff) return undefined;
+		if (bytes.at(offset) !== 0xff) return undefined;
+		// A marker may be preceded by fill bytes (0xFF; Ramiz's p3 reader skips them too).
+		while (bytes.at(offset + 1) === 0xff) offset++;
+		if (bytes.at(offset + 8) === undefined) return undefined;
 		const marker = bytes.at(offset + 1)!;
 		const length = bytes.u16(offset + 2);
 		// APP1 is EXIF or XMP, often both with EXIF first: `!turned` keeps a later XMP segment from resetting the turn.

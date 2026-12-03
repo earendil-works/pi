@@ -467,9 +467,12 @@ import { messages } from "./messages.ts";
 /** The session's header: location and settings, each with its tick (chapter 12 puts it in the app). */
 export function SessionHeader({ session }: { session: string }) {
   const agents = useThings(session, { of: AgentKind });
-  // The session's own agent thing: its kind's last row, linked right here (useThing once ERNDL-1484 makes its id the session's).
+  // The session's own agent thing: its kind's last row, linked right here (useThing once ERNDL-1484 makes its id
+  // the session's).
   const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
-  const agent = useLive(useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined));
+  const agent = useLive(
+    useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined),
+  );
   const read = withTicks(agent, "read");
   const settings = useWatch(read?.settings);                       // a whole list: { rows, moreAfter: false }
   const sessionLocation = useWatch(read?.location);

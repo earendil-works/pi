@@ -81,13 +81,15 @@ export const messages = defineMessages("transcript", {
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
-		/** When a message was sent (`message-time.ts`): the time today, Yesterday, the weekday, the day, each with the time. */
+		/**
+		 * When a message was sent (`message-time.ts`): the time today, Yesterday, the weekday, the day, each with the
+		 * time.
+		 */
 		sentToday: (at: number) => formatTime(at, CLOCK),
 		sentYesterday: (at: number) => `Yesterday ${formatTime(at, CLOCK)}`,
 		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
 		sentThisYear: (at: number) => `${formatTime(at, DAY)}, ${formatTime(at, CLOCK)}`,
 		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)}, ${formatTime(at, CLOCK)}`,
-		you: "You",
 		messageRole: "message",
 		showMore: "Show more",
 		showLess: "Show less",

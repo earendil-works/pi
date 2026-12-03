@@ -1,11 +1,11 @@
 // The composer wired to a conversation (`SessionComposer`, target §18): the field (`Composer`, whichever implementation
 // the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
 // agent works for a holder with Stop; in its footer, the model and thinking pickers of the session's agent thing
-// (Ramiz's, ported from p3's max-roam: the conversation's choice, set with `setModel` by a holder of Configure, disabled
-// for anyone else; a pick shows at once, a refused one comes back with a notice above the field). Picks and sends leave
-// in the conversation's order (`WriteOrder`, shared by every placement), so a send goes to the model picked before it.
-// Nothing for a reader without Send (no disabled composer). It holds the same feed as the transcript (`useHeld`) and
-// keeps the conversation's model following while it shows.
+// (Ramiz's, ported from p3's max-roam: the conversation's choice, set with `setModel` by a holder of Configure,
+// disabled for anyone else; a pick shows at once, a refused one comes back with a notice above the field). Picks and
+// sends leave in the conversation's order (`WriteOrder`, shared by every placement), so a send goes to the model picked
+// before it. Nothing for a reader without Send (no disabled composer). It holds the same feed as the transcript
+// (`useHeld`) and keeps the conversation's model following while it shows.
 
 import {
 	AgentKind,

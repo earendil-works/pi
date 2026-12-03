@@ -44,6 +44,8 @@ export const TranscriptProbe = remote("transcript-probe.writer", {
 		busy: method(obj({ on: bool() })),
 		/** Appends a person's message, with `images` screenshots before its text when given. */
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })) })),
+		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */
+		failed: method(obj({ error: str() })),
 		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */
 		note: method(obj({ from: str(), text: str() })),
 		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
