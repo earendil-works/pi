@@ -21,13 +21,17 @@ import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
 export type { PluginScript, RolloutHost, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
-// Chord's sync layer, for the backup plugin's server facet: targets, the relay, and the upload of the server's own store.
+// SQLite opened for a store file of this machine: the backup's restore writes a new Pi's stores before it starts.
+export { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+// Chord's sync layer, for the backup plugin's server facet: targets, the relay, the upload of the server's own store,
+// and the restore.
 export {
 	FileSyncStateStore,
 	FileSystemSyncRemote,
 	FlushScheduler,
 	type JsonObject,
 	type PutBatchResult,
+	pullSession,
 	type SessionSyncStore,
 	type SessionSyncUploader,
 	SYNC_PROTOCOL,

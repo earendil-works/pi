@@ -8,11 +8,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p3/v1";
-import { ServerRuntime, SessionsStore } from "@earendil-works/p3/v1/server";
+import { ServerRuntime } from "@earendil-works/p3/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { Backups, SessionBackup } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
-import { setTarget, type TargetWorld, withTargets } from "./with-targets.ts";
+import { madeSession, setTarget, type TargetWorld, withTargets } from "./with-targets.ts";
 
 /** The server's store. */
 async function serverStore({ t }: TargetWorld) {
@@ -92,17 +92,15 @@ describe("the server store's backup", () => {
 			const target = (await world.t.root(async (ctx) => (await ctx.get(Backups, {})).target.value, context, {
 				principal: world.owner,
 			}))!.id;
-			// A commit of the index (a new session's row), then at once a session's slot: the index's next upload
-			// would come seconds later on its own.
-			await world.t.root(async (ctx) => {
-				await (await ctx.get(SessionsStore, {})).insert({ id: "s1", location: null, model: null }, ctx);
-			}, context);
+			// A commit of the index (a new session), then at once its slot: the index's next upload would come
+			// seconds later on its own.
+			const s1 = await madeSession(world, "one");
 			const pending = store.lastSeq;
 			assert.ok((await syncedHead(world, target, name)) < pending);
 			await world.t.root(
 				async (ctx) => (await ctx.get(SessionBackup, {})).begin({ after: 0, to: 1 }, ctx),
 				context,
-				{ principal: { kind: "worker", session: "s1" } },
+				{ principal: { kind: "worker", session: s1 } },
 			);
 			assert.ok((await syncedHead(world, target, name)) >= pending);
 		});

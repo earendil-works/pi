@@ -1,8 +1,8 @@
 // A deleted session's backup goes too (`deletions.ts`), plugin tier with a folder target: a session removed through the
 // things layer (`removeWorkspace`) has its backup deleted at the target by backup's `workspaceGone` hook, then its rows
-// (its state, its count, its catch-up); a session still there keeps everything; a workspace backup holds nothing for
-// changes nothing; a target that does not open rejects and keeps the rows (the things layer tries again); with no
-// target chosen the rows just go.
+// (its state, its count, its catch-up), also one deleted before its first report (its upload's begin recorded it); a
+// session still there keeps everything; a workspace backup holds nothing for changes nothing; a target that does not
+// open rejects and keeps the rows (the things layer tries again); with no target chosen the rows just go.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -12,14 +12,12 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p3/v1";
 import { SessionsStore, ThingsStore } from "@earendil-works/p3/v1/server";
 import { eventually } from "../../../test/until.ts";
-import { SessionKind } from "../../sessions/kind.ts";
-import { make } from "../../things/kind-server.ts";
 import { CatchUp } from "../catch-up.ts";
 import { Backups, SessionBackup } from "../contract.ts";
 import { deleteBackupOf } from "../deletions.ts";
 import { BackupStore } from "../store.ts";
 import { BackupTargets } from "../targets.ts";
-import { setTarget, type TargetWorld, targetOf, withTargets } from "./with-targets.ts";
+import { madeSession, setTarget, type TargetWorld, targetOf, withTargets } from "./with-targets.ts";
 
 /** Runs `test` with backup on, a folder target, and two sessions made in Pi, each backed up (synced, a folder there). */
 async function withBackedUp(test: (world: TargetWorld, sessions: [string, string]) => Promise<void>): Promise<void> {
@@ -31,13 +29,7 @@ async function withBackedUp(test: (world: TargetWorld, sessions: [string, string
 		const target = (await targetOf(world))!.id;
 		const made: string[] = [];
 		for (const name of ["one", "two"]) {
-			// A session as server code makes it: a session workspace in Pi.
-			const session = await world.t.root(async (ctx) => {
-				const things = await ctx.get(ThingsStore, {});
-				const [pi] = (await things.workspaces.children.page({ parent: "" }, 1, ctx)).items;
-				const by = { kind: "plugin", plugin: "test" } as const;
-				return make(SessionKind, { name, workspace: pi!.workspace, by, input: {} }, ctx);
-			}, context);
+			const session = await madeSession(world, name);
 			await world.t.root(
 				async (ctx) =>
 					(await ctx.get(SessionBackup, {})).report({ status: { state: { kind: "synced" }, at: 1 }, target }, ctx),
@@ -96,6 +88,34 @@ describe("a deleted session's backup", () => {
 			}, context);
 			const pending = await world.t.root(async (ctx) => (await ctx.get(CatchUp, {})).pending({}, ctx), context);
 			assert.ok(pending.due.includes(one));
+		});
+	});
+
+	it("goes too for a session deleted before its first report: its upload's begin recorded it", async () => {
+		await withTargets(async (world) => {
+			await world.t.root(async (ctx) => (await ctx.get(Backups, {})).setEnabled(true, ctx), context, {
+				principal: world.owner,
+			});
+			await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
+			const session = await madeSession(world, "fresh");
+			// Its first upload begins (its slot lands), and the session is deleted before it reports anything.
+			await world.t.root(
+				async (ctx) => (await ctx.get(SessionBackup, {})).begin({ after: 0, to: 1 }, ctx),
+				context,
+				{
+					principal: { kind: "worker", session },
+				},
+			);
+			await mkdir(join(world.folder, session, "slots"), { recursive: true });
+			await world.t.root(
+				async (ctx) => (await ctx.get(ThingsStore, {})).removeWorkspace({ workspace: session }, ctx),
+				context,
+			);
+			await eventually(
+				() => existsSync(join(world.folder, session)),
+				(there) => !there,
+			);
+			assert.equal(await has(world, session), false);
 		});
 	});
 

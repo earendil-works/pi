@@ -18,7 +18,15 @@ import type {
 	UploadResult,
 	uploadSession,
 } from "@earendil-works/p3/v1/worker";
-import { type BackupState, type BackupStatus, CopyId, copyName, INVALID_TARGET, NO_TARGET } from "./contract.ts";
+import {
+	type BackupState,
+	type BackupStatus,
+	CopyId,
+	copyName,
+	INVALID_TARGET,
+	NO_TARGET,
+	SESSION_GONE,
+} from "./contract.ts";
 
 /** Chord's upload pieces, from the facet's own API: `/v1/worker` on a session's worker, `/v1/server` on the server. */
 export type SyncKit = {
@@ -163,7 +171,9 @@ export class BackupUploader {
 	#failed(error: unknown): void {
 		const message = error instanceof Error ? error.message : String(error);
 		const code = error instanceof PluginError ? error.code : undefined;
-		if (code === NO_TARGET) this.#report({ kind: "paused", reason: "no_target" }, undefined);
+		// Deleted: nothing more goes up, and nothing is reported (the session has no row to report to).
+		if (code === SESSION_GONE) this.#stopped = true;
+		else if (code === NO_TARGET) this.#report({ kind: "paused", reason: "no_target" }, undefined);
 		else if (code === INVALID_TARGET)
 			this.#stop({ kind: "stopped", reason: "invalid_target", error: message }, undefined);
 		else this.#report({ kind: "retrying", error: message }, undefined);

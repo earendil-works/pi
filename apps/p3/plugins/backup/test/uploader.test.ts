@@ -17,7 +17,7 @@ import {
 	uploadSession,
 } from "@earendil-works/p3/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { type BackupStatus, INVALID_TARGET, NO_TARGET } from "../contract.ts";
+import { type BackupStatus, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../contract.ts";
 import { BackupUploader } from "../uploader.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 
@@ -161,6 +161,26 @@ describe("a store's uploads", () => {
 			uploader.committed(true);
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			assert.equal(invalid.calls(), calls);
+		});
+	});
+
+	it("stop quietly for a deleted session: nothing reported, nothing tried again", async () => {
+		await withStore(async (world) => {
+			await world.commit(1);
+			const gone = failing(new PluginError(SESSION_GONE, "the session is deleted"));
+			const uploader = world.uploader(gone.remote);
+			await eventually(
+				() => gone.calls(),
+				(n) => n >= 1,
+			);
+			await world.commit(2);
+			uploader.committed(true);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			assert.equal(gone.calls(), 1);
+			assert.deepEqual(
+				world.reports.filter(({ state }) => state.kind !== "uploading"),
+				[],
+			);
 		});
 	});
 

@@ -57,8 +57,8 @@ import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 export const BackupStore = local("backup.store", {
 	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id. Version 4: `anyBackedUp`.
 	// Version 5: no session's own choice (`choices`, `setSession`, `anyBackedUp` gone); `enabled`, `setEnabled`.
-	// Version 6: `has` and `forget`, for a deleted session's backup (`deletions.ts`).
-	version: 6,
+	// Version 6: `has` and `forget`, for a deleted session's backup (`deletions.ts`). Version 7: `track`.
+	version: 7,
 	params: {},
 	members: {
 		/** Whether the Pi is backed up: every session and the server's own store. */
@@ -80,8 +80,13 @@ export const BackupStore = local("backup.store", {
 		counts: Counts,
 		/** Keeps session `session`'s reported state: written only when it differs from the stored one. */
 		report: method(obj({ session: str(), status: BackupStatus })),
-		/** Whether session `session` has a row here: this Pi backed it up (its first report made the row). */
+		/** Whether session `session` has a row here: this Pi began backing it up (`track` made the row). */
 		has: method(obj({ session: str() }), bool()),
+		/**
+		 * Records that session `session`'s upload begins: a row with no state yet, when it has none. Before anything of
+		 * it reaches the target, so its deletion always finds its backup (its first report may come after).
+		 */
+		track: method(obj({ session: str() })),
 		/** Forgets session `session` (deleted on this Pi): its row goes, and its count with it. */
 		forget: method(obj({ session: str() })),
 	},
@@ -370,6 +375,15 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 					await mustExist(sessions, session, ctx);
 					await store(true);
 				}
+				return null;
+			},
+			track: async ({ session }, ctx) => {
+				await self.tx(async (tx) => {
+					const key = { session: Session({ id: session }) };
+					// A row with no state: no list or count reads it until the session's first report fills it.
+					if ((await tx.get(rows, key)) === undefined) tx.put(rows, { ...key, kind: "none", since: 0 });
+					return null;
+				}, ctx);
 				return null;
 			},
 			has: ({ session }, ctx) =>

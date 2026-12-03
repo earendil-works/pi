@@ -195,6 +195,8 @@ export function copyName(session: string, copy: string | undefined): string {
 }
 
 export const NO_TARGET = "backup.noTarget";
+/** A deleted session's worker asked to upload (`begin`): its backup is deleted, and nothing may bring it back. */
+export const SESSION_GONE = "backup.sessionGone";
 export const UNREACHABLE = "backup.unreachable";
 export const INVALID_TARGET = "backup.invalidTarget";
 

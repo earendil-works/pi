@@ -7,12 +7,14 @@
 // (`catch-up.ts`). The server's own store, the session index, is backed up too, and goes before each session's slot
 // (`server-backup.ts`). A session deleted here has its backup deleted too (`deletions.ts`).
 
-import { admitOwner, defineFacet, forbidden } from "@earendil-works/p3/v1";
+import { admitOwner, defineFacet, forbidden, PluginError } from "@earendil-works/p3/v1";
+import { ThingsStore } from "@earendil-works/p3/v1/server";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
-import { Backups, BackupsList, SessionBackup } from "./contract.ts";
+import { Backups, BackupsList, SESSION_GONE, SessionBackup } from "./contract.ts";
 import { serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
+import { messages } from "./messages.ts";
 import { ServerBackup, serveServerBackup } from "./server-backup.ts";
 import { BackupStore, serveStore } from "./store.ts";
 import { serveTargets } from "./targets.ts";
@@ -63,6 +65,7 @@ export default defineFacet((host) => {
 		const device = self.get(BackupDevice, {});
 		const catchUp = self.get(CatchUp, {});
 		const server = self.get(ServerBackup, {});
+		const things = self.get(ThingsStore, {});
 		// The session is the worker's own, never an argument: a worker uploads only its own store.
 		const session = principal.session;
 		return {
@@ -75,6 +78,15 @@ export default defineFacet((host) => {
 				return null;
 			},
 			begin: async (slot, ctx) => {
+				// A deleted session's worker may run a moment longer: its upload would find the backup deleted
+				// (`deletions.ts`) and send it whole again. Its workspace is gone before that deletion runs.
+				if ((await things.workspaces.one.page({ workspace: session }, 1, ctx)).items.length === 0) {
+					throw new PluginError(SESSION_GONE, "backup: the session is deleted", {
+						message: messages.message("noSession"),
+					});
+				}
+				// Recorded before anything of it reaches the target: its deletion then finds its backup (`deletions.ts`).
+				await store.track({ session }, ctx);
 				// The index first: the session's row reaches the target before its slot (`server-backup.ts`).
 				await server.upload(ctx);
 				return uploads.begin({ session, ...slot }, ctx);
