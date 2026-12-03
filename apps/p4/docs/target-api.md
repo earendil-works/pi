@@ -3459,9 +3459,9 @@ views above.
   area is inset as the bar is (a whole-page view draws to the window's edges).
 - **The page's holds:** `pageHold(self, Hold)` (`/v1/web`) registers a component the frame renders for the page's
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
-  is reported and renders nothing more. The chrome's own: `Me`, what the app switcher reaches (Pi, also with no app to
-  reach, the levels down to the reader's places, each place's `Locate` and `DescendantsList`, screen `p4.page`, held for
-  the page's life) and the owner's `control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's
+  is reported and renders nothing more. The chrome's own: `Me`, Pi (the switcher's Pi entry), what the app switcher
+  reaches (the levels down to the reader's places, each place's `Locate` and `DescendantsList`, screen `p4.page`, held
+  for the page's life) and the owner's `control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's
   default without a fetch.
 - **The type:** for now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to Inter, served by the
   base at `/fonts/inter/` (a pinned package), a deliberate override of the pi brand's serif UI token until Elanor brings

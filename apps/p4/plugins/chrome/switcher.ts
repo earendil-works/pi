@@ -110,7 +110,7 @@ const NO_PATH: readonly never[] = [];
 
 /** Pi's entry for a reader present at Pi; none while Pi's hold loads, and for a reader who holds it inert. */
 function usePiEntry(): PiEntry | undefined {
-	// The page hold (`app-reach.tsx`) holds Pi for the page's life: this is that reference.
+	// The chrome's `PiHold` (`web.tsx`) holds Pi for the page's life: this is that reference.
 	const held = useWorkspace();
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	return useMemo(

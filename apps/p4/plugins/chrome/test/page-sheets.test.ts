@@ -1,9 +1,9 @@
 // The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is (the inert crumbs as
 // text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's; Pi under Home for an
-// owner, held by the frame), a pick taking the sheet's entry for the new page (no sheet entry left behind), Back closing it first; once
-// its close resolves (the history back on its base entry), nothing of it is shown or hit-testable, light and dark; the
-// View sheet's "This workspace" choices, and its "This tab" filled by the top view's slot (home's app's too, home
-// having no View menu). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// owner, held by the frame), a pick taking the sheet's entry for the new page (no sheet entry left behind), Back
+// closing it first; once its close resolves (the history back on its base entry), nothing of it is shown or
+// hit-testable, light and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top view's
+// slot (home's app's too, home having no View menu). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
