@@ -13,7 +13,8 @@
 // host keeps the focused tab's piece in the address and the others' in storage, a reload restoring them; a thing's link
 // naming its view shows nothing of it to a reader not let in (Not available) and the view to one who is, and a stale
 // view id is replaced keeping the piece the confirmed view accepts; a path `Locate` rejects lets go of the address's
-// own objects (the held-flood probe, `test/plugins/held-flood/`, shows them lingering). Skipped without
+// own objects (the held-flood probe, `test/plugins/held-flood/`, shows them lingering); an app whose target turns
+// unreadable is kept only at the address it drew (not at the target's Settings face). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -405,5 +406,28 @@ describe("the tabs host", { skip: BROWSER_SKIP }, () => {
 			},
 			{ viewport: PHONE },
 		);
+	});
+});
+
+// Astra, coding round-1 recheck: the app is kept for its own target only at the address it drew it at.
+describe("an app kept while its target turns unreadable", { skip: BROWSER_SKIP }, () => {
+	it("keeps it at the app's own address, not at the same target's Settings face", async () => {
+		await paging("anna", async (page, { pi, A, C }, writes) => {
+			const { browser } = page;
+			const settings = pathTo([pi, A, C], "/settings");
+			const inApp = pathTo([pi, A, C], "?app=test-app.app");
+			await page.open(settings);
+			await browser.wait(`document.querySelector('[data-frame="target"]') !== null`);
+			await browser.evaluate(`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(inApp)})`);
+			await browser.wait(`document.querySelector("[data-app]")?.dataset.focus === "w.${C}"`);
+			await writes.store((store, ctx) => store.setArchived({ parent: A, thing: C, archived: true }, ctx));
+			await browser.wait(`document.querySelector('[data-frame="denied"]') !== null`);
+			// The app still draws at its own address (it shows the target unavailable itself).
+			assert.equal(await browser.evaluate(`document.querySelector("[data-app]") !== null`), true);
+			await browser.back();
+			await at(page, settings);
+			await browser.wait(`document.querySelector("[data-app]") === null`);
+			await browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
+		});
 	});
 });

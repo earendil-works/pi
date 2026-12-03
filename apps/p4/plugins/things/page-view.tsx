@@ -6,8 +6,8 @@
 // the page's view host found denied comes as `denied` too (`usePageView` binds the host to what shows). While the next
 // address loads, the app shown last stays drawn as it was (the same component, so its frame and its state are kept: a
 // move inside an app doesn't blank or rebuild it); nothing of the next address shows before it is decided. A target an
-// app shows that turns unreadable at the same address (archived while shown) stays in the app, which shows it "Not
-// available" itself (target §21), and comes back there once it is readable again.
+// app shows that turns unreadable at the address it drew (its target, path, app and piece: archived while shown) stays
+// in the app, which shows it "Not available" itself (target §21), and comes back there once it is readable again.
 
 import {
 	homePath,
@@ -57,10 +57,24 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
 	}
 }
 
-/** Whether `page` shows `route`'s target at its path. */
+/**
+ * Whether `route` is the address `page` was drawn at: its target at its path, drawn by its app with its piece (the
+ * target's Settings face, or another app or view, is another address).
+ */
 function shows(page: AppPage, route: Route): boolean {
 	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
-	return page.path.length === route.path.length && page.path.every((row, i) => row.id === route.path[i]);
+	if (route.face.kind !== "app" || route.face.app !== page.app.app) return false;
+	return (
+		sameIds(
+			page.path.map((row) => row.id),
+			route.path,
+		) && sameIds(page.piece, route.piece)
+	);
+}
+
+/** Whether `a` and `b` hold the same ids in the same order. */
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
 /** Whether `a` and `b` name the same target, field by field. */
