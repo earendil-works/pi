@@ -6,9 +6,17 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MyMarks, ReadAt, SessionWorkspace } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	MyMarks,
+	ReadAt,
+	SessionWorkspace,
+	until,
+	Workspace,
+} from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
 import { codingWorld } from "./world.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
@@ -42,6 +50,26 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
+			/** Waits until Anna's stored read mark on Deploy fix is `value` (her row in p3's children, as the server has it). */
+			const readMark = (value: number) =>
+				w.page.server.host.root(
+					async (ctx) => {
+						const p3 = await ctx.get(Workspace, { workspace: w.p3 });
+						await until(
+							p3.children,
+							(list) =>
+								list?.rows.some(
+									(row) =>
+										row.id === w.deployFix &&
+										row.presence.kind === "present" &&
+										row.presence.marks[ReadAt.name] === value,
+								) === true,
+							within(`the read mark at ${value}`, ctx),
+						);
+					},
+					context,
+					{ principal: person },
+				);
 			// Anna read up to 1; the session answered at 1000: unread.
 			await w.page.server.host.root(
 				async (ctx) =>
@@ -70,14 +98,16 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-coding-session-row='${w.deployFix}'] [data-session-mark='unread']") !== null`,
 			);
-			await browser.evaluate(`document.querySelector("[data-test-shown]").dataset.at = "1000"`);
-			await browser.click("[data-test-shown]");
-			await browser.wait(
-				`document.querySelector("[data-coding-session-row='${w.deployFix}'] [data-session-mark='idle']") !== null`,
-			);
-			await browser.evaluate(`document.querySelector("[data-test-shown]").dataset.at = "500"`);
-			await browser.click("[data-test-shown]");
-			await browser.evaluate(`new Promise((resolve) => setTimeout(resolve, 300))`);
+			const shown = async (at: number) => {
+				await browser.evaluate(`document.querySelector("[data-test-shown]").dataset.at = "${at}"`);
+				await browser.click("[data-test-shown]");
+			};
+			await shown(1000);
+			await readMark(1000);
+			// A lower time (a stale report) is refused by the rise rule and taken as done; the next one still lands.
+			await shown(500);
+			await shown(2000);
+			await readMark(2000);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -89,11 +119,15 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "guest");
 		try {
 			const { browser } = w.page;
+			const owner = await w.store(async (store, ctx) => (await store.machineOwner({}, ctx)).person);
+			await testModelProvider(
+				w.page.server,
+				{ workspace: w.coding, by: { kind: "person", id: owner, name: "Anna" } },
+				context,
+			);
 			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-model-chip]") !== null`);
-			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-coding-model-chip] button") === null`),
-				true,
+			await browser.wait(
+				`document.querySelector("[data-coding-model-chip] [data-providers-picker='read']") !== null`,
 			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);

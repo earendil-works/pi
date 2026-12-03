@@ -57,8 +57,14 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(`document.querySelector("[data-coding-session-row='${w.deployFix}']") !== null`);
+			// One push straight to the app's address: no address without the app replaced in place after it.
+			await browser.evaluate(
+				`void (window.navs = [], navigation.addEventListener("navigate", (e) => window.navs.push(e.navigationType)))`,
+			);
 			await browser.click(`[data-coding-row='${w.deployFix}']`);
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.coding, w.p3, w.deployFix]))}`);
+			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
 			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.coding]))}`);
