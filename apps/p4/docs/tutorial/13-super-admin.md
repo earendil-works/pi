@@ -95,7 +95,8 @@ is: it uses only public lists and parts, so your app's own admin pane is built t
   levels, things and people come whole, the Archived fold a page at a time, and nothing shows a count, so nothing tells
   a reader how much there is that they can't open. An open workspace lists:
   - the workspaces right below the caller is present in or on their way through (`useWorkspace(ws)`'s `children`); an
-    inert one is a level that opens nothing but its own children;
+    inert one is a level that opens nothing but its own children; a session's row carries its status mark
+    (`SessionMark`, chapter 12);
   - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useArchived(ws)`), each
     with Restore and Delete for a Link holder here. An archived workspace is unreadable until restored: its node
     doesn't open;

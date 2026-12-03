@@ -3492,7 +3492,9 @@ written into the address in place, its face resolved), at home only Pi is open.
   levels, things and people come whole, the archived fold pages with its own "more", and nothing shows a count. An open
   workspace lists:
   - the workspaces right below the caller is present in or on their way through (`useWorkspace(ws)`'s `children`;
-    Pi's own node holds `useWorkspace()`), an inert one a level that opens nothing but its own children;
+    Pi's own node holds `useWorkspace()`), an inert one a level that opens nothing but its own children; a session's
+    row carries its status mark (`SessionMark` over the child's presence, the component taken once per list, section
+    20);
   - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useArchived(ws)`),
     each with Restore and Delete for a Link holder in ws
     (deleting what was archived needs no restore first); a row opens nothing (archived is unreadable until restored);
