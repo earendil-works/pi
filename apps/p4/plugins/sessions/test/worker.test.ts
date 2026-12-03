@@ -11,6 +11,7 @@ import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { binaryCodec } from "@earendil-works/chord";
 import {
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	conversationKey,
@@ -41,7 +42,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
-import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
+import { type HarnessWorld, harnessWorld, type WorldOptions } from "../../harness/test/world.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
 import { OwnAgent, type Report, SessionStart } from "../contract.ts";
 import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
@@ -176,9 +177,9 @@ const parts = defineFacet((_host, self) => {
 
 /**
  * Session `session`'s worker, linked to the sessions server, as the current worker the base records; with `at`, on the
- * store a stopped worker left (the next worker).
+ * store a stopped worker left (the next worker); with `options`, the harness world's own.
  */
-async function workerOf(session: string, at?: string): Promise<HarnessWorld> {
+async function workerOf(session: string, at?: string, options: WorldOptions = {}): Promise<HarnessWorld> {
 	w = await harnessWorld(context, {
 		session: false,
 		sessionId: session,
@@ -188,6 +189,7 @@ async function workerOf(session: string, at?: string): Promise<HarnessWorld> {
 			{ name: "test.parts", facet: parts },
 		],
 		...(at === undefined ? {} : { at }),
+		...options,
 	});
 	s.current.set(session, w.host.incarnation);
 	return w;
@@ -694,6 +696,131 @@ describe("an archive freezes the session's work", () => {
 		);
 		assert.equal(holding.runs, 1);
 	});
+
+	// Astra, ERNDL-1250 end-join recheck: the shared close ran under the reload's teardown context, which Chord's native
+	// close deadline aborts; the end took that rejection as the settled close and stopped the worker before the join.
+	it("waits for the join past the reload's native close deadline: the close is owed whole, not its first waiter's", async () => {
+		holdingAnew();
+		const session = await s.session("Robot");
+		// Whether Durable had closed at each stop the worker asked for.
+		const stops: boolean[] = [];
+		let closed = false;
+		const worker = await workerOf(session, undefined, {
+			closeTimeout: 200,
+			onClose: () => void stops.push(closed),
+		});
+		const harness = await worker.harness(context);
+		const durable = harness.durable;
+		void durable.closed.then(() => {
+			closed = true;
+		});
+		const settings = await worker.host.registry(SessionSettings, context);
+		await durable.commit(
+			(tx) =>
+				tx.createTask(Holder, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await holding.entered.promise;
+		const reload = worker.reload("@earendil-works/p4-harness", context);
+		try {
+			await holding.cancelled.promise;
+			// The reload's teardown stopped waiting (its native close timed out): the join is still under way.
+			await eventually(
+				() => worker.errors,
+				(errors) => errors.some((error) => error.kind === "close_timeout"),
+			);
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await until(settings, (value) => value?.ended === true, within("the end", context));
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.deepEqual(stops, [], "no stop before the join");
+		} finally {
+			holding.release.resolve();
+			await reload;
+		}
+		await eventually(
+			() => stops.length,
+			(count) => count === 1,
+		);
+		assert.deepEqual(stops, [true], "one stop, once Durable closed");
+	});
+
+	// Astra, ERNDL-1250 end-join recheck: a failed open's cleanup ran under the opening's context; cancelled by the
+	// activation deadline, the cleanup's caller returned and the end stopped the worker with Durable still closing.
+	for (const failure of ["fails", "is cancelled by the activation deadline"] as const) {
+		it(`waits for a failed open's cleanup to close what it acquired: the open ${failure}`, async (t) => {
+			const session = await s.session("Robot");
+			const inRoot = Promise.withResolvers<void>();
+			const fail = Promise.withResolvers<void>();
+			const inCleanup = Promise.withResolvers<void>();
+			const cleanup = Promise.withResolvers<void>();
+			let closed = false;
+			const open = Harness.open.bind(Harness);
+			t.mock.method(Harness, "open", async (storage: Parameters<typeof open>[0], ...rest: unknown[]) => {
+				const durable = await open(storage, ...(rest as [Parameters<typeof open>[1], Parameters<typeof open>[2]]));
+				void durable.closed.then(() => {
+					closed = true;
+				});
+				const close = storage.close.bind(storage);
+				t.mock.method(storage, "close", async (...args: Parameters<typeof close>) => {
+					inCleanup.resolve();
+					await cleanup.promise;
+					return close(...args);
+				});
+				t.mock.method(durable, "root", async (ctx: Context) => {
+					inRoot.resolve();
+					if (failure === "is cancelled by the activation deadline") {
+						await untilAborted(ctx);
+						throw new Error("the root's wait was cancelled");
+					}
+					await fail.promise;
+					throw new Error("the root failed");
+				});
+				return durable;
+			});
+			const runtimes = Promise.withResolvers<WorkerRuntime>();
+			const monitor = defineFacet((host) =>
+				contribute(host, "test.monitor", (self) => {
+					const runtime = self.registry(WorkerRuntime);
+					self.onLive(async () => runtimes.resolve(runtime.value));
+				}),
+			);
+			// Whether Durable had closed at each stop the worker asked for.
+			const stops: boolean[] = [];
+			const loading = harnessWorld(context, {
+				session: false,
+				sessionId: session,
+				server: s.n.host,
+				facets: [
+					{ name: SESSIONS, facet: sessionsWorker },
+					{ name: "test.monitor", facet: monitor },
+					{ name: "test.parts", facet: parts },
+				],
+				onClose: () => void stops.push(closed),
+			});
+			try {
+				await inRoot.promise;
+				const runtime = await runtimes.promise;
+				const settings = await runtime.host.registry(SessionSettings, context);
+				await until(settings, (value) => value?.ended === false, within("the settings", context));
+				if (failure === "fails") fail.resolve();
+				// The cleanup holds; the end comes meanwhile (the cancelled open after the activation deadline, 5 s).
+				await inCleanup.promise;
+				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await until(settings, (value) => value?.ended === true, within("the end", context));
+				await new Promise((resolve) => setImmediate(resolve));
+				assert.deepEqual(stops, [], "no stop while the cleanup still closes Durable");
+			} finally {
+				fail.resolve();
+				cleanup.resolve();
+				w = await loading;
+			}
+			await eventually(
+				() => stops.length,
+				(count) => count === 1,
+			);
+			assert.deepEqual(stops, [true], "one stop, once Durable closed");
+		});
+	}
 
 	// Astra, ERNDL-1250 worker-end registration recheck: an end while `Harness.open` answered (Durable acquired) stopped
 	// the worker before that Durable closed.

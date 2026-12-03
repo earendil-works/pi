@@ -15,6 +15,7 @@
 // worker started after the restore opens Durable again and resumes where it was.
 
 import {
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
 	conversationId,
@@ -115,11 +116,14 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const over = (): boolean => closing() || ended.value;
 	/** What the session object answers: the holding last applied; withdrawn, its workspace only (no things kept). */
 	let held: Holding | undefined;
-	/** Ends what `opened` holds: the parts' watches and effects, the wakeups, Durable (the join), the session object. */
-	const shut = async ({ durable, parts, session, cancel }: Opened, context: Context): Promise<void> => {
+	/**
+	 * Ends what `opened` holds: the parts' watches and effects, the wakeups, Durable (the join), the session object. Under
+	 * no caller's context: the close is owed whole, whoever started it and whoever stopped waiting for it.
+	 */
+	const shut = async ({ durable, parts, session, cancel }: Opened): Promise<void> => {
 		wakeups.close();
 		parts.close();
-		await durable.close(context);
+		await durable.close(BACKGROUND_CONTEXT);
 		session.release();
 		cancel();
 	};
@@ -129,12 +133,16 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			if (closing()) throw ENDING;
 			// The end's obligation covers the whole time this object owns Durable: registered before the open starts, taken
 			// back only once the close settled. An end in between joins the open under way and closes what it opened (or
-			// nothing, when it opened nothing); this object's end and the worker's end await the same one close.
+			// nothing, when it opened nothing); this object's end and the worker's end await the same one close, which runs
+			// under no caller's context: a caller's context bounds only its own wait (the worker's end never stops waiting).
 			const acquired = Promise.withResolvers<Opened | undefined>();
 			let shutting: Promise<void> | undefined;
 			const once = (context: Context): Promise<void> => {
-				shutting ??= acquired.promise.then((value) => (value === undefined ? undefined : shut(value, context)));
-				return shutting;
+				if (shutting === undefined) {
+					shutting = acquired.promise.then((value) => (value === undefined ? undefined : shut(value)));
+					void shutting.then(unregister, unregister);
+				}
+				return awaitWithContext(shutting, context);
 			};
 			const unregister = runtime.value.atEnd(once);
 			let now: Opened;
@@ -145,7 +153,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 					opening,
 				);
 			} catch (error) {
-				// Opened nothing: nothing to close, the obligation is done.
+				// What it opened was closed (whole, by `open`'s own cleanup): nothing is left to close, the obligation is done.
 				acquired.resolve(undefined);
 				unregister();
 				throw error;
@@ -154,15 +162,12 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			// Ended while it opened (a restore since erases nothing): what opened closes, and nothing of it starts.
 			if (closing()) {
 				await once(opening);
-				unregister();
 				throw ENDING;
 			}
-			return { ...now, unregister, once };
+			return { ...now, once };
 		},
-		async (value, _reason, context) => {
-			await value.once(context);
-			value.unregister();
-		},
+		// The registration is taken back once the close settled (`once`), also when this wait is cut short.
+		async (value, _reason, context) => value.once(context),
 	);
 	/**
 	 * Applies what the agent holds now: a new holding to the parts, a withdrawn one (`null`) clears them (the parts
@@ -312,11 +317,12 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		models: () => parts.models,
 		durable: () => durable,
 	});
+	// A failed open closes what it acquired whole, under no caller's context (the opening's may be what aborted it).
 	let close = async () => cancel();
 	try {
 		const storage = await StoreStorage.open(runtime.store, STORAGE_OWNER, context);
 		close = async () => {
-			await storage.close(context);
+			await storage.close(BACKGROUND_CONTEXT);
 			cancel();
 		};
 		durable = await Harness.open(
@@ -338,7 +344,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		const session = openSession(runtime, sources.holding, settings.location);
 		const codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
 		close = async () => {
-			await durable.close(context);
+			await durable.close(BACKGROUND_CONTEXT);
 			session.release();
 			cancel();
 		};

@@ -356,8 +356,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the harness shuts once: a part's again stopped one time",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\t\tshutting ??= acquired.promise.then(",
-		replace: "\t\t\t\tshutting = acquired.promise.then(",
+		find: "\t\t\t\tif (shutting === undefined) {",
+		replace: "\t\t\t\tif (true) {",
 		tests: RUNTIME,
 	},
 	{
@@ -370,7 +370,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a harness whose worker ended while it opened closes what it opened and contributes nothing",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\tif (closing()) {\n\t\t\t\tawait once(opening);\n\t\t\t\tunregister();\n\t\t\t\tthrow ENDING;\n\t\t\t}\n",
+		find: "\t\t\tif (closing()) {\n\t\t\t\tawait once(opening);\n\t\t\t\tthrow ENDING;\n\t\t\t}\n",
 		replace: "",
 		tests: ["plugins/sessions/test/worker.test.ts"],
 	},
@@ -384,8 +384,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the end's step is taken back only once the close settled",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\tawait value.once(context);\n\t\t\tvalue.unregister();",
-		replace: "\t\t\tvalue.unregister();\n\t\t\tawait value.once(context);",
+		find: "\t\t\t\t\tvoid shutting.then(unregister, unregister);",
+		replace: "\t\t\t\t\tunregister();",
 		tests: ["plugins/sessions/test/worker.test.ts"],
 	},
 	{
@@ -394,6 +394,21 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tconst registration = { step };",
 		replace: "\t\t\tconst registration = [...steps].find((each) => each.step === step) ?? { step };",
 		tests: ["test/worker.test.ts"],
+	},
+	{
+		rule: "the harness's close is owed whole, not its first waiter's",
+		file: `${H}/runtime.ts`,
+		find: "shutting = acquired.promise.then((value) => (value === undefined ? undefined : shut(value)));",
+		replace:
+			"shutting = awaitWithContext(acquired.promise.then((value) => (value === undefined ? undefined : shut(value))), context);",
+		tests: ["plugins/sessions/test/worker.test.ts"],
+	},
+	{
+		rule: "a failed open closes what it acquired under no caller's context",
+		file: `${H}/runtime.ts`,
+		find: "\t\tclose = async () => {\n\t\t\tawait durable.close(BACKGROUND_CONTEXT);",
+		replace: "\t\tclose = async () => {\n\t\t\tawait durable.close(context);",
+		tests: ["plugins/sessions/test/worker.test.ts"],
 	},
 	{
 		rule: "§1.4: busy while a sleep is armed",

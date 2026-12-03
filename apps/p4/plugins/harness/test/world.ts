@@ -115,6 +115,8 @@ export type WorldOptions = {
 	readonly server?: Host<P4Principal>;
 	/** Told each time the worker asks to stop (`WorkerRuntime.close`), from the world's start on. */
 	readonly onClose?: () => void;
+	/** The host's native close deadline (Chord's `closeTimeout`, 30 s by default; a reload's close of Durable is one). */
+	readonly closeTimeout?: number;
 };
 
 /** A holding of `things` by kind in workspace `w1`. */
@@ -138,6 +140,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		principal: { kind: "worker", session: id },
 		store,
 		readyTimeout: 5000,
+		...(options.closeTimeout === undefined ? {} : { closeTimeout: options.closeTimeout }),
 		onError: (error) => errors.push(error),
 	});
 	let closes = 0;

@@ -25,9 +25,19 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Context, BACKGROUND_CONTEXT as context, type Link, Session, withCancel } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	type Link,
+	type P4Principal,
+	Server as ServerHost,
+	Session,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import type { PluginScript, WorkerIncarnation } from "@earendil-works/p4/v1/server";
 import { workerScripts } from "@earendil-works/p4/v1/testing";
+import { callerKey, SERVER, workerPrincipal } from "../../../src/app.ts";
 import { WORKER } from "../../../src/install.ts";
 import { FORCED_EXIT_MS } from "../../../src/worker.ts";
 import { collected, eventually } from "../../../test/until.ts";
@@ -66,6 +76,9 @@ function only(all: readonly PluginScript[], name: string): readonly PluginScript
 
 /** A session's address, as the route's stand-in reads it. */
 type Addressed = { readonly params: { readonly id: string } };
+
+/** A host's native close deadline (Chord's `closeTimeout` default, the worker host's). */
+const NATIVE_CLOSE_MS = 30_000;
 
 /** A runner on a data directory of its own, its stand-ins' gate, what its route was asked. */
 type Rig = {
@@ -1142,7 +1155,9 @@ describe("the local runner with the real worker", () => {
 
 	// Astra, ERNDL-1250 worker-end registration recheck: a reload's close of Durable took the end's step back before its
 	// join, so an end then stopped the worker; the join outlasted the forced exit and the worker exited 1, its log left.
-	it("an end while a harness reload's Durable close joins a task waits for the join: a clean exit, past the forced exit", async () => {
+	// Astra, end-join recheck: the shared close ran under the reload's teardown context, which the worker host's native
+	// close deadline (30 s) aborts, and the end then stopped the worker with the task still in its cleanup.
+	it("an end while a harness reload's Durable close joins a task waits for the join, past the native close deadline", async () => {
 		const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);
 		const fixtures = await workerScripts(WORKERS, context);
 		const plugins = [
@@ -1152,7 +1167,16 @@ describe("the local runner with the real worker", () => {
 			...only(fixtures, "p4-runner-test-ending"),
 		];
 		t.scripts = async () => plugins;
-		await t.runner.start(Session({ id: "a" }), context);
+		// The server's side of the worker's link, so its heartbeats keep the link over the long join.
+		const server = createHost<P4Principal>({
+			address: ServerHost(),
+			principal: SERVER,
+			principalKey: callerKey,
+			onError: () => {},
+		});
+		await server.load([], context);
+		const started = await t.runner.start(Session({ id: "a" }), context);
+		server.accept(started.link, { principal: workerPrincipal("a"), trusted: true }, context);
 		await stateOf(t.runner, "a", (status) => status === "running");
 		const gates = new Map<string, StandIn>();
 		for (let i = 0; i < 2; i++) {
@@ -1175,14 +1199,19 @@ describe("the local runner with the real worker", () => {
 		control.say("end");
 		assert.equal((await control.next()).event, "ending");
 		control.say("go");
-		// The join outlasts the worker's forced exit (3 s, the production case): a stop requested before the join would
-		// exit 1 at it, the session failed. Its end waits for the join instead, so the worker still runs.
-		await new Promise((resolve) => setTimeout(resolve, FORCED_EXIT_MS + 500));
-		assert.equal(t.runner.state().a?.status, "running");
-		task.say("go");
-		await shipping;
-		await stateOf(t.runner, "a", (status) => status === undefined);
-		assert.equal(await storeClosed(t), true, "a clean exit: its store was closed");
+		try {
+			// The join outlasts the reload's native close deadline (30 s, the worker host's) and with it the forced exit
+			// (3 s): a stop before the join would end the worker with the task still in its cleanup. Its end waits for the
+			// join instead, so the worker still runs.
+			await new Promise((resolve) => setTimeout(resolve, NATIVE_CLOSE_MS + 1000));
+			assert.equal(t.runner.state().a?.status, "running");
+			task.say("go");
+			await shipping;
+			await stateOf(t.runner, "a", (status) => status === undefined);
+			assert.equal(await storeClosed(t), true, "a clean exit: its store was closed");
+		} finally {
+			await server.close(context);
+		}
 	});
 });
 

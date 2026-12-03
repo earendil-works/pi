@@ -1606,7 +1606,8 @@ What the session does with it:
   nothing, and the harness starts nothing (no part, effect or resume; a harness opening then closes what it opened). The
   end runs the steps registered with `atEnd` (the harness's close of its parts' watches and effects, its wakeups and
   Durable, the join owed; registered before its open starts and taken back only once that close settled, so an end at
-  any point waits for it) under the worker's own context, which no reload or object's end cancels, then stops the
+  any point waits for it; the close, a failed open's included, runs under no caller's context, whose cancellation ends
+  only that caller's wait) under the worker's own context, which no reload or object's end cancels, then stops the
   worker. A restore reaches a new worker.
 - **Nobody reaches an archived session:** no hold reaches it and no route starts its worker; its transcript is read
   again once it is restored. A's rows stay in A's store; its World rows leave with S and come back on Restore.
