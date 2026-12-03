@@ -50,6 +50,11 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 					"No models here: a model provider in this workspace or above gives them",
 				);
 				assert.ok((await page.browser.text(`[data-picker="gone"]`)).includes("Not available here"));
+				// A provider offering no model is no model to pick: the no-models line.
+				assert.equal(
+					await page.browser.text(`[data-picker="empty-account"]`),
+					"No models here: a model provider in this workspace or above gives them",
+				);
 				// A choice with no models at all still shows, marked, as plain text (nothing to open).
 				const goneNone = await page.browser.text(`[data-picker="gone-none"]`);
 				assert.ok(goneNone.includes("gone") && goneNone.includes("Not available here"), goneNone);

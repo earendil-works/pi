@@ -37,11 +37,13 @@ export function ModelPickerView({ models, value, onChange }: ModelPickerProps) {
 			</Button>
 		);
 	}
-	// No models: an empty choice says so; a choice made still shows, marked not available (nothing to pick from).
-	if (models.length === 0 && value === null) return <Text data-providers-picker="none">{t("noProviders")}</Text>;
+	// No models (no providers, or providers whose accounts offer none): an empty choice says so; a choice made still
+	// shows, marked not available, with nothing to pick from.
+	const offered = models.some((row) => row.models.length !== 0);
+	if (!offered && value === null) return <Text data-providers-picker="none">{t("noProviders")}</Text>;
 	const chosen = value === null ? undefined : find(models, value);
 	const chip = <ChipText chosen={chosen} value={value} />;
-	if (onChange === undefined || models.length === 0) {
+	if (onChange === undefined || !offered) {
 		return (
 			<Text className={styles.chip} data-providers-picker="read">
 				{chip}

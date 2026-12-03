@@ -10,7 +10,15 @@
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type Makes, mayMake, type ThingListRow, withTicks } from "@earendil-works/p4/v1";
-import { AddThing, FromLabel, ThingPart, useAction, useMessages, useNames } from "@earendil-works/p4/v1/web";
+import {
+	AddThing,
+	compareNames,
+	FromLabel,
+	ThingPart,
+	useAction,
+	useMessages,
+	useNames,
+} from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
@@ -18,21 +26,29 @@ import type { LevelThings } from "./settings-screen.tsx";
 /** One nearest-stacking kind at the level, and what applies there (none: nothing does). */
 type Entry = { readonly kind: string; readonly row: ThingListRow | undefined };
 
-/** Each nearest-stacking kind that applies at the level or may be made there, by kind (computed once per input). */
+/**
+ * Each nearest-stacking kind that applies at the level or may be made there, by the kind's title (as its heading
+ * reads); the entries are computed once per input, and their few titles sorted as the section renders, which is only
+ * when its inputs change.
+ */
 export function AppliesHere({ level, rows, kinds, makes, ws }: LevelThings) {
 	const { t } = useMessages(messages);
+	const names = useNames();
 	const entries = useMemo(
 		() => (rows === undefined || kinds === undefined ? undefined : entriesOf(rows, kinds, makes)),
 		[rows, kinds, makes],
 	);
 	if (entries === undefined) return null;
 	if (entries.length === 0) return <Text>{t("nothingApplies")}</Text>;
-	return entries.map((entry) => <Applied entry={entry} key={entry.kind} level={level} makes={makes} ws={ws} />);
+	return entries
+		.map((entry) => ({ entry, title: { id: entry.kind, name: names.kind(entry.kind) } }))
+		.sort((a, b) => compareNames(a.title, b.title))
+		.map(({ entry }) => <Applied entry={entry} key={entry.kind} level={level} makes={makes} ws={ws} />);
 }
 
 /**
  * The entries: the last row not hidden of each nearest-stacking kind among `rows` (nearest last), and each
- * nearest-stacking kind in `makes` with none, by the kind's name.
+ * nearest-stacking kind in `makes` with none (the page sorts them by the kinds' titles).
  */
 function entriesOf(
 	rows: readonly ThingListRow[],
@@ -43,7 +59,7 @@ function entriesOf(
 	for (const row of rows) if (!row.hidden && kinds[row.kind]?.stacking === "nearest") nearest.set(row.kind, row);
 	for (const kind of makes ?? [])
 		if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);
-	return [...nearest].map(([kind, row]) => ({ kind, row })).sort((a, b) => (a.kind < b.kind ? -1 : 1));
+	return [...nearest].map(([kind, row]) => ({ kind, row }));
 }
 
 /** One kind's entry: what applies (with its Settings part) or that none does, then Override here or Use inherited. */

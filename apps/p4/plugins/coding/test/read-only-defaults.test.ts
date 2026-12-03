@@ -1,12 +1,13 @@
 // The session defaults shown read-only on the coding app's settings screens (ERNDL-1279; target §20 rule 2; §18's
 // ModelPicker): a form turned read-only (Use inherited of a thing linked here and above, Edit revoked) drops the unsaved
 // edit and shows the stored value; the chosen model still shows when its last provider is hidden; the picker's sheet
-// lost while open gives its history entry back.
+// lost while open gives its history entry back, also when a provider stays but its account offers no model any more.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionDefaultsKind } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { CredentialSignIns, ModelProviderStore } from "../../providers/contract.server.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { anna, attribute, DEFAULTS, drawn, EMPTY, settingsAt, shown, storedDefaults } from "./settings-world.ts";
 import { BY, codingWorld } from "./world.ts";
@@ -160,4 +161,65 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+	it("an account left with no models gives the picker's sheet back and leaves no chip (phone; Astra recheck)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			const person = w.page.as.id;
+			// A real provider kind's account (a test credential: no network, no model use), in Coding.
+			const provider = "github-copilot";
+			const kind = `providers.${provider}`;
+			const thing = await w.page.server.host.root(async (ctx) => {
+				const signIns = await ctx.get(CredentialSignIns, { person });
+				const attempt = await signIns.hold(
+					{ flow: kind, credential: { type: "api_key", key: "test-fixture" } },
+					ctx,
+				);
+				return w.store((store, sctx) =>
+					store.make(
+						{ kind, workspace: w.coding, name: "Account", input: { attempt }, by: { kind: "person", person } },
+						sctx,
+					),
+				);
+			}, context);
+			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
+			await browser.click("[data-coding-project] [data-coding-settings-gear]");
+			await browser.wait(drawn(w.p3));
+			await browser.click(`${DEFAULTS} [data-providers-picker="chip"]`);
+			await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-model]")`);
+			// Signing in again recomputes the account's models: none now; the provider stays, offering nothing.
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(ModelProviderStore, {})).replace(
+						{
+							thing,
+							provider,
+							credential: {
+								type: "oauth",
+								access: "fixture",
+								refresh: "fixture",
+								expires: Date.now() + 3_600_000,
+								availableModelIds: [],
+							},
+						},
+						ctx,
+					),
+				context,
+			);
+			await browser.wait(
+				`document.querySelector('[data-coding-provider="${thing}"]') && document.querySelectorAll("[data-providers-model]").length === 0`,
+			);
+			await browser.wait("!history.state?.p4sheet");
+			await browser.wait(`!document.querySelector("[data-providers-search]")`);
+			assert.equal(await browser.evaluate(shown(`[data-coding-applies] [data-providers-picker="chip"]`)), false);
+			assert.equal(await browser.evaluate(shown(`${DEFAULTS} [data-providers-picker="none"]`)), true);
+			await browser.back();
+			await browser.wait(shown("[data-coding-project]"));
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });
