@@ -25,7 +25,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
@@ -50,18 +50,24 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 	const action = useAction();
 	const [adding, setAdding] = useState(false);
 	const [sharing, setSharing] = useState<string | undefined>(undefined);
+	// Once for the section, not per row: each registry read is a subscription of its own.
+	const openThing = useOpenThing();
+	const pages = useRegistry(ThingPages);
+	const names = useNames();
 	const rowOf = (row: ManagedRow) => (
 		<ThingRow
 			key={row.id}
+			Icon={pages?.get(row.kind)?.value.Icon ?? DescriptionIcon}
+			name={names.thing(row.kind, row.name)}
 			narrow={narrow}
 			onHide={
 				hide === undefined || row.from === null
 					? undefined
 					: (shown) => action.run((ctx) => hide.hideThing({ thing: row.id, shown }, ctx))
 			}
+			onOpen={() => openThing(workspace, row.id, row)}
 			onShare={manages ? () => setSharing(row.id) : undefined}
 			row={row}
-			workspace={workspace}
 		/>
 	);
 	return (
@@ -122,30 +128,30 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 }
 
 /**
- * One thing's row: its kind's icon, its name (opening it, or a bare row's Share dialog for a Manage ticks holder), a
- * lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes from, and its Hide
- * switch where it comes from above and the reader holds Hide.
+ * One thing's row: its kind's icon, its name (opening it, `onOpen`; or a bare row's Share dialog for a Manage ticks
+ * holder), a lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes from, and
+ * its Hide switch where it comes from above and the reader holds Hide.
  */
 function ThingRow({
 	row,
-	workspace,
+	Icon,
+	name,
 	narrow,
+	onOpen,
 	onHide,
 	onShare,
 }: {
 	readonly row: ManagedRow;
-	readonly workspace: string;
+	readonly Icon: ComponentType;
+	/** Its name as the reader sees it. */
+	readonly name: string;
 	readonly narrow: boolean;
+	readonly onOpen: (() => void) | undefined;
 	readonly onHide: ((shown: boolean) => void) | undefined;
 	readonly onShare: (() => void) | undefined;
 }) {
 	const { t } = useMessages(page);
-	const names = useNames();
-	const openThing = useOpenThing();
-	const pages = useRegistry(ThingPages);
-	const Icon = pages?.get(row.kind)?.value.Icon ?? DescriptionIcon;
-	const name = names.thing(row.kind, row.name);
-	const open = !row.available ? undefined : row.letIn ? () => openThing(workspace, row.id, row) : onShare;
+	const open = !row.available ? undefined : row.letIn ? onOpen : onShare;
 	return (
 		<li
 			className={styles.row}
