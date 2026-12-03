@@ -33,23 +33,37 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	bool covered = true;
 	/// <summary>Whether the pointer given last never reached the page (its script failed): given again next.</summary>
 	bool lost;
+	/// <summary>
+	/// Whether the point given last was given again once already after a failure: not again until it moves.
+	/// </summary>
+	bool retried;
 
 	/// <summary>
-	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last; none while the
-	/// cover is up.
+	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last, or once more
+	/// when the one given last was lost; none while the cover is up.
 	/// </summary>
 	public void Give(CssPoint? at)
 	{
 		if (covered) at = null;
-		if (at != given || lost) GiveAgain(at);
+		if (at != given)
+		{
+			retried = false;
+			GiveAgain(at);
+		}
+		else if (lost)
+		{
+			retried = true;
+			GiveAgain(at);
+		}
 	}
 
 	/// <summary>
-	/// The pointer given last never reached the page (its script failed, a newer one not given since): the next point
-	/// given goes again, also the same, as the next look at the cursor gives it. Neither the page nor the window is
-	/// asked for more: a pointer missed is repaired by the next.
+	/// The pointer given last never reached the page (its script failed, a newer one not given since): the next look at
+	/// the cursor gives it again, also the same point, once; lost again, the point is left the page's (no drag there)
+	/// until the pointer moves or is given again, so a resting cursor makes no failing call each frame. Neither the
+	/// page nor the window is asked for more: a pointer missed is repaired by the next.
 	/// </summary>
-	public void Lost() => lost = true;
+	public void Lost() => lost = !retried;
 
 	/// <summary>
 	/// The cover is up (<paramref name="up"/>) or down: covered, the page's pointer leaves at once (not at the next look
@@ -66,7 +80,11 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	/// Gives the page the point given last again with a new number, also when it did not move: after a <c>hello</c> the
 	/// page answers anew, and a bridge that ended answers no more.
 	/// </summary>
-	public void GiveAgain() => GiveAgain(given);
+	public void GiveAgain()
+	{
+		retried = false;
+		GiveAgain(given);
+	}
 
 	/// <summary>The app sent its <c>hello</c> numbered <paramref name="number"/>.</summary>
 	public void Hello(long number)

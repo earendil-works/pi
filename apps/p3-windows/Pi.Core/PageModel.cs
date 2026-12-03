@@ -355,7 +355,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			SendHello();
 			return;
 		}
-		// The document there missed values, a `hello` it was to answer or a pointer: it gets the current values again
+		// The document there missed values or a `hello` it was to answer: it gets the current values again
 		// with a new number, whose ready counts for it as the one it missed would have, and the pointer again. Once per
 		// document; a second failure signs in again.
 		if (askedAfterFailure == generation)

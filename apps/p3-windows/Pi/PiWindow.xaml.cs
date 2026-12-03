@@ -182,7 +182,8 @@ public sealed partial class PiWindow : Window
 	void ReplacePage(PageHost gone)
 	{
 		if (closed || page != gone) return;
-		// Its browser ended, so nothing of it is shared with the next: closed first, under the cover.
+		// Its browser ended, so nothing of it is shared with the next: closed first; the next one's cover rises in this
+		// same turn.
 		gone.Close();
 		Root.Children.Remove(gone.View);
 		environment = CreateEnvironment();

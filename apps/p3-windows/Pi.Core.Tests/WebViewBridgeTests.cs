@@ -4,8 +4,8 @@
 // ones between left out), so one given after a hello reaches the page after it, and one given before a change before
 // it; what waits when the Pi trusted changes (a sign-in, also to the same Pi) goes nowhere; the numbers grow with each
 // hello and change, none before values or while signed out, and never start again in this web view, also not across a
-// sign-in; a change is sent only while a Pi is trusted; every script is observed. Continuations run on the test's own
-// thread (TestThread), as on the window's dispatcher.
+// sign-in; a change is sent only while a Pi is trusted; every script is observed, a pointer's apart with its check that
+// it is still the latest. Continuations run on the test's own thread (TestThread), as on the window's dispatcher.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -147,7 +147,7 @@ public sealed class WebViewBridgeTests
 		thread.Drain();
 		Assert.IsFalse(observed[0].Sent.IsCompletedSuccessfully);
 		Assert.IsFalse(observed[0].Latest!(), "pointer 1: 2 replaced it before its failure was heard");
-		// The latest one's failure counts; a hello's always does.
+		// The latest one's failure goes to the pointer; a hello's is the model's.
 		runs[1].Done.SetException(new OperationCanceledException("aborted"));
 		thread.Drain();
 		Assert.IsFalse(observed[1].Sent.IsCompletedSuccessfully);
