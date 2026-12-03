@@ -55,11 +55,13 @@ import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
  * choice, and each session's backup state.
  */
 export const BackupStore = local("backup.store", {
-	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id.
-	version: 3,
+	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id. Version 4: `anyBackedUp`.
+	version: 4,
 	params: {},
 	members: {
 		defaultEnabled: bool(),
+		/** Whether any session is backed up: the default on, or any session's own choice on. The server store's, then. */
+		anyBackedUp: bool(),
 		/** Sets whether sessions without a choice of their own are backed up. */
 		setDefault: method(bool()),
 		/** Where backups go, with its id; `null` until the owner chose. */
@@ -284,8 +286,16 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 		const rows = self.table(Sessions);
 		const counts = self.document(StateCounts);
 		const sessions = self.get(SessionsStore, {});
+		// One row at most, live, read again at each write of the table (a choice, a changed state): the table holds a row
+		// per session at most, and the first row on is enough, so no index on `enabled`.
+		const someOn = self.query(
+			rows,
+			query(Sessions).where((c) => eq(c.enabled, true)),
+			1,
+		);
 		return {
 			defaultEnabled: self.derive([settings], ([value]) => value.defaultEnabled),
+			anyBackedUp: self.derive([settings, someOn], ([value, on]) => value.defaultEnabled || on.length > 0),
 			setDefault: async (on, ctx) => {
 				await settings.change((draft) => {
 					draft.defaultEnabled = on;

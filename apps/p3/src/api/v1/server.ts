@@ -21,14 +21,20 @@ import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
 export type { PluginScript, RolloutHost, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
-// Chord's sync layer, for the backup plugin's server facet: targets and the relay.
+// Chord's sync layer, for the backup plugin's server facet: targets, the relay, and the upload of the server's own store.
 export {
+	FileSyncStateStore,
 	FileSystemSyncRemote,
+	FlushScheduler,
 	type JsonObject,
 	type PutBatchResult,
 	type SessionSyncStore,
+	type SessionSyncUploader,
 	SYNC_PROTOCOL,
 	type SyncBody,
+	type SyncFileSystem,
+	type UploadResult,
+	uploadSession,
 } from "@earendil-works/chord/sync";
 export {
 	/** Removes a lock file a killed holder left (macOS, the BSDs); only the one starter of the lock's holders calls it. */

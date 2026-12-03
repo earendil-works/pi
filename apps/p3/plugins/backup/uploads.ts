@@ -9,6 +9,7 @@ import {
 	BACKGROUND_CONTEXT,
 	bool,
 	bytes,
+	type Context,
 	type Ctx,
 	type FacetHost,
 	int,
@@ -21,10 +22,12 @@ import {
 	type P3Principal,
 	PluginError,
 	str,
+	type TableItem,
 } from "@earendil-works/p3/v1";
 import {
 	Begun,
 	CHUNK_BYTES,
+	type ChosenTarget,
 	CopyId,
 	type CopyMeta,
 	copyName,
@@ -36,7 +39,7 @@ import {
 import { messages } from "./messages.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";
-import { BackupTargets, type OpenTarget, openChoice } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, type OpenTarget, openChoice } from "./targets.ts";
 
 /** The uploads of every session's slots, by session: `SessionBackup`'s methods with the session filled in. */
 export const Uploads = local("backup.uploads", {
@@ -73,14 +76,7 @@ export function serveUploads(host: FacetHost<P3Principal>): void {
 			open.delete(id);
 		};
 		/** The owner's target, open; refused with why when there is none or it does not open now. */
-		const openTarget = async (ctx: Ctx<P3Principal>): Promise<OpenTarget> => {
-			const choice = store.target.value;
-			if (choice === null) throw refusal(NO_TARGET, "no target chosen", messages.message("noTarget"));
-			const opened = await openChoice(targets.value, choice, ctx);
-			if (opened.kind === "unreachable") throw refusal(UNREACHABLE, "target not reachable", opened.message);
-			if (opened.kind === "invalid") throw refusal(INVALID_TARGET, "target unusable", opened.message);
-			return opened.target;
-		};
+		const openTarget = (ctx: Ctx<P3Principal>) => openOwnersTarget(store.target.value, targets.value, ctx);
 		/** Upload `id` of `session`: a session never reaches another's. */
 		const of = (session: string, id: string): Open => {
 			const found = open.get(id);
@@ -139,6 +135,22 @@ export function serveUploads(host: FacetHost<P3Principal>): void {
 			},
 		};
 	});
+}
+
+/**
+ * The owner's target `choice`, open with the target types `types`; refused with why (`NO_TARGET`, `UNREACHABLE`,
+ * `INVALID_TARGET`) when there is none or it does not open now. Opened again at every upload.
+ */
+export async function openOwnersTarget(
+	choice: ChosenTarget | null,
+	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
+	context: Context,
+): Promise<OpenTarget> {
+	if (choice === null) throw refusal(NO_TARGET, "no target chosen", messages.message("noTarget"));
+	const opened = await openChoice(types, choice, context);
+	if (opened.kind === "unreachable") throw refusal(UNREACHABLE, "target not reachable", opened.message);
+	if (opened.kind === "invalid") throw refusal(INVALID_TARGET, "target unusable", opened.message);
+	return opened.target;
 }
 
 /** Why an upload did not begin: `code` for the worker, `message` for the owner. */

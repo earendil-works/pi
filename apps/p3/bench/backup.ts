@@ -30,7 +30,13 @@ import {
 	sqliteBackend,
 	str,
 } from "@earendil-works/p3/v1";
-import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p3/v1/server";
+import {
+	FileSyncStateStore,
+	FileSystemSyncRemote,
+	FlushScheduler,
+	NodeExecutionEnv,
+	uploadSession,
+} from "@earendil-works/p3/v1/server";
 import type { BackupStatus } from "../plugins/backup/contract.ts";
 import { StreamedUpload } from "../plugins/backup/streamed-upload.ts";
 import { BackupUploader } from "../plugins/backup/uploader.ts";
@@ -153,6 +159,7 @@ async function upload(dir: string): Promise<void> {
 	const t0 = performance.now();
 	const peak = await peakOver(async () => {
 		uploader = new BackupUploader({
+			sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 			store: session.store,
 			session: "s1",
 			device: "bench",

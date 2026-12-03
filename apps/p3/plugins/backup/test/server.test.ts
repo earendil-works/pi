@@ -44,12 +44,7 @@ import {
 	str,
 	unknown,
 } from "@earendil-works/p3/v1";
-import {
-	type ServerRuntime,
-	ServerRuntime as ServerRuntimeRegistry,
-	type SessionSyncStore,
-	WorkerRunners,
-} from "@earendil-works/p3/v1/server";
+import { type ServerRuntime, type SessionSyncStore, WorkerRunners } from "@earendil-works/p3/v1/server";
 import { testPlugin } from "@earendil-works/p3/v1/testing";
 import environmentsServer from "../../environments/server.ts";
 import { SessionKind } from "../../sessions/kind.ts";
@@ -792,23 +787,20 @@ async function opened(
 	path: string,
 	fn: (backup: Reference<typeof BackupStore>, now: World) => Promise<void>,
 ): Promise<void> {
+	// The sessions plugin reads its data dir, work root and machine; the backup's server store backup its store.
 	const runtime = { dataDir: dir, workRoot: join(dir, "work"), machine: { user: "test", hostname: "test" } };
 	const now = await world(
 		context,
 		[
 			{
-				name: "p3.server",
-				facet: defineFacet((facetHost) => {
-					// The sessions plugin reads its data dir, work root and machine only.
-					facetHost.serve(ServerRuntimeRegistry, { compose: () => runtime as ServerRuntime });
-					facetHost.serve(WorkerRunners, { compose: () => undefined });
-				}),
+				name: "test.runners",
+				facet: defineFacet((facetHost) => facetHost.serve(WorkerRunners, { compose: () => undefined })),
 			},
 			{ name: "@earendil-works/p3-environments", facet: environmentsServer },
 			{ name: "@earendil-works/p3-sessions", facet: sessionsServer },
 			{ name: "@earendil-works/p3-backup", facet: backupServer },
 		],
-		{ at: path },
+		{ at: path, runtime: runtime as Omit<ServerRuntime, "store"> },
 	);
 	try {
 		await fn(await now.host.get(BackupStore, {}, context), now);

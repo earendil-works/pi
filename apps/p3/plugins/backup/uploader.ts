@@ -8,18 +8,29 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT, type ChordStore, type Context, checkValue, PluginError } from "@earendil-works/p3/v1";
-import {
+// Types only: a module both facets use loads neither facet's API at run time (the server's may not load `/v1/worker`);
+// the functions come with `sync`.
+import type {
 	FileSyncStateStore,
 	FlushScheduler,
-	type SessionSyncUploader,
-	type SyncFileSystem,
-	type UploadResult,
+	SessionSyncUploader,
+	SyncFileSystem,
+	UploadResult,
 	uploadSession,
 } from "@earendil-works/p3/v1/worker";
 import { type BackupState, type BackupStatus, CopyId, copyName, INVALID_TARGET, NO_TARGET } from "./contract.ts";
 
+/** Chord's upload pieces, from the facet's own API: `/v1/worker` on a session's worker, `/v1/server` on the server. */
+export type SyncKit = {
+	readonly uploadSession: typeof uploadSession;
+	readonly FlushScheduler: typeof FlushScheduler;
+	readonly FileSyncStateStore: typeof FileSyncStateStore;
+};
+
 /** What `BackupUploader` is given: the store, where it uploads to and as which device, and where it reports. */
 export type BackupUploaderOptions = {
+	/** Chord's upload pieces (`SyncKit`). */
+	readonly sync: SyncKit;
 	/** The session's store, its outbox on. */
 	readonly store: ChordStore;
 	/** The session: its store's name at the target. */
@@ -49,12 +60,14 @@ export class BackupUploader {
 	#stopped = false;
 	/** The store's name at the target, once read (`#name`). */
 	#current: string | undefined;
+	/** The flushes, one at a time: the scheduler's and `uploadNow`'s share one bookmark and one outbox. */
+	#queue: Promise<void> = Promise.resolve();
 
 	constructor(options: BackupUploaderOptions) {
 		this.#options = options;
-		this.#state = new FileSyncStateStore(options.files, options.bookmarks);
-		this.#scheduler = new FlushScheduler({
-			flush: () => this.#flush(BACKGROUND_CONTEXT),
+		this.#state = new options.sync.FileSyncStateStore(options.files, options.bookmarks);
+		this.#scheduler = new options.sync.FlushScheduler({
+			flush: () => this.#serial(() => this.#flush(BACKGROUND_CONTEXT)),
 			setTimer: (callback, delayMs) => {
 				const timer = setTimeout(callback, delayMs);
 				timer.unref();
@@ -72,6 +85,24 @@ export class BackupUploader {
 	/** The store committed; `urgent` for what should leave the machine soon (`isUrgentCommit`). */
 	committed(urgent: boolean): void {
 		this.#scheduler.notify(urgent);
+	}
+
+	/**
+	 * Uploads what the target lacks now, after a flush underway, and answers once that try settled, whatever its outcome
+	 * (reported as the scheduler's are). The server store's upload before a session's slot (`server-backup.ts`).
+	 */
+	async uploadNow(): Promise<void> {
+		await this.#serial(() => this.#flush(BACKGROUND_CONTEXT)).catch((error: unknown) => this.#failed(error));
+	}
+
+	/** Runs `flush` once the flushes before it settled. */
+	#serial(flush: () => Promise<void>): Promise<void> {
+		const run = this.#queue.then(flush);
+		this.#queue = run.then(
+			() => {},
+			() => {},
+		);
+		return run;
 	}
 
 	/** Uploads what is left and stops, as the worker stops; a failure rejects (the commits stay in the outbox). */
@@ -139,8 +170,8 @@ export class BackupUploader {
 	}
 
 	#upload(name: string, context: Context): Promise<UploadResult> {
-		const { store, device, remote } = this.#options;
-		return uploadSession({ sessionId: name, device, source: store, store: remote, state: this.#state, context });
+		const { store, device, remote, sync } = this.#options;
+		return sync.uploadSession({ sessionId: name, device, source: store, store: remote, state: this.#state, context });
 	}
 
 	/** The store's name at the target: the session, or its copy once it diverged (`<session>.copy`, read once). */

@@ -4,13 +4,15 @@
 // are in each state (`Backups.counts`) and the sessions in one state (`BackupsList`). The target types are a registry
 // (`BackupTargets`, `targets.ts`), the folder its first entry (`folder.ts`). A worker streams its store's slots through
 // `SessionBackup` to the target (`uploads.ts`). Sessions nobody opens are caught up: their workers started a few at a
-// time until each is uploaded once (`catch-up.ts`).
+// time until each is uploaded once (`catch-up.ts`). The server's own store, the session index, is backed up too, and
+// goes before each session's slot (`server-backup.ts`).
 
-import { admitOwner, constant, defineFacet, forbidden } from "@earendil-works/p3/v1";
+import { admitOwner, defineFacet, forbidden } from "@earendil-works/p3/v1";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
 import { Backups, BackupsList, SessionBackup } from "./contract.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
+import { ServerBackup, serveServerBackup } from "./server-backup.ts";
 import { BackupStore, serveStore } from "./store.ts";
 import { serveTargets } from "./targets.ts";
 import { serveUploads, Uploads } from "./uploads.ts";
@@ -25,6 +27,7 @@ export default defineFacet((host) => {
 	serveStore(host);
 	serveUploads(host);
 	serveCatchUp(host);
+	serveServerBackup(host);
 
 	host.serve(
 		Backups,
@@ -33,7 +36,7 @@ export default defineFacet((host) => {
 			return {
 				defaultEnabled: store.defaultEnabled,
 				target: store.target,
-				server: constant(null),
+				server: self.get(ServerBackup, {}).status,
 				counts: store.counts,
 				setDefault: (on, ctx) => store.setDefault(on, ctx),
 				setSession: (args, ctx) => store.setSession(args, ctx),
@@ -58,6 +61,7 @@ export default defineFacet((host) => {
 		const uploads = self.get(Uploads, {});
 		const device = self.get(BackupDevice, {});
 		const catchUp = self.get(CatchUp, {});
+		const server = self.get(ServerBackup, {});
 		const own = self.liveQuery(store.choices.one, { session: principal.session }, { first: 1 });
 		// The session is the worker's own, never an argument: a worker uploads only its own store.
 		const session = principal.session;
@@ -70,7 +74,11 @@ export default defineFacet((host) => {
 				await catchUp.reported({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
 				return null;
 			},
-			begin: (slot, ctx) => uploads.begin({ session, ...slot }, ctx),
+			begin: async (slot, ctx) => {
+				// The index first: the session's row reaches the target before its slot (`server-backup.ts`).
+				await server.upload(ctx);
+				return uploads.begin({ session, ...slot }, ctx);
+			},
 			append: (chunk, ctx) => uploads.append({ session, ...chunk }, ctx),
 			finish: (args, ctx) => uploads.finish({ session, ...args }, ctx),
 			abort: (args, ctx) => uploads.abort({ session, ...args }, ctx),

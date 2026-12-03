@@ -1,8 +1,8 @@
 // The backup plugin on a session's worker (plugin tier): the store's outbox is turned on once the session is backed up,
 // and stays on when backup is turned off (the session is only paused); the uploads follow the server: paused
-// `no_target` while none is chosen, uploading once one is, a bookmark per target, paused `off` when backup is turned
-// off; a paused session's pending commits are dropped past 7 days or 2,500 commits; what a person sent or an answer
-// is urgent. A stand-in server serves `SessionBackup` with what the test sets.
+// `no_target` while none is chosen, uploading once one is (the worker kept busy meanwhile), a bookmark per target,
+// paused `off` when backup is turned off; a paused session's pending commits are dropped past 7 days or 2,500 commits;
+// what a person sent or an answer is urgent. A stand-in server serves `SessionBackup` with what the test sets.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -28,7 +28,7 @@ import {
 	union,
 } from "@earendil-works/p3/v1";
 import { testPlugin } from "@earendil-works/p3/v1/testing";
-import { SessionHarness, WorkerRuntime } from "@earendil-works/p3/v1/worker";
+import { SessionHarness, WorkerBusy, WorkerRuntime } from "@earendil-works/p3/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { BackupStatus, SessionBackup } from "../contract.ts";
 import { followUrgent, isUrgentCommit } from "../worker.ts";
@@ -61,6 +61,9 @@ const Value = local("backup-test.value", {
 		reports: method(obj({}), arr(BackupStatus)),
 	},
 });
+
+/** While set, the stand-in's `begin` waits for it: an upload held in flight. */
+let held: Promise<void> | undefined;
 
 /**
  * A stand-in server: `SessionBackup` for any worker, its `enabled` and `target` set through `Switch`, its reports kept.
@@ -104,7 +107,10 @@ const standIn = defineFacet((host) => {
 			device: constant("dev-test"),
 			target: value.target,
 			report: ({ status }, ctx) => value.report(status, ctx),
-			begin: async () => ({ kind: "result", result: { type: "created" } }),
+			begin: async () => {
+				await held;
+				return { kind: "result", result: { type: "created" } };
+			},
 			append: async () => null,
 			finish: async () => ({ type: "created" }),
 			abort: async () => null,
@@ -272,6 +278,30 @@ describe("the session's uploads", () => {
 			// Committed after the uploader's first upload: only the store's commit announcement sends it.
 			await commit(t, 2);
 			await eventually(head, (synced) => synced === store.lastSeq);
+		});
+	});
+
+	it("keep the worker busy while an upload is in flight", async () => {
+		await withWorkerFacet(async (t) => {
+			const busy = await t.host.registry(WorkerBusy, context);
+			const gate = Promise.withResolvers<void>();
+			held = gate.promise;
+			try {
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await setEnabled(t, true);
+				await commit(t, 1);
+				await eventually(
+					() => busy.value,
+					(n) => n === 1,
+				);
+			} finally {
+				held = undefined;
+				gate.resolve();
+			}
+			await eventually(
+				() => busy.value,
+				(n) => n === 0,
+			);
 		});
 	});
 

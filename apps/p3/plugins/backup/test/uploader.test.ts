@@ -10,7 +10,12 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p3/v1";
 import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p3/v1/server";
-import type { SessionSyncUploader } from "@earendil-works/p3/v1/worker";
+import {
+	FileSyncStateStore,
+	FlushScheduler,
+	type SessionSyncUploader,
+	uploadSession,
+} from "@earendil-works/p3/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { type BackupStatus, INVALID_TARGET, NO_TARGET } from "../contract.ts";
 import { BackupUploader } from "../uploader.ts";
@@ -63,6 +68,7 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 			reports,
 			uploader: (remote) => {
 				const made = new BackupUploader({
+					sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 					store,
 					session: "s1",
 					device: "dev-a",
@@ -248,6 +254,7 @@ async function anotherDevice(world: World) {
 		upload: async (): Promise<BackupStatus> => {
 			reports = [];
 			const uploader = new BackupUploader({
+				sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 				store: opened.store,
 				session: "s1",
 				device: "dev-b",
