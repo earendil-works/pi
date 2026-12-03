@@ -57,7 +57,8 @@ import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 export const BackupStore = local("backup.store", {
 	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id. Version 4: `anyBackedUp`.
 	// Version 5: no session's own choice (`choices`, `setSession`, `anyBackedUp` gone); `enabled`, `setEnabled`.
-	version: 5,
+	// Version 6: `has` and `forget`, for a deleted session's backup (`deletions.ts`).
+	version: 6,
 	params: {},
 	members: {
 		/** Whether the Pi is backed up: every session and the server's own store. */

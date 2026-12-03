@@ -48,7 +48,8 @@ import { BackupStore } from "./store.ts";
 
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
 export const CatchUp = local("backup.catch-up", {
-	version: 1,
+	// Version 2: `forget`, for a deleted session (`deletions.ts`).
+	version: 2,
 	params: {},
 	members: {
 		/**
