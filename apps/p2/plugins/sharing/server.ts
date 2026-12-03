@@ -7,7 +7,7 @@ import {
 	type Ctx,
 	contribute,
 	defineFacet,
-	defineTypedState,
+	defineTypedDocument,
 	deriveTyped,
 	forbidden,
 	type GuestPrincipal,
@@ -114,7 +114,7 @@ async function readJson(request: IncomingMessage, limit: number): Promise<unknow
 }
 
 /** The archived sessions as the routine below last saw them (null before it first saw the catalog). */
-const Archived = defineTypedState("p2.shares.archived", {
+const Archived = defineTypedDocument("p2.shares.archived", {
 	schema: obj({ sessions: union([arr(str()), nul()]) }),
 	version: 1,
 	initial: () => ({ sessions: null }),
@@ -137,7 +137,7 @@ export default defineFacet((host) => {
 		const inviters = self.registry(ShareInviters);
 		/** The inviter to make invites with now: none while a tunnel host reaches links themselves. */
 		const inviter = () => (server.info.value.allowedHosts.length === 0 ? [...inviters.value.values()][0] : undefined);
-		const archived = self.state(Archived);
+		const archived = self.document(Archived);
 		// Links, guests and grants: tables of the server's store, their live queries the source of the lists below.
 		const linkTable = self.table(LinkRows);
 		const guestTable = self.table(GuestRows);

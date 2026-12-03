@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, bool, int, keyed, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
-import { defineState, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
 import { allow, createHost, defineFacet, type Reference, type Self, type StoreSelf } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
@@ -35,7 +35,7 @@ import {
 
 const attempted = instancesOf(ChordObject, "attempt");
 
-const List = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
 const Store = local("app.store", {
 	version: 1,
 	params: {},
@@ -50,7 +50,7 @@ async function served(options: Parameters<typeof loaded>[1] = {}) {
 	const { host, errors } = await loaded((h) => {
 		h.serve(Store, (_, self) => {
 			attempts.push(self);
-			const list = self.state(List);
+			const list = self.document(List);
 			lists.push(list);
 			return {
 				list,
@@ -128,8 +128,8 @@ describe("a failed object's members", () => {
 
 	it("re-exposed from another object hold with the re-exposing object; the provider's source goes on", async () => {
 		const Note = obj({ title: str() });
-		const Memo = defineState("memo", { schema: Note, version: 1, initial: () => ({ title: "" }), keyed: true });
-		const Own = defineState("own", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Memo = defineDocument("memo", { schema: Note, version: 1, initial: () => ({ title: "" }), keyed: true });
+		const Own = defineDocument("own", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const Provider = local("app.provider", {
 			version: 1,
 			params: {},
@@ -139,7 +139,7 @@ describe("a failed object's members", () => {
 		let exposer: Self | undefined;
 		const { host } = await loaded((h) => {
 			h.serve(Provider, (_, self) => {
-				const memos = self.state(Memo);
+				const memos = self.document(Memo);
 				const n = self.derive([memos.at("a")], ([note]) => note.title.length);
 				return {
 					n,
@@ -158,7 +158,7 @@ describe("a failed object's members", () => {
 			});
 			h.serve(Exposer, (_, self) => {
 				exposer = self;
-				self.state(Own);
+				self.document(Own);
 				const provider = self.get(Provider, {});
 				return { n: provider.n, note: provider.notes.at("a") };
 			});
@@ -184,8 +184,8 @@ describe("a failed object's members", () => {
 
 describe("the window of a live failure", () => {
 	it("every member follows on while an admitted commit of the object runs, then all hold (audit A10)", async () => {
-		const Counter = defineState("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
-		const Persisted = defineState("own", {
+		const Counter = defineDocument("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Persisted = defineDocument("own", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: 0 }),
@@ -200,7 +200,7 @@ describe("the window of a live failure", () => {
 		const { host } = await loaded(
 			(h) => {
 				h.serve(Provider, (_, self) => {
-					const doc = self.state(Counter);
+					const doc = self.document(Counter);
 					return {
 						n: self.derive([doc], ([d]) => d.n),
 						set: async (n, ctx) => {
@@ -213,7 +213,7 @@ describe("the window of a live failure", () => {
 				});
 				h.serve(Exposer, (_, self) => {
 					exposer = self;
-					own = self.state(Persisted);
+					own = self.document(Persisted);
 					return { n: self.get(Provider, {}).n, own };
 				});
 			},
@@ -254,7 +254,7 @@ describe("re-binding when a new attempt goes live", () => {
 			h.serve(Counted, (_, self) => {
 				selves.push(self);
 				const first = selves.length === 1;
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					count: self.derive([list], ([l]) => {
 						if (first && l.items.length === 1) throw new Error("count broke");
@@ -316,7 +316,7 @@ describe("re-binding when a new attempt goes live", () => {
 		const { host } = await loaded((h) =>
 			h.serve(Shown, (_, self) => {
 				selves.push(self);
-				self.state(List);
+				self.document(List);
 				const label = labels[attempt++]!;
 				return { label: self.derive([], () => label) };
 			}),
@@ -342,12 +342,12 @@ describe("subscribers", () => {
 			hostAddress: () => Server(),
 			state: { n: obj({ n: int() }) },
 		});
-		const Counter = defineState("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Counter = defineDocument("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const selves: Self[] = [];
 		const { server, client } = await linked((h) => {
 			h.serve(Count, (_, self) => {
 				selves.push(self);
-				const counter = self.state(Counter);
+				const counter = self.document(Counter);
 				return {
 					n: self.derive([counter], ([c]) => ({ n: c.n * 10 })),
 					add: async (ctx: Context) => {
@@ -382,7 +382,7 @@ describe("subscribers, directly", () => {
 			h.serve(Counted, (_, self) => {
 				selves.push(self);
 				const first = selves.length === 1;
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					count: self.derive([list], ([l]) => {
 						if (first && l.items.length === 2) throw new Error("count broke");
@@ -518,7 +518,7 @@ describe("member sources and memory", () => {
 		const { host } = await loaded((h) =>
 			h.serve(Store, (_, self) => {
 				attempts.push(new WeakRef(self));
-				const list = self.state(List);
+				const list = self.document(List);
 				return {
 					list,
 					count: self.derive([list], ([l]) => l.items.length),
@@ -558,12 +558,12 @@ describe("member sources and memory", () => {
 describe('what a reference keeps (decision "References are the only indirection")', () => {
 	it("keeps nothing of an ended instance while it waits with an open watch, its failure's error included", async () => {
 		const Count = local("app.kept", { version: 1, params: {}, members: { n: int() } });
-		const Doc = defineState("kept", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 5 }) });
+		const Doc = defineDocument("kept", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 5 }) });
 		const selves: WeakRef<object>[] = [];
 		const facet = defineFacet((h) =>
 			h.serve(Count, (_, self) => {
 				selves.push(new WeakRef(self));
-				const doc = self.state(Doc);
+				const doc = self.document(Doc);
 				return { n: self.derive([doc], ([value]) => value.n) };
 			}),
 		);

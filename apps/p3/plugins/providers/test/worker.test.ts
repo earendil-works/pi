@@ -179,7 +179,6 @@ describe("the providers of the logins the agent holds", () => {
 		await eventually(
 			async () => providers(held("a", SCRIPT))[0]!.provider.getModels().length,
 			(count) => count > 0,
-			5_000,
 		);
 	}
 
@@ -224,7 +223,6 @@ describe("the providers of the logins the agent holds", () => {
 					(error: Error) => error.message,
 				),
 			(message) => message !== "ready",
-			5_000,
 		);
 		assert.match(failure, /the models of logins missing are still loading/);
 	});
@@ -296,7 +294,6 @@ describe("the providers of the logins the agent holds", () => {
 			await eventually(
 				() => provider.getModels().length,
 				(count) => count === 0,
-				5_000,
 			);
 			release.resolve();
 			const answer = await asked;

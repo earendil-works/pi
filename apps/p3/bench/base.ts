@@ -104,7 +104,7 @@ try {
 			held.push(await client.get(SessionWorker, { session: id }, context));
 			workerStarts.push(performance.now() - started);
 			const transcript = withGranted(await client.get(Transcript, { session: id }, context), "view")!;
-			await until(transcript.view, (view) => view !== null, within("the transcript", context, 30_000));
+			await until(transcript.view, (view) => view !== null, within("the transcript", context));
 			starts.push(performance.now() - started);
 			ids.push(id);
 			held.push(transcript);
@@ -193,7 +193,7 @@ async function ranTheTool(client: Host<P3Principal>, session: string): Promise<v
 async function reaches(client: Host<P3Principal>, session: string, state: SessionState): Promise<void> {
 	await client.root(async (ctx) => {
 		const held = await ctx.get(SessionObject, { workspace: session, thing: session });
-		await until(held.row, (row) => row.state === state, within(`the row ${state}`, ctx, 30_000));
+		await until(held.row, (row) => row.state === state, within(`the row ${state}`, ctx));
 	}, context);
 }
 

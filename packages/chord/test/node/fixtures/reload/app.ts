@@ -32,11 +32,22 @@ export const TIMEOUTS = { closeTimeout: 2000, readyTimeout: 5000, reloadDrainTim
 
 /**
  * Starts the suite's app with `plugins` (directory name to files; each plugin is `@test/<dir>`) and project workers;
- * `entry` is the base bundle's entry (the suite's by default), `port` and `dataDir` fixed for a restart.
+ * `entry` is the base bundle's entry (the suite's by default), `port` and `dataDir` fixed for a restart, `timeouts` the
+ * hosts' (`TIMEOUTS` by default).
  */
 export async function startReloadApp(
 	plugins: Readonly<Record<string, Readonly<Record<string, string>>>>,
-	more: { readonly entry?: string; readonly port?: number; readonly dataDir?: string; readonly root?: string } = {},
+	more: {
+		readonly entry?: string;
+		readonly port?: number;
+		readonly dataDir?: string;
+		readonly root?: string;
+		readonly timeouts?: {
+			readonly closeTimeout: number;
+			readonly readyTimeout: number;
+			readonly reloadDrainTimeout: number;
+		};
+	} = {},
 ): Promise<ReloadApp> {
 	return testApp({
 		kinds: {
@@ -46,7 +57,7 @@ export async function startReloadApp(
 		},
 		listen: { host: "127.0.0.1", port: more.port ?? (await freePort()) },
 		web: { entry: more.entry ?? ENTRY, page },
-		timeouts: TIMEOUTS,
+		timeouts: more.timeouts ?? TIMEOUTS,
 		plugins,
 		withWorkers: true,
 		...(more.dataDir === undefined ? {} : { dataDir: more.dataDir }),

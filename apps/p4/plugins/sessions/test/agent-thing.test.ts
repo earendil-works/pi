@@ -1,0 +1,267 @@
+// The agent thing (target §9; ERNDL-1250 tests 1, 2, 9): its ticks (Read; Send and Stop including Read; Configure
+// giving the choices' writes and Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
+// private session's agent thing without Everyone's); reading it (model, location, choices, the conversations) starts no
+// worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
+// the choices' writes go through Configure.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, ticksOf, until } from "@earendil-works/p4/v1";
+import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { collected, within } from "../../../test/until.ts";
+import { TestBox } from "../../environments/test/test-machine.ts";
+import { refused } from "../../things/test/kind-server.ts";
+import { AgentKind, type ConversationInfo, type Report } from "../contract.ts";
+import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
+
+let s: SessionsServer;
+
+beforeEach(async () => {
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS]);
+});
+
+afterEach(() => s.close());
+
+/** A conversation as a report names it. */
+const conversation = (key: string, lastActivity: number): ConversationInfo => ({
+	conversation: key,
+	name: key,
+	model: null,
+	location: null,
+	run: { kind: "idle" },
+	lastActivity,
+});
+
+describe("the kind", () => {
+	it("has Read, Send and Stop including Read, and Configure giving the choices' writes and Read", () => {
+		const ticks = Object.fromEntries(ticksOf(AgentKind.contract).map(({ name, gives }) => [name, [...gives].sort()]));
+		assert.deepEqual(ticks, {
+			read: [],
+			send: ["read"],
+			stop: ["read"],
+			configure: ["moveLocation", "read", "setCompaction", "setModel"],
+		});
+		assert.deepEqual(AgentKind.info.defaultTicks, {
+			everyone: ["read", "send"],
+			agents: ["configure"],
+			guests: ["read"],
+		});
+	});
+
+	// The session's agents get Configure and the Read it gives; a private session's outsider gets nothing.
+	it("gives a person present Read and Send, the session's agents Configure; an outsider nothing", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		assert.deepEqual(await s.n.granted(ann, session, agent), ["read", "send"]);
+		assert.deepEqual(await s.n.granted({ kind: "worker", session }, session, agent), [
+			"configure",
+			"moveLocation",
+			"read",
+			"setCompaction",
+			"setModel",
+		]);
+		const secret = await s.session("Secret", { shared: false });
+		await assert.rejects(s.n.granted(ann, secret, await s.agentOf(secret)));
+	});
+});
+
+describe("reading it", () => {
+	it("gives the model, the location and the choices (a whole list), live, and starts no worker", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		s.starts.length = 0;
+		// Made by server code with This device in Pi: its own folder there.
+		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
+		assert.ok(location !== null);
+		await s.n.holding(ann, session, agent, async (ref, ctx) => {
+			const none = await until(ref.settings, (list) => list !== undefined, within("the choices", ctx));
+			assert.deepEqual(
+				[ref.model.value, ref.location.value, none],
+				[null, location, { rows: [], moreAfter: false }],
+			);
+			const model = { provider: "p1", model: "m1", thinking: "high" } as const;
+			await s.store.setModel({ agent, model }, context);
+			await until(ref.model, (value) => value?.model === "m1", within("the model", ctx));
+			// A choice set reaches the readers; dropped (no choice of its own left), it leaves the list.
+			const moved = { machine: location.machine, folder: "/elsewhere" };
+			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: moved }, context);
+			const chosen = await until(ref.settings, (list) => list.rows.length === 1, within("the choice", ctx));
+			assert.deepEqual(chosen.rows, [{ conversation: MAIN_CONVERSATION, location: moved }]);
+			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+			await until(ref.settings, (list) => list.rows.length === 0, within("the move dropped", ctx));
+		});
+		assert.deepEqual(s.starts, []);
+	});
+
+	it("lists the conversations whole and live, newest first: a reported subagent appears, an ended one leaves", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		s.current.set(session, "w1");
+		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
+		await report({
+			kind: "whole",
+			seq: 1,
+			run: { kind: "idle" },
+			busy: 0,
+			conversations: [conversation(MAIN_CONVERSATION, 1)],
+			lastMessage: 0,
+			answeredAt: 0,
+			wakeAt: null,
+		});
+		await s.n.holding(ann, session, agent, async (ref, ctx) => {
+			const keys = (value: { rows: readonly ConversationInfo[] }) =>
+				value.rows.map((row) => row.conversation).join();
+			await until(ref.conversations, (value) => keys(value) === MAIN_CONVERSATION, within("the main one", ctx));
+			await report({ kind: "changes", seq: 2, conversations: [conversation("7", 5)] });
+			await until(
+				ref.conversations,
+				(value) => keys(value) === `7,${MAIN_CONVERSATION}`,
+				within("the subagent", ctx),
+			);
+			assert.equal(ref.conversations.value.moreAfter, false);
+			await report({ kind: "changes", seq: 3, ended: ["7"] });
+			await until(ref.conversations, (value) => keys(value) === MAIN_CONVERSATION, within("its end", ctx));
+		});
+	});
+});
+
+describe("a reload while held", () => {
+	it("keeps a holder of the agent thing following it", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		await s.n.holding(ann, session, agent, async (ref, ctx) => {
+			await s.n.world.reload(SESSIONS, context);
+			const model = { provider: "p1", model: "m3", thinking: "off" } as const;
+			await s.store.setModel({ agent, model }, context);
+			await until(ref.model, (value) => value?.model === "m3", within("the model after the reload", ctx));
+		});
+	});
+});
+
+describe("choosing", () => {
+	it("goes through Configure: the session's agent switches its own model; a person present has no such method", async () => {
+		const ann = await s.n.person("Ann");
+		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const model = { provider, model: "faux-thinking", thinking: "low" } as const;
+		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
+			await ref.setModel!({ model }, ctx);
+		});
+		assert.deepEqual((await s.store.agents.one.page({ agent }, 1, context)).items[0]?.model, model);
+		await s.n.holding(ann, session, agent, async (ref) => assert.equal(ref.setModel, undefined));
+	});
+
+	it("takes a model the session's providers offer, refuses one they don't, and a cleared one always", async () => {
+		const ann = await s.n.person("Ann");
+		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const model = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.model;
+		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
+			await refused(
+				ref.setModel!({ model: { provider, model: "no-such-model", thinking: "off" } }, ctx),
+				"forbidden",
+				"modelNotOffered",
+			);
+			await refused(
+				ref.setModel!({ model: { provider: "no-provider", model: "faux-1", thinking: "off" } }, ctx),
+				"forbidden",
+				"modelNotOffered",
+			);
+			assert.equal(await model(), null);
+			await ref.setModel!({ model: { provider, model: "faux-1", thinking: "off" } }, ctx);
+			await ref.setModel!({ model: null }, ctx);
+		});
+		assert.equal(await model(), null);
+	});
+
+	it("moves only where the machine rule lets the caller use and the session's agents work; null drops a move", async () => {
+		const ann = await s.n.person("Ann");
+		const box = await s.n.things.make(
+			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: { kind: "person", person: ann.id } },
+			context,
+		);
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const person = { kind: "person", person: ann.id } as const;
+		// Ann may configure the session's agents, and sees the box without Use through its own Edit.
+		await s.n.tick(session, agent, person, "configure", true);
+		await s.n.tick(s.n.pi, box, person, "edit", true);
+		const where = { machine: box, folder: "/w" };
+		const moved = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.location;
+		const move = (location: typeof where | null) =>
+			s.n.holding(ann, session, agent, (ref, ctx) => ref.moveLocation!({ location }, ctx));
+		// The session's agents without Work there (it was all they had on the box: they get nothing there).
+		await s.n.tick(s.n.pi, box, { kind: "agent", session }, "work", false);
+		await refused(move(where), "forbidden", "notHere");
+		await s.n.tick(s.n.pi, box, { kind: "agent", session }, "work", true);
+		// Ann without Use there.
+		await s.n.tick(s.n.pi, box, person, "use", false);
+		await refused(move(where), "forbidden", "noUse");
+		await s.n.tick(s.n.pi, box, person, "use", true);
+		await move(where);
+		assert.deepEqual(await moved(), where);
+		await move(null);
+		assert.equal(await moved(), null);
+		// A thing that is no machine is not available.
+		await refused(move({ machine: agent, folder: "/w" }), "forbidden", "notHere");
+	});
+});
+
+describe("cost and memory", () => {
+	it("a report reaching 30 holders of the agent thing runs no query per holder; a released hold is collected", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const people = await Promise.all(Array.from({ length: 30 }, (_, i) => s.n.person(`P${i}`)));
+		s.current.set(session, "w1");
+		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
+		await report({
+			kind: "whole",
+			seq: 1,
+			run: { kind: "idle" },
+			busy: 0,
+			conversations: [],
+			lastMessage: 0,
+			answeredAt: 0,
+			wakeAt: null,
+		});
+		const names = (list: { readonly rows: readonly ConversationInfo[] }) =>
+			list.rows.map((row) => row.conversation).join();
+		const entered = Promise.withResolvers<void>();
+		let live = 0;
+		const reported = Promise.withResolvers<void>();
+		const holders = people.map((person) =>
+			s.n.holding(person, session, agent, async (ref, ctx) => {
+				await until(ref.conversations, (list) => list !== undefined, within("the conversations", ctx));
+				await until(ref.settings, (list) => list !== undefined, within("the choices", ctx));
+				if (++live === people.length) entered.resolve();
+				await reported.promise;
+				return names(
+					await until(ref.conversations, (list) => names(list) === MAIN_CONVERSATION, within("the report", ctx)),
+				);
+			}),
+		);
+		await entered.promise;
+		const runs = () => s.n.world.count("chord.query.runs");
+		const before = runs();
+		await report({ kind: "changes", seq: 2, conversations: [conversation(MAIN_CONVERSATION, 2)] });
+		reported.resolve();
+		assert.deepEqual(
+			await Promise.all(holders),
+			Array.from({ length: 30 }, () => MAIN_CONVERSATION),
+		);
+		// The live lists the 30 holders share follow the report's write without running a query again (the choices'
+		// list reads a table the report doesn't write).
+		assert.equal(runs() - before, 0);
+		let held: WeakRef<object> | undefined;
+		await s.n.holding(people[0]!, session, agent, async (ref) => {
+			held = new WeakRef(ref);
+		});
+		assert.ok(await collected([held!]), "the released hold is collected");
+	});
+});

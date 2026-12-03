@@ -72,6 +72,24 @@ describe("the route's admission", () => {
 	});
 });
 
+describe("the current worker", () => {
+	it("is the greeted worker's incarnation until its link closes, for the report fence", async () => {
+		const { t, id } = await withSession();
+		assert.equal(t.currentWorker(id), undefined);
+		await (await t.client(ANN)).get(Probe, { session: id }, context);
+		const worker = t.workers.get(id)!;
+		await eventually(
+			() => t.currentWorker(id),
+			(current) => current === worker.host.incarnation,
+		);
+		await worker.host.close(context);
+		await eventually(
+			() => t.currentWorker(id),
+			(current) => current === undefined,
+		);
+	});
+});
+
 describe("reloads while in use", () => {
 	it("the control plugin: its commands `stop` and `apply` are there again", async () => {
 		const { t } = await withSession();

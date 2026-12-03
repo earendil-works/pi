@@ -176,7 +176,7 @@ describe("transcript stability", { skip: !browserTests }, () => {
 			await browser.evaluate(RESET);
 			const before = (await browser.evaluate<ProbeReport>(REPORT)).rows;
 			await chat.send({ text: "hello", requestId: "hello" }, BACKGROUND_CONTEXT);
-			await until(chat.view, answered("Echo: hello"), 30_000);
+			await until(chat.view, answered("Echo: hello"));
 			await sleep(800);
 			await browser.evaluate(FRAMES);
 			const arrived = await browser.evaluate<ProbeReport>(REPORT);
@@ -190,7 +190,7 @@ describe("transcript stability", { skip: !browserTests }, () => {
 			await browser.wait(`document.querySelector('.assistant .streaming')`);
 			await browser.evaluate(RESET);
 			const streaming = (await browser.evaluate<ProbeReport>(REPORT)).rows;
-			await until(chat.view, answered("Echo: slow stream"), 60_000);
+			await until(chat.view, answered("Echo: slow stream"));
 			await sleep(800);
 			await browser.evaluate(FRAMES);
 			const streamed = await browser.evaluate<ProbeReport>(REPORT);
@@ -237,7 +237,7 @@ describe("transcript stability", { skip: !browserTests }, () => {
 				const message = `[...document.querySelectorAll('.user .bubble')].findLast((bubble) => bubble.textContent.trim().endsWith(${JSON.stringify(prompt)}))?.closest('[data-row]')?.dataset.row`;
 				await browser.wait(message);
 				await browser.evaluate(`window.__probe.watch(${message})`);
-				await until(chat.view, answered(`Echo: ${prompt}`), 60_000);
+				await until(chat.view, answered(`Echo: ${prompt}`));
 				await sleep(1_000);
 				await browser.evaluate(FRAMES);
 				const run = await browser.evaluate<ProbeReport>(REPORT);
@@ -267,7 +267,6 @@ describe("transcript stability", { skip: !browserTests }, () => {
 			await until(
 				chat.view,
 				(view) => (JSON.stringify(view?.entries ?? []).match(/Echo: steps/g)?.length ?? 0) >= 2 && !live(view)?.run,
-				60_000,
 			);
 			await sleep(1_000);
 			const moved = await browser.evaluate<number | undefined>(

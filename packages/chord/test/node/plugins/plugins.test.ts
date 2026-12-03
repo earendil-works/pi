@@ -41,6 +41,7 @@ import {
 	transported,
 	valuesOf,
 } from "../../support.ts";
+import { waitFor } from "../../wait-for.ts";
 import {
 	gitRepository,
 	HOST_PACKAGES,
@@ -324,7 +325,7 @@ describe("per plugin at reload", () => {
 		await itemPlugin(root, "d", "d1");
 		await writePlugin(root, "e", "@test/e", { "worker.ts": "export default {" });
 		await rm(join(root, "c"), { recursive: true });
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		const built = await plugins.build([], context);
 		expect(built.removed).toEqual(["@test/c"]);
 		const report = await plugins.reload(host, built, context);
@@ -423,9 +424,7 @@ describe("rollout", () => {
 		await plugins.build([], context);
 		await writeFile(join(root, "a", "worker.ts"), "// a\n");
 		await writeFile(join(root, "b", "worker.ts"), "// b\n");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a", "@test/b"] }), {
-			timeout: 5_000,
-		});
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a", "@test/b"] }));
 		const built = await plugins.build(["@test/a", "@test/b"], context);
 		const order: string[] = [];
 		const result = await plugins.rollout(
@@ -449,7 +448,7 @@ describe("rollout", () => {
 		const { plugins } = await component(root);
 		await plugins.build([], context);
 		await writeFile(join(root, "a", "worker.ts"), "// a\n");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }));
 		const stopped: RolloutHost[] = [{ kind: "stopped", host: "session|S1" }];
 		await plugins.rollout(
 			[step("workers", [], { hosts: stopped })],
@@ -458,7 +457,7 @@ describe("rollout", () => {
 		);
 		expect(plugins.state.value).toMatchObject({ dirty: [] });
 		await writeFile(join(root, "a", "worker.ts"), "// a again\n");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }));
 		const crashed: RolloutHost[] = [
 			{ kind: "reloaded", host: "session|S1", report: report([]) },
 			{ kind: "failed", host: "session|S2", error: new Error("crashed") },
@@ -479,7 +478,7 @@ describe("rollout", () => {
 		const { plugins } = await component(root);
 		await plugins.build([], context);
 		await writeFile(join(root, "a", "worker.ts"), "export default { setup: () => {} }; // edited\n");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }));
 		const built = await plugins.build(["@test/a"], context);
 		await plugins.rollout([step("worker", [], { report: report([]) })], built, context);
 		expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] });
@@ -498,7 +497,7 @@ describe("rollout", () => {
 		const { plugins } = await component(root);
 		await plugins.build([], context);
 		await writeFile(join(root, "a", "worker.ts"), "// 1\n");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }));
 		const built = await plugins.build(["@test/a"], context);
 		const order: string[] = [];
 		const stopped = await plugins.rollout(
@@ -515,7 +514,7 @@ describe("rollout", () => {
 		// Saved again after the build: applied, the mark stays (the build did not include the new content).
 		const later = await plugins.build(["@test/a"], context);
 		await writeFile(join(root, "a", "worker.ts"), "// 2\n");
-		await vi.waitFor(async () => {
+		await waitFor(async () => {
 			await plugins.rollout([step("server", [], { report: report([]) })], later, context);
 			expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] });
 		});
@@ -879,7 +878,7 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 		);
 		await plugins.scripts("web", context);
 		const added = await writePlugin(root, "b", "@test/b", { "web.ts": "export default 2;" });
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		holdRead(join(added, "package.json"));
 		try {
 			const applied = plugins.apply([noPages], context).then(
@@ -1389,7 +1388,7 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 		try {
 			expect(await names()).toEqual(["core"]);
 			writeFileSync(join(user, "draft.web.ts"), "export default 1;");
-			await vi.waitFor(() => expect(plugins.state.value.set).toBe(true));
+			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			io.unavailable.add(`readdir ${user}`);
 			await plugins.apply([noPages], context);
 			expect(unread(reported)).toContainEqual([user]);
@@ -1787,7 +1786,7 @@ describe("installs through the component", () => {
 			join(root, "a", "package.json"),
 			JSON.stringify({ name: "@test/a", type: "module", dependencies: {} }),
 		);
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["@test/a"] }));
 		await plugins.installDependencies("@test/a", context);
 		expect(plugins.state.value).toMatchObject({ install: [], dirty: ["@test/a"] });
 		expect(reported).toEqual([]);
@@ -1903,7 +1902,7 @@ describe("plugins whose files move, and removed plugins (slice 12 fix round 2, S
 		const Hello = local("test.hello", { version: 1, params: {}, members: { label: str() } });
 		expect((await host.get(Hello, {}, context)).label.value).toBe("from a file");
 		await writePlugin(root, "hello", "hello", { "worker.ts": facet("from a directory") });
-		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		const built = await plugins.build([], context);
 		expect(Object.keys(built.plugins)).toEqual(["hello"]);
 		await plugins.rollout([plugins.step("worker", host)], built, context);
@@ -1921,12 +1920,12 @@ describe("plugins whose files move, and removed plugins (slice 12 fix round 2, S
 		const { plugins } = await component(root);
 		await plugins.build(["@test/user"], context);
 		await rm(join(root, "user"), { recursive: true });
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		// The removal rolled out (no host here): its mark clears.
 		await plugins.rollout([], await plugins.build([], context), context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		await writeFile(join(root, "contracts", "contract.ts"), "export const c = 2;");
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@test/contracts"), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toContain("@test/contracts"));
 		expect(plugins.state.value.dirty).not.toContain("@test/user");
 		plugins.close();
 	});
@@ -1981,14 +1980,12 @@ describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", 
 		const shown = await host.get(Shown, {}, context);
 		expect(shown.label.value).toBe("first 10");
 		await writeFile(join(a, "polls", "contract.ts"), pollsContract(2, "second"));
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/counter", "@a/polls", "@a/shower"]), {
-			timeout: 5_000,
-		});
+		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/counter", "@a/polls", "@a/shower"]));
 		const rolled = await plugins.apply([plugins.step("worker", host)], context);
 		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["@a/counter", "@a/shower"]);
 		expect(failedNames(reportOf(rolled.steps[0]!.hosts))).toEqual([]);
 		// The old attempt of the reader serves until its successor's request of the new contract binds (a restart).
-		await vi.waitFor(() => expect(shown.label.value).toBe("second 20"));
+		await waitFor(() => expect(shown.label.value).toBe("second 20"));
 		await host.close(context);
 		plugins.close();
 	});
@@ -2015,7 +2012,7 @@ describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", 
 		expect(plugins.state.value.dirty).toEqual(["@a/near"]);
 		// The plugin returns: the next apply builds its reader again, and its mark clears.
 		await writePlugin(a, "polls", "@a/polls", { "contract.ts": pollsContract(2, "back") });
-		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		const back = await plugins.apply(steps, context);
 		expect(back.steps.map(({ hosts }) => reportOf(hosts).plugins.changed)).toEqual([["@a/near"]]);
 		expect((await server.get(Shown, {}, context)).label.value).toBe("back v2");
@@ -2087,14 +2084,14 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		await writeFile(join(dir, "worker.ts"), reader);
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/reader"]), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/reader"]));
 		holdRead(join(await realpath(polls), "contract.ts"));
 		try {
 			const first = plugins.apply([noHosts], context);
 			await reads.reached.promise;
 			// Saved after the build read the contract, before it said what it read.
 			await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
-			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+			await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"));
 			const next = plugins.apply([noHosts], context);
 			reads.resume.resolve();
 			await Promise.all([first, next]);
@@ -2118,9 +2115,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await rm(join(polls, "package.json"));
-			await vi.waitFor(() => expect(plugins.state.value.install).toContain("@a/polls"), { timeout: 5_000 });
+			await waitFor(() => expect(plugins.state.value.install).toContain("@a/polls"));
 			const applying = plugins.apply([noHosts], context);
-			await vi.waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("@a/polls"));
+			await waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("@a/polls"));
 			reads.resume.resolve();
 			await Promise.all([loading, applying]);
 		} finally {
@@ -2157,7 +2154,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await writeFile(join(dir, "worker.ts"), readerOf("new"));
-			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"), { timeout: 5_000 });
+			await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"));
 			const applying = plugins.apply([noHosts], context);
 			await registered.promise;
 			reads.resume.resolve();
@@ -2169,7 +2166,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(shows()).toBe("VALUE_NEW");
 		expect(plugins.state.value.dirty).toEqual([]);
 		await writeFile(join(fresh, "contract.ts"), titled("VALUE_NEWER"));
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/new", "@a/reader"]), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["@a/new", "@a/reader"]));
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_NEWER");
 		plugins.close();
@@ -2185,9 +2182,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await rm(join(dir, "package.json"));
-			await vi.waitFor(() => expect(plugins.state.value.install).toContain("@a/reader"), { timeout: 5_000 });
+			await waitFor(() => expect(plugins.state.value.install).toContain("@a/reader"));
 			const applying = plugins.apply([noHosts], context);
-			await vi.waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("@a/reader"));
+			await waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("@a/reader"));
 			reads.resume.resolve();
 			await Promise.all([loading, applying]);
 		} finally {
@@ -2195,7 +2192,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		}
 		expect(plugins.current("worker")).toEqual([]);
 		await writeFile(join(polls, "contract.ts"), titled("VALUE_NEW"));
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"));
 		await plugins.apply([noHosts], context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
@@ -2208,12 +2205,12 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		await writePlugin(a, "reader", "@a/reader", { "worker.ts": reader });
-		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe('worker.ts:1:23: "../polls/contract.ts": not a file of a plugin in this root');
 		expect(plugins.state.value.dirty).toEqual(["@a/reader"]);
 		await writePlugin(a, "polls", "@a/polls", { "contract.ts": titled("VALUE_PLUGIN") });
-		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_PLUGIN");
 		expect(plugins.state.value.dirty).toEqual([]);
@@ -2229,13 +2226,13 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		// The server started; no worker yet, so no worker facet was built.
 		await plugins.scripts("server", context);
 		await writeFile(join(dir, "worker.ts"), reader);
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"));
 		holdRead(join(await realpath(polls), "contract.ts"));
 		try {
 			const applying = plugins.apply(steps, context);
 			await reads.reached.promise;
 			await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
-			await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+			await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"));
 			// The first worker: its build of the reader is newer than the apply's.
 			await plugins.scripts("worker", context);
 			expect(shows()).toBe("VALUE_SECOND");
@@ -2262,7 +2259,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const { steps, shipped } = recordingSteps();
 		await plugins.scripts("server", context);
 		await writeFile(join(dir, "server.ts"), 'export default "VALUE_NEW_SERVER";');
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@b/reader"), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toContain("@b/reader"));
 		holdRead(join(await realpath(dir), "worker.ts"));
 		try {
 			const applying = plugins.apply(steps, context);
@@ -2299,7 +2296,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
 		await rename(dir, join(a, "reader"));
-		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		expect(plugins.state.value.dirty).toEqual([]);
 		holdRead(join(await realpath(a), "reader", "worker.ts"));
 		try {
@@ -2334,7 +2331,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
 		await rename(dir, join(a, "reader"));
-		await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		expect(plugins.state.value.dirty).toEqual([]);
 		holdRead(join(await realpath(a), "reader", "worker.ts"));
 		try {
@@ -2377,9 +2374,9 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await rm(join(dir, "worker.ts"));
-			await vi.waitFor(() => expect(plugins.state.value.set).toBe(true), { timeout: 5_000 });
+			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			const applying = plugins.apply(steps, context);
-			await vi.waitFor(() =>
+			await waitFor(() =>
 				expect(plugins.discovery.plugins.find(({ name }) => name === "@a/reader")?.facets.worker).toBeUndefined(),
 			);
 			reads.resume.resolve();
@@ -2391,7 +2388,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(plugins.state.value.dirty).toEqual([]);
 		// No discovered facet reads polls now: its next edit rebuilds nothing else.
 		await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/polls"));
 		expect(plugins.state.value.dirty).toEqual(["@a/polls"]);
 		const built = await plugins.build(plugins.state.value.dirty, context);
 		expect(built.facets.map(({ plugin, facet }) => `${plugin}/${facet}`)).toEqual([]);
@@ -2409,7 +2406,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(shows()).toBe("VALUE_FIRST");
 		await rename(polls, join(stage, "old"));
 		await rename(next, polls);
-		await vi.waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value.dirty).toContain("@a/reader"));
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_SECOND");
 		expect(plugins.state.value.dirty).toEqual([]);
@@ -2478,7 +2475,7 @@ describe("end to end: a server and a worker", () => {
 		const steps = [plugins.step("server", server as Host<P>), plugins.step("worker", worker as Host<P>)];
 
 		await writeFile(join(root, "notes", "label.ts"), 'export const label = "v2";\n');
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/notes"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/notes"] }));
 		const rolled = await plugins.rollout(steps, await plugins.build(plugins.state.value.dirty, context), context);
 		expect(
 			rolled.steps.map(({ name, hosts }) => [name, reportOf(hosts).plugins.changed, reportOf(hosts).objects]),
@@ -2493,7 +2490,7 @@ describe("end to end: a server and a worker", () => {
 		expect(plugins.state.value).toMatchObject({ dirty: [] });
 
 		await writeFile(join(root, "notes", "label.ts"), "export const label = ;\n");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/notes"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/notes"] }));
 		const broken = await plugins.rollout(steps, await plugins.build(plugins.state.value.dirty, context), context);
 		expect(broken.steps.map(({ name, hosts }) => [name, failedNames(reportOf(hosts))])).toEqual([
 			["server", ["@test/notes"]],
@@ -2540,7 +2537,7 @@ describe("fix round 1", () => {
 		await itemPlugin(root, "a", "a2");
 		const first = await plugins.build(["@test/a"], context);
 		await rm(join(root, "b"), { recursive: true });
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		const later = await plugins.build([], context);
 		expect([first.removed, later.removed]).toEqual([[], ["@test/b"]]);
 		const report = await plugins.reload(host, first, context);
@@ -2597,7 +2594,7 @@ describe("fix round 1", () => {
 		await writeFiles(join(root, "a"), {
 			"server.ts": 'import { defineFacet } from "@earendil-works/chord";\nexport default defineFacet(() => {});',
 		});
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		const built = await plugins.build(["@test/a"], context);
 		expect(built.removed).toEqual([]);
 		expect((await plugins.reload(host, built, context)).plugins).toEqual({
@@ -2617,7 +2614,7 @@ describe("fix round 1", () => {
 		await plugins.load(host, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
 		const item = await host.get(local("test.a", { version: 1, params: {}, members: { label: str() } }), {}, context);
 		await itemPlugin(root, "a", "a2");
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["@test/a"] }));
 		const built = await plugins.build(["@test/a"], context);
 		expect((await plugins.reload(host, structuredClone(built), context)).plugins.changed).toEqual(["@test/a"]);
 		await flushed();
@@ -2653,7 +2650,7 @@ describe("fix round 1", () => {
 		await writeFiles(dir, {
 			"package.json": JSON.stringify({ name: "@test/a", type: "module", dependencies: { "new-dep": "1.0.0" } }),
 		});
-		await vi.waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["@test/a"] }), { timeout: 5_000 });
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["@test/a"] }));
 		await writePackage(dir, "new-dep", { "index.js": 'exports.label = "new";' });
 		await writeFiles(dir, { "helper.ts": 'export { label } from "new-dep";' });
 		await plugins.installDependencies("@test/a", context);

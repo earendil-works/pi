@@ -33,6 +33,7 @@ import { chordMetrics } from "../telemetry.ts";
 import { refusal } from "./adapted.ts";
 import { type AdmitSelf, type AdmittedValue, type Allowed, revoked, type Verdict } from "./admission.ts";
 import { Attempt, type PinnedKey, type Self } from "./attempt.ts";
+import type { ResolvedCached } from "./cached-member.ts";
 import type { Caller } from "./ctx.ts";
 import type { Dependency } from "./dependencies.ts";
 import type { AnyHost } from "./host.ts";
@@ -822,6 +823,18 @@ export class ChordObject implements Target {
 		}
 		const serving = this.#serving();
 		return serving.kind === "loading" || serving.kind === "failed" ? serving : serving.attempt.resolveOrdered(member);
+	}
+
+	/**
+	 * Where `cached` member `member` stands for a consumer of `contract` (ERNDL-1354): the serving instance's caches,
+	 * loading or failed by this object's state (as `resolveQuery`).
+	 */
+	resolveCached(member: string, contract: Contract): ResolvedCached {
+		if (this.#state.kind === "activating" && !this.oldServes(contract.version, contract.fingerprint)) {
+			return { kind: "loading", error: this.#notLiveYet() };
+		}
+		const serving = this.#serving();
+		return serving.kind === "loading" || serving.kind === "failed" ? serving : serving.attempt.resolveCached(member);
 	}
 
 	/** Pins `key` of keyed member `member` on the live instance, as a consumer of `version` reads it (`Attempt.pinKey`). */

@@ -130,7 +130,7 @@ describe("candidates", () => {
 		// Its update: the read holds the key, nobody else is asked.
 		const update = (changes: TableChanges) => changes.update({ session: "s0", id: 1 }, { text: "hello" });
 		expect(await costOf(entries, batch, meter, update)).toEqual({ runs: 1, probes: 0, skips: 0, statements: 3 });
-	}, 60_000);
+	});
 
 	it("a bucket on a column outside the key reads the written row back once per key, in the step", async () => {
 		store = await memoryStore();
@@ -515,7 +515,7 @@ describe("the differential check", () => {
 			const counts = meter.counts();
 			expect(counts["chord.query.skips"]).toBeGreaterThan(100);
 			expect(counts["chord.query.runs"]).toBeGreaterThan(100);
-		}, 60_000);
+		});
 	}
 
 	it("fails for an index that leaves out its bucket lookups (the mutation check)", async () => {
@@ -549,7 +549,7 @@ describe("the differential check", () => {
 		} finally {
 			vi.restoreAllMocks();
 		}
-	}, 60_000);
+	});
 });
 
 describe("composite keys, compared by the base's identity (hot-path review)", () => {
@@ -672,7 +672,12 @@ describe("a list window's keys (D61)", () => {
 			.where((i) => eq(i.kind, "a"))
 			.orderBy((i) => i.at, "desc");
 		const plan = new ReadPlan(q, table, {}, "rows", store.reads);
-		const read = new Read(plan, { kind: "window", first: 10, from: { kind: "first", asked: 0 } }, { adopt() {} }, 0);
+		const read = new Read(
+			plan,
+			{ kind: "window", pages: { kind: "pages", first: 10 }, from: { kind: "first", asked: 0 } },
+			{ adopt() {} },
+			0,
+		);
 		const index = new ReadIndex();
 		index.add(read);
 		/** A reader whose runs return `rows`. */
@@ -834,7 +839,7 @@ describe("a list window's keys (D61)", () => {
 			await keeper.read({ kind: "rows", range: { limit: 10 } }, { adopt: () => {} }).load(BACKGROUND_CONTEXT);
 			const query = opened("a");
 			const window = query.read(
-				{ kind: "window", first: 10, from: { kind: "first", asked: 0 } },
+				{ kind: "window", pages: { kind: "pages", first: 10 }, from: { kind: "first", asked: 0 } },
 				{ adopt: () => {} },
 			);
 			await window.load(BACKGROUND_CONTEXT);
@@ -865,7 +870,9 @@ describe("a list window's keys (D61)", () => {
 				if (run.kind === "window") shown = run.rows.map((row) => row.id);
 			},
 		};
-		await query.read({ kind: "window", first: 10, from: { kind: "first", asked: 0 } }, sink).load(BACKGROUND_CONTEXT);
+		await query
+			.read({ kind: "window", pages: { kind: "pages", first: 10 }, from: { kind: "first", asked: 0 } }, sink)
+			.load(BACKGROUND_CONTEXT);
 		await grouped(
 			(c) => c.put({ id: 10, kind: "a", at: 10 }),
 			(c) => c.put({ id: 11, kind: "a", at: 11 }),

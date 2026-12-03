@@ -5,7 +5,7 @@
 import { BOUND_LIMIT, type SqliteValue } from "../sqlite/index.ts";
 import type { Column, ColumnRecord } from "./columns.ts";
 import type { ExistsNode, ExprNode, SetNode, WhereNode } from "./expression.ts";
-import { physicalColumns, ROW_VERSION, toSqlite, versionColumn } from "./rows.ts";
+import { physicalColumns, ROW_VERSION, type Scalar, toSqlite, versionColumn } from "./rows.ts";
 import { prefixUpperBound } from "./text.ts";
 
 /** A statement and its parameters. */
@@ -111,6 +111,8 @@ export class TableSql {
 	/** The columns a read selects: the declared ones and each `json(...)` column's version. */
 	readonly #select: string;
 	readonly #byKey: string;
+	/** Each key column equal to its value in a bound JSON array's element `j.value` (`getManyColumns`). */
+	readonly #onKey: string;
 	/** `INSERT OR REPLACE` of a whole row, in `RowCodec.physical`'s order (`put` is an upsert). */
 	readonly put: string;
 	readonly get: string;
@@ -129,6 +131,7 @@ export class TableSql {
 			...columns.filter(({ type }) => type === "json").map(({ name }) => quote(versionColumn(name))),
 		].join(", ");
 		this.#byKey = key.map((column) => `${quote(column)} = ?`).join(" AND ");
+		this.#onKey = key.map((column, at) => `t.${quote(column)} = json_extract(j.value, '$[${at}]')`).join(" AND ");
 		this.put = putSql(table, physical);
 		this.get = `SELECT ${this.#select} FROM ${id} WHERE ${this.#byKey}`;
 		this.delete = `DELETE FROM ${id} WHERE ${this.#byKey}`;
@@ -137,6 +140,17 @@ export class TableSql {
 	/** `SELECT` of `columns` of one row by key: a point lookup, without the `ORDER BY` and `LIMIT` of a page. */
 	getColumns(columns: readonly string[]): string {
 		return `SELECT ${columns.map(quote).join(", ")} FROM ${quote(this.table)} WHERE ${this.#byKey}`;
+	}
+
+	/**
+	 * `SELECT` of `columns` of the rows of any number of keys bound as one JSON array, each key the array of its values in
+	 * key order (`[["w","a"],["w","b"]]`), each row with its key's place in the array as `"~at"` (no column's name: names
+	 * are identifiers): one text and one bound value whatever the count, as `inArray` binds its values; SQLite searches
+	 * the primary key once per key.
+	 */
+	getManyColumns(columns: readonly string[]): string {
+		const selected = columns.map((column) => `t.${quote(column)}`).join(", ");
+		return `SELECT j.key AS "~at", ${selected} FROM json_each(?) AS j JOIN ${quote(this.table)} AS t ON ${this.#onKey}`;
 	}
 
 	/** `UPDATE` of one row by key; `versions` gives each `json(...)` column's version to stamp. */
@@ -266,11 +280,46 @@ function exprSql(node: ExprNode, params: SqliteValue[]): string {
 
 const COMPARISONS = { eq: "=", ne: "<>", lt: "<", lte: "<=", gt: ">", gte: ">=" } as const;
 
-/** How a condition's parts that depend on where it runs are rendered: a column's name, and an `exists`. */
+/**
+ * How a condition's parts that depend on where it runs are rendered: a column's name, an `exists`, and an `inArray`
+ * (`column` rendered already) with its term, one object per term of the condition.
+ */
 export type ConditionSql = {
 	column(name: string): string;
 	exists(node: ExistsNode, params: SqliteValue[]): string;
+	list(column: string, term: ListTerm, params: SqliteValue[]): string;
 };
+
+/** An `inArray`'s term: its column and its list. */
+export type ListTerm = readonly [string, readonly Scalar[]];
+
+/**
+ * An `inArray` as one bound JSON array (`inArray` binds its values so: one text whatever the count, and no adapter's
+ * limit on bound variables applies); `json_each` parses it at every run of the statement.
+ */
+export function inlineList(column: string, term: ListTerm, params: SqliteValue[]): string {
+	params.push(listJson(term[1]));
+	return `${column} IN (${LIST_VALUES})`;
+}
+
+/** The values of one bound list (`listJson`): what an `inArray` reads, and a read's list CTE. */
+export const LIST_VALUES = "SELECT value FROM json_each(?)";
+
+/**
+ * A list's values as the JSON array its statement binds, each as `listValue` has it: `json_each` reads a JSON escape's
+ * code unit as it stands, so a lone surrogate is replaced first, as the store keeps text.
+ */
+export function listJson(values: readonly Scalar[]): string {
+	return JSON.stringify(values.map(listValue));
+}
+
+/**
+ * An `eq`'s or a list's value as SQLite compares it: as stored (a boolean as 0 or 1), a lone surrogate replaced by
+ * U+FFFD as in stored text (a bound text parameter is so; `listJson` makes a list's so).
+ */
+export function listValue(value: Scalar): SqliteValue {
+	return toSqlite(typeof value === "string" ? value.toWellFormed() : value);
+}
 
 /** A write's condition: its table's columns unqualified; an `exists` never reaches one (refused when compiled). */
 const OWN_COLUMNS: ConditionSql = {
@@ -278,6 +327,7 @@ const OWN_COLUMNS: ConditionSql = {
 	exists: () => {
 		throw new Error("exists is rendered by a read");
 	},
+	list: inlineList,
 };
 
 /** A condition with its operands bound; SQL's `NULL` rules are the vocabulary's. */
@@ -290,11 +340,7 @@ export function whereSql(node: WhereNode, params: SqliteValue[], render: Conditi
 	if ("not" in node) return `(NOT ${whereSql(node.not, params, render)})`;
 	if ("exists" in node) return render.exists(node.exists, params);
 	if ("isNull" in node) return `${name(node.isNull)} IS NULL`;
-	if ("inArray" in node) {
-		const [column, values] = node.inArray;
-		params.push(JSON.stringify(values.map(toSqlite)));
-		return `${name(column)} IN (SELECT value FROM json_each(?))`;
-	}
+	if ("inArray" in node) return render.list(name(node.inArray[0]), node.inArray, params);
 	if ("prefix" in node) {
 		const [column, prefix] = node.prefix;
 		const upper = prefixUpperBound(prefix);

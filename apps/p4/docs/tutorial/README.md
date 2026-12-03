@@ -1,6 +1,6 @@
 # The p4 tutorial
 
-Building plugins and apps on p4's target API ([`../target-api.md`](../target-api.md), decisions 1 to 175 in
+Building plugins and apps on p4's target API ([`../target-api.md`](../target-api.md), decisions 1 to 210 in
 [`../things-decisions.md`](../things-decisions.md)), one running story: Anna's family Pi and her coding app. It
 teaches the API the rework builds; it is not released yet. Each chapter builds on the ones before it.
 
@@ -23,7 +23,7 @@ entry point).
 6. [People: guests, groups, and who is here](06-people.md)
 7. [Who may: ticks, cell by cell](07-who-may.md)
 8. [Contributions: instructions and skills](08-contributions.md)
-9. [Families: This device and an SSH host](09-families-machines.md)
+9. [Interfaces: This device and an SSH host](09-interfaces-machines.md)
 10. [Logins and secrets: signing in to OpenAI](10-logins-and-secrets.md)
 11. [Sessions: a workspace with agents in it](11-sessions.md)
 12. [An app: the coding app](12-an-app.md)

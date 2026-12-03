@@ -1,0 +1,375 @@
+/* p2 Elanor's look, scoped to the max-roam views. Three parts, in order:
+ * 1. Elanor's typography and font-family tokens re-declared on the scope, verbatim: a custom property substitutes
+ *    its var()s where it is declared, so tokens composed at :root would keep the page's (serif) faces whatever the
+ *    scope overrides. Declared first: p2 Elanor's changes below win.
+ * 2. p2 Elanor's token changes (src/ui/tokens.css), : root selectors scoped.
+ * 3. p2 Elanor's page base (ui/base.css sets it on body): the scope's root carries the text style.
+ */
+
+[data-max-roam] {
+	--semantic-font-family-code: var(--primitive-font-family-mono);
+	--semantic-font-family-prose: var(--primitive-font-family-serif);
+	--semantic-font-family-ui: var(--primitive-font-family-serif);
+	--semantic-typography-code-primary:
+		var(--semantic-typography-code-primary-font-weight) var(--semantic-typography-code-primary-font-size) /
+		var(--semantic-typography-code-primary-line-height) var(--semantic-typography-code-primary-font-family);
+	--semantic-typography-code-primary-font-family: var(--semantic-font-family-code);
+	--semantic-typography-code-primary-font-size: var(--primitive-dimension-font-size-300);
+	--semantic-typography-code-primary-font-weight: var(--primitive-font-weight-400);
+	--semantic-typography-code-primary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-code-primary-line-height: var(--primitive-number-line-height-300);
+	--semantic-typography-code-secondary:
+		var(--semantic-typography-code-secondary-font-weight) var(--semantic-typography-code-secondary-font-size) /
+		var(--semantic-typography-code-secondary-line-height) var(--semantic-typography-code-secondary-font-family);
+	--semantic-typography-code-secondary-font-family: var(--semantic-font-family-code);
+	--semantic-typography-code-secondary-font-size: var(--primitive-dimension-font-size-200);
+	--semantic-typography-code-secondary-font-weight: var(--primitive-font-weight-400);
+	--semantic-typography-code-secondary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-code-secondary-line-height: var(--primitive-number-line-height-200);
+	--semantic-typography-heading-app-1:
+		var(--semantic-typography-heading-app-1-font-weight) var(--semantic-typography-heading-app-1-font-size) /
+		var(--semantic-typography-heading-app-1-line-height) var(--semantic-typography-heading-app-1-font-family);
+	--semantic-typography-heading-app-1-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-1-font-size: var(--primitive-dimension-font-size-1000);
+	--semantic-typography-heading-app-1-font-weight: var(--primitive-font-weight-500);
+	--semantic-typography-heading-app-1-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-app-1-line-height: var(--primitive-number-line-height-1000);
+	--semantic-typography-heading-app-2:
+		var(--semantic-typography-heading-app-2-font-weight) var(--semantic-typography-heading-app-2-font-size) /
+		var(--semantic-typography-heading-app-2-line-height) var(--semantic-typography-heading-app-2-font-family);
+	--semantic-typography-heading-app-2-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-2-font-size: var(--primitive-dimension-font-size-900);
+	--semantic-typography-heading-app-2-font-weight: var(--primitive-font-weight-500);
+	--semantic-typography-heading-app-2-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-app-2-line-height: var(--primitive-number-line-height-900);
+	--semantic-typography-heading-app-3:
+		var(--semantic-typography-heading-app-3-font-weight) var(--semantic-typography-heading-app-3-font-size) /
+		var(--semantic-typography-heading-app-3-line-height) var(--semantic-typography-heading-app-3-font-family);
+	--semantic-typography-heading-app-3-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-3-font-size: var(--primitive-dimension-font-size-800);
+	--semantic-typography-heading-app-3-font-weight: var(--primitive-font-weight-500);
+	--semantic-typography-heading-app-3-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-app-3-line-height: var(--primitive-number-line-height-800);
+	--semantic-typography-heading-app-4:
+		var(--semantic-typography-heading-app-4-font-weight) var(--semantic-typography-heading-app-4-font-size) /
+		var(--semantic-typography-heading-app-4-line-height) var(--semantic-typography-heading-app-4-font-family);
+	--semantic-typography-heading-app-4-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-4-font-size: var(--primitive-dimension-font-size-700);
+	--semantic-typography-heading-app-4-font-weight: var(--primitive-font-weight-550);
+	--semantic-typography-heading-app-4-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-app-4-line-height: var(--primitive-number-line-height-700);
+	--semantic-typography-heading-app-5:
+		var(--semantic-typography-heading-app-5-font-weight) var(--semantic-typography-heading-app-5-font-size) /
+		var(--semantic-typography-heading-app-5-line-height) var(--semantic-typography-heading-app-5-font-family);
+	--semantic-typography-heading-app-5-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-5-font-size: var(--primitive-dimension-font-size-600);
+	--semantic-typography-heading-app-5-font-weight: var(--primitive-font-weight-550);
+	--semantic-typography-heading-app-5-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-app-5-line-height: var(--primitive-number-line-height-600);
+	--semantic-typography-heading-app-6:
+		var(--semantic-typography-heading-app-6-font-weight) var(--semantic-typography-heading-app-6-font-size) /
+		var(--semantic-typography-heading-app-6-line-height) var(--semantic-typography-heading-app-6-font-family);
+	--semantic-typography-heading-app-6-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-heading-app-6-font-size: var(--primitive-dimension-font-size-500);
+	--semantic-typography-heading-app-6-font-weight: var(--primitive-font-weight-600);
+	--semantic-typography-heading-app-6-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-app-6-line-height: var(--primitive-number-line-height-500);
+	--semantic-typography-heading-marketing-1:
+		var(--semantic-typography-heading-marketing-1-font-weight)
+		var(--semantic-typography-heading-marketing-1-font-size) /
+		var(--semantic-typography-heading-marketing-1-line-height)
+		var(--semantic-typography-heading-marketing-1-font-family);
+	--semantic-typography-heading-marketing-1-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-1-font-size: var(--primitive-dimension-font-size-1500);
+	--semantic-typography-heading-marketing-1-font-weight: var(--primitive-font-weight-450);
+	--semantic-typography-heading-marketing-1-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-1-line-height: var(--primitive-number-line-height-1500);
+	--semantic-typography-heading-marketing-2:
+		var(--semantic-typography-heading-marketing-2-font-weight)
+		var(--semantic-typography-heading-marketing-2-font-size) /
+		var(--semantic-typography-heading-marketing-2-line-height)
+		var(--semantic-typography-heading-marketing-2-font-family);
+	--semantic-typography-heading-marketing-2-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-2-font-size: var(--primitive-dimension-font-size-1300);
+	--semantic-typography-heading-marketing-2-font-weight: var(--primitive-font-weight-450);
+	--semantic-typography-heading-marketing-2-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-2-line-height: var(--primitive-number-line-height-1300);
+	--semantic-typography-heading-marketing-3:
+		var(--semantic-typography-heading-marketing-3-font-weight)
+		var(--semantic-typography-heading-marketing-3-font-size) /
+		var(--semantic-typography-heading-marketing-3-line-height)
+		var(--semantic-typography-heading-marketing-3-font-family);
+	--semantic-typography-heading-marketing-3-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-3-font-size: var(--primitive-dimension-font-size-1100);
+	--semantic-typography-heading-marketing-3-font-weight: var(--primitive-font-weight-450);
+	--semantic-typography-heading-marketing-3-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-3-line-height: var(--primitive-number-line-height-1100);
+	--semantic-typography-heading-marketing-4:
+		var(--semantic-typography-heading-marketing-4-font-weight)
+		var(--semantic-typography-heading-marketing-4-font-size) /
+		var(--semantic-typography-heading-marketing-4-line-height)
+		var(--semantic-typography-heading-marketing-4-font-family);
+	--semantic-typography-heading-marketing-4-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-4-font-size: var(--primitive-dimension-font-size-900);
+	--semantic-typography-heading-marketing-4-font-weight: var(--primitive-font-weight-500);
+	--semantic-typography-heading-marketing-4-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-4-line-height: var(--primitive-number-line-height-900);
+	--semantic-typography-heading-marketing-5:
+		var(--semantic-typography-heading-marketing-5-font-weight)
+		var(--semantic-typography-heading-marketing-5-font-size) /
+		var(--semantic-typography-heading-marketing-5-line-height)
+		var(--semantic-typography-heading-marketing-5-font-family);
+	--semantic-typography-heading-marketing-5-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-5-font-size: var(--primitive-dimension-font-size-700);
+	--semantic-typography-heading-marketing-5-font-weight: var(--primitive-font-weight-500);
+	--semantic-typography-heading-marketing-5-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-5-line-height: var(--primitive-number-line-height-700);
+	--semantic-typography-heading-marketing-6:
+		var(--semantic-typography-heading-marketing-6-font-weight)
+		var(--semantic-typography-heading-marketing-6-font-size) /
+		var(--semantic-typography-heading-marketing-6-line-height)
+		var(--semantic-typography-heading-marketing-6-font-family);
+	--semantic-typography-heading-marketing-6-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-6-font-size: var(--primitive-dimension-font-size-500);
+	--semantic-typography-heading-marketing-6-font-weight: var(--primitive-font-weight-550);
+	--semantic-typography-heading-marketing-6-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-6-line-height: var(--primitive-number-line-height-500);
+	--semantic-typography-heading-marketing-display:
+		var(--semantic-typography-heading-marketing-display-font-weight)
+		var(--semantic-typography-heading-marketing-display-font-size) /
+		var(--semantic-typography-heading-marketing-display-line-height)
+		var(--semantic-typography-heading-marketing-display-font-family);
+	--semantic-typography-heading-marketing-display-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-heading-marketing-display-font-size: var(--primitive-dimension-font-size-1700);
+	--semantic-typography-heading-marketing-display-font-weight: var(--primitive-font-weight-450);
+	--semantic-typography-heading-marketing-display-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-heading-marketing-display-line-height: var(--primitive-number-line-height-1700);
+	--semantic-typography-prose-primary:
+		var(--semantic-typography-prose-primary-font-weight) var(--semantic-typography-prose-primary-font-size) /
+		var(--semantic-typography-prose-primary-line-height) var(--semantic-typography-prose-primary-font-family);
+	--semantic-typography-prose-primary-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-prose-primary-font-size: var(--primitive-dimension-font-size-400);
+	--semantic-typography-prose-primary-font-weight: var(--primitive-font-weight-400);
+	--semantic-typography-prose-primary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-prose-primary-line-height: var(--primitive-number-line-height-400);
+	--semantic-typography-prose-secondary:
+		var(--semantic-typography-prose-secondary-font-weight) var(--semantic-typography-prose-secondary-font-size) /
+		var(--semantic-typography-prose-secondary-line-height) var(--semantic-typography-prose-secondary-font-family);
+	--semantic-typography-prose-secondary-font-family: var(--semantic-font-family-prose);
+	--semantic-typography-prose-secondary-font-size: var(--primitive-dimension-font-size-300);
+	--semantic-typography-prose-secondary-font-weight: var(--primitive-font-weight-400);
+	--semantic-typography-prose-secondary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-prose-secondary-line-height: var(--primitive-number-line-height-300);
+	--semantic-typography-ui-label:
+		var(--semantic-typography-ui-label-font-weight) var(--semantic-typography-ui-label-font-size) /
+		var(--semantic-typography-ui-label-line-height) var(--semantic-typography-ui-label-font-family);
+	--semantic-typography-ui-label-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-ui-label-font-size: var(--primitive-dimension-font-size-300);
+	--semantic-typography-ui-label-font-weight: var(--primitive-font-weight-550);
+	--semantic-typography-ui-label-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-ui-label-line-height: var(--primitive-number-line-height-300);
+	--semantic-typography-ui-primary:
+		var(--semantic-typography-ui-primary-font-weight) var(--semantic-typography-ui-primary-font-size) /
+		var(--semantic-typography-ui-primary-line-height) var(--semantic-typography-ui-primary-font-family);
+	--semantic-typography-ui-primary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-ui-primary-font-size: var(--primitive-dimension-font-size-300);
+	--semantic-typography-ui-primary-font-weight: var(--primitive-font-weight-400);
+	--semantic-typography-ui-primary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-ui-primary-line-height: var(--primitive-number-line-height-300);
+	--semantic-typography-ui-search-dialog-input:
+		var(--semantic-typography-ui-search-dialog-input-font-weight)
+		var(--semantic-typography-ui-search-dialog-input-font-size) /
+		var(--semantic-typography-ui-search-dialog-input-line-height)
+		var(--semantic-typography-ui-search-dialog-input-font-family);
+	--semantic-typography-ui-search-dialog-input-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-ui-search-dialog-input-font-size: var(--primitive-dimension-font-size-500);
+	--semantic-typography-ui-search-dialog-input-font-weight: var(--primitive-font-weight-400);
+	--semantic-typography-ui-search-dialog-input-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-ui-search-dialog-input-line-height: var(--primitive-number-line-height-500);
+	--semantic-typography-ui-secondary:
+		var(--semantic-typography-ui-secondary-font-weight) var(--semantic-typography-ui-secondary-font-size) /
+		var(--semantic-typography-ui-secondary-line-height) var(--semantic-typography-ui-secondary-font-family);
+	--semantic-typography-ui-secondary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-ui-secondary-font-size: var(--primitive-dimension-font-size-200);
+	--semantic-typography-ui-secondary-font-weight: var(--primitive-font-weight-500);
+	--semantic-typography-ui-secondary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-ui-secondary-line-height: var(--primitive-number-line-height-200);
+	--semantic-typography-ui-tertiary:
+		var(--semantic-typography-ui-tertiary-font-weight) var(--semantic-typography-ui-tertiary-font-size) /
+		var(--semantic-typography-ui-tertiary-line-height) var(--semantic-typography-ui-tertiary-font-family);
+	--semantic-typography-ui-tertiary-font-family: var(--semantic-font-family-ui);
+	--semantic-typography-ui-tertiary-font-size: var(--primitive-dimension-font-size-100);
+	--semantic-typography-ui-tertiary-font-weight: var(--primitive-font-weight-550);
+	--semantic-typography-ui-tertiary-letter-spacing: var(--primitive-dimension-letter-spacing-normal);
+	--semantic-typography-ui-tertiary-line-height: var(--primitive-number-line-height-100);
+	--semantic-typography-primary:
+		var(--semantic-typography-primary-font-weight) var(--semantic-typography-primary-font-size) /
+		var(--semantic-typography-primary-line-height) var(--semantic-typography-primary-font-family);
+	--semantic-typography-primary-font-family: var(--semantic-typography-prose-primary-font-family);
+	--semantic-typography-primary-font-size: var(--semantic-typography-prose-primary-font-size);
+	--semantic-typography-primary-font-weight: var(--semantic-typography-prose-primary-font-weight);
+	--semantic-typography-primary-letter-spacing: var(--semantic-typography-prose-primary-letter-spacing);
+	--semantic-typography-primary-line-height: var(--semantic-typography-prose-primary-line-height);
+	--semantic-typography-secondary:
+		var(--semantic-typography-secondary-font-weight) var(--semantic-typography-secondary-font-size) /
+		var(--semantic-typography-secondary-line-height) var(--semantic-typography-secondary-font-family);
+	--semantic-typography-secondary-font-family: var(--semantic-typography-prose-secondary-font-family);
+	--semantic-typography-secondary-font-size: var(--semantic-typography-prose-secondary-font-size);
+	--semantic-typography-secondary-font-weight: var(--semantic-typography-prose-secondary-font-weight);
+	--semantic-typography-secondary-letter-spacing: var(--semantic-typography-prose-secondary-letter-spacing);
+	--semantic-typography-secondary-line-height: var(--semantic-typography-prose-secondary-line-height);
+}
+
+/*
+ * The interface in the system's sans-serif, inside the views only. Elanor's published tokens set the interface in
+ * the serif (their sans-serif family is still Inter); p2 Elanor sets it in a sans-serif, Mallos Sans, which Elanor has
+ * not released yet. Until it has, the system's own. Prose (`Prose`, so messages) and marketing headings stay in
+ * Mallos Serif, code in the mono.
+ */
+[data-max-roam] {
+	--primitive-font-family-sans-serif:
+		system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	--semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+}
+
+/*
+ * The interface's text is a step larger than Elanor's published tokens: 16, 14 and 12px for primary, secondary and
+ * tertiary text (Elanor: 14, 12, 10), each with the line height Elanor pairs with that size (24, 20, 16px). Labels are
+ * primary text in another weight and follow it. Prose is 16px, so interface and messages are the same size; code and
+ * headings are unchanged. The owner's choice for Elanor too (after trying 14px, which was too small): to delete once
+ * Elanor's tokens say the same.
+ */
+[data-max-roam] {
+	--semantic-typography-ui-primary-font-size: var(--primitive-dimension-font-size-400);
+	--semantic-typography-ui-primary-line-height: var(--primitive-number-line-height-400);
+	--semantic-typography-ui-label-font-size: var(--primitive-dimension-font-size-400);
+	--semantic-typography-ui-label-line-height: var(--primitive-number-line-height-400);
+	--semantic-typography-ui-secondary-font-size: var(--primitive-dimension-font-size-300);
+	--semantic-typography-ui-secondary-line-height: var(--primitive-number-line-height-300);
+	--semantic-typography-ui-tertiary-font-size: var(--primitive-dimension-font-size-200);
+	--semantic-typography-ui-tertiary-line-height: var(--primitive-number-line-height-200);
+}
+
+/*
+ * Elanor's app headings are in the interface's typeface, which was the prose's too. With a sans interface they
+ * would be sans amid serif text, so inside prose (`Prose`, so Markdown) they are in the prose's typeface: the same
+ * sizes and weights, as they looked before.
+ */
+[data-max-roam] [data-text-context="prose"] {
+	--semantic-typography-heading-app-1:
+		var(--semantic-typography-heading-app-1-font-weight) var(--semantic-typography-heading-app-1-font-size) /
+		var(--semantic-typography-heading-app-1-line-height) var(--semantic-font-family-prose);
+	--semantic-typography-heading-app-2:
+		var(--semantic-typography-heading-app-2-font-weight) var(--semantic-typography-heading-app-2-font-size) /
+		var(--semantic-typography-heading-app-2-line-height) var(--semantic-font-family-prose);
+	--semantic-typography-heading-app-3:
+		var(--semantic-typography-heading-app-3-font-weight) var(--semantic-typography-heading-app-3-font-size) /
+		var(--semantic-typography-heading-app-3-line-height) var(--semantic-font-family-prose);
+	--semantic-typography-heading-app-4:
+		var(--semantic-typography-heading-app-4-font-weight) var(--semantic-typography-heading-app-4-font-size) /
+		var(--semantic-typography-heading-app-4-line-height) var(--semantic-font-family-prose);
+	--semantic-typography-heading-app-5:
+		var(--semantic-typography-heading-app-5-font-weight) var(--semantic-typography-heading-app-5-font-size) /
+		var(--semantic-typography-heading-app-5-line-height) var(--semantic-font-family-prose);
+	--semantic-typography-heading-app-6:
+		var(--semantic-typography-heading-app-6-font-weight) var(--semantic-typography-heading-app-6-font-size) /
+		var(--semantic-typography-heading-app-6-line-height) var(--semantic-font-family-prose);
+}
+
+/*
+ * Rounder corners than Elanor's. Its components use the small radius (3px) for nearly everything with corners:
+ * controls, fields, popups and their items. Here the small radius is the default one (6px), which Elanor defines and
+ * hardly uses, so all of them change together and stay alike. The large radius (a message's bubble) is unchanged.
+ */
+[data-max-roam] {
+	--semantic-dimension-radius-small: var(--semantic-dimension-radius-default);
+}
+
+/*
+ * The default border width is 1px (owner; earendil-works/elanor#111, until p2 Elanor has it from Elanor): Elanor's
+ * lines and outlines that use it are hairlines, as p2 Elanor's own; the focus ring keeps its own width (2px).
+ */
+[data-max-roam] {
+	--semantic-dimension-border-width-default: var(--semantic-dimension-border-width-small);
+}
+
+/*
+ * The fill of the one main button of a view (`IconButton`'s `primary`) and the icon colour on it, which Elanor's
+ * tokens do not have as a pair. A test: a darker blue than Elanor's primary fill in the dark scheme (cerulean 600,
+ * the primary fill of the light scheme, in both), with a white icon. Hover and active go the way Elanor's fills go
+ * in each scheme. Tried before: pi's brand red (`--primitive-color-coral-red`, hover 320, active 360, a black icon),
+ * and a gray that kept the normal icon colour (graphite 300, 320, 360 in the light scheme and 600, 580, 540 in the
+ * dark one, with `--semantic-color-icon-primary`).
+ */
+[data-max-roam] {
+	/* Elanor's `semantic.color.border.onFill` (earendil-works/elanor#106), here until p2 Elanor has it from Elanor. */
+	--semantic-color-border-on-fill: oklch(17.76% 0 0 / 10%);
+	--p3-color-background-fill-emphasis: var(--primitive-color-cerulian-blue-600);
+	--p3-color-background-fill-emphasis-hover: var(--primitive-color-cerulian-blue-640);
+	--p3-color-background-fill-emphasis-active: var(--primitive-color-cerulian-blue-680);
+	--p3-color-icon-on-emphasis: var(--primitive-color-white);
+}
+
+/*
+ * The owner's choice after comparing other design systems' dark schemes (GitHub's in particular), to go into Elanor
+ * (earendil-works/elanor#106). In the dark scheme the primary fills are deep (step 600, as in the light scheme) with
+ * white text, lighter on hover (560) and pressed (520); surfaces (popups, cards) are Elanor's black, darker than the
+ * page, so the fills stand out against them; and every primary fill has an edge of its own, white at 10% (black at 10%
+ * in the light scheme), which stands out 3:1 against the page where the fill alone does not (base.css, the icon
+ * button). Elanor's palette has no steps 560 or 520 yet (earendil-works/elanor#106 adds them): the values are what its
+ * colour recipe gives for them.
+ */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]) [data-max-roam] {
+		--semantic-color-border-on-fill: oklch(97.31% 0 0 / 10%);
+		--semantic-color-background-surface: var(--primitive-color-black);
+		--semantic-color-background-fill-primary: var(--primitive-color-cerulian-blue-600);
+		--semantic-color-background-fill-primary-hover: oklch(51.65% 0.0828 231.49);
+		--semantic-color-background-fill-primary-active: oklch(55.14% 0.0894 231.49);
+		--semantic-color-background-fill-primary-information: var(--primitive-color-cerulian-blue-600);
+		--semantic-color-background-fill-primary-information-hover: oklch(51.65% 0.0828 231.49);
+		--semantic-color-background-fill-primary-information-active: oklch(55.14% 0.0894 231.49);
+		--semantic-color-background-fill-primary-negative: var(--primitive-color-coral-red-600);
+		--semantic-color-background-fill-primary-negative-hover: oklch(51.65% 0.1785 25);
+		--semantic-color-background-fill-primary-negative-active: oklch(55.14% 0.1955 25);
+		--semantic-color-background-fill-primary-positive: var(--primitive-color-turquoise-green-600);
+		--semantic-color-background-fill-primary-positive-hover: oklch(51.65% 0.0916 158.68);
+		--semantic-color-background-fill-primary-positive-active: oklch(55.14% 0.0993 158.68);
+		--semantic-color-background-fill-primary-neutral: var(--primitive-color-graphite-600);
+		--semantic-color-background-fill-primary-neutral-hover: oklch(51.65% 0 0);
+		--semantic-color-background-fill-primary-neutral-active: oklch(55.14% 0 0);
+		--semantic-color-text-on-primary-fill: var(--primitive-color-white);
+		--semantic-color-icon-on-primary-fill: var(--primitive-color-white);
+		--p3-color-background-fill-emphasis-hover: oklch(51.65% 0.0828 231.49);
+		--p3-color-background-fill-emphasis-active: oklch(55.14% 0.0894 231.49);
+	}
+}
+
+:root[data-color-scheme="dark"] [data-max-roam] {
+	--semantic-color-border-on-fill: oklch(97.31% 0 0 / 10%);
+	--semantic-color-background-surface: var(--primitive-color-black);
+	--semantic-color-background-fill-primary: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-background-fill-primary-hover: oklch(51.65% 0.0828 231.49);
+	--semantic-color-background-fill-primary-active: oklch(55.14% 0.0894 231.49);
+	--semantic-color-background-fill-primary-information: var(--primitive-color-cerulian-blue-600);
+	--semantic-color-background-fill-primary-information-hover: oklch(51.65% 0.0828 231.49);
+	--semantic-color-background-fill-primary-information-active: oklch(55.14% 0.0894 231.49);
+	--semantic-color-background-fill-primary-negative: var(--primitive-color-coral-red-600);
+	--semantic-color-background-fill-primary-negative-hover: oklch(51.65% 0.1785 25);
+	--semantic-color-background-fill-primary-negative-active: oklch(55.14% 0.1955 25);
+	--semantic-color-background-fill-primary-positive: var(--primitive-color-turquoise-green-600);
+	--semantic-color-background-fill-primary-positive-hover: oklch(51.65% 0.0916 158.68);
+	--semantic-color-background-fill-primary-positive-active: oklch(55.14% 0.0993 158.68);
+	--semantic-color-background-fill-primary-neutral: var(--primitive-color-graphite-600);
+	--semantic-color-background-fill-primary-neutral-hover: oklch(51.65% 0 0);
+	--semantic-color-background-fill-primary-neutral-active: oklch(55.14% 0 0);
+	--semantic-color-text-on-primary-fill: var(--primitive-color-white);
+	--semantic-color-icon-on-primary-fill: var(--primitive-color-white);
+	--p3-color-background-fill-emphasis-hover: oklch(51.65% 0.0828 231.49);
+	--p3-color-background-fill-emphasis-active: oklch(55.14% 0.0894 231.49);
+}
+
+[data-max-roam] {
+	font: var(--semantic-typography-ui-primary);
+	color: var(--semantic-color-text-primary);
+}

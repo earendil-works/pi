@@ -1,0 +1,108 @@
+// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins and
+// the walk's test plugin (a model provider kind whose part gives a faux provider scripted with tutorial chapter 02's
+// turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
+// (the route's real paths: `SessionAgent`, the session's own agent thing), the model runs the script through code mode
+// on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
+// The session's Write on Groceries is taken back while the script waits between its two writes: the holding republishes
+// the notebook read-only and the notes part offers no write, so the next request's tools have no `notes_write` and the
+// script, holding the old tool list, is refused at its second write's call (the first note kept, the script failing
+// there), and the run still answers.
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, Plain, until } from "@earendil-works/p4/v1";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
+import { within } from "../../../test/until.ts";
+import { NotesKind } from "../../notes/contract.ts";
+import { NotesStore } from "../../notes/store.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { SessionWorkspace } from "../contract.ts";
+import { AgentStore } from "../store.ts";
+
+const WALK = fileURLToPath(new URL("../../../test/plugins/walk/", import.meta.url));
+
+/** Who makes the walk's things: the walk plugin. */
+const BY = { kind: "plugin", plugin: "p4-test-walk" } as const;
+
+let t: TestServer;
+
+before(async () => {
+	t = await testServer({ plugins: [WALK] }, context);
+});
+
+after(() => t?.close(context));
+
+describe("the end-to-end walk", () => {
+	it("a send starts the worker; the script writes as the session's agent until its Write is taken back", async () => {
+		await t.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const store = await ctx.get(ThingsStore, {});
+			const pi = await things.pi({}, ctx);
+			const { workspace: home } = await makeWorkspace(
+				things,
+				Plain,
+				{ workspace: pi, name: "Home", input: {}, by: BY },
+				ctx,
+			);
+			const { thing: groceries } = await makeThing(
+				things,
+				NotesKind,
+				{ workspace: home, name: "Groceries", input: {}, by: BY },
+				ctx,
+			);
+			const { thing: provider } = await makeThing(
+				things,
+				WalkProvider,
+				{ workspace: home, name: "Faux", input: {}, by: BY },
+				ctx,
+			);
+			const { workspace: session } = await makeWorkspace(
+				things,
+				SessionWorkspace,
+				{ workspace: home, name: "Errands", input: { model: null, location: null }, by: BY },
+				ctx,
+			);
+			// The walk's provider is no model provider the providers plugin lists (a kind's part gives it to the harness):
+			// its model is chosen in the agent thing's store, past the check of offered models.
+			const agents = await ctx.get(AgentStore, {});
+			const [row] = (await agents.agents.ofSession.page({ session }, 1, ctx)).items;
+			await agents.setModel({ agent: row!.agent, model: { provider, model: "m1", thinking: "off" } }, ctx);
+			const walk = await ctx.get(Walk, { session });
+			const gate = await ctx.get(WalkGate, {});
+			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
+			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx));
+			const before = await walk.notesTools(ctx);
+			await store.setTick(
+				{ workspace: home, thing: groceries, party: { kind: "agent", session }, tick: "write", gives: false },
+				ctx,
+			);
+			await gate.open(ctx);
+			const { status, tool } = await sent;
+			assert.equal(status, "done");
+			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the next turn's
+			// tools have no `notes_write`, and the script holding the old tool list is refused at its second write's call
+			// (its first stays done).
+			assert.deepEqual(
+				[before, await walk.notesTools(ctx)],
+				[
+					["notes_list", "notes_read", "notes_write"],
+					["notes_list", "notes_read"],
+				],
+			);
+			assert.match(tool, /Tool notes_write is not available/);
+			assert.match(tool, /notes_write \(ok\), walk_wait \(ok\), notes_write \(error\)/);
+			const notes = await (await ctx.get(NotesStore, {})).notes.of.page(
+				{ notebook: groceries, order: "newest" },
+				10,
+				ctx,
+			);
+			assert.deepEqual(
+				notes.items.map(({ text, author }) => [text, author]),
+				[["Eggs", { kind: "agent", session }]],
+			);
+		}, context);
+	});
+});

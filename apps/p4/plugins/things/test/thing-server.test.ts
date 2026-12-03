@@ -1,0 +1,336 @@
+// `thingServer` and the make path (`thing-server.ts`, `make.ts`, `things-object.ts`; target §4, §7, §8): the kind's
+// data and hooks registered by its plugin (a second plugin serving the kind fails to load); its object's members a tick
+// gives are built only for a granted caller (a drop box's caller, granted Drop alone, opens no read); `implement` gets
+// the thing, the workspace, the caller and Chord's granted set; a `making` that throws makes nothing; a commit refused
+// after `making` runs the kind's `deleted` for that id; the input is checked against the registered kind's schema (a
+// trust boundary); `makeThing` through `Things` makes a thing of a kind and `makeWorkspace` a workspace of a workspace
+// kind (its line, no thing row; a leaf parent refused; each looked up in its own registry); `Things.answerOf` answers
+// now; `People` re-exposes persons' names. A workspace kind's `making` gets the new workspace and its parent. A kind
+// implementing an interface is served as itself, its data in its own store, its answer naming its interface as its kind
+// is registered now; a Work-only agent gets the interface's plain members and nothing its own Edit gives.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	method,
+	NotesKind,
+	obj,
+	type Reference,
+	str,
+	until,
+} from "@earendil-works/p4/v1";
+import { eventually } from "../../../test/until.ts";
+import { KindHooks, People, ThingKinds, Things, ThingsStore } from "../contract.server.ts";
+import type { Source } from "../contract.ts";
+import type { WorkspaceMaking } from "../hooks.ts";
+import { defineThing } from "../kind.ts";
+import { thingServer, workspaceServer } from "../thing-server.ts";
+import { makeThing, makeWorkspace } from "../things-object.ts";
+import { defineWorkspace, Plain } from "../workspace.ts";
+import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
+import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
+import { type World, world } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+/**
+ * A kind whose Read gives a state member and whose Drop (a drop box: writing without reading, a tick of its own) a
+ * method, recording who it was built for and what `implement` got.
+ */
+const Diary = defineThing("test.diary", {
+	version: 1,
+	makers: "anyone",
+	state: { pages: str() },
+	methods: { doDrop: method() },
+	ticks: {
+		read: { label: label("read"), gives: ["pages"] },
+		drop: { label: label("drop"), gives: ["doDrop"] },
+	},
+	defaultTicks: { everyone: ["read", "drop"] },
+	input: obj({ title: str({ min: 1 }) }),
+});
+
+/** What the diary's object was built with, and whose `pages` builder ran. */
+const BUILT: string[] = [];
+const READS: string[] = [];
+
+const diaryFacet = defineFacet((host) =>
+	thingServer(host, Diary, {
+		implement: ({ thing, workspace, caller, granted }) => {
+			const who = caller.kind === "person" ? caller.person : caller.kind;
+			BUILT.push(
+				`${who} ${thing === "" ? "" : "thing"} ${workspace === "" ? "" : "here"} ${[...granted].sort().join(",")}`,
+			);
+			return {
+				pages: () => {
+					READS.push(who);
+					return constant("");
+				},
+				doDrop: async () => null,
+			};
+		},
+		making: async ({ thing, input }) => void HOOKS.push(`making ${thing} ${input.title}`),
+		deleted: async (thing) => void HOOKS.push(`deleted ${thing}`),
+	}),
+);
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+
+beforeEach(async () => {
+	w = await world(context, [{ name: "test-diary", facet: diaryFacet }]);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	HOOKS.length = 0;
+	BUILT.length = 0;
+	READS.length = 0;
+	FAIL.making = false;
+});
+
+afterEach(() => w.close(context));
+
+describe("a kind's registration", () => {
+	it("registers the kind's data and hooks by its plugin; a second plugin serving the kind fails to load", async () => {
+		const kinds = (await w.host.registry(ThingKinds, context)).value;
+		assert.deepEqual([kinds.get(Diary.name)?.plugin, kinds.get(Board.name)?.plugin], ["test-diary", BOARD_PLUGIN]);
+		assert.equal((await w.host.registry(KindHooks, context)).value.get(Diary.name)?.value.kind, Diary.name);
+		// A kind's object is served by one plugin: a second plugin serving it fails to load, loudly.
+		await assert.rejects(
+			world(context, [
+				{ name: "test-diary", facet: diaryFacet },
+				{ name: "test-other", facet: diaryFacet },
+			]),
+			(error: Error) =>
+				String(error.cause).includes(
+					`plugin "test-other": ${Diary.name}.kind is served twice (plugin "test-diary")`,
+				),
+		);
+	});
+});
+
+describe("a kind's object", () => {
+	it("builds a member a tick gives only for a granted caller: a caller granted Drop alone opens no read", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
+		const thing = await store.make(
+			{ kind: Diary.name, name: "d", workspace: pi, input: { title: "t" }, by: BY },
+			context,
+		);
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [{ workspace: pi, thing, party: { kind: "person", person: ada }, tick: "read", gives: false }],
+			},
+			context,
+		);
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Diary.contract, { workspace: pi, thing });
+				assert.equal(ref.pages, undefined);
+				assert.ok(ref.doDrop !== undefined);
+			},
+			context,
+			{ principal: { kind: "person", id: ada, name: "Ada" } },
+		);
+		assert.deepEqual(BUILT, [`${ada} thing here doDrop,drop`]);
+		assert.deepEqual(READS, []);
+	});
+});
+
+describe("the make path", () => {
+	it("checks the input against the registered kind's schema before `making` (a trust boundary)", async () => {
+		await assert.rejects(
+			store.make({ kind: Diary.name, name: "d", workspace: pi, input: { title: "" }, by: BY }, context),
+			/input of test.diary/,
+		);
+		await assert.rejects(
+			store.make({ kind: Diary.name, name: "d", workspace: pi, input: { title: "t", extra: 1 }, by: BY }, context),
+			/input of test.diary/,
+		);
+		assert.deepEqual(HOOKS, []);
+	});
+
+	it("makes nothing when `making` throws; a commit refused after `making` runs `deleted` for its id", async () => {
+		FAIL.making = true;
+		await assert.rejects(
+			store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context),
+			/could not be made/,
+		);
+		assert.deepEqual(
+			w.rows("things").filter(({ kind }) => kind === Board.name),
+			[],
+		);
+		// Its `deleted` runs after the refusal, in its job.
+		await eventually(
+			() => w.runs("things.retire"),
+			(count) => count === 0,
+		);
+		FAIL.making = false;
+		HOOKS.length = 0;
+		await assert.rejects(
+			store.make({ kind: Board.name, name: "b", workspace: "nowhere", input: {}, by: BY }, context),
+			/no workspace/,
+		);
+		const thing = HOOKS[0]!.slice("making ".length);
+		await eventually(
+			() => HOOKS,
+			(hooks) => hooks.join() === [`making ${thing}`, `deleted ${thing}`].join(),
+		);
+		await eventually(
+			() => w.runs("things.retire"),
+			(count) => count === 0,
+		);
+	});
+
+	it("`makeThing` makes a thing of a kind, typed by its input, and `makeWorkspace` a workspace, by server code", async () => {
+		const things = await w.host.get(Things, {}, context);
+		const { thing } = await makeThing(
+			things,
+			Diary,
+			{ workspace: pi, name: "Journal", input: { title: "first" }, by: BY },
+			context,
+		);
+		assert.deepEqual(HOOKS, [`making ${thing} first`]);
+		const made = await makeWorkspace(things, Plain, { workspace: pi, name: "Team", input: {}, by: BY }, context);
+		const [line] = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items;
+		assert.deepEqual([line?.kind, line?.parent, line?.path], ["things.plain", pi, [pi, made.workspace]]);
+		// A workspace is no thing: it has its line, no row of `things.things`.
+		assert.deepEqual((await store.things.one.page({ thing: made.workspace }, 1, context)).items, []);
+		const leaf = await makeWorkspace(
+			things,
+			TestLeaf,
+			{ workspace: made.workspace, name: "s1", input: {}, by: BY },
+			context,
+		);
+		await assert.rejects(
+			makeWorkspace(things, Plain, { workspace: leaf.workspace, name: "x", input: {}, by: BY }, context),
+			/holds no workspaces/,
+		);
+		// A thing kind is no workspace kind, and the other way round: each make looks in its own registry.
+		await assert.rejects(
+			things.makeWorkspace({ kind: Diary.name, workspace: pi, name: "x", input: {}, by: BY }, context),
+			/no workspace kind/,
+		);
+		await assert.rejects(
+			things.make({ kind: Plain.name, workspace: pi, name: "x", input: {}, by: BY }, context),
+			/no kind/,
+		);
+		things.release();
+	});
+
+	it("`makeThing` and `makeWorkspace` type the input by the kind (Astra)", () => {
+		// Type tests only: never called.
+		const typed = (things: Reference<typeof Things>) => {
+			const by = BY;
+			// @ts-expect-error the notebook's text must be a string, also for trusted plugins
+			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: 42 } }, context);
+			// @ts-expect-error an input field the kind lacks
+			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
+			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
+			const Project = defineWorkspace("test.project", {
+				leaf: false,
+				makers: "people",
+				input: obj({ title: str() }),
+			});
+			makeWorkspace(things, Project, { workspace: pi, name: "P", by, input: { title: "t" } }, context);
+			// @ts-expect-error the workspace kind's input
+			makeWorkspace(things, Project, { workspace: pi, name: "P", by, input: {} }, context);
+			// @ts-expect-error a workspace kind is made with `makeWorkspace`
+			makeThing(things, Project, { workspace: pi, name: "P", by, input: { title: "t" } }, context);
+		};
+		// Never called: the types are the test.
+		void typed;
+	});
+
+	it("answers a caller's answer now through `Things.answerOf`, and persons' names through `People`", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
+		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
+		const things = await w.host.get(Things, {}, context);
+		assert.deepEqual(await things.answerOf({ workspace: pi, thing, caller: `person:${ada}` }, context), {
+			kind: Board.name,
+			version: 1,
+			ticks: ["read"],
+			depth: 0,
+			name: "Plan",
+			implements: "",
+		});
+		assert.equal(await things.answerOf({ workspace: pi, thing, caller: "person:nobody" }, context), null);
+		things.release();
+		const people = await w.host.get(People, {}, context);
+		assert.deepEqual((await people.persons.ofIds.page({ persons: [ada] }, 10, context)).items, [
+			{ person: ada, name: "Ada" },
+		]);
+		people.release();
+	});
+});
+
+describe("a workspace kind's `making`", () => {
+	it("gets the new workspace as `workspace` and its parent as `parent` (target §8)", async (t) => {
+		const made: WorkspaceMaking<unknown>[] = [];
+		const Proj = defineWorkspace("test.proj", {
+			leaf: false,
+			makers: "people",
+			input: obj({}),
+		});
+		const facet = defineFacet((host) => workspaceServer(host, Proj, { making: async (one) => void made.push(one) }));
+		const at = await world(context, [{ name: "test-proj", facet }]);
+		t.after(() => at.close(context));
+		const things = await at.host.get(ThingsStore, {}, context);
+		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const id = await things.makeWorkspace(
+			{ kind: Proj.name, workspace: root, name: "P", input: {}, by: BY },
+			context,
+		);
+		assert.deepEqual(
+			made.map(({ thing, workspace, parent }) => [thing, workspace, parent]),
+			[[id, id, root]],
+		);
+	});
+});
+
+describe("a kind implementing an interface", () => {
+	/** A world with the device interface's owner and both device kinds; a remote and a local device made in Pi. */
+	async function devices() {
+		await w.close(context);
+		w = await world(context, [DEVICES, REMOTE]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const box = await store.make(
+			{ kind: Remote.name, name: "box", workspace: pi, input: { address: { host: "box" } }, by: BY },
+			context,
+		);
+		return { box };
+	}
+
+	it("is served as its own kind, its data in its own store; its answer names its interface, from the registry", async () => {
+		const { box } = await devices();
+		const used = await w.host.root(async (ctx) => {
+			const remote = await ctx.get(Remote.contract, { workspace: pi, thing: box });
+			return [await remote.doUse!(ctx), await until(remote.address!, (address) => address !== "", ctx)];
+		}, context);
+		assert.deepEqual(used, [`remote box ${box}`, "box"]);
+		const answer = await store.answerOf({ workspace: pi, thing: box, caller: "server" }, context);
+		assert.deepEqual([answer?.kind, answer?.implements], [Remote.name, Device.name]);
+	});
+
+	it("gives a Work-only agent the interface's plain members and no member its own Edit gives", async () => {
+		const { box } = await devices();
+		await store.putParty({ workspace: pi, party: { kind: "agent", session: "s1" }, source: BY }, context);
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Remote.contract, { workspace: pi, thing: box });
+				assert.deepEqual([ref.address, ref.setAddress, ref.doUse], [undefined, undefined, undefined]);
+				assert.equal(ref.status.value, "ready");
+				assert.ok(ref.granted.has("work"));
+			},
+			context,
+			{ principal: { kind: "worker", session: "s1" } },
+		);
+	});
+});

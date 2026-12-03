@@ -1,0 +1,18 @@
+/*
+ * A model provider's Settings part: its facts, its models' list (scrolling past a screenful), Sign in again. Elanor's
+ * tokens only.
+ */
+
+.heading {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.models {
+	max-block-size: 50vh;
+	overflow-y: auto;
+}
+
+.error {
+	color: var(--semantic-color-text-negative);
+}

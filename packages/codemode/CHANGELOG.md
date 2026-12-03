@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-03
+
+### Fixed
+
+- Fixed scripts that declare `const` or `let` named `tools` or `console` (`const tools = await searchTools(...)`) failing with `SyntaxError: invalid redefinition of parameter name` before they ran; a local declaration now shadows the global like any other name ([#11878](https://github.com/earendil-works/pi/pull/11878) by [@arajkumar](https://github.com/arajkumar))
+
 ## [1.7.0] - 2026-11-27
 
 ## [1.6.1] - 2026-11-25

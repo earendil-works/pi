@@ -4,7 +4,7 @@
 // the harness installs always (`SUBAGENT_TASKS`), so a reporter under way when Use is withheld still reports: a
 // subagent that runs finishes its step, and gets no new message.
 
-import type { Context } from "@earendil-works/p3/v1";
+import { type Context, inputEntry, type ReportOutcome, reportText } from "@earendil-works/p3/v1";
 import {
 	AssistantEntry,
 	type ConversationHandle,
@@ -38,8 +38,14 @@ export type ReporterInput = {
 	v1?: true;
 };
 
-/** A reporter's phases: deliver the message and wait for the answer, then report it (none: nothing to report). */
-type ReporterState = { phase: "deliver" } | { phase: "withdraw" } | { phase: "report"; report?: string };
+/**
+ * A reporter's phases: deliver the message and wait for the answer, then report it. No `report`: nothing to report. No
+ * `outcome`: a report decided before outcomes were recorded.
+ */
+type ReporterState =
+	| { phase: "deliver" }
+	| { phase: "withdraw" }
+	| { phase: "report"; report?: string; outcome?: ReportOutcome };
 
 /** What a reporter tells the agent when the message waited behind a subagent run that failed and was withdrawn. */
 const STRANDED = "its run failed before it took the message";
@@ -74,7 +80,7 @@ export const Reporter = defineTask<ReporterInput, ReporterState, null>({
 			const subagent = await runtime.conversation(reporter.input.conversationId, context);
 			if (subagent === undefined) return finish(runtime, context);
 			if (!(await admit(reporter, subagent, runtime, context))) return;
-			const submission = await subagent.submit(draftOf(reporter), context);
+			const submission = await subagent.submit(draftOf(reporter, runtime.conversationId), context);
 			const settled = await settle(subagent, submission, context);
 			if (settled === "stranded") {
 				await runtime.commit(() => ({ status: "running", checkpoint: { phase: "withdraw" } }), context);
@@ -85,7 +91,7 @@ export const Reporter = defineTask<ReporterInput, ReporterState, null>({
 		withdraw: async (reporter, runtime, context) => {
 			const subagent = await runtime.conversation(reporter.input.conversationId, context);
 			if (subagent === undefined) return finish(runtime, context);
-			const submission = await subagent.submit(draftOf(reporter), context);
+			const submission = await subagent.submit(draftOf(reporter, runtime.conversationId), context);
 			const outcome = await submission.abort(context);
 			const settled = await submission.wait(context);
 			// Withdrawn by this phase (now, or before a restart): stranded. Placed meanwhile, or settled otherwise: as it
@@ -96,12 +102,25 @@ export const Reporter = defineTask<ReporterInput, ReporterState, null>({
 		// A follow-up input: it starts a turn when the agent is idle, or waits for its current answer. Kept when the
 		// agent is stopped meanwhile (`onAbort: "keep"`): its next input takes it (Astra, round 1 of the port).
 		report: async (reporter, runtime, context) => {
-			const saved = reporter.state.checkpoint.report;
-			const report = saved === undefined ? undefined : await renamed(saved, reporter.input, runtime, context);
-			if (report !== undefined) {
+			const { report: saved, outcome } = reporter.state.checkpoint;
+			if (saved !== undefined) {
+				const { input } = reporter;
+				const name = await nameNow(input, runtime, context);
+				const content = renamed(saved, input, name);
+				// A report decided before outcomes were recorded: its text says whether it failed (`reportText`).
+				const ended = outcome ?? (content.startsWith(`[subagent ${name} failed: `) ? "failed" : "answered");
 				const sender = await runtime.conversation(runtime.conversationId, context);
-				const input = { type: "input", content: report, whenBusy: "followUp", onAbort: "keep" } as const;
-				await sender?.submit({ ...input, requestId: `subagent-report:${reporter.id}` }, context);
+				await sender?.submit(
+					{
+						type: "input",
+						content,
+						whenBusy: "followUp",
+						onAbort: "keep",
+						requestId: `subagent-report:${reporter.id}`,
+						entry: inputEntry({ kind: "subagent", conversation: input.conversationId, name, outcome: ended }),
+					},
+					context,
+				);
 			}
 			await finish(runtime, context);
 		},
@@ -111,16 +130,20 @@ export const Reporter = defineTask<ReporterInput, ReporterState, null>({
 });
 
 /**
- * `report` under its subagent's name now: a report version 1 decided before the update names the subagent as version 1
- * did, which the move may have renamed (another subagent may have the old name now), so it is found by its
- * conversation (Astra, round 4 of the port). A report of version 2 names it as it is.
+ * The subagent's name now: a reporter of version 1 names the subagent as version 1 did, which the move may have
+ * renamed (another subagent may have the old name now), so it is found by its conversation (Astra, round 4 of the
+ * port). A reporter of version 2 names it as it is.
  */
-async function renamed(report: string, input: ReporterInput, runtime: ReporterRuntime, context: Context) {
-	if (input.v1 !== true) return report;
-	const found = sentTo((await runtime.snapshot(Subagents, context))?.agents ?? {}, input);
+async function nameNow(input: ReporterInput, runtime: ReporterRuntime, context: Context): Promise<string> {
+	if (input.v1 !== true) return input.name;
+	return sentTo((await runtime.snapshot(Subagents, context))?.agents ?? {}, input)?.name ?? input.name;
+}
+
+/** `report` under the subagent's name now (`name`): a report decided before a move names it as `input` does. */
+function renamed(report: string, input: ReporterInput, name: string): string {
 	const old = `[subagent ${input.name} `;
-	if (found === undefined || found.name === input.name || !report.startsWith(old)) return report;
-	return `[subagent ${found.name} ${report.slice(old.length)}`;
+	if (name === input.name || !report.startsWith(old)) return report;
+	return `[subagent ${name} ${report.slice(old.length)}`;
 }
 
 /** A reporter's task runtime. */
@@ -129,12 +152,16 @@ type ReporterRuntime = TaskRuntime<ReporterInput, ReporterState, null, object>;
 /** A reporter as its phases get it. */
 type Reporting = { readonly id: TaskId; readonly input: ReporterInput };
 
-/** The reporter's message as a submission: a steer reaches a busy subagent at its next step, a follow-up after it. */
-function draftOf({ id, input }: Reporting) {
+/**
+ * The reporter's message from conversation `from` as a submission: a steer reaches a busy subagent at its next step, a
+ * follow-up after it.
+ */
+function draftOf({ id, input }: Reporting, from: ConversationId) {
 	const whenBusy = input.followUp ? "followUp" : "steer";
 	// Version 1's request id, so a message it submitted is found again, not sent twice.
 	const requestId = input.v1 === true ? `${REQUEST}${id}` : requestOf(id, input.generation);
-	return { type: "input", content: input.message, whenBusy, requestId } as const;
+	const entry = inputEntry({ kind: "conversation", conversation: from });
+	return { type: "input", content: input.message, whenBusy, requestId, entry } as const;
 }
 
 /**
@@ -186,7 +213,7 @@ async function admitOnce(
 	context: Context,
 ): Promise<Admission> {
 	const own = await runtime.agent(context);
-	const draft = draftOf(reporter);
+	const draft = draftOf(reporter, runtime.conversationId);
 	let admission: Admission = { kind: "admitted" };
 	await runtime.commit(async (tx) => {
 		if ((await tx.submissionByRequest(subagent.id, draft.requestId)) !== undefined) return undefined;
@@ -237,15 +264,22 @@ function parkedOn(task: TaskId) {
 	return { status: "waiting", on: [task], policy: "allSettled", checkpoint: { phase: "deliver" } } as const;
 }
 
+/** A report to send; `body` is the answer, or why the message failed. */
+type Report = { readonly name: string; readonly outcome: ReportOutcome; readonly body: string };
+
 /** The next state: the report phase, with `report` or nothing to report. */
-function reportOf(report?: string) {
-	const checkpoint = report === undefined ? { phase: "report" as const } : { phase: "report" as const, report };
-	return { status: "running", checkpoint } as const;
+function reportOf(report?: Report) {
+	if (report === undefined) return { status: "running", checkpoint: { phase: "report" } } as const;
+	const { name, outcome, body } = report;
+	return {
+		status: "running",
+		checkpoint: { phase: "report", report: reportText(name, outcome, body), outcome },
+	} as const;
 }
 
-/** The report of a message to `input`'s subagent that failed, and why. */
-function failed(name: string, why: string): string {
-	return `[subagent ${name} failed: ${why}]`;
+/** The report of a message to subagent `name` that failed, and why. */
+function failed(name: string, why: string): Report {
+	return { name, outcome: "failed", body: why };
 }
 
 /**
@@ -292,7 +326,7 @@ async function decide(
 		if (agent.reportedTo.some((each) => each.answer === answer && each.to === to)) return reportOf();
 		agent.reportedTo.push({ answer, to });
 		const message = (await tx.entry(AssistantEntry, answer))?.model?.[0];
-		return reportOf(`[subagent ${name} answered] ${textOf(message)}`);
+		return reportOf({ name, outcome: "answered", body: textOf(message) });
 	}, context);
 }
 

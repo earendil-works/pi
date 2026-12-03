@@ -26,8 +26,8 @@ listings (the plugin's folder) carry no marker.
   (`queries`) and writes in transactions (`self.tx`).
 - **The three hosts:** server (`thingServer`, one object per caller), page (`thingPage`, the view as the person) and,
   from chapter 2, the worker that runs a session's agent (a session is a place where people work with an agent).
-- **Messages:** texts a person reads (`defineMessages`, `messages.message`, `useMessages`), in their language; authors'
-  names (`useNames`).
+- **Messages:** texts a person reads (`defineMessages`, `messages.message`, `useMessages`), in their language; an agent
+  author's name (`useAgentName`).
 
 ## How to read the diagrams
 
@@ -113,8 +113,8 @@ and Leo's object shows the new note.
   group, everyone in the workspace, or the agents. This chapter's notebook has one, **Write**, which gives `add`. A
   party with at least one tick on a thing is let in; members no tick gives (here `list` and `more`) are there for
   everyone let in. Chapter 3 adds a second tick and says more.
-- A **default grant** is what a new link starts with: notebooks give Write to everyone in the workspace
-  (`defaultGrants: { everyone: ["write"] }`). That is why Anna, Leo and Gran all may add.
+- A **default tick** is what a new link starts with: notebooks give Write to everyone in the workspace
+  (`defaultTicks: { everyone: ["write"] }`). That is why Anna, Leo and Gran all may add.
 - A **reference** is the typed object through which code uses a thing, as the caller. Members the caller's ticks
   don't give are absent from it.
 
@@ -237,7 +237,10 @@ kind comes as a pinned dependency instead: the target API, section 2).
 
 ```ts
 // notes/messages.ts
-import { defineMessages } from "@earendil-works/p4/v1";
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+
+/** How `written` shows a time: one options object, so each language keeps one formatter for it. */
+const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -251,11 +254,13 @@ export const messages = defineMessages("notes", {
     newNote: "A new note",
     add: "Add",
     byPi: "Pi",
+    written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
   },
 });
 ```
 
-The first catalog (`en`) is the fallback. Another plugin may add a language by contributing a catalog for the namespace
+A message may be a function of its arguments: `written` shows who wrote a note and when, the time through `formatTime`
+in the reader's language. The first catalog (`en`) is the fallback. Another plugin may add a language by contributing a catalog for the namespace
 `notes`; keys it leaves out fall back to English.
 
 ### `contract.ts`
@@ -286,6 +291,7 @@ export type Note = Static<typeof Note>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  // no view ids here: thingPage's registration is the kind's one list (ERNDL-1404, planned; main still wants `views`)
   state: {
     list: listOf(Note),          // the pages this caller loaded: { rows, moreAfter }, live while watched
   },
@@ -296,7 +302,7 @@ export const NotesKind = defineThing("notes.notes", {
   ticks: {
     write: { label: messages.message("tickWrite"), gives: ["add"] },
   },
-  defaultGrants: { everyone: ["write"] },
+  defaultTicks: { everyone: ["write"] },
 });
 ```
 
@@ -304,12 +310,12 @@ export const NotesKind = defineThing("notes.notes", {
   server follows it only while someone watches it, so a notebook held but not shown costs no reads.
 - **Write gives `add` only.** `list` and `more` are under no tick, so everyone let in has them. With one tick, "let in"
   and "may write" are the same thing; chapter 3 separates them.
-- **No `for` on the tick** means `"all"`: people and agents. `defaultGrants` names only `everyone` (the people in the
+- **No `for` on the tick** means `"all"`: people and agents. `defaultTicks` names only `everyone` (the people in the
   workspace) for now; chapter 2 gives the agents Write too.
 - **`name`** is on every reference without being declared; the things layer keeps it (Groceries' name).
 - **One Chord contract.** `defineThing` hands the members and the tick (its label and what it gives) to Chord, the
   layer under p4 that runs every object: `NotesKind.contract` is that contract, with one `version` for members and
-  ticks together. `defaultGrants` and the rest are the things layer's own data beside it.
+  ticks together. `defaultTicks` and the rest are the things layer's own data beside it.
 
 ### `store.ts`
 
@@ -400,7 +406,7 @@ members do; the things layer decides who gets them.
 
 ```ts
 // notes/server.ts
-import { type Ctx, defineFacet, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
+import { type Ctx, defineFacet, mapShared, type Reference, type Self, type Watchable } from "@earendil-works/p4/v1";
 import { People, thingServer } from "@earendil-works/p4/v1/server";
 import { type Note, NotesKind } from "./contract.ts";
 import { NotesStore, type StoredNote, serveStore } from "./store.ts";
@@ -439,13 +445,18 @@ type NotesList = { value: Watchable<{ rows: Note[]; moreAfter: boolean }>; more:
 
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
- * followed only while the caller watches `list`.
+ * followed only while the caller watches `list`. A change costs what it changed: a note is named once per note object,
+ * all of them again only when the names read change.
  */
 function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
   const list = self.list("notes", [[store.notes.of, { notebook }]], { first: PAGE });
   const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
   const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
-  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => ({ rows: named(rows, found.rows), moreAfter }));
+  let naming = { names: [] as readonly PersonName[], map: namedBy([]) };
+  const value = self.derive([list.value, persons], ([{ rows, moreAfter }, found]) => {
+    if (naming.names !== found.rows) naming = { names: found.rows, map: namedBy(found.rows) };
+    return { rows: naming.map(rows), moreAfter };
+  });
   return { value, more: (ctx) => list.more(ctx) };
 }
 
@@ -454,10 +465,12 @@ function personsOf(notes: readonly StoredNote[]): string[] {
   return [...new Set(notes.flatMap(({ author }) => (author.kind === "person" ? [author.person] : [])))].sort();
 }
 
-/** `notes` with their authors named; a person without a name read shows their id. */
-function named(notes: readonly StoredNote[], persons: readonly { person: string; name: string }[]): Note[] {
+type PersonName = { readonly person: string; readonly name: string };
+
+/** Names notes' authors by `persons` (a person without a name read shows their id), each note object once. */
+function namedBy(persons: readonly PersonName[]): (notes: readonly StoredNote[]) => Note[] {
   const names = new Map(persons.map(({ person, name }) => [person, name]));
-  return notes.map(({ author, ...note }) =>
+  return mapShared(({ author, ...note }: StoredNote) =>
     author.kind === "person" ? { ...note, author: { ...author, name: names.get(author.person) ?? author.person } } : { ...note, author },
   );
 }
@@ -474,6 +487,9 @@ function named(notes: readonly StoredNote[], persons: readonly { person: string;
   they are. A member a tick gives may be a builder instead (chapter 3), run only for a caller granted it.
 - **`People`** is the things layer's object for persons; its named query `persons.ofIds({ persons })` answers
   `{ person, name }`. The names read is bounded (`AUTHORS`): it is one query with every distinct author as an argument.
+- **A derive keeps what did not change** (Chord's `mapShared`): the list keeps an unchanged note's object, and
+  `namedBy` maps each note object once, so a note added builds one named note, not one per loaded note. A derive
+  that builds new objects for unchanged data costs the whole value on every change, for every reader.
 - **Every write is awaited inside the method.** The things layer counts running calls for deletion (chapter 15); work
   started and not awaited isn't counted.
 
@@ -501,8 +517,11 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-- **`views`:** `area: "main"` draws the view beside the navigation (`"page"` would take the whole page). The first
-  view is the default.
+- **`views`:** the kind's views, in order: this registration is its one list of them, and `defineThing` declares no
+  view ids ([ERNDL-1404 p4: kinds declare no view ids; the page's registration is the one
+  list](https://linear.app/earendil/issue/ERNDL-1404), planned; on main the kind still declares `views:
+  ["notes.notes"]` and this list must match it). `area: "main"` draws the view beside the navigation (`"page"` would
+  take the whole page). The first view is the default.
 - **`thingPage` draws loading and denied itself:** the view always gets a held reference, so it never handles "not
   yet" or "not allowed" for the notebook as a whole.
 
@@ -512,8 +531,8 @@ Plain HTML, so the example shows only the API; a real plugin uses the design sys
 
 ```tsx
 // notes/notes-view.tsx
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { type ThingViewProps, useAction, useAgentName, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { memo, useState } from "react";
 import { type Author, type Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -539,24 +558,27 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   );
 }
 
-/** One note: its text, its author and when it was written. */
-function NoteRow({ note }: { note: Note }) {
+/** One note: its text, its author and when it was written; drawn again only when the note changes. */
+const NoteRow = memo(function NoteRow({ note }: { note: Note }) {
   return (
     <li>
       <p>{note.text}</p>
-      <small>
-        <AuthorName author={note.author} /> · <time dateTime={new Date(note.at).toISOString()}>{new Date(note.at).toLocaleString()}</time>
-      </small>
+      <Written author={note.author} at={note.at} />
     </li>
   );
+});
+
+/** Who wrote a note and when: a person by name, Pi's server code as Pi, an agent by its session's name. */
+function Written({ author, at }: { author: Author; at: number }) {
+  const { t } = useMessages(messages);
+  if (author.kind === "agent") return <AgentWritten session={author.session} at={at} />;
+  return <small>{t("written", author.kind === "person" ? author.name : t("byPi"), at)}</small>;
 }
 
-/** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
-function AuthorName({ author }: { author: Author }) {
-  const names = useNames();
+/** A note an agent wrote: its session's name for a reader present in that session, else "an agent". */
+function AgentWritten({ session, at }: { session: string; at: number }) {
   const { t } = useMessages(messages);
-  if (author.kind === "person") return <span>{author.name}</span>;
-  return <span>{author.kind === "agent" ? names.agent(author.session) : t("byPi")}</span>;
+  return <small>{t("written", useAgentName(session), at)}</small>;
 }
 
 /** The box a writer adds a note with. */
@@ -578,9 +600,11 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
   re-renders on every change.
 - **`ref.add` is absent without Write.** The view draws the add box only when it is there. Grants are live: if Write
   went, `ref.add` would be gone on the next render.
-- **`useNames().agent(session)`** names an agent author by its session's name for a reader present in that session,
+- **`useAgentName(session)`** names an agent author by its session's name for a reader present in that session,
   and as "an agent" for anyone else, so a note never leaks the name of a session the reader isn't in (chapter 5
-  explains this rule).
+  explains this rule). It holds the session's `Workspace` while the line is shown; every line naming that session
+  shares one hold on the wire.
+- **`memo` on the row:** the server keeps an unchanged note's object, so a note added draws one row, not every row.
 - **Every call goes through `useAction`,** from an event handler, never during render. Every method takes `ctx` last.
   A refusal shows as `action.error`, the message as text.
 
@@ -617,16 +641,16 @@ sequenceDiagram
 
 | API | What it does |
 |---|---|
-| `defineThing(name, { version, state, methods, ticks, defaultGrants })` | declares a kind as data ([reference](16-reference.md)) |
+| `defineThing(name, { version, state, methods, ticks, defaultTicks })` | declares a kind as data ([reference](16-reference.md)) |
 | `listOf(Row)`, `method(args?, result?)` | a list member followed while watched; a method |
 | tick `{ label, gives }` | one thing a kind gives a party; Write gives `add` |
-| `defaultGrants: { everyone }` | what a new link starts with |
+| `defaultTicks: { everyone }` | what a new link starts with |
 | `local`, `defineTable`, `queries`, `self.tx`, `host.serve` | the plugin's store: tables, named queries, writes in transactions |
 | `thingServer(host, Kind, { implement, deleted })` | one thing's members per admitted caller; cleanup when it goes |
 | `self.list`, `self.derive`, `self.liveQuery`, `People` | live reads in `implement`; persons' names |
 | `thingPage(self, Kind, { title, Icon, views })` | how the page names and shows the kind |
 | `ThingViewProps`, `useWatch`, `useAction` | the view's live reference, its state as values, calls from events |
 | `defineMessages`, `messages.message`, `useMessages`, `Translations` | texts in the reader's language |
-| `useNames().agent(session)` | an agent author's name, under the hidden-names rule |
+| `useAgentName(session)` | an agent author's name, under the hidden-names rule |
 
 Next: [2 · Agents use it](02-agents-use-it.md), where the agent of a family session reads and adds groceries.

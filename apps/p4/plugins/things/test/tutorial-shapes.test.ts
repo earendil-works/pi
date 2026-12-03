@@ -1,0 +1,93 @@
+// The tutorial's declarations (chapters 9 to 12) against p4's types, so an example that stops compiling fails the check
+// (the step-5 review's probe): a kind implementing an interface with `ticks: {}`, a worker part reading a registry from a
+// host-lifetime object's `self`, workspace kinds without `version`, and a page make of a workspace through Make.
+
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import {
+	type Context,
+	contribute,
+	defineFacet,
+	defineInterface,
+	defineRegistry,
+	defineThing,
+	defineWorkspace,
+	makeTick,
+	mayMake,
+	obj,
+	oneOf,
+	opt,
+	type Reference,
+	str,
+	type Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { thingHarness } from "@earendil-works/p4/v1/worker";
+
+const label = (key: string) => ({ namespace: "t", key, params: [] });
+const MachineV1 = defineInterface("environments.machine", {
+	version: 1,
+	state: { status: oneOf("ready", "unavailable") },
+	ticks: { use: { label: label("use"), for: "people" }, work: { label: label("work"), for: "agents" } },
+	defaultTicks: { everyone: ["use"], agents: ["work"] },
+});
+const ThisDevice = defineThing("environments.this-device", {
+	implements: MachineV1,
+	version: 1,
+	makers: "plugin",
+	one: { name: "This device", input: {} },
+	input: obj({}),
+	ticks: {},
+});
+type Env = { readonly kind: string; env(thing: string, ctx: Context): Promise<string> };
+const MachineEnvs = defineRegistry<readonly Env[], ReadonlyMap<string, Env>>("environments.envs", { version: 1 });
+export const worker = defineFacet((host, self) => {
+	thingHarness(self, ThisDevice);
+	self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async () => "" }]);
+	contribute(host, "environments.machine-part", (part) => {
+		const envs = part.registry(MachineEnvs);
+		thingHarness(part, MachineV1, (things) => ({
+			namespace: { name: "m", description: String(things.filter((h) => envs.value.has(h.kind)).length) },
+		}));
+	});
+});
+const Provider = defineInterface("providers.model-provider", {
+	version: 1,
+	ticks: { use: { label: label("use"), for: "agents" } },
+});
+export const OpenAI = defineThing("providers.openai", {
+	implements: Provider,
+	version: 1,
+	makers: "people",
+	input: obj({ attempt: str() }),
+	ticks: {},
+});
+export const Project = defineWorkspace("coding.project", {
+	leaf: false,
+	makers: "people",
+	madeIn: ["coding.coding"],
+	input: obj({ folder: str(), machine: opt(str()) }),
+	defaultTicks: { everyone: [makeTick(ThisDevice), "link", "hide", "rename"] },
+	showsPeople: true,
+	showsThings: true,
+});
+export const Coding = defineWorkspace("coding.coding", {
+	leaf: false,
+	makers: "people",
+	input: obj({}),
+	defaultTicks: { everyone: [makeTick(Project)] },
+});
+export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
+	const make = withTicks(ws, "make");
+	// `present` gives `makes`: an inert holder has none.
+	const makes = ws.makes?.value ?? [];
+	if (make === undefined || !mayMake(makes, Project)) return undefined;
+	return make.makeWorkspace({ kind: Project.name, name: "S", input: { folder: "/x" } }, ctx);
+}
+
+it("declares the tutorial's kinds, interfaces and workspace kinds as written", () => {
+	assert.deepEqual(
+		[ThisDevice.name, OpenAI.name, Project.name, Coding.name, typeof start],
+		["environments.this-device", "providers.openai", "coding.project", "coding.coding", "function"],
+	);
+});

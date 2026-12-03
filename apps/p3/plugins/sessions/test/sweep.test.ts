@@ -53,12 +53,10 @@ describe("what a session's workers keep", () => {
 		await eventually(
 			() => existsSync(dir),
 			(left) => !left,
-			10_000,
 		);
 		await eventually(
 			async () => (await t.workers(context))[id],
 			(worker) => worker === undefined,
-			10_000,
 		);
 		assert.deepEqual(t.errors, []);
 	});
@@ -79,7 +77,6 @@ describe("what a session's workers keep", () => {
 		await eventually(
 			() => existsSync(orphan),
 			(left) => !left,
-			10_000,
 		);
 		assert.ok(existsSync(join(t.dataDir, "workers", id)), "a session there is keeps its workers' directory");
 		assert.deepEqual(t.errors, []);

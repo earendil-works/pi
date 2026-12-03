@@ -115,7 +115,7 @@ test("TUI: the tool's card shows its text, then its counts", async () => {
 
 test(
 	"browser: the wheel's summary, the step list and the detail come from the tool's contribution",
-	{ skip: !browserTests, timeout: 60_000 },
+	{ skip: !browserTests },
 	async () => {
 		const fixture = await startFixture({ web: true });
 		let browser: Browser | undefined;

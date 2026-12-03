@@ -8,7 +8,7 @@ import { startFixture } from "./helpers.ts";
 
 test(
 	"useOptimisticCall: guess at once, server value on success, visible rollback on refusal",
-	{ skip: !browserTests, timeout: 60_000 },
+	{ skip: !browserTests },
 	async () => {
 		const fixture = await startFixture({ web: true, plugins: ["devices", "web-shell"] });
 		let browser: Browser | undefined;

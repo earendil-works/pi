@@ -14,6 +14,7 @@ import {
 	type Context,
 	defineFacet,
 	forbidden,
+	inputEntry,
 	invalid,
 	local,
 	type ModelChoice,
@@ -154,7 +155,7 @@ export default defineFacet((host, facet) => {
 			get durable() {
 				return opened.value.durable;
 			},
-			submit: async (conversation, { text, requestId }, context) => {
+			submit: async (conversation, { text, requestId, author }, context) => {
 				if (archived.value) throw forbidden("harness: the session is archived");
 				const { durable, things } = opened.value;
 				const models = await ready(context);
@@ -171,7 +172,7 @@ export default defineFacet((host, facet) => {
 					// Working before Durable takes the input: a crash in between leaves a `working` row, which the waker starts.
 					await push("working", context);
 					try {
-						await target.submit({ type: "input", content: text, requestId }, context);
+						await target.submit({ type: "input", content: text, requestId, entry: inputEntry(author) }, context);
 					} finally {
 						// What Durable refused, or a request it had taken before, may leave nothing working.
 						await push(state.value, context);

@@ -28,7 +28,9 @@ export function TopBar(props: ChromeProps) {
 	return (
 		<Layout.Header className={styles.masthead} data-top-bar="" render={<TopNavigation.Root />}>
 			<TopNavigation.Identity className={styles.identity}>
-				<span className={styles.wordmark}>Pi</span>
+				<span className={styles.wordmark} data-wordmark="">
+					Pi
+				</span>
 				{props.target === undefined ? null : <Crumbs settings={props.settings} target={props.target} />}
 			</TopNavigation.Identity>
 			<TopNavigation.Actions className={styles.actions}>

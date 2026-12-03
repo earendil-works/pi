@@ -1090,11 +1090,16 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return attempt.checked;
 	}
 
-	/** This host as staging sees it: whom it acts as, its address and its presence lists. */
+	/** This host as staging sees it: whom it acts as, its address, its presence lists and its principal keys. */
 	#stagingHost(): StagingHost {
 		// Setups get presence lists of this host's `P`; staging passes them on as they are.
 		const references = (Type: Contract) => this.references(Type);
-		return { principal: this.principal, address: this.address, references: references as StagingHost["references"] };
+		return {
+			principal: this.principal,
+			address: this.address,
+			references: references as StagingHost["references"],
+			principalKey: (principal, context) => this.principalKeyOf(principal, context),
+		};
 	}
 
 	async get<C extends Contract>(
@@ -1643,7 +1648,10 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 		return invalid("cycle", `dependency cycle: ${[...cycle, ...closing].join(" → ")}`);
 	}
 
-	/** The principal key of `principal` (`HostOptions.principalKey`): a route's admission keeps one decision per key. */
+	/**
+	 * The principal key of `principal` (`HostOptions.principalKey`): a route's admission keeps one decision per key, a
+	 * facet keeps data per principal by it (`FacetHost.principalKey`).
+	 */
 	principalKeyOf(principal: Principal, context: Context): string {
 		// Principals on this host are `P`s: its own, and the ones its links stamp.
 		return principalKey(principal as P, context, this.#principalKey);

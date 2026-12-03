@@ -102,7 +102,6 @@ export function sendDevCommand(dataDir: string, command: DevCommand, signal?: Ab
 				});
 			},
 		);
-		req.setTimeout(120_000, () => req.destroy(new Error("Dev command timed out")));
 		req.on("error", reject);
 		req.end(JSON.stringify(command));
 	});

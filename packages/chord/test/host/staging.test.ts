@@ -1,10 +1,11 @@
 // Tests of staging (slice 7b §2, per plugin since slice 7c): a reload's setups and recorded factories; each kind of
-// throw keeps the failing plugin on its old code, reported; recorded declarations decide an object's fate.
+// throw keeps the failing plugin on its old code, reported; recorded declarations decide an object's fate; a list's
+// options are checked as an attempt checks them (ERNDL-1411).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { event, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import {
 	createHost,
 	defineFacet,
@@ -21,6 +22,7 @@ import { tableSqlName } from "../../src/store/sql.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
 import { flushed, memoryStore, Server } from "../support.ts";
+import { Runtime, rowsOf, Screen, Source, sourcePlugin } from "./fixtures/ordered.ts";
 
 const Store = local("app.store", { version: 1, params: {}, members: { label: str(), bump: method(undefined, int()) } });
 
@@ -60,15 +62,15 @@ describe("staging: a throw keeps the plugin on its old code, reported", () => {
 		[
 			"a declaration error",
 			serveStore("v2", (self) => {
-				self.state(defineState("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
-				self.state(defineState("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
+				self.document(defineDocument("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
+				self.document(defineDocument("d", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
 			}),
-			'state "d" is declared twice',
+			'document "d" is declared twice',
 		],
 		[
 			"a document at an older version than the object's",
 			serveStore("v2", (self) =>
-				self.state(defineState("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) })),
+				self.document(defineDocument("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) })),
 			),
 			"version 1 is older than its documents' (2)",
 		],
@@ -85,13 +87,13 @@ describe("staging: a throw keeps the plugin on its old code, reported", () => {
 	for (const [what, facet, message] of throwing) {
 		it(`${what}: the reload reports it, the plugin unchanged`, async () => {
 			const host = createHost({ onError: () => {} });
-			const v2 = defineState("doc", {
+			const v2 = defineDocument("doc", {
 				schema: obj({ n: int() }),
 				version: 2,
 				initial: () => ({ n: 0 }),
 				migrate: () => ({ n: 0 }),
 			});
-			await host.load([{ name: "@test/app", facet: serveStore("v1", (self) => self.state(v2)) }], context);
+			await host.load([{ name: "@test/app", facet: serveStore("v1", (self) => self.document(v2)) }], context);
 			const store = await host.get(Store, {}, context);
 			expect((await failedReload(host, [{ name: "@test/app", facet }])).message).toContain(message);
 			expect(store.label.value).toBe("v1");
@@ -131,7 +133,7 @@ describe("staging: recorded declarations decide the fate", () => {
 				() => {},
 			);
 			self.get(Dep, {});
-			self.state(defineState("fresh", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
+			self.document(defineDocument("fresh", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) }));
 		});
 		const report = await host.reload([{ name: "@test/app", facet }], context);
 		// Its readiness binds the recorded request: `Dep` is missing, so the restart is reported parked.
@@ -247,6 +249,84 @@ describe("staging: declaration parity with an attempt (fix round 1)", () => {
 			failed: ["@astra/staging"],
 			state: "live",
 		});
+	});
+});
+
+describe("staging: a list's options (ERNDL-1411)", () => {
+	/** A screens' plugin whose list over group "g"'s rows is declared with `options` (none: the whole list). */
+	function screens(options?: unknown): PluginFacet {
+		return {
+			name: "@test/screen",
+			facet: defineFacet((h) =>
+				h.serve(Screen, ({ group }, self) => {
+					const rows = self.get(Source, { group }).rows;
+					// Plugin code is bundled without type checks.
+					const list = options === undefined ? self.list("rows", rows) : self.list("rows", rows, options as never);
+					return { list: list.value, more: async () => null };
+				}),
+			),
+		};
+	}
+
+	it("refuses options without a positive integer first, naming both forms; takes a whole list", async () => {
+		const runtimes = new Map([["g", new Runtime(rowsOf("abc"))]]);
+		const source = sourcePlugin(runtimes, { sources: 0, screens: 0 });
+		const host = createHost({ onError: () => {} });
+		await host.load([source, screens({ first: 2 })], context);
+		// Staging rehearses the factories of the live objects.
+		await host.get(Screen, { view: "v", group: "g" }, context);
+		const message =
+			'plugin "@test/screen", app.screen(v|g): app.screen(v|g): self.list: { first: n } is a positive integer; ' +
+			"omit the options for a whole list";
+		expect((await failedReload(host, [source, screens({})])).message).toBe(message);
+		expect((await failedReload(host, [source, screens({ first: 0 })])).message).toBe(message);
+		expect((await host.reload([source, screens()], context)).failed).toEqual([]);
+		await host.close(context);
+	});
+
+	// Round 1 (Astra must): staging's handle was a proxy with no enumerable `value`, so a spread handle lost it, the
+	// list rule saw no list, the reload applied, and the working object was replaced by one that broke.
+	it("records a spread handle's value: a plain member reaching it is refused, the old code kept", async () => {
+		const Counts = local("app.counts", { version: 1, params: {}, members: { count: int() } });
+		const runtimes = new Map([["g", new Runtime(rowsOf("abc"))]]);
+		const source = sourcePlugin(runtimes, { sources: 0, screens: 0 });
+		const counting = (spread: boolean): PluginFacet => ({
+			name: "@test/counts",
+			facet: defineFacet((h) =>
+				h.serve(Counts, (_params, self) => {
+					if (!spread) return { count: constant(7) };
+					const rows = self.get(Source, { group: "g" }).rows;
+					const list = { ...self.list("all", rows), more: async () => null };
+					return { count: self.derive([list.value], ([{ rows }]) => rows.length) };
+				}),
+			),
+		});
+		const handles: string[][] = [];
+		const shapes = (): PluginFacet => ({
+			name: "@test/shapes",
+			facet: defineFacet((h) =>
+				h.serve(Screen, ({ group }, self) => {
+					const rows = self.get(Source, { group }).rows;
+					const [whole, paged] = [self.list("whole", rows), self.list("paged", rows, { first: 2 })];
+					handles.push(Object.keys(whole), Object.keys(paged));
+					return { list: whole.value, more: async () => null };
+				}),
+			),
+		});
+		const host = createHost({ onError: () => {} });
+		await host.load([source, counting(false), shapes()], context);
+		const counts = await host.get(Counts, {}, context);
+		await host.get(Screen, { view: "v", group: "g" }, context);
+		const error = await failedReload(host, [source, counting(true), shapes()]);
+		expect(error.message).toContain('state member "count" reaches list "all"');
+		await flushed();
+		expect([counts.state.value.kind, counts.count.value]).toEqual(["live", 7]);
+		// Staging's handles have the attempt's keys (the activation's, staging's rehearsals and the successor's).
+		expect([handles.length > 2, [...new Set(handles.map((keys) => keys.join()))]]).toEqual([
+			true,
+			["value", "value,more"],
+		]);
+		await host.close(context);
 	});
 });
 

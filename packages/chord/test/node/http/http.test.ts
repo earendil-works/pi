@@ -406,11 +406,13 @@ describe("routes and wraps failing", () => {
 describe("reloads and close", () => {
 	it("a reload swapping a route leaves a running request on the old router; the next uses the new one", async () => {
 		const gate = Promise.withResolvers<void>();
+		const runs = Promise.withResolvers<void>();
 		const old = contributing({
 			routes: {
 				"GET /v": {
 					public: true,
 					handler: async () => {
+						runs.resolve();
 						await gate.promise;
 						return { kind: "html", body: "old" };
 					},
@@ -419,7 +421,8 @@ describe("reloads and close", () => {
 		});
 		const server = await served({ "@app/v": old });
 		const running = send(server.port, "GET", "/v");
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		// Running on the old router before the reload: a fixed wait can lose that race on a slow machine.
+		await runs.promise;
 		const next = contributing({
 			routes: { "GET /v": { public: true, handler: async () => ({ kind: "html", body: "new" }) } },
 		});
@@ -432,6 +435,13 @@ describe("reloads and close", () => {
 
 	it("close refuses new requests (503), waits for running ones up to closeTimeout, then seals them (503)", async () => {
 		let sealed: AbortSignal | undefined;
+		// Both routes running before close begins: a fixed wait lost the race on a slow CI runner (459edb38d), where
+		// /stuck arrived after close began, was refused at once and never ran. /quick ends when the test lets it, in the
+		// task that began the close: before any timer, the close's 100 ms included (it slept 30 ms, which a loaded
+		// machine stretched past the close's bound: sealed, 503; ERNDL-1412).
+		const quickRuns = Promise.withResolvers<void>();
+		const quickEnds = Promise.withResolvers<void>();
+		const stuckRuns = Promise.withResolvers<void>();
 		const server = await served(
 			{
 				"@app/slow": contributing({
@@ -439,7 +449,8 @@ describe("reloads and close", () => {
 						"GET /quick": {
 							public: true,
 							handler: async () => {
-								await new Promise((resolve) => setTimeout(resolve, 30));
+								quickRuns.resolve();
+								await quickEnds.promise;
 								return { kind: "html", body: "done" };
 							},
 						},
@@ -447,6 +458,7 @@ describe("reloads and close", () => {
 							public: true,
 							handler: async (_request, ctx: Ctx) => {
 								sealed = ctx.abortSignal;
+								stuckRuns.resolve();
 								return new Promise(() => {});
 							},
 						},
@@ -457,8 +469,9 @@ describe("reloads and close", () => {
 		);
 		const quick = send(server.port, "GET", "/quick");
 		const stuck = send(server.port, "GET", "/stuck");
-		await new Promise((resolve) => setTimeout(resolve, 10));
+		await Promise.all([quickRuns.promise, stuckRuns.promise]);
 		const closing = server.http.close(context);
+		quickEnds.resolve();
 		expect((await server.http.fetch(loopback("/quick"), LOOPBACK)).status).toBe(503);
 		expect((await quick).body.toString()).toBe("done");
 		await closing;

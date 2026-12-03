@@ -1,0 +1,58 @@
+// The things layer's shared contract data (`contract.ts`): each value's key text, made by one function, and a party's
+// key read back (`partyOf`); a caller's key as `callerKey` writes a principal's; a source's and a manager's keys alike
+// for a thing, a provider and a plugin (a source's cleanup finds the groups it manages by them).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import "@earendil-works/p4/v1";
+import { callerKey } from "@earendil-works/p4/v1/server";
+import {
+	callerKeyOf,
+	itemKey,
+	managedByKey,
+	type Party,
+	partyKey,
+	partyOf,
+	type Source,
+	sourceKey,
+} from "../contract.ts";
+
+describe("the shared keys", () => {
+	it("give each party one key and read it back", () => {
+		const parties: Party[] = [
+			{ kind: "everyone" },
+			{ kind: "agents" },
+			{ kind: "person", person: "ann" },
+			{ kind: "group", group: "kids" },
+			{ kind: "agent", session: "s1" },
+		];
+		assert.deepEqual(parties.map(partyKey), ["everyone", "agents", "person/ann", "group/kids", "agent/s1"]);
+		assert.deepEqual(parties.map(partyKey).map(partyOf), parties);
+	});
+
+	it("write a caller's key as `callerKey` writes its principal's", () => {
+		assert.equal(
+			callerKeyOf({ kind: "person", person: "ann" }),
+			callerKey({ kind: "person", id: "ann", name: "Ann" }),
+		);
+		assert.equal(callerKeyOf({ kind: "agent", session: "s1" }), callerKey({ kind: "worker", session: "s1" }));
+		assert.equal(callerKeyOf({ kind: "server" }), callerKey({ kind: "server" }));
+	});
+
+	it("key a source and a manager alike, so a source's cleanup finds the groups it manages; an item by its thing or party", () => {
+		const sources: Extract<Source, { kind: "thing" | "provider" | "plugin" }>[] = [
+			{ kind: "thing", thing: "share" },
+			{ kind: "provider", name: "radius" },
+			{ kind: "plugin", plugin: "p4-ssh" },
+		];
+		for (const source of sources) assert.equal(managedByKey(source), sourceKey(source));
+		assert.deepEqual(
+			[managedByKey({ kind: "people" }), managedByKey({ kind: "workspace", workspace: "w" })],
+			["people", "workspace/w"],
+		);
+		assert.deepEqual(
+			[itemKey({ kind: "thing", thing: "t" }), itemKey({ kind: "party", party: { kind: "group", group: "g" } })],
+			["thing/t", "group/g"],
+		);
+	});
+});

@@ -23,6 +23,7 @@ import { type TestedPlugin, testPlugin } from "@earendil-works/p3/v1/testing";
 import { FAUX_MODEL, FAUX_PROVIDER, keyOf, type Step } from "../../../test/plugins/faux-login/contract.ts";
 import fauxServer from "../../../test/plugins/faux-login/server.ts";
 import { eventually, within } from "../../../test/until.ts";
+import secretsServer from "../../secrets/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Source } from "../../things/contract.ts";
 import thingsServer from "../../things/server.ts";
@@ -134,6 +135,7 @@ beforeEach(async () => {
 			kind: "server",
 			stubs: [
 				{ name: "@earendil-works/p3-things", facet: thingsServer },
+				{ name: "@earendil-works/p3-secrets", facet: secretsServer },
 				{ name: "p3-test-faux-login", facet: fauxServer },
 				{ name: "oauth-test", facet: oauthStub },
 				{ name: "failing", facet: failingStub },
@@ -484,7 +486,6 @@ describe("making a login", () => {
 		await eventually(
 			async () => (await store.logins.one.page({ thing }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 		await refused(set(FAUX_PROVIDER, "three"), "invalid");
 		assert.deepEqual((await store.logins.one.page({ thing }, 1, context)).items, []);
@@ -498,7 +499,6 @@ describe("making a login", () => {
 		await eventually(
 			async () => (await store.logins.one.page({ thing }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 	});
 });

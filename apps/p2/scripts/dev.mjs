@@ -21,7 +21,11 @@ let next = 0;
 let child;
 let ready;
 let frozenChild;
-let busy = false;
+// One reload at a time, none during a restart. A restart is always taken: it replaces a server that never answers.
+let reloading = false;
+let restarting = 0;
+// The newest restart's number: an older one whose stop ended after a newer one began starts nothing.
+let restarts = 0;
 let closing = false;
 
 function start() {
@@ -37,14 +41,12 @@ function start() {
 		},
 	});
 	child = current;
+	// Settles with the server's `dev-ready` or its exit, however late: a command waits for it without a deadline (a slow
+	// start on a loaded machine or a phone is no failure; ERNDL-1412), and a restart ends a server that never says it.
 	ready = new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => reject(new Error("Dev server did not become ready within 30 seconds")), 30_000);
 		current.on("message", (message) => {
 			if (child !== current || !message || typeof message !== "object") return;
-			if (message.type === "dev-ready") {
-				clearTimeout(timeout);
-				resolve();
-			}
+			if (message.type === "dev-ready") resolve();
 			if (message.type === "dev-result") {
 				const request = pending.get(message.id);
 				pending.delete(message.id);
@@ -71,12 +73,8 @@ function start() {
 				}
 			}
 		});
-		current.on("error", (error) => {
-			clearTimeout(timeout);
-			reject(error);
-		});
+		current.on("error", (error) => reject(error));
 		current.on("close", (code, signal) => {
-			clearTimeout(timeout);
 			const error = new Error(
 				`Dev server exited (${code ?? signal}); fix the source and explicitly request a restart`,
 			);
@@ -87,7 +85,7 @@ function start() {
 			// No crash/save retry: the owner controls when another process starts.
 		});
 	});
-	return ready;
+	void ready.catch(() => {});
 }
 
 function isWorkerGroup(pid) {
@@ -131,68 +129,67 @@ async function stop() {
 }
 
 async function execute(command) {
-	if (closing || busy) {
-		const result = {
-			ok: false,
-			message: "Dev command refused: another command is running or the supervisor is closing",
-		};
-		console.error(`p2 dev: ${result.message}`);
-		child?.send({ type: "dev-notice", result });
-		return result;
-	}
-	busy = true;
+	if (closing) return refused("Dev command refused: the supervisor is closing");
+	if (command.action === "restart") return restart();
+	if (reloading || restarting > 0) return refused("Dev command refused: another command is running");
+	reloading = true;
 	try {
-		if (command.action === "restart") {
-			frozenChild = child;
-			child?.send({ type: "dev-notice", result: { ok: true, message: "Restarting server" } });
-			console.log(`p2 dev: restarting backend; preserving ${running.size} running workers`);
-			await stop();
-			if (closing) throw new Error("The dev supervisor is closing");
-			await start();
-			const result = { ok: true, message: "Restarted server" };
-			child?.send({ type: "dev-notice", result });
-			console.log(`p2 dev: ${result.message}`);
-			return result;
-		}
 		if (!child) throw new Error("Dev server is not running; request --restart after fixing the source");
 		await ready;
 		const current = child;
+		// Answered with its result, or rejected by the server's exit (a restart meanwhile): no deadline.
 		return await new Promise((resolve, reject) => {
 			const id = ++next;
-			const timeout = setTimeout(() => {
-				pending.delete(id);
-				reject(new Error("Dev reload timed out"));
-			}, 110_000);
-			pending.set(id, {
-				resolve: (result) => {
-					clearTimeout(timeout);
-					resolve(result);
-				},
-				reject: (error) => {
-					clearTimeout(timeout);
-					reject(error);
-				},
-			});
+			pending.set(id, { resolve, reject });
 			current.send({ type: "dev-command", id, command }, (error) => {
 				if (error) {
 					pending.delete(id);
-					clearTimeout(timeout);
 					reject(error);
 				}
 			});
 		});
 	} catch (error) {
-		const result = {
-			ok: false,
-			message: `${command.action === "restart" ? "Restart" : "Reload"} refused: ${error.message}`,
-		};
-		console.error(`p2 dev: ${result.message}`);
-		child?.send({ type: "dev-notice", result });
-		return result;
+		return refused(`Reload refused: ${error.message}`);
 	} finally {
-		busy = false;
-		frozenChild = undefined;
+		reloading = false;
 	}
+}
+
+/**
+ * Replaces the server, keeping its running workers: taken whatever runs, a waiting command ends with the old server's
+ * exit, an older restart starts nothing. Answers once the new server is ready, or with its exit.
+ */
+async function restart() {
+	const restart = ++restarts;
+	restarting++;
+	const frozen = child;
+	frozenChild = frozen;
+	try {
+		child?.send({ type: "dev-notice", result: { ok: true, message: "Restarting server" } });
+		console.log(`p2 dev: restarting backend; preserving ${running.size} running workers`);
+		await stop();
+		if (closing) throw new Error("The dev supervisor is closing");
+		if (restart !== restarts) throw new Error("A newer restart replaced it");
+		start();
+		await ready;
+		const result = { ok: true, message: "Restarted server" };
+		child?.send({ type: "dev-notice", result });
+		console.log(`p2 dev: ${result.message}`);
+		return result;
+	} catch (error) {
+		return refused(`Restart refused: ${error.message}`);
+	} finally {
+		restarting--;
+		if (frozenChild === frozen) frozenChild = undefined;
+	}
+}
+
+/** A command's refusal, logged and told to the server's page. */
+function refused(message) {
+	const result = { ok: false, message };
+	console.error(`p2 dev: ${message}`);
+	child?.send({ type: "dev-notice", result });
+	return result;
 }
 
 const closeChannel = await serveDevChannel(dataDir, execute);
@@ -205,4 +202,5 @@ async function close() {
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => void close());
 process.on("SIGUSR2", () => void execute({ action: "restart" }));
 console.log(`p2 dev supervisor: ${process.pid} (explicit reload/restart controls; no automatic restarts)`);
-void start().catch((error) => console.error(`p2 dev: ${error.message}`));
+start();
+ready.catch((error) => console.error(`p2 dev: ${error.message}`));

@@ -66,7 +66,10 @@ const BUILT_FLAG = "--disable-warning=ExperimentalWarning";
  * - `--optimize-for-size`: a smaller heap and young generation in a burst of turns;
  * - `--max-semi-space-size=4`: a young generation of at most 4 MiB a semi-space;
  * - `--gc-memory-reducer-start-delay-ms=8000`: V8 starts shrinking the heap 8 s after work, not 30 s;
- * - `--managed-zone-memory`: V8 pools its compilers' zone memory itself, so glibc keeps less freed memory.
+ * - `--managed-zone-memory`: V8 pools its compilers' zone memory itself, so glibc keeps less freed memory;
+ * - `--expose-gc`: the worker's image processor collects the instance it drops after a burst of images at once (a few
+ *   milliseconds), since an idle worker's V8 may not collect it for a long time (measured: settled at 43 to 44 MiB
+ *   after a 4000x3000 PNG instead of about 35, and two dead instances held at once in a run of five).
  */
 export const WORKER_V8_FLAGS: readonly string[] = [
 	"--liftoff-only",
@@ -74,6 +77,7 @@ export const WORKER_V8_FLAGS: readonly string[] = [
 	"--max-semi-space-size=4",
 	"--gc-memory-reducer-start-delay-ms=8000",
 	"--managed-zone-memory",
+	"--expose-gc",
 ];
 
 /** This install's files. */
@@ -81,6 +85,9 @@ const FILES = filesOf(import.meta.filename);
 
 /** The built-in plugins root. */
 export const PLUGINS = FILES.plugins;
+
+/** p4's root: a checkout's `apps/p4`, or the installed package (what ships as source sits below it). */
+export const ROOT = FILES.root;
 
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;

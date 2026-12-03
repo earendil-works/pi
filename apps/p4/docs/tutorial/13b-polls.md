@@ -108,7 +108,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
 Who gets what, from the rules you know:
-- **Everyone here votes:** `defaultGrants.everyone: ["vote"]`, so Anna, Leo and Gran are let in and have `castVote`.
+- **Everyone here votes:** `defaultTicks.everyone: ["vote"]`, so Anna, Leo and Gran are let in and have `castVote`.
 - **The agent is let in as the maker:** agents get no default tick, but the maker gets every tick that fits it, and
   Vote is `for: "all"`. So the agent holds the poll and reads its tally; the part offers no tool to vote.
 - **Moderate is for people,** given by nobody by default: Anna holds it because the owner gets every tick for people.
@@ -218,6 +218,7 @@ export type Voted = Static<typeof Voted>;
  */
 export const PollsKind = defineThing("polls.poll", {
   version: 1,
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   makers: "anyone",
   state: {
     question: str(),
@@ -239,7 +240,7 @@ export const PollsKind = defineThing("polls.poll", {
     moderate: { label: messages.message("tickModerate"), for: "people", gives: ["close", "reopen", "ballots", "export"] },
     export: { label: messages.message("tickExport"), for: "people" },   // gives no member: may download the results
   },
-  defaultGrants: { everyone: ["vote"], agents: [], guests: [] },
+  defaultTicks: { everyone: ["vote"], agents: [], guests: [] },
   input: obj({ question: Question, choices: Choices, anonymous: opt(bool()) }),
 });
 ```
@@ -514,8 +515,8 @@ The poll body is shared by the full view and the tool card. Plain HTML, so the e
 
 ```tsx
 // polls/poll-view.tsx
-import { type JsonValue, withGranted } from "@earendil-works/p4/v1";
-import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useEvents, useMessages, useNames, useThing, useWatch } from "@earendil-works/p4/v1/web";
+import { type JsonValue, withTicks } from "@earendil-works/p4/v1";
+import { type MakeProps, type ThingViewProps, type ToolCall, useAction, useAgentName, useEvents, useMessages, useThing, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 import { BALLOTS, type Ballot, PollsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -555,8 +556,8 @@ function PollBody({ poll }: { poll: PollRef }) {
   const tally = useWatch(poll.tally) ?? [];
   const mine = useWatch(poll.mine);
   const closed = useWatch(poll.closed);
-  const ballots = useWatch(withGranted(poll, "ballots")?.ballots);    // undefined without Moderate
-  const vote = withGranted(poll, "castVote");                          // undefined without Vote
+  const ballots = useWatch(withTicks(poll, "moderate")?.ballots);   // undefined without Moderate
+  const vote = withTicks(poll, "vote");                                 // undefined without Vote
   const flashed = useFlash(poll);
   const action = useAction();
   const { t } = useMessages(messages);
@@ -608,11 +609,10 @@ function csvField(text: string): string {
 
 /** The poll's Settings part: Moderate closes or reopens it and sees the ballots. Nothing for others. */
 export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
-  const moderate = withGranted(ref, "close", "reopen", "ballots");
+  const moderate = withTicks(ref, "moderate");
   const ballots = useWatch(moderate?.ballots);
   const closed = useWatch(ref.closed);
   const choices = useWatch(ref.choices) ?? [];
-  const names = useNames();
   const action = useAction();
   const { t } = useMessages(messages);
   if (moderate === undefined) return null;
@@ -628,7 +628,7 @@ export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
         <ul>
           {ballots?.map(({ voter, choice }, index) => (
             <li key={index}>
-              {voter.kind === "person" ? voter.name : voter.kind === "agent" ? names.agent(voter.session) : t("byPi")}
+              {voter.kind === "person" ? voter.name : voter.kind === "agent" ? <AgentName session={voter.session} /> : t("byPi")}
               {choice === undefined ? "" : ` · ${choices[choice]}`}
             </li>
           ))}
@@ -638,6 +638,11 @@ export function PollModeration({ ref }: ThingViewProps<typeof PollsKind>) {
       {action.error && <p role="alert">{action.error}</p>}
     </section>
   );
+}
+
+/** An agent voter: its session's name for a reader present in that session, else "an agent". */
+function AgentName({ session }: { session: string }) {
+  return <>{useAgentName(session)}</>;
 }
 
 /** The add dialog's make step: a person asks a question with its choices. */
@@ -848,4 +853,4 @@ votes: 3 }, { choice: "Saturday", votes: 0 }] }`, and writes "Pizza on Friday it
 | `call.session`, tool result `details` | the card's session, and which thing the tool made there |
 | `session.make`, `mayMake` | the agent makes a poll in its session |
 
-Next: [14 · Approvals and more](14-approvals-and-more.md), gates before a tool runs, preferences, export.
+Next: [14 · Approvals and more](14-approvals-and-more.md), approvals with a hook, preferences, export.

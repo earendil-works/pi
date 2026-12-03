@@ -1,0 +1,300 @@
+// The page host (target §21): what the page shows for the address, decided once, by the chrome's frame
+// (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the app `pickHomeApp` picks
+// (`?app=`, the install's default, the first global app) with its piece. A target first needs its address to name its
+// real path: the path rows (`usePathRows`) from Pi down to its workspace, id by id; any other path is "Not available",
+// as a denied target, never rewritten. Its Settings face shows the generic Settings view (no app draws it); otherwise
+// the app `pickApp` picks (`?app=`, `?view=` meaning none, the path's nearest anchored app) or, with none, the view the
+// order picks (`useViewOrder`). An address that doesn't name what draws it (no `?app=` or `?view=`, one not valid for
+// this reader, a stray piece on the Settings face) is replaced in place (no history step) with the address it resolves
+// to, and nothing shows until it has: every history entry and every copied link names its screen. What shows, on every
+// page (the chrome's own too), is what the page's view host navigates from, bound by one owner (`PageHostBinding`, the
+// things plugin's page hold); a target that host found denied shows as "Not available" until the next move to another
+// screen. Hooks only: the base bundle carries this file through `/v1/web`.
+
+import type { PathRow } from "@earendil-works/p4/v1";
+import {
+	type Face,
+	homePath,
+	type Route,
+	redirect,
+	type Target,
+	targetPath,
+	useRegistry,
+	useRoute,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
+import { useEffect } from "react";
+import { type AppPick, pickApp, pickHomeApp } from "./app-order.ts";
+import { Apps, type RegisteredApp } from "./apps.ts";
+import { DefaultApp } from "./default-app.ts";
+import { isPathOf, usePathRows } from "./path-rows.ts";
+import { useThingHold } from "./thing-page.ts";
+import { type Shown, useViewOrder, type ViewPick } from "./use-view-order.ts";
+import { useBindPageHost, usePageRefused } from "./view-host.ts";
+
+/**
+ * What the page shows: `/me` and an unknown path (the chrome draws those), loading, "Not available" (a target denied
+ * to this reader, or an address naming another path than its real one), home with no app registered, an app drawing
+ * the main area, or a target in its face. An app and a target carry the address's target (none at home), its path
+ * rows and its own name (`end`: a thing's, person's or group's), what the breadcrumb and the View menu belong to.
+ */
+export type PageShown =
+	| { readonly kind: "me" }
+	| { readonly kind: "unknown" }
+	| { readonly kind: "loading" }
+	| { readonly kind: "denied" }
+	| { readonly kind: "nothing" }
+	| {
+			readonly kind: "app";
+			readonly app: RegisteredApp;
+			/** The app's root on the path (`null`: a global app, or none of its root kind on the path). */
+			readonly root: string | null;
+			/** The address's target, `undefined` at home. */
+			readonly target: Target | undefined;
+			readonly path: readonly PathRow[];
+			readonly end: string | undefined;
+			/** What the app focuses: `null` at home and at the app's start (the path ending at its root). */
+			readonly focus: Target | null;
+			readonly piece: readonly string[];
+	  }
+	| {
+			readonly kind: "target";
+			readonly target: Target;
+			readonly path: readonly PathRow[];
+			readonly end: string | undefined;
+			/** Its view, its Settings face, or none (no view of it is offered to this reader). */
+			readonly face:
+				| { readonly kind: "view"; readonly view: string }
+				| { readonly kind: "settings" }
+				| { readonly kind: "none" };
+			readonly area: "main" | "page";
+			readonly content: PageContent;
+	  };
+
+/** What renders a target with no app: a view with its piece, the Settings face, or none. */
+export type PageContent =
+	| { readonly of: "view"; readonly shown: Shown; readonly piece: readonly string[] }
+	| { readonly of: "settings" }
+	| { readonly of: "none" };
+
+/**
+ * What the page shows for its address, the address replaced in place where it doesn't name its screen, and "Not
+ * available" (`denied`) while a target the page's view host found denied shows on this screen. A reading: any number
+ * of callers (the frame, an app's own bar) answer the same.
+ */
+export function usePageView(): PageShown {
+	const decided = useDecided();
+	const to = decided.kind === "replace" ? decided.path : undefined;
+	useEffect(() => {
+		if (to !== undefined && to !== location.pathname + location.search) redirect(to);
+	}, [to]);
+	const refused = usePageRefused();
+	return refused ? DENIED : shownOf(decided);
+}
+
+/**
+ * The page's view host bound to what the page shows, on every page (the chrome's own too): the things plugin's page
+ * hold, so one owner binds it however many components read the page (base-internal, through `/v1/web`: the one copy
+ * of the host).
+ */
+export function PageHostBinding() {
+	useBindPageHost(shownOf(useDecided()));
+	return null;
+}
+
+/** What the page decided for its address (see the file's head). */
+function useDecided(): Decided {
+	const route = useRoute();
+	const target = route.kind === "target" ? route.target : undefined;
+	const rows = usePathRows(target);
+	const apps = useRegistry(Apps);
+	const installDefault = useInstallDefault(route.kind === "home");
+	const real = route.kind === "target" && rows.kind === "ready" && isPathOf(rows.rows, route.path);
+	const app: AppPick =
+		route.kind === "home"
+			? pickHomeApp(route.app, installDefault, apps)
+			: route.kind === "target" && route.face.kind !== "settings" && real
+				? pickApp(route.face, rows.rows, apps)
+				: LOADING;
+	// The order is asked only where no app draws (or for the Settings face, gated on the same facts as a view).
+	const ordered = route.kind === "target" && real && (route.face.kind === "settings" || app.kind === "none");
+	const asked = route.kind === "target" && route.face.kind === "view" ? route.face.view : undefined;
+	const pick = useViewOrder(ordered ? target : undefined, { where: "page", asked });
+	return decide(route, rows, real, app, pick);
+}
+
+/** What `decided` shows: its page, or loading while the address is replaced or the page waits. */
+function shownOf(decided: Decided): PageShown {
+	return decided.kind === "shown" ? decided.shown : LOADING;
+}
+
+const LOADING = { kind: "loading" } as const;
+
+/** The install's default app, read only at home (`null`: none set or not held; `undefined` while it loads). */
+function useInstallDefault(home: boolean): string | null | undefined {
+	const held = useThingHold(DefaultApp, home ? {} : undefined);
+	const app = useWatch(held.kind === "ready" ? held.ref.app : undefined);
+	// A hold denied or refused gives no default: the first global app draws.
+	return held.kind === "ready" ? app : held.kind === "loading" ? undefined : null;
+}
+
+/** What the page decided: show it, replace the address, or wait. */
+type Decided =
+	| { readonly kind: "shown"; readonly shown: PageShown }
+	| { readonly kind: "replace"; readonly path: string }
+	| { readonly kind: "wait" };
+
+const WAIT = { kind: "wait" } as const;
+
+const DENIED = { kind: "denied" } as const;
+
+const SETTINGS = { kind: "settings" } as const;
+
+/** The page's decision for `route` (see the file's head). */
+function decide(
+	route: Route,
+	rows: ReturnType<typeof usePathRows>,
+	real: boolean,
+	app: AppPick,
+	pick: ViewPick,
+): Decided {
+	switch (route.kind) {
+		case "me":
+		case "unknown":
+			return shown(route);
+		case "home":
+			return fromHome(route, app);
+		case "target":
+			if (rows.kind === "loading") return WAIT;
+			if (rows.kind === "denied" || !real) return shown(DENIED);
+			if (route.face.kind === "settings") return settingsFace(route, rows.rows, rows.end, pick);
+			switch (app.kind) {
+				case "loading":
+					return WAIT;
+				case "app":
+					return fromApp(route, rows.rows, rows.end, app);
+				case "none":
+					return fromPick(route, rows.rows, rows.end, pick);
+			}
+	}
+}
+
+/** Home's page: the picked app, the address replaced unless its `?app=` names it; none: nothing, as it is. */
+function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick): Decided {
+	switch (app.kind) {
+		case "loading":
+			return WAIT;
+		case "none":
+			return shown({ kind: "nothing" });
+		case "app":
+			if (route.app !== app.app.app) return { kind: "replace", path: homePath(route.piece, app.app.app) };
+			return shown({
+				kind: "app",
+				app: app.app,
+				root: null,
+				target: undefined,
+				path: [],
+				end: undefined,
+				focus: null,
+				piece: route.piece,
+			});
+	}
+}
+
+/** A target's page with the picked app: the address replaced unless its `?app=` names it, the piece kept. */
+function fromApp(
+	route: Extract<Route, { readonly kind: "target" }>,
+	path: readonly PathRow[],
+	end: string | undefined,
+	app: Extract<AppPick, { readonly kind: "app" }>,
+): Decided {
+	const { target, face, piece } = route;
+	if (face.kind !== "app" || face.app !== app.app.app) {
+		return { kind: "replace", path: targetPath(route.path, target, { kind: "app", app: app.app.app }, piece) };
+	}
+	const start = target.kind === "workspace" && target.workspace === app.root;
+	return shown({ kind: "app", app: app.app, root: app.root, target, path, end, focus: start ? null : target, piece });
+}
+
+/**
+ * The Settings face of the target (its `/settings` address, any piece or choice after it replaced away), shown where
+ * the order lets this reader see the target at all: denied where it denies (a bare row's face only for a Manage ticks
+ * holder).
+ */
+function settingsFace(
+	route: Extract<Route, { readonly kind: "target" }>,
+	path: readonly PathRow[],
+	end: string | undefined,
+	pick: ViewPick,
+): Decided {
+	const { target } = route;
+	// The face carries no choice and no piece: one the address names anyway is replaced away.
+	if (route.piece.length > 0 || route.stray)
+		return { kind: "replace", path: targetPath(route.path, target, SETTINGS) };
+	switch (pick.kind) {
+		case "loading":
+			return WAIT;
+		case "denied":
+			return shown(DENIED);
+		// The reader may see the target, whatever view the order would pick: its Settings face.
+		case "settings":
+		case "none":
+		case "view":
+			return shown({
+				kind: "target",
+				target,
+				path,
+				end,
+				face: SETTINGS,
+				area: "main",
+				content: { of: "settings" },
+			});
+	}
+}
+
+/** A target's page with no app: the order's pick, the address replaced unless its `?view=` names it. */
+function fromPick(
+	route: Extract<Route, { readonly kind: "target" }>,
+	path: readonly PathRow[],
+	end: string | undefined,
+	pick: ViewPick,
+): Decided {
+	const { target, face, piece } = route;
+	switch (pick.kind) {
+		case "loading":
+			return WAIT;
+		case "denied":
+			return shown(DENIED);
+		case "settings":
+			return { kind: "replace", path: targetPath(route.path, target, SETTINGS) };
+		case "none":
+			return shown({ kind: "target", target, path, end, face: NONE, area: "main", content: { of: "none" } });
+		case "view": {
+			const { entry } = pick.shown;
+			if (!namesView(face, entry.view)) {
+				return { kind: "replace", path: targetPath(route.path, target, { kind: "view", view: entry.view }, piece) };
+			}
+			return shown({
+				kind: "target",
+				target,
+				path,
+				end,
+				face: { kind: "view", view: entry.view },
+				area: entry.area,
+				content: { of: "view", shown: pick.shown, piece },
+			});
+		}
+	}
+}
+
+const NONE = { kind: "none" } as const;
+
+/** Whether `face` names view `view`. */
+function namesView(face: Face, view: string): boolean {
+	return face.kind === "view" && face.view === view;
+}
+
+/** A shown page. */
+function shown(page: PageShown): Decided {
+	return { kind: "shown", shown: page };
+}

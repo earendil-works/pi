@@ -1,0 +1,14 @@
+/* The account menu (account-menu.tsx): its desktop trigger is at most a sidebar's width and shrinks within the bar's
+ * actions down to a few letters and its arrow (always clickable), the person's name truncating with an ellipsis (the
+ * text stays whole, its accessible name). Elanor's tokens only. */
+
+.trigger {
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	max-inline-size: var(--semantic-dimension-size-sidebar);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

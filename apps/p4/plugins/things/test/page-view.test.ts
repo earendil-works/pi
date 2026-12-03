@@ -1,0 +1,253 @@
+// The page host in a browser (`page-view.ts`, `page-view.tsx`, `path-rows.ts`, `app-order.ts`, `hosted-view.tsx`), on
+// the test app (`test/plugins/test-app/`): an address naming another path than the target's real one (a missing
+// ancestor, an extra one, a bare id) is "Not available", naming nothing, for a member and a guest alike; the anchored
+// app draws for a member and for a guest whose root is inert, with its `AppProps` (root, path with inert rows, focus);
+// the nearest anchored app is the deepest; `?app=` of the global app on the same path; `?view=` means no app, an asked
+// view not offered replaced by the order's; what draws is written into an address lacking it in place (no Back step),
+// the piece kept; the app's start has no focus; the app's piece after `-` steps with Back; the Settings face's stray
+// piece and choice are replaced away; home: `/` pinned in place to the first global app by plugin name, the install's
+// default over it and the address's app over that, a stale `?app=` replaced and the piece kept, an anchored app at home
+// with no root, at the phone's and the desktop's width, light and dark; the tabs host keeps the focused tab's piece in
+// the address and the others' in storage, a reload restoring them. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../contract.server.ts";
+import { at, paging, pathTo, personOf } from "./test-app-page.ts";
+
+/** Waits until the shown app's `data-` attribute `name` is `value`. */
+function app(page: OpenedPage, name: string, value: string): Promise<void> {
+	return page.browser.wait(`document.querySelector("[data-app]")?.dataset.${name} === ${JSON.stringify(value)}`);
+}
+
+/** Waits until the page shows "Not available". */
+function notAvailable(page: OpenedPage): Promise<void> {
+	return page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
+}
+
+describe("the page host", { skip: BROWSER_SKIP }, () => {
+	it("shows an address naming another path than the target's real one as Not available, for a member and a guest", async () => {
+		for (const who of ["anna", "kim"] as const) {
+			await paging(who, async (page, { pi, A, C, O, secret }) => {
+				for (const wrong of [
+					pathTo([C]),
+					pathTo([pi, C]),
+					pathTo([pi, A, O, C]),
+					pathTo([pi, secret, C]),
+					pathTo([pi, A, C, C]),
+				]) {
+					await page.open(wrong);
+					await notAvailable(page);
+					assert.equal(await page.browser.evaluate("location.pathname"), wrong, wrong);
+					assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]")`), null);
+				}
+			});
+		}
+	});
+
+	it("draws the anchored app for a member and for a guest whose root is inert, with its props", async () => {
+		for (const who of ["anna", "kim"] as const) {
+			await paging(who, async (page, { pi, A, C }) => {
+				await page.open(pathTo([pi, A, C]));
+				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+				await app(page, "app", "test-app.app");
+				await app(page, "root", A);
+				await app(page, "focus", `w.${C}`);
+				await app(page, "path", who === "kim" ? `(${pi})/(${A})/${C}` : `(${pi})/${A}/${C}`);
+			});
+		}
+	});
+
+	// api-guide on ERNDL-1410 round 1: an inert target opens nothing; an inert ancestor anchors the app (above).
+	it("shows the app's inert root as Not available to a guest present only below it", async () => {
+		await paging("kim", async (page, { pi, A }) => {
+			for (const address of [pathTo([pi, A]), pathTo([pi, A], "?app=test-app.app")]) {
+				await page.open(address);
+				await notAvailable(page);
+				assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]")`), null);
+			}
+		});
+	});
+
+	// Opus S1, ERNDL-1410 round 1: an inert target opens no view, also a workspace of a kind with no app.
+	it("shows Not available at a plain workspace the reader holds inert, on the way to where they are present", async () => {
+		await paging("kim", async (page, tree, writes) => {
+			const outer = await writes.workspace("Outer", tree.pi);
+			const inner = await writes.workspace("Inner", outer);
+			await writes.putIn(personOf(tree, "kim"), inner);
+			await page.open(pathTo([tree.pi, outer]));
+			await notAvailable(page);
+		});
+	});
+
+	// Astra, round 1, must 4: a person's `/settings` drew a blank frame; a person or a group has no Settings face.
+	it("reads a person's Settings address as no address, never a blank page", async () => {
+		await paging("anna", async (page, { pi, A }, writes) => {
+			const pat = await writes.person("Pat");
+			await page.open(pathTo([pi, A], `/p/${pat}/settings`));
+			await page.browser.wait(`document.querySelector("[data-frame]")?.dataset.frame === "unknown"`);
+		});
+	});
+
+	it("takes the deepest anchored app on the path", async () => {
+		await paging("anna", async (page, { pi, A, N, M }) => {
+			await page.open(pathTo([pi, A, N, M]));
+			await at(page, pathTo([pi, A, N, M], "?app=test-app.nested"));
+			await app(page, "root", N);
+			await app(page, "focus", `w.${M}`);
+		});
+	});
+
+	it("draws the global app `?app=` names on the same path, and no app for `?view=`", async () => {
+		await paging("anna", async (page, { pi, A, C }) => {
+			await page.open(pathTo([pi, A, C], "?app=test-app.global"));
+			await app(page, "app", "test-app.global");
+			await app(page, "root", "");
+			await page.open(pathTo([pi, A, C], "?view=test-app.child"));
+			await page.browser.wait(`document.querySelector("[data-child-own]") !== null`);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]")`), null);
+			// An asked view not offered here is the order's: still no app.
+			await page.open(pathTo([pi, A, C], "?view=gone.view"));
+			await at(page, pathTo([pi, A, C], "?view=test-app.child"));
+			await page.open(pathTo([pi, A, C], "?app=gone.app"));
+			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+		});
+	});
+
+	it("writes what draws into an address lacking it in place, the piece kept, no Back step", async () => {
+		await paging("anna", async (page, { pi, A, C }) => {
+			await page.open(pathTo([pi, A, C], "/-/t2"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await app(page, "tab", "t2");
+			const history = await page.browser.history();
+			assert.equal(history.urls.filter((url) => url.includes(C)).length, 1);
+		});
+	});
+
+	it("gives the app's start no focus", async () => {
+		await paging("anna", async (page, { pi, A }) => {
+			await page.open(pathTo([pi, A]));
+			await at(page, pathTo([pi, A], "?app=test-app.app"));
+			await app(page, "root", A);
+			await app(page, "focus", "");
+		});
+	});
+
+	it("steps through the app's piece after `-` with Back", async () => {
+		await paging("anna", async (page, { pi, A, C }) => {
+			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await page.browser.wait(`document.querySelector("[data-items]") !== null`);
+			await page.browser.click(`[data-tab-go="t2"]`);
+			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await page.browser.click(`[data-pane-tab="p2"] [role="tab"]`);
+			await at(page, pathTo([pi, A, C], "/-/t2/p2?app=test-app.app"));
+			await page.browser.back();
+			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await page.browser.back();
+			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+		});
+	});
+
+	it("replaces a Settings face's stray piece and choice away", async () => {
+		await paging("anna", async (page, { pi, A }) => {
+			await page.open(pathTo([pi, A], "/settings/-/x?app=test-app.app"));
+			await at(page, pathTo([pi, A], "/settings"));
+			await page.browser.wait(`document.querySelector("[data-frame]")?.dataset.frame === "target"`);
+			// A choice alone is replaced away too (the address's reader marks it, Opus, round 1, N1).
+			await page.open(pathTo([pi, A], "/settings?view=test-app.wide"));
+			await at(page, pathTo([pi, A], "/settings"));
+		});
+	});
+});
+
+describe("home", { skip: BROWSER_SKIP }, () => {
+	for (const [width, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		for (const colorScheme of ["light", "dark"] as const) {
+			const look = `${width}, ${colorScheme}`;
+
+			it(`pins the first global app by plugin name in place, a stale one replaced and the piece kept (${look})`, async () => {
+				await paging(
+					"anna",
+					async (page) => {
+						await page.open("/");
+						await at(page, "/?app=test-app.global");
+						await app(page, "tab", "");
+						assert.equal((await page.browser.history()).urls.filter((url) => url.endsWith("/")).length, 0);
+						await page.open("/-/x");
+						await at(page, "/-/x?app=test-app.global");
+						await app(page, "tab", "x");
+						await page.open("/-/x?app=gone");
+						await at(page, "/-/x?app=test-app.global");
+						await page.browser.screenshot(`${SHOTS}/home-first-${width}-${colorScheme}.png`);
+					},
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+				);
+			});
+
+			it(`takes the install's default over the first, and the address's app over the default (${look})`, async () => {
+				await paging(
+					"anna",
+					async (page) => {
+						await page.server.host.root(
+							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-home.launcher" }, ctx),
+							context,
+						);
+						await page.open("/");
+						await at(page, "/?app=test-home.launcher");
+						await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
+						await page.open("/-/x?app=test-app.global");
+						await app(page, "tab", "x");
+						assert.equal(await page.browser.evaluate("location.search"), "?app=test-app.global");
+						// An anchored app named at home draws with no root: its own empty state.
+						await page.open("/?app=test-app.app");
+						await app(page, "app", "test-app.app");
+						await app(page, "root", "");
+						// A default no app has is skipped: the first global app by plugin name draws.
+						await page.server.host.root(
+							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "gone.app" }, ctx),
+							context,
+						);
+						await page.open("/");
+						await at(page, "/?app=test-app.global");
+						await page.browser.screenshot(`${SHOTS}/home-default-${width}-${colorScheme}.png`);
+					},
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+				);
+			});
+		}
+	}
+});
+
+describe("the tabs host", { skip: BROWSER_SKIP }, () => {
+	it("keeps the focused tab's piece in the address and the others' in storage, a reload restoring them", async () => {
+		await paging("anna", async (page, { pi, A, C }) => {
+			await page.open(pathTo([pi, A], "?view=test-app.tabs"));
+			await page.browser.type("[data-tab-target]", `${C}~test-app.items`);
+			await page.browser.click("[data-tab-open]");
+			await at(page, pathTo([pi, A], `/-/${C}~test-app.items?view=test-app.tabs`));
+			await page.browser.click(`[data-items] [data-pane-tab="p2"] [role="tab"]`);
+			await at(page, pathTo([pi, A], `/-/${C}~test-app.items/p2?view=test-app.tabs`));
+			await page.browser.reload();
+			await page.browser.wait(`document.querySelector("[data-items]")?.dataset.focused === "p2"`);
+		});
+	});
+
+	it("shows chips in a grid narrower than 48rem, on a phone", async () => {
+		await paging(
+			"anna",
+			async (page, { pi, A, C }) => {
+				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.wait(
+					`document.querySelector("[data-items] [data-pane-layout]")?.dataset.form === "chips"`,
+				);
+			},
+			{ viewport: PHONE },
+		);
+	});
+});

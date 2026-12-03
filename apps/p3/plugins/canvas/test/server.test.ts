@@ -104,7 +104,6 @@ describe("the kind", () => {
 		await eventually(
 			() => stored(board),
 			(rows) => rows.length === 0,
-			2000,
 		);
 		// The things plugin runs a delete again after a failure or a restart: a second run finds nothing and succeeds.
 		const hook = (await n.host.registry(ThingHooks, context)).value.get(CanvasKind.name)?.value.delete;
@@ -408,7 +407,6 @@ describe("a board's motion", () => {
 					await eventually(
 						() => seen.length,
 						(count) => count === 4,
-						2000,
 					);
 				});
 			});
@@ -498,7 +496,6 @@ describe("a grant stored before Export went (ticks version 1)", () => {
 			await eventually(
 				() => granted(Canvas).catch(() => []),
 				(ticks) => ticks.join() === "add,draw,remove",
-				2000,
 			);
 		} finally {
 			await w.close(context);

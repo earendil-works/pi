@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { arr, hostKind, int, obj, str } from "../../src/contracts/index.ts";
 import { isChordError } from "../../src/data/index.ts";
-import { defineState, type JsonObject, type KeyedHandle, type SingletonHandle } from "../../src/documents/index.ts";
+import { defineDocument, type JsonObject, type KeyedHandle, type SingletonHandle } from "../../src/documents/index.ts";
 import type { HostError, StoreSelf } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -23,13 +23,17 @@ import {
 
 const objects = instancesOf(ChordObject, "attempt");
 
-const ListV1 = defineState("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
+const ListV1 = defineDocument("list", {
+	schema: obj({ items: arr(str()) }),
+	version: 1,
+	initial: () => ({ items: [] }),
+});
 
 describe("retirement", () => {
 	it("reaches watches as initial() with retired: true", async () => {
 		let list: SingletonHandle<{ items: string[] }> | undefined;
 		await restartable(objects, (_, self) => {
-			list = self.state(ListV1);
+			list = self.document(ListV1);
 		});
 		const initial = list!.value;
 		const changes = changesOf(await list!.watch(context));
@@ -45,7 +49,7 @@ describe("retirement", () => {
 	it("a retire and a recreate of a present document in one transaction: one frame, retired, the new value", async () => {
 		let list: SingletonHandle<{ items: string[] }> | undefined;
 		const { attempts } = await restartable(objects, (_, self) => {
-			list = self.state(ListV1);
+			list = self.document(ListV1);
 		});
 		await list!.change((draft) => void draft.items.push("a"), context);
 		const changes = changesOf(await list!.watch(context));
@@ -63,7 +67,7 @@ describe("retirement", () => {
 describe("across attempts", () => {
 	it("keep in-memory documents across a failure and retry; initial() is taken once", async () => {
 		let initials = 0;
-		const List = defineState("list", {
+		const List = defineDocument("list", {
 			schema: obj({ items: arr(str()) }),
 			version: 1,
 			initial: () => {
@@ -73,7 +77,7 @@ describe("across attempts", () => {
 		});
 		const handles: SingletonHandle<{ items: string[] }>[] = [];
 		const { restart } = await restartable(objects, (_, self) => {
-			handles.push(self.state(List));
+			handles.push(self.document(List));
 		});
 		const changes = changesOf(await handles[0]!.watch(context));
 		await handles[0]!.change((draft) => void draft.items.push("a"), context);
@@ -89,7 +93,7 @@ describe("across attempts", () => {
 	it("drop the in-memory documents a later factory no longer declares: their watches end", async () => {
 		let list: SingletonHandle<{ items: string[] }> | undefined;
 		const { restart } = await restartable(objects, (attempt, self) => {
-			if (attempt === 1) list = self.state(ListV1);
+			if (attempt === 1) list = self.document(ListV1);
 		});
 		await list!.change((draft) => void draft.items.push("a"), context);
 		const watch = await list!.watch(context);
@@ -101,7 +105,7 @@ describe("across attempts", () => {
 		const handles: SingletonHandle<{ items: string[] }>[] = [];
 		const { fail, retry, errors } = await restartable(objects, (attempt, self) => {
 			if (attempt === 2) throw new Error("factory threw");
-			if (attempt !== 2) handles.push(self.state(ListV1));
+			if (attempt !== 2) handles.push(self.document(ListV1));
 		});
 		await handles[0]!.change((draft) => void draft.items.push("a"), context);
 		fail();
@@ -113,7 +117,7 @@ describe("across attempts", () => {
 
 	it("migrate in memory when a later attempt declares a newer version; the old handles are refused", async () => {
 		let initials = 0;
-		const ListV2 = defineState("list", {
+		const ListV2 = defineDocument("list", {
 			schema: obj({ entries: arr(obj({ text: str() })) }),
 			version: 2,
 			initial: () => {
@@ -122,13 +126,13 @@ describe("across attempts", () => {
 			},
 			migrate: (old) => ({ entries: (old.items as string[]).map((text) => ({ text })) }),
 		});
-		const Notes1 = defineState("notes", {
+		const Notes1 = defineDocument("notes", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: 0 }),
 			keyed: true,
 		});
-		const Notes2 = defineState("notes", {
+		const Notes2 = defineDocument("notes", {
 			schema: obj({ n: int(), m: int() }),
 			version: 2,
 			initial: () => ({ n: 0, m: 0 }),
@@ -139,8 +143,8 @@ describe("across attempts", () => {
 		const notes: KeyedHandle<JsonObject>[] = [];
 		const inFactory: unknown[] = [];
 		const { restart } = await restartable(objects, (attempt, self) => {
-			lists.push(self.state(attempt === 1 ? ListV1 : ListV2) as unknown as SingletonHandle<JsonObject>);
-			notes.push(self.state(attempt === 1 ? Notes1 : Notes2) as unknown as KeyedHandle<JsonObject>);
+			lists.push(self.document(attempt === 1 ? ListV1 : ListV2) as unknown as SingletonHandle<JsonObject>);
+			notes.push(self.document(attempt === 1 ? Notes1 : Notes2) as unknown as KeyedHandle<JsonObject>);
 			// The new code's handle in its own factory: the values are still at version 1 until the activation.
 			if (attempt === 2) inFactory.push(rejectionOf(() => lists[1]!.value));
 		});
@@ -173,24 +177,24 @@ describe("across attempts", () => {
 	});
 
 	it("fail the attempt broken for a flipped keyed, another key kind, an older version or a schema changed without a bump", async () => {
-		const KeyedList = defineState("list", {
+		const KeyedList = defineDocument("list", {
 			schema: obj({ items: arr(str()) }),
 			version: 1,
 			initial: () => ({ items: [] }),
 			keyed: true,
 		});
-		const Changed = defineState("list", {
+		const Changed = defineDocument("list", {
 			schema: obj({ items: arr(int()) }),
 			version: 1,
 			initial: () => ({ items: [] }),
 		});
-		const Newer = defineState("list", {
+		const Newer = defineDocument("list", {
 			schema: obj({ items: arr(str()) }),
 			version: 2,
 			initial: () => ({ items: [] }),
 			migrate: (old) => old as { items: string[] },
 		});
-		const ByUser = defineState("list", {
+		const ByUser = defineDocument("list", {
 			schema: obj({ items: arr(str()) }),
 			version: 1,
 			initial: () => ({ items: [] }),
@@ -204,7 +208,7 @@ describe("across attempts", () => {
 		] as const;
 		for (const [first, later, message] of cases) {
 			const { fail, retry, errors } = await restartable(objects, (attempt, self) => {
-				self.state(attempt === 1 ? first : later);
+				self.document(attempt === 1 ? first : later);
 			});
 			fail();
 			await rejection(retry());
@@ -215,7 +219,7 @@ describe("across attempts", () => {
 });
 
 describe("persisted singletons", () => {
-	const Prefs = defineState("prefs", {
+	const Prefs = defineDocument("prefs", {
 		schema: obj({ theme: str(), n: int() }),
 		version: 1,
 		initial: () => ({ theme: "light", n: 0 }),
@@ -229,7 +233,7 @@ describe("persisted singletons", () => {
 		const restartable = await storeRestartable(
 			objects,
 			(_, self) => {
-				prefs = self.state(definition);
+				prefs = self.document(definition);
 			},
 			{ store },
 		);
@@ -276,7 +280,7 @@ describe("persisted singletons", () => {
 			draft.n = 1;
 		}, context);
 		await old.host.close(context);
-		const V2 = defineState("prefs", {
+		const V2 = defineDocument("prefs", {
 			schema: obj({ theme: str(), n: int() }),
 			version: 2,
 			initial: () => ({ theme: "light", n: 0 }),
@@ -296,14 +300,14 @@ describe("persisted singletons", () => {
 
 	it("fail the activation broken for a newer stored version or another fingerprint at the same version (D9)", async () => {
 		const store = await memoryStore();
-		const V2 = defineState("prefs", {
+		const V2 = defineDocument("prefs", {
 			schema: obj({ theme: str(), n: int() }),
 			version: 2,
 			initial: () => ({ theme: "light", n: 0 }),
 			persist: true,
 			checkpointWhen: () => false,
 		});
-		const Edited = defineState("prefs", {
+		const Edited = defineDocument("prefs", {
 			schema: obj({ theme: str() }),
 			version: 2,
 			initial: () => ({ theme: "light" }),
@@ -322,7 +326,7 @@ describe("persisted singletons", () => {
 			const { host, errors } = await loaded(
 				(h) =>
 					h.serve(StoreRestartable, (_, self) => {
-						self.state(definition);
+						self.document(definition);
 						return { touch: async () => null };
 					}),
 				{ store },
@@ -335,22 +339,22 @@ describe("persisted singletons", () => {
 	});
 
 	it("refuse persisting without a stable identity or a store, and a flipped persist", async () => {
-		const InMemory = defineState("prefs", {
+		const InMemory = defineDocument("prefs", {
 			schema: obj({ theme: str(), n: int() }),
 			version: 1,
 			initial: () => ({ theme: "light", n: 0 }),
 		});
 		const keyed = await restartable(objects, (_, self) => {
 			// The types refuse it; a plugin may still try (P3).
-			(self as StoreSelf).state(Prefs);
+			(self as StoreSelf).document(Prefs);
 		}).catch((error: unknown) => error);
 		expect(String(keyed)).toContain("persist needs a stable identity");
-		const storeless = await storeRestartable(objects, (_, self) => void self.state(Prefs)).catch((error) => error);
+		const storeless = await storeRestartable(objects, (_, self) => void self.document(Prefs)).catch((error) => error);
 		expect(String(storeless)).toContain("persist needs a store");
 		const store = await memoryStore();
 		const { fail, retry, errors } = await storeRestartable(
 			objects,
-			(attempt, self) => void self.state(attempt === 1 ? Prefs : InMemory),
+			(attempt, self) => void self.document(attempt === 1 ? Prefs : InMemory),
 			{ store },
 		);
 		fail();

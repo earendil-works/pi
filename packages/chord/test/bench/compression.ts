@@ -5,7 +5,7 @@
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/compression.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
 import { arr, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet } from "../../src/host/index.ts";
 import { type Compression, type Link, memoryLinkPair } from "../../src/link/index.ts";
 import { DeflatedPart, inflateAsync } from "../../src/link/internal.ts";
@@ -56,10 +56,10 @@ const entries = Array.from({ length: 500 }, (_, id) => ({
 /** The 1 MiB result. */
 const RESULT = prose(1, 1024 * 1024);
 
-const Doc = defineState("doc", { schema: obj({ entries: arr(Entry) }), version: 1, initial: () => ({ entries }) });
+const Doc = defineDocument("doc", { schema: obj({ entries: arr(Entry) }), version: 1, initial: () => ({ entries }) });
 
 const facet = defineFacet<P>((host) => {
-	host.serve(Store, (_, self) => ({ doc: self.state(Doc) }));
+	host.serve(Store, (_, self) => ({ doc: self.document(Doc) }));
 	host.serve(View, (_, _principal, self) => ({ doc: self.get(Store, {}).doc, export: async () => RESULT }));
 });
 

@@ -64,7 +64,7 @@ describe("the kind", () => {
 			// The last link goes while Ann still holds the checklist; her add, in flight, reaches the store after the
 			// delete hook's clear.
 			await c.things.unlink({ workspace: c.pi, thing }, context);
-			await eventually(stored, (rows) => rows.length === 0, 2000);
+			await eventually(stored, (rows) => rows.length === 0);
 			await refused(store.add({ checklist: thing, text: "in flight" }, context), "invalid", "gone");
 		});
 		assert.deepEqual(await stored(), []);
@@ -81,7 +81,6 @@ describe("the kind", () => {
 		await eventually(
 			() => stored(gone),
 			(rows) => rows.length === 0,
-			2000,
 		);
 		// The things plugin runs a delete again after a failure or a restart: a second run finds nothing and succeeds.
 		const hook = (await c.host.registry(ThingHooks, context)).value.get(ChecklistKind.name)?.value.delete;
@@ -279,7 +278,6 @@ describe("a released checklist", () => {
 				return c.count("chord.query.runs") - before;
 			},
 			(runs) => runs > 0,
-			5000,
 		);
 	});
 

@@ -33,6 +33,7 @@ import {
 	type RegistryRecord,
 } from "../registries/internal.ts";
 import { type Derive, type DeriveInput, type DeriveSource, NativeSource } from "../state/internal.ts";
+import { type CachedCaches, checkCached, type OwnCaches } from "./cached-member.ts";
 import { type EventNode, OwnEventSource, type SourceOwner } from "./events.ts";
 import { type OwnQuery, type QueriesImplementation, resolveQueries } from "./named-query.ts";
 import { ReferenceOrdered } from "./ordered-member.ts";
@@ -57,6 +58,8 @@ export type Members = {
 	readonly queries: ReadonlyMap<string, QueriesImplementation>;
 	/** The ordered members (ERNDL-1317): the attempt's own sources (`self.ordered`). */
 	readonly ordered: ReadonlyMap<string, OrderedSource>;
+	/** The `cached` members (ERNDL-1354): the attempt's own caches (`self.cache`), by their facts' names. */
+	readonly cached: ReadonlyMap<string, CachedCaches>;
 };
 
 /**
@@ -77,6 +80,13 @@ export type KeyedBinding =
 export type Method = (args: unknown, context: Context) => Promise<unknown>;
 
 /**
+ * A projection's prototype: nothing of `Object.prototype`'s, so a member not granted reads `undefined` (a member named
+ * `toString` included). Shared and empty: a projection stays a fast object, as one made by `{}`. Frozen: every
+ * projection of every type shares it, so a write to it would show on all of them.
+ */
+const NO_MEMBERS: object = Object.freeze(Object.create(null));
+
+/**
  * What a remote factory's return exposes to a caller granted `granted` (slice 15 §1.3): its plain members as returned,
  * its granted grantable methods, and its granted grantable state and event members built (their builders called now,
  * while the factory's declarations are open); nothing of a member not granted. Plugin code: a grantable member that is
@@ -89,7 +99,7 @@ export function grantedImplementation(
 ): unknown {
 	const { grantable, members } = currentVersion(contract);
 	if (grantable.size === 0) return implementation;
-	const exposed: { [member: string]: unknown } = {};
+	const exposed: { [member: string]: unknown } = Object.create(NO_MEMBERS);
 	// Plugin code: the member check establishes the rest of the shape.
 	const fields = implementation as Implementation;
 	// for-in over its own keys: `Object.entries` made a list and a pair per member (0.35 KiB per attempt).
@@ -111,19 +121,20 @@ export function grantedImplementation(
 /**
  * Checks what a factory returned (plugin code; a remote one's as `grantedImplementation` exposed it): exactly the
  * contract's members, a remote one's plain members and the granted ones. `sources` owns the attempt's own event
- * sources (none declared: `undefined`), `ordered` lists its own ordered sources. Errors name the member (the failure
- * cause adds the object).
+ * sources (none declared: `undefined`), `ordered` lists its own ordered sources, `caches` tells its own caches (none
+ * declared: `undefined`). Errors name the member (the failure cause adds the object).
  */
 export function checkImplementation(
 	contract: Contract,
 	implementation: unknown,
 	sources: SourceOwner | undefined,
 	ordered: readonly OrderedSource[],
+	caches: OwnCaches | undefined,
 	granted: ReadonlySet<string>,
 ): Members {
 	// The member check establishes the shape.
 	const members = grantedMembers(currentVersion(contract), granted);
-	return checkMembers(members, implementation as Implementation, sources, ordered);
+	return checkMembers(members, implementation as Implementation, sources, ordered, caches);
 }
 
 type Implementation = { readonly [member: string]: unknown };
@@ -149,6 +160,9 @@ const NO_QUERIES: ReadonlyMap<string, QueriesImplementation> = new Map();
 
 /** No ordered members: shared, never written. */
 const NO_ORDERED: ReadonlyMap<string, OrderedSource> = new Map();
+
+/** No `cached` members: shared, never written. */
+const NO_CACHED: ReadonlyMap<string, CachedCaches> = new Map();
 
 /** The refusal of an ordered member implemented by a reference's ordered member (a facade, D232 6a). */
 export function reexposedOrdered(member: string): Error {
@@ -252,10 +266,11 @@ const NO_KEYED = new Map<string, KeyedBinding>();
  * method without arguments is called with the context alone.
  */
 function checkMembers(
-	{ state, methods, keyed, events, queries, ordered }: MembersData,
+	{ state, methods, keyed, events, queries, ordered, cached }: MembersData,
 	implementation: Implementation,
 	sources: SourceOwner | undefined,
 	orderedSources: readonly OrderedSource[],
+	caches: OwnCaches | undefined,
 ): Members {
 	// for-in over its own keys: `Object.keys` made a list per attempt.
 	for (const member in implementation) {
@@ -266,7 +281,8 @@ function checkMembers(
 			!keyed.has(member) &&
 			!events.has(member) &&
 			!queries.has(member) &&
-			!ordered.has(member)
+			!ordered.has(member) &&
+			!cached.has(member)
 		) {
 			throw new Error(`${member}: not a member`);
 		}
@@ -284,7 +300,9 @@ function checkMembers(
 					if (typeof method !== "function") throw new Error(`${member}: a method is a function`);
 					// A method with arguments is called as it is (no wrapper per object and method): plugin code, called
 					// with its arguments and a context, whatever it returns made a promise by its caller.
-					return takesNoArgs(data) ? (_args: unknown, context: Context) => method(context) : (method as Method);
+					return takesNoArgs(data)
+						? withoutArgs(method as (context: Context) => Promise<unknown>)
+						: (method as Method);
 				});
 	const watched =
 		state.size === 0
@@ -301,6 +319,7 @@ function checkMembers(
 		events: NO_EVENTS,
 		queries: NO_QUERIES,
 		ordered: NO_ORDERED,
+		cached: NO_CACHED,
 	};
 	for (const [member, { key }] of keyed) {
 		const resolved = resolveKeyed(own(member));
@@ -316,7 +335,16 @@ function checkMembers(
 	if (events.size > 0) checked.events = checkEvents(events, own, sources);
 	if (queries.size > 0) checked.queries = checkQueries(queries, own);
 	if (ordered.size > 0) checked.ordered = checkOrdered(ordered, own, orderedSources);
+	if (cached.size > 0) checked.cached = checkCached(cached, own, caches);
 	return checked;
+}
+
+/**
+ * A method without arguments as Chord calls it, with the context alone. Made here, outside `checkMembers`: a closure
+ * made there would keep that scope, and with it the factory's whole returned object, for the attempt's life.
+ */
+function withoutArgs(method: (context: Context) => Promise<unknown>): Method {
+	return (_args, context) => method(context);
 }
 
 /**

@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { int, local, method, obj, str } from "../../src/contracts/index.ts";
 import type { Draft } from "../../src/delta/index.ts";
-import { defineState, type KeyedHandle, type SingletonHandle, type Tx } from "../../src/documents/index.ts";
+import { defineDocument, type KeyedHandle, type SingletonHandle, type Tx } from "../../src/documents/index.ts";
 import type { Staged, Transaction } from "../../src/documents/internal.ts";
 import type { Self } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
+import { inArray } from "../../src/store/expression.ts";
 import { query } from "../../src/store/query.ts";
 import type { StagedWrite as StoreStaged } from "../../src/store/step.ts";
 import type { ChordStore } from "../../src/store/store.ts";
@@ -15,6 +16,7 @@ import {
 	delivered,
 	framesOf,
 	instancesOf,
+	listCountingStore,
 	loaded,
 	memoryStore,
 	metered,
@@ -25,8 +27,8 @@ import {
 
 const instances = instancesOf(ChordObject, "attempt");
 
-const A = defineState("a", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
-const B = defineState("b", { schema: obj({ s: str() }), version: 1, initial: () => ({ s: "" }) });
+const A = defineDocument("a", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const B = defineDocument("b", { schema: obj({ s: str() }), version: 1, initial: () => ({ s: "" }) });
 const Owner = local("app.owner", { version: 1, params: { id: int() }, members: { sum: str() } });
 
 type Handles = {
@@ -41,8 +43,8 @@ async function objects(telemetry?: Awaited<ReturnType<typeof metered>>["telemetr
 	const { host } = await loaded(
 		(h) => {
 			h.serve(Owner, ({ id }, self) => {
-				const a = self.state(A);
-				const b = self.state(B);
+				const a = self.document(A);
+				const b = self.document(B);
 				handles.set(id, { self, a, b });
 				return { sum: self.derive([a, b], ([x, y]) => `${x.n}${y.s}`) };
 			});
@@ -261,13 +263,13 @@ describe("staged changes", () => {
 });
 
 describe("the seal fence", () => {
-	const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+	const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 	/** A restartable object with `N`; its handles by attempt. */
 	async function sealable() {
 		const handles: SingletonHandle<{ n: number }>[] = [];
 		const object = await restartable(instances, (_, self) => {
-			handles.push(self.state(N));
+			handles.push(self.document(N));
 		});
 		return { ...object, handles };
 	}
@@ -315,18 +317,18 @@ describe("the seal fence", () => {
 });
 
 describe("tables in a transaction", () => {
-	const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+	const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 	const Edits = defineTable("edits", { version: 1, columns: { id: str(), at: int() }, key: ["id"] });
 	type EditsTable = TableOf<typeof Edits>;
 
 	/** A store object with `N` and `Edits`, on a store with an outbox; its handles by attempt. */
-	async function stored(telemetry?: Awaited<ReturnType<typeof metered>>["telemetry"]) {
-		const store: ChordStore = await memoryStore({ outbox: true });
+	async function stored(telemetry?: Awaited<ReturnType<typeof metered>>["telemetry"], on?: ChordStore) {
+		const store: ChordStore = on ?? (await memoryStore({ outbox: true }));
 		const handles: { n: SingletonHandle<{ n: number }>; edits: EditsTable }[] = [];
 		const object = await storeRestartable(
 			instances,
 			(_, self) => {
-				handles.push({ n: self.state(N), edits: self.table(Edits) });
+				handles.push({ n: self.document(N), edits: self.table(Edits) });
 			},
 			{ store, telemetry },
 		);
@@ -382,6 +384,29 @@ describe("tables in a transaction", () => {
 			expect(await tx.get(edits, { id: "e2" })).toEqual({ id: "e2", at: 2 });
 		}, context);
 		expect(await edits.count(query(Edits), context)).toBe(2);
+		await host.close(context);
+		await store.close(context);
+	});
+
+	// ERNDL-1403: on main every page of 100 bound the whole list (1,500 keys: 15 pages, 22,500 values).
+	it("read the rows of a list of keys with tx.rows in pages of the list, binding it once per that many rows", async () => {
+		const counting = await listCountingStore();
+		const { self, edits, store, host } = await stored(undefined, counting.store);
+		const ids = Array.from({ length: 1_500 }, (_, at) => `e${String(at).padStart(4, "0")}`);
+		await self.tx((tx) => {
+			for (const [at, id] of ids.entries()) tx.put(edits, { id, at });
+		}, context);
+		const before = counting.listed();
+		const read = await self.tx(async (tx) => {
+			const all: string[] = [];
+			for await (const row of tx.rows(
+				edits,
+				query(Edits).where((e) => inArray(e.id, ids)),
+			))
+				all.push(row.id);
+			return all;
+		}, context);
+		expect([read, counting.listed() - before]).toEqual([ids, 1_500]);
 		await host.close(context);
 		await store.close(context);
 	});
@@ -478,15 +503,15 @@ describe("tables in a transaction", () => {
 });
 
 describe("persisted documents in a transaction", () => {
-	const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
-	const P = defineState("p", {
+	const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+	const P = defineDocument("p", {
 		schema: obj({ n: int() }),
 		version: 1,
 		initial: () => ({ n: 0 }),
 		persist: true,
 		checkpointWhen: () => false,
 	});
-	const K = defineState("k", {
+	const K = defineDocument("k", {
 		schema: obj({ n: int() }),
 		version: 1,
 		initial: () => ({ n: 0 }),
@@ -506,7 +531,7 @@ describe("persisted documents in a transaction", () => {
 		const object = await storeRestartable(
 			instances,
 			(_, self) => {
-				handles.push({ n: self.state(N), p: self.state(P), k: self.state(K) });
+				handles.push({ n: self.document(N), p: self.document(P), k: self.document(K) });
 			},
 			{ store, telemetry },
 		);
@@ -696,7 +721,7 @@ describe("persisted documents in a transaction", () => {
 		const store = await memoryStore({ outbox: true });
 		const serve = (h: Parameters<Parameters<typeof loaded>[0]>[0]) =>
 			h.serve(Writer, (_, self) => {
-				const p = self.state(P);
+				const p = self.document(P);
 				return {
 					write: async (ctx) => {
 						await p.change((draft) => {

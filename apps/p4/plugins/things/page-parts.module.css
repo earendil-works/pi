@@ -1,0 +1,153 @@
+/*
+ * The things plugin's page components (Settings, What is here, Who is here, the add dialog, Invite, Who may): parts and
+ * their heads, rows with a name, where it comes from and its controls, the folded groups. Elanor's tokens only; each
+ * inline part takes its phone form below 48rem of the viewport (`[data-narrow]`).
+ */
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-small);
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+}
+
+/* A lone control (no default switch for this reader) keeps to the end. */
+.head > :only-child {
+	margin-inline-start: auto;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: var(--semantic-dimension-size-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.row[data-narrow] {
+	flex-wrap: wrap;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.name {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.from {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A fixed thing's lock in a row, and its Settings' line saying why it stays (target §8). */
+.lock {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.fixed {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	color: var(--semantic-color-text-secondary);
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+/* A section's or a fold's toggle (Elanor's collapsible is unstyled): a full-width row with a chevron. */
+.toggle {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.toggle[data-panel-open] > svg,
+.fold[data-panel-open] > svg {
+	transform: rotate(90deg);
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-x-small) 0;
+	border: 0;
+	background: none;
+	text-align: start;
+	cursor: pointer;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-small);
+	padding-block-end: var(--semantic-dimension-space-flow-medium);
+}
+
+/* A Who may cell: its look by `data-look` (✓ given, ✕ withheld, a greyed ✓ another route's, locked an owner's). */
+.cell[data-look="inherited"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.cell[data-look="withheld"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.cell[data-look="locked"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+.nested {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.cell {
+	min-inline-size: var(--semantic-dimension-size-large);
+	min-block-size: var(--semantic-dimension-size-large);
+}

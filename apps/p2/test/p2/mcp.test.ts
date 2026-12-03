@@ -115,6 +115,7 @@ async function mcpHost(
 					failure: constant(null),
 					test: UNUSED,
 					reload: UNUSED,
+					machines: constant({ kind: "signedOut" }),
 				},
 			],
 			[
@@ -260,7 +261,7 @@ const alive = (pid: number) => {
 		return false;
 	}
 };
-const exited = (pid: number) => poll(() => !alive(pid), 10_000, `process ${pid} to exit`);
+const exited = (pid: number) => poll(() => !alive(pid), `process ${pid} to exit`);
 
 test("owner config defaults: stdio per session at the location, shared on the host, HTTP shared", () => {
 	const { servers, errors } = parseOwnerConfig(

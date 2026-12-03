@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../src/context/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { sqliteBackend } from "../../src/store/backend.ts";
 import { changeDocument, createDocument } from "../../src/store/engine.ts";
@@ -88,6 +88,8 @@ describe("the outbox", () => {
 		expect(store.outbox?.floor).toBe(1);
 		await store.setOutbox(false, context);
 		expect(store.outbox).toBeUndefined();
+		// Dropped from the table itself, not only past a floor (Astra, 2026-11-27: without the DELETE every test passed).
+		expect(await store.read((executor) => executor.all(`SELECT seq FROM ${TABLES.outbox}`), context)).toEqual([]);
 		await created(store, "c");
 		await store.close(context);
 		store = await open();
@@ -96,6 +98,28 @@ describe("the outbox", () => {
 		await store.setOutbox(true, context);
 		expect(store.outbox?.floor).toBe(3);
 		expect(await store.outbox!.read(3, 10, context)).toEqual([]);
+		await store.close(context);
+	});
+
+	it("a trim of an outbox switched off since writes nothing over the current one", async () => {
+		const open = await onFile();
+		let store = await open(true);
+		await created(store, "a");
+		await created(store, "b");
+		const old = store.outbox!;
+		// Reviewer's reproduction (Opus, 2026-11-27): an upload holding the old outbox trimmed it after the outbox was
+		// switched off and on; its floor overwrote the new outbox's, which after a reopen claimed commit 3, never
+		// recorded, and the next batch skipped it.
+		await store.setOutbox(false, context);
+		await created(store, "c");
+		await store.setOutbox(true, context);
+		await created(store, "d");
+		await old.trim(2, context);
+		expect(old.floor).toBe(0);
+		await store.close(context);
+		store = await open();
+		expect(store.outbox?.floor).toBe(3);
+		expect((await store.outbox!.read(3, 10, context)).map((commit) => commit.seq)).toEqual([4]);
 		await store.close(context);
 	});
 
@@ -109,6 +133,26 @@ describe("the outbox", () => {
 		const recorded = await store.outbox!.read(1, 10, context);
 		expect(recorded.map((commit) => commit.seq)).toEqual([2]);
 		expect(recorded[0]!.writes[0]).toMatchObject({ kind: "document.create", record: { key: "after" } });
+	});
+
+	it("does not switch for a caller that gave up before its turn, and answers what happened", async () => {
+		const store = await memoryStore({ outbox: true });
+		await created(store, "a");
+		// Reviewer's reproduction (Astra, 2026-11-27): an already aborted switch off rejected, and the outbox was off.
+		const aborted = withAbortSignal(AbortSignal.abort(), context);
+		await expect(store.setOutbox(false, aborted)).rejects.toThrow();
+		expect(store.outbox).toBeDefined();
+		expect((await store.outbox!.read(0, 10, context)).map((commit) => commit.seq)).toEqual([1]);
+		// One that gives up after asking, before its turn came: no switch either.
+		const controller = new AbortController();
+		const switching = store.setOutbox(false, withAbortSignal(controller.signal, context));
+		controller.abort();
+		await expect(switching).rejects.toThrow();
+		expect(store.outbox).toBeDefined();
+		// And without giving up, the switch happens.
+		await store.setOutbox(false, context);
+		expect(store.outbox).toBeUndefined();
+		await store.close(context);
 	});
 
 	it("refuses a switch on a closed store", async () => {

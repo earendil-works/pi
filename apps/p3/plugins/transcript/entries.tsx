@@ -1,71 +1,122 @@
 // A transcript's entries as people read them: their messages, the agent's answers with their tool calls (each with
 // its output: the result once there, the running output from `pi.live` while it runs), markers where the context
-// was summarized or started over, and the answer being streamed (`pi.live`'s partial message).
+// was summarized or started over, the answer being streamed (`pi.live`'s partial message), and the messages queued
+// for the run (`pi.inbox`). What people and agents said to the model is drawn by `person-message.tsx`.
 
-import type {
-	AssistantMessage,
-	EntryRecord,
-	LiveState,
-	ToolCall,
-	ToolResultMessage,
-	UserMessage,
-} from "@earendil-works/p3/v1/web";
+import { INPUT_ENTRY, inputAuthor } from "@earendil-works/p3/v1";
+import type { AssistantMessage, EntryRecord, LiveState, ToolCall, ToolResultMessage } from "@earendil-works/p3/v1/web";
 import { useMessages } from "@earendil-works/p3/v1/web";
+import { memo, useMemo } from "react";
 import styles from "./entries.module.css";
 import { messages } from "./messages.ts";
+import { PersonMessage, type QueuedInput, QueuedMessages, type Senders, SendersContext } from "./person-message.tsx";
 
-/** The entries, oldest first, then what `live` shows of the running run. */
-export function Entries(props: { readonly entries: readonly EntryRecord[]; readonly live: LiveState }) {
-	const results = resultsOf(props.entries);
-	const calls = new Set(props.entries.flatMap((entry) => callsOf(entry).map((call) => call.id)));
-	const running = new Map((props.live.tools ?? []).map((slot) => [slot.callId, slot.output ?? ""] as const));
-	const partial = props.live.generation?.message;
+/** A tool call's output: its result once it has one, else what it printed so far while it runs. */
+type CallOutput = { readonly result: ToolResultMessage | undefined; readonly running: string | undefined };
+
+/** The outputs of an answer's tool calls, by call id. */
+type Outputs = ReadonlyMap<string, CallOutput>;
+
+/**
+ * The entries, oldest first, then what `live` shows of the running run, then the `queued` inputs in their order, their
+ * senders named by `senders`. Keep `queued` and `senders` the same objects while unchanged: a new `queued` re-renders
+ * every queued message, a new `senders` every message.
+ */
+export function Entries(props: {
+	readonly entries: readonly EntryRecord[];
+	readonly live: LiveState;
+	readonly queued: readonly QueuedInput[];
+	readonly senders: Senders;
+}) {
+	const { t } = useMessages(messages);
+	// Durable replaces only what changed: while an answer streams, `props.entries` and `live.tools` keep their identity,
+	// so a streamed piece of the answer recomputes neither map and re-renders no entry row.
+	const tools = props.live.tools;
+	const results = useMemo(() => resultsOf(props.entries), [props.entries]);
+	const running = useMemo(
+		() => new Map((tools ?? []).map((slot) => [slot.callId, slot.output ?? ""] as const)),
+		[tools],
+	);
+	// Cast: `pi.live` holds the partial message as JSON, which has the message's shape.
+	const partial = props.live.generation?.message as AssistantMessage | undefined;
 	return (
 		<ol className={styles.entries} data-entries="">
-			{props.entries.map((entry) => (
-				<EntryItem calls={calls} entry={entry} key={entry.id} results={results} running={running} />
-			))}
-			{partial === undefined ? null : (
-				<li className={styles.assistant} data-entry="partial">
-					{/* `pi.live` holds the partial message in its JSON form, which is the message's. */}
-					<Answer message={partial as AssistantMessage} results={results} running={running} />
-				</li>
-			)}
-			{props.live.runFailure === undefined ? null : (
-				<li className={styles.failure} data-entry="failure">
-					The run ended without an answer ({props.live.runFailure.reason}
-					{props.live.runFailure.detail === undefined ? "" : `: ${props.live.runFailure.detail}`}).
-				</li>
-			)}
+			<SendersContext value={props.senders}>
+				<EntryRows entries={props.entries} results={results} running={running} />
+				{partial === undefined ? null : (
+					<li className={styles.assistant} data-entry="partial">
+						<Answer message={partial} outputs={outputsOf(partial, results, running)} />
+					</li>
+				)}
+				{props.live.runFailure === undefined ? null : (
+					<li className={styles.failure} data-entry="failure">
+						{t("runFailed", props.live.runFailure.reason, props.live.runFailure.detail)}
+					</li>
+				)}
+				<QueuedMessages queued={props.queued} />
+			</SendersContext>
 		</ol>
 	);
 }
 
-/** One entry: a message, an answer, a tool result whose call is not shown, or a marker; others show nothing. */
-function EntryItem(props: {
-	readonly entry: EntryRecord;
-	readonly calls: ReadonlySet<string>;
+/** The outputs of every entry without tool calls: one shared map, none allocated per row and render. */
+const NO_OUTPUTS: Outputs = new Map();
+
+/** The entry rows. Memoized: re-renders only on new entries or tool output, and then only rows whose props changed. */
+const EntryRows = memo(function EntryRows(props: {
+	readonly entries: readonly EntryRecord[];
 	readonly results: ReadonlyMap<string, ToolResultMessage>;
 	readonly running: ReadonlyMap<string, string>;
 }) {
+	const { entries, results, running } = props;
+	const outputs = outputsByEntry(entries, results, running);
+	const alone = useMemo(() => resultsAlone(entries), [entries]);
+	return entries.map((entry) => (
+		<EntryItem
+			alone={alone.has(entry.id)}
+			entry={entry}
+			key={entry.id}
+			outputs={outputs.get(entry.id) ?? NO_OUTPUTS}
+		/>
+	));
+});
+
+type EntryItemProps = {
+	readonly entry: EntryRecord;
+	/** Its tool calls' outputs; empty unless it is an answer with tool calls. */
+	readonly outputs: Outputs;
+	/** Whether it is a tool result shown alone: its call lies before what is loaded. */
+	readonly alone: boolean;
+};
+
+/**
+ * One entry: a message, an answer, a tool result whose call is not shown, or a marker; others show nothing.
+ * Memoized with `sameRow`: another entry's tool output does not re-render it.
+ */
+const EntryItem = memo(function EntryItem(props: EntryItemProps) {
 	const message = props.entry.model?.[0];
 	const { t } = useMessages(messages);
 	switch (props.entry.kind) {
+		case INPUT_ENTRY:
 		case "pi.user":
 			return message?.role === "user" ? (
-				<li className={styles.user} data-entry="user">
-					<p className={styles.text}>{userText(message)}</p>
+				<li data-entry="user">
+					<PersonMessage
+						author={inputAuthor(props.entry)}
+						content={message.content}
+						said={{ kind: "sent", at: message.timestamp }}
+					/>
 				</li>
 			) : null;
 		case "pi.assistant":
 			return message?.role === "assistant" ? (
 				<li className={styles.assistant} data-entry="assistant">
-					<Answer message={message} results={props.results} running={props.running} />
+					<Answer message={message} outputs={props.outputs} />
 				</li>
 			) : null;
 		case "pi.tool-result":
 			// Shown with its call; alone only while its call lies before what is loaded.
-			return message?.role === "toolResult" && !props.calls.has(message.toolCallId) ? (
+			return message?.role === "toolResult" && props.alone ? (
 				<li className={styles.assistant} data-entry="tool-result">
 					<ToolCallView name={message.toolName} result={message} running={undefined} />
 				</li>
@@ -77,6 +128,22 @@ function EntryItem(props: {
 		default:
 			return null;
 	}
+}, sameRow);
+
+/** Whether a row's props are unchanged; outputs compared call by call: `outputsByEntry` builds new maps per render. */
+function sameRow(previous: EntryItemProps, next: EntryItemProps): boolean {
+	return previous.entry === next.entry && previous.alone === next.alone && sameOutputs(previous.outputs, next.outputs);
+}
+
+/** Whether two outputs hold the same calls, each with the same result and running output. */
+function sameOutputs(previous: Outputs, next: Outputs): boolean {
+	if (previous === next) return true;
+	if (previous.size !== next.size) return false;
+	for (const [id, output] of previous) {
+		const other = next.get(id);
+		if (other === undefined || other.result !== output.result || other.running !== output.running) return false;
+	}
+	return true;
 }
 
 /** A marker between entries. */
@@ -89,18 +156,14 @@ function Marker(props: { readonly text: string }) {
 }
 
 /** An answer: its text, its thinking (folded), its tool calls with their output, and its error. */
-function Answer(props: {
-	readonly message: AssistantMessage;
-	readonly results: ReadonlyMap<string, ToolResultMessage>;
-	readonly running: ReadonlyMap<string, string>;
-}) {
+function Answer(props: { readonly message: AssistantMessage; readonly outputs: Outputs }) {
 	const { message } = props;
 	const { t } = useMessages(messages);
 	return (
 		<>
 			{message.content.map((part, index) => (
 				// Parts never move within a message: the index is their identity.
-				<Part key={`${part.type}:${index}`} part={part} results={props.results} running={props.running} />
+				<Part key={`${part.type}:${index}`} outputs={props.outputs} part={part} />
 			))}
 			{message.stopReason === "error" || message.stopReason === "aborted" ? (
 				<p className={styles.error}>
@@ -112,11 +175,7 @@ function Answer(props: {
 }
 
 /** One part of an answer: text, thinking (folded), or a tool call with its output. */
-function Part(props: {
-	readonly part: AssistantMessage["content"][number];
-	readonly results: ReadonlyMap<string, ToolResultMessage>;
-	readonly running: ReadonlyMap<string, string>;
-}) {
+function Part(props: { readonly part: AssistantMessage["content"][number]; readonly outputs: Outputs }) {
 	const { part } = props;
 	const { t } = useMessages(messages);
 	switch (part.type) {
@@ -129,15 +188,10 @@ function Part(props: {
 					<p className={styles.text}>{part.thinking}</p>
 				</details>
 			);
-		case "toolCall":
-			return (
-				<ToolCallView
-					call={part}
-					name={part.name}
-					result={props.results.get(part.id)}
-					running={props.running.get(part.id)}
-				/>
-			);
+		case "toolCall": {
+			const output = props.outputs.get(part.id);
+			return <ToolCallView call={part} name={part.name} result={output?.result} running={output?.running} />;
+		}
 	}
 }
 
@@ -174,17 +228,56 @@ function resultsOf(entries: readonly EntryRecord[]): ReadonlyMap<string, ToolRes
 	return results;
 }
 
+/** The outputs of each answer's tool calls, by the answer's entry id; answers without tool calls are left out. */
+function outputsByEntry(
+	entries: readonly EntryRecord[],
+	results: ReadonlyMap<string, ToolResultMessage>,
+	running: ReadonlyMap<string, string>,
+): ReadonlyMap<EntryRecord["id"], Outputs> {
+	const outputs = new Map<EntryRecord["id"], Outputs>();
+	for (const entry of entries) {
+		const message = entry.model?.[0];
+		if (entry.kind !== "pi.assistant" || message?.role !== "assistant") continue;
+		const own = outputsOf(message, results, running);
+		if (own.size > 0) outputs.set(entry.id, own);
+	}
+	return outputs;
+}
+
+/** The outputs of `message`'s tool calls, by call id. */
+function outputsOf(
+	message: AssistantMessage,
+	results: ReadonlyMap<string, ToolResultMessage>,
+	running: ReadonlyMap<string, string>,
+): Outputs {
+	const outputs = new Map<string, CallOutput>();
+	for (const part of message.content) {
+		if (part.type !== "toolCall") continue;
+		const result = results.get(part.id);
+		// Done, a call's slot stays in pi.live.tools until the round ends: its output is no longer the row's.
+		outputs.set(part.id, { result, running: result === undefined ? running.get(part.id) : undefined });
+	}
+	return outputs;
+}
+
+/** The ids of the tool result entries shown alone: those whose call lies before what is loaded. */
+function resultsAlone(entries: readonly EntryRecord[]): ReadonlySet<EntryRecord["id"]> {
+	const calls = new Set(entries.flatMap((entry) => callsOf(entry).map((call) => call.id)));
+	const alone = new Set<EntryRecord["id"]>();
+	for (const entry of entries) {
+		const message = entry.model?.[0];
+		if (entry.kind === "pi.tool-result" && message?.role === "toolResult" && !calls.has(message.toolCallId)) {
+			alone.add(entry.id);
+		}
+	}
+	return alone;
+}
+
 /** The tool calls of an answer entry (none for other entries). */
 function callsOf(entry: EntryRecord): readonly ToolCall[] {
 	const message = entry.model?.[0];
 	if (entry.kind !== "pi.assistant" || message?.role !== "assistant") return [];
 	return message.content.filter((part): part is ToolCall => part.type === "toolCall");
-}
-
-/** A user message's text (its images aside). */
-function userText(message: UserMessage): string {
-	if (typeof message.content === "string") return message.content;
-	return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
 /** A tool result's text (its images aside). */

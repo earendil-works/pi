@@ -1,0 +1,116 @@
+// The invite provider (`invite`; target §10, ERNDL-1272 part 2): an invite link's page (`Workspace.invite` answers its
+// path, the secret after `#`) posts the fragment's token; the route redeems it through the things store, which checks
+// it again and puts the redeemer in as the link says. A browser signed in as a person who exists (its bearer token) is
+// put in as that person and keeps its sign-in. An anonymous one gets a new person: the redemption makes them and puts
+// them in in one commit, then `SignInFlow` issues their sign-in (the identity `invite`/<their id>, mapped to them
+// first), then a one-use link is spent. Until then it stays marked with that person, so a failed sign-in spends nothing
+// and a second post signs the same person in; of two completions racing, only the one that spends the link keeps its
+// sign-in (the other's is revoked and refused, as one whose spend fails). The page keeps the token and opens the
+// workspace at its full path.
+
+import {
+	type Ctx,
+	contribute,
+	type FacetHost,
+	type P4Principal,
+	type Reference,
+	reportError,
+} from "@earendil-works/p4/v1";
+import { INVITE_PATH, type Spent, ThingsStore } from "../things/contract.server.ts";
+import { browserLabel } from "./browser-label.ts";
+import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
+import { linkAnswer, linkPage } from "./link-page.ts";
+import { messages } from "./messages.ts";
+
+/** The invite provider's name, and so its routes' prefix (`INVITE_PATH`). */
+export const INVITE = "invite";
+
+/** Serves the invite provider on `host`. */
+export function serveInvite(host: FacetHost<P4Principal>): void {
+	contribute(host, "sign-in.invite", (self) => {
+		self.contribute(SignInProviders, {
+			name: INVITE,
+			title: messages.message("invite"),
+			routes: {
+				"GET /": async (request) => ({ kind: "html", body: linkPage(INVITE_PATH, request.nonce) }),
+				"POST /": async (request, ctx) => {
+					const body = (await request.json()) as { readonly token?: unknown } | null;
+					// A trust boundary: anyone may post here.
+					if (typeof body?.token !== "string") return { kind: "error", status: 403 };
+					const link = body.token;
+					const store = await ctx.get(ThingsStore, {});
+					const signedIn = await personOf(ctx, store);
+					if (signedIn !== undefined) {
+						const joined = await store.redeemInvite({ link, person: signedIn }, ctx);
+						return joined.kind === "joined" ? linkAnswer(open(joined.path)) : { kind: "error", status: 403 };
+					}
+					const made = await store.redeemInvite({ link }, ctx);
+					if (made.kind !== "made") return { kind: "error", status: 403 };
+					const flow = await ctx.get(SignInFlow, {});
+					await flow.identify({ provider: INVITE, subject: made.person, person: made.person }, ctx);
+					const done = await flow.complete(
+						{
+							provider: INVITE,
+							subject: made.person,
+							name: made.name,
+							makes: "none",
+							label: browserLabel(request.headers.get("user-agent")),
+							kind: "browser",
+						},
+						ctx,
+					);
+					if (done.kind !== "signed-in") return { kind: "error", status: 403 };
+					if (!made.several && !(await spent(store, link, made.person, done.issued.id, ctx))) {
+						return { kind: "error", status: 403 };
+					}
+					return linkAnswer(open(made.path), done.issued.token);
+				},
+			},
+		});
+	});
+}
+
+/**
+ * Spends one-use `link` for `person`, whose sign-in `signIn` was just issued: whether this completion won. A lost spend
+ * (another completion spent it first) or a spend that fails revokes the sign-in, which no browser got: only the
+ * completion that spends the link keeps one. A failure is thrown on as it was.
+ */
+async function spent(
+	store: Reference<typeof ThingsStore>,
+	link: string,
+	person: string,
+	signIn: string,
+	ctx: Ctx,
+): Promise<boolean> {
+	const revoke = async () => (await ctx.get(SignIns, {})).revoke({ person, id: signIn }, ctx);
+	let answer: Spent;
+	try {
+		answer = await store.spendInvite({ link, person }, ctx);
+	} catch (error) {
+		await revoke().catch((cause: unknown) =>
+			reportError("sign-in: an invite's undelivered sign-in could not be revoked", cause, ctx),
+		);
+		throw error;
+	}
+	if (answer.kind === "lost") await revoke();
+	return answer.kind === "spent";
+}
+
+/**
+ * Where a redeemed link opens: the workspace's address, its full path of ids from Pi (`path`), naming no app or view:
+ * the page host resolves what draws it.
+ */
+function open(path: readonly string[]): string {
+	return `/w/${path.map(encodeURIComponent).join("/")}`;
+}
+
+/**
+ * The person the request is signed in as, if it is a person's sign-in and the person still exists (a browser signed in
+ * as a removed person redeems as an anonymous one).
+ */
+async function personOf(ctx: Ctx, store: Reference<typeof ThingsStore>): Promise<string | undefined> {
+	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
+	const me = ctx.principal as P4Principal | undefined;
+	if (me?.kind !== "person") return undefined;
+	return (await store.persons.one.page({ person: me.id }, 1, ctx)).items.length > 0 ? me.id : undefined;
+}

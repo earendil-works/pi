@@ -242,7 +242,7 @@ test("TUI: templates and skills join slash completion after commands, and expand
 
 test(
 	"real worker: /template and /skill: typed in the TUI editor are expanded and sent; the skill block shows collapsed",
-	{ skip: Number(process.versions.node.split(".")[0]) < 26, timeout: 60000 },
+	{ skip: Number(process.versions.node.split(".")[0]) < 26 },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
@@ -267,7 +267,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));
@@ -275,27 +275,23 @@ test(
 		// The templates arrive from the worker shortly after the session opens, and the completion list is computed per
 		// keystroke: retype the last character until it lists the template.
 		let typed = Date.now();
-		await poll(
-			async () => {
-				if ((await screen()).includes("greet")) return true;
-				if (Date.now() - typed > 250) {
-					typed = Date.now();
-					terminal.sendInput("\x7f");
-					terminal.sendInput("e");
-				}
-				return false;
-			},
-			10000,
-			"completion",
-		);
+		await poll(async () => {
+			if ((await screen()).includes("greet")) return true;
+			if (Date.now() - typed > 250) {
+				typed = Date.now();
+				terminal.sendInput("\x7f");
+				terminal.sendInput("e");
+			}
+			return false;
+		}, "completion");
 		for (const char of "et world") terminal.sendInput(char);
 		terminal.sendInput("\x1b");
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("Echo: Hello world!"), 20000, "template sent");
+		await poll(async () => (await screen()).includes("Echo: Hello world!"), "template sent");
 		for (const char of "/skill:deploy go") terminal.sendInput(char);
 		terminal.sendInput("\x1b");
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("[skill] deploy"), 20000, "skill block");
+		await poll(async () => (await screen()).includes("[skill] deploy"), "skill block");
 		assert(!(await screen()).includes("Run the deploy script."), "collapsed until Ctrl+O");
 	},
 );

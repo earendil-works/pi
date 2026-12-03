@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { ContentReads, identityOf } from "../../../src/node/plugins/content-reads.ts";
+import { waitFor } from "../../wait-for.ts";
 import { makePipe } from "../pipes.ts";
 import { tempRoot } from "./support.ts";
 
@@ -133,7 +134,7 @@ describe("what a read gives", () => {
 			else opens.statHeld = held.promise;
 			try {
 				const read = new ContentReads().read(file, withAbortSignal(controller.signal, context));
-				await vi.waitFor(() => expect(step === "open" ? opens.waiting.length : opens.stats).toBe(1));
+				await waitFor(() => expect(step === "open" ? opens.waiting.length : opens.stats).toBe(1));
 				controller.abort(new Error("cancel Apply"));
 				release();
 				held.resolve();
@@ -220,7 +221,7 @@ describe("the limiter", () => {
 		const reads = new ContentReads();
 		const controller = new AbortController();
 		const all = files.map((file) => reads.read(file, withAbortSignal(controller.signal, context)));
-		await vi.waitFor(() => expect(opens.asked).toBe(8));
+		await waitFor(() => expect(opens.asked).toBe(8));
 		controller.abort(new Error("cancel Apply"));
 		// The 24 waiting ones leave at once, the 8 admitted ones still held: no read waits for a descriptor it won't use.
 		expect(await Promise.all(all.slice(8))).toEqual(files.slice(8).map(() => undefined));
@@ -237,7 +238,7 @@ describe("the limiter", () => {
 		Object.assign(opens, { held: true, open: 0, most: 0, asked: 0 });
 		const reads = new ContentReads();
 		const held = files.map((file) => reads.read(file, context));
-		await vi.waitFor(() => expect(opens.asked).toBe(8));
+		await waitFor(() => expect(opens.asked).toBe(8));
 		const calls: string[] = [];
 		const performed = reads.perform(async () => {
 			calls.push("ran");

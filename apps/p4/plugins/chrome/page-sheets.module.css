@@ -1,0 +1,32 @@
+/* The phone's sheets (page-sheets.tsx): the View sheet's two sections stacked; in each list the group labels and the
+ * entries' text line up with the sheet's title (the entries' highlight reaching into the sheet's padding), each entry
+ * and Sign out a touch target of 48 px (Elanor's x-large size, 3rem), the entries in the primary text colour; an inert
+ * crumb as text in the secondary colour, as tall as an entry, never a link. Elanor's tokens only. */
+
+.sections {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+.list {
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+}
+
+.list a {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	color: var(--semantic-color-text-primary);
+}
+
+.inert {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.action {
+	align-self: flex-start;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

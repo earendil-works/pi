@@ -2,12 +2,20 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-03
+
 ### Added
 
 - Added MCP `2026-07-28`, the stateless protocol revision. `McpClient` still sends `initialize` first, so servers of earlier revisions see no change. It switches to `server/discover` and the stateless revision only for servers that reject `initialize`. `protocol: "2026-07-28"` speaks only that revision. Supports multi round-trip requests (answered with the client's request handlers, such as `roots/list`), the `Mcp-Method`, `Mcp-Name`, and `Mcp-Param-*` HTTP headers, and `logLevel` for servers' log messages. Based on [#12479](https://github.com/earendil-works/pi/pull/12479) by [@dmmulroy](https://github.com/dmmulroy) ([#10416](https://github.com/earendil-works/pi/issues/10416))
 - Added `McpClient.listen(filter)` for `subscriptions/listen` streams of `2026-07-28` servers, `McpInitializeRejectedError` for connections whose `initialize` and `server/discover` both failed, `McpTransport.sendsHeaders` for transports whose messages are HTTP requests, and the `connectTimeoutMs` client option
 - Added `protocol` to the shared `mcpServers` config fields (`"auto"` or `"2026-07-28"`)
 - Added hooks for MCP extensions on the stateless revision: `extensions` in `ClientCapabilities` and `ServerCapabilities`, and the `onExtensionResult` request option, which answers results of extension result types (such as `upload_required` of the files extension) with the `requestState` to send the request again with ([#12600](https://github.com/earendil-works/pi/issues/12600))
+- Added the `./config-schema` export: the `mcpServers` shape as a JSON Schema, which the config types derive from and applications build their published config schemas on ([#12563](https://github.com/earendil-works/pi/issues/12563))
+
+### Changed
+
+- `McpStdioServerConfig`, `McpHttpServerConfig`, and `McpOAuthConfig` are now derived from the config schema; `McpHttpServerConfig.type` now includes `"streamable-http"`, which the validator always accepted ([#12563](https://github.com/earendil-works/pi/issues/12563))
+- Updated `cross-spawn` to 7.1.2 for GHSA-ghv9-86vm-4v8m (command injection when spawning batch files through `cmd.exe` on Windows). On Windows, a line break in an argument passed through `cmd.exe` now throws, and a `command` with embedded arguments (such as `"npx -y foo"`) is quoted as one command and fails, as it already did on Linux ([#12729](https://github.com/earendil-works/pi/issues/12729))
 
 ## [1.7.0] - 2026-11-27
 

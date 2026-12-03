@@ -511,7 +511,7 @@ The artifacts plugin's full-text index in its own SQLite file:
 
 ```ts
 host.serve(ArtifactStore, (_, self) => {
-  const artifacts = self.state(Artifact);                         // keyed documents in the store
+  const artifacts = self.document(Artifact);                         // keyed documents in the store
   const blobs = self.get(SessionBlobs, {});
   const index = self.open(async () => openIndex(join(dir, "derived/artifacts/index.sqlite")), (db) => db.close());
 

@@ -205,7 +205,6 @@ describe("inline artifacts in Chromium", { skip: !browserTests }, () => {
 					inFrame(page, "document.getElementById('n').textContent")
 						.then((shown) => shown === text)
 						.catch(() => false),
-				20_000,
 				`the page shows ${text}`,
 			);
 		await shows(browser, "count 41");

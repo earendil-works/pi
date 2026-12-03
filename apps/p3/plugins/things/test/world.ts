@@ -60,6 +60,8 @@ export const RUNTIME: PluginFacet<P3Principal> = {
 /** A running test host. */
 export type World = {
 	readonly host: Host<P3Principal>;
+	/** The host's store, for runtime stubs that expose plugin maintenance. */
+	readonly store: ChordStore;
 	/** The store's SQLite file. */
 	readonly path: string;
 	/** What the host reported. */
@@ -83,7 +85,12 @@ export type Recording = "recorded" | "none";
  * Where a test host's store lives (`at`: the file of a store an older version wrote, which the caller removes; else a
  * file of its own) and how it records telemetry (`recorded` unless said).
  */
-export type WorldOptions = { readonly at?: string; readonly recording?: Recording };
+export type WorldOptions = {
+	readonly at?: string;
+	readonly recording?: Recording;
+	/** The base's runtime values the plugins under test read, served with the host's store; else the machine only. */
+	readonly runtime?: Omit<ServerRuntime, "store">;
+};
 
 /**
  * A host at `Server()` with the things plugin, the base's runtime (`RUNTIME`, unless `more` brings one), the test kind
@@ -92,7 +99,7 @@ export type WorldOptions = { readonly at?: string; readonly recording?: Recordin
 export async function world(
 	context: Context,
 	more: readonly PluginFacet<P3Principal>[] = [],
-	{ at, recording = "recorded" }: WorldOptions = {},
+	{ at, recording = "recorded", runtime }: WorldOptions = {},
 ): Promise<World> {
 	const dir = await mkdtemp(join(tmpdir(), "p3-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -107,12 +114,22 @@ export async function world(
 		readyTimeout: 5000,
 		onError: (error) => errors.push(error),
 	});
-	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [RUNTIME];
+	const ours =
+		runtime === undefined
+			? RUNTIME
+			: {
+					name: RUNTIME.name,
+					facet: defineFacet((facetHost) =>
+						facetHost.serve(ServerRuntime, { compose: () => ({ ...runtime, store }) }),
+					),
+				};
+	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [ours];
 	let facets: readonly PluginFacet<P3Principal>[] = [THINGS, ...base, BOARD, ...more];
 	const loaded = await host.load(facets, context);
 	if (loaded.failed.length > 0) throw new Error("world: plugins failed", { cause: loaded.failed[0]!.error });
 	return {
 		host,
+		store,
 		path,
 		errors,
 		count: (name) => {

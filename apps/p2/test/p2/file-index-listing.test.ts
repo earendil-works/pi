@@ -94,44 +94,40 @@ test("the daemon's listing has empty and hidden directories, skips node_modules 
 	}
 });
 
-test(
-	"a local session's index lists p2's data directory like any other, from either source",
-	{ timeout: 60_000 },
-	async (t) => {
-		const fixture = await startFixture();
-		t.after(() => fixture.close());
-		// The session works in the directory that holds p2's data directory (fixture: <root>/data next to <root>/workspace).
-		const root = resolve(fixture.workspace, "..");
-		mkdirSync(join(fixture.workspace, "src"), { recursive: true });
-		writeFileSync(join(fixture.workspace, "src", "parser.ts"), "");
-		mkdirSync(join(fixture.workspace, "emptydir"));
-		const owner = fixture.browser();
-		const session = (
-			await (await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)).create({ cwd: root }, BACKGROUND_CONTEXT)
-		).id;
-		const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
-		await whenLive(index);
-		const found = await index.complete({ query: "parser", limit: 10 }, BACKGROUND_CONTEXT);
-		assert.deepEqual(found.items[0], { path: "workspace/src/parser.ts", dir: false });
-		const all = await index.complete({ query: "", limit: 100 }, BACKGROUND_CONTEXT);
-		assert(all.items.length > 0);
-		// p2's data directory is no exception: sessions work in it (agent plugins in <data>/plugins).
-		const data = await index.complete({ query: "data/", limit: 100 }, BACKGROUND_CONTEXT);
-		assert(
-			data.items.some((item) => item.path === "data" || item.path.startsWith("data/")),
-			JSON.stringify(data.items.slice(0, 10)),
-		);
-		// Empty directories come only from the daemon's listing: a local session uses it where pi-env ships a daemon with it.
-		let daemon = false;
-		try {
-			daemon = await listsFiles(localDaemon());
-		} catch {
-			// No daemon for this system: the workspace's index.
-		}
-		const empty = await index.complete({ query: "emptydir", limit: 10 }, BACKGROUND_CONTEXT);
-		assert.equal(
-			empty.items.some((item) => item.path === "workspace/emptydir"),
-			daemon,
-		);
-	},
-);
+test("a local session's index lists p2's data directory like any other, from either source", async (t) => {
+	const fixture = await startFixture();
+	t.after(() => fixture.close());
+	// The session works in the directory that holds p2's data directory (fixture: <root>/data next to <root>/workspace).
+	const root = resolve(fixture.workspace, "..");
+	mkdirSync(join(fixture.workspace, "src"), { recursive: true });
+	writeFileSync(join(fixture.workspace, "src", "parser.ts"), "");
+	mkdirSync(join(fixture.workspace, "emptydir"));
+	const owner = fixture.browser();
+	const session = (
+		await (await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER)).create({ cwd: root }, BACKGROUND_CONTEXT)
+	).id;
+	const index = owner.hold(FileIndex, { session, conversation: 1 }, BACKGROUND_CONTEXT);
+	await whenLive(index);
+	const found = await index.complete({ query: "parser", limit: 10 }, BACKGROUND_CONTEXT);
+	assert.deepEqual(found.items[0], { path: "workspace/src/parser.ts", dir: false });
+	const all = await index.complete({ query: "", limit: 100 }, BACKGROUND_CONTEXT);
+	assert(all.items.length > 0);
+	// p2's data directory is no exception: sessions work in it (agent plugins in <data>/plugins).
+	const data = await index.complete({ query: "data/", limit: 100 }, BACKGROUND_CONTEXT);
+	assert(
+		data.items.some((item) => item.path === "data" || item.path.startsWith("data/")),
+		JSON.stringify(data.items.slice(0, 10)),
+	);
+	// Empty directories come only from the daemon's listing: a local session uses it where pi-env ships a daemon with it.
+	let daemon = false;
+	try {
+		daemon = await listsFiles(localDaemon());
+	} catch {
+		// No daemon for this system: the workspace's index.
+	}
+	const empty = await index.complete({ query: "emptydir", limit: 10 }, BACKGROUND_CONTEXT);
+	assert.equal(
+		empty.items.some((item) => item.path === "workspace/emptydir"),
+		daemon,
+	);
+});

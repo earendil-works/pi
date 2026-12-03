@@ -18,9 +18,8 @@ import {
 	type Watchable,
 } from "@earendil-works/p3/v1";
 import type { Probe } from "./access.ts";
-import { callerOf } from "./admission.ts";
 import { GroupPresence, ThingsStore } from "./contract.server.ts";
-import { type Caller, Group, partyKey, type Source } from "./contract.ts";
+import { type Caller, callerOf, Group, partyKey, type Source } from "./contract.ts";
 import { followProbe } from "./lists.ts";
 import { messages } from "./messages.ts";
 import { THINGS } from "./people.ts";

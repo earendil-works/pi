@@ -81,7 +81,7 @@ async function served(answer: Parameters<FakePiDev["answer"]>[1]) {
 				const found = await until(
 					account,
 					(now) => now !== null && done(now.models.map((model) => (model as { id: string }).id)),
-					within("the login's account", ctx, 10_000),
+					within("the login's account", ctx),
 				);
 				const shown = await until(login.login, (now) => now !== null, within("the login", ctx));
 				const full = found!.models as Model<Api>[];
@@ -100,7 +100,6 @@ async function served(answer: Parameters<FakePiDev["answer"]>[1]) {
 					).catalogs.one.page({ provider: "anthropic" }, 1, context)
 				).items,
 			(rows) => rows.length > 0,
-			10_000,
 		).then((rows) => rows[0]!.entry);
 	const catalogs = () => world.host.get(CatalogStore, {}, context);
 	/** Anthropic's stored timing. */
@@ -128,7 +127,6 @@ describe("the built-in types' catalogs", () => {
 		await eventually(
 			async () => [...new Set(fake!.hits.map(({ provider }) => provider))].sort(),
 			(requested) => requested.length === expected.length,
-			10_000,
 		);
 		assert.deepEqual([...new Set(fake!.hits.map(({ provider }) => provider))].sort(), expected);
 		assert.equal(fake!.hits.length, expected.length, "one request each");
@@ -185,10 +183,9 @@ describe("the built-in types' catalogs", () => {
 		await eventually(
 			async () => hitsOf("anthropic").length,
 			(count) => count === 2,
-			10_000,
 		);
 		assert.equal(hitsOf("anthropic")[1]!.ifNoneMatch, '"e1"');
-		await eventually(status, (now) => now !== null && now.checkedAt > Date.now() - 60_000, 10_000);
+		await eventually(status, (now) => now !== null && now.checkedAt > Date.now() - 60_000);
 		assert.deepEqual(await stored(), first, "the body stays");
 		assert.ok((await models((ids) => ids.includes(NEWER.id))).catalog.includes(NEWER.id));
 	});
@@ -203,7 +200,7 @@ describe("the built-in types' catalogs", () => {
 		const first = await stored();
 		failing = true;
 		await dueAgain(world, first);
-		await eventually(status, (now) => now !== null && now.failedAt > 0, 10_000);
+		await eventually(status, (now) => now !== null && now.failedAt > 0);
 		assert.equal(hitsOf("anthropic").length, 2);
 		assert.deepEqual(await stored(), first);
 		// The failure is stored: a reload does not request again at once.
@@ -230,7 +227,6 @@ describe("the built-in types' catalogs", () => {
 			await eventually(
 				async () => [hitsOf("anthropic").length, (await status())?.failedAt ?? 0] as const,
 				([count, failedAt]) => count === before + 1 && failedAt > 0,
-				10_000,
 			);
 			assert.deepEqual(await stored(), first, bad);
 		}
@@ -256,7 +252,7 @@ describe("the built-in types' catalogs", () => {
 		const first = await stored();
 		streaming = true;
 		await dueAgain(world, first);
-		await eventually(status, (now) => now !== null && now.failedAt > 0, 10_000);
+		await eventually(status, (now) => now !== null && now.failedAt > 0);
 		const [, big] = hitsOf("anthropic");
 		assert.ok(big!.sent < total / 2, `the reader stopped early: ${big!.sent} bytes sent`);
 		assert.deepEqual(await stored(), first);
@@ -274,7 +270,7 @@ describe("the built-in types' catalogs", () => {
 		declaring = true;
 		const started = Date.now();
 		await dueAgain(world, first);
-		await eventually(status, (now) => now !== null && now.failedAt > 0, 10_000);
+		await eventually(status, (now) => now !== null && now.failedAt > 0);
 		// At once, not at the request's ten seconds: the declared length alone refuses it.
 		assert.ok(Date.now() - started < 5_000);
 		assert.deepEqual(await stored(), first);

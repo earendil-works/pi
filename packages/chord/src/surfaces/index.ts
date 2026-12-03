@@ -33,7 +33,9 @@ export {
 	type MessageArgs,
 	type Messages,
 	type MessagesOf,
+	type MessagesSource,
 	type MessageValue,
+	renderMessage,
 	type Translator,
 } from "./messages.ts";
 export {

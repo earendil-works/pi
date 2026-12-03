@@ -134,12 +134,13 @@ would keep Write from Everyone here.
 
 **Rule.** No precedence: a party's ticks are the union of every route it counts as. The routes:
 - Everyone here, the person's groups, rows written above (for a thing linked above), being the maker, being an owner,
-  and other ticks that give this one (a tick may give another tick: chapter 13b's Moderate gives Export, a tick that
-  gives no member, only a yes the kind checks with `granted.has("export")`).
+  and other ticks that give this one (a tick may give another tick: notes' Write gives Read, chapter 3; chapter 13b's
+  Moderate gives Export, a tick that gives no member, only a yes the kind checks with `granted.has("export")`).
 
 Withholding:
 - **✕ on a person's own row withholds the tick by every route** for that person, here and below, the owner route
-  included.
+  included, but not where another tick they hold gives it: with Write in effect, a ✕ on Leo's Read leaves Read in
+  effect, and the cell shows the ✕ with "given by Write".
 - **✕ on Everyone here or a group** takes away only that route.
 - **✕ on the Agents row vetoes every agent route** here and below: the session agent rows, an agent maker's rows, all of
   them. A local ✓ under such a veto draws ✓ with "withheld for agents".
@@ -188,21 +189,28 @@ Every form that gives or withholds ticks stands on the same three layers. Use th
 
 1. **Data and write.** `WhoMay { workspace, thing }` is live, one line per party with its label and cells, filtered by
    the people rules of chapter 6. `Workspace.setTick({ thing, party, tick, value })` writes one local cell (this
-   workspace, party, tick); `value` is `"none" | "given" | "withheld"`. Other sources' rows (the maker's, the kind's
-   defaults) stay. `thing` may be the workspace itself: its own ticks (Make, Link, Hide, ...) are set the same way. A
-   row for a party not shown yet is added by setting a tick for it.
+   workspace, party, tick): its manual row, an act by hand (who clicked isn't stored, and no cleanup takes it back);
+   `value` is `"none" | "given" | "withheld"`. Other sources' rows (the maker's, the kind's defaults) stay, as routes.
+   `thing` may be the workspace itself: its own ticks (Make, Link, Hide, ...) are set the same way. A row for a party
+   not shown yet is added by setting a tick for it.
 2. **Headless.** `useWhoMay(workspace, thing, { ticks?, parties? })` answers `{ kind: "loading" }`,
-   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, set, toggle }`. A line is `{ party, label, cells }`; a cell
-   is `{ local, effective, look, next, canTurn: { on, off }, reason? }`:
-   - `local` is the cell's own value, `effective` whether the party has the tick after every route;
+   `{ kind: "denied" }` or `{ kind: "ready", ticks, lines, moreAfter, more, set, toggle }`. A line is
+   `{ party, key, rank, label, unnamed, sort, cells }` (Everyone here and Agents first, then by label, an agent the
+   reader may not name last: `label: ""`, `unnamed: true`, worded by the page; `cells` by column name); a cell is
+   `{ local, effective, others, look, next, canTurn: { on, off }, reason? }`:
+   - `local` is the cell's own value, `effective` whether the party has the tick after every route (a tick another
+     tick gives included), `others` whether another route gives it;
    - `look` is `"given" | "withheld" | "inherited" | "empty" | "locked"` (✓, ✕, greyed ✓, empty, an owner's Manage
      ticks);
-   - `next` lists the values a click may write, in the cycle's order; `reason` says why a change isn't offered.
+   - `next` lists the values a click may write, in the cycle's order; `canTurn` whether a switch may turn the effect
+     on or off (only where its write changes the effect); `reason` says why a change isn't offered, or by which route
+     a tick in effect comes.
    - `set(party, tick, value, ctx)` writes the local cell, as `setTick` does. `toggle(party, tick, on, ctx)` sets the
      local cell so that `effective` becomes `on`: off withholds when another route gives the tick, else clears; on
      gives, or clears a local ✕ when another route gives it. It is what a switch wants.
 3. **Component.** `<ShareAndTicks workspace thing layout? ticks? parties? />` draws the Who may table (`layout`:
-   `"table"`, `"cards"` or `"compact"`); the Share modal is that table in a modal or a phone sheet.
+   `"table"` or `"cards"`, by the viewport when left out: cards on a phone); the Share modal is that table in a modal or
+   a phone sheet.
 
 *The three layers: the component and any custom form share the hook; the hook reads `WhoMay` and writes through
 `setTick`.*
@@ -262,7 +270,7 @@ The modal holds `<ShareAndTicks workspace thing />`, which any view may also emb
 ### `send-switches.tsx`: "may write to the agent"
 
 **Problem.** A session's ticks on its agents live on one thing, its agent thing (chapter 11). Its full table has five
-ticks (Read, Send, Stop, Model & location, Archive) and every party; Anna wants one question per person. **Example.**
+ticks (Read, Send, Stop, Configure, Archive subagents) and every party; Anna wants one question per person. **Example.**
 Everyone here has Send on Weekly shop's agent thing by default, so Leo has it; Kim, a guest, doesn't (the agent thing
 gives guests Read only). Turning Leo off must withhold Leo's own row, not take Everyone's Send from Gran too; turning
 Kim on must give her row Send. **Rule.** A switch is one tick for one kind of party: show `effective`, write with
@@ -284,7 +292,7 @@ export function SendSwitches({ session, agent }: { session: string; agent: strin
     <fieldset>
       <legend>{t("whoMaySend")}</legend>
       {form.lines.map((line) => {
-        const cell = line.cells.get("send")!;                     // the form asked for exactly this tick
+        const cell = line.cells.send!;                            // the form asked for exactly this tick
         return (
           <label key={partyKey(line.party)} title={cell.reason}>
             <input type="checkbox" checked={cell.effective}
@@ -322,7 +330,7 @@ import { makeTick } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1";
 
 // what Anna's four clicks write: Leo may make notebooks, link, hide and rename in Kids' corner
-// (ws: Kids' corner's Workspace, from useWorkspace, narrowed with withGranted(ws, "setTick"): Anna's Manage ticks)
+// (ws: Kids' corner's Workspace, from useWorkspace, narrowed with withTicks(ws, "manageTicks"): Anna's Manage ticks)
 const leo = { kind: "person", person: leoId } as const;
 for (const tick of [makeTick(NotesKind), "link", "hide", "rename"])
   await ws.setTick({ thing: kidsCorner, party: leo, tick, value: "given" }, ctx);
@@ -342,8 +350,9 @@ traced what his page does; [chapter 15](15-under-the-hood.md#admission-and-seals
 **Anna withholds Write on the Agents row in Weekly shop.** Groceries is linked above, so ✕ is the only value
 offered. It vetoes Write for every agent route in Weekly shop and below. The session's held list publishes Groceries
 with Read only; the notes part of chapter 2 is called again and offers `notes_read` on Groceries but no
-`notes_write`. A script that already holds the old tool list gets a refusal at the call, because `notes_write`
-re-checks the reference (`withGranted` in `execute`).
+`notes_write`, so the next request's tools have none. A script that already holds the old tool list is refused at the
+call: `notes_write` is no longer installed ("Tool notes_write is not available"); a call already past that point meets
+the reference's own check (`withTicks` in `execute`).
 
 **Anna tries to withhold Manage ticks from herself in Family.** The cell shows locked: she is an owner, and an owner's
 Manage ticks can't be withheld. `next` offers nothing, and a hand-made `setTick` is refused.

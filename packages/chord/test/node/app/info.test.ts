@@ -52,5 +52,5 @@ describe("start data", () => {
 		expect(shown.start.value).toEqual({ project: "project|p7" });
 		shown.release();
 		await app.close(context);
-	}, 60_000);
+	});
 });

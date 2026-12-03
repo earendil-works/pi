@@ -8,16 +8,18 @@
 // root discovery refuses rejects.
 
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, local, type P4Principal, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
+import { NotesKind } from "../plugins/notes/contract.ts";
+import { ThingKinds } from "../plugins/things/contract.server.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import { ANN, letIn, PROBE } from "./support.ts";
+import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts";
 import { collected, within } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
@@ -86,7 +88,7 @@ describe("testPlugin's directories", () => {
 
 describe("testServer", () => {
 	it("loads the plugins under test beside the built-in ones; stop keeps the data directory, close removes it", async () => {
-		const t = await testServer({ plugins: [plugin, PROBE] }, context);
+		const t = await testServer({ plugins: [plugin, PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		const dataDir = await t.host.root(
 			async (ctx) => (await ctx.get(Dir, {})).dir.value,
 			within("the plugin", context),
@@ -106,13 +108,52 @@ describe("testServer", () => {
 		assert.equal(await exists(dataDir), false);
 	});
 
+	it("leaves out the built-in plugins named, and refuses a name that is no built-in plugin", async () => {
+		const kinds = async (options: { readonly leaveOut?: readonly string[] }) => {
+			const t = await testServer(options, context);
+			try {
+				return [...(await t.host.registry(ThingKinds, context)).value.keys()];
+			} finally {
+				await t.close(context);
+			}
+		};
+		assert.ok((await kinds({})).includes(NotesKind.name));
+		assert.ok(!(await kinds({ leaveOut: ["notes"] })).includes(NotesKind.name));
+		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
+	});
+
+	// Astra, ERNDL-1271 round 1, should 9: links relative to the temporary root, and any directory taken for a plugin.
+	it("leaves out of a root of its own (a relative path) as of the built-in one, and refuses a directory that is no plugin", async () => {
+		const relativeRoot = await testServer({ builtIn: "plugins", leaveOut: ["chrome"] }, context);
+		try {
+			const kinds = await relativeRoot.host.registry(ThingKinds, within("the things registry", context));
+			assert.ok(kinds.value.has(NotesKind.name));
+		} finally {
+			await relativeRoot.close(context);
+		}
+		const copy = await mkdtemp(join(tmpdir(), "p4-built-in-copy-"));
+		try {
+			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			await mkdir(join(copy, "build-notes"));
+			await assert.rejects(
+				testServer({ builtIn: copy, leaveOut: ["build-notes"] }, context),
+				/leaveOut names no built-in plugin: build-notes/,
+			);
+		} finally {
+			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		try {
 			const asked = (headers: Record<string, string>) =>
 				fetch(`http://127.0.0.1:${t.port}/_probe/principal`, { headers, signal: context.abortSignal });
 			const signedIn = await asked({ authorization: `Bearer ${t.token(ANN)}` });
-			assert.deepEqual(await signedIn.json(), ANN);
+			// A person's token carries a sign-in of its own, as the sign-in plugin's do.
+			const { signIn, ...person } = (await signedIn.json()) as P4Principal & { signIn?: string };
+			assert.deepEqual(person, ANN);
+			assert.equal(typeof signIn, "string");
 			assert.equal((await asked({})).status, 401);
 			assert.equal((await asked({ authorization: "Bearer not-a-token" })).status, 401);
 		} finally {
@@ -167,7 +208,7 @@ describe("testServer", () => {
 
 	// Astra S5, review round 4: the first handle's close after a restart removed the data directory under the new server.
 	it("hands the data directory over at a restart: the first handle's close leaves it to the new server", async () => {
-		const t = await testServer({ plugins: [PROBE] }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 		await letIn(t.host, "s1", ANN, context);
 		const next = await t.restart(context);
 		try {

@@ -203,8 +203,9 @@ export function grantedSetOf(spec: Case, version: number, names: readonly string
 }
 
 /**
- * What a binding of version `version` has of `granted`, its provider at `provider` (D153 Q1): a tick of its version
- * when every tick it became is granted (none when removed), its grantable members by name.
+ * What a binding of version `version` has of `granted`, its provider at `provider` (design §7, "Ticks across versions";
+ * ERNDL-1358): a tick of its version when every tick it became is granted (none when removed) and every member it gives
+ * there is granted, or removed since (then granted through it); its grantable members by name.
  */
 export function grantedAtOf(
 	spec: Case,
@@ -213,14 +214,36 @@ export function grantedAtOf(
 	granted: ReadonlySet<string>,
 ): ReadonlySet<string> {
 	if (version === provider) return granted;
+	const ticks = ticksAt(spec, version);
+	const present = membersAt(spec, provider);
 	const names = new Set<string>();
 	for (const [tick, now] of imagesOf(spec, version, provider)) {
-		if (now.length > 0 && now.every((name) => granted.has(name))) names.add(tick);
+		if (now.length === 0 || !now.every((name) => granted.has(name))) continue;
+		const gives = givenThrough(ticks, tick);
+		if (![...gives].every((member) => !present.has(member) || granted.has(member))) continue;
+		names.add(tick);
+		for (const member of gives) if (!present.has(member)) names.add(member);
 	}
 	for (const [member] of membersAt(spec, version)) {
 		if (poolOf(spec, member).grantable && granted.has(member)) names.add(member);
 	}
 	return names;
+}
+
+/** The members tick `tick` of `ticks` gives, directly or through the ticks it gives. */
+function givenThrough(ticks: ReadonlyMap<string, readonly string[]>, tick: string): ReadonlySet<string> {
+	const members = new Set<string>();
+	const seen = new Set<string>();
+	const visit = (name: string): void => {
+		if (seen.has(name)) return;
+		seen.add(name);
+		for (const given of ticks.get(name)!) {
+			if (ticks.has(given)) visit(given);
+			else members.add(given);
+		}
+	};
+	visit(tick);
+	return members;
 }
 
 /** The members of version `version` (from 1) and their shapes, in pool order. */

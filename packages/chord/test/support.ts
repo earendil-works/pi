@@ -38,7 +38,7 @@ import {
 import { ChordError, isChordError, type MessageData, PluginError, type Principal } from "../src/data/index.ts";
 import { PROTOCOL_VERSION } from "../src/data/internal.ts";
 import type { Op } from "../src/delta/index.ts";
-import { defineState } from "../src/documents/index.ts";
+import { defineDocument } from "../src/documents/index.ts";
 import type { Attempt } from "../src/host/attempt.ts";
 import {
 	allow,
@@ -86,7 +86,7 @@ import { evolveTable } from "../src/store/table-evolve.ts";
 import { TableHandle, type TableOwner } from "../src/store/table-handle.ts";
 import { prepareTables } from "../src/store/table-migration.ts";
 import type { NativeWatchHandle, Watchable, WatchCall, WatchHandle } from "../src/watch.ts";
-import { compileCounting } from "./sqlite/helpers.ts";
+import { compileCounting, listCounting, visitCounting } from "./sqlite/helpers.ts";
 
 /** Counts of the `chord.data.*` counters. */
 export type Counts = { walks: number; validations: number; compilations: number };
@@ -106,13 +106,31 @@ export async function counted(work: (context: Context) => void): Promise<Counts>
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
-/** Expects every referent to be collected once nothing else holds it. */
+/**
+ * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate and a full
+ * collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds) only to say which
+ * failure it is: collected later (pending work the case did not wait for) or still retained (a real retainer).
+ */
 export async function expectCollected(...refs: WeakRef<object>[]): Promise<void> {
-	for (let round = 0; round < 10 && refs.some((ref) => ref.deref() !== undefined); round++) {
+	const collected = await collectedWithin(refs, 10);
+	if (collected.every(Boolean)) return;
+	const later = await collectedWithin(refs, 200);
+	const which = later.every(Boolean)
+		? "collected later: pending async work the case did not wait for"
+		: "still retained: a real retainer";
+	// A failure with the reason; the verdict never turns a miss into a pass.
+	expect(collected, `not collected within 10 rounds, ${which} (collected later: ${JSON.stringify(later)})`).toEqual(
+		refs.map(() => true),
+	);
+}
+
+/** Which of `refs` are collected after up to `rounds` rounds of an immediate and a full collection. */
+async function collectedWithin(refs: readonly WeakRef<object>[], rounds: number): Promise<boolean[]> {
+	for (let round = 0; round < rounds && refs.some((ref) => ref.deref() !== undefined); round++) {
 		await new Promise((resolve) => setImmediate(resolve));
 		gc();
 	}
-	expect(refs.map((ref) => ref.deref() === undefined)).toEqual(refs.map(() => true));
+	return refs.map((ref) => ref.deref() === undefined);
 }
 
 /** The heap in use once pending work ran and garbage was collected, repeatedly. */
@@ -299,6 +317,25 @@ export async function compileCountingStore(options?: {
 }): Promise<{ readonly store: ChordStore; compiles(): number }> {
 	const { db, compiles } = compileCounting();
 	return { store: await openStore(sqliteBackend(db), BACKGROUND_CONTEXT, options), compiles };
+}
+
+/**
+ * A store on a `:memory:` facade counting the list values its reads bind (`sqlite/helpers.ts`' `listCounting`): a read
+ * naming n values binds n at every page.
+ */
+export async function listCountingStore(): Promise<{ readonly store: ChordStore; listed(): number }> {
+	const { db, listed } = listCounting();
+	return { store: await openStore(sqliteBackend(db), BACKGROUND_CONTEXT), listed };
+}
+
+/**
+ * A store on a `:memory:` facade counting the rows its reads' own-table loops reach (`sqlite/helpers.ts`'
+ * `visitCounting`): a page that seeks to its cursor reaches its rows, one that tests the cursor row by row every row
+ * before it again.
+ */
+export async function visitCountingStore(): Promise<{ readonly store: ChordStore; visits(): number }> {
+	const { db, visits } = visitCounting();
+	return { store: await openStore(sqliteBackend(db), BACKGROUND_CONTEXT), visits };
 }
 
 /** A statement of the Node facade's transactions a test can make fail. */
@@ -536,6 +573,16 @@ export class RawPeer {
 	}
 }
 
+/**
+ * Takes `bound` messages from `peer` until `count` holds are bound (the holds of an origin that bind in one turn share
+ * one): their ids, in the order they arrived.
+ */
+export async function boundHolds(peer: RawPeer, count: number): Promise<number[]> {
+	const ids: number[] = [];
+	while (ids.length < count) for (const { hold } of (await peer.next("bound")).holds) ids.push(hold);
+	return ids;
+}
+
 /** A part's value as its owner reads it: opened (inflated when deflated) without limits, and parsed. */
 export function partValue(part: Part): unknown {
 	const unlimited = { part: Number.POSITIVE_INFINITY, decoded: Number.POSITIVE_INFINITY };
@@ -735,7 +782,7 @@ export const PlacedNotes = remote("app.placed-notes", {
 	...NOTES_MEMBERS,
 });
 
-const NotesDoc = defineState("notes", {
+const NotesDoc = defineDocument("notes", {
 	schema: obj({ list: arr(obj({ text: str() })) }),
 	version: 1,
 	initial: () => ({ list: [] }),
@@ -762,7 +809,7 @@ export function serveNotes(
 ): NotesProbe {
 	const probe: NotesProbe = { waits: [], factories: [] };
 	host.serve(NoteStore, (_, self) => {
-		const doc = self.state(NotesDoc);
+		const doc = self.document(NotesDoc);
 		return {
 			list: self.derive([doc], ([d]) => d.list),
 			add: async ({ text }, ctx) => {
@@ -857,7 +904,7 @@ export function serveMatch(h: FacetHost<TestPrincipal>, probe: MatchProbe): void
 }
 
 /** Event tickers on one host (decision "Events: fire-and-forget members"). */
-const TickerCounter = defineState("ticker-counter", {
+const TickerCounter = defineDocument("ticker-counter", {
 	schema: obj({ n: int() }),
 	version: 1,
 	initial: () => ({ n: 0 }),
@@ -896,7 +943,7 @@ export type TickerProbe = {
 export function serveTickers(h: FacetHost, probe: TickerProbe): void {
 	h.serve(Ticker, (_, self) => {
 		const ticks = self.events<Sample>();
-		const counter = self.state(TickerCounter);
+		const counter = self.document(TickerCounter);
 		probe.sources.push(ticks);
 		probe.selves.push(self);
 		return {

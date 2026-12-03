@@ -19,7 +19,7 @@ import {
 import { broken, ChordError } from "../../src/data/index.ts";
 import type * as Delta from "../../src/delta/index.ts";
 import { decoder } from "../../src/delta/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import {
 	allow,
 	type Ctx,
@@ -86,7 +86,7 @@ vi.mock("../../src/delta/index.ts", async (importOriginal) => {
 /** Every hold started while this file runs, weakly. */
 const holds = instancesOf(Hold, "start");
 
-const N = defineState("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const N = defineDocument("n", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 
 /** `half` throws once `n` is 2: a member failing after the object is live (W1). */
 const Halves = remote("app.halves", {
@@ -104,7 +104,7 @@ const HALVES = wireNames(Halves);
 async function halves() {
 	const linked = await rawLinked((h) =>
 		h.serve(Halves, (_, _principal, self) => {
-			const n = self.state(N);
+			const n = self.document(N);
 			return {
 				n,
 				half: self.derive([n], ([{ n }]) => {
@@ -186,8 +186,8 @@ forEachCodec(() => {
 			const { peer, set } = await halves();
 			hold(peer, 0, Halves);
 			hold(peer, 1, Halves);
-			await peer.next("bound");
-			await peer.next("bound");
+			// Both bind when the object goes live, in one turn: one `bound` answers both.
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
 			await set(2);
 			const state = await peer.next("state");
 			const failed = [
@@ -212,7 +212,7 @@ forEachCodec(() => {
 		it("reach a client's watch over the link as one failure call, then the healed value: the watch stays open", async () => {
 			const { server, client } = await linked((h) =>
 				h.serve(Halves, (_, _principal, self) => {
-					const n = self.state(N);
+					const n = self.document(N);
 					return {
 						n,
 						half: self.derive([n], ([{ n }]) => {
@@ -448,8 +448,8 @@ forEachCodec(() => {
 			expect(peer.kinds()).toEqual(["hello", "loading", "loading", "failed", "failed"]);
 			expect((await peer.next("failed")).retryIn).toBe(2_000);
 			await vi.advanceTimersByTimeAsync(2_000);
-			await peer.next("bound");
-			await peer.next("bound");
+			// The attempt that goes live binds both holds in one turn: their first `bound`, one message.
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
 			expect(peer.kinds()).toEqual(["hello", "loading", "loading", "failed", "loading", "loading"]);
 		});
 
@@ -526,7 +526,7 @@ forEachCodec(() => {
 				});
 				h.serve(Halves, (_, _principal, self) => {
 					const core = self.get(Core, {});
-					const n = self.state(N);
+					const n = self.document(N);
 					return {
 						n,
 						half: self.derive([core.n], ([c]) => c),
@@ -572,7 +572,7 @@ forEachCodec(() => {
 		/** A server serving `Tally` (lingering a minute) and `Fresh` (not lingering, its native's close waits for `closing`). */
 		async function served(closing: Promise<void>) {
 			const serve = (self: Self) => {
-				const doc = self.state(N);
+				const doc = self.document(N);
 				return {
 					n: doc,
 					bump: async (ctx: Context) => {
@@ -660,7 +660,7 @@ async function retiring() {
 				name: "@test/app",
 				facet: defineFacet<TestPrincipal>((h) =>
 					h.serve(Retiring, (_, _principal, self) => {
-						const doc = self.state(N);
+						const doc = self.document(N);
 						return {
 							doc,
 							big: self.derive([doc], ([{ n }]) => n > 10),
@@ -937,7 +937,7 @@ const ShownV2 = evolve(Shown, (e) => e.state("label", obj({ text: str() })));
 /** Serves `Shown` labelled `label` (with a native when `native`); `bump` adds 1 to its in-memory counter. */
 function serveShown(h: FacetHost<TestPrincipal>, label: string, native = false): void {
 	h.serve(Shown, (_, _principal, self) => {
-		const doc = self.state(N);
+		const doc = self.document(N);
 		if (native)
 			self.open(
 				async () => label,
@@ -961,7 +961,7 @@ function serveShownV2(h: FacetHost<TestPrincipal>, text: string, accept: boolean
 	h.serve(
 		ShownV2,
 		(_, _principal, self) => {
-			const doc = self.state(N);
+			const doc = self.document(N);
 			return {
 				label: constant({ text }),
 				n: self.derive([doc], ([d]) => d.n),
@@ -1117,7 +1117,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 				h.serve(
 					Two,
 					(_, _principal, _admitted, self) => {
-						const doc = self.state(N);
+						const doc = self.document(N);
 						const ping = async () => 7;
 						const bump = async (ctx: Context) => {
 							await doc.change((draft) => {
@@ -1144,7 +1144,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 			h.serve(
 				Two,
 				(_, _principal, _admitted, self) => ({
-					label: self.derive([self.state(N)], ([d]) => `n ${d.n}`),
+					label: self.derive([self.document(N)], ([d]) => `n ${d.n}`),
 					bump: async () => 0,
 					ping: async () => 7,
 				}),
@@ -1231,7 +1231,7 @@ describe("holds across a reload (slice 7b §6)", () => {
 						async () => code,
 						() => {},
 					);
-					const doc = self.state(N);
+					const doc = self.document(N);
 					const job = self.job(Wait, {
 						run: (_args, ctx) =>
 							new Promise<string>((resolve) =>
@@ -1408,11 +1408,11 @@ describe("holds across more than one reload (fix round 1)", () => {
 			state: { x: int() },
 			methods: { set: method(int()) },
 		});
-		const Doc = defineState("wire", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const Doc = defineDocument("wire", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const facet = (choice: { kind: "constant"; n: number } | { kind: "dynamic" }) =>
 			defineFacet<P>((h) =>
 				h.serve(Type, (_, _principal, self) => {
-					const doc = self.state(Doc);
+					const doc = self.document(Doc);
 					return {
 						x: choice.kind === "constant" ? constant(choice.n) : self.derive([doc], ([value]) => value.n),
 						set: async (n: number, ctx: Context) => {
@@ -1619,8 +1619,8 @@ describe('calls over a link while a restart waits (decision "Reload restarts eve
 		members: { name: str(), entries: keyed(obj({ n: int() })), set: method(int()) },
 	});
 	const ENTRIES = { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }), keyed: true } as const;
-	const Entries = defineState("entries", ENTRIES);
-	const PersistedEntries = defineState("entries", { ...ENTRIES, persist: true, checkpointWhen: () => false });
+	const Entries = defineDocument("entries", ENTRIES);
+	const PersistedEntries = defineDocument("entries", { ...ENTRIES, persist: true, checkpointWhen: () => false });
 	/** A local type whose native opens once `opened` resolves. */
 	const Slow = local("app.gate-slow", { version: 1, params: {}, members: { name: str() } });
 	/** A remote object over the provider: `bump` answers its code's number. */
@@ -1650,7 +1650,7 @@ describe('calls over a link while a restart waits (decision "Reload restarts eve
 	function serveProvider(h: FacetHost<TestPrincipal>, name: string, options: { slow?: boolean; persisted?: boolean }) {
 		h.serve(Provider, (_, self) => {
 			if (options.slow === true) self.get(Slow, {});
-			const entries = self.state(options.persisted === true ? PersistedEntries : Entries);
+			const entries = self.document(options.persisted === true ? PersistedEntries : Entries);
 			return {
 				name: constant(name),
 				entries,
@@ -2124,6 +2124,19 @@ describe('calls in flight across a `loading` unbind (decision "Calls in flight s
 		expect(partValue((await peer.next("result")).value!)).toBe(3);
 		expect(ran).toEqual(["bump", "ping", "bump"]);
 		expect(peer.closed).toBe(false);
+		await server.close(context);
+	});
+
+	it('keeps rebindings under the window (decision "Answers go past the window"): another grant\'s third bound waits for an ack', async () => {
+		const { server, peer, reload } = await keptServer({ n: 1 }, { ack: false });
+		// The first bound (an answer) and B's rebinding (a push) fill the window.
+		await reload({ n: 2, grant: "b" });
+		expect((await peer.next("bound")).holds[0]!.granted).toEqual([]);
+		await reload({ n: 3, grant: "a" });
+		await transported();
+		expect(peer.kinds().filter((kind) => kind === "bound")).toEqual([]);
+		peer.ack();
+		expect((await peer.next("bound")).holds[0]!.granted).toEqual([0, 1]);
 		await server.close(context);
 	});
 
@@ -2663,6 +2676,246 @@ describe("a hold's follows (ERNDL-1242)", () => {
 		await transported();
 		// Nothing more went out for the hold: its only waiting ops were the unfollowed member's.
 		expect(peer.kinds()).toEqual([]);
+		await server.close(context);
+	});
+});
+
+describe('fresh starts and the window (decision "Answers go past the window")', () => {
+	/** A hold of board `board` by a raw peer, with `follows` when given. */
+	const boardHold = (
+		hold: number,
+		board: string,
+		follows?: { members: number[]; n: number },
+	): Extract<Message, { kind: "hold" }> => ({
+		kind: "hold",
+		hold,
+		type: Board.name,
+		version: Board.version,
+		fingerprint: Board.fingerprint,
+		params: jsonPart({ board }),
+		address: SERVER_ADDRESS,
+		...(follows === undefined ? {} : { follows }),
+	});
+
+	/** Its `list` followed: index 0 of the version's sorted state members. */
+	const LIST = { members: [0], n: 1 };
+
+	/** A raw guest peer on `world`'s server that acknowledges nothing by itself, after its `hello`. */
+	async function slowGuest(world: Awaited<ReturnType<typeof followedWorld>>): Promise<RawPeer> {
+		const [a, b] = memoryLinkPair();
+		world.server.accept(a, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+		const peer = new RawPeer(b, { ack: false });
+		await peer.next("hello");
+		return peer;
+	}
+
+	it("carries a page's rows in its first bounds: three boards held with their follows, every list in its bound, no ack", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		for (const [id, board] of ["a", "b", "c"].entries()) await store.add({ board, id, author: "ann" }, context);
+		const peer = await slowGuest(world);
+		// Three boards in three turns, each naming its list in its hold (ERNDL-1476): three answers past the window.
+		for (const [hold, board] of ["a", "b", "c"].entries()) {
+			peer.send(boardHold(hold, board, LIST));
+			const bound = await peer.next("bound");
+			const list = bound.holds[0]!.members.find(({ member }) => member === 0);
+			expect(partValue(list!.value)).toMatchObject({ rows: [{ id: hold }] });
+		}
+		await transported();
+		expect(peer.kinds()).toEqual([]);
+		await world.close();
+	});
+
+	it("keeps a rebinding's fresh start under the window: a readmitted list's first rows wait for an ack (Astra's round-3 case)", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		await store.add({ board: "b", id: 1, author: "ann" }, context);
+		// A relay playing the parent: its origin 1 is a tab that follows the board's list and acknowledges nothing.
+		const [a, b] = memoryLinkPair();
+		world.server.connect(a, { principal: { kind: "server" }, codec: testCodec() }, context);
+		const parent = new RawPeer(b, { ack: false });
+		const tabHold = { ...boardHold(0, "b", LIST), origin: 1, principal: { kind: "guest", session: "x" } };
+		parent.send(tabHold);
+		// The first binding read the list for the hold's follows: its rows are in the bound.
+		expect((await parent.next("bound")).holds[0]!.members.map(({ member }) => member)).toContain(0);
+		// Another consumer keeps the board live without its list.
+		const [c, d] = memoryLinkPair();
+		world.server.accept(c, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+		const other = new RawPeer(d);
+		other.send(boardHold(0, "b"));
+		await other.next("bound");
+		// The route denies the tab (the relay releases its hold: the list pauses), then admits it again: behind the
+		// fence, the relay's re-hold, marked a rebinding, with the same follow set.
+		parent.send({ kind: "release", origin: 1, hold: 0 });
+		parent.send({ kind: "ping" });
+		await parent.next("pong");
+		parent.send({ ...tabHold, rebind: true });
+		const again = await parent.next("bound");
+		// The list had no rows for it at the rebinding: they start fresh later.
+		expect(again.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
+		await transported();
+		// The first bound and the rebinding take both slots: the list's first rows belong to the rebinding, a push.
+		expect(parent.kinds()).not.toContain("state");
+		parent.ack(1);
+		expect((await parent.next("state")).holds[0]!.fresh).toEqual([{ member: 0, n: 1 }]);
+		await world.close();
+	});
+
+	it.each([
+		["before", true],
+		["after", false],
+	])(
+		"lets a follow newly naming the list %s a rebinding's snapshot wait under the window: one rule, its rows at the ack",
+		async (_when, before) => {
+			const world = await followedWorld();
+			const store = await world.server.get(Store, {}, context);
+			await store.add({ board: "b", id: 1, author: "ann" }, context);
+			// A relay playing the parent: its origin 1 is a tab that holds the board without its list, acking nothing.
+			const [a, b] = memoryLinkPair();
+			world.server.connect(a, { principal: { kind: "server" }, codec: testCodec() }, context);
+			const parent = new RawPeer(b, { ack: false });
+			const tabHold = { ...boardHold(0, "b"), origin: 1, principal: { kind: "guest", session: "x" } };
+			parent.send(tabHold);
+			await parent.next("bound");
+			// Another consumer keeps the board live without its list.
+			const [c, d] = memoryLinkPair();
+			world.server.accept(c, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+			const other = new RawPeer(d);
+			other.send(boardHold(0, "b"));
+			await other.next("bound");
+			// Denied and admitted again: the relay's re-hold, a rebinding; the tab then follows the list for the first time.
+			parent.send({ kind: "release", origin: 1, hold: 0 });
+			parent.send({ kind: "ping" });
+			await parent.next("pong");
+			parent.send({ ...tabHold, rebind: true });
+			const follow = () => parent.send({ kind: "follow", origin: 1, hold: 0, members: [0], n: 1 });
+			if (before) follow();
+			const again = await parent.next("bound");
+			if (!before) follow();
+			expect(again.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
+			await transported();
+			// Two in flight (the first bound, the rebinding): the rows are a push and wait, whichever side of the snapshot.
+			const fresh = () =>
+				parent.received.flatMap((message) =>
+					message.kind === "state" ? message.holds.flatMap(({ fresh }) => fresh) : [],
+				);
+			expect(fresh()).toEqual([]);
+			parent.ack(1);
+			await transported();
+			expect(fresh()).toEqual([{ member: 0, n: 1 }]);
+			await world.close();
+		},
+	);
+
+	it("lets a hold that joins a live board with its list paused have its rows under the window: its bound past it, the rows at the next slot", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		await store.add({ board: "b", id: 1, author: "ann" }, context);
+		const peer = await slowGuest(world);
+		// Two boards held without follows, in two turns: two bounds fill the window; board b is live, its list paused.
+		for (const [hold, board] of ["b", "c"].entries()) {
+			peer.send(boardHold(hold, board));
+			await peer.next("bound");
+		}
+		peer.send(boardHold(2, "b", LIST));
+		// It binds in the turn it arrives in, before the list ran for it: the bound goes past the window without the rows.
+		const bound = await peer.next("bound");
+		expect(bound.holds.map(({ hold, members }) => [hold, members.map(({ member }) => member)])).toEqual([[2, [2]]]);
+		await transported();
+		// The rows are a fresh start: a push, waiting for a slot. Three in flight: the second ack frees one.
+		expect(peer.kinds()).toEqual([]);
+		peer.ack();
+		await transported();
+		expect(peer.kinds()).toEqual([]);
+		peer.ack();
+		const rows = await peer.next("state");
+		expect(rows.holds.map(({ hold, fresh }) => [hold, fresh])).toEqual([[2, [{ member: 0, n: 1 }]]]);
+		expect(partValue(rows.holds[0]!.members[0]!.ops)).toMatchObject([["r", { rows: [{ id: 1 }] }]]);
+		await world.close();
+	});
+});
+
+describe('the cost of follows (decision "Answers go past the window", linear cost)', () => {
+	it("inspects O(N) for two follows of N members on a hold not yet bound: nothing compares a set with the last (Opus's round-5 case)", async () => {
+		const { server, peer } = await rawLinked((h) => serveFollowed(h, { boards: 0, mine: 0 }));
+		// A version the host does not serve: refused, waiting; its follow sets are kept, checked once it is placed.
+		peer.send({
+			kind: "hold",
+			hold: 0,
+			type: Board.name,
+			version: 9,
+			fingerprint: Board.fingerprint,
+			params: jsonPart({ board: "b" }),
+			address: SERVER_ADDRESS,
+		});
+		await peer.next("failed");
+		const width = 10_000;
+		const first = Array.from({ length: width }, (_, index) => index);
+		const second = first.map((index) => index + width);
+		const counted = countingInspections();
+		try {
+			peer.send({ kind: "follow", hold: 0, members: first, n: 1 });
+			peer.send({ kind: "follow", hold: 0, members: second, n: 2 });
+			await transported();
+			expect(counted.count()).toBeLessThanOrEqual(2 * width);
+		} finally {
+			counted.restore();
+		}
+		expect(peer.closed).toBe(false);
+		await server.close(context);
+	});
+
+	it("reads none of the previous set when a follow adds a member on a hold waiting to rebind (Astra's round-5 case)", async () => {
+		const state = Object.fromEntries("abcdefgh".split("").map((name) => [name, whileFollowed(int())]));
+		const Eight = remote("test.eight", { version: 1, params: {}, hostAddress: () => Server(), state });
+		const { server, peer } = await rawLinked(
+			(h) => h.serve(Eight, () => Object.fromEntries("abcdefgh".split("").map((name, at) => [name, constant(at)]))),
+			{ ack: false },
+		);
+		const eight = {
+			kind: "hold",
+			type: Eight.name,
+			version: Eight.version,
+			fingerprint: Eight.fingerprint,
+			params: jsonPart({}),
+			address: SERVER_ADDRESS,
+		} as const;
+		// Two first bounds fill the window: hold 3, marked a rebinding, waits for a slot while its follows change.
+		for (const hold of [1, 2]) {
+			peer.send({ ...eight, hold });
+			await peer.next("bound");
+		}
+		let reads = 0;
+		let counting = false;
+		const follow = Hold.prototype.follow;
+		Hold.prototype.follow = function (this: Hold, members: readonly number[], n: number) {
+			// The first set, watched: every index read of it while the second follow is handled counts.
+			const watched =
+				n === 1
+					? new Proxy(members, {
+							get(target, key, receiver) {
+								if (counting && typeof key === "string" && /^\d+$/.test(key)) reads++;
+								return Reflect.get(target, key, receiver);
+							},
+						})
+					: members;
+			counting = n === 2;
+			try {
+				return follow.call(this, watched, n);
+			} finally {
+				counting = false;
+			}
+		};
+		try {
+			peer.send({ ...eight, hold: 3, rebind: true });
+			peer.send({ kind: "follow", hold: 3, members: [0, 1, 2, 3, 4, 5, 6], n: 1 });
+			peer.send({ kind: "follow", hold: 3, members: [0, 1, 2, 3, 4, 5, 6, 7], n: 2 });
+			await transported();
+			expect(peer.closed).toBe(false);
+			expect(reads).toBe(0);
+		} finally {
+			Hold.prototype.follow = follow;
+		}
 		await server.close(context);
 	});
 });

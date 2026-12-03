@@ -1,17 +1,20 @@
-// The apply's numbers once it compares the bases (ERNDL-1295, D129), on a copy of the app (`test/copied.ts`) launched as
-// its owner starts it, p4 or p3 (`--app p3`, the A/B's other side, whose apply compares nothing):
+// The apply's numbers once it compares the bases (ERNDL-1295), on a copy of the app (`test/copied.ts`) launched as its
+// owner starts it, p4 or p3 (`--app p3`, the A/B's other side, whose apply compares nothing):
 // - the first apply after a start: it records the bases (the page's build, the server's and the workers' scans in the
 //   base child; p3 builds the page); the first launch's apart (cold), then warm launches;
 // - an apply after a base edit (the copy's `src/api/v1/worker.ts`, a workers' and the server's base file): checked, on
 //   p4, that it answers exactly that file as restart needed and compared every base; 20 rounds;
 // - an apply with nothing changed, the edit still named: 20 rounds;
-// - `--soak` (p4 only): the server's heap after garbage collection (no-op telemetry, D117; bytecode never flushed, so
-//   no flush shrinks a reading) after 1 to 1,000 applies, each after another base edit, read by the bench plugin's
-//   `bench.heap`, in KiB with the growth per apply since the reading before, so what the records and the sweeps keep per
-//   apply shows, and a plateau tells apart from a leak.
-// Every answer is checked: no step stopped, every host reloaded with no plugin failed. Run from apps/p4 with Node 26:
-// node --conditions=source --disable-warning=ExperimentalWarning bench/apply.ts [--app p3] [--soak]. Every launched
-// server is stopped however the bench ends (`launched.ts`).
+// - `--soak` (p4 only): the server's heap after garbage collection (no-op telemetry, as the in-memory recorder would
+//   grow the heap by design; bytecode never flushed, so no flush shrinks a reading) after 1 to 1,000 applies, each
+//   after another base edit, read by the bench plugin's `bench.heap`, with the growth per apply since the reading
+//   before, so what the records and the sweeps keep per apply shows, and a plateau tells apart from a leak.
+// Every number is a metric of the result format (`support/result.ts`), named alike for p4 and p3 so `bench:compare
+// --against p3` pairs them; quick runs (`P4_BENCH_QUICK=1`) take 10 launches and 10 applies of each kind. The soak's
+// readings are metrics too (each reading, each growth per apply), for a person comparing soaks; `bench:compare` does
+// not pass `--soak`. Every answer is checked: no step stopped, every host reloaded with no plugin failed. Run from
+// apps/p4 with Node 26: node --conditions=source --disable-warning=ExperimentalWarning bench/apply.ts [--app p3]
+// [--soak]. Every launched server is stopped however the bench ends (`support/launched.ts`).
 
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,9 +24,9 @@ import { parseArgs } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../src/local-socket.ts";
 import { copyApp } from "../test/copied.ts";
-import { launchTracked, withServer } from "./launched.ts";
-import { line, stats } from "./measure.ts";
-import { type P3Host, p3Reloaded } from "./p3-side.ts";
+import { launchTracked, withServer } from "./support/launched.ts";
+import { type P3Host, p3Reloaded } from "./support/p3-side.ts";
+import { benchResults } from "./support/result.ts";
 
 const { app, soak } = parseArgs({
 	options: { app: { type: "string", default: "p4" }, soak: { type: "boolean", default: false } },
@@ -32,8 +35,10 @@ if (app !== "p4" && app !== "p3") throw new Error(`bench: --app p4 or p3, not ${
 if (soak && app !== "p4") throw new Error("bench: --soak is p4's alone");
 console.log(`${app} from a copy of this checkout's source, Node ${process.versions.node}`);
 
+const results = benchResults("apply");
+
 /** How many warm launches, and how many applies of each kind. */
-const RUNS = 20;
+const RUNS = results.runs(20, 10);
 
 /** The soak's readings: after this many applies. */
 const SOAK = [1, 10, 50, 100, 200, 400, 600, 800, 1000];
@@ -58,8 +63,7 @@ try {
 			firsts.push(ms);
 		});
 	}
-	line("first apply after a start, cold", `${firsts[0]!.toFixed(0)} ms`);
-	line("first apply after a start, warm", stats(firsts.slice(1), 1));
+	results.time("first apply after a start", firsts.slice(1), { cold: firsts[0]! });
 
 	const dataDir = join(root, "pi");
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
@@ -72,25 +76,25 @@ try {
 			await edit();
 			afterEdit.push((await applied(dataDir, [edited])).ms);
 		}
-		line("apply after a base edit", stats(afterEdit, 1));
+		results.time("apply after a base edit", afterEdit);
 		const unchanged: number[] = [];
 		for (let i = 0; i < RUNS; i++) unchanged.push((await applied(dataDir, [edited])).ms);
-		line("apply, nothing changed since", stats(unchanged, 1));
+		results.time("apply, nothing changed since", unchanged);
 		if (!soak) return;
 		let done = 0;
-		let previous: { readonly at: number; readonly kib: number } | undefined;
+		let previous: { readonly at: number; readonly bytes: number } | undefined;
 		for (const at of SOAK) {
 			for (; done < at; done++) {
 				await edit();
 				await applied(dataDir, [edited]);
 			}
-			const kib = (await heap(dataDir)) / 1024;
-			const growth =
-				previous === undefined
-					? ""
-					: `, ${((kib - previous.kib) / (at - previous.at)).toFixed(2)} KiB per apply since ${previous.at}`;
-			line(`server heap after GC, ${at} applies with base edits`, `${kib.toFixed(0)} KiB${growth}`);
-			previous = { at, kib };
+			const bytes = await heap(dataDir);
+			results.memory(`server heap after GC, ${at} applies with base edits`, [bytes]);
+			if (previous !== undefined) {
+				const growth = (bytes - previous.bytes) / (at - previous.at);
+				results.perOperation(`server heap growth per apply, ${previous.at} to ${at}`, [growth]);
+			}
+			previous = { at, bytes };
 		}
 	});
 } finally {
@@ -98,6 +102,7 @@ try {
 	await rm(root, { recursive: true, force: true });
 	await copy.remove();
 }
+await results.write();
 
 /** Edits the base file the bench edits: other bytes each time. */
 async function edit(): Promise<void> {

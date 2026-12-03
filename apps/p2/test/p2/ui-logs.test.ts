@@ -10,7 +10,7 @@ import { holdWith, startFixture, until } from "./helpers.ts";
 
 test(
 	"owner Logs sheet filters worker sources, follows live lines, copies the filtered text and restores its locator",
-	{ skip: !browserTests, timeout: 90_000 },
+	{ skip: !browserTests },
 	async (t) => {
 		const fixture = await startFixture({ web: true });
 		t.after(() => fixture.close());
@@ -68,7 +68,7 @@ test(
 
 test(
 	"failed worker start shows its error, list marker and owner notice; Show logs selects the worker and Retry recovers",
-	{ skip: !browserTests, timeout: 90_000 },
+	{ skip: !browserTests },
 	async (t) => {
 		const fixture = await startFixture({ web: true });
 		t.after(() => fixture.close());

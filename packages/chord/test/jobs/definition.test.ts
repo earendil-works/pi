@@ -3,16 +3,16 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { bytes, int, map, obj, str, unknown } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { defineJob, type JobDefinition } from "../../src/jobs/index.ts";
 
-const Progress = defineState("app.progress", {
+const Progress = defineDocument("app.progress", {
 	schema: obj({ output: str() }),
 	version: 1,
 	initial: () => ({ output: "" }),
 });
 
-const Keyed = defineState("app.keyed", {
+const Keyed = defineDocument("app.keyed", {
 	schema: obj({ output: str() }),
 	version: 1,
 	initial: () => ({ output: "" }),
@@ -97,14 +97,14 @@ describe("defineJob", () => {
 	});
 
 	it("takes persist with a resume rule, a persisted state and a JSON-only result (slice 6b §4)", () => {
-		const Persisted = defineState("p.state", {
+		const Persisted = defineDocument("p.state", {
 			schema: obj({ n: int() }),
 			version: 1,
 			initial: () => ({ n: 0 }),
 			persist: true,
 			checkpointWhen: () => true,
 		});
-		const InMemory = defineState("m.state", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+		const InMemory = defineDocument("m.state", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 		const job = defineJob("j", { version: 1, args, result: int(), state: Persisted, persist: { resume: "rerun" } });
 		expect(job.persist).toEqual({ resume: "rerun" });
 		expect(() =>

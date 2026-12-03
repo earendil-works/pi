@@ -21,7 +21,7 @@ import {
 	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { broken, type ChordError } from "../../src/data/index.ts";
-import { defineState, type KeyedHandle } from "../../src/documents/index.ts";
+import { defineDocument, type KeyedHandle } from "../../src/documents/index.ts";
 import {
 	allow,
 	createHost,
@@ -68,19 +68,20 @@ import {
 	valuesOf,
 	waitLive,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 import { Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
 
 /** Every remote object bound while this file runs, weakly. */
 const remoteObjects = instancesOf(RemoteObject, "hold");
 const chordObjects = instancesOf(ChordObject, "attempt");
 
-const Doc = defineState("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+const Doc = defineDocument("doc", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Counter = local("app.counter", { version: 1, params: {}, members: { doc: obj({ n: int() }), bump: method() } });
 const Viewer = local("app.viewer", { version: 1, params: { id: int() }, members: { n: int() } });
 
 /** A counter: one document, exposed, and a method that increments it. */
 function serveCounter(self: Self) {
-	const doc = self.state(Doc);
+	const doc = self.document(Doc);
 	return {
 		doc,
 		bump: async (ctx: typeof context) => {
@@ -478,7 +479,7 @@ describe("remote reference types (slice 15 §1.4)", () => {
 
 describe("keyed state members (slice 6a §12)", () => {
 	const NoteSchema = obj({ title: str() });
-	const Memo = defineState("memo", {
+	const Memo = defineDocument("memo", {
 		schema: NoteSchema,
 		version: 1,
 		initial: () => ({ title: "" }),
@@ -504,7 +505,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		const refs: object[] = [];
 		const { host, errors } = await loaded((h) => {
 			h.serve(NoteStore, (_, self) => {
-				memos = self.state(Memo);
+				memos = self.document(Memo);
 				return {
 					notes: memos,
 					write: async ({ id, title }, ctx) => {
@@ -635,7 +636,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		return loaded(
 			(h) => {
 				h.serve(NoteStore, (_, self) => {
-					const memos = self.state(definition);
+					const memos = self.document(definition);
 					return {
 						notes: memos,
 						write: async ({ id, title }, ctx) => {
@@ -659,7 +660,7 @@ describe("keyed state members (slice 6a §12)", () => {
 
 	/** A persisted keyed `memo` at `version`, whose `migrate` (from older versions) throws. */
 	function persistedMemo(version: number) {
-		return defineState("memo", {
+		return defineDocument("memo", {
 			schema: NoteSchema,
 			version,
 			initial: () => ({ title: "" }),
@@ -695,7 +696,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		const { host, errors } = await persistedNotes(store, persistedMemo(2));
 		const provider = await host.get(NoteStore, {}, context);
 		const view = host.hold(NoteView, { id: "a", copy: 1 }, context);
-		await vi.waitFor(() => expect(view.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(view.state.value.kind).toBe("failed"));
 		expect(view.state.value).toMatchObject({
 			kind: "failed",
 			cause: { kind: "waiting", error: { message: expect.stringContaining("cannot migrate") } },
@@ -818,7 +819,9 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 		const held = client.hold(Desk, {}, context);
 		// Loading: every grantable member is there, its calls park until the binding decides.
 		expect(held.write).toBeDefined();
-		await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		await waitFor(async () =>
+			expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "denied" } }),
+		);
 		expect([[...held.granted], held.write]).toEqual([[], undefined]);
 		await client.close(context);
 		await server.close(context);
@@ -977,7 +980,7 @@ describe("a reference's grant (review round 2, Sol 1 and 4)", () => {
 			"one",
 		]);
 		gate.resolve();
-		await expect.poll(() => ref.state.value.kind).toBe("live");
+		await waitFor(async () => expect(await (() => ref.state.value.kind)()).toBe("live"));
 		expect([[...ref.granted], ref.number]).toEqual([[], undefined]);
 		await host.close(context);
 	});
@@ -1002,7 +1005,7 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		await waitLive(first);
 		expect([...first.granted]).toEqual(["f0", "reader", "s0"]);
 		links[1].close();
-		await expect.poll(() => first.state.value.kind).toBe("loading");
+		await waitFor(async () => expect(await (() => first.state.value.kind)()).toBe("loading"));
 		const second = client.hold(Flagged, {}, context);
 		expect([second.state.value.kind, [...second.granted]]).toEqual(["loading", []]);
 		await client.close(context);
@@ -1030,7 +1033,9 @@ describe("a reference's grant is its own binding's (review round 2, granttest F4
 		await host.load([{ name: "test", facet }], context);
 		const current = await host.get(V2, {}, context);
 		const older = host.hold(V1, {}, context);
-		await expect.poll(() => older.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+		await waitFor(async () =>
+			expect(await (() => older.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }),
+		);
 		expect([[...current.granted], [...older.granted]]).toEqual([["reader", "s1"], []]);
 		await host.close(context);
 	});

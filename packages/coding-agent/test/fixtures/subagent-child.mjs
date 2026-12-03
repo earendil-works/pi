@@ -30,8 +30,8 @@ const assistant = (text, options = {}) => ({
 	timestamp: Date.now(),
 });
 
-const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
-const emitMessage = (message) => emit({ type: "message_end", message });
+const emit = (event, onWritten) => process.stdout.write(`${JSON.stringify(event)}\n`, onWritten);
+const emitMessage = (message, onWritten) => emit({ type: "message_end", message }, onWritten);
 
 if (task.startsWith("record-argv:")) {
 	fs.writeFileSync(task.slice("record-argv:".length), JSON.stringify(process.argv));
@@ -67,9 +67,12 @@ if (task.startsWith("record-argv:")) {
 } else if (task.startsWith("large")) {
 	emitMessage(assistant(`${"x".repeat(60 * 1024)}\n${"line\n".repeat(2100)}`));
 } else if (task.startsWith("ignore-sigterm:")) {
-	fs.writeFileSync(task.slice("ignore-sigterm:".length), String(process.pid));
 	process.on("SIGTERM", () => {});
-	emitMessage(assistant("partial", { stopReason: "toolUse" }));
+	// The pid file tells the test to abort, so write it only once SIGTERM is ignored and the partial
+	// message has reached the pipe. Earlier, a signal could kill the child before it sent the message.
+	emitMessage(assistant("partial", { stopReason: "toolUse" }), () => {
+		fs.writeFileSync(task.slice("ignore-sigterm:".length), String(process.pid));
+	});
 	setInterval(() => {}, 1000);
 } else if (task.startsWith("hold:")) {
 	fs.appendFileSync(task.slice("hold:".length), `${process.pid}\n`);

@@ -1,0 +1,60 @@
+/* The max-roam view's own layout: the conversation column and the steps panel beside it. Everything inside is p2 Elanor's
+ * ported UI (chat/, ui/); this file only places the two regions. */
+
+.view {
+	display: flex;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: hidden;
+}
+
+.conversation {
+	flex: 1 1 60%;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.steps {
+	flex: 0 0 40%;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	border-inline-start: 1px solid var(--semantic-color-border-weak);
+	background: var(--semantic-color-background-surface);
+}
+
+.stepsBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-block-end: 1px solid var(--semantic-color-border-weak);
+}
+
+.stepsTitle {
+	font: var(--semantic-typography-ui-label);
+	color: var(--semantic-color-text-weak);
+}
+
+.stepsClose {
+	appearance: none;
+	border: none;
+	background: none;
+	cursor: pointer;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-weak);
+}
+
+.note {
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-weak);
+}
+
+/* A session thing's view in the grid (a note, a canvas): it scrolls within its cell. */
+.thingView {
+	block-size: 100%;
+	min-block-size: 0;
+	overflow: auto;
+}

@@ -135,7 +135,6 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 				frame("document.getElementById('title').textContent")
 					.then((title) => title === "Glyph a")
 					.catch(() => false),
-			20_000,
 			"the frame drew its initial state",
 		);
 		assert.equal(await frame("window.lastFrom"), "init");
@@ -161,7 +160,6 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		assert.match(JSON.stringify(result?.content), /1/);
 		await poll(
 			() => frame("document.getElementById('title').textContent").then((title) => title === "Glyph b"),
-			20_000,
 			"the frame drew the agent's state",
 		);
 		assert.equal(await frame("window.lastFrom"), "update");
@@ -208,7 +206,7 @@ describe("views in Chromium", { skip: !browserTests }, () => {
 		for (let step = 1; step <= 12; step++)
 			await mouse("mouseMoved", chatBox.x - 60 + step * 10, chatBox.y + (step % 2 ? 20 : -20));
 		await mouse("mouseReleased", chatBox.x + 60, chatBox.y);
-		const notes = await until(views.annotations, (value) => value.length === 2, 10_000);
+		const notes = await until(views.annotations, (value) => value.length === 2);
 		assert.deepEqual([notes[1]?.kind, notes[1]?.view], ["ink", "transcript"]);
 		await browser.wait(`document.querySelector('[data-view-pane="transcript"] .views-ink polyline')`);
 		await browser.click(".views-annotate-bar > button:last-child");

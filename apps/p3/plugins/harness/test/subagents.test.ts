@@ -42,6 +42,7 @@ import {
 	login,
 	other,
 	runs,
+	SENDER,
 	type Step,
 	says,
 	sessionRow,
@@ -151,7 +152,6 @@ describe("the subagents' part", () => {
 		await eventually(
 			() => requests().filter(({ last }) => last === text).length,
 			(count) => count === 1,
-			5000,
 		).catch((error: unknown) => {
 			// What the model got instead says where the script went.
 			throw new Error(
@@ -230,9 +230,9 @@ describe("the subagents' part", () => {
 		];
 		const { harness } = await start([login("l", "faux", script), coding(), subagents()]);
 		const open = await harness();
-		await open.submit(undefined, { text: "@spawn", requestId: "spawn" }, context);
+		await open.submit(undefined, { text: "@spawn", requestId: "spawn", author: SENDER }, context);
 		await started();
-		await open.submit(undefined, { text: "@queue", requestId: "q" }, context);
+		await open.submit(undefined, { text: "@queue", requestId: "q", author: SENDER }, context);
 		await waiting(1);
 		await writeFile(join(folder, "gate"), "");
 		await reported("[subagent reader answered] taken after the failure");
@@ -243,7 +243,6 @@ describe("the subagents' part", () => {
 		await eventually(
 			() => open.durable.inspect(context),
 			(found) => found.tasks.length === 0 && found.submissions.length === 0,
-			5000,
 		);
 	});
 
@@ -306,7 +305,6 @@ describe("the subagents' part", () => {
 		await eventually(
 			async () => (await (await harness()).durable.inspect(context)).tasks.length,
 			(count) => count === 0,
-			5000,
 		);
 		assert.equal(requests().filter(({ last }) => last.startsWith("[subagent reader answered]")).length, 1);
 	});
@@ -322,7 +320,7 @@ describe("the subagents' part", () => {
 		const held = [login("login", "faux", script), coding(), subagents()];
 		const { ask, control, harness } = await start(held);
 		const open = await harness();
-		await open.submit(undefined, { text: "@spawn", requestId: "spawn" }, context);
+		await open.submit(undefined, { text: "@spawn", requestId: "spawn", author: SENDER }, context);
 		await started();
 		control.hold([held[0]!, held[1]!, subagents(false)]);
 		await ask("@send");
@@ -555,7 +553,6 @@ describe("the subagents' part", () => {
 				requests().filter(({ last }) => last.startsWith("[subagent reader failed: the message was withdrawn"))
 					.length,
 			(count) => count === 1,
-			5000,
 		);
 		assert.ok(!requests().some(({ last }) => last.includes("queued message")));
 	});
@@ -625,7 +622,7 @@ describe("the subagents' part", () => {
 		await ask("@spawn");
 		await started();
 		try {
-			await open.submit(undefined, { text: "@parent-block", requestId: "block" }, context);
+			await open.submit(undefined, { text: "@parent-block", requestId: "block", author: SENDER }, context);
 			await eventually(() => existsSync(join(folder, "parent-busy")), Boolean);
 			await writeFile(join(folder, "gate"), "");
 			await eventually(
@@ -680,7 +677,7 @@ describe("the subagents' part", () => {
 		const root = await open.durable.root(context);
 		const entry = (await root.entries({}, 1, undefined, context)).items[0]!;
 		const branch = await root.fork(entry.id, { ownership: { kind: "ownerless" } }, context);
-		await open.submit(String(branch.id), { text: "@all", requestId: "branch" }, context);
+		await open.submit(String(branch.id), { text: "@all", requestId: "branch", author: SENDER }, context);
 		await branch.waitForIdle(context);
 		const [{ subagents: children }] = statuses() as [{ subagents: { name: string }[] }];
 		assert.deepEqual(
@@ -743,7 +740,7 @@ describe("the subagents' part", () => {
 		const root = await open.durable.root(context);
 		const entry = (await root.entries({}, 1, undefined, context)).items[0]!;
 		const branch = await root.fork(entry.id, { ownership: { kind: "ownerless" } }, context);
-		await open.submit(String(branch.id), { text: "@steer", requestId: "branch" }, context);
+		await open.submit(String(branch.id), { text: "@steer", requestId: "branch", author: SENDER }, context);
 		await branch.waitForIdle(context);
 		await eventually(
 			() => open.durable.inspect(context),
@@ -805,7 +802,7 @@ describe("the subagents' part", () => {
 		// The follow-ups wait in their reporters, in the order sent, until the subagent's current work answered.
 		await ask("@one");
 		await waiting(1);
-		await open.submit(String(branch.id), { text: "@two", requestId: "two" }, context);
+		await open.submit(String(branch.id), { text: "@two", requestId: "two", author: SENDER }, context);
 		await branch.waitForIdle(context);
 		await waiting(2);
 		await writeFile(join(folder, "gate"), "");
@@ -838,11 +835,11 @@ describe("the subagents' part", () => {
 		await ask("@spawn");
 		await block.reached.promise;
 		const root = await open.durable.root(context);
-		await open.submit(undefined, { text: "@archive", requestId: "archive" }, context);
+		await open.submit(undefined, { text: "@archive", requestId: "archive", author: SENDER }, context);
 		// The stopper aborts the old run, whose tool takes its time to end.
 		await block.aborted.promise;
 		const branch = await fork(open);
-		await open.submit(String(branch.id), { text: "@new", requestId: "new" }, context);
+		await open.submit(String(branch.id), { text: "@new", requestId: "new", author: SENDER }, context);
 		await branch.waitForIdle(context);
 		await heldOrQueued(open.durable);
 		block.release.resolve();
@@ -874,7 +871,7 @@ describe("the subagents' part", () => {
 		await ask("@spawn");
 		await block.reached.promise;
 		const root = await open.durable.root(context);
-		await open.submit(undefined, { text: "@archive", requestId: "archive" }, context);
+		await open.submit(undefined, { text: "@archive", requestId: "archive", author: SENDER }, context);
 		await block.aborted.promise;
 		// The agent is stopped while the archive waits for its stopper: the stop still finishes.
 		await root.abort(context);
@@ -1021,7 +1018,7 @@ describe("the subagents' part", () => {
 		const two = [says("child", "from two"), says("", "ok two")];
 		const { ask, lasts } = await withLogins([realLogin("one", one), realLogin("two", two), subagents()]);
 		for (const text of ["@models", "@ambiguous", "@spawn"]) await ask(text);
-		await eventually(lasts, (all) => all.includes("[subagent reader answered] from two"), 5000);
+		await eventually(lasts, (all) => all.includes("[subagent reader answered] from two"));
 		await ask("@status");
 		const all = await lasts();
 		assert.deepEqual(listedOf(all), [

@@ -189,7 +189,16 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		closers.push(() => plugins.close());
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
 		const web = webSurface<P3Principal>(
-			{ plugins, entry: WEB_ENTRY, paths: ["/", "/*"], page: (request, assets) => pageHtml(request.nonce, assets) },
+			{
+				plugins,
+				entry: WEB_ENTRY,
+				paths: ["/", "/*"],
+				page: (request, assets) => pageHtml(request.nonce, assets),
+				// The page, its scripts and assets load signed out, as p4's do: page code and plugin names are no secret,
+				// every piece of data flows over the authenticated link only. A document a host frames from another origin
+				// (the Radius shell, ERNDL-1199) is another site's request, which Chord never authenticates.
+				public: true,
+			},
 			context,
 		);
 		// Before the plugins' close (closers run last first): a build under way stops, its child killed.

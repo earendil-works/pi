@@ -21,6 +21,7 @@ import {
 import { NO_TRANSLATIONS } from "../../src/surfaces/translations.ts";
 import { TuiScope } from "../../src/tui/scope.ts";
 import { Desk, desk, expectCollected } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 const Notes = local("test.notes", {
 	version: 1,
@@ -333,9 +334,9 @@ describe("live after a link drop before a redraw (review round 2, Sol 5)", () =>
 		const scope = new TuiScope(client, () => {});
 		const held = scope.hold(Desk, {});
 		const live = scope.live(held);
-		await expect.poll(() => held.state.value.kind).toBe("live");
+		await waitFor(async () => expect(await (() => held.state.value.kind)()).toBe("live"));
 		await server.close(context);
-		await expect.poll(() => held.state.value.kind).toBe("loading");
+		await waitFor(async () => expect(await (() => held.state.value.kind)()).toBe("loading"));
 		expect(live()).toBe(held);
 		scope.dispose();
 		await client.close(context);

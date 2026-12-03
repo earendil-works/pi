@@ -1,0 +1,139 @@
+// The desktop's bar (`top-bar.tsx`) in a browser: the wordmark, the app switcher (at home naming home's app), at home
+// no breadcrumb and no View menu; the connection and the account's name; one row whatever the names' length (a long one
+// truncates, the page never scrolls sideways); a long account name beside long or short crumbs leaves the navigation
+// its share: every crumb, the switcher and the View menu visible and clickable, at 768 and 1280 px; the actions (the
+// connection, the account) end at the bar's own end, on `/me` and on a workspace. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { chromePage } from "./chrome-page.ts";
+
+describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
+	it("at home: the wordmark, the switcher on home's app, no breadcrumb, no View menu, the account's name", async () => {
+		await chromePage("anna", async (page) => {
+			await page.open("/");
+			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Global"`);
+			assert.ok((await page.browser.text("[data-top-bar]")).startsWith("Pi"));
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("[data-crumbs], [data-view-menu]") === null`),
+				true,
+			);
+			await page.browser.wait(`document.querySelector("[data-account-menu]")?.textContent === "anna"`);
+			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
+		});
+	});
+
+	// Found with Astra's round-1 must 5 (the phone's): the same name widened the desktop's bar too.
+	it("keeps one row with a long name, the page never scrolling sideways", async () => {
+		await chromePage("anna", async (page, { pi, A }, writes) => {
+			const name = "Work".repeat(46);
+			await writes.rename(A, name);
+			await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === ${JSON.stringify(name)}`);
+			const sizes = await page.browser.evaluate<{
+				switcherEnd: number;
+				crumbsStart: number;
+				accountEnd: number;
+				width: number;
+				scrollWidth: number;
+			}>(`(() => {
+				const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+				const page = document.documentElement;
+				return {
+					switcherEnd: box("[data-switcher]").right,
+					crumbsStart: box("[data-crumbs]").left,
+					accountEnd: box("[data-account-menu]").right,
+					width: page.clientWidth,
+					scrollWidth: page.scrollWidth,
+				};
+			})()`);
+			assert.ok(sizes.switcherEnd <= sizes.crumbsStart, JSON.stringify(sizes));
+			assert.ok(sizes.accountEnd <= sizes.width, JSON.stringify(sizes));
+			assert.equal(sizes.scrollWidth, sizes.width, JSON.stringify(sizes));
+		});
+	});
+
+	// Astra, ERNDL-1271 round 3, must: a long account name took 1188 of 1280 px, every crumb at 0 px.
+	for (const width of [768, 1280]) {
+		for (const crumbs of ["long", "short"] as const) {
+			it(`leaves the navigation its share beside a long account name (${crumbs} crumbs, ${width} px)`, async () => {
+				await chromePage(
+					"anna",
+					async (page, { pi, A, N, M }, writes) => {
+						const name = (word: string) =>
+							crumbs === "long" ? word.repeat(Math.ceil(151 / word.length)).slice(0, 151) : word;
+						await writes.rename(A, name("App"));
+						await writes.rename(N, name("Nested"));
+						await writes.rename(M, name("Inner"));
+						await page.open(`/w/${pi}/${A}/${N}/${M}?view=test-app.wide`);
+						await page.browser.wait(`document.querySelectorAll("[data-crumbs] [data-crumb]").length === 3`);
+						await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);
+						const parts = await page.browser.evaluate<Record<string, number>>(`(() => {
+							const nav = document.querySelector("[data-crumbs]").getBoundingClientRect();
+							const shown = (element, within) => {
+								const box = element.getBoundingClientRect();
+								const left = Math.max(box.left, within?.left ?? 0);
+								const right = Math.min(box.right, within?.right ?? innerWidth);
+								const hit = element.contains(document.elementFromPoint((left + right) / 2, box.top + box.height / 2));
+								return right - left > 0 && hit ? right - left : 0;
+							};
+							const crumbs = [...document.querySelectorAll("[data-crumbs] [data-crumb]")].map((crumb) => shown(crumb, nav));
+							return {
+								crumb0: crumbs[0], crumb1: crumbs[1], crumb2: crumbs[2],
+								switcher: shown(document.querySelector("[data-switcher]")),
+								view: shown(document.querySelector("[data-view-menu]")),
+								account: shown(document.querySelector("[data-account-menu]")),
+								overflow: document.documentElement.scrollWidth - innerWidth,
+								cap: (() => {
+									const probe = document.createElement("div");
+									probe.style.inlineSize = "var(--semantic-dimension-size-sidebar)";
+									document.body.append(probe);
+									const width = probe.getBoundingClientRect().width;
+									probe.remove();
+									return width;
+								})(),
+							};
+						})()`);
+						for (const part of ["crumb0", "crumb1", "crumb2", "switcher", "view", "account"]) {
+							assert.ok(parts[part]! > 0, `${part}: ${JSON.stringify(parts)}`);
+						}
+						assert.equal(parts.overflow, 0, JSON.stringify(parts));
+						// The account's name is capped by the sidebar's width (the token), whatever room is left.
+						assert.ok(parts.account! <= parts.cap!, JSON.stringify(parts));
+						assert.equal(
+							await page.browser.evaluate(`document.querySelector("[data-account-menu]").textContent.length`),
+							115,
+						);
+						await page.browser.click(`[data-crumbs] [data-crumb="${N}"]`);
+						await page.browser.wait(`location.pathname === "/w/${pi}/${A}/${N}"`);
+					},
+					{ viewport: { ...DESKTOP, width }, name: "W".repeat(115) },
+				);
+			});
+		}
+	}
+
+	// Main session, ERNDL-1271 polish: the actions' cap bounds their width; it never moves them off the bar's end.
+	for (const width of [768, 1280]) {
+		it(`ends the actions at the bar's end (${width} px)`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { pi, A }) => {
+					for (const path of ["/me", `/w/${pi}/${A}?app=test-app.app`]) {
+						await page.open(path);
+						await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+						const gap = await page.browser.evaluate<number>(`(() => {
+							const bar = document.querySelector("[data-top-bar]");
+							const end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingInlineEnd);
+							return Math.round(end - document.querySelector("[data-account-menu]").getBoundingClientRect().right);
+						})()`);
+						assert.equal(gap, 0, path);
+					}
+				},
+				{ viewport: { ...DESKTOP, width } },
+			);
+		});
+	}
+});

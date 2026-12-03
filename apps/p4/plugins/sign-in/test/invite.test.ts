@@ -1,0 +1,245 @@
+// The invite provider (`invite.ts`, target §10; ERNDL-1272 part 2): its page posts the fragment's token with the
+// browser's own sign-in as a bearer token when it keeps one; an anonymous browser gets a new person, put in as the link
+// says and signed in (a token the page keeps, no cookie), the link spent; a browser signed in as a person who exists is
+// put in as that person and keeps its sign-in (no token answered, no new sign-in); either opens the workspace at its
+// full path from Pi; a one-use link whose new person's sign-in was not issued yet signs that same person in on the next
+// post; a refused link answers 403 and writes nothing.
+
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
+import type { Party, Source } from "../../things/contract.ts";
+import { SignIns } from "../contract.server.ts";
+import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+
+let w: SignInWorld;
+let store: Reference<typeof ThingsStore>;
+let family: string;
+let pi: string;
+let anna: string;
+
+beforeEach(async () => {
+	w = await signInWorld(context);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	family = await store.makeWorkspace(
+		{ kind: "things.plain", workspace: pi, name: "Family", input: {}, by: BY },
+		context,
+	);
+	anna = await store.createPerson({ name: "Anna", madeBy: BY }, context);
+	const party: Party = { kind: "person", person: anna };
+	await store.putParty({ workspace: family, party, source: BY }, context);
+	await store.setTicks(
+		{ source: BY, ticks: [{ workspace: family, thing: family, party, tick: "managePeople", gives: true }] },
+		context,
+	);
+});
+
+afterEach(() => w.close(context));
+
+/** A trigger failing every new sign-in's row: a sign-in that can't be issued (a full disk, say). */
+const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "sign-in.sign-ins:sign-in.sign-ins"
+	BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
+
+/** A one-use member link into Family, made by Anna. */
+const link = () =>
+	store.createInvite(
+		{ workspace: family, name: "Leo", role: "member", by: { kind: "person", person: anna } },
+		context,
+	);
+
+/** Posts `token` to the invite route, signed in with `signIn` when given. */
+const post = (token: string, signIn?: string) =>
+	w.fetch(
+		request(INVITE_PATH, { method: "POST", body: { token }, ...(signIn === undefined ? {} : { token: signIn }) }),
+	);
+
+/** The person keys put into Family. */
+const putIn = () =>
+	w
+		.rows("workspace-members")
+		.filter((row) => row.workspace === family)
+		.map((row) => String(row.partyKey));
+
+describe("the invite link's page", () => {
+	it("posts the fragment's token to the provider, with the browser's kept sign-in as a bearer token", async () => {
+		const page = await w.fetch(request(INVITE_PATH));
+		assert.equal(page.status, 200);
+		const html = await page.text();
+		assert.ok(html.includes("location.hash") && html.includes(JSON.stringify(INVITE_PATH)));
+		assert.ok(html.includes("Bearer "));
+	});
+});
+
+describe("redeeming through the provider", () => {
+	it("signs an anonymous browser in as a new person put in, without a cookie; the link is spent", async () => {
+		const token = await link();
+		const answer = await post(token);
+		assert.equal(answer.status, 200);
+		assert.equal(answer.headers.get("set-cookie"), null);
+		const body = (await answer.json()) as { token: string; open: string };
+		assert.equal(body.open, `/w/${pi}/${family}`);
+		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
+		assert.equal(principal?.kind, "person");
+		const person = principal?.kind === "person" ? principal.id : "";
+		assert.ok(putIn().includes(`person/${person}`));
+		assert.equal(w.rows("invites").length, 0, "spent");
+		assert.equal((await post(token)).status, 403, "used up");
+	});
+
+	it("puts a browser signed in as a person in as themself; it keeps its sign-in, no new one is issued", async () => {
+		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		const signIns = await w.host.get(SignIns, {}, context);
+		const kept = await signIns.issue(
+			{ person: { id: leo, name: "Leo" }, provider: "test", subject: leo, label: "t", kind: "browser" },
+			context,
+		);
+		const answer = await post(await link(), kept.token);
+		assert.equal(answer.status, 200);
+		assert.deepEqual(await answer.json(), { open: `/w/${pi}/${family}` });
+		assert.ok(putIn().includes(`person/${leo}`));
+		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person: leo }, 10, context)).items.length, 1);
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1, "no second Leo");
+	});
+
+	it("signs in the person a one-use link made before its sign-in was issued, and makes no other", async () => {
+		const token = await link();
+		const made = await store.redeemInvite({ link: token }, context);
+		assert.equal(made.kind, "made");
+		const answer = await post(token);
+		assert.equal(answer.status, 200);
+		const body = (await answer.json()) as { token: string };
+		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
+		assert.equal(principal?.kind === "person" ? principal.id : undefined, made.kind === "made" ? made.person : "");
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+	});
+
+	it("two completions of a one-use link at once: one signs in and keeps it, the other is refused", async () => {
+		const token = await link();
+		const answers = await Promise.all([post(token), post(token)]);
+		assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 403]);
+		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+		const signIns = await w.host.get(SignIns, {}, context);
+		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 1);
+		assert.equal(w.rows("invites").length, 0);
+	});
+
+	it("a retry once restarted after a failed sign-in signs the same person in: nothing was spent", async () => {
+		const token = await link();
+		const signIns = await w.host.get(SignIns, {}, context);
+		await signIns.rows.all.page({}, 1, context);
+		const database = new DatabaseSync(w.path);
+		try {
+			database.exec(FAIL_SIGN_INS);
+			assert.equal(
+				await post(token).then(
+					(r) => r.ok,
+					() => false,
+				),
+				false,
+			);
+			assert.equal(w.rows("invites").length, 1, "still there, marked");
+			database.exec("DROP TRIGGER fail_sign_ins");
+		} finally {
+			database.close();
+		}
+		// A store failure breaks the sign-ins' object until its plugin starts again (a restart, here a reload).
+		await w.reload(SIGN_IN.name, context);
+		const answer = await post(token);
+		assert.equal(answer.status, 200);
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+		assert.equal(w.rows("invites").length, 0);
+	});
+
+	it("revokes a one-use completion's sign-in when its spend fails: no device is left signed in (Astra)", async () => {
+		const token = await link();
+		const database = new DatabaseSync(w.path);
+		try {
+			database.exec(
+				`CREATE TRIGGER fail_spend BEFORE DELETE ON "things.store:things.invites"
+				BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
+			);
+			assert.equal(
+				await post(token).then(
+					(r) => r.ok,
+					() => false,
+				),
+				false,
+			);
+		} finally {
+			database.close();
+		}
+		assert.equal(w.rows("invites").length, 1, "still marked: a retry signs the same person in");
+		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
+		const signIns = await w.host.get(SignIns, {}, context);
+		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 0);
+	});
+
+	it("a several-use link's failed sign-in leaves a person with none; a retry is a new person (accepted)", async () => {
+		const token = await store.createInvite(
+			{ workspace: family, name: "Fan", role: "member", uses: "several", by: { kind: "person", person: anna } },
+			context,
+		);
+		const signIns = await w.host.get(SignIns, {}, context);
+		await signIns.rows.all.page({}, 1, context);
+		const database = new DatabaseSync(w.path);
+		try {
+			database.exec(FAIL_SIGN_INS);
+			assert.equal(
+				await post(token).then(
+					(r) => r.ok,
+					() => false,
+				),
+				false,
+			);
+			database.exec("DROP TRIGGER fail_sign_ins");
+		} finally {
+			database.close();
+		}
+		await w.reload(SIGN_IN.name, context);
+		assert.equal((await post(token)).status, 200);
+		assert.equal(
+			w.rows("persons").filter((row) => row.name === "Fan").length,
+			2,
+			"each post a distinct person, the failed one's kept without a sign-in",
+		);
+	});
+
+	it("the sign-in plugin reloaded between redemption and sign-in: the next post signs them in", async () => {
+		const token = await link();
+		const made = await store.redeemInvite({ link: token }, context);
+		assert.equal(made.kind, "made");
+		await w.reload(SIGN_IN.name, context);
+		const answer = await post(token);
+		assert.equal(answer.status, 200);
+		const body = (await answer.json()) as { token: string };
+		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
+		assert.equal(principal?.kind === "person" ? principal.id : undefined, made.kind === "made" ? made.person : "");
+		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
+	});
+
+	it("answers 403 to a wrong token or body, or a link whose maker lost Manage people: nothing written", async () => {
+		const token = await link();
+		const persons = w.rows("persons").length;
+		assert.equal((await post(`${token}x`)).status, 403);
+		assert.equal((await w.fetch(request(INVITE_PATH, { method: "POST", body: { nope: 1 } }))).status, 403);
+		await store.setTick(
+			{
+				workspace: family,
+				thing: family,
+				party: { kind: "person", person: anna },
+				tick: "managePeople",
+				gives: false,
+			},
+			context,
+		);
+		assert.equal((await post(token)).status, 403);
+		assert.equal(w.rows("persons").length, persons);
+		assert.equal(w.rows("invites").length, 1);
+	});
+});

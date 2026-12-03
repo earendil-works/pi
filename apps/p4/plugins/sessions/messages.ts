@@ -1,0 +1,36 @@
+// The sessions plugin's texts people see (decision 65): the agent thing's and the session defaults' titles and ticks'
+// labels, as Who may shows them, and the refusals a person can cause. Imported by the kinds, the store and every facet
+// that renders.
+
+import { defineMessages } from "@earendil-works/p4/v1";
+
+/** The sessions plugin's texts, by key. */
+export const messages = defineMessages("sessions", {
+	en: {
+		plugin: "Sessions",
+		agentTitle: "Agent",
+		defaultsTitle: "Session defaults",
+		sessionTitle: "Session",
+		fixedLine: "Part of this session: it can't be removed, moved or linked elsewhere.",
+		tickRead: "Read",
+		tickSend: "Send",
+		tickStop: "Stop",
+		tickConfigure: "Configure",
+		tickUse: "Use",
+		tickEdit: "Edit",
+		noConversation: "This conversation is not one of this session's.",
+		modelNotOffered: "This model is not offered to this session.",
+		notFullPath: "The folder must be a full path.",
+		workEnded: "This session's work ended: it was archived or removed.",
+		next: "Next",
+		save: "Save",
+		model: "Model",
+		noModel: "No model",
+		location: "Where new sessions work",
+		ownFolder: "A folder of its own on this device",
+		folder: "Folder",
+		folderPlaceholder: "/home/you/project",
+		fullPath: "A full path, starting with /.",
+		shared: "People from above see new sessions",
+	},
+});

@@ -197,6 +197,109 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   (`host/sorted-splices.ts`), the splice ops shared with the SQL list (`host/list-ops.ts`), the reader generalized
   (`host/query-reader.ts`), `bool` index columns (`store/table.ts`, `columns.ts`); example 87;
   `test/bench/ordered-list.ts`.
+- **Ordered sources over the owner's values** (built 2026-12-01, no slice of its own; ERNDL-1381): `self.ordered(attach,
+  { project })` (`host/ordered-source.ts`: its typed observer and calls, every call applied at once), each window
+  projecting only the values it shows, the first past its end and a search's probes (`host/ordered-window.ts`), a
+  `project` that throws failing its lists as a list's mapping (`host/ordered-list.ts`), the source's and the list's
+  failures reported on a microtask once the failing call is applied (`host/read-declarations.ts`); example 92.
+- **Cached tables** (built 2026-12-01, no slice of its own; ERNDL-1354): `self.cache(table, spec)` with indexes
+  declared over the row's own columns (`byEq`, `byPrefix`, `where`) and ordered indexes, each mirroring a table index
+  (`store/cache.ts`, `cache-index.ts`, `cache-ordered.ts`), loaded in one turn of the commit queue and kept by the
+  commit step: keys named, a bulk write's selected first, rows read back by key, a group's overlay, adoption commit by
+  commit with a change feed (`store/cache-step.ts`, `cache-overlay.ts`, `caches.ts`, `interner.ts`); step checks
+  (`tx.check`, `store/cache-check.ts`); the index forms (`contracts/cache-forms.ts`); `cached(cachedFacts(...))`
+  members (`contracts/cached.ts`, `host/cached-member.ts`, `host/cached-table.ts`); example 90;
+  `test/bench/cache.ts`.
+- **Cached records and one-row entries** (built 2026-12-01, no slice of its own; ERNDL-1380): `self.cache(table, {
+  columns?, map, schema?, intern?, indexes?, ordered? })` keeps the owner's record of each row (`store/cache.ts`: the
+  routed-field check against the stored values, `FitsExactly` for a `cached` member's schema, records compared with
+  `sameJson`), `intern` with or without `map`; an index entry of one row as a `OneRow` (`store/cache-index.ts`); `put`
+  reads a row's own fields (`store/rows.ts`); example 91; `test/bench/cache.ts`'s entries, whole and records sections.
+- **Cached tables' costs per part** (built 2026-12-01, no slice of its own; ERNDL-1382): ordered moves by a loop
+  (`store/cache-ordered.ts`), the read-back one statement per table, the keys bound as one JSON array
+  (`store/cache-step.ts`, `TableSql.getManyColumns`), a change's key computed once; `test/bench/cache.ts`'s parts and
+  costs sections; the targets re-stated per part (`benchmarks.md`, design §10).
+- **A cache's rows kept by a `where`** (built 2026-12-02, no slice of its own; ERNDL-1390): `self.cache(table, {
+  where })` keeps only the rows storing its values, its columns cached or not (`store/cache.ts` `holds`, the load
+  through the table index of its columns then the key, `cache-step.ts`'s read-back taking a row outside it as absent);
+  `cachedFacts`' `where` (`contracts/cached.ts`, compared in `host/cached-member.ts`); index reads' `where` terms with
+  unary `+`; `test/bench/cache.ts`'s archive section; example 94.
+- **The commit feed of an object's caches** (built 2026-12-02, no slice of its own; ERNDL-1389):
+  `self.subscribeCommit(listener)`, one call per adopted commit that changed any of the object's caches, with
+  `commit.changes(cache)` for each, after every cache adopted it and its per-table listeners ran
+  (`store/cache-commit.ts`: `CommitFeed`, `tellOwners`; `CacheRefresh.adopt`; `host/attempt.ts`,
+  `host/cached-table.ts`); declared before or after the caches, ended with the attempt, inert in a reload's staging;
+  a quiet commit allocates nothing for it (an allocation-sampled test); example 93.
+- **A cached table's rows** (built 2026-12-02, no slice of its own; ERNDL-1395): `rows()` on `CachedRead`, every row a
+  cache holds, each once, in no stated order: the owner's handle its rows map's own iterator (`store/cache.ts`), a step
+  check's view the adopted rows with its group's overlay laid over them (`store/cache-overlay.ts`); an allocation test
+  against a `Map`'s `values()`, through an overlay one result per key walked and row yielded
+  (`test/store/cache.worker.ts`); example 95.
+- **An ordered member over a changing input** (built 2026-12-02, no slice of its own; ERNDL-1399):
+  `self.ordered(over, attach)` and `self.ordered(over, attach, { project })` over a writable (`orderedOver`, also in
+  staging), the source a dependent of it that restarts for each new value (`host/ordered-source.ts`: `OrderedAttaching`,
+  `#movedOn`, `#restart`, `reconcile`, a token per input `inputKey`), its windows started again as a first page
+  (`host/ordered-window.ts`: `sourceRestarted`, `restart`, `opening`) and moved by their list to the read of the new
+  input (`host/ordered-list.ts`, a `more` reconciling the input first; `OrderedRead.input` in `host/list-requests.ts`,
+  dropped by a paused list); tests in `test/host/ordered-source.test.ts`, `ordered-window.test.ts` and
+  `ordered-list.test.ts` (each's describe of the new input); example 96.
+- **A read naming a list pages by the list** (built 2026-12-02, no slice of its own; ERNDL-1403): `rows()` (a table
+  handle's and `tx.rows`, one generator `pagedRows`) reads pages of `max(100, listed)` rows (`rowsPage` in
+  `store/table-handle.ts`, `listedValues` in `store/expression.ts`), so a list of n values is bound at most once per n
+  rows, at most n + rows values, a page prefetching up to `max(100, n) + 1` rows; counted through a SQLite facade
+  (`listCounting` in `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in
+  `test/store/table-handle.test.ts` and `test/documents/transaction.test.ts`; `test/bench/store.ts`'s case of 10,000
+  keys; example 97.
+- **A bound SQLite seeks to** (built 2026-12-02, no slice of its own; ERNDL-1406): a range's bounds leave the order
+  columns the condition fixes to the bound's value (the first 30 positions; past them a bound is written whole), come
+  before the condition, and a `select` continuing within a listed lead column reads in arms, every list of the
+  condition in a materialized CTE read once (`store/read-plan.ts`: `ReadPlan.#written`, `#arms`, `#armsParams`,
+  `BoundsLayout`, `PlanShape.filter`, `armsText`, the shape's `fixedIn`, `lead`, `rest`, `lists`; `store/sql.ts`:
+  `ConditionSql.list`, `inlineList`, `listJson`, `listValue`); counted through a SQLite facade (`visitCounting` in
+  `test/sqlite/helpers.ts`, tested in `test/sqlite/helpers.test.ts`) in `test/store/read-plan.test.ts` (every range,
+  a joined read's too with its probes and keyed lookups, against the rows in order; an order of 32 columns; a lone
+  surrogate in a list), `test/store/table-handle.test.ts` and `test/store/window.test.ts`; `test/bench/store.ts`'s
+  case of one key's 10,000 rows; example 98.
+- **Answers past the window** (built 2026-12-03, no slice of its own; decision "Answers go past the window",
+  ERNDL-1477): a hold's first `bound` goes past the flow-control window after the origin's waiting state, the first
+  bindings of an origin in one turn in one `bound`; everything else keeps the window; a relay's re-hold of a hold whose
+  first `bound` it forwarded, even empty, carries `hold.rebind` (protocol 5), bound as a rebinding; a relay forwards a
+  `bound` or `state` it filtered to no entry empty, its sender kept in the FIFO (`ProviderSide.answer`, `rebind`,
+  `#sendAnswers`, `forward` in `remote/provider.ts`; a hold's first binding and `hold.rebind` in `remote/hold.ts`;
+  `RelayedHold.answeredOver` and `attach` in `remote/relay.ts`; `Path.releasedOn` in `remote/path.ts`; the field in
+  `link/message.ts`, `binary.ts`, `text.ts`); tests pinning design §3's four invariants in
+  `test/remote/provider.test.ts` (the describe "a hold's first bound past the window"), `hold.test.ts` ("fresh starts
+  and the window", "the cost of follows", "keeps rebindings under the window"), `relay.test.ts` ("answers through a
+  relay"), `path.test.ts` ("tells that a denial released a holder on the current link…"),
+  `test/host/route-admission.test.ts` ("a readmission is a rebinding", "a first bound filtered at the relay"),
+  `test/link/message.test.ts` (the field in both codecs); example 14 (steps 5 and 6).
+- **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
+  its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
+  `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
+  (`TranslationIndex.own`, `surfaces/translations.ts`), formatters kept per language and options object
+  (`surfaces/format.ts`), `FacetHost.principalKey` (`host/facet.ts`, `staging.ts`) and picks keyed by it, stored
+  under a key that is never an array index (`surfaces/preference.ts`); tests in `test/surfaces/messages.test.ts`,
+  `translations.test.ts`, `format.test.ts`, `preference.test.ts`, `test/host/facet.test.ts`; example 88;
+  `test/bench/messages.ts`.
+- **A replacement gets the object's current members** (built 2026-12-01, no slice of its own; decision of the same
+  name, ERNDL-1358): `call(args, ctx, current)` typed by the current version (`ReplacementMembers` in
+  `contracts/accepts.ts`), `Provider.replaces` (`data/args.ts`), the exposed members kept for it in an attempt's extras
+  (`host/attempt.ts`); one rule for an older consumer's grant (a tick only with every member it gives there, a member
+  removed since through a tick that gave it: `grantedAt` in `contracts/contract.ts`, the model in
+  `test/host/grantable-model/case.ts`, the call's check in `host/attempt.ts`, a hold's names in `remote/hold.ts`,
+  `host/adapted.ts`, a reference's last values in `host/reference.ts`); tests in `test/host/adapted.test.ts` (the
+  describe "a replacement of a removed method gets the object's current members"), `test/contracts/accepts.test.ts`,
+  `contract.test.ts`, `test/data/args.test.ts`, `test/remote/remote-object.test.ts`; example 89.
+- **A list read whole** (built 2026-12-02, no slice of its own; ERNDL-1411): `self.list(name, source)` without options
+  over a named query or an ordered member, `WholeList<T>` (`host/attempt.ts`, exported by `host/index.ts`); its pages
+  `WindowPages` (`store/window.ts`: a whole window's first run reads every row and sets no end, `runWindow`,
+  `loadBehind`), made by `pagesOf` (`host/read-declarations.ts`, also in `host/staging.ts`), carried by
+  `ListLifecycle.pages` (`host/list-lifecycle.ts`), `ListWindow` and `OrderedWindow` (`pageRows`: every row of the
+  source); its object keeps no end for it from its declaration (the `ListLifecycle` constructor, `keptFor`, `keep`): it
+  opens whole, a paged successor a first page; tests in `test/host/ordered-list.test.ts` and `list.test.ts` (the
+  describes "a whole list ..."), `ordered-window.test.ts`, `read-declarations.test.ts`, `staging.test.ts`,
+  `attempt.test.ts`, `test/store/window.test.ts`; `test/bench/ordered-list.ts`'s modes `whole` and `whole-sql`; example
+  99.
 
 ## The slices
 
@@ -245,6 +348,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 3 | host kinds, addresses, `route` (`authorize`, `resolve`), relayed holds and calls, re-resolve after a drop | 4a |
 | 3 | a resolve completing while its address is still suspended serves nobody (its link refused, the resolve result's `refused`; its rejection no failure, or a new resolve once the suspension was lifted for a holder; the last release alone refuses the link), `RouteHandle.recover`, `suspend`'s answer; §23: a stop asked during a start is that start's stop (the workers keep only route-decided stop state), the rollout recovers; example 82 | after 15 (ERNDL-1293) |
 | 3 | IPC and WebSocket links, trusted links, the ack-clocked window per origin (K unacked state messages, pending queues, call window N per origin), relays with flow control per origin (`origin`, `closed`, senders FIFO), heartbeat | 4a |
+| 3 | a hold's first `bound` past the window (an origin's first bindings of a turn in one, after the waiting state); every other `bound` and `state` under it (a relay's re-hold marked `hold.rebind`, protocol 5); design §3's four invariants | ERNDL-1477 |
 | 3 | call windows by trust (`callWindow`, none announced on trusted links, optional `hello.calls`), relays honouring each upstream window (relayed calls queued per upstream link and origin); the event window per link and origin (`eventWindow`), event tickets, relays forwarding and filtering events without acks of their own | events |
 | 3 | timeouts: `closeTimeout`, call drain, `readyTimeout` (C13: two host timeouts) | 2 |
 | 3 | provider-side `linger` (C7: kept) | 3b |
@@ -283,13 +387,14 @@ pattern, no code. Decided cuts are noted where they apply.
 | 8 | `ctx.principal`, `ctx.incarnation` (R20), `ctx.get` (3a); relayed incarnations (Q13, 4a) | 3a, 4a |
 | 8 | `ctx.trace` (C11) | 9 |
 | 8 | a job's `ctx.jobId`, `ctx.state` | 5 |
-| 9 | `defineState`, singleton and keyed handles, `self.state`, in-memory documents (P2) | 1 |
+| 9 | `defineDocument`, singleton and keyed handles, `self.document`, in-memory documents (P2) | 1 |
 | 9 | `self.tx`, `tx.draft`, `tx.retire`, drafts revoked (R12), no existence check (R13), lines per object | 1 |
 | 9 | `handle.change`/`handle.retire` shorthands (C14: kept) | 1 |
 | 9 | `initial()` checked once per definition (R8, D3) | 1 |
 | 9 | `persist`, `checkpointWhen` (required for persisted documents), persisted only in local empty-params objects (P3), eviction | 6a |
 | 9 | keyed watches (`handle.watch(key, ctx)`), `handle.at(key)`, retirement as a flag (decision "One retirement mechanism") | 6a |
 | 9 | versions, `migrate`, schema fingerprints on records | 6a (in-memory migrate on reload: 7b) |
+| 9 | `schemaFingerprint(schema, name)`: a schema's normal-form fingerprint, exported for an app's own stored shapes | ERNDL-1379 |
 | 9 | ~~facet documents, a served object's transaction spanning its facet's documents~~ (removed: C16 accepted, owner, 2026-10-26) | 1, removed in 6a |
 | 9 | rules across owners, reconciling routines | doc (5) |
 | 10 | the store: backends, tables, query runner, writes, commit queue, outbox, migrations, export/import | 6a |
@@ -309,6 +414,14 @@ pattern, no code. Decided cuts are noted where they apply.
 | 11 | a facade: a reference's `queries` member re-exposed (a subset with the owner's schemas, read as the owner's declaration, one read with its direct readers, moves across the owner's and the facade's restarts) | facade (ERNDL-1290) |
 | 5, 11 | ordered members (`ordered(Row, { key, order, direction })`, local only, a fingerprint node of their own), `self.ordered` (attached while a list reads it, shared by the screens of one provider object, failures reported once and attached again after follow-over's backoff), lists over a reference's ordered member (a window through one end, ascending top-level splices clipped to it and their rows of a key sending their own diff, anything else whole, `more` at its call, `moreAfter` exact, the kept end across both objects' restarts), `sortedSplices`; a facade re-exposing one and a list over the own source refused | ERNDL-1317 |
 | 10 | `bool` index columns (tables, column sets, `evolveTable`'s `index`) | ERNDL-1317 |
+| 11 | ordered sources over the owner's values: `self.ordered(attach, { project })`, any values in the order of their projections, typed calls of them, every call applied at once (the array spliced in place or handed anew), projections only for window rows, the first past an end and a search's probes (`chord.ordered.projected`), a throwing `project` failing its lists as a mapping, failures reported on a microtask once the failing call is applied | ERNDL-1381 |
+| 11 | an ordered member over a changing input: `self.ordered(over, attach)` over a writable (refused otherwise, also in staging), each new value letting go of the attachment (its calls and late settlement counted no more, detached before the next attach), every list's window started again as a first page of the new input within the same list (requests of the input before dropped, a `more` meanwhile a page of the new rows, one frame), the kept end a position of its input (a token per input: a provider's restart opens a first page, a paused list keeps no read), a `more` reconciling the input first | ERNDL-1399 |
+| 10 | cached tables: `self.cache(table, { columns?, indexes?, ordered? })`, `byEq`/`byPrefix` (with `where`, a prefix within `eq` columns) over the row's own cached columns, ordered `byEq` indexes, each mirroring a table index (its SQL read, plan-tested), the load in one queue turn fenced by its attempt's end with ordered entries sorted once, the commit step's key naming, bulk key selection, read-back by key (released on a failure midway), the group's overlay, adoption commit by commit with rows replaced in place when their routing is unchanged, the change feed after every cache of the commit adopted, interning per owner and release, the counters | ERNDL-1354 |
+| 10, 5, 6 | a cached table's rows: `rows()` on the owner's handle, a step check's view (through its group's overlay) and a `cached` member's read, every row once, no order stated, no copy | ERNDL-1395 |
+| 10, 5 | cached records: `map` from the rows read back (`columns`) to the owner's records, typed by its result, the key, index and `intern` columns kept with the stored values (checked per record), equal records no change; `schema` exact at every depth for a `cached` member; `intern` columns; one-row index entries as a `OneRow`; `opt` columns and `put` by own presence | ERNDL-1380 |
+| 5, 6 | step checks (`tx.check((read) => …)`, synchronous by type and at runtime, before the commit's writes, through the group's overlay; a throw refuses the commit, the object stays live); `cached(cachedFacts({ name: { row, key, indexes?, ordered? } }))` members (local only, a fingerprint node of their own with the forms, the owner's own caches checked against the facts' rows, key and declared forms, a reference's read handle with no reads of its own resolved at a check's `read`, typed by the facts, moved by the owner's restart, `unavailable` without a live instance) | ERNDL-1354 |
+| 10, 11 | cached tables' units loaded from disk on read (residency), loadable cross-unit indexes, cold ordered ranges: canceled, superseded by the World ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)) | ERNDL-1355 |
+| 11 | queries served from memory (`self.cachedQueries`), tracked reads of caches and memos, a `cached` member read inside them: canceled, superseded by the World ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)) | ERNDL-1356 |
 | 6 | admission with a typed value (`admission`, `admit`, the watch table, staging's rehearsal, no jobs in an admitted object) | 14 |
 | 6 | `deny(reason, message?)`: a message as data for the person in the denial's `details.message` | 15 |
 | 3 | a route's admission (`RouteOptions.admit`, one decision per principal and address, the fence after a denial, `createWorkers`' `admit`) | 14 |
@@ -338,6 +451,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | `useLive` (`chord/react`), `TuiScope.live`: a reference read while live, following its `granted` (replace `useVariant` and `TuiScope.variant`) | 15 |
 | 23 | workers: a worker's exit published after its link's work ended, its incarnation in `WorkerState`; a route's `opened(incarnation)` (§3) | after 14 (2026-11-15) |
 | 27 | event edits (`event`, `addEvent`, `removeEvent`), `accepts.events`, one mapping per emit per older version (`event_mapping_failed`) | events |
+| 27 | a replacement's `current`: the object's current methods and state members (`call(args, ctx, current)`), kept by an attempt only when its provider has a replacement | ERNDL-1358 |
 | 23 | HTTP (routes, wraps, responses as descriptions, request bodies, plugin sockets), workers; channels and chunked transfers stay owner patterns until a second user | 10 |
 | 23 | the app kit: `startServer`, `startWorker`, start-data objects, deny by default, sign-ins (`SignIns`), owner link and token file, device pairing, files (with chunked transfers), export and import per address, plugin roots and "apply changes", optional users, invite and ephemeral-login plugins | 13 |
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
@@ -449,6 +563,19 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   any test: the events GC tests clear what they keep of an attempt before collecting (`test/remote/provider.test.ts`,
   "retire a provider side's record only once its event tickets drained"). Whether an ended attempt should cut what it
   reaches (its object, its links' records) is undecided. (Events build reviews.)
+
+### Cached tables: the access model's next Chord items (ERNDL-1354's design)
+
+- **Residency** ([ERNDL-1355 Chord: cached tables (residency)](https://linear.app/earendil/issue/ERNDL-1355)): canceled,
+  superseded by the World ([ERNDL-1379 p4: the World: the things layer's in-memory world serving every
+  list](https://linear.app/earendil/issue/ERNDL-1379)). It was: a cache's units load from disk on read and may leave
+  memory; a cross-unit index loads by its SQL read (`statement`); a read of an index neither loaded nor whole is
+  pending, never short. Every cache stays resident whole.
+- **Queries served from memory** ([ERNDL-1356 Chord: queries served from
+  memory](https://linear.app/earendil/issue/ERNDL-1356)): canceled, superseded by the World ([ERNDL-1379 p4: the World:
+  the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379)). It was:
+  `self.cachedQueries` over cached tables, following the change feed (`TableCache.subscribe`) in the commit's
+  publication; reads of a `cached` member inside its functions and memos (today only a step check's `read` reads one).
 
 ### Later: follows (when a case needs it)
 

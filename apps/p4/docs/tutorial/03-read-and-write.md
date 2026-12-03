@@ -11,10 +11,10 @@ the view and the agent's tools draw only what each caller may use.
 ## What you'll learn
 
 - **Ticks as permissions:** a kind declares several ticks, and each **gives** members (Read gives the notes, Write the
-  changes). The two rules: at least one tick lets a party in; its reference has what its ticks give plus every member
-  no tick gives.
-- **Default grants** for several ticks, and why Leo still gets Read when Anna withholds his Write.
-- **`withGranted`:** narrowing a reference by tick, on the page and in a tool.
+  changes) and other ticks (Write gives Read: an editing tick includes the reading one). The two rules: at least one
+  tick lets a party in; its reference has what its ticks give plus every member no tick gives.
+- **Default ticks** for several parties, and why Leo still gets Read when Anna withholds his Write.
+- **`withTicks`:** narrowing a reference by tick, on the page and in a tool.
 - **The Settings part:** a setting is state plus a method behind a tick (`order`, `setOrder`), shown with
   `thingPage`'s `Settings`.
 
@@ -59,8 +59,8 @@ comes from Everyone here, the row for every person in Family (greyed ✓).*
 disappears for him: he can't read the list either.
 
 **Example.** Give the notebook two ticks. **Read** gives what reading needs: `list`, `more`, `page`, and the new
-`order`. **Write** gives every change: `add`, `edit`, `remove` and the new `setOrder`. Everyone here gets both by
-default. Anna puts ✕ on Write in Leo's row; Leo keeps Read from Everyone here. He is let in (one tick), and his
+`order`. **Write** gives Read and every change: `add`, `edit`, `remove` and the new `setOrder`. Everyone here gets both
+by default. Anna puts ✕ on Write in Leo's row; Leo keeps Read from Everyone here. He is let in (one tick), and his
 reference has Read's members only.
 
 **Rule.** These are the two rules every thing follows:
@@ -86,6 +86,7 @@ flowchart TB
   end
   R -- "gives" --> RM
   W -- "gives" --> WM
+  W -- "gives" --> R
   RM == "Leo holds Read" ==> L
 classDef focus fill:#fff4e5,stroke:#d9822b,stroke-width:2px,color:#1d2126;
 classDef plugin fill:#ffffff,stroke:#5b6472,color:#1d2126;
@@ -94,29 +95,34 @@ classDef store fill:#f1f3f6,stroke:#9aa3ad,color:#1d2126;
 classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 ```
 
-- **Read and Write are separate on purpose,** both ways round: a reader who may not write (Leo), and a writer who may
-  not read, a drop box where someone adds notes they can't see. Neither is Leo's case, but the view below handles all
-  four combinations.
+- **An editing tick gives the reading one.** Write lists `read` in its `gives`, so whoever may write may read: nobody
+  adds notes they can't see, and Read's members are listed once. A ✕ withholds a tick on its own row only, so with
+  Write given, a ✕ on Read leaves Read in effect (the Share modal says "given by Write"). Writing without reading, a
+  drop box where someone adds notes they can't see, would be a tick of its own (`drop: { label, gives: ["add"] }`),
+  never Write with Read withheld.
 - **A setting is state plus a method behind a tick.** The order is plain state behind Read: seeing it is part of
   reading. Changing it changes what every reader sees, so `setOrder` sits under Write with the other changes. p4 has no
   separate "settings" concept.
 
-### Default grants and how ticks add up
+### Default ticks and how ticks add up
 
 **Problem.** A new notebook should work for everyone at once, but a person must still be narrowed one tick at a time.
 
 **Example.** Notebooks start with `everyone: ["read", "write"]` and `agents: ["read", "write"]`. Leo counts as
 "Everyone here" in Family, so he gets both. Anna's ✕ on Leo's own Write row withholds Write from Leo by every route;
-Read still comes from Everyone here.
+Read still comes from Everyone here. That is why Read is in the defaults although Write gives it: Read needs a route of
+its own, or withholding Write would take it too.
 
 **Rule.** A party's ticks are the union of every route it reaches the thing by (its own row, its groups, Everyone here,
-the agents' row for an agent). A ✕ on a person's own row takes that tick away by every route. Default grants are where
-the routes start; chapter 7 covers the full rules of the Who may table.
+the agents' row for an agent). A ✕ on a person's own row takes that tick away by every route, but not where another
+tick they hold gives it (Write gives Read). Default ticks are where the routes start; chapter 7 covers the full rules
+of the Who may table.
 
-**Groceries was linked before Read existed.** Default grants are written when a thing is linked; a new tick in the
-declaration writes nothing on links that already exist. So before narrowing Leo, Anna ticks Read for Everyone here and
-for the agents on Groceries (two cells in its Share modal). Had she withheld Leo's Write first, Leo would hold no tick
-at all and Groceries would disappear for him.
+**Groceries was linked before Read existed.** Default ticks are written when a thing is linked; a new tick in the
+declaration writes nothing on links that already exist. Everyone still reads Groceries, because its Write rows give
+Read, but Read has no route of its own there. So before narrowing Leo, Anna ticks Read for Everyone here and for the
+agents on Groceries (two cells in its Share modal). Had she withheld Leo's Write first, Leo would hold no tick at all
+and Groceries would disappear for him.
 
 ## The Settings part
 
@@ -141,16 +147,17 @@ as text, no picker, because he has Read but not Write.
 </div>
 ```
 
-## Narrowing by tick: `withGranted`
+## Narrowing by tick: `withTicks`
 
-**Problem.** The view serves a reader, a writer, both, and a write-only caller, and their ticks can change while it is
-open. Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come
-and go together.
+**Problem.** The view serves a reader and a writer (who reads too), and their ticks can change while it is open.
+Checking member by member (`ref.add`, `ref.edit`, `ref.remove`) gets long, and TypeScript can't tell they come and go
+together.
 
 **Example.** Anna withholds Write from Leo while he has Groceries open. His add box and every Edit and Delete button
 must go at once.
 
-**Rule.** `withGranted(ref, ...members)` returns those members when the caller is granted every one, else `undefined`.
+**Rule.** `withTicks(ref, ...ticks)` returns the reference typed with every member those ticks give when the caller is
+granted every one of them, else `undefined`.
 Narrow Read and Write separately: `read` and `write` each are an object or `undefined`, and the view draws what is
 there. Grants are live, so the next render after a change draws the new state. Tools use the same function at the call.
 
@@ -182,7 +189,10 @@ The files are shown whole.
 
 ```ts
 // notes/messages.ts
-import { defineMessages } from "@earendil-works/p4/v1";
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+
+/** How `written` shows a time: one options object, so each language keeps one formatter for it. */
+const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The notes plugin's texts, by key. */
 export const messages = defineMessages("notes", {
@@ -196,7 +206,6 @@ export const messages = defineMessages("notes", {
     order: "Order",
     loading: "Loading…",
     empty: "No notes yet.",
-    writeOnly: "You may add notes here, but not read them.",
     more: "More notes",
     newNote: "A new note",
     add: "Add",
@@ -207,6 +216,7 @@ export const messages = defineMessages("notes", {
     byPi: "Pi",
     noNote: "This note is not here any more.",
     orderChanged: "The notebook's order changed; read it again from the start.",
+    written: (author: string, at: number) => `${author} · ${formatTime(at, WRITTEN)}`,
   },
 });
 ```
@@ -247,6 +257,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: Read sees its notes and order, Write adds, edits and removes notes and sets the order. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   state: {
     order: NotesOrder,
     list: listOf(Note),
@@ -261,22 +272,25 @@ export const NotesKind = defineThing("notes.notes", {
   },
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-    write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },   // Write includes Read
   },
-  defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"] },
+  defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"] },
 });
 ```
 
 - **Every member is under a tick now.** Nothing is left open to "everyone let in" by accident.
-- **`version` stays 1** although the contract changed: until p4's first deploy (p3-base switching from p3 to p4)
-  stored data may be wiped and contracts change in place at version 1. From then on this change could not be a next
-  version: `list`, `more` and `page` were members no
-  tick gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would
-  start a new history, and the grant rows written before it would count for nothing (chapter 15). So decide what each
-  tick gives in version 1.
+- **Write gives `read`,** a tick, not Read's members again: one list, so the two can't drift apart. Chord takes the
+  closure, so a writer's `granted` holds `read`, `list`, `more`, `page` and `order` too.
+- **`version` stays 1** although the contract changed: until p4's first lasting deploy (the team's own p4; the test
+  instance p4.mariozechner.at is wiped whenever that is simpler) stored data may be wiped and contracts change in place
+  at version 1. From then on this change could not be a next version: `list`, `more` and `page` were members no tick
+  gave and are now given by Read, and whether a tick gives a member is fixed over a contract's history. It would start a
+  new history, and the tick rows written before it would count for nothing (chapter 15). So decide what each tick gives
+  in version 1.
 - **`NotesPage` names its order,** because a page is a position in one order (the cursor below).
 - **New notebooks start with both ticks** for everyone and the agents. Groceries, linked since chapter 1, keeps its
-  rows: Write for Everyone here and the agents. Read is a new tick, so nobody holds it there yet (next section).
+  rows: Write for Everyone here and the agents. Read is a new tick: no row gives it there, though Write does (next
+  section).
 
 ### `store.ts`
 
@@ -497,7 +511,8 @@ function named(notes: readonly StoredNote[], persons: readonly { person: string;
 
 - **Members a tick gives are built only for granted callers.** `order: () => ...` and `list: () => ...` are builders:
   Chord (the layer under p4 that runs every object and its live reads) runs one only for a caller granted that member,
-  so its reads are declared only then. A write-only caller declares no read at all; a reader has no `add` to call.
+  so its reads are declared only then. A caller granted no tick that gives `list` (a drop box's Drop) declares no
+  read at all; a reader has no `add` to call.
   `implement` itself never checks a tick.
 - **`order` stays live** for a caller with Read even while the list sleeps (the Settings part watches only `order`).
   The list derives its arguments from the order, so `setOrder` restarts every open list at its first page.
@@ -514,7 +529,8 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { NotesSettings, NotesView } from "./notes-view.tsx";
+import { NotesSettings } from "./notes-settings.tsx";
+import { NotesView } from "./notes-view.tsx";
 
 export default defineFacet((_host, self) => {
   thingPage(self, NotesKind, {
@@ -531,37 +547,34 @@ export default defineFacet((_host, self) => {
 
 ```tsx
 // notes/notes-view.tsx
-import { withGranted } from "@earendil-works/p4/v1";
-import { type ThingViewProps, useAction, useMessages, useNames, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
-import { type Author, type Note, NotesKind, type NotesOrder } from "./contract.ts";
+import { withTicks } from "@earendil-works/p4/v1";
+import { type ThingViewProps, useAction, useAgentName, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { memo, useMemo, useState } from "react";
+import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The notebook: its notes for a reader, an add box for a writer, both for a caller with Read and Write. */
+/** The notebook: its notes for a reader, with an add box and each note's Edit and Delete for a writer. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const read = withGranted(ref, "list", "more");                 // undefined without Read
-  const write = withGranted(ref, "add", "edit", "remove");       // undefined without Write
+  const read = withTicks(ref, "read");                         // typed | undefined; every drawn caller has Read
+  const write = withTicks(ref, "write");                        // undefined without Write
   const list = useWatch(read?.list);                             // watching starts the list read on the server
   const action = useAction();
+  const { run } = action;                                        // one function while the language stays
   const { t } = useMessages(messages);
+  // One function each while the writer stays: an unchanged row keeps its props, and `memo` skips it.
+  const onEdit = useMemo(() => write && ((id: string, text: string) => run((ctx) => write.edit({ id, text }, ctx))), [write, run]);
+  const onRemove = useMemo(() => write && ((id: string) => run((ctx) => write.remove({ id }, ctx))), [write, run]);
   return (
     <section>
       {write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
-      {read === undefined ? (
-        <p>{t("writeOnly")}</p>
-      ) : list === undefined ? (
+      {list === undefined ? (
         <p>{t("loading")}</p>
       ) : list.rows.length === 0 ? (
         <p>{t("empty")}</p>
       ) : (
         <ul>
           {list.rows.map((note) => (
-            <NoteRow
-              key={note.id}
-              note={note}
-              onEdit={write && ((text) => action.run((ctx) => write.edit({ id: note.id, text }, ctx)))}
-              onRemove={write && (() => action.run((ctx) => write.remove({ id: note.id }, ctx)))}
-            />
+            <NoteRow key={note.id} note={note} onEdit={onEdit} onRemove={onRemove} />
           ))}
         </ul>
       )}
@@ -571,35 +584,17 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   );
 }
 
-/** The Settings part: the order, which a caller with Write changes. */
-export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
-  const order = useWatch(withGranted(ref, "order")?.order);      // undefined without Read
-  const set = withGranted(ref, "setOrder");                      // undefined without Write
-  const action = useAction();
-  const { t } = useMessages(messages);
-  if (order === undefined) return null;
-  return (
-    <label>
-      {t("order")}{" "}
-      {set === undefined ? (
-        <span>{t(order)}</span>
-      ) : (
-        <OrderPicker value={order} onChange={(next) => action.run((ctx) => set.setOrder({ order: next }, ctx))} />
-      )}
-      {action.error && <span role="alert">{action.error}</span>}
-    </label>
-  );
-}
-
 /** One note: its text and author, with Edit and Delete for a writer. */
-function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: string) => void; onRemove?: () => void }) {
+const NoteRow = memo(function NoteRow({ note, onEdit, onRemove }: {
+  note: Note; onEdit?: (id: string, text: string) => void; onRemove?: (id: string) => void;
+}) {
   const [editing, setEditing] = useState<string | undefined>(undefined);
   const { t } = useMessages(messages);
   if (editing !== undefined && onEdit !== undefined) {
     return (
       <li>
         <textarea value={editing} onChange={(e) => setEditing(e.target.value)} />
-        <button onClick={() => { onEdit(editing); setEditing(undefined); }}>{t("save")}</button>
+        <button onClick={() => { onEdit(note.id, editing); setEditing(undefined); }}>{t("save")}</button>
         <button onClick={() => setEditing(undefined)}>{t("cancel")}</button>
       </li>
     );
@@ -607,21 +602,24 @@ function NoteRow({ note, onEdit, onRemove }: { note: Note; onEdit?: (text: strin
   return (
     <li>
       <p>{note.text}</p>
-      <small>
-        <AuthorName author={note.author} /> · <time dateTime={new Date(note.at).toISOString()}>{new Date(note.at).toLocaleString()}</time>
-      </small>
+      <Written author={note.author} at={note.at} />
       {onEdit && <button onClick={() => setEditing(note.text)}>{t("edit")}</button>}
-      {onRemove && <button onClick={onRemove}>{t("remove")}</button>}
+      {onRemove && <button onClick={() => onRemove(note.id)}>{t("remove")}</button>}
     </li>
   );
+});
+
+/** Who wrote a note and when: a person by name, Pi's server code as Pi, an agent by its session's name. */
+function Written({ author, at }: { author: Author; at: number }) {
+  const { t } = useMessages(messages);
+  if (author.kind === "agent") return <AgentWritten session={author.session} at={at} />;
+  return <small>{t("written", author.kind === "person" ? author.name : t("byPi"), at)}</small>;
 }
 
-/** Who wrote a note: a person by name; an agent by its session's name, for readers present in that session. */
-function AuthorName({ author }: { author: Author }) {
-  const names = useNames();
+/** A note an agent wrote: its session's name for a reader present in that session, else "an agent". */
+function AgentWritten({ session, at }: { session: string; at: number }) {
   const { t } = useMessages(messages);
-  if (author.kind === "person") return <span>{author.name}</span>;
-  return <span>{author.kind === "agent" ? names.agent(author.session) : t("byPi")}</span>;
+  return <small>{t("written", useAgentName(session), at)}</small>;
 }
 
 /** The box a writer adds a note with. */
@@ -635,25 +633,66 @@ function AddNote({ onAdd }: { onAdd: (text: string) => void }) {
     </form>
   );
 }
-
-/** Newest first or oldest first. */
-function OrderPicker({ value, onChange }: { value: NotesOrder; onChange: (order: NotesOrder) => void }) {
-  const { t } = useMessages(messages);
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value === "oldest" ? "oldest" : "newest")}>
-      <option value="newest">{t("newest")}</option>
-      <option value="oldest">{t("oldest")}</option>
-    </select>
-  );
-}
 ```
 
-- **Four callers, one view:** Read and Write (Anna) get the list, the add box, Edit and Delete; Read only (Leo) gets
-  the list; Write only gets the add box and a line saying why there is no list; no tick means no view at all
-  (`thingPage` draws "denied").
-- **`useWatch(read?.list)`:** `useWatch(undefined)` is `undefined`, so a caller without Read watches nothing and the
-  server opens no list read for them.
-- **`withGranted(ref, "order")?.order`** in the Settings part: the same narrowing for one member.
+- **Two callers, one view:** Write (Anna, who reads through it) gets the list, the add box, Edit and Delete; Read only
+  (Leo) gets the list; no tick means no view at all (`thingPage` draws "denied"). Every caller the view is drawn for
+  holds Read, so the list needs no other branch.
+- **`useWatch(read?.list)`:** `withTicks` is typed `| undefined` (and answers `undefined` while the hold fails), and
+  `useWatch(undefined)` is `undefined`, so the view needs no branch for it: nothing is watched and the server opens no
+  list read.
+- **`withTicks(ref, "read")?.order`** in the Settings part: the same narrowing, for the one member it shows.
+- **A note added draws one row:** the server keeps every other note's object, `useAction().run` stays one function, and
+  the handlers take the note's id, so each other row gets the props it had and `memo` skips it.
+
+### `notes-settings.tsx`
+
+The Settings part: the order, which a caller with Write changes.
+
+```tsx
+// notes/notes-settings.tsx
+import { withTicks } from "@earendil-works/p4/v1";
+import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { useId } from "react";
+import type { NotesKind, NotesOrder } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** The Settings part: the order, which a caller with Write changes. */
+export function NotesSettings({ ref }: ThingViewProps<typeof NotesKind>) {
+	// `undefined` without Read; `set` without Write.
+	const order = useWatch(withTicks(ref, "read")?.order);
+	const set = withTicks(ref, "write");
+	const action = useAction();
+	const { t } = useMessages(messages);
+	const id = useId();
+	if (order === undefined) return null;
+	return (
+		<div>
+			{set === undefined ? (
+				<span>
+					{t("order")} {t(order)}
+				</span>
+			) : (
+				<>
+					<label htmlFor={id}>{t("order")}</label>{" "}
+					<select
+						id={id}
+						value={order}
+						onChange={(event) => {
+							const next: NotesOrder = event.target.value === "oldest" ? "oldest" : "newest";
+							action.run((ctx) => set.setOrder({ order: next }, ctx));
+						}}
+					>
+						<option value="newest">{t("newest")}</option>
+						<option value="oldest">{t("oldest")}</option>
+					</select>
+				</>
+			)}
+			{action.error && <span role="alert">{action.error}</span>}
+		</div>
+	);
+}
+```
 
 ### `worker.ts`
 
@@ -662,7 +701,7 @@ change (add, edit, remove, order). Replace the file:
 
 ```ts
 // notes/worker.ts
-import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withGranted } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, forbidden, invalid, lit, obj, opt, str, union, withTicks } from "@earendil-works/p4/v1";
 import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
@@ -708,7 +747,7 @@ function notesRead(things: readonly Notebook[]) {
     structuredOutputSchema: NotesPage,
     replay: "safe",
     execute: async ({ notebook, after }, _api, context) => {
-      const read = withGranted(find(things, notebook).ref, "page");              // Read, as it is now
+      const read = withTicks(find(things, notebook, "read").ref, "read");                 // Read, as it is now
       if (read === undefined) throw forbidden(`notes: you may not read ${notebook}`);
       const page = await read.page(after === undefined ? {} : { after }, context);
       return { output: [{ type: "text", text: JSON.stringify(page) }], structuredOutput: page };
@@ -735,7 +774,7 @@ function notesWrite(things: readonly Notebook[]) {
     parameters: obj({ notebook: str(), change: Change }),
     structuredOutputSchema: obj({ id: opt(str()) }),
     execute: async ({ notebook, change }, _api, context) => {
-      const write = withGranted(find(things, notebook).ref, "add", "edit", "remove", "setOrder");   // Write, as it is now
+      const write = withTicks(find(things, notebook, "write").ref, "write");   // Write, as it is now
       if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
       const result: { id?: string } =
         change.kind === "add" ? { id: await write.add({ text: change.text }, context) }
@@ -747,10 +786,10 @@ function notesWrite(things: readonly Notebook[]) {
   });
 }
 
-/** The held notebook `id`; another id is the model's mistake, answered so it can correct itself. */
-function find(things: readonly Notebook[], id: string): Notebook {
+/** The notebook `id` among those the tool was offered for; another id is the model's mistake, answered so it can correct itself. */
+function find(things: readonly Notebook[], id: string, may: "read" | "write"): Notebook {
   const found = things.find(({ thing }) => thing === id);
-  if (found === undefined) throw invalid("args", `notes: you have no notebook ${JSON.stringify(id)} (see notes_list)`);
+  if (found === undefined) throw invalid("args", `notes: you have no notebook ${JSON.stringify(id)} you may ${may} (see notes_list)`);
   return found;
 }
 ```
@@ -758,32 +797,37 @@ function find(things: readonly Notebook[], id: string): Notebook {
 - **`granted.has("read")` and `granted.has("write")`** ask for the ticks: `granted` holds the ticks granted and the
   members they give, so `granted.has("add")` would answer the same as `granted.has("write")`.
 - **One write tool with a tagged change** keeps the namespace at one tool per verb; each branch is a method Write
-  gives, so one `withGranted` covers them all.
-- **An agent with Write but not Read** gets `notes_list` and `notes_write` only: it may add to a drop box it can't
-  read.
+  gives, so one `withTicks(ref, "write")` covers them all.
+- **An agent with Write gets `notes_read` too:** Write includes Read, so `writable` is always within `readable`, and a
+  ✕ on the agent's Read alone takes no tool away.
 
 ## What happens when Anna withholds Leo's Write
 
 1. Anna opens Groceries' Share modal, where she has given Everyone here and the agents Read, and clicks Leo's Write cell
    to ✕. The server works out Leo's ticks on Groceries again: Read (from Everyone here), Write withheld for him.
 2. Leo's page holds a reference to Groceries. It loses `add`, `edit`, `remove` and `setOrder` without a reload.
-3. `NotesView` renders again: `withGranted(ref, "add", "edit", "remove")` is now `undefined`, so the add box and every
+3. `NotesView` renders again: `withTicks(ref, "write")` is now `undefined`, so the add box and every
    Edit and Delete button go. `read` is still there; the list stays.
-4. In Settings, `withGranted(ref, "setOrder")` is `undefined`: Leo sees "Order · Oldest first" as text.
+4. In Settings, `withTicks(ref, "write")` is `undefined`: Leo sees "Order · Oldest first" as text.
 5. If Leo had an old tab that still drew an Edit button, its call would be refused: his object on the server has no
    `edit`, and the refusal shows as `action.error`.
 
-**And if Anna had withheld Read too.** Leo would hold no tick on Groceries. By rule 1 it would no longer exist for
-him: it leaves Family's list on his phone, and his open view shows "denied".
+**And if Anna had withheld Read instead.** With Write still given, Leo would keep Read: Write gives it, and a ✕
+withholds a tick on its own row only. His Read cell would show her ✕, still in effect, with "given by Write"; a greyed
+✓ means no row of his own, which is what clearing the ✕ gives back.
+
+**And if Anna had withheld both.** Leo would hold no tick on Groceries. By rule 1 it would no longer exist for him: it
+leaves Family's list on his phone, and his open view shows "denied".
 
 ## Recap
 
 | API | What it does |
 |---|---|
-| tick `{ label, for?, gives }` | one permission; `gives` names the members it grants ([reference](16-reference.md)) |
+| tick `{ label, for?, gives }` | one permission; `gives` names the members and ticks it grants ([reference](16-reference.md)) |
+| `write: { gives: ["read", ...] }` | an editing tick includes the reading one; writing without reading is a tick of its own (`drop`) |
 | the two rules | at least one tick lets a party in; its reference has what its ticks give plus every member no tick gives |
-| `defaultGrants: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
-| `withGranted(ref, ...members)` | those members if all are granted, else `undefined`; on the page and in tools |
+| `defaultTicks: { everyone, agents }` with several ticks | where every route starts; a ✕ on a person's row takes a tick from them alone |
+| `withTicks(ref, ...ticks)` | the reference with the members those ticks give if all are granted, else `undefined`; on the page and in tools |
 | `thingPage(..., { Settings })` | the kind's part in a thing's Settings view |
 | state + method behind a tick (`order`, `setOrder`) | what a "setting" is in p4 |
 | `invalid("args", text, { message })` | a refusal with a text for logs and agents and a message for people |

@@ -1,9 +1,10 @@
 import { pluginFile } from "@earendil-works/chord/plugins";
 import { nul, num, obj, str, union } from "@earendil-works/pi-schema";
 import {
+	type AcceptsTable,
 	contribute,
+	defineDocument,
 	defineFacet,
-	defineState,
 	deriveTyped,
 	followNative,
 	forbidden,
@@ -17,7 +18,7 @@ import { Hosts, Server } from "@p2/app/v1/server";
 import { Catalog, type Session } from "../sessions/contract.ts";
 import { StatusStore } from "../status/contract.ts";
 import { type Child, ChildStore } from "../subagents/contract.ts";
-import { envRevision, sandboxesOn } from "./config.ts";
+import { type EnvConfig, envRevision, sandboxesOn } from "./config.ts";
 import { EnvManagers, EnvService, Envs, EnvTestSchema, SandboxSecrets } from "./contract.ts";
 import { EnvManager } from "./manager.ts";
 import { EnvStore } from "./store.ts";
@@ -35,15 +36,34 @@ export const sessionsUsing = (
 		(session) => session.env === name || (children?.[session.id] ?? []).some((child) => child.location?.env === name),
 	);
 
+/** Rows as version 4 of `Envs` sees them: without machines reached through Radius, which it cannot show. */
+const knownRows = <R extends { readonly config: EnvConfig }>(rows: readonly R[]) =>
+	rows.flatMap(({ config, ...row }) => (config.type === "radius" ? [] : [{ ...row, config }]));
+
+/** Pages built with version 4 of `Envs` see no Radius machines, so their saves and deletes may not replace one. */
+const ENVS_ACCEPTS: AcceptsTable<typeof Envs> = {
+	4: {
+		state: { envs: (rows) => knownRows(rows) },
+		methods: {
+			list: { result: (rows) => knownRows(rows) },
+			save: { args: (old) => ({ ...old, withoutRadius: true }) },
+			delete: { args: (old) => ({ ...old, withoutRadius: true }) },
+		},
+	},
+};
+
 /** The configurations' revisions last seen (null before the first), and the workers to stop once idle. */
-const Restarts = defineState("p2.env-restarts", {
+const Restarts = defineDocument("p2.env-restarts", {
 	schema: obj({ revisions: union([record(str()), nul()]), pending: record(num()) }),
 	version: 1,
 	initial: () => ({ revisions: null, pending: {} }),
 });
 
+/** How often the server lists the owner's machines at Radius. */
+const MACHINE_LISTING_MS = 5 * 60_000;
+
 /** The latest test of each environment, with the revision of the configuration it tested. */
-const Tests = defineState("p2.env-tests", {
+const Tests = defineDocument("p2.env-tests", {
 	schema: obj({ tests: record(obj({ revision: str(), test: EnvTestSchema })) }),
 	version: 1,
 	initial: () => ({ tests: {} }),
@@ -57,7 +77,7 @@ export default defineFacet((host) => {
 		const status = self.get(StatusStore, {});
 		const hosts = self.get(Hosts, {});
 		const store = self.get(ChildStore, {});
-		const restarts = self.state(Restarts);
+		const restarts = self.document(Restarts);
 		const changes = deriveTyped(
 			self,
 			[service.configs, catalog.sessions, status.statuses, hosts.workers, store.children],
@@ -97,7 +117,7 @@ export default defineFacet((host) => {
 		const server = self.get(Server, {});
 		const catalog = self.get(Catalog, {});
 		const children = self.get(ChildStore, {});
-		const tested = self.state(Tests);
+		const tested = self.document(Tests);
 		const store = self.open(
 			async () => {
 				const opened = new EnvStore(server.info.value.dataDir);
@@ -120,6 +140,18 @@ export default defineFacet((host) => {
 				return manager.value;
 			},
 		});
+		// The owner's machines at Radius: listed now and every few minutes, so one enrolled elsewhere (or removed there)
+		// shows as an environment without anyone opening the Envs sheet.
+		self.open(
+			async () => {
+				const list = () => void manager.value.refreshMachines();
+				list();
+				const timer = setInterval(list, MACHINE_LISTING_MS);
+				timer.unref();
+				return timer;
+			},
+			(timer) => clearInterval(timer),
+		);
 		// envs.json as the store last read it validly, and why the last read failed: `reload` resolves after the store
 		// told this source.
 		const snapshot = followNative(
@@ -127,8 +159,14 @@ export default defineFacet((host) => {
 			(changed) => store.value.subscribe(changed),
 			() => store.value.snapshot,
 		);
+		const machines = followNative(
+			self,
+			(changed) => manager.value.subscribeMachines(changed),
+			() => manager.value.machines,
+		);
 		return {
 			configs: deriveTyped(self, [snapshot], ([value]) => value.configs),
+			machines,
 			tests: self.derive([tested], ([value]) => value.tests),
 			failure: self.derive([snapshot], ([value]) => value.error),
 			test: async ({ name }, ctx) => {
@@ -146,81 +184,96 @@ export default defineFacet((host) => {
 		};
 	});
 
-	host.serve(Envs, (_params, principal, self) => {
-		if (!isOwner(principal)) throw forbidden("environments are owner-only");
-		const service = self.get(EnvService, {});
-		const manager = nativeOf(self, EnvManagers, "The SSH manager");
-		const catalog = self.get(Catalog, {});
-		const store = self.get(ChildStore, {});
-		const envs = self.derive(
-			[service.configs, catalog.sessions, service.tests, store.children],
-			([configs, sessions, tests, children]) =>
-				Object.entries(configs)
-					.sort(([a], [b]) => a.localeCompare(b))
-					.map(([name, config]) => {
-						const users = sessionsUsing(name, sessions, children);
-						return {
-							name,
-							config,
-							sessions: users.length,
-							users: users.map((session) => ({
-								id: session.id,
-								title: session.title,
-								main: session.main,
-								archived: session.archivedAt !== null,
-							})),
-							...(tests[name] && tests[name].revision === envRevision(config) ? { test: tests[name].test } : {}),
-						};
-					}),
-		);
-		return {
-			envs,
-			failure: service.failure,
-			list: () => manager().manager.list(),
-			warm: async () => {
-				await manager().manager.warm();
-				return null;
-			},
-			save: async ({ name, config }, ctx) => {
-				await manager().manager.save(name, config);
-				await service.reload(ctx);
-				return null;
-			},
-			delete: async ({ name, force }, ctx) => {
-				await manager().manager.delete(name, force === true);
-				await service.reload(ctx);
-				return null;
-			},
-			test: (args, ctx) => service.test(args, ctx),
-			acceptHostKey: async ({ name, lines }) => {
-				await manager().manager.acceptHostKey(name, lines);
-				return null;
-			},
-			forgetHostKey: async ({ name }) => {
-				await manager().manager.forgetHostKey(name);
-				return null;
-			},
-			// Every owner (device, associated device, Radius) manages keys, as in Pi Mobile; Envs' factory excludes guests.
-			generateKey: async ({ name }, ctx) => {
-				const publicKey = await manager().manager.generateKey(name);
-				await service.reload(ctx);
-				return { publicKey, identityFile: manager().manager.keyPath(name) };
-			},
-			uploadKey: async ({ name, key }, ctx) => {
-				// All owners may upload; Envs' factory excludes guests before any key method is available.
-				const publicKey = await manager().manager.uploadKey(name, key);
-				await service.reload(ctx);
-				return { publicKey, identityFile: manager().manager.keyPath(name) };
-			},
-			publicKey: async ({ name }) => (await manager().manager.publicKey(name)) ?? null,
-			listDirectory: ({ env, path }) =>
-				env ? manager().manager.listDirectory(env, path) : listLocalDirectory(path),
-			sandboxStatus: ({ name }) => manager().manager.sandboxStatus(name),
-			sandboxStart: ({ name }) => manager().manager.sandboxStart(name),
-			sandboxStop: ({ name }) => manager().manager.sandboxStop(name),
-			sandboxResetDisk: ({ name }) => manager().manager.sandboxResetDisk(name),
-		};
-	});
+	host.serve(
+		Envs,
+		(_params, principal, self) => {
+			if (!isOwner(principal)) throw forbidden("environments are owner-only");
+			const service = self.get(EnvService, {});
+			const manager = nativeOf(self, EnvManagers, "The SSH manager");
+			const catalog = self.get(Catalog, {});
+			const store = self.get(ChildStore, {});
+			const envs = self.derive(
+				[service.configs, catalog.sessions, service.tests, store.children],
+				([configs, sessions, tests, children]) =>
+					Object.entries(configs)
+						.sort(([a], [b]) => a.localeCompare(b))
+						.map(([name, config]) => {
+							const users = sessionsUsing(name, sessions, children);
+							return {
+								name,
+								config,
+								sessions: users.length,
+								users: users.map((session) => ({
+									id: session.id,
+									title: session.title,
+									main: session.main,
+									archived: session.archivedAt !== null,
+								})),
+								...(tests[name] && tests[name].revision === envRevision(config)
+									? { test: tests[name].test }
+									: {}),
+							};
+						}),
+			);
+			return {
+				envs,
+				failure: service.failure,
+				machines: service.machines,
+				list: () => manager().manager.list(),
+				warm: async () => {
+					await manager().manager.warm();
+					return null;
+				},
+				save: async ({ name, config, withoutRadius }, ctx) => {
+					await manager().manager.save(name, config, { withoutRadius: withoutRadius === true });
+					await service.reload(ctx);
+					return null;
+				},
+				delete: async ({ name, force, withoutRadius }, ctx) => {
+					await manager().manager.delete(name, force === true, withoutRadius === true);
+					await service.reload(ctx);
+					return null;
+				},
+				test: (args, ctx) => service.test(args, ctx),
+				acceptHostKey: async ({ name, lines }) => {
+					await manager().manager.acceptHostKey(name, lines);
+					return null;
+				},
+				forgetHostKey: async ({ name }) => {
+					await manager().manager.forgetHostKey(name);
+					return null;
+				},
+				// Every owner (device, associated device, Radius) manages keys, as in Pi Mobile; Envs' factory excludes guests.
+				generateKey: async ({ name }, ctx) => {
+					const publicKey = await manager().manager.generateKey(name);
+					await service.reload(ctx);
+					return { publicKey, identityFile: manager().manager.keyPath(name) };
+				},
+				uploadKey: async ({ name, key }, ctx) => {
+					// All owners may upload; Envs' factory excludes guests before any key method is available.
+					const publicKey = await manager().manager.uploadKey(name, key);
+					await service.reload(ctx);
+					return { publicKey, identityFile: manager().manager.keyPath(name) };
+				},
+				publicKey: async ({ name }) => (await manager().manager.publicKey(name)) ?? null,
+				listDirectory: ({ env, path }) =>
+					env ? manager().manager.listDirectory(env, path) : listLocalDirectory(path),
+				sandboxStatus: ({ name }) => manager().manager.sandboxStatus(name),
+				sandboxStart: ({ name }) => manager().manager.sandboxStart(name),
+				sandboxStop: ({ name }) => manager().manager.sandboxStop(name),
+				sandboxResetDisk: ({ name }) => manager().manager.sandboxResetDisk(name),
+				refreshMachines: async (_args, ctx) => {
+					const listing = await manager().manager.refreshMachines();
+					// envs.json may have changed: the answer comes once the list shows it.
+					await service.reload(ctx);
+					return listing;
+				},
+				enroll: ({ name }) => manager().manager.enroll(name),
+				install: ({ name }) => manager().manager.install(name),
+			};
+		},
+		{ accepts: ENVS_ACCEPTS },
+	);
 	host.serve(SandboxSecrets, (_params, principal, self) => {
 		if (!isOwner(principal)) throw forbidden("sandbox secrets are owner-only");
 		const service = self.get(EnvService, {});

@@ -1,8 +1,7 @@
-// The logins' store on the server (`LoginStore`): each login's credential, keyed by the login's thing id (a login is a
-// thing, made and linked through the things plugin; its credential is this plugin's), and the request auth of a
-// login, refreshed here and only here. A credential is a plain row for now (sealing at rest is ERNDL-703; backups carry
-// the server's store); it never leaves this store but as the request auth `authorize` answers, and a provider's error
-// text, which may carry what its server answered, reaches neither a caller nor the log.
+// The logins' store on the server (`LoginStore`): each login keeps an opaque Secrets token, keyed by the login's thing
+// id, and resolves its credential only for request authorization and refresh. Version 3 migrates version 2's plaintext
+// credential rows into the sealed file vault, then clears their credential column. A credential never leaves the
+// server except as one request's auth, and a provider's error text reaches neither a caller nor the log.
 //
 // A refresh may rotate the refresh token: the provider then refuses the old one. So one refresh at a time per login,
 // across the store's objects too (a lease in its row: after a reload the next object waits for the one before), each
@@ -31,6 +30,7 @@ import {
 	json,
 	type Model,
 	nul,
+	opt,
 	type P3Principal,
 	PluginError,
 	type Provider,
@@ -43,6 +43,7 @@ import {
 	unknown,
 } from "@earendil-works/p3/v1";
 import { createModels, ModelsError, ServerRuntime } from "@earendil-works/p3/v1/server";
+import { FILE_VAULT, Secrets, withSecret } from "../secrets/contract.server.ts";
 import { typeModels } from "./catalog.ts";
 import { CatalogStore, type LoginChange, LoginStore } from "./contract.server.ts";
 import { SignInMethod } from "./contract.ts";
@@ -51,10 +52,8 @@ import { LoginProviders } from "./login-providers.ts";
 import { Turns } from "./turns.ts";
 
 /**
- * Every login: its provider, how it signs in (its credential's kind), its credential (pi-ai's `Credential`), when its
- * last refresh failed (0: it did not), the ids of the models its account has (`null`: all of the provider's), its
- * version (a new random one at every write of the credential: a refresh that read an older one writes nothing), and
- * which server process holds it for a refresh (`""`: none).
+ * Version 1's login row: provider metadata, a plaintext credential, refresh status, account models, a credential
+ * version and the process holding its refresh. Version 3 keeps the column only for evolution and writes `null` there.
  */
 const LoginsV1 = defineTable("providers.logins", {
 	version: 1,
@@ -72,7 +71,19 @@ const LoginsV1 = defineTable("providers.logins", {
 });
 
 /** Version 2: the logins of a provider found by an index (a new catalog of its type works their accounts out again). */
-const Logins = evolveTable(LoginsV1, (t) => t.index("by_provider", ["provider"]));
+const LoginsV2 = evolveTable(LoginsV1, (t) => t.index("by_provider", ["provider"]));
+
+/** Version 3: an opaque Secrets token; migrated rows clear `credential` to `null`. */
+const Logins = evolveTable(LoginsV2, (t) => t.add("secret", opt(str())));
+
+/** One-time store migrations whose irreversible cleanup still needs to finish. */
+const Migrations = defineTable("providers.migrations", {
+	version: 1,
+	columns: { name: str() },
+	key: ["name"],
+});
+
+const CREDENTIAL_MIGRATION = "credentials.v3";
 
 /** This Pi's device id, one row (`device` `"pi"`), made by the first sign-in that needs it. */
 const Device = defineTable("providers.device", {
@@ -86,6 +97,19 @@ const Device = defineTable("providers.device", {
  * (the Pi's own keys become logins of their own).
  */
 const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
+
+const credentialEncoder = new TextEncoder();
+const credentialDecoder = new TextDecoder("utf-8", { fatal: true });
+
+/** Serializes the credential only for its bounded trip into a vault. */
+function encodeCredential(credential: Credential): Uint8Array {
+	return credentialEncoder.encode(JSON.stringify(credential));
+}
+
+/** Decodes bytes only this plugin serialized; a corrupt vault item fails authorization without exposing its value. */
+function decodeCredential(value: Uint8Array): Credential {
+	return JSON.parse(credentialDecoder.decode(value)) as Credential;
+}
 
 /**
  * How long a login whose refresh failed is refused at once before one request tries again: pi-ai reports a refusal
@@ -110,9 +134,12 @@ type Refresh = { failed: boolean };
 export function serveStore(host: FacetHost<P3Principal>): void {
 	host.serve(LoginStore, (_params, self) => {
 		const logins = self.table(Logins);
+		const migrations = self.table(Migrations);
 		const device = self.table(Device);
 		const providers = self.registry(LoginProviders);
 		const turns = new Turns();
+		// This server process: its id and its start; a process id alone comes back after a restart.
+		const me = `${process.pid}@${performance.timeOrigin}`;
 		const read = (thing: string, context: Context) => self.tx((tx: Tx) => tx.get(logins, { thing }), context);
 		const providerOf = (id: string): Provider => {
 			const found = providers.value.get(id)?.value;
@@ -121,6 +148,20 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 		};
 		const runtime = self.registry(ServerRuntime);
 		const catalogs = self.get(CatalogStore, {});
+		const secrets = self.get(Secrets, {});
+		/** A row's credential from its vault, or from the version-2 column while startup migration is pending. */
+		const credentialOf = async (
+			row: NonNullable<Awaited<ReturnType<typeof read>>>,
+			context: Context,
+		): Promise<{ readonly credential: Credential; readonly revision?: string }> => {
+			if (row.secret === undefined) return { credential: row.credential as Credential };
+			return withSecret(
+				secrets,
+				{ owner: row.thing, token: row.secret },
+				(value, revision) => ({ credential: decodeCredential(value), revision }),
+				context,
+			);
+		};
 		/**
 		 * Provider `provider`'s chat models, for the cut to an account, and its catalog's revision: its type's catalog,
 		 * the stored one laid over the shipped ones. Not read for a provider that cuts nothing (every one but Copilot):
@@ -139,14 +180,8 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			const offered = await offeredOf(provider, context);
 			const row = await read(thing, context);
 			if (row === undefined) return;
-			const models = rotatedModels(
-				thing,
-				provider,
-				offered.models,
-				row.models,
-				row.credential as Credential,
-				context,
-			);
+			const { credential } = await credentialOf(row, context);
+			const models = rotatedModels(thing, provider, offered.models, row.models, credential, context);
 			if (!sameIds(models, row.models)) await settle(thing, row.version, { models }, context);
 		};
 		/**
@@ -158,8 +193,86 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			if ((await offeredOf(provider, context)).revision !== offered.revision)
 				await recutOne(thing, provider, context);
 		};
-		// This server process: its id and its start; a process id alone comes back after a restart.
-		const me = `${process.pid}@${performance.timeOrigin}`;
+		/** Puts one credential in a vault and clears the serialized bytes as soon as the vault has them. */
+		const putSecret = async (thing: string, credential: Credential, vault: string, context: Context) => {
+			const value = encodeCredential(credential);
+			try {
+				return await secrets.put({ owner: thing, vault, value }, context);
+			} finally {
+				value.fill(0);
+			}
+		};
+		/** Seals every version-2 plaintext credential with the file vault's key, one independently retryable row at a time. */
+		const migratePlaintext = async (context: Context): Promise<void> => {
+			let pending =
+				(await self.tx((tx) => tx.get(migrations, { name: CREDENTIAL_MIGRATION }), context)) !== undefined;
+			let prepared = false;
+			for (;;) {
+				const rows = await self.tx(async (tx) => {
+					const found: NonNullable<Awaited<ReturnType<typeof read>>>[] = [];
+					for await (const row of tx.rows(logins, query(Logins))) if (row.secret === undefined) found.push(row);
+					return found;
+				}, context);
+				if (rows.length > 0 && !prepared) {
+					// ON, not SQLite's FAST mode: replaced credential cells are overwritten before their pages are retired.
+					await runtime.value.store.read((database) => database.exec("PRAGMA secure_delete = ON"), context);
+					prepared = true;
+					if (!pending) {
+						await self.tx(async (tx) => {
+							tx.put(migrations, { name: CREDENTIAL_MIGRATION });
+							return null;
+						}, context);
+						pending = true;
+					}
+				}
+				let waiting = false;
+				for (const row of rows) {
+					// An earlier object of this process may still be refreshing it after a live apply; its rotated token wins.
+					if (row.holder === me) {
+						waiting = true;
+						continue;
+					}
+					await turns.run(row.thing, async () => {
+						const token = await putSecret(row.thing, row.credential as Credential, FILE_VAULT, context);
+						const kept = await self.tx(async (tx) => {
+							const current = await tx.get(logins, { thing: row.thing });
+							if (current === undefined || current.secret !== undefined || current.version !== row.version)
+								return false;
+							tx.update(
+								logins,
+								{ thing: row.thing },
+								{
+									credential: null,
+									secret: token,
+									version: crypto.randomUUID(),
+									...RELEASED,
+								},
+							);
+							return true;
+						}, context);
+						if (!kept) await secrets.remove({ owner: row.thing, token }, context);
+					});
+				}
+				if (!waiting) {
+					if (pending) {
+						const checkpoint = await runtime.value.store.read(async (database) => {
+							await database.exec("VACUUM");
+							return database.get<{ busy: number; log: number }>("PRAGMA main.wal_checkpoint(TRUNCATE)");
+						}, context);
+						// VACUUM can succeed while a reader pins plaintext WAL frames. Keep the marker and let onLive retry.
+						if (checkpoint?.busy !== 0 || checkpoint.log !== 0)
+							throw new Error("providers: could not truncate the WAL after migrating credentials");
+						await self.tx(async (tx) => {
+							tx.delete(migrations, { name: CREDENTIAL_MIGRATION });
+							return null;
+						}, context);
+					}
+					return;
+				}
+				await sleep(POLL_MS, context);
+			}
+		};
+		self.onLive(migratePlaintext);
 		/** Changes login `thing` while its credential is still of `version`. */
 		const settle = (thing: string, version: string, change: LoginChange, context: Context) =>
 			self.tx(async (tx) => {
@@ -208,11 +321,14 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			refresh: Refresh,
 			context: Context,
 		): CredentialStore => ({
-			// Only this store writes the column, always one of pi-ai's credentials.
-			read: async () => (await read(thing, context))?.credential as Credential | undefined,
+			read: async () => {
+				const row = await read(thing, context);
+				return row === undefined ? undefined : (await credentialOf(row, context)).credential;
+			},
 			list: async () => {
 				const row = await read(thing, context);
-				return row === undefined ? [] : [{ providerId: provider.id, type: (row.credential as Credential).type }];
+				if (row === undefined) return [];
+				return [{ providerId: provider.id, type: (await credentialOf(row, context)).credential.type }];
 			},
 			modify: async (_provider, fn) => {
 				// Read before the lease: nothing may fail between a rotation and its write.
@@ -226,7 +342,14 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				// Not a failed refresh: the request fails (`authFailed`), the login stays as it is.
 				if (leased.kind === "busy") throw new Error("providers: a refresh of this login still runs");
 				const { row } = leased;
-				const current = row.credential as Credential;
+				let resolved: Awaited<ReturnType<typeof credentialOf>>;
+				try {
+					resolved = await credentialOf(row, context);
+				} catch (error) {
+					await ifStill(thing, row.version, RELEASED);
+					throw error;
+				}
+				const current = resolved.credential;
 				let next: Credential | undefined;
 				try {
 					next = await fn(current);
@@ -240,13 +363,36 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 					await ifStill(thing, row.version, RELEASED);
 					return current;
 				}
-				await ifStill(thing, row.version, {
-					...RELEASED,
-					credential: next,
-					models: rotatedModels(thing, provider, offered.models, row.models, next, context),
-					version: crypto.randomUUID(),
-					failedAt: 0,
-				});
+				if (row.secret === undefined || resolved.revision === undefined) {
+					await ifStill(thing, row.version, {
+						...RELEASED,
+						credential: next,
+						models: rotatedModels(thing, provider, offered.models, row.models, next, context),
+						version: crypto.randomUUID(),
+						failedAt: 0,
+					});
+				} else {
+					const token = row.secret;
+					const expected = resolved.revision;
+					const value = encodeCredential(next);
+					try {
+						await runtime.value.host.root(async (root) => {
+							await (await root.get(Secrets, {})).replace({ owner: thing, token, expected, value }, root);
+						}, BACKGROUND_CONTEXT);
+					} catch (error) {
+						await ifStill(thing, row.version, RELEASED);
+						throw error;
+					} finally {
+						value.fill(0);
+					}
+					await ifStill(thing, row.version, {
+						...RELEASED,
+						credential: null,
+						models: rotatedModels(thing, provider, offered.models, row.models, next, context),
+						version: crypto.randomUUID(),
+						failedAt: 0,
+					});
+				}
 				// The rotation is stored, its cut too whatever the caller does since (Astra, round 2 of the catalog); a
 				// failure to cut it again only waits for the next catalog.
 				await recutIfNewer(thing, provider, offered, BACKGROUND_CONTEXT).catch(() => undefined);
@@ -269,23 +415,66 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			const provider = providerOf(id);
 			const offered = await offeredOf(provider, ctx);
 			const models = modelsOf(provider, saved, offered.models);
-			await self.tx(async (tx) => {
-				const found = await tx.get(logins, { thing });
-				if (kind === "create" ? found !== undefined : found?.provider !== id) {
+			if (kind === "create") {
+				if ((await read(thing, ctx)) !== undefined)
+					throw invalid("args", `providers: login ${thing} cannot take this credential (${kind})`);
+				const token = await putSecret(thing, saved, FILE_VAULT, ctx);
+				const kept = await self.tx(async (tx) => {
+					if ((await tx.get(logins, { thing })) !== undefined) return false;
+					tx.put(logins, {
+						thing,
+						provider: id,
+						method: saved.type,
+						credential: null,
+						secret: token,
+						failedAt: 0,
+						models,
+						version: crypto.randomUUID(),
+						...RELEASED,
+					});
+					return true;
+				}, ctx);
+				if (!kept) {
+					await secrets.remove({ owner: thing, token }, ctx);
 					throw invalid("args", `providers: login ${thing} cannot take this credential (${kind})`);
 				}
-				tx.put(logins, {
-					thing,
-					provider: id,
-					method: saved.type,
-					credential,
-					failedAt: 0,
-					models,
-					version: crypto.randomUUID(),
-					...RELEASED,
-				});
-				return null;
-			}, ctx);
+			} else {
+				let kept = false;
+				for (let attempt = 0; attempt < 4 && !kept; attempt++) {
+					const found = await read(thing, ctx);
+					if (found?.provider !== id)
+						throw invalid("args", `providers: login ${thing} cannot take this credential (${kind})`);
+					let token = found.secret;
+					if (token === undefined) {
+						token = await putSecret(thing, saved, FILE_VAULT, ctx);
+					} else {
+						const value = encodeCredential(saved);
+						try {
+							await secrets.replace({ owner: thing, token, value }, ctx);
+						} finally {
+							value.fill(0);
+						}
+					}
+					kept = await self.tx(async (tx) => {
+						const current = await tx.get(logins, { thing });
+						if (current?.provider !== id || current.version !== found.version || current.secret !== found.secret)
+							return false;
+						tx.put(logins, {
+							...current,
+							method: saved.type,
+							credential: null,
+							secret: token,
+							failedAt: 0,
+							models,
+							version: crypto.randomUUID(),
+							...RELEASED,
+						});
+						return true;
+					}, ctx);
+					if (!kept && found.secret === undefined) await secrets.remove({ owner: thing, token }, ctx);
+				}
+				if (!kept) throw invalid("args", "providers: the login changed while its credential was replaced");
+			}
 			await recutIfNewer(thing, provider, offered, ctx);
 			return null;
 		};
@@ -300,7 +489,7 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 						status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 						models,
 					}),
-					// The credential is never read for the many holders of a login.
+					// The credential and its opaque token are never read for the many holders of a login.
 					reads: ["thing", "provider", "method", "failedAt", "models"],
 				},
 				// The key.
@@ -308,11 +497,15 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 			),
 			create: ({ thing, provider, credential }, ctx) => store("create", thing, provider, credential, ctx),
 			replace: ({ thing, provider, credential }, ctx) => store("replace", thing, provider, credential, ctx),
-			remove: ({ thing }, ctx) =>
-				self.tx(async (tx) => {
+			remove: async ({ thing }, ctx) => {
+				const row = await read(thing, ctx);
+				if (row?.secret !== undefined) await secrets.remove({ owner: thing, token: row.secret }, ctx);
+				await self.tx(async (tx) => {
 					tx.delete(logins, { thing });
 					return null;
-				}, ctx),
+				}, ctx);
+				return null;
+			},
 			authorize: ({ thing }, ctx) =>
 				turns.run(thing, async () => {
 					const row = await read(thing, ctx);

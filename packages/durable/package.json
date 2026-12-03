@@ -1,6 +1,6 @@
 {
 	"name": "@earendil-works/pi-durable",
-	"version": "1.7.0",
+	"version": "1.8.0",
 	"description": "Durable conversation, task, and document runtime for Pi",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -65,6 +65,24 @@
 			"types": "./dist/images/cloudflare.d.ts",
 			"import": "./dist/images/cloudflare.js",
 			"default": "./dist/images/cloudflare.js"
+		},
+		"./images/pi-images": {
+			"source": "./src/images/pi-images/index.ts",
+			"types": "./dist/images/pi-images/index.d.ts",
+			"import": "./dist/images/pi-images/index.js",
+			"default": "./dist/images/pi-images/index.js"
+		},
+		"./images/pi-images/node": {
+			"source": "./src/images/pi-images/node.ts",
+			"types": "./dist/images/pi-images/node.d.ts",
+			"import": "./dist/images/pi-images/node.js",
+			"default": "./dist/images/pi-images/node.js"
+		},
+		"./images/pi-images/cloudflare": {
+			"source": "./src/images/pi-images/cloudflare.ts",
+			"types": "./dist/images/pi-images/cloudflare.d.ts",
+			"import": "./dist/images/pi-images/cloudflare.js",
+			"default": "./dist/images/pi-images/cloudflare.js"
 		},
 		"./storage/memory": {
 			"source": "./src/storage/memory.ts",
@@ -165,11 +183,12 @@
 		"node": ">=22.19.0"
 	},
 	"dependencies": {
-		"@earendil-works/chord": "1.7.0",
-		"@earendil-works/pi-ai": "1.7.0",
-		"@earendil-works/pi-codemode": "1.7.0",
-		"@earendil-works/pi-schema": "1.7.0",
-		"@earendil-works/pi-telemetry": "1.7.0",
+		"@earendil-works/chord": "1.8.0",
+		"@earendil-works/pi-ai": "1.8.0",
+		"@earendil-works/pi-codemode": "1.8.0",
+		"@earendil-works/pi-images": "0.1.1",
+		"@earendil-works/pi-schema": "1.8.0",
+		"@earendil-works/pi-telemetry": "1.8.0",
 		"@silvia-odwyer/photon": "0.3.3",
 		"diff": "8.0.4"
 	},

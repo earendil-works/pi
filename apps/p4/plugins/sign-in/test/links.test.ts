@@ -1,0 +1,121 @@
+// A sign-in's links on p4's real server: a page links with its token as the second subprotocol and the server answers
+// the first (`p4`), never echoing the token; a link without a token is refused; a revoke closes the links of that
+// sign-in and no other's, also of another device of the same person, and also after the sign-in plugin reloaded since
+// the link opened (the base keeps the link table); the page and its scripts load signed out, and a request carrying
+// only a cookie is anonymous (no sign-in rides in a cookie).
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { kindE2E } from "../../things/test/kind-e2e.ts";
+import { SignIns } from "../contract.server.ts";
+
+/** A WebSocket to the server's links endpoint offering `protocols`, once it opened or failed. */
+async function linkAt(port: number, protocols: readonly string[]): Promise<WebSocket> {
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, [...protocols]);
+	await new Promise<void>((resolve) => {
+		socket.addEventListener("open", () => resolve(), { once: true });
+		socket.addEventListener("error", () => resolve(), { once: true });
+		socket.addEventListener("close", () => resolve(), { once: true });
+	});
+	return socket;
+}
+
+/** Resolves once `socket` closed. */
+const closedOf = (socket: WebSocket) =>
+	socket.readyState === WebSocket.CLOSED
+		? Promise.resolve()
+		: new Promise<void>((resolve) => socket.addEventListener("close", () => resolve(), { once: true }));
+
+describe("a sign-in's links", () => {
+	it("open with the token as a subprotocol, answered `p4`; a revoke closes that sign-in's and no other's", async () => {
+		const server = await testServer({}, context);
+		try {
+			const [laptop, phone, ada] = await server.host.root(async (ctx) => {
+				const store = await ctx.get(ThingsStore, {});
+				const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, ctx);
+				const signIns = await ctx.get(SignIns, {});
+				const issue = (label: string) =>
+					signIns.issue(
+						{ person: { id: person, name: "Ada" }, provider: "test", subject: person, label, kind: "browser" },
+						ctx,
+					);
+				return [await issue("laptop"), await issue("phone"), person] as const;
+			}, context);
+			const refused = await linkAt(server.port, ["p4"]);
+			assert.notEqual(refused.readyState, WebSocket.OPEN, "no token: refused");
+			const first = await linkAt(server.port, ["p4", `p4.token.${laptop.token}`]);
+			const second = await linkAt(server.port, ["p4", `p4.token.${phone.token}`]);
+			assert.equal(first.readyState, WebSocket.OPEN);
+			assert.equal(first.protocol, "p4", "the token is never echoed");
+			await server.host.root(
+				async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada, id: laptop.id }, ctx),
+				context,
+			);
+			await closedOf(first);
+			assert.equal(second.readyState, WebSocket.OPEN, "another device's sign-in stays");
+			second.close();
+		} finally {
+			await server.close(context);
+		}
+	});
+	it("closes a sign-in's open link on its revoke also after the sign-in plugin reloaded since it opened", async () => {
+		const e = await kindE2E(context);
+		try {
+			const ada = await e.person("Ada");
+			const issued = await e.t.host.root(
+				async (ctx) =>
+					(await ctx.get(SignIns, {})).issue(
+						{
+							person: { id: ada.id, name: ada.name },
+							provider: "test",
+							subject: ada.id,
+							label: "laptop",
+							kind: "browser",
+						},
+						ctx,
+					),
+				context,
+			);
+			const link = await linkAt(e.t.port, ["p4", `p4.token.${issued.token}`]);
+			assert.equal(link.readyState, WebSocket.OPEN);
+			const applied = await e.reload("sign-in", "@earendil-works/p4-sign-in");
+			// The sign-ins' object restarted with the plugin's new code (an object without params is named by its
+			// type).
+			const [server] = applied.steps.find(({ name }) => name === "server")?.hosts ?? [];
+			assert.ok(
+				server?.kind === "reloaded" &&
+					server.report.objects.some(({ object, kind }) => object === "sign-in.sign-ins" && kind === "restarted"),
+				JSON.stringify(server),
+			);
+			assert.equal(link.readyState, WebSocket.OPEN, "a reload of the plugin keeps the link");
+			await e.t.host.root(
+				async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada.id, id: issued.id }, ctx),
+				context,
+			);
+			await closedOf(link);
+		} finally {
+			await e.close();
+		}
+	});
+
+	it("serves the page and its scripts signed out; a request carrying only a cookie is anonymous", async () => {
+		const server = await testServer({}, context);
+		try {
+			const page = await fetch(`http://127.0.0.1:${server.port}/`);
+			assert.equal(page.status, 200);
+			assert.match(await page.text(), /<script/);
+			const cookieOnly = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+				headers: { cookie: `p3.sign-in=${server.token({ kind: "person", id: "ada", name: "Ada" })}` },
+			});
+			assert.equal(cookieOnly.status, 401);
+			const bearer = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
+				headers: { authorization: `Bearer ${server.token({ kind: "person", id: "ada", name: "Ada" })}` },
+			});
+			assert.equal(bearer.status, 200);
+		} finally {
+			await server.close(context);
+		}
+	});
+});

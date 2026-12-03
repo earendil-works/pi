@@ -84,7 +84,6 @@ export class Browser {
 			const lines = await eventually(
 				async () => (await readFile(portFile, "utf8")).split("\n"),
 				(read) => read.length > 1,
-				60_000,
 			);
 			const port = lines[0];
 			const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as readonly {
@@ -195,7 +194,6 @@ export class Browser {
 			await eventually(
 				() => this.#loaded.has(loader),
 				(loaded) => loaded,
-				30_000,
 			);
 	}
 
@@ -211,13 +209,12 @@ export class Browser {
 		return answer.result.value;
 	}
 
-	/** Waits until `expression` is truthy in the page; the failure names it and the page's console. */
-	async wait(expression: string, timeoutMs = 20_000): Promise<void> {
+	/** Waits until `expression` is truthy in the page (no deadline: the case's timeout); the failure names it. */
+	async wait(expression: string): Promise<void> {
 		try {
 			await eventually(
 				() => this.evaluate<boolean>(`Boolean(${expression})`),
 				(passed) => passed,
-				timeoutMs,
 			);
 		} catch (error) {
 			const at = await this.evaluate<string>("location.pathname").catch(() => "?");
@@ -338,8 +335,13 @@ export class Browser {
 	async close(): Promise<void> {
 		await this.call("Browser.close").catch(() => {});
 		this.#socket.close();
-		const exited = () => this.#child.exitCode !== null || this.#child.signalCode !== null;
-		await eventually(exited, (done) => done, 10_000).catch(() => this.#child.kill("SIGKILL"));
+		// Its exit, or a kill after 10 s of grace: a Chromium that does not close by itself is ended, not waited for.
+		if (this.#child.exitCode === null && this.#child.signalCode === null) {
+			const exited = new Promise((resolve) => this.#child.once("exit", resolve));
+			const grace = setTimeout(() => this.#child.kill("SIGKILL"), 10_000);
+			await exited;
+			clearTimeout(grace);
+		}
 		await rm(this.#profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	}
 

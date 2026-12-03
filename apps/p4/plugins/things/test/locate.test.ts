@@ -1,0 +1,582 @@
+// `Locate` (`locate.ts`, served by the World: `located.ts`'s `locatedOf`; target §14): its answer is tagged by
+// `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own path row
+// (a row of another form refused); the path is every workspace from Pi down, each named and marked present or not
+// (inert ancestors above a presence gap and between gaps), `under` only checked (a present row of the path); a hidden
+// thing shows to a Hide holder, a bare row to a Link holder; a person or group as Who is here shows them, a person
+// present only through a group present here through it (for a reader who sees people there; denied to a guest,
+// through a hidden group, for a person switched off; live as they leave the group or the group leaves); one identical
+// `denied` for not present, not let in, hidden, gone, `under` off the path or inert; it follows live (a rename of the
+// target or of an inert ancestor, a presence change above, a revoke) and reads by key, O(depth); a fixed thing's row is
+// marked `fixed`.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	Group,
+	Locate,
+	LocateAnswer,
+	type P4Principal,
+	type Reference,
+	until,
+} from "@earendil-works/p4/v1";
+import { checkValue } from "@earendil-works/p4/v1/server";
+import { within } from "../../../test/until.ts";
+import type { Asker } from "../callers.ts";
+import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
+import type { Party, Source } from "../contract.ts";
+import { locatedOf } from "../located.ts";
+import type { World as Engine } from "../world.ts";
+import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
+import { type World, world, worldWithEngine } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+
+const managed = {
+	id: "t",
+	kind: "notes.notes",
+	implements: "",
+	name: "T",
+	view: null,
+	from: null,
+	level: 0,
+	hidden: false,
+	available: true,
+	letIn: true,
+	fixed: false,
+	onlyHere: true,
+};
+const step = { id: "w", kind: "things.plain", name: "W", present: true };
+const party = {
+	id: "person/leo",
+	party: { kind: "person", person: "leo" },
+	name: "Leo",
+	unnamed: false,
+	from: null,
+	hidden: false,
+};
+
+describe("Locate's answer", () => {
+	it("is tagged by placement, each with its row", () => {
+		for (const answer of [
+			{ kind: "denied" },
+			{ kind: "ready", placement: "here", path: [step], row: managed },
+			{ kind: "ready", placement: "people", path: [step], row: party, through: null },
+			{ kind: "ready", placement: "people", path: [step], row: party, through: "kids" },
+			{ kind: "ready", placement: "workspace", path: [step], row: step },
+		])
+			assert.equal(checkValue(LocateAnswer, answer), undefined, JSON.stringify(answer));
+		assert.notEqual(
+			checkValue(LocateAnswer, { kind: "ready", placement: "people", path: [], row: managed, through: null }),
+			undefined,
+		);
+		assert.notEqual(checkValue(LocateAnswer, { kind: "ready", placement: "here", path: [], row: party }), undefined);
+	});
+});
+
+describe("Locate, served by the World", () => {
+	let w: World;
+	let store: Reference<typeof ThingsStore>;
+	let pi: string;
+
+	beforeEach(async () => {
+		w = await world(context);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	});
+
+	afterEach(() => w.close(context));
+
+	const plain = (parent: string, name: string) =>
+		store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+	const board = (workspace: string, name: string) =>
+		store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
+
+	/** A person put into each of `workspaces`: their principal and party. */
+	async function person(name: string, ...workspaces: string[]) {
+		const id = await store.createPerson({ name, madeBy: BY }, context);
+		const party: Party = { kind: "person", person: id };
+		for (const workspace of workspaces) await store.putParty({ workspace, party, source: BY }, context);
+		return { id, party, principal: { kind: "person", id, name } as P4Principal };
+	}
+
+	/** Gives `party` the workspace ticks `ticks` at `workspace` itself. */
+	const give = (workspace: string, party: Party, ticks: readonly string[]) =>
+		store.setTicks(
+			{ source: BY, ticks: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives: true })) },
+			context,
+		);
+
+	/** Where `target` sits as `principal` sees it now (`denied` when the hold is). */
+	function located(principal: P4Principal, target: Target): Promise<LocateAnswer | typeof REFUSED> {
+		return locating(principal, target, async (ref) => ref.located.value);
+	}
+
+	/** What a target names besides its workspace (each `""` when not given). */
+	type Target = { workspace: string; thing?: string; person?: string; group?: string; under?: string };
+
+	/** Runs `fn` as `principal` holding `Locate` of `target`; a denied hold answers `denied`. */
+	function locating<T>(
+		principal: P4Principal,
+		{ workspace, thing = "", person = "", group = "", under = "" }: Target,
+		fn: (ref: Reference<typeof Locate>, ctx: Ctx<P4Principal>) => Promise<T>,
+	): Promise<T | typeof REFUSED> {
+		return w.host
+			.root(
+				async (ctx) => {
+					const ref = await ctx.get(Locate, { workspace, thing, person, group, under }, { readyTimeout: 500 });
+					return fn(ref, ctx);
+				},
+				context,
+				{ principal },
+			)
+			.catch((error: { code?: string }) => {
+				// Its admission is its answer: a denied target's hold is refused.
+				if (error.code !== "forbidden") throw error;
+				return REFUSED;
+			});
+	}
+
+	/** What a refused hold answers here (no answer travels: the hold is denied). */
+	const REFUSED = { kind: "denied", refused: true } as const;
+
+	/** `answer`'s row as plain fields (each placement's row is of its own form). */
+	const rowOf = (answer: LocateAnswer | typeof REFUSED): Readonly<Record<string, unknown>> | undefined =>
+		answer.kind === "ready" ? answer.row : undefined;
+
+	/** `answer`'s path as `id:name` for a present row, `(id:name)` for an inert one. */
+	const pathOf = (answer: LocateAnswer | typeof REFUSED) =>
+		answer.kind === "ready"
+			? answer.path.map(({ id, name, present }) => (present ? `${id}:${name}` : `(${id}:${name})`))
+			: [];
+
+	it("places a thing here or above, its row the management row, on the path from Pi with inert ancestors named", async () => {
+		const org = await plain(pi, "Org");
+		const team = await plain(org, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", team);
+		const above = await board(org, "From Org");
+		const here = await board(deploy, "Here");
+		const fromOrg = await located(ann.principal, { workspace: deploy, thing: above });
+		assert.equal(fromOrg.kind === "ready" && fromOrg.placement, "above");
+		// Ann is present from Team down: Pi and Org are inert rows of her path, named.
+		assert.deepEqual(pathOf(fromOrg), [`(${pi}:Pi)`, `(${org}:Org)`, `${team}:Team`, `${deploy}:Deploy`]);
+		const linked = await located(ann.principal, { workspace: deploy, thing: here });
+		assert.deepEqual(linked.kind === "ready" && [linked.placement, linked.row], [
+			"here",
+			{ ...(linked.kind === "ready" ? linked.row : {}), id: here, letIn: true, hidden: false },
+		]);
+		// `under` only checks: a present row of the path; the rows still start at Pi.
+		assert.deepEqual(pathOf(await located(ann.principal, { workspace: deploy, thing: here, under: team })), [
+			`(${pi}:Pi)`,
+			`(${org}:Org)`,
+			`${team}:Team`,
+			`${deploy}:Deploy`,
+		]);
+		assert.deepEqual(await located(ann.principal, { workspace: deploy, under: org }), REFUSED);
+		const self = await located(ann.principal, { workspace: deploy });
+		assert.deepEqual(self.kind === "ready" && [self.placement, rowOf(self)?.id], ["workspace", deploy]);
+	});
+
+	it("marks a workspace inside a presence gap inert, present ones above and below it present", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const fix = await plain(deploy, "Fix");
+		const ann = await person("Ann", team, fix);
+		await store.setSwitch({ workspace: deploy, item: { kind: "party", party: ann.party }, shown: false }, context);
+		assert.deepEqual(pathOf(await located(ann.principal, { workspace: fix })), [
+			`(${pi}:Pi)`,
+			`${team}:Team`,
+			`(${deploy}:Deploy)`,
+			`${fix}:Fix`,
+		]);
+	});
+
+	it("shows a hidden thing to a Hide holder, a bare row to a Link holder, and one denied for every other case", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		const kim = await person("Kim", team);
+		await give(team, ann.party, ["hide"]);
+		await give(team, kim.party, ["link"]);
+		const hidden = await board(pi, "hidden");
+		const closed = await board(team, "closed");
+		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: hidden }, shown: false }, context);
+		// Nobody but the owner is let in on `closed`: Everyone's default Read withheld at its link.
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [{ workspace: team, thing: closed, party: { kind: "everyone" }, tick: "read", gives: false }],
+			},
+			context,
+		);
+		const atHidden = await located(ann.principal, { workspace: team, thing: hidden });
+		assert.equal(atHidden.kind === "ready" && atHidden.placement, "hidden");
+		const bare = await located(kim.principal, { workspace: team, thing: closed });
+		assert.deepEqual(bare.kind === "ready" && [bare.placement, rowOf(bare)?.letIn], ["here", false]);
+		const stranger = await person("Stranger");
+		const gone = await board(team, "gone");
+		await store.unlink({ workspace: team, thing: gone }, context);
+		const denied = [
+			await located(bob.principal, { workspace: team, thing: hidden }),
+			await located(bob.principal, { workspace: team, thing: closed }),
+			await located(stranger.principal, { workspace: team }),
+			await located(ann.principal, { workspace: team, thing: gone }),
+			await located(ann.principal, { workspace: team, thing: "no-such-thing" }),
+			await located(ann.principal, { workspace: team, under: "elsewhere" }),
+		];
+		assert.deepEqual(denied, Array(denied.length).fill(REFUSED));
+	});
+
+	it("places a person or a group as Who is here shows them: a guest's own row only", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", team);
+		const leo = await person("Leo", deploy);
+		const elsewhere = await person("Elsewhere", await plain(pi, "Other"));
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: team, party: { kind: "group", group: kids }, source: BY }, context);
+		const leoThere = await located(ann.principal, { workspace: deploy, person: leo.id });
+		assert.deepEqual(leoThere.kind === "ready" && [leoThere.placement, rowOf(leoThere)?.name], ["people", "Leo"]);
+		const group = await located(ann.principal, { workspace: deploy, group: kids });
+		assert.deepEqual(rowOf(group)?.from, team);
+		assert.deepEqual(await located(ann.principal, { workspace: deploy, person: elsewhere.id }), REFUSED);
+		const guests = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: deploy }, outside: true },
+			context,
+		);
+		const kim = await person("Kim");
+		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
+		await store.putParty({ workspace: deploy, party: { kind: "group", group: guests }, source: BY }, context);
+		await store.putParty({ workspace: deploy, party: kim.party, source: BY }, context);
+		await store.removeParty({ workspace: deploy, party: kim.party }, context);
+		assert.deepEqual(await located(kim.principal, { workspace: deploy, person: leo.id }), REFUSED);
+	});
+
+	it("follows live: a rename changes the row, a revoke turns it denied", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const note = await board(team, "before");
+		await locating(ann.principal, { workspace: team, thing: note }, async (ref, ctx) => {
+			await store.rename({ thing: note, name: "after" }, context);
+			const answer = ref.located.value;
+			assert.equal(rowOf(answer)?.name, "after");
+			await store.removeParty({ workspace: team, party: ann.party }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied", ctx));
+		});
+	});
+
+	it("follows an inert ancestor live: its rename and a presence change there reach the path", async () => {
+		const org = await plain(pi, "Org");
+		const team = await plain(org, "Team");
+		const ann = await person("Ann", team);
+		await locating(ann.principal, { workspace: team }, async (ref, ctx) => {
+			assert.deepEqual(pathOf(ref.located.value), [`(${pi}:Pi)`, `(${org}:Org)`, `${team}:Team`]);
+			await store.renameWorkspace({ parent: pi, workspace: org, name: "Acme" }, context);
+			await until(ref.located, (answer) => pathOf(answer)[1] === `(${org}:Acme)`, within("the rename", ctx));
+			await store.putParty({ workspace: org, party: ann.party, source: BY }, context);
+			await until(ref.located, (answer) => pathOf(answer)[1] === `${org}:Acme`, within("present at Org", ctx));
+		});
+	});
+
+	/** Org > Team; Kids put into Org; Ann a member of Team (she sees people there); Leo in Kids only. */
+	async function throughKids() {
+		const org = await plain(pi, "Org");
+		const team = await plain(org, "Team");
+		const ann = await person("Ann", team);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: org, party: { kind: "group", group: kids }, source: BY }, context);
+		const leo = await person("Leo");
+		await store.addToGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+		return { org, team, ann, kids, leo };
+	}
+
+	// ERNDL-1273 (M1): a group's page opens its members' pages.
+	it("locates a person present only through a group, through it, from where the group was put in", async () => {
+		const { org, team, ann, kids, leo } = await throughKids();
+		const answer = await located(ann.principal, { workspace: team, person: leo.id });
+		assert.deepEqual(answer.kind === "ready" && answer.placement === "people" && [answer.through, answer.row], [
+			kids,
+			{ id: `person/${leo.id}`, party: leo.party, name: "Leo", unnamed: false, from: org, hidden: false },
+		]);
+		// Opus's round-1 probe: the machine's owner too.
+		const owner = await store.machineOwner({}, context);
+		const asOwner = await located(
+			{ kind: "person", id: owner.person, name: owner.name },
+			{ workspace: team, person: leo.id },
+		);
+		assert.equal(asOwner.kind === "ready" && asOwner.placement === "people" && asOwner.through, kids);
+		// A party present by its own row: `through` null.
+		const own = await located(ann.principal, { workspace: team, person: ann.id });
+		assert.equal(own.kind === "ready" && own.placement === "people" && own.through, null);
+	});
+
+	it("denies a person through a group to a reader not seeing its members, hidden, or switched off", async () => {
+		const { team, ann, kids, leo } = await throughKids();
+		// A guest of Team (through its Guests group) sees no group's members.
+		const owner = (await store.machineOwner({}, context)).person;
+		const link = await store.createInvite(
+			{ workspace: team, name: "Kim", role: "guest", by: { kind: "person", person: owner } },
+			context,
+		);
+		const redeemed = await store.redeemInvite({ link }, context);
+		assert.equal(redeemed.kind, "made");
+		const kim: P4Principal = { kind: "person", id: redeemed.kind === "made" ? redeemed.person : "", name: "Kim" };
+		assert.equal((await located(kim, { workspace: team, person: leo.id })).kind, "denied");
+		// Leo switched off in Team: he counts there by no route.
+		await store.setSwitch({ workspace: team, item: { kind: "party", party: leo.party }, shown: false }, context);
+		assert.equal((await located(ann.principal, { workspace: team, person: leo.id })).kind, "denied");
+		await store.setSwitch({ workspace: team, item: { kind: "party", party: leo.party } }, context);
+		// Kids hidden in Team (its row a Manage people holder's only): its members aren't shown through it.
+		await give(team, ann.party, ["managePeople"]);
+		await store.setSwitch(
+			{ workspace: team, item: { kind: "party", party: { kind: "group", group: kids } }, shown: false },
+			context,
+		);
+		assert.equal((await located(ann.principal, { workspace: team, person: leo.id })).kind, "denied");
+		// The owner sees Kids' members anywhere, yet through a group hidden here nobody is present here.
+		const asOwner: P4Principal = { kind: "person", id: owner, name: "Owner" };
+		assert.equal((await located(asOwner, { workspace: team, person: leo.id })).kind, "denied");
+	});
+
+	it("follows live: leaving the group or the group taken out turns it denied, asking no list again", async () => {
+		const { org, team, ann, kids, leo } = await throughKids();
+		await locating(ann.principal, { workspace: team, person: leo.id }, async (ref, ctx) => {
+			assert.equal(ref.located.value.kind, "ready");
+			const lists = w.count("things.world.lists");
+			await store.removeFromGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied once he left Kids", ctx));
+			// Patched by Leo's key; no list (none of Leo's own, no picker) asked again.
+			assert.equal(w.count("things.world.lists") - lists, 0);
+		});
+		await store.addToGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+		await locating(ann.principal, { workspace: team, person: leo.id }, async (ref, ctx) => {
+			assert.equal(ref.located.value.kind, "ready");
+			await store.removeParty({ workspace: org, party: { kind: "group", group: kids } }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied once Kids left Org", ctx));
+		});
+	});
+
+	it("locates a member through the group put in nearest, then by key", async () => {
+		// Opus and Astra, ERNDL-1273 round 3: the test's set-up must not depend on which random key is lower.
+		const { org, team, ann, kids, leo } = await throughKids();
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
+		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
+		const group = (id: string): Party => ({ kind: "group", group: id });
+		// Both in Org (Kids is there already); the higher key also in Team, nearer.
+		await store.putParty({ workspace: org, party: group(crew), source: BY }, context);
+		const [lower, higher] = [crew, kids].sort() as [string, string];
+		await store.putParty({ workspace: team, party: group(higher), source: BY }, context);
+		const nearer = await located(ann.principal, { workspace: team, person: leo.id });
+		assert.deepEqual(nearer.kind === "ready" && nearer.placement === "people" && [nearer.through, nearer.row.from], [
+			higher,
+			null,
+		]);
+		// Its Team put-in taken out, both are in Org only: the lower key.
+		await store.removeParty({ workspace: team, party: group(higher) }, context);
+		const tied = await located(ann.principal, { workspace: team, person: leo.id });
+		assert.deepEqual(tied.kind === "ready" && tied.placement === "people" && [tied.through, tied.row.from], [
+			lower,
+			org,
+		]);
+	});
+
+	// Astra, ERNDL-1273 round 3 (must): the server sees a group's members in Group, so Locate finds them for it too.
+	it("locates a group-only member for the server as Group shows it the members", async () => {
+		const { team, kids, leo } = await throughKids();
+		const server: P4Principal = { kind: "server" };
+		const members = await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Group, { group: kids }, { readyTimeout: 500 });
+				(await ref.members.watch(ctx)).start(async () => {});
+				return (await until(ref.members, (list) => list.rows.length === 1, within("Kids' members", ctx))).rows;
+			},
+			context,
+			{ principal: server },
+		);
+		assert.deepEqual(
+			members.map(({ id }) => id),
+			[leo.id],
+		);
+		const answer = await located(server, { workspace: team, person: leo.id });
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, kids);
+	});
+
+	/**
+	 * Pat in five groups put into Pi (made by `make`, in descending key order: each judged beats the one before, the
+	 * worst order), Jo in Pi with five groups of her own; `counted` mocked once the world is built. Answers the World
+	 * and the five groups' ids.
+	 */
+	async function fiveGroups(
+		t: TestContext,
+		make: (s: Reference<typeof ThingsStore>, root: string, name: string) => Promise<string>,
+	) {
+		const { w: counted, engine } = await worldWithEngine(context);
+		t.after(() => counted.close(context));
+		const s = await counted.host.get(ThingsStore, {}, context);
+		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pat = await s.createPerson({ name: "Pat", madeBy: BY }, context);
+		const jo = await s.createPerson({ name: "Jo", madeBy: BY }, context);
+		await s.putParty({ workspace: root, party: { kind: "person", person: jo }, source: BY }, context);
+		const groups: string[] = [];
+		for (let i = 0; i < 5; i++) {
+			groups.push(await make(s, root, `Target ${i}`));
+			const own = await s.makeGroup({ name: `Reader ${i}`, managedBy: { kind: "people" }, outside: false }, context);
+			await s.addToGroup({ group: own, person: jo, source: BY }, context);
+		}
+		for (const group of [...groups].sort().reverse()) await s.addToGroup({ group, person: pat, source: BY }, context);
+		return { s, engine, root, pat, jo, groups };
+	}
+
+	/** Where `person` sits from `workspace` for `asker`, computed now over the World's caches (not held). */
+	const locatedNow = (engine: Engine, workspace: string, asker: Asker, person: string) =>
+		locatedOf(engine.listReads(), { workspace, asker, person, group: "", thing: "", under: "" });
+
+	// Astra, ERNDL-1273 rounds 3 and 4 (should): Locate's route counts the reader once at a workspace, whatever kind of
+	// group it judges and however many.
+	it("counts the reader once at the workspace however many people-managed groups are judged", async (t) => {
+		const { engine, root, pat, jo, groups } = await fiveGroups(t, async (s, _root, name) => {
+			const group = await s.makeGroup({ name, managedBy: { kind: "people" }, outside: false }, context);
+			await s.putParty({ workspace: _root, party: { kind: "group", group }, source: BY }, context);
+			return group;
+		});
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
+		assert.equal(counts.mock.callCount(), 1);
+	});
+
+	it("counts the reader once at the workspace however many workspace-managed groups are judged", async (t) => {
+		const { engine, root, pat, jo, groups } = await fiveGroups(t, (s, at, name) =>
+			s.makeWorkspaceGroup({ workspace: at, name, source: BY }, context),
+		);
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
+		assert.equal(counts.mock.callCount(), 1);
+	});
+
+	it("counts a managing agent once at the workspace however many groups it manages there are judged", async (t) => {
+		const { s, engine, root, pat, groups } = await fiveGroups(t, (store, at, name) =>
+			store.makeWorkspaceGroup({ workspace: at, name, source: BY }, context),
+		);
+		const lab = await s.makeWorkspace(
+			{ kind: "things.plain", workspace: root, name: "Lab", input: {}, by: BY },
+			context,
+		);
+		const agent: Party = { kind: "agent", session: lab };
+		await s.putParty({ workspace: root, party: agent, source: BY }, context);
+		await s.setTicks(
+			{ source: BY, ticks: [{ workspace: root, thing: root, party: agent, tick: "managePeople", gives: true }] },
+			context,
+		);
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedNow(engine, root, { kind: "agent", session: lab }, pat);
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
+		assert.equal(counts.mock.callCount(), 1);
+	});
+
+	// Astra, ERNDL-1273 round 2 (must): the route through a group is `Group`'s member judgement, for every principal.
+	it("locates a member through a group for a present agent only where it manages it, as Group admits it", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(team, "Lab");
+		const agent: Party = { kind: "agent", session: lab };
+		await store.putParty({ workspace: team, party: agent, source: BY }, context);
+		const worker: P4Principal = { kind: "worker", session: lab };
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew", source: BY }, context);
+		const leo = await person("Leo");
+		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
+		// Present in Team (it sees people there) but managing nothing: no member, as `Group` gives it no members.
+		assert.equal((await located(worker, { workspace: team, person: leo.id })).kind, "denied");
+		const asGroup = await w.host
+			.root(async (ctx) => (await ctx.get(Group, { group: crew }, { readyTimeout: 500 })).info.value.name, context, {
+				principal: worker,
+			})
+			.catch((error: { code?: string }) => error.code);
+		assert.equal(asGroup, "forbidden");
+		// Given Manage people in Team, Crew's manager: Leo is located through Crew.
+		await give(team, agent, ["managePeople"]);
+		const managed = await located(worker, { workspace: team, person: leo.id });
+		assert.equal(managed.kind === "ready" && managed.placement === "people" && managed.through, crew);
+	});
+
+	// Astra, ERNDL-1273 round 2 (should): one membership change reads each group's placement once.
+	it("reads each group's placement once on a membership change: one pass over the person's groups", async (t) => {
+		const { w: counted, engine } = await worldWithEngine(context);
+		t.after(() => counted.close(context));
+		const s = await counted.host.get(ThingsStore, {}, context);
+		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		let leaf = root;
+		for (const name of ["Org", "Team", "Subteam", "Project"])
+			leaf = await s.makeWorkspace({ workspace: leaf, kind: "things.plain", name, input: {}, by: BY }, context);
+		const reader = (await s.machineOwner({}, context)).person;
+		const pat = await s.createPerson({ name: "Pat", madeBy: BY }, context);
+		const groups: string[] = [];
+		for (const name of ["Ops", "Editors", "Leads", "Core", "Staff", "Support"]) {
+			const group = await s.makeGroup({ name, managedBy: { kind: "people" }, outside: false }, context);
+			groups.push(group);
+			await s.addToGroup({ group, person: pat, source: BY }, context);
+			await s.putParty({ workspace: root, party: { kind: "group", group }, source: BY }, context);
+		}
+		const asker = { kind: "person", person: reader } as const;
+		const held = await engine.attachValue(
+			{ of: "locate", workspace: leaf, asker, person: pat, group: "", thing: "", under: "" },
+			{ advance() {}, end() {} },
+		);
+		t.after(() => held?.detach());
+		const kept = new Set(groups.slice(0, 5).map((group) => `group/${group}`));
+		const reads = t.mock.method(engine.c.members, "get");
+		const patches = counted.count("things.world.patches");
+		await s.removeFromGroup({ group: groups[5]!, person: pat, source: BY }, context);
+		assert.equal(counted.count("things.world.patches") - patches, 1);
+		const placements = reads.mock.calls
+			.map((call) => call.arguments[0])
+			.filter((at) => kept.has(at.partyKey))
+			.map((at) => `${at.partyKey} @ ${at.workspace}`);
+		// Five groups put in at Pi, five levels up from the leaf: each pair read once.
+		assert.deepEqual([placements.length, new Set(placements).size], [25, 25]);
+	});
+
+	it("reads by key, O(depth): a target among 30 siblings computes no sibling's entries", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const sessions: string[] = [];
+		for (let i = 0; i < 30; i++) sessions.push(await plain(team, `s${i}`));
+		const thing = await board(sessions[7]!, "deep");
+		const before = w.count("things.world.computes");
+		const answer = await located(ann.principal, { workspace: sessions[7]!, thing });
+		assert.deepEqual(pathOf(answer), [`(${pi}:Pi)`, `${team}:Team`, `${sessions[7]}:s7`]);
+		// Pi's, Team's and the session's own results, each once (then kept while followed): none of its siblings'.
+		assert.equal(w.count("things.world.computes") - before, 3);
+	});
+});
+
+describe("Locate of a fixed thing", () => {
+	it("answers its row marked `fixed`; a plain thing's is not", async (t) => {
+		const w = await world(context, [FIXED_FACET]);
+		t.after(() => w.close(context));
+		const store = await w.host.get(ThingsStore, {}, context);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const id = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const principal: P4Principal = { kind: "person", id, name: "Ada" };
+		const room = await store.makeWorkspace(
+			{ kind: TestRoom.name, name: "Room", workspace: pi, input: {}, by: { kind: "person", person: id } },
+			context,
+		);
+		const fixture = String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing);
+		const plain = await store.make({ kind: Board.name, workspace: room, name: "Plain", input: {}, by: BY }, context);
+		const fixedOf = (thing: string) =>
+			w.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(Locate, { workspace: room, thing, person: "", group: "", under: "" });
+					const answer = await until(ref.located, (located) => located.kind === "ready", within("ready", ctx));
+					return answer.kind === "ready" && answer.placement === "here" ? answer.row.fixed : undefined;
+				},
+				context,
+				{ principal },
+			);
+		assert.deepEqual([await fixedOf(fixture), await fixedOf(plain)], [true, false]);
+	});
+});

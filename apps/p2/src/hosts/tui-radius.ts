@@ -9,17 +9,14 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { OAuthCredential } from "@earendil-works/pi-ai";
-import { radiusProvider } from "@earendil-works/pi-ai/providers/radius";
 import { DEFAULT_RADIUS_GATEWAY, normalizeRadiusGatewayUrl } from "@earendil-works/pi-ai/providers/radius-config";
 import { WebSocket } from "ws";
+import { type RadiusClient, radiusClientChannel, radiusCredentials, radiusOAuth } from "../runtime/radius-client.ts";
+import { secureRadiusGateway } from "../runtime/radius-config.ts";
 import { configDirectory } from "./tui-config.ts";
 import type { TuiRequestInit, TuiSocket, TuiSocketEvents, TuiTransport } from "./tui-transport.ts";
 
-/** A signed-in Radius user: the gateway and a current access token. */
-export type RadiusClient = {
-	readonly gateway: string;
-	access(): Promise<string>;
-};
+export type { RadiusClient } from "../runtime/radius-client.ts";
 
 /** A transport through Radius, and the server's origin as its last answer named it (see `TunnelHead.origin`). */
 export type RadiusTransport = TuiTransport & { readonly origin: string | undefined };
@@ -41,7 +38,9 @@ export async function radiusClient(
 	const path = join(directory, "radius.json");
 	let login = readLogin(path);
 	if (!login) {
-		const gateway = normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY);
+		const gateway = secureRadiusGateway(
+			normalizeRadiusGatewayUrl(process.env.PI_RADIUS_GATEWAY ?? DEFAULT_RADIUS_GATEWAY),
+		);
 		print(`Signing in to Radius at ${gateway}`);
 		const credential = await radiusOAuth(gateway).login({
 			signal,
@@ -54,29 +53,22 @@ export async function radiusClient(
 		login = { gateway, credential: { ...credential, type: "oauth" } };
 		saveLogin(directory, path, login);
 	}
-	let current = login;
-	let refreshing: Promise<RadiusLogin> | undefined;
+	const credentials = radiusCredentials(async () => readLogin(path), {
+		save: async (_current, credential) => {
+			const next: RadiusLogin = { gateway: login.gateway, credential };
+			saveLogin(directory, path, next);
+			return next;
+		},
+	});
 	return {
-		gateway: current.gateway,
+		gateway: login.gateway,
 		access: async () => {
-			if (current.credential.expires - Date.now() > REFRESH_MARGIN_MS) return current.credential.access;
-			refreshing ??= radiusOAuth(current.gateway)
-				.refresh(current.credential, AbortSignal.timeout(30_000))
-				.then((credential) => {
-					const next: RadiusLogin = { gateway: current.gateway, credential: { ...credential, type: "oauth" } };
-					saveLogin(directory, path, next);
-					return next;
-				})
-				.finally(() => {
-					refreshing = undefined;
-				});
-			current = await refreshing;
+			const current = await credentials();
+			if (!current) throw new Error(`${path} is gone; sign in to Radius again`);
 			return current.credential.access;
 		},
 	};
 }
-
-const REFRESH_MARGIN_MS = 5 * 60_000;
 
 function readLogin(path: string): RadiusLogin | undefined {
 	let text: string;
@@ -97,12 +89,6 @@ function saveLogin(directory: string, path: string, login: RadiusLogin): void {
 	mkdirSync(directory, { recursive: true, mode: 0o700 });
 	writeFileSync(path, `${JSON.stringify(login, null, "\t")}\n`, { mode: 0o600 });
 	chmodSync(path, 0o600);
-}
-
-function radiusOAuth(gateway: string) {
-	const oauth = radiusProvider({ gateway }).auth.oauth;
-	if (!oauth) throw new Error("The Radius provider has no OAuth support");
-	return oauth;
 }
 
 /** The server to connect to: `serverId`, else this user's only server Radius reports online. */
@@ -131,16 +117,7 @@ export async function radiusServer(client: RadiusClient, serverId: string | unde
  */
 export function radiusTransport(client: RadiusClient, serverId: string): RadiusTransport {
 	let origin: string | undefined;
-	const connect = async (): Promise<WebSocket> => {
-		const url = new URL(`/v1/servers/${encodeURIComponent(serverId)}/connect`, client.gateway);
-		url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-		return new WebSocket(url, CLIENT_SUBPROTOCOL, {
-			headers: { authorization: `Bearer ${await client.access()}` },
-			maxPayload: MAX_MESSAGE_BYTES,
-			handshakeTimeout: 10_000,
-			followRedirects: false,
-		});
-	};
+	const connect = async (): Promise<WebSocket> => radiusClientChannel(client.gateway, serverId, await client.access());
 	const head = (data: Buffer): TunnelHead => {
 		const value = parseHead(data);
 		origin = value.origin;
@@ -155,9 +132,6 @@ export function radiusTransport(client: RadiusClient, serverId: string): RadiusT
 	};
 }
 
-const CLIENT_SUBPROTOCOL = "pi-server.client.v2";
-/** Radius's limit for one message. */
-const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 const BODY_CHUNK_BYTES = 256 * 1024;
 /** A streamed request body waits while more than this is unsent. */
 const SEND_HIGH_BYTES = 1024 * 1024;

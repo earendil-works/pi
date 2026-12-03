@@ -127,7 +127,6 @@ describe("M1: a working chat (fake provider)", () => {
 		const view = await until(
 			chat.view,
 			(value) => !live(value)?.run && answerText(assistants(value).at(-1)).startsWith("Echo: slow two"),
-			30_000,
 		);
 		const answer = assistants(view).at(-1);
 		assert.equal(answer?.stopReason, "stop");
@@ -140,20 +139,20 @@ describe("M1: a working chat (fake provider)", () => {
 	it("stops the worker when idle and reopens the session from its storage", async () => {
 		chat.release();
 		// The released Chat lingers 30 s on the worker, which keeps it alive (Chord's activity counts lingering objects).
-		await until(status.statuses, (value) => value?.[sessionId]?.running === false, 60_000);
+		await until(status.statuses, (value) => value?.[sessionId]?.running === false);
 		chat = await holdWith(browser, Chat, { session: sessionId, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const view = await until(chat.view, (value) => assistants(value).length >= 6);
 		assert.equal(answerText(assistants(view)[0]), "Echo: hello");
 		// The new worker started on the epoch before the reload and was reconciled; its status reports still arrive.
 		await chat.send({ text: "slow reopened", requestId: "r6" }, BACKGROUND_CONTEXT);
 		await until(status.statuses, (value) => value?.[sessionId]?.busy.includes(1) === true);
-		await until(chat.view, (value) => answerText(assistants(value).at(-1)).startsWith("Echo: slow reopened"), 30_000);
+		await until(chat.view, (value) => answerText(assistants(value).at(-1)).startsWith("Echo: slow reopened"));
 		await until(status.statuses, (value) => value?.[sessionId]?.busy.length === 0);
 	});
 
 	it("archives (stopping the worker) and restores", async () => {
 		await sessions.archive({ id: sessionId }, BACKGROUND_CONTEXT);
-		await until(status.statuses, (value) => value?.[sessionId]?.running === false, 30_000);
+		await until(status.statuses, (value) => value?.[sessionId]?.running === false);
 		const archived = await until(sessions.sessions, (list) =>
 			Boolean(list?.find((s) => s.id === sessionId)?.archivedAt),
 		);
@@ -166,6 +165,6 @@ describe("M1: a working chat (fake provider)", () => {
 		await sessions.restore({ id: sessionId }, BACKGROUND_CONTEXT);
 		chat = await holdWith(browser, Chat, { session: sessionId, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await until(chat.view, (value) => assistants(value).length >= 7);
-		await poll(() => statusOf(chat) === "live", 5000, "live chat");
+		await poll(() => statusOf(chat) === "live", "live chat");
 	});
 });

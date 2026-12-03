@@ -11,7 +11,7 @@ these and is where Anna changes them.
 ## What you'll learn
 
 - **Persons and invites:** one kind of person; an invite link (`Workspace.invite`) brings someone in as a member or a
-  guest; what a guest gets comes from the workspace's share and each kind's `guests` ticks, which notebooks now
+  guest; what a guest gets comes from the workspace's Guests group and each kind's `guests` ticks, which notebooks now
   declare.
 - **Groups and who manages them:** `Workspace.makeGroup`, `useGroup` with `addMember` and `removeMember`; a group a
   workspace manages stays inside that workspace's subtree.
@@ -19,6 +19,8 @@ these and is where Anna changes them.
   under the workspace tick Manage people.
 - **Who is here:** the built-in `<WhoIsHere workspace />` and `<Invite workspace onClose />`, and what people see of
   each other.
+- **The person and group pages:** `things.person` and `things.group`, `usePerson` and `<PersonDetails person />`, a
+  person's own rename.
 
 ## What Anna sees
 
@@ -62,8 +64,8 @@ in Birthday.*
 Kim gets: as much as anyone in the session, or only what the session gives visitors.
 
 **Example.** On Weekly shop, Anna makes an invite link for "Kim" as a **guest** and sends it. Kim opens it; p4 makes
-her a person, signs her in, and puts her into the guest group of Weekly shop's **share**. She counts as that group
-only. The share gives its guest group Read: on every thing available in the session, each kind's `guests` ticks. So Kim
+her a person, signs her in, and puts her into Weekly shop's **Guests group**. She counts as that group only. The
+Guests group gets, on every thing available in the session, each kind's `guests` ticks. So Kim
 reads Picnic, Hardware store and Groceries (from above too), because notebooks now declare `guests: ["read"]`, and the
 session's transcript (chapter 11). She can't add a note: Write isn't a guest tick. Had Anna picked **member**, Kim
 would be put into the session by name and count as Everyone here, with Read and Write on Groceries from above.
@@ -72,24 +74,26 @@ would be put into the session by name and count as Everyone here, with Read and 
 - **There is one kind of person:** a name and, for the machine's owner, the owner flag. What a person reaches is data
   (where they are present, their ticks), never their kind of sign-in.
 - **`Workspace.invite({ name, role, uses?, expires?, group? })`** answers `{ url }`. `role` is `"member"` (put in by
-  name) or `"guest"` (in the share's guest group). `uses` is one or several, `expires` a duration, `group` a group
-  the person joins too. It needs Manage people in the workspace. `name` only labels the link until the person signs
-  in.
-- **A guest gets the share's grant,** stored as one row for the share's guest group, never per thing. Its level is
-  Read (each kind's `guests` ticks) or Read and write (what Everyone here has). The access index applies it live to
-  every thing available in the workspace and below, things from above included and things linked later too, capped
-  per tick: the share's guest group has a tick only if Everyone here has it. A share may also point at one thing
-  instead of a workspace, and two shares on one workspace have two guest groups with their own levels.
-- **Where a share and its level come from** is decided (decisions 98, 100, 103) but not yet in the target API's
-  sections: `Workspace.invite` takes no level. This chapter's share is Weekly shop's, at Read.
+  name) or `"guest"` (in the workspace's Guests group). `uses` is `"one"` (the default) or `"several"`, `expires` how
+  long the link is valid in ms (7 days when left out), `group` a group the person joins too. It needs Manage people in
+  the workspace. `name` only labels the link until the person signs in.
+- **A guest gets the Guests group's grant,** never written per thing: the Guests group is an outside group the
+  workspace manages, made and put in at its first guest. On every thing available in the workspace and below, things
+  from above and things linked later included, it has each kind's `guests` ticks, capped per tick: a tick only if
+  Everyone here has it. It has no rows of its own to edit.
+- **Shares come later:** a share (decisions 98, 100, 103) would bring its own guest group with a level and its own
+  link; `Workspace.invite` takes no level. This chapter's guests are Weekly shop's.
 - **A guest never counts as Everyone here** and sees no other members of the workspace. To keep one thing from Kim,
-  Anna hides it in Weekly shop, for everyone there; the share's row is the share's, not a cell to edit per thing.
-- **Redeeming checks again:** the inviter must still hold Manage people there when the link is used.
+  Anna hides it in Weekly shop, for everyone there; the Guests group's grant is not a cell to edit per thing. A row
+  naming Kim herself works like anyone's.
+- **Redeeming checks again:** the inviter must still hold Manage people there when the link is used, and pass the
+  group's manager check; a refused link brings no one in. What the link puts in is Anna's act by hand: removing Anna
+  later leaves Kim where she is.
 - **Signing in:** the owner link signs in the owner; an invite link makes a person, or adds a signed-in one, and signs
   them in. A person sees and ends their own sign-ins on `/me`.
 
 *Kim's invite: Anna's page asks for a link; when Kim opens it the things layer makes her a person and puts her into
-the share's guest group, in one commit.*
+Weekly shop's Guests group, in one commit; then the sign-in plugin signs her in and spends the link.*
 
 ```mermaid
 sequenceDiagram
@@ -101,7 +105,7 @@ sequenceDiagram
   Note over A,K: Anna sends the link
   K->>S: opens the link
   rect rgb(255,244,229)
-  Note over S: one commit: Kim a person, in the share's guest group
+  Note over S: one commit: Kim a person, in Weekly shop's Guests group
   end
   S-->>K: signed in, Weekly shop opens
 ```
@@ -122,9 +126,9 @@ Coding, her work app beside Family? No: then whoever manages Family's people wou
 
 | Managed by | Who changes its members | Example |
 |---|---|---|
-| a workspace | holders of Manage people in that workspace | Kids, managed by Family |
-| people | its named managers, and owners | a group Anna keeps herself |
-| a share | the share (its guest group) | Weekly shop's guests |
+| a workspace | holders of Manage people in that workspace | Kids, managed by Family; Weekly shop's Guests group |
+| people | the owners (named managers come later) | a group Anna keeps herself |
+| a share | the share (its guest group) | a share's guests (later) |
 | a sign-in provider | only the provider | a company's groups from SAML or Radius |
 
 - **A workspace-managed group stays in its subtree:** it may be put in and given ticks only at or below its managing
@@ -132,7 +136,7 @@ Coding, her work app beside Family? No: then whoever manages Family's people wou
 - **Workspace managers change members only,** not the group's name, managers or existence. There is no group removal;
   a workspace-managed group goes with its workspace.
 - **A person counts as every group they are in.** Leo in Family counts as Kids and, because Kids isn't an outside group
-  like a share's guest group, as Everyone here. Chapter 7 adds up the ticks of these routes.
+  like a Guests group, as Everyone here. Chapter 7 adds up the ticks of these routes.
 
 ## Presence: putting in, taking out, hiding
 
@@ -150,7 +154,7 @@ here, and the members of the groups among them. Manage people here gives the swi
 - **`putIn({ party })`** puts a person or group in here; **`takeOut({ party })`** takes out one put in here.
 - **`hideParty({ party, shown })`** switches a person or group from above (or a person through a group) off here, or
   on again.
-- **`setShowsPeople({ shown })`** sets the default for people from above. A workspace family member declares where it
+- **`setShowsPeople({ shown })`** sets the default for people from above. A workspace kind declares where it
   starts (`showsPeople`); a private session starts with it off (chapter 11).
 - **Presence comes down like things:** hidden in Birthday means hidden in everything below Birthday too.
 
@@ -190,7 +194,8 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 
 Names leak too, so the server filters every people list (the picker, Who is here, a group's members, chapter 7's
 Who may) before it searches, sorts or sends anything:
-- **The picker** offers only parties present where the caller is present (the owner: anyone).
+- **The picker** offers only parties present where the caller is present as more than a guest (the owner: anyone),
+  and for a put-in into a workspace the groups that workspace manages, also when they are put in nowhere.
 - **Guests** see no other members of a workspace and no group's members: Kim's Who is here in Weekly shop lists no
   one but her.
 - **A group's members** show to its managers and to members present where it is put in.
@@ -204,21 +209,21 @@ notes kind's one-line grant for guests, then two places in p4 that need narrower
 
 ### `contract.ts`: a grant for guests
 
-Until now notebooks gave guests nothing under a Read share. One line in the notes kind changes that:
+Until now notebooks gave guests nothing. One line in the notes kind changes that:
 
 ```ts
 // excerpt: notes/contract.ts
-// NotesKind as in chapter 4, with `guests` added to its default grants
-  defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
+// NotesKind as in chapter 4, with `guests` added to its default ticks
+  defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 ```
 
-- **`guests`** names the ticks a Read share gives its guest group on things of this kind: people ticks only, and
+- **`guests`** names the ticks a workspace's Guests group gets on things of this kind: people ticks only, and
   ticks that change nothing (the author's promise; Settings labels them read-only).
 - **It applies at once, to every notebook.** Unlike `everyone` and `agents`, which are written as rows when a thing is
-  linked, `guests` is read live through the share's one row. Groceries and Picnic, linked long before, are readable
+  linked, `guests` is read live for the Guests group. Groceries and Picnic, linked long before, are readable
   for Kim the moment this version is installed.
-- **Capped by Everyone here:** had Anna withheld Read from Everyone here on a notebook, the guests' Read would not count
-  on it either.
+- **Capped by Everyone here:** had Anna withheld Read and Write from Everyone here on a notebook (Write gives Read, so
+  withholding Read alone leaves it in effect), the guests' Read would not count on it either.
 
 ### `invite-guest.tsx`: "Invite to watch" on a session
 
@@ -231,7 +236,7 @@ imports only p4's entry points, never another plugin's files, so an app drawing 
 ```tsx
 // things/invite-guest.tsx
 import { useState } from "react";
-import { withGranted } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
@@ -239,7 +244,7 @@ import { messages } from "./messages.ts";
 export function InviteGuest({ session }: { session: string }) {
   const held = useWorkspace(session);               // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
-  const manage = ws && withGranted(ws, "invite");                 // absent without Manage people here
+  const manage = ws && withTicks(ws, "managePeople");            // absent without Manage people here
   const [name, setName] = useState("");
   const [url, setUrl] = useState<string | undefined>(undefined);
   const action = useAction();
@@ -267,27 +272,27 @@ The texts it adds to the plugin's `messages.ts`:
     remove: "Remove",
 ```
 
-- **`withGranted(ws, "invite")`** is the Manage people check on the page: without it there is no button. The server
+- **`withTicks(ws, "managePeople")`** is the Manage people check on the page: without it there is no button. The server
   checks again when the link is made and when it is used.
 - **The link is shown once.** p4 keeps only a hash of its secret; Anna sends it herself.
 
 ### `group-members.tsx`: a group's members
 
-The group view (in Super Admin, p4's admin view of chapter 13, and a group's own page) lists the members and lets the
-group's manager change them:
+A group's view lists the members and lets the group's manager change them. The things plugin's own group page
+(`things.group`, below) does this; a plugin's own view of groups (`groupView`) is written the same way:
 
 ```tsx
 // things/group-members.tsx
-import { withGranted } from "@earendil-works/p4/v1";
+import { sourceKey, withTicks } from "@earendil-works/p4/v1";
 import { useAction, useGroup, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A group's members, for whoever may see them; Remove for whoever passes the group's manager check. */
 export function GroupMembers({ group }: { group: string }) {
   const ref = useGroup(group);                                    // Reference<Group> | undefined
-  const info = useWatch(ref?.info);                               // { name, managedBy }
-  const members = useWatch(ref?.members);                         // { rows: { person, name }[], moreAfter }
-  const change = ref && withGranted(ref, "addMember", "removeMember");
+  const info = useWatch(ref?.info);                               // { group, name, managedBy }
+  const members = useWatch(ref?.members);                         // { rows: { id, name, source }[] }, whole
+  const change = ref && withTicks(ref, "change");
   const action = useAction();
   const { t } = useMessages(messages);
   if (info === undefined) return null;
@@ -297,9 +302,13 @@ export function GroupMembers({ group }: { group: string }) {
       <h3>{t("members")}</h3>
       <ul>
         {members?.rows.map((row) => (
-          <li key={row.person}>
+          <li key={`${row.id} ${sourceKey(row.source)}`}>
             {row.name}
-            {change && <button onClick={() => action.run((ctx) => change.removeMember({ person: row.person }, ctx))}>{t("remove")}</button>}
+            {change && (
+              <button onClick={() => action.run((ctx) => change.removeMember({ person: row.id }, ctx))}>
+                {t("remove")}
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -309,10 +318,36 @@ export function GroupMembers({ group }: { group: string }) {
 }
 ```
 
-- **`members` is absent for those who may not see them** (a guest, someone present nowhere the group is put in), so
-  `useWatch(ref?.members)` stays `undefined` and the list is empty.
+- **A member put in by two sources is two rows** (`source`: who put them in, `manual` for a person's or an agent's
+  act by hand, else the share, provider or plugin that did); `removeMember` takes every row of theirs but a provider's
+  and a share's (theirs to rewrite), so one put in by Radius too stays in.
+- **The members come whole,** each row in the one row shape (`id` the person's): a group is at most an
+  organization's size.
+- **Those who may not see the members hold no `Group`** (a guest, someone present nowhere the group is put in): the
+  hold is denied, so `ref` stays `undefined` and nothing is listed.
 - **`addMember` and `removeMember` come together** with the manager check: for Kids, Manage people in Family. Adding
   takes `{ person }`, a person the picker offers the caller.
+
+### The person and group pages
+
+The things plugin registers the pages of persons and groups (`things.person`, `things.group`), so Leo's name in Who is
+here opens his page, and Kids' opens Kids'. Kids' page is the code above, one row per person, with Add member (the
+picker's persons, one pick at a time) for its manager. Leo's page shows his row as Who is here does, where he comes
+from and the group he is here through; Leo and the owners also see his details:
+
+```tsx
+// excerpt: page code
+const leoHeld = usePerson(leo);                       // themself and the owners only: info { id, name, owner }, groups
+const rename = leoHeld && withTicks(leoHeld, "rename");
+action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));   // only Leo's own reference has it
+```
+
+- **A person renames only themself,** on their page or on `/me`, both through `<PersonDetails person />` (their name
+  with Rename, the Owner chip, their groups). Every list showing Leo follows the rename by key: a name decides nobody's
+  access.
+- **A member here only through a group opens too:** in Family, Leo has no row of his own, only Kids does; Kids' page
+  opens his page because `Locate` finds him through Kids (`through`, `from` where Kids was put in) for whoever may see
+  Kids' members, by the same rule `Group` uses. Leo leaving Kids turns that page Not available.
 
 ### What Who is here calls
 
@@ -345,8 +380,9 @@ await coding.putIn({ party: { kind: "person", person: leo } }, ctx);
 ## What happens when ...
 
 **Kim opens her link.** The things layer checks that Anna still holds Manage people in Weekly shop, makes Kim a
-person, signs her in and adds her to the share's guest group, in one commit. Her page opens Weekly shop. Her
-What is here lists Picnic, Hardware store and Groceries (the share's Read, notebooks' `guests` tick), each without an
+person and adds her to Weekly shop's Guests group, in one commit; then she is signed in and the link is spent. Her
+page opens Weekly shop. Her What is here lists Picnic, Hardware store and Groceries (notebooks' `guests` tick), each
+without an
 add box; her Who is here lists only herself; her crumbs stop at the session, and Groceries' row says "from above",
 never "from Family" (chapter 5).
 
@@ -380,9 +416,11 @@ sequenceDiagram
 | API | What it does |
 |---|---|
 | `Workspace.invite({ name, role, uses?, expires?, group? })` → `{ url }` | a link that brings a person in as a member or a guest (Manage people; [reference](16-reference.md)) |
-| `defaultGrants.guests` | the ticks a Read share gives guests on things of the kind, live, capped by Everyone here; guests are never Everyone here |
+| `defaultTicks.guests` | the ticks a workspace's Guests group gets on things of the kind, live, capped by Everyone here; guests are never Everyone here |
 | `Workspace.makeGroup({ name })` | a group managed by this workspace, usable only in its subtree |
-| `useGroup(group)`: `info`, `members`, `addMember`, `removeMember` | a group's members, changed by whoever passes its manager check |
+| `useGroup(group)`: `info`, `members`, `addMember`, `removeMember` | a group's members (whole), changed by whoever passes its manager check |
+| `usePerson(person)`: `info`, `groups`, `renamePerson` | a person as themself and the owners see them; their own rename |
+| `things.person`, `things.group`, `<PersonDetails person />` | the person and group pages and a person's details (also on `/me`) |
 | `Party` | everyone, agents, a person, a group, one session's agents |
 | `Workspace.putIn`, `takeOut({ party })` | put a person or group in here, or take out one put in here |
 | `Workspace.hideParty({ party, shown })`, `setShowsPeople({ shown })` | switch people from above off here, one or by default |

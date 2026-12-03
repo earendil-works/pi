@@ -1,61 +1,169 @@
 // The backup plugin on a session's worker (plugin tier): the store's outbox is turned on once the session is backed up,
-// and stays on when backup is turned off (the session is only paused). A stand-in server serves `SessionBackup` with an
-// `enabled` the test sets.
+// and stays on when backup is turned off (the session is only paused); the uploads follow the server: paused
+// `no_target` while none is chosen, uploading once one is (the worker kept busy meanwhile, and while a report is on its
+// way to the server), a bookmark per target,
+// paused `off` when backup is turned off; a paused session's pending commits are dropped past 30 days;
+// what a person sent or an answer is urgent. A stand-in server serves `SessionBackup` with what the test sets.
 
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { existsSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { bool, BACKGROUND_CONTEXT as context, defineFacet, local, method, remote, Server } from "@earendil-works/p3/v1";
+import {
+	arr,
+	bool,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	defineTable,
+	int,
+	local,
+	method,
+	nul,
+	obj,
+	remote,
+	Server,
+	str,
+	union,
+} from "@earendil-works/p3/v1";
 import { testPlugin } from "@earendil-works/p3/v1/testing";
-import { WorkerRuntime } from "@earendil-works/p3/v1/worker";
+import { SessionHarness, WorkerBusy, WorkerRuntime } from "@earendil-works/p3/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { SessionBackup } from "../contract.ts";
+import { BackupStatus, SessionBackup } from "../contract.ts";
+import { MAX_PAUSE_MS } from "../pause.ts";
+import { followUrgent, isUrgentCommit } from "../worker.ts";
 
 /** The plugin's directory. */
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
 
-/** The test's switch on the stand-in server: what `SessionBackup.enabled` shows. */
+/** The test's switch on the stand-in server: what `SessionBackup` shows, and what the worker reported. */
 const Switch = remote("backup-test.switch", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	methods: { set: method(bool()) },
+	methods: {
+		set: method(bool()),
+		setTarget: method(union([str(), nul()])),
+		reports: method(obj({}), arr(BackupStatus)),
+	},
 });
 
-/** Where the stand-in keeps the switch's value. */
+/** Where the stand-in keeps what the switch sets and what the worker reported. */
 const Value = local("backup-test.value", {
 	version: 1,
 	params: {},
-	members: { enabled: bool(), set: method(bool()) },
+	members: {
+		enabled: bool(),
+		target: union([str(), nul()]),
+		set: method(bool()),
+		setTarget: method(union([str(), nul()])),
+		report: method(BackupStatus),
+		reports: method(obj({}), arr(BackupStatus)),
+	},
 });
 
-/** A stand-in server: `SessionBackup` for any worker, its `enabled` set through `Switch`. */
+/** While set, the stand-in's `begin` waits for it: an upload held in flight. */
+let held: Promise<void> | undefined;
+
+/** While set, the stand-in's `report` of a `synced` state waits for it: a report held on its way. */
+let heldSynced: Promise<void> | undefined;
+
+/** How many `synced` reports reached the stand-in, held or not. */
+let syncedArrived = 0;
+
+/**
+ * A stand-in server: `SessionBackup` for any worker, its `enabled` and `target` set through `Switch`, its reports kept.
+ * It takes every slot without its body (a target that has it already): the relay is `uploads.ts`'s, tested there.
+ */
 const standIn = defineFacet((host) => {
 	host.serve(Value, (_params, self) => {
 		const enabled = self.writable<boolean>(false);
+		const target = self.writable<string | null>(null);
+		const reports: BackupStatus[] = [];
 		return {
 			enabled: self.derive([enabled], ([value]) => value),
+			target: self.derive([target], ([value]) => value),
 			set: async (on: boolean) => {
 				enabled.set(on);
 				return null;
 			},
+			setTarget: async (id: string | null) => {
+				target.set(id);
+				return null;
+			},
+			report: async (status: BackupStatus) => {
+				reports.push(status);
+				return null;
+			},
+			reports: async () => [...reports],
 		};
 	});
 	host.serve(Switch, (_params, _principal, self) => {
 		const value = self.get(Value, {});
-		return { set: (on, ctx) => value.set(on, ctx) };
+		return {
+			set: (on, ctx) => value.set(on, ctx),
+			setTarget: (id, ctx) => value.setTarget(id, ctx),
+			reports: (args, ctx) => value.reports(args, ctx),
+		};
 	});
-	host.serve(SessionBackup, (_params, _principal, self) => ({
-		enabled: self.get(Value, {}).enabled,
-		report: async () => null,
-	}));
+	host.serve(SessionBackup, (_params, _principal, self) => {
+		const value = self.get(Value, {});
+		return {
+			enabled: value.enabled,
+			device: constant("dev-test"),
+			target: value.target,
+			report: async ({ status }, ctx) => {
+				if (status.state.kind === "synced") {
+					syncedArrived++;
+					await heldSynced;
+				}
+				return value.report(status, ctx);
+			},
+			begin: async () => {
+				await held;
+				return { kind: "result", result: { type: "created" } };
+			},
+			append: async () => null,
+			finish: async () => ({ type: "created" }),
+			abort: async () => null,
+			describe: async () => null,
+		};
+	});
+});
+
+/** A table on the worker the test writes: one row per commit of the session's store. */
+const Rows = defineTable("backup-test.rows", { version: 1, columns: { n: int() }, key: ["n"] });
+
+/** The object owning `Rows` on the worker: `add` commits one row. */
+const Writer = local("backup-test.writer", { version: 1, params: {}, members: { add: method(int()) } });
+
+/** The worker's stubs: `Writer`, and the harness plugin's `SessionHarness` with no harness open (as before it opens). */
+const writer = defineFacet((host) => {
+	host.serve(SessionHarness, { compose: (table) => table[0]?.value });
+	host.serve(Writer, (_params, self) => {
+		const rows = self.table(Rows);
+		return {
+			add: async (n, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(rows, { n });
+					return null;
+				}, ctx),
+		};
+	});
 });
 
 /** The plugin's worker facet on session `s1`, linked to the stand-in server. */
 async function withWorkerFacet(test: (t: Awaited<ReturnType<typeof testPlugin>>) => Promise<void>): Promise<void> {
 	const t = await testPlugin(
 		PLUGIN,
-		{ kind: "worker", session: "s1", server: [{ name: "backup-test", facet: standIn }] },
+		{
+			kind: "worker",
+			session: "s1",
+			server: [{ name: "backup-test", facet: standIn }],
+			stubs: [{ name: "backup-test-writer", facet: writer }],
+		},
 		context,
 	);
 	try {
@@ -128,5 +236,208 @@ describe("the session store's outbox", () => {
 			);
 			assert.deepEqual(calls, [true, true]);
 		});
+	});
+});
+
+/** What the worker reported so far. */
+function reports(t: Awaited<ReturnType<typeof testPlugin>>): Promise<BackupStatus[]> {
+	return t.root(async (ctx) => (await ctx.get(Switch, {})).reports({}, ctx), context);
+}
+
+/** Commits row `n` to the session's store. */
+async function commit(t: Awaited<ReturnType<typeof testPlugin>>, n: number): Promise<void> {
+	await t.root(async (ctx) => (await ctx.get(Writer, {})).add(n, ctx), context);
+}
+
+describe("the session's uploads", () => {
+	it("wait while no target is chosen, start once one is, and keep a bookmark per target", async () => {
+		await withWorkerFacet(async (t) => {
+			const { dir } = (await t.host.registry(WorkerRuntime, context)).value;
+			await setEnabled(t, true);
+			await eventually(
+				() => reports(t),
+				(all) => all.some(({ state }) => state.kind === "paused" && state.reason === "no_target"),
+			);
+			await commit(t, 1);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await eventually(
+				() => existsSync(join(dir, "backup", "t1", "s1.json")),
+				(written) => written,
+			);
+			// Another target: its own bookmark, the first one kept for a switch back.
+			await commit(t, 2);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t2", ctx), context);
+			await eventually(
+				() => existsSync(join(dir, "backup", "t2", "s1.json")),
+				(written) => written,
+			);
+			assert.ok(existsSync(join(dir, "backup", "t1", "s1.json")));
+			assert.ok((await reports(t)).some(({ state }) => state.kind === "synced"));
+		});
+	});
+
+	it("upload a commit made while running, within the ordinary flush", async () => {
+		await withWorkerFacet(async (t) => {
+			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await setEnabled(t, true);
+			await commit(t, 1);
+			const bookmark = join(dir, "backup", "t1", "s1.json");
+			const head = () =>
+				readFile(bookmark, "utf8").then(
+					(text) => JSON.parse(text).syncedHead as number,
+					() => 0,
+				);
+			await eventually(head, (synced) => synced === store.lastSeq);
+			// Committed after the uploader's first upload: only the store's commit announcement sends it.
+			await commit(t, 2);
+			await eventually(head, (synced) => synced === store.lastSeq);
+		});
+	});
+
+	it("keep the worker busy while an upload is in flight", async () => {
+		await withWorkerFacet(async (t) => {
+			const busy = await t.host.registry(WorkerBusy, context);
+			const gate = Promise.withResolvers<void>();
+			held = gate.promise;
+			try {
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await setEnabled(t, true);
+				await commit(t, 1);
+				await eventually(
+					() => busy.value,
+					(n) => n === 1,
+				);
+			} finally {
+				held = undefined;
+				gate.resolve();
+			}
+			await eventually(
+				() => busy.value,
+				(n) => n === 0,
+			);
+		});
+	});
+
+	it("keep the worker busy while the upload's last report is on its way to the server", async () => {
+		await withWorkerFacet(async (t) => {
+			const busy = await t.host.registry(WorkerBusy, context);
+			const gate = Promise.withResolvers<void>();
+			heldSynced = gate.promise;
+			try {
+				const arrived = syncedArrived;
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await setEnabled(t, true);
+				await commit(t, 1);
+				// The upload ended (its `uploading` over); its `synced` report waits at the server: still busy.
+				await eventually(
+					() => syncedArrived,
+					(n) => n > arrived,
+				);
+				assert.equal(busy.value, 1);
+			} finally {
+				heldSynced = undefined;
+				gate.resolve();
+			}
+			await eventually(
+				() => busy.value,
+				(n) => n === 0,
+			);
+			assert.ok((await reports(t)).some(({ state }) => state.kind === "synced"));
+		});
+	});
+
+	it("pause when backup is turned off", async () => {
+		await withWorkerFacet(async (t) => {
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await setEnabled(t, true);
+			await commit(t, 1);
+			await setEnabled(t, false);
+			await eventually(
+				() => reports(t),
+				(all) => all.some(({ state }) => state.kind === "paused" && state.reason === "off"),
+			);
+		});
+	});
+});
+
+describe("a paused session's outbox", () => {
+	it("is dropped when backup is turned off long after it paused, and forgotten once uploads run", async () => {
+		await withWorkerFacet(async (t) => {
+			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
+			const file = join(dir, "backup", "paused.json");
+			await setEnabled(t, true);
+			await eventually(
+				() => existsSync(file),
+				(written) => written,
+			);
+			await commit(t, 1);
+			await commit(t, 2);
+			// Paused 31 days ago: turning backup off checks, and drops both.
+			await writeFile(file, JSON.stringify({ since: Date.now() - 31 * 24 * 60 * 60 * 1000 }));
+			await setEnabled(t, false);
+			await eventually(
+				() => store.outbox?.floor,
+				(floor) => floor === store.lastSeq,
+			);
+			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+			await setEnabled(t, true);
+			await eventually(
+				() => existsSync(file),
+				(written) => !written,
+			);
+		});
+	});
+
+	it("is dropped by a commit once the pause passed 30 days", async () => {
+		await withWorkerFacet(async (t) => {
+			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
+			mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+			try {
+				await setEnabled(t, true);
+				// Paused (no target) and recorded: from here only the commits' checks can drop.
+				await eventually(
+					() => existsSync(join(dir, "backup", "paused.json")),
+					(written) => written,
+				);
+				await commit(t, 1);
+				mock.timers.tick(MAX_PAUSE_MS);
+				await commit(t, 2);
+				await eventually(
+					() => store.outbox?.floor,
+					(floor) => floor === store.lastSeq,
+				);
+			} finally {
+				mock.timers.reset();
+			}
+		});
+	});
+});
+
+describe("an urgent commit", () => {
+	it("is passed on to the uploader as urgent; another commit is not", () => {
+		let advance: ((publication: unknown) => void) | undefined;
+		// A stand-in harness: `followUrgent` calls `observeCommits` only.
+		const durable = {
+			observeCommits: (observer: { advance(publication: unknown): void }) => {
+				advance = (publication) => observer.advance(publication);
+				return { detach: () => {} };
+			},
+		} as unknown as Parameters<typeof followUrgent>[0];
+		const calls: boolean[] = [];
+		followUrgent(durable, () => ({ committed: (urgent: boolean) => void calls.push(urgent) }));
+		advance?.({ seq: 1, changes: [{ type: "entry", value: { kind: "pi.tool-result" } }] });
+		advance?.({ seq: 2, changes: [{ type: "entry", value: { kind: "pi.user" } }] });
+		assert.deepEqual(calls, [true]);
+	});
+
+	it("is one with what a person sent, an answer, or a settled submission", () => {
+		const entry = (kind: string) =>
+			({ seq: 1, changes: [{ type: "entry", value: { kind } }] }) as unknown as Parameters<typeof isUrgentCommit>[0];
+		assert.equal(isUrgentCommit(entry("pi.user")), true);
+		assert.equal(isUrgentCommit(entry("pi.assistant")), true);
+		assert.equal(isUrgentCommit(entry("pi.tool-result")), false);
+		const submission = { seq: 1, changes: [{ type: "submission", value: { status: "done" } }] };
+		assert.equal(isUrgentCommit(submission as unknown as Parameters<typeof isUrgentCommit>[0]), true);
 	});
 });

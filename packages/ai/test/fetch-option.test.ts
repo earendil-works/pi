@@ -7,7 +7,8 @@ import { streamSimple as streamMistral } from "../src/api/mistral-conversations.
 import { streamSimple as streamOpenAICodexResponses } from "../src/api/openai-codex-responses.ts";
 import { streamSimple as streamOpenAICompletions } from "../src/api/openai-completions.ts";
 import { streamSimple as streamOpenAIResponses } from "../src/api/openai-responses.ts";
-import { generateImages } from "../src/api/openrouter-images.ts";
+import { generateImages as generateOpenRouterChatImages } from "../src/api/openrouter-chat-images.ts";
+import { generateImages as generateOpenRouterImages } from "../src/api/openrouter-images.ts";
 import { streamSimple as streamPiMessages } from "../src/api/pi-messages.ts";
 import type { Api, FetchFunction, ImageModel, Model } from "../src/types.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
@@ -166,14 +167,20 @@ describe("fetch stream option", () => {
 
 	it("uses fetch for image generation", async () => {
 		const { custom, fallback } = mockFetches();
-		const model: ImageModel<"openrouter-images"> = {
+		const chatImageModel: ImageModel<"openrouter-chat-images"> = {
+			...createModel("openrouter-chat-images"),
+			type: "image",
+			provider: "openrouter",
+			output: ["image"],
+		};
+		const imagesModel: ImageModel<"openrouter-images"> = {
 			...createModel("openrouter-images"),
 			type: "image",
 			provider: "openrouter",
 			output: ["image"],
 		};
-		await generateImages(
-			model,
+		await generateOpenRouterChatImages(
+			chatImageModel,
 			{ input: [{ type: "text", text: "draw" }] },
 			{
 				apiKey: "test-key",
@@ -181,6 +188,17 @@ describe("fetch stream option", () => {
 				maxRetries: 0,
 			},
 		);
-		expectOnlyCustomFetch(custom, fallback);
+		await generateOpenRouterImages(
+			imagesModel,
+			{ input: [{ type: "text", text: "draw" }] },
+			{
+				apiKey: "test-key",
+				fetch: custom,
+				maxRetries: 0,
+			},
+		);
+		expect(custom).toHaveBeenCalledTimes(2);
+		expect(fallback).not.toHaveBeenCalled();
+		expect(globalThis.fetch).toBe(fallback);
 	});
 });

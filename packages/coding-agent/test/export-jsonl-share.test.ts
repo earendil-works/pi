@@ -28,7 +28,7 @@ describe("JSONL share export", () => {
 		const { session } = await createAgentSession({
 			cwd: tempDir,
 			agentDir: join(tempDir, "agent"),
-			model: getModel("anthropic", "claude-sonnet-4-5")!,
+			model: getModel("anthropic", "claude-sonnet-4-6")!,
 			settingsManager: SettingsManager.inMemory(),
 			sessionManager,
 			tools: ["share_tool"],

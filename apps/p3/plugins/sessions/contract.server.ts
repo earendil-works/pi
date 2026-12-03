@@ -8,7 +8,8 @@ import { ConversationKey, Location, ModelChoice, SessionDetail, SessionRow, Sess
 
 /** The sessions plugin's store, once per server: its rows as a named query, and every write. */
 export const SessionsStore = local("sessions.store", {
-	version: 2,
+	// Version 3: `all`, for the backup's catch-up.
+	version: 3,
 	params: {},
 	members: {
 		sessions: queries(SessionRow, {
@@ -46,5 +47,7 @@ export const SessionsStore = local("sessions.store", {
 		remove: method(obj({ session: str() })),
 		/** The ids of every session whose agent is working and that is not archived, all of them: the waker's. */
 		working: method(obj({}), arr(str())),
+		/** The ids of every session, archived ones too, all of them: the backup's catch-up uploads each one once. */
+		all: method(obj({}), arr(str())),
 	},
 });

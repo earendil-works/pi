@@ -1,0 +1,129 @@
+// The route to a session's worker on the sessions plugin's real `SessionAgent` (target §9, "Reaching the worker";
+// ERNDL-1250 tests 4 and 12), at the topology tier (`test/topology.ts` with the things and sessions plugins: the server
+// and its workers as hosts in one process): a visitor present in the session without a tick on its agent thing can't
+// wake its worker; a person given Send alone reaches it; a session's worker never reaches another session's worker;
+// archiving the session cuts its readers off, and no route starts its worker again.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	type P4Principal,
+	type Reference,
+	until,
+} from "@earendil-works/p4/v1";
+import { Probe } from "../../../test/plugins/probe/contract.ts";
+import { type Topology, topology } from "../../../test/topology.ts";
+import { within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { SessionWorkspace } from "../contract.ts";
+import { AgentStore } from "../store.ts";
+
+/** Who makes what a case sets up. */
+const BY = { kind: "plugin", plugin: "test" } as const;
+
+let t: Topology | undefined;
+
+afterEach(async () => {
+	await t?.close();
+	t = undefined;
+});
+
+/** Runs `fn` with the things store, as the server. */
+const asServer = <T>(fn: (store: Reference<typeof ThingsStore>) => Promise<T>) =>
+	t!.server.root(async (ctx) => fn(await ctx.get(ThingsStore, {})), context);
+
+/** A person named `name` present in `workspace`; their principal. */
+async function person(name: string, workspace: string): Promise<P4Principal> {
+	const id = await asServer(async (store) => {
+		const made = await store.createPerson({ name, madeBy: BY }, context);
+		await store.putParty({ workspace, party: { kind: "person", person: made }, source: BY }, context);
+		return made;
+	});
+	return { kind: "person", id, name };
+}
+
+/**
+ * A topology with a private session (its agent thing without Everyone's Read and Send) in Pi: the session, its agent
+ * thing, Pi.
+ */
+async function privateSession() {
+	t = await topology(context, 60_000, "sessions");
+	const pi = await asServer(
+		async (store) => (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace,
+	);
+	const session = await asServer((store) =>
+		store.makeWorkspace(
+			{ kind: SessionWorkspace.name, workspace: pi, name: "Robot", input: { shared: false }, by: BY },
+			context,
+		),
+	);
+	const agent = await t.server.root(
+		async (ctx) => (await (await ctx.get(AgentStore, {})).agents.ofSession.page({ session }, 1, ctx)).items[0]!.agent,
+		context,
+	);
+	return { pi, session, agent };
+}
+
+/** Gives (or withholds) tick `tick` on the agent thing `agent` in `session` to `principal`. */
+const tick = (session: string, agent: string, principal: P4Principal, name: string, gives: boolean) =>
+	asServer((store) =>
+		store.setTicks(
+			{
+				source: BY,
+				ticks: [
+					{
+						workspace: session,
+						thing: agent,
+						party: { kind: "person", person: principal.kind === "person" ? principal.id : "" },
+						tick: name,
+						gives,
+					},
+				],
+			},
+			context,
+		),
+	);
+
+/** Whether `promise` rejects with a ChordError of `code`. */
+async function refused(promise: Promise<unknown>, code: string): Promise<void> {
+	await assert.rejects(promise, (error: unknown) => isChordError(error) && error.code === code);
+}
+
+describe("the route on the sessions plugin's SessionAgent", () => {
+	it("starts no worker for a visitor without a tick on the agent thing; Send alone reaches it", async () => {
+		const { session, agent } = await privateSession();
+		const bob = await person("Bob", session);
+		await refused((await t!.client(bob)).get(Probe, { session }, context, { readyTimeout: 1000 }), "forbidden");
+		assert.equal(t!.workers.has(session), false, "no worker started for a visitor");
+		const ann = await person("Ann", session);
+		await tick(session, agent, ann, "send", true);
+		const probe = await (await t!.client(ann)).get(Probe, { session }, context);
+		assert.equal(probe.state.value.kind, "live");
+		assert.equal(t!.workers.has(session), true);
+	});
+
+	it("never lets a session's worker reach another session's worker", async () => {
+		const { pi, session } = await privateSession();
+		const other = await asServer((store) =>
+			store.makeWorkspace({ kind: SessionWorkspace.name, workspace: pi, name: "Other", input: {}, by: BY }, context),
+		);
+		const worker = await t!.client({ kind: "worker", session });
+		await refused(worker.get(Probe, { session: other }, context, { readyTimeout: 1000 }), "forbidden");
+		assert.equal(t!.workers.has(other), false);
+	});
+
+	it("cuts the session's readers off once it is archived, and starts no worker for them again", async () => {
+		const { pi, session, agent } = await privateSession();
+		const ann = await person("Ann", session);
+		await tick(session, agent, ann, "send", true);
+		const probe = await (await t!.client(ann)).get(Probe, { session }, context);
+		assert.equal(probe.state.value.kind, "live");
+		await asServer((store) => store.setArchived({ parent: pi, thing: session, archived: true }, context));
+		await until(probe.state, (state) => state.kind === "failed", within("Ann cut off", context));
+		const started = t!.workers.get(session);
+		await refused((await t!.client(ann)).get(Probe, { session }, context, { readyTimeout: 1000 }), "forbidden");
+		assert.equal(t!.workers.get(session), started, "no worker started again");
+	});
+});

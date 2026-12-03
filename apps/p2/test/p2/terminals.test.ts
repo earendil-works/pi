@@ -91,7 +91,7 @@ async function refused(port: number, query: string, headers: Record<string, stri
 	});
 }
 
-test("terminal byte channels need an owner and a live one-use chord2 grant", { timeout: 30_000 }, async () => {
+test("terminal byte channels need an owner and a live one-use chord2 grant", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "p2-terminal-auth-"));
 	const server = await startServer({ dataDir: directory, port: 0, fake: true, web: false });
 	const owner = await localOwner(server);
@@ -136,7 +136,7 @@ test("terminal byte channels need an owner and a live one-use chord2 grant", { t
 
 test(
 	"terminals survive compatible reload and server restart; controls stay session-scoped",
-	{ timeout: 60_000, skip: noDaemon },
+	{ skip: noDaemon },
 	async () => {
 		const directory = await mkdtemp(join(tmpdir(), "p2-terminal-restart-"));
 		const shell = process.env.SHELL;

@@ -83,8 +83,8 @@ const ArtifactStoreHost = local("p2.artifact-store", {
 export default defineFacet((host) => {
 	serveNative(host, PagesNative);
 	host.serve(ArtifactStoreHost, (_params, self) => {
-		const artifacts = self.state(ArtifactsState);
-		const states = self.state(StatesState);
+		const artifacts = self.document(ArtifactsState);
+		const states = self.document(StatesState);
 		const store = new ArtifactStore({
 			artifacts,
 			states,

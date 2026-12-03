@@ -82,7 +82,6 @@ describe("the kind", () => {
 		await eventually(
 			() => stored(notebook),
 			(rows) => rows.length === 0,
-			2000,
 		);
 		// The things plugin runs a delete again after a failure or a restart: a second run finds nothing and succeeds.
 		const hook = (await n.host.registry(ThingHooks, context)).value.get(NotesKind.name)?.value.delete;
@@ -437,7 +436,6 @@ describe("a notebook's order", () => {
 		await eventually(
 			async () => (await store.settings.of.page({ notebook }, 1, context)).items,
 			(rows) => rows.length === 0,
-			2000,
 		);
 		const other = await n.thingIn(n.pi);
 		assert.equal(await n.holding(ann, n.pi, other, async (notes) => notes.order.value), "newest");
@@ -464,7 +462,7 @@ describe("a notebook's order", () => {
 		try {
 			await started.promise;
 			await n.things.unlink({ workspace: n.pi, thing: notebook }, context);
-			await eventually(stored, (rows) => rows.length === 0, 2000);
+			await eventually(stored, (rows) => rows.length === 0);
 		} finally {
 			resume.resolve();
 		}

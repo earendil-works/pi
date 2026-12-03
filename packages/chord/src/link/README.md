@@ -108,7 +108,8 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   binding's members of each kind sorted (`memberOrder` in contracts), the version's grants sorted. Every kind but `hello`, `revoke`, `ping` and `pong` may carry
   `origin` (an integer from 1; absent: the sender's own work): a relay's number for one of its downstream origins,
   keying holds, calls, windows and acks with the ids (`OriginMessage`; decision "Relay flow control per origin").
-  `PROTOCOL_VERSION` is 4 (since D149, D181: `bound`'s `granted` indexes a version's ticks and given members; 3 since
+  `PROTOCOL_VERSION` is 5 (since ERNDL-1477: `hold.rebind`, a relay's re-hold of a hold whose first `bound` it
+  forwarded, bound as a push; 4 since `bound`'s `granted` indexed a version's ticks and given members; 3 since
   ERNDL-1242's follow sets; 2 since slice 15, when it replaced a variant; a peer of another protocol is refused at its
   `hello`).
 - `Part = string | Uint8Array | DeflatedPart` (`params`, `args`, `value`, `bound` member values, `state` member ops,

@@ -1,0 +1,165 @@
+// The cleanup of an automated source (`cleanup.ts`, target §10): in one commit, what the source wrote (grants, group
+// members, workspace members) goes, the groups it manages with everything naming them, and the persons it made whom
+// no one else gave anything, their sign-ins ended through `SignOuts` after the commit; a person someone else put in,
+// made a member or gave a tick stays; what a person made or wrote keeps no one (a share's guest who wrote a note goes
+// with the share, the note stays); the owner's person is never taken; a person's or an agent's acts by hand are
+// `manual`, which no cleanup takes (its type refuses a person's source).
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { eventually } from "../../../test/until.ts";
+import { ThingsStore } from "../contract.server.ts";
+import type { CleanupSource, Source } from "../contract.ts";
+import { Board } from "./kinds.ts";
+import { signOutsStub, type World, world } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+const share: CleanupSource = { kind: "thing", thing: "share" };
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+let ended: string[];
+
+beforeEach(async () => {
+	const stub = signOutsStub();
+	ended = stub.ended;
+	w = await world(context, [stub.plugin]);
+	store = await w.host.get(ThingsStore, {}, context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+});
+
+afterEach(() => w.close(context));
+
+describe("the cleanup of a source", () => {
+	it("takes its grants, memberships and entries, and the groups it manages with all naming them", async () => {
+		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		const guests = await store.makeGroup({ name: "guests", managedBy: share, outside: true }, context);
+		const kept = await store.makeGroup({ name: "kept", managedBy: { kind: "people" }, outside: false }, context);
+		await store.addToGroup({ group: guests, person: kim, source: BY }, context);
+		await store.addToGroup({ group: kept, person: kim, source: share }, context);
+		await store.addToGroup({ group: kept, person: kim, source: BY }, context);
+		await store.putParty({ workspace: pi, party: { kind: "group", group: guests }, source: BY }, context);
+		// A person wrote a grant for the share's group: it goes with the group.
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [{ workspace: pi, thing, party: { kind: "group", group: guests }, tick: "read", gives: true }],
+			},
+			context,
+		);
+		await store.deleteEverythingFrom({ source: share }, context);
+		assert.deepEqual(
+			w.rows("groups").map(({ group }) => group),
+			[kept],
+		);
+		assert.deepEqual(
+			(await store.groupMembers.ofPerson.page({ person: kim }, 10, context)).items.map(({ group, source }) => [
+				group,
+				source,
+			]),
+			[[kept, BY]],
+		);
+		assert.deepEqual(
+			(await store.workspaceMembers.here.page({ workspace: pi }, 10, context)).items.filter(
+				({ party }) => party.kind === "group",
+			),
+			[],
+		);
+		assert.ok(!w.rows("ticks").some((row) => String(row.party).includes(guests)));
+	});
+
+	it("takes the persons it made of whom nothing else is left, and ends their sign-ins after the commit", async () => {
+		const [gone, held] = [
+			await store.createPerson({ name: "Guest", madeBy: share }, context),
+			await store.createPerson({ name: "Kept", madeBy: share }, context),
+		];
+		await store.putParty({ workspace: pi, party: { kind: "person", person: gone }, source: share }, context);
+		// Something of another source still holds the second one.
+		await store.putParty({ workspace: pi, party: { kind: "person", person: held }, source: BY }, context);
+		await store.deleteEverythingFrom({ source: share }, context);
+		const persons = w.rows("persons").map(({ person }) => person);
+		assert.ok(!persons.includes(gone) && persons.includes(held));
+		await eventually(
+			() => ended,
+			(done) => done.includes(gone),
+		);
+		assert.ok(!ended.includes(held));
+		await eventually(
+			() => w.runs("things.sign-out"),
+			(count) => count === 0,
+		);
+	});
+
+	it("takes a share's guest who only made things and wrote about themselves (a membership too); the thing they made stays (Mario)", async () => {
+		const guest = await store.createPerson({ name: "Guest", madeBy: share }, context);
+		await store.putParty({ workspace: pi, party: { kind: "person", person: guest }, source: share }, context);
+		// The guest made a notebook: they are its maker, with every tick of it as rows of their own.
+		const made = await store.make(
+			{ kind: Board.name, name: "note", workspace: pi, input: {}, by: { kind: "person", person: guest } },
+			context,
+		);
+		assert.ok(w.rows("ticks").some((row) => String(row.partyKey) === `person/${guest}`));
+		// And a member of a group as themselves (server code may record one so): no one else gave it.
+		const own = await store.makeGroup({ name: "own", managedBy: { kind: "people" }, outside: false }, context);
+		await store.addToGroup({ group: own, person: guest, source: { kind: "person", person: guest } }, context);
+		await store.deleteEverythingFrom({ source: share }, context);
+		assert.ok(!w.rows("persons").some(({ person }) => person === guest));
+		assert.ok(!w.rows("ticks").some((row) => String(row.partyKey) === `person/${guest}`));
+		assert.ok(!w.rows("group-members").some(({ person }) => person === guest));
+		assert.ok(w.rows("things").some(({ thing }) => thing === made));
+		await eventually(
+			() => ended,
+			(done) => done.includes(guest),
+		);
+	});
+
+	it("keeps a person someone else gave something: put in, a member of another group, or a tick", async () => {
+		const team = await store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			context,
+		);
+		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
+		const kept = await store.makeGroup({ name: "kept", managedBy: { kind: "people" }, outside: false }, context);
+		const [putIn, member, ticked] = [
+			await store.createPerson({ name: "Put in", madeBy: share }, context),
+			await store.createPerson({ name: "Member", madeBy: share }, context),
+			await store.createPerson({ name: "Ticked", madeBy: share }, context),
+		];
+		await store.putParty(
+			{ workspace: team, party: { kind: "person", person: putIn }, source: { kind: "manual" } },
+			context,
+		);
+		await store.addToGroup({ group: kept, person: member, source: { kind: "manual" } }, context);
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [{ workspace: pi, thing, party: { kind: "person", person: ticked }, tick: "read", gives: true }],
+			},
+			context,
+		);
+		await store.deleteEverythingFrom({ source: share }, context);
+		const persons = w.rows("persons").map(({ person }) => person);
+		assert.ok(
+			[putIn, member, ticked].every((person) => persons.includes(person)),
+			persons.join(),
+		);
+	});
+
+	it("takes back no act by hand: a cleanup's source is an automated one by its type", () => {
+		// @ts-expect-error A person's acts are `manual`, no source's: no cleanup reaches them.
+		void (() => store.deleteEverythingFrom({ source: { kind: "person", person: "wife" } }, context));
+		// @ts-expect-error Neither does an agent's (a setup agent manages people for the workspace's people).
+		void (() => store.deleteEverythingFrom({ source: { kind: "agent", session: "s" } }, context));
+		// @ts-expect-error Nor `manual` itself.
+		void (() => store.deleteEverythingFrom({ source: { kind: "manual" } }, context));
+	});
+
+	it("never takes the machine owner's person", async () => {
+		const owner = await store.machineOwner({}, context);
+		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "@earendil-works/p4-things" } }, context);
+		assert.deepEqual(await store.machineOwner({}, context), owner);
+	});
+});

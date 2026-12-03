@@ -28,7 +28,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 	beforeAll(async () => {
 		browser = await Browser.start();
 		page = new ReloadPage(browser);
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -72,7 +72,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("keeps the last values while the version is refused and binds once the page's code updates", async () => {
 		const app = await oldPage();
@@ -105,7 +105,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("keeps the last values while the type is removed and binds again when the type returns", async () => {
 		const app = await oldPage();
@@ -129,30 +129,26 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 		} finally {
 			await app.app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it.each([
 		["the version is refused", "failed:waiting:contract_mismatch", "contract_mismatch"],
 		["the type is removed", "failed:waiting:unavailable", "unavailable"],
-	] as const)(
-		"fails a call at once with the cause while %s",
-		async (change, waiting, code) => {
-			const app = await oldPage();
-			try {
-				await page.hold("short", "alpha", PARK_MS);
-				await page.waitState("short", "live");
-				if (change === "the type is removed") await removeAndApply(app, "counter");
-				else await editAndApply(app, "counter", counterPlugin({ code: "v2", placement: "worker", contract: "v2" }));
-				await page.waitState("short", waiting, 5000);
-				const started = Date.now();
-				const failed = await page.result(await page.call("short", "add", 1));
-				expect(failed).toMatchObject({ status: "error", code });
-				// Not parked: well before the reference's `readyTimeout`.
-				expect(Date.now() - started).toBeLessThan(PARK_MS);
-			} finally {
-				await app.app.close(context);
-			}
-		},
-		120_000,
-	);
+	] as const)("fails a call at once with the cause while %s", async (change, waiting, code) => {
+		const app = await oldPage();
+		try {
+			await page.hold("short", "alpha", PARK_MS);
+			await page.waitState("short", "live");
+			if (change === "the type is removed") await removeAndApply(app, "counter");
+			else await editAndApply(app, "counter", counterPlugin({ code: "v2", placement: "worker", contract: "v2" }));
+			await page.waitState("short", waiting, 5000);
+			const started = Date.now();
+			const failed = await page.result(await page.call("short", "add", 1));
+			expect(failed).toMatchObject({ status: "error", code });
+			// Not parked: well before the reference's `readyTimeout`.
+			expect(Date.now() - started).toBeLessThan(PARK_MS);
+		} finally {
+			await app.app.close(context);
+		}
+	});
 });

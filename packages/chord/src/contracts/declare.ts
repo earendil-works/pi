@@ -2,6 +2,7 @@
 // untyped declaration input. A member is state, a method, a keyed member (local only) or an event; a remote contract
 // declares ticks (D149), which give its members and other ticks.
 
+import { type CachedData, CachedMember } from "./cached.ts";
 import type { AdmissionData, HostKeyed, KeyedSnapshot, MembersData, NameKind, QueriesData } from "./contract.ts";
 import {
 	type Contract,
@@ -141,16 +142,17 @@ type LocalMembers<M extends { readonly [member: string]: LocalMember }> = {
 	};
 	queries: { [K in keyof M as M[K] extends QueriesMember ? K : never]: Extract<M[K], QueriesMember> };
 	ordered: { [K in keyof M as M[K] extends OrderedMember ? K : never]: Extract<M[K], OrderedMember> };
+	cached: { [K in keyof M as M[K] extends CachedMember ? K : never]: Extract<M[K], CachedMember> };
 };
 
 /**
  * A local contract's member: a state schema (possibly `listOf`/`whileFollowed`), `method(...)`, `keyed(schema)`,
- * `event(schema)`, `queries(...)` or `ordered(...)`.
+ * `event(schema)`, `queries(...)`, `ordered(...)` or `cached(...)`.
  */
 type LocalMember = Schema | Followed | Marker;
 
 /** The local members that are no state schema. */
-type Marker = Method | KeyedMember | EventDeclaration | QueriesMember | OrderedMember;
+type Marker = Method | KeyedMember | EventDeclaration | QueriesMember | OrderedMember | CachedMember;
 
 type EventSchemaOf<M> = M extends EventDeclaration<infer S> ? S : never;
 
@@ -264,6 +266,7 @@ function readRemoteMembers(
 		if (schema instanceof EventDeclaration) throw new Error(`${path}: an event belongs in events`);
 		if (schema instanceof QueriesMember) throw new Error(`${path}: queries members are only in local contracts`);
 		if (schema instanceof OrderedMember) throw new Error(`${path}: ordered members are only in local contracts`);
+		if (schema instanceof CachedMember) throw new Error(`${path}: cached members are only in local contracts`);
 		return [member, snapshotSchema(schema, path)] as const;
 	});
 	const methods = entriesOf(declaration.methods ?? {}, `${name}.methods`).map(([member, method]) => {
@@ -275,7 +278,8 @@ function readRemoteMembers(
 			schema instanceof Method ||
 			schema instanceof KeyedMember ||
 			schema instanceof EventDeclaration ||
-			schema instanceof OrderedMember
+			schema instanceof OrderedMember ||
+			schema instanceof CachedMember
 		) {
 			throw new Error(`${name}.events.${member}: expected the schema of the event's values`);
 		}
@@ -288,6 +292,7 @@ function readRemoteMembers(
 		events: new Map(events),
 		queries: new Map(),
 		ordered: new Map(),
+		cached: new Map(),
 	};
 	return { members, followed };
 }
@@ -320,8 +325,8 @@ export function admissionData(schema: unknown, path: string): AdmissionData {
 
 /**
  * Declares a local contract: one flat map of members, where a schema is state, `method(...)` a method,
- * `keyed(schema)` a keyed state member, `event(schema)` an event member, `queries(...)` named queries and
- * `ordered(...)` an ordered member.
+ * `keyed(schema)` a keyed state member, `event(schema)` an event member, `queries(...)` named queries,
+ * `ordered(...)` an ordered member and `cached(...)` the owner's caches (ERNDL-1354).
  */
 export function local<
 	const N extends string,
@@ -346,6 +351,7 @@ export function local<
 	const events = new Map<string, Snapshot>();
 	const queries = new Map<string, QueriesData>();
 	const ordered = new Map<string, OrderedData>();
+	const cached = new Map<string, CachedData>();
 	const followed = new Set<string>();
 	for (const [member, value] of entriesOf(declaration.members, `${name}.members`)) {
 		const path = `${name}.members.${member}`;
@@ -354,10 +360,12 @@ export function local<
 		else if (value instanceof KeyedMember) keyed.set(member, keyedSnapshot(value.schema, value.key, path));
 		else if (value instanceof EventDeclaration) events.set(member, eventSnapshot(value.schema, path));
 		else if (value instanceof OrderedMember) ordered.set(member, value.data);
+		else if (value instanceof CachedMember) cached.set(member, value.facts.data);
 		else state.set(member, snapshotSchema(unfollowed(value, member, followed), path));
 	}
 	const base = { kind: "local", name, hostAddress: undefined, admission: undefined } as const;
-	return declare(base, declaration, { state, methods, keyed, events, queries, ordered }, followed, NO_TICKS);
+	const members = { state, methods, keyed, events, queries, ordered, cached };
+	return declare(base, declaration, members, followed, NO_TICKS);
 }
 
 const NO_TICKS: ReadonlyMap<string, DeclaredTick> = new Map();
@@ -449,7 +457,7 @@ export function checkTickNames(
 
 /** Checks a version's members: a name keeps one kind across the kinds of members and the whole history (`kinds`). */
 export function checkMembers(
-	{ state, methods, keyed, events, queries, ordered }: MembersData,
+	{ state, methods, keyed, events, queries, ordered, cached }: MembersData,
 	kinds: Map<string, NameKind>,
 	path: (member: string, kind: MemberKind) => string,
 ): void {
@@ -461,6 +469,7 @@ export function checkMembers(
 	};
 	for (const member of queries.keys()) record(member, "queries");
 	for (const member of ordered.keys()) record(member, "ordered");
+	for (const member of cached.keys()) record(member, "cached");
 	for (const member of state.keys()) record(member, "state");
 	for (const member of keyed.keys()) record(member, "keyed");
 	for (const member of events.keys()) record(member, "event");
@@ -504,6 +513,7 @@ const SECTIONS: { readonly [K in MemberKind]: string } = {
 	event: "events",
 	queries: "state",
 	ordered: "state",
+	cached: "state",
 };
 
 /** Refuses a non-object and unknown keys. */

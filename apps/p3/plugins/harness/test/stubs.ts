@@ -65,6 +65,9 @@ import { CodingToolsKind } from "../../tools/kind.ts";
 import tools from "../../tools/worker.ts";
 import { SubagentsKind } from "../kind.ts";
 
+/** Who the tests' inputs are from: a person. */
+export const SENDER = { kind: "person", person: "owner" } as const;
+
 /** One part of a scripted answer: text, or a tool call (its arguments as JSON text). */
 const Reply = union([obj({ kind: lit("text"), text: str() }), obj({ kind: lit("tool"), name: str(), args: str() })]);
 
@@ -414,7 +417,7 @@ export async function harnessed(
 	};
 	const ask = async (text: string): Promise<void> => {
 		const open = await harness();
-		await open.submit(undefined, { text, requestId: text }, context);
+		await open.submit(undefined, { text, requestId: text, author: SENDER }, context);
 		await open.durable.waitForIdle(context);
 	};
 	return { t, control, harness, ask };

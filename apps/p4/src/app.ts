@@ -3,14 +3,15 @@
 // someone is, never what they may do. What a person may do, being the owner among it, is data of apps and plugins,
 // read live by admissions. The API's modules ship this file.
 
-import { lit, obj, type Static, str, union } from "@earendil-works/chord";
+import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
- * worker, or the server.
+ * worker, or the server. A person signed in carries the sign-in it came with (`signIn`, its id): the base records each
+ * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
 export const P4Principal = union([
-	obj({ kind: lit("person"), id: str(), name: str() }),
+	obj({ kind: lit("person"), id: str(), name: str(), signIn: opt(str()) }),
 	obj({ kind: lit("worker"), session: str() }),
 	obj({ kind: lit("server") }),
 ]);
@@ -25,7 +26,12 @@ export const API = { name: "@earendil-works/p4", versions: ["v1"] } as const;
  * The facet kinds a plugin may have: one file per kind (`server.ts`, `worker.ts`, `web.tsx`), each with its host
  * packages. A web facet gets React and Elanor from the page (one instance each, the versions p4 ships), so a third
  * party's plugin type-checks against them and inlines neither. Icons are not a host package: the whole set would be
- * 695 KB gzipped in every page; `/v1/web` re-exports the icons p4 offers by name.
+ * 695 KB gzipped in every page; `/v1/web` re-exports the icons p4 offers by name. React DOM and the Base UI parts
+ * Elanor is built on (Elanor's own copy, the version p4 pins with it) come from the page too: a plugin's own copy of
+ * either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
+ * copy inside an Elanor collapsible or dropdown finds no root). Marked, the markdown lexer, too: a built-in plugin has
+ * no packages of its own. A further Base UI part or React DOM entry point is never a plugin's own dependency (bundled,
+ * it is a second copy): it is added here, a base change.
  */
 export const KINDS = {
 	server: { platform: "node", hostPackages: ["@earendil-works/p4/v1", "@earendil-works/p4/v1/server"] },
@@ -37,7 +43,17 @@ export const KINDS = {
 			"@earendil-works/p4/v1/web",
 			"react",
 			"react/jsx-runtime",
+			"react-dom",
 			"@earendil-works/elanor-react",
+			"marked",
+			"@base-ui/react/accordion",
+			"@base-ui/react/button",
+			"@base-ui/react/collapsible",
+			"@base-ui/react/context-menu",
+			"@base-ui/react/merge-props",
+			"@base-ui/react/popover",
+			"@base-ui/react/tooltip",
+			"@base-ui/react/use-render",
 		],
 	},
 } as const;
@@ -52,7 +68,9 @@ export function workerPrincipal(id: string): P4Principal {
 
 /**
  * A caller as a params value (params are flat strings): `server`, `person:<id>`, `worker:<session>`. The route's
- * admission asks `SessionAgent` with it (target-api.md §9); nothing else turns a principal into data.
+ * admission asks `SessionAgent` with it (target-api.md §9). It is every host's principal key too (`principalKey`): one
+ * person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal as JSON, would
+ * split their objects per sign-in).
  */
 export function callerKey(principal: P4Principal): string {
 	switch (principal.kind) {
@@ -64,3 +82,31 @@ export function callerKey(principal: P4Principal): string {
 			return `worker:${principal.session}`;
 	}
 }
+
+/**
+ * Where a page keeps its sign-in's token (`localStorage`, origin-scoped: scheme, host and port), which a
+ * sign-in provider's route answers and the page sends as its link's subprotocol.
+ */
+export const SIGN_IN_STORAGE = "p4.sign-in";
+
+/**
+ * Where a page keeps the token it started with (`sessionStorage`, this tab's): the sign-in its link uses and its Sign
+ * out ends, whatever another tab keeps in `SIGN_IN_STORAGE` later. Storage, not a module's variable: the page's entry
+ * and `/v1/web` may be two copies of the base's modules (a release's `/v1/web` is built, its entry is source).
+ */
+export const PAGE_SIGN_IN_STORAGE = "p4.page-sign-in";
+
+/** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
+export const LINK_PROTOCOL = "p4";
+
+/** The prefix of the subprotocol that carries a page's token: `p4.token.<token>`. */
+export const TOKEN_PROTOCOL = "p4.token.";
+
+/** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
+export const SIGNED_IN_PATH = "/_p4/signed-in";
+
+/**
+ * The sign-in plugin's route a page signs out at: it ends the sign-in the request is authenticated as (204), so the
+ * answer arrives over HTTP while that sign-in's links close.
+ */
+export const SIGN_OUT_PATH = "/_p4/sign-out";

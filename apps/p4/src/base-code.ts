@@ -1,22 +1,24 @@
-// What p4's bases are, recorded so an apply names the base files that changed (D129, D25, D210): the page's base bundle
-// (the inputs its build read), the session workers' base (the static graph of the worker entry, as each fork loads it)
-// and the server's own code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live: an
-// apply answers `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply (a server
-// nobody applies on pays nothing), the page's build first (its reads would contend with the scans; the surface builds
-// once, so a page request's build is the one taken, with the hashes of the bytes it read: an edit since is a change, an
-// edit before any page request is in the build), each scan in Chord's base child; a Node base's file edited since the
-// server started counts as changed (`editedSince`: the code loaded may be other bytes than the scan read; workers
-// forked after the edit load the new code, those before it the old), so a scan later than the start misses no edit. A
-// failed scan is reported, kept in every apply's answer (`not_compared`) and tried again at the next apply; a page base
-// that did not build is recorded as never built (restart needed until a restart). An installed release records nothing:
-// its code changes only by an upgrade, which restarts (D26, D210). The supervisor (`src/supervisor.ts`) is a process of
-// its own, in none of the three bases: `p4 restart` starts a new one.
+// What p4's bases are, recorded so an apply names the base files that changed (a base change is never applied
+// live: the apply answers "restart needed" with the files, things-decisions 174): the page's base bundle (the
+// inputs its build read), the session workers' base (the static graph of the worker entry, as each fork loads it)
+// and the server's own code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live:
+// an apply answers `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply, or
+// once the owner holds `control.plugins` (`record`: a server nobody applies on or opens as the owner pays nothing),
+// the page's build first (its reads would contend with the scans; the surface builds once, so a page request's
+// build is the one taken, with the hashes of the bytes it read: an edit since is a change, an edit before any page
+// request is in the build), each scan in Chord's base child; a Node base's file edited since the server started
+// counts as changed (`editedSince`: the code loaded may be other bytes than the scan read; workers forked after the
+// edit load the new code, those before it the old), so a scan later than the start misses no edit. A failed scan
+// is reported, kept in every apply's answer (`not_compared`) and tried again at the next apply; a page base that
+// did not build is recorded as never built (restart needed until a restart). An installed release records nothing:
+// its code changes only by an upgrade, which restarts (the app marks its shipped root installed). The supervisor
+// (`src/supervisor.ts`) is a process of its own, in none of the three bases: `p4 restart` starts a new one.
 
 import { resolve } from "node:path";
 import { awaitWithContext, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { Plugins } from "@earendil-works/chord/plugins";
 import { editedSince, nodeBaseInputs, processConditions, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
-import type { BaseComparison, ServerBase } from "@earendil-works/p4/v1/server";
+import type { BaseComparison, ServerBase } from "@earendil-works/p4/v1";
 
 /** What p4 records of its bases. */
 export type BaseRecordsOptions = {
@@ -40,11 +42,14 @@ type Scan =
 	| { readonly kind: "recorded" }
 	| { readonly kind: "failed"; readonly error: string };
 
-/** What an apply asks of the bases' records: whether every base is compared, once it is recorded. */
-export type Bases = { compared(context: Context): Promise<BaseComparison> };
+/**
+ * What an apply asks of the bases' records: whether every base is compared, once it is recorded; and the start of the
+ * recording without a wait (the owner's `control.plugins`: base edits are named from then on, before any apply).
+ */
+export type Bases = { compared(context: Context): Promise<BaseComparison>; record(): void };
 
-/** What a release records: nothing (D26, D210). */
-export const INSTALLED_BASES: Bases = { compared: async () => ({ kind: "compared" }) };
+/** What a release records: nothing (its base, as its shipped plugins, changes only by an upgrade, which restarts). */
+export const INSTALLED_BASES: Bases = { compared: async () => ({ kind: "compared" }), record: () => {} };
 
 /** The records of a source checkout's bases, made at the first apply. */
 export class BaseRecords implements Bases {
@@ -69,8 +74,8 @@ export class BaseRecords implements Bases {
 		// The server's own context has a signal (`withCancel`): its close ends the wait.
 		const bounded = withAbortSignal(this.#own.abortSignal!, context);
 		// A caller already gone starts nothing: a build it started would be the page surface's one build, failed for
-		// good on a file broken at that moment (D129: the page serves it until a restart). Work started for a live
-		// caller stays the server's: a caller leaving later ends only its own wait.
+		// good on a file broken at that moment (a page base is never rebuilt: the page serves it until a restart). Work
+		// started for a live caller stays the server's: a caller leaving later ends only its own wait.
 		bounded.abortSignal?.throwIfAborted();
 		const page = this.#page ?? this.#start();
 		await awaitWithContext(page, bounded);
@@ -82,6 +87,12 @@ export class BaseRecords implements Bases {
 			if (now?.kind === "failed") failed.push({ base, error: now.error });
 		}
 		return failed.length === 0 ? { kind: "compared" } : { kind: "not_compared", failed };
+	}
+
+	/** Starts the recording in the server's own work if nothing started it: the page's build, then the scans. */
+	record(): void {
+		if (this.#own.abortSignal?.aborted === true) return;
+		if (this.#page === undefined) this.#start();
 	}
 
 	/** Starts the recording: the page's record, then each Node base's scan behind it. */

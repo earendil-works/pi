@@ -1,0 +1,138 @@
+// The folder target type (`folder.ts`) on this device (another machine is the same code through its environment): it
+// writes slots into the folder at its resolved path, names them with this Pi's device, never makes a missing folder
+// (unreachable: a drive or share not connected), and refuses a path that is relative, a file, or inside Pi's own data
+// folder, also through a link; a cancel stays a cancel. A session's backup is deleted as its folder, its copies kept.
+
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p3/v1";
+import { FileError, type MachineHost } from "@earendil-works/p3/v1/server";
+import { folderTarget } from "../folder.ts";
+import { BackupTargets } from "../targets.ts";
+import { opened, withTargets } from "./with-targets.ts";
+
+/** A body of a few bytes. */
+async function* body() {
+	yield new Uint8Array([1, 2, 3]);
+}
+
+/** The kind and message key of what opening gave. */
+function outcome(result: Awaited<ReturnType<typeof opened>>): string {
+	return result.kind === "open" ? "open" : `${result.kind} ${result.message.key}`;
+}
+
+describe("the folder target", () => {
+	it("writes a slot into the folder, named with this Pi's device, the same at every open", async () => {
+		await withTargets(async (world) => {
+			const first = await opened(world, "folder", { machine: world.machine, path: world.folder });
+			assert.ok(first.kind === "open");
+			const { remote, device } = first.target;
+			assert.deepEqual(await remote.putBatch("s1", 0, 3, device, body(), context), { type: "created" });
+			assert.ok(existsSync(join(world.folder, "s1", "slots", `${"0".padStart(16, "0")}.json`)));
+			const stored = JSON.parse(await readFile(join(world.dataDir, "backup-device.json"), "utf8"));
+			assert.deepEqual(stored, { device });
+			const again = await opened(world, "folder", { machine: world.machine, path: world.folder });
+			assert.ok(again.kind === "open");
+			assert.equal(again.target.device, device);
+		});
+	});
+
+	it("deletes a session's backup, its folder whole; its copies stay, and one already gone is done", async () => {
+		await withTargets(async (world) => {
+			const result = await opened(world, "folder", { machine: world.machine, path: world.folder });
+			assert.ok(result.kind === "open");
+			for (const name of ["s1", "s1.0a1b2c3d", "s2"]) {
+				await mkdir(join(world.folder, name, "slots"), { recursive: true });
+				await writeFile(join(world.folder, name, "head.json"), "{}");
+			}
+			await result.target.deleteSession("s1", context);
+			assert.deepEqual(
+				["s1", "s1.0a1b2c3d", "s2"].map((name) => existsSync(join(world.folder, name))),
+				[false, true, true],
+			);
+			await result.target.deleteSession("s1", context);
+		});
+	});
+
+	it("opens a folder behind a link at its real path", async () => {
+		await withTargets(async (world) => {
+			const real = join(world.folder, "real");
+			await mkdir(real);
+			const link = join(world.folder, "link");
+			await symlink(real, link);
+			const result = await opened(world, "folder", { machine: world.machine, path: link });
+			assert.ok(result.kind === "open");
+			// The link pointed elsewhere after the check, into Pi's data: writes stay in the folder that was checked.
+			const data = join(world.dataDir, "elsewhere");
+			await mkdir(data, { recursive: true });
+			await rm(link);
+			await symlink(data, link);
+			await result.target.remote.putBatch("s1", 0, 3, result.target.device, body(), context);
+			assert.ok(existsSync(join(await realpath(real), "s1", "slots")));
+			assert.equal(existsSync(join(data, "s1")), false);
+		});
+	});
+
+	it("never makes a missing folder: unreachable, and nothing is created", async () => {
+		await withTargets(async (world) => {
+			const missing = join(world.folder, "unplugged", "backups");
+			assert.equal(
+				outcome(await opened(world, "folder", { machine: world.machine, path: missing })),
+				"unreachable folderMissing",
+			);
+			assert.equal(existsSync(join(world.folder, "unplugged")), false);
+		});
+	});
+
+	it("is unreachable on a machine that is not there", async () => {
+		await withTargets(async (world) => {
+			const result = await opened(world, "folder", { machine: "no-such-machine", path: world.folder });
+			assert.equal(outcome(result), "unreachable machineUnavailable");
+		});
+	});
+
+	it("refuses a relative path, a file, and Pi's data folder, also through a link, not a folder beside it", async () => {
+		await withTargets(async (world) => {
+			const open = async (path: string) => outcome(await opened(world, "folder", { machine: world.machine, path }));
+			assert.equal(await open("relative/path"), "invalid notAbsolute");
+			const file = join(world.folder, "a-file");
+			await writeFile(file, "");
+			assert.equal(await open(file), "invalid notAFolder");
+			const inside = join(world.dataDir, "backups");
+			await mkdir(inside, { recursive: true });
+			assert.equal(await open(inside), "invalid insidePiData");
+			// Reviewers' reproduction (Opus, Astra, Fable, 2026-12-01): a link into the data folder passed, as the path
+			// was compared as written.
+			const link = join(world.folder, "into-data");
+			await symlink(inside, link);
+			assert.equal(await open(link), "invalid insidePiData");
+			// Reviewers' reproduction (Opus, Astra): `<data>/..backups` read as outside, by a `..` prefix.
+			const beside = `${world.dataDir}..backups`;
+			await mkdir(beside, { recursive: true });
+			assert.equal(await open(beside), "open");
+		});
+	});
+
+	it("passes a cancel on as a cancel, not as an unreachable machine", async () => {
+		await withTargets(async (world) => {
+			const folder = (await world.t.host.registry(BackupTargets, context)).value.get("folder")!.value;
+			const cancelled = withAbortSignal(AbortSignal.abort(), context);
+			await assert.rejects(folder.open({ machine: world.machine, path: world.folder }, cancelled));
+		});
+	});
+
+	it("passes on a machine's own cancel of a file read as a cancel", async () => {
+		// A machine whose read of the path answers that it was cancelled (the open's context ended meanwhile).
+		const aborted = new FileError("aborted", "cancelled");
+		const host = { env: { canonicalPath: async () => ({ ok: false, error: aborted }) }, hidden: [] };
+		// A stand-in: the open reads `env.canonicalPath` and `hidden` only before this answer.
+		const folder = folderTarget(
+			async () => host as unknown as MachineHost,
+			async () => "device",
+		);
+		await assert.rejects(folder.open({ machine: "m", path: "/backups" }, context), (error) => error === aborted);
+	});
+});

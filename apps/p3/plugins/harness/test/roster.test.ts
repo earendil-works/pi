@@ -352,14 +352,13 @@ async function migrated(variant: Variant) {
 		const open = await until(
 			await t.host.registry(SessionHarness, context),
 			(value) => value !== undefined,
-			within("the harness", context, 10_000),
+			within("the harness", context),
 		);
 		assert.ok(open !== undefined);
 		const settled = async () => {
 			await eventually(
 				() => open.durable.inspect(context),
 				({ tasks, submissions }) => tasks.length === 0 && submissions.length === 0,
-				10_000,
 			);
 			return (await open.durable.snapshot(Subagents, context))?.agents ?? {};
 		};

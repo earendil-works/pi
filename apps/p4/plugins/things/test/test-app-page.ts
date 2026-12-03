@@ -1,0 +1,141 @@
+// The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`, the chrome's `chrome-page.ts`): a test
+// server with the test app (`test/plugins/test-app/`), a tree below Pi of A (the root kind of the anchored app
+// `test-app.app`), its children C (with a view of its own) and O (none), N below A (the nested app's root kind) with a
+// child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O), made in
+// the things store before the page signs in as one of them. What a case adds (things, people, ticks, a rename) it
+// writes through the real store (`StoreWrites`), which the World serves to the page's lists and `Locate` as in a Pi.
+
+import assert from "node:assert/strict";
+import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, type Source } from "@earendil-works/p4/v1";
+import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../contract.server.ts";
+import { type StoreWrites, storeWrites } from "./page-world.ts";
+
+/** Who writes the tree. */
+export const BY: Source = { kind: "plugin", plugin: "test" };
+
+/** The test app's workspaces (see the file's head). */
+export type Tree = {
+	readonly pi: string;
+	readonly A: string;
+	readonly C: string;
+	readonly O: string;
+	readonly N: string;
+	readonly M: string;
+	readonly secret: string;
+	/** The persons' ids. */
+	readonly person: Readonly<Record<Who, string>>;
+};
+
+/** Who a page is signed in as. */
+export type Who = "anna" | "kim" | "lea";
+
+/**
+ * A page signed in as `who` on the tree, with the test plugins `plugins` besides; `fn` gets the store's writes, in A
+ * and giving Anna by default. Closed however `fn` ends, after checking the page reported no errors.
+ */
+export async function paging(
+	who: Who,
+	fn: (page: OpenedPage, tree: Tree, writes: StoreWrites) => Promise<void>,
+	options: {
+		readonly viewport?: Viewport;
+		readonly plugins?: readonly string[];
+		/** The chrome as the page's root, in place of the test frame (the chrome's own tests). */
+		readonly chrome?: boolean;
+		/** The person's name as the page shows it; `who` by default. */
+		readonly name?: string;
+		/** The system's colour scheme the page sees; the browser's default (light) without it. */
+		readonly colorScheme?: "light" | "dark";
+	} = {},
+): Promise<void> {
+	const plugins = [
+		"test/plugins/test-app",
+		...(options.chrome === true ? [] : ["test/plugins/test-frame"]),
+		...(options.plugins ?? []),
+	];
+	const viewport = options.viewport ?? DESKTOP;
+	const name = options.name ?? who;
+	let tree: Tree | undefined;
+	const page = await openPage(
+		{
+			plugins,
+			leaveOut: options.chrome === true ? [] : ["chrome"],
+			as: async (server, ctx) => {
+				tree = await server.host.root((rctx) => plantTree(name, who, rctx), ctx);
+				return { kind: "person", id: tree.person[who], name };
+			},
+			viewport,
+			colorScheme: options.colorScheme,
+		},
+		context,
+	);
+	try {
+		// `as` made it: openPage signs the page in as whom `as` answered.
+		const made = tree!;
+		await fn(page, made, storeWrites(page, { workspace: made.A, party: personOf(made, "anna") }));
+		assert.deepEqual(page.browser.errors, []);
+	} finally {
+		await page.close(context);
+	}
+}
+
+/** A history call the page made. */
+export type HistoryMove = "pushState" | "replaceState" | "go" | "traverseTo";
+
+/** What the page runs before its own scripts: each history call (the Navigation API's traversals too), in order. */
+const RECORD_HISTORY = `window.historyMoves = []; (() => {
+	const record = (target, call) => {
+		const real = target[call].bind(target);
+		target[call] = (...args) => { window.historyMoves.push(call); return real(...args); };
+	};
+	for (const call of ["pushState", "replaceState", "go"]) record(history, call);
+	record(navigation, "traverseTo");
+})();`;
+
+/** Records every history call from the page's next document on (`historyMoves` reads them). */
+export async function recordHistory(page: OpenedPage): Promise<void> {
+	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: RECORD_HISTORY });
+}
+
+/** The history moves the page made since `recordHistory`'s document, in order. */
+export function historyMoves(page: OpenedPage): Promise<readonly HistoryMove[]> {
+	return page.browser.evaluate("window.historyMoves ?? []");
+}
+
+/** Whom `who` is as a party. */
+export function personOf(tree: Tree, who: Who) {
+	return { kind: "person", person: tree.person[who] } as const;
+}
+
+/** Makes the tree and its persons (the page's person named `name`, the others by their `Who`). */
+async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise<Tree> {
+	const store = await ctx.get(ThingsStore, {});
+	const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+	const make = (kind: string, parent: string, title: string) =>
+		store.makeWorkspace({ kind, workspace: parent, name: title, input: {}, by: BY }, ctx);
+	const A = await make("test-app.app", pi, "App");
+	const C = await make("test-app.child", A, "Child");
+	const O = await make("test-app.other", A, "Other");
+	const N = await make("test-app.nested", A, "Nested");
+	const M = await make("test-app.child", N, "Inner");
+	const secret = await make("things.plain", pi, "Secret");
+	const person = async (each: Who, workspace: string) => {
+		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);
+		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, ctx);
+		return id;
+	};
+	const anna = await person("anna", A);
+	const kim = await person("kim", C);
+	const lea = await person("lea", O);
+	return { pi, A, C, O, N, M, secret, person: { anna, kim, lea } };
+}
+
+/** A target's address at the workspace path `ids` (every id from Pi down), with `rest` after it (`/t/x`, `?app=a`). */
+export function pathTo(ids: readonly string[], rest = ""): string {
+	return `/w/${ids.join("/")}${rest}`;
+}
+
+/** Waits until the page's address is `path`. */
+export async function at(page: OpenedPage, path: string): Promise<void> {
+	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
+}

@@ -6,7 +6,7 @@ You know how an operating system guards its objects, and you want p4's model in 
 details. Petr wrote this mapping of p3 onto Windows NT ([p3 as Windows NT: things, workspaces, sessions,
 agents](https://radius.earendil.com/artifact/01m8fss6r1es7avg9ffnmx2997)); his version predates the target API. This
 appendix keeps his mapping, updates it (session ticks now live on the agent thing, settings and Configure are gone,
-Manage ticks, families, presence lets in) and redraws his diagrams. All credit for the analogy is Petr's.
+Manage ticks, interfaces, presence lets in) and redraws his diagrams. All credit for the analogy is Petr's.
 
 ## What you'll learn
 
@@ -106,7 +106,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | server | kernel: Object Manager + Security Reference Monitor | owns every named object; the single hub |
 | plugin | a kernel-mode driver (server facet) plus a user-mode DLL in every process (worker facet) | trusted, unconfined; loaded and unloaded at runtime |
 | kind | object type (File, Event, Section) | with type procedures: `making`, `made`, `deleted`, `workspaceGone` |
-| family, family member | one object type, several drivers behind it | a File object over NTFS or over the SMB redirector; a machine over this device or an SSH host |
+| interface, implementing kind | one object type, several drivers behind it | a File object over NTFS or over the SMB redirector; a machine over this device or an SSH host |
 | thing | named object of that type | lives in the kernel; outlives processes |
 | workspace | directory object | `\Pi\Family` |
 | link | a name of the object in a directory | the same object under several names |
@@ -123,7 +123,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 | admission | `SeAccessCheck` at handle open | the granted rights recorded with the reference |
 | held reference | a handle | opened at `{ workspace, thing }` |
 | session | a process, with its directory | one id: the directory, the process, the token's SID, the data folder |
-| the agent thing (Read, Send, Stop, Model & location, Archive) | the process object and its rights (`PROCESS_QUERY_INFORMATION`, `PROCESS_TERMINATE`, ...) | was "session ticks" on the session itself; now a fixed thing in the session, served on the server |
+| the agent thing (Read, Send, Stop, Configure, Archive subagents) | the process object and its rights (`PROCESS_QUERY_INFORMATION`, `PROCESS_TERMINATE`, ...) | was "session ticks" on the session itself; now a fixed thing in the session, served on the server |
 | worker | the process's address space and runtime, DLLs mapped in | every plugin's worker facet in every worker, state private to each |
 | harness, harness part | the user-mode runtime; a type's DLL | turns handles into tools |
 | code mode | a script interpreter inside the process | its calls use the process's handles and token |
@@ -156,7 +156,7 @@ sequenceDiagram
   participant N as Server: Groceries object
   participant P as Anna's page
   M->>W: notes_write(Groceries, add "Milk")
-  W->>W: the part's tool: withGranted(ref, "add")
+  W->>W: the part's tool: withTicks(ref, "write")
   rect rgb(255,244,229)
   W->>S: add on the handle, token: agent of Weekly shop
   S->>S: granted rights on the handle include Write?
@@ -192,4 +192,4 @@ sequenceDiagram
 | ticks, grants, ✕ | access rights, ACEs, deny ACEs | [3](03-read-and-write.md), [7](07-who-may.md) |
 | session, agent thing | process, process object | [11](11-sessions.md) |
 | held reference | handle | [2](02-agents-use-it.md) |
-| family member | a driver behind one object type | [9](09-families-machines.md) |
+| implementing kind | a driver behind one object type | [9](09-interfaces-machines.md) |

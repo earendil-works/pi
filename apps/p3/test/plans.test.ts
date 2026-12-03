@@ -1,4 +1,4 @@
-// The plans of the stores' named queries (sessions, notes, canvas, checklist, prompt, Files' staged uploads),
+// The plans of the stores' named queries (sessions, notes, canvas, checklist, prompt, backup, Files' staged uploads),
 // as SQLite runs them: each read must search the index its comment names, with no sort (a temporary B-tree would read
 // and sort every row of a tie, or of the list, for one page), except the joins ordered by a partner's column, which say
 // in their comment that SQLite sorts their few rows: for those the plan asserted is the one they get. The test opens
@@ -13,6 +13,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { defineFacet, type P3Principal, Server } from "@earendil-works/p3/v1";
 import { OneThing, type ServerRuntime, SessionsStore } from "@earendil-works/p3/v1/server";
+import backupServer from "../plugins/backup/server.ts";
+import { BackupStore } from "../plugins/backup/store.ts";
 import canvasServer from "../plugins/canvas/server.ts";
 import { CanvasStore } from "../plugins/canvas/store.ts";
 import checklistServer from "../plugins/checklist/server.ts";
@@ -86,6 +88,7 @@ describe("the plans of the stores' queries", () => {
 					{ name: "@earendil-works/p3-notes", facet: notesServer },
 					{ name: "@earendil-works/p3-sessions", facet: sessionsServer },
 					{ name: "@earendil-works/p3-things", facet: thingsServer },
+					{ name: "@earendil-works/p3-backup", facet: backupServer },
 					// The kinds' store alone: its kinds need the things plugin, whose store has a plan test of its own.
 					{ name: "@earendil-works/p3-prompt", facet: defineFacet((h) => servePrompt(h)) },
 					// Files' staged uploads alone: the files plugin's kind needs the things plugin's kinds loaded.
@@ -114,6 +117,12 @@ describe("the plans of the stores' queries", () => {
 				one = `s${i}`;
 				await sessions.insert({ id: one, location: { machine, folder: "/tmp" }, model: null }, context);
 				if (i % 2 === 0) await sessions.archive({ session: one }, context);
+			}
+			// Backup: states of two kinds (the sessions above exist).
+			const backup = await host.get(BackupStore, {}, context);
+			for (const [i, kind] of ["synced", "synced", "retrying"].entries()) {
+				const state = kind === "synced" ? ({ kind } as const) : ({ kind: "retrying", error: "offline" } as const);
+				await backup.report({ session: `s${i + 1}`, status: { state, at: i } }, context);
 			}
 			const settings = await host.get(DefaultsSettings, {}, context);
 			await settings.set(
@@ -172,6 +181,7 @@ describe("the plans of the stores' queries", () => {
 			const N = "notes.store:notes";
 			const C = "canvas.store:canvas";
 			const K = "checklist.store:checklist";
+			const B = "backup.store:backup";
 			const cases: readonly (readonly [string, readonly Read[], Expected])[] = [
 				["sessions.one", pages(sessions.sessions.one, { id: one }), {}],
 				["settings.of", pages(settings.settings.of, { thing: "d1" }), {}],
@@ -191,6 +201,12 @@ describe("the plans of the stores' queries", () => {
 					{ index: `${C}.shapes:by_order` },
 				],
 				["items.of", pages(checklists.items.of, { checklist: "c1" }), { index: `${K}.items:by_order` }],
+				["backup states.one", pages(backup.states.one, { session: "s1" }), {}],
+				[
+					"backup states.inState",
+					pages(backup.states.inState, { state: "synced" }),
+					{ index: `${B}.sessions:by_state` },
+				],
 				["prompt.instructions.of", pages(prompt.instructions.of, { thing: "t1" }), {}],
 				["prompt.skills.of", pages(prompt.skills.of, { thing: "t1" }), {}],
 				[

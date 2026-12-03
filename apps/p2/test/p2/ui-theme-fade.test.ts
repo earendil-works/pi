@@ -50,11 +50,7 @@ describe("theme fade", { skip: !browserTests }, () => {
 		await browser.wait(`fades[0]?.matched && document.activeViewTransition`);
 		assert.deepEqual(await browser.evaluate("fades"), [{ types: ["pi-theme"], matched: true }]);
 		await browser.call("Animation.setPlaybackRate", { playbackRate: 1 });
-		await poll(
-			async () => (await browser.evaluate("document.activeViewTransition")) === null,
-			10_000,
-			"the fade's end",
-		);
+		await poll(async () => (await browser.evaluate("document.activeViewTransition")) === null, "the fade's end");
 		// Dark → System: the system's light.
 		assert.equal(await browser.evaluate("document.documentElement.dataset.theme"), "light");
 	});

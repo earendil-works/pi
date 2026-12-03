@@ -1,6 +1,7 @@
 // Tests of the React bindings (slice 11 §3) in a real browser (Chromium; skipped without one), on the fixture's page:
 // `useHold` holds while mounted and releases on unmount, `useWatch` re-renders on change, `useRefState` follows the
-// reference's state, `useRegistry` the registry (the panels), `usePageState` keeps a value across a remount by another
+// reference's state, `useRegistry` the registry (the panels; a read whose registry changes never shows the one before's
+// value, and none for no registry), `usePageState` keeps a value across a remount by another
 // component function and starts a new key fresh, `useMessages` re-renders in a language chosen while the page runs,
 // half-typed inputs kept, `useEvents` calls the latest listener (also between a commit and its passive effects),
 // follows a member change and stops at unmount, `useLive` follows a reference's grant while mounted.
@@ -42,7 +43,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 
 	beforeAll(async () => {
 		browser = await Browser.start();
-	}, 120_000);
+	});
 
 	afterAll(async () => {
 		await browser?.close();
@@ -56,6 +57,17 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 			await signIn(browser, app.ownerLink());
 			// useRegistry: the plugin's panel.
 			await browser.wait('document.querySelector(".panel")?.textContent === "Notes"');
+			// useRegistry with another registry: never a value of the one before; with none: no value.
+			await browser.wait('globalThis.registryRenders.includes("panels:string")');
+			await browser.evaluate('globalThis.switchRegistry("parts")');
+			await browser.wait(
+				'globalThis.registryRenders.some((each) => each.startsWith("parts:") && each !== "parts:none")',
+			);
+			await browser.evaluate('globalThis.switchRegistry("none")');
+			await browser.wait('globalThis.registryRenders.includes("none:none")');
+			const renders = await browser.evaluate<string[]>("globalThis.registryRenders");
+			expect(renders.filter((each) => each.startsWith("parts:") && each.includes("string"))).toEqual([]);
+			expect(renders.filter((each) => each.startsWith("none:") && each !== "none:none")).toEqual([]);
 			// useHold + useRefState: the counter held and live.
 			await browser.wait('document.getElementById("count")?.dataset.state === "live"');
 			expect(await browser.evaluate<string>('document.getElementById("count").textContent')).toBe("0");
@@ -71,7 +83,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("keeps page state across a remount by a new function, a new key starting fresh", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort());
@@ -96,7 +108,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("re-renders messages in a language chosen live, keeping half-typed inputs", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort());
@@ -120,7 +132,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("calls the latest listener of useEvents, follows its member and stops at unmount", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort());
@@ -150,7 +162,7 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 
 	it("reads a reference while it is live, following a change of its grant while mounted (useLive)", async () => {
 		const { app } = await webApp(await versionedEntry("1"), await freePort(), { plugins: { desk: DESK_PLUGIN } });
@@ -177,5 +189,5 @@ describe.skipIf(CHROMIUM === undefined)("React bindings", () => {
 		} finally {
 			await app.close(context);
 		}
-	}, 120_000);
+	});
 });

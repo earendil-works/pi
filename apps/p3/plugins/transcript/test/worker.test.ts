@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/p3/v1/worker";
 import { assertGranted } from "../../../test/granted.ts";
 import { collected, eventually, within } from "../../../test/until.ts";
-import { sessionRow, standIns } from "../../harness/test/stubs.ts";
+import { SENDER, sessionRow, standIns } from "../../harness/test/stubs.ts";
 
 const SESSION = "s1";
 
@@ -281,7 +281,7 @@ describe("the transcript plugin on a worker", () => {
 		await t.root(
 			async (ctx) => {
 				const transcript = withGranted(await ctx.get(Transcript, { session: SESSION }), "view")!;
-				await until(transcript.view, (view) => view !== null, within("the view", ctx, 5000));
+				await until(transcript.view, (view) => view !== null, within("the view", ctx));
 			},
 			context,
 			{ principal: OWNER },
@@ -297,10 +297,7 @@ describe("the transcript plugin on a worker", () => {
 		await t.root(
 			async (ctx) => {
 				const writer = withGranted(await ctx.get(Transcript, { session: SESSION }), "send")!;
-				assert.equal(
-					await writer.send({ text: "hi", requestId: "cold-send" }, within("the harness", ctx, 5000)),
-					null,
-				);
+				assert.equal(await writer.send({ text: "hi", requestId: "cold-send" }, within("the harness", ctx)), null);
 			},
 			context,
 			{ principal: ALICE },
@@ -466,7 +463,7 @@ describe("the transcript plugin on a worker", () => {
 		const handed = Promise.withResolvers<void>();
 		control.attached = async (opens, harness) => {
 			if (opens !== 2) return;
-			await harness.submit(undefined, { text: "early", requestId: "early" }, context);
+			await harness.submit(undefined, { text: "early", requestId: "early", author: SENDER }, context);
 			const root = await harness.durable.root(context);
 			await eventually(
 				async () => texts({ entries: (await root.entries({ order: "ascending" }, 50, undefined, context)).items }),
@@ -518,7 +515,7 @@ describe("the transcript plugin on a worker", () => {
 					await until(
 						transcript.view,
 						(view) => texts(view).includes("ok: two"),
-						within("the next harness's answer", ctx, 10_000),
+						within("the next harness's answer", ctx),
 					);
 				},
 				context,
@@ -704,7 +701,7 @@ describe("the follower across harnesses, raced at the observation's attachment (
 		await t.close(context);
 	});
 	const read = async () =>
-		withGranted(await linked.get(Transcript, { session: SESSION }, within("reader", context, 2000)), "view")!;
+		withGranted(await linked.get(Transcript, { session: SESSION }, within("reader", context)), "view")!;
 
 	it("replacement completing during the first attach is not lost", async () => {
 		const g = c.delay("after");
@@ -718,7 +715,7 @@ describe("the follower across harnesses, raced at the observation's attachment (
 		await until(
 			ref.view,
 			(v) => textsOf(v).includes("ok: fresh"),
-			within(`harness B observed (starts ${c.starts})`, context, 450),
+			within(`harness B observed (starts ${c.starts})`, context),
 		);
 	});
 

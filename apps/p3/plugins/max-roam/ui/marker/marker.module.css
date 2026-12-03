@@ -1,0 +1,64 @@
+@layer elanor.components {
+	/* The line: a hairline (the small border width: it marks a point, it frames nothing) at each side of the words,
+	   as long as the room they leave. */
+	.root {
+		display: flex;
+		align-items: center;
+		gap: var(--semantic-dimension-space-gap-small);
+		min-inline-size: 0;
+		color: var(--semantic-color-text-secondary);
+		font: var(--semantic-typography-ui-tertiary);
+	}
+
+	.root::before,
+	.root::after {
+		flex: 1;
+		min-inline-size: var(--semantic-dimension-size-small);
+		block-size: var(--semantic-dimension-border-width-small);
+		background: var(--semantic-color-border-secondary);
+		content: "";
+	}
+
+	/* The words: an icon as small as the text, and the text on one line, cut short when long. */
+	.label {
+		display: inline-flex;
+		flex: 0 1 auto;
+		align-items: center;
+		gap: var(--semantic-dimension-space-gap-x-small);
+		min-inline-size: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.label > svg {
+		flex: none;
+		inline-size: 1.25em;
+		block-size: 1.25em;
+	}
+
+	/* Active: the words breathe, as the newest step of an agent's work does while it is going on. */
+	.root[data-active] > .label {
+		animation: breathe var(--semantic-transition-pulse-duration) var(--semantic-transition-pulse-timing-function)
+			infinite alternate;
+	}
+
+	@keyframes breathe {
+		to {
+			opacity: var(--semantic-number-opacity-pulse);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.root[data-active] > .label {
+			animation: none;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.root::before,
+		.root::after {
+			background: CanvasText;
+		}
+	}
+}

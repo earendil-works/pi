@@ -1,0 +1,30 @@
+// `control.plugins` on the server (target §21): the owner's live view of plugins and Apply, admitted for the owner only
+// (the things plugin's `admitOwner`). Each member follows a value the base keeps (`ServerRuntime.plugins`), so nothing
+// is copied per holder and nothing runs while nobody holds the object: it ends with its last holder and detaches its
+// observers. Its activation starts the bases' recording, so "restart needed" names a base edit before any apply.
+// `apply()` is the base's one apply path, as `p4 apply` is.
+
+import { ControlPlugins, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
+import { admitOwner, ServerRuntime } from "@earendil-works/p4/v1/server";
+
+/** Serves `control.plugins` on `host`. */
+export function servePluginsObject(host: FacetHost<P4Principal>): void {
+	host.serve(
+		ControlPlugins,
+		(_params, _principal, _admitted, self) => {
+			const runtime = self.registry(ServerRuntime);
+			const view = () => runtime.value.plugins;
+			const discovery = self.follow((observer, ctx) => view().discovery(observer, ctx));
+			self.onLive(async () => view().recordBases());
+			return {
+				plugins: self.derive([discovery], ([rows]) => rows.plugins),
+				problems: self.derive([discovery], ([rows]) => rows.problems),
+				marks: self.follow((observer, ctx) => view().marks(observer, ctx)),
+				failures: self.follow((observer, ctx) => view().failures(observer, ctx)),
+				lastApply: self.follow((observer, ctx) => view().lastApply(observer, ctx)),
+				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
+			};
+		},
+		{ admit: admitOwner },
+	);
+}

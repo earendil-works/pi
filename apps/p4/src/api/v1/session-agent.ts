@@ -1,7 +1,7 @@
 // `SessionAgent`: a caller's answer on a session's agent thing (target-api.md §9), the contract the route to session
 // workers holds per caller before it starts or reaches a worker. The base declares it because the base consumes it;
-// the harness plugin serves it on the server (ERNDL-1250), from the session's fixed agent thing and the caller's ticks
-// on it. Until a plugin serves it, no page or person reaches a session's worker.
+// the sessions plugin serves it on the server, from the session's fixed agent thing and the caller's ticks on it (every
+// tick they give included). Until a plugin serves it, no page or person reaches a session's worker.
 
 import { arr, nul, obj, remote, str, union } from "@earendil-works/chord";
 import { Server } from "./index.ts";

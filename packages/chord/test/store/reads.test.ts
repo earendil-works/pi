@@ -340,7 +340,7 @@ describe("a window's read registered anew", () => {
 		const query = new OpenQuery({ store, batch }, spec, "rows", { rebound: () => {} }, context);
 		const shown = { rows: [] as unknown[] };
 		const open = query.read(
-			{ kind: "window", first: 2, from: { kind: "first", asked: 0 } },
+			{ kind: "window", pages: { kind: "pages", first: 2 }, from: { kind: "first", asked: 0 } },
 			{
 				adopt: (run) => {
 					if (run.kind === "window") shown.rows = run.rows.map((row) => row.id);

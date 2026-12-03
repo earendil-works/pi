@@ -3,6 +3,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { Watchable, WatchHandle } from "../watch.ts";
+import type { CachedData, CachedFactsOf, CachedMember } from "./cached.ts";
 import type { Change, CurrentStep, History, MembersShape, TicksShape } from "./history.ts";
 import type { Address, KindShape } from "./host-kind.ts";
 import { imagesAt, type TickImages } from "./images.ts";
@@ -100,7 +101,7 @@ export type Implementation<C extends Contract, X extends Context = Context> = Sh
 /**
  * Members: a `Watchable` per state member, a function per method, an `EventMember` per event member (an object's own
  * `EventSource`, or a reference's member it re-exposes) and, in a local contract, a `KeyedWatchable` per keyed member,
- * the named queries of a `queries` member and the `OrderedRows` of an ordered member.
+ * the named queries of a `queries` member, the `OrderedRows` of an ordered member and the caches of a `cached` member.
  */
 export type MembersImplementation<V extends MembersShape, X extends Context = Context> = {
 	[M in
@@ -109,7 +110,8 @@ export type MembersImplementation<V extends MembersShape, X extends Context = Co
 		| keyof NonNullable<V["keyed"]>
 		| keyof NonNullable<V["events"]>
 		| keyof NonNullable<V["queries"]>
-		| keyof NonNullable<V["ordered"]>]: M extends keyof V["methods"]
+		| keyof NonNullable<V["ordered"]>
+		| keyof NonNullable<V["cached"]>]: M extends keyof V["methods"]
 		? MethodFunction<V["methods"][M], X>
 		: M extends keyof V["state"]
 			? Watchable<Static<StateSchemaOf<V["state"][M]>>>
@@ -121,8 +123,13 @@ export type MembersImplementation<V extends MembersShape, X extends Context = Co
 						? NamedQueriesOf<NonNullable<V["queries"]>[M]>
 						: M extends keyof NonNullable<V["ordered"]>
 							? OrderedRowsOf<NonNullable<V["ordered"]>[M]>
-							: never;
+							: M extends keyof NonNullable<V["cached"]>
+								? CachedOf<NonNullable<V["cached"]>[M]>
+								: never;
 };
+
+/** The caches of a `cached` member declaration (ERNDL-1354): one per name of its facts. */
+export type CachedOf<M> = M extends CachedMember<infer F> ? CachedFactsOf<F> : never;
 
 /** The rows of an ordered member declaration. */
 export type OrderedRowsOf<O> = O extends OrderedMember<infer S> ? OrderedRows<Static<S>> : never;
@@ -251,7 +258,7 @@ export type ContractData = {
  */
 export type AdmissionData = { readonly schema: Snapshot; readonly fingerprint: string };
 
-export type MemberKind = "state" | "method" | "keyed" | "event" | "queries" | "ordered";
+export type MemberKind = "state" | "method" | "keyed" | "event" | "queries" | "ordered" | "cached";
 
 /** What a name of a contract's history is: a member of its kind, or a tick. */
 export type NameKind = MemberKind | "tick";
@@ -298,6 +305,8 @@ export type MembersData = {
 	readonly queries: ReadonlyMap<string, QueriesData>;
 	/** Ordered members (ERNDL-1317): only a local contract has any. */
 	readonly ordered: ReadonlyMap<string, OrderedData>;
+	/** `cached` members (ERNDL-1354): only a local contract has any. */
+	readonly cached: ReadonlyMap<string, CachedData>;
 };
 
 /** A `queries` member's snapshots: its items' schema, and each named query's arguments. */
@@ -356,7 +365,7 @@ export type MemberNames = {
 /**
  * The names of the state members, methods and event members of a contract's current version, grantable ones included,
  * in the order declared: for code that fills an implementation from another object's members. A local contract's keyed,
- * `queries` and ordered members are not among them.
+ * `queries`, ordered and `cached` members are not among them.
  */
 export function memberNames(contract: Contract): MemberNames {
 	const { state, methods, events } = currentMembers(contract);
@@ -399,8 +408,16 @@ export function grantedMembers(version: VersionData, granted: ReadonlySet<string
 	if (members === undefined) {
 		const plain = <T>(entries: ReadonlyMap<string, T>): ReadonlyMap<string, T> =>
 			new Map([...entries].filter(([member]) => !version.grantable.has(member) || granted.has(member)));
-		const { state, methods, keyed, events, queries, ordered } = version.members;
-		members = { state: plain(state), methods: plain(methods), keyed, events: plain(events), queries, ordered };
+		const { state, methods, keyed, events, queries, ordered, cached } = version.members;
+		members = {
+			state: plain(state),
+			methods: plain(methods),
+			keyed,
+			events: plain(events),
+			queries,
+			ordered,
+			cached,
+		};
 		const ref = new WeakRef(members);
 		shapes.byNames.set(key, ref);
 		shapes.collected.register(members, { key, ref });
@@ -443,10 +460,12 @@ const grantedShapes = new WeakMap<VersionData, GrantedShapes>();
 
 /**
  * The names a binding of `version` has when its caller's admission on `contract` (its current version) granted
- * `granted` (D149, design §7): `granted` itself at the current version; at an older one, each of its ticks whose images
- * (`images.ts`) are all granted, none of a removed one (a rename reads back, a split's targets collapse to the old name
- * only when all are granted), and its grantable members granted by name (the current grant decides; a name is one
- * member or one tick across the history). Kept while that history's images, that version and `granted` live: an older
+ * `granted` (design §7): `granted` itself at the current version; at an older one, its grantable members granted by
+ * name (the current grant decides; a name is one member or one tick across the history), and each of its ticks whose
+ * images (`images.ts`) are all granted, none of a removed one (a rename reads back, a split's targets collapse to the
+ * old name only when all are granted), and only when every member it gives there is granted (a member moved to another
+ * tick takes it away); a member removed since is granted by those ticks that gave it (it is in no current grant; its
+ * replacement or mapping serves it). Kept while that history's images, that version and `granted` live: an older
  * consumer's bindings share one set per grant.
  */
 export function grantedAt(contract: Contract, version: number, granted: ReadonlySet<string>): ReadonlySet<string> {
@@ -474,7 +493,18 @@ function grantedIn(data: ContractData, index: number, granted: ReadonlySet<strin
 	const known = byGrant.get(granted);
 	if (known !== undefined) return known;
 	const names = new Set<string>();
-	for (const [tick, now] of images) if (now.length > 0 && now.every((name) => granted.has(name))) names.add(tick);
+	// A given member stays given across a history: one the current version does not give is gone.
+	const given = versions.at(-1)!.grantable;
+	for (const { name, members } of version.ticks) {
+		const now = images.get(name)!;
+		if (now.length === 0 || !now.every((tick) => granted.has(tick))) continue;
+		// Only when everything it gives here is granted: a member moved to another tick takes the tick away (its own
+		// removed members count, as below).
+		if (!members.every((member) => !given.has(member) || granted.has(member))) continue;
+		names.add(name);
+		// A member removed since is granted by the ticks granted here that gave it.
+		for (const member of members) if (!given.has(member)) names.add(member);
+	}
 	for (const member of version.grantable) if (granted.has(member)) names.add(member);
 	const at = names.size === 0 ? NO_GRANTS : names;
 	byGrant.set(granted, at);

@@ -220,7 +220,7 @@ test("TUI shows pi's code mode card: the script, the newest nested calls by dept
 
 test(
 	"browser: the script's step, its highlighted script and its calls, live and settled",
-	{ skip: !browserTests, timeout: 60_000 },
+	{ skip: !browserTests },
 	async () => {
 		const fixture = await startFixture({ web: true });
 		let browser: Browser | undefined;

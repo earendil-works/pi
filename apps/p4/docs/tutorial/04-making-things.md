@@ -103,7 +103,7 @@ flowchart TB
     C["notes_create<br/><small>offered if mayMake(session.makes)</small>"]:::plugin
   end
   subgraph SERVER["Server"]
-    M["makes<br/><small>kind, familyMembers</small>"]:::focus
+    M["makes<br/><small>thing and workspace kinds</small>"]:::focus
     T["things store<br/><small>Make ticks per workspace</small>"]:::things
     K["NotesKind<br/><small>makers: anyone</small>"]:::focus
   end
@@ -132,7 +132,8 @@ links Picnic in Weekly shop. Readers never see it without its note.
   optional first note.
 - **`making({ thing, workspace, input, by }, ctx)`** runs before the commit and prepares the thing's contents. A
   throw makes nothing. If the make is refused after `making` wrote (the caller lost Make meanwhile), the things layer
-  runs `deleted`, so the first note goes too.
+  runs `deleted`, so the first note goes too; after a crash during `making` it runs `deleted` as well, unless the make
+  committed.
 - **`by`** is who made it, as a **source** (whoever caused the make: a person, an agent, a thing, a sign-in provider
   or a plugin); `callerOf(by)` turns it into the note's author: a person or a session's agent
   as itself, anything else as the server.
@@ -146,13 +147,13 @@ links Picnic in Weekly shop. Readers never see it without its note.
 she plans. She still writes: as its maker, she holds Read and Write as her own rows. The agent that made Picnic holds
 Read and Write on it as Weekly shop's agent, apart from the Agents row's defaults.
 
-**Rule.** The maker gets every tick that fits it, as ordinary grant rows people can change: a person the ticks for
-people and all, an agent those for agents and all. The default grants are written beside them in the same commit. A ✕
+**Rule.** The maker gets every tick that fits it, as ordinary tick rows people can change: a person the ticks for
+people and all, an agent those for agents and all. The default ticks are written beside them in the same commit. A ✕
 set later on the Agents row (chapter 7) still vetoes every agent route, the agent maker's included. At the make there
-is none yet: a thing just made has no grant rows, so the agent that made it always holds it.
+is none yet: a thing just made has no tick rows, so the agent that made it always holds it.
 
 *Anna makes Hardware store: the make is checked against `makes`, `making` runs before the commit, and the commit
-writes the link, the default grants and Anna's maker rows together.*
+writes the link, the default ticks and Anna's maker rows together.*
 
 ```mermaid
 sequenceDiagram
@@ -164,7 +165,7 @@ sequenceDiagram
   T->>N: making({ thing, workspace: Family, input: {}, by: Anna })
   N-->>T: done (no first note)
   rect rgb(255,244,229)
-  Note over T: one commit: the thing, its link in Family, default grants, Anna's maker rows
+  Note over T: one commit: the thing, its link in Family, default ticks, Anna's maker rows
   end
   T-->>P: { thing }
 ```
@@ -182,6 +183,7 @@ Add `makers` and `input` to `NotesKind`; everything else stays as in chapter 3:
 // excerpt: notes/contract.ts
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   makers: "anyone",                                   // new: people and agents, where Make offers it
   state: { order: NotesOrder, list: listOf(Note) },
   methods: {
@@ -194,9 +196,9 @@ export const NotesKind = defineThing("notes.notes", {
   },
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-    write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },
   },
-  defaultGrants: { everyone: ["read", "write"], agents: ["read", "write"] },
+  defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"] },
   input: obj({ text: opt(NoteText) }),    // new: an optional first note
 });
 ```
@@ -265,7 +267,7 @@ The part now uses its second argument, `session`. Change the imports and the par
 ```ts
 // excerpt: notes/worker.ts
 // the imports, the part and the new tool; notesList, notesRead, Change, notesWrite and find stay as in chapter 3
-import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withGranted } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, forbidden, invalid, lit, mayMake, obj, opt, str, union, withTicks } from "@earendil-works/p4/v1";
 import { defineTool, type HarnessSession, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
 import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
@@ -310,7 +312,9 @@ function notesCreate(session: HarnessSession) {
   being the new `HeldThing`, once the thing is in the agent's published held list. `makes` offers an agent only kinds
   that give agents a tick, so there is no "made but not held" answer; a make is still refused for ordinary reasons
   (Make lost meanwhile, the session gone). The tool never waits for the held list itself, and a committed make is
-  never asked to repeat.
+  never asked to repeat. `session.makes` and `session.make` come after the holding, with [ERNDL-1419 Making as the
+  agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419) (planned), which
+  wires `make` over `makeAsAgent` (`/v1/worker`), and `notes_create` with them.
 - **No `replay: "safe"`:** a make is a write. If the worker restarts in the middle, the call is not run again.
 
 ## What happens when the agent makes "Picnic"
@@ -328,7 +332,7 @@ for (const text of ["Plates", "Lemonade"]) await tools.notes_write({ notebook: i
 3. `notes_create` calls `session.make`. The server checks that `makes` still offers notebooks to the agent in Weekly
    shop and that `{ text: "Blanket" }` fits `input`.
 4. The things layer calls `making`: the store adds "Blanket" with the agent as author. Then one commit links Picnic
-   in Weekly shop with the default grants (everyone and the agents: Read and Write) and the agent's maker rows.
+   in Weekly shop with the default ticks (everyone and the agents: Read and Write) and the agent's maker rows.
 5. The server publishes the agent's new held list with Picnic; the worker calls the part again, and `notes_write` now
    accepts Picnic's id. Only then does `session.make` answer `{ thing, held }`, and the tool `{ id }`.
 6. The script has the id as a value and writes the two notes; the next call finds Picnic because the held list already
@@ -349,7 +353,7 @@ sequenceDiagram
   P->>T: session.make(NotesKind, { name, input: { text } })
   T->>N: making: add "Blanket" (author: the agent)
   rect rgb(255,244,229)
-  Note over T: commit: link in Weekly shop, default grants, the agent's maker rows
+  Note over T: commit: link in Weekly shop, default ticks, the agent's maker rows
   end
   T-->>P: held list with Picnic: the part is called again
   T-->>P: { thing, held }

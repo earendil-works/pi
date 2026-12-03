@@ -65,14 +65,15 @@ live reference to each held thing and calls each kind's **harness part** with th
 answers "these tools", and the harness installs them.
 
 **Rule.**
-- A **held thing** is `{ thing, workspace, depth, familyMember, ref, granted }`: the thing's id, where the agent holds
-  it, the agent's live **reference** (`ref`, as the agent) and what its ticks gave when the list was published
-  (`granted`, a set of the ticks granted and the members they give).
+- A **held thing** is `{ thing, workspace, depth, kind, implements, ref, granted }`: the thing's id, where
+  the agent holds it, its kind and the interface it implements (`""`: none; interfaces are chapter 9), the agent's
+  live **reference** (`ref`, as the agent) and what its ticks gave when the list was published (`granted`, a set of the
+  ticks granted and the members they give).
 - A **harness part** is a function `(things, session) => { ... }` registered with `thingHarness(self, Kind, fn)` in
   `worker.ts`. `things` is every held thing of the kind, nearest last. It may be empty: the part checks for that.
 - **It is called again** whenever the list or a grant changes, so the tools always match what the agent may do.
 - **The agents need a tick to be let in,** like people. This chapter gives them Write by default
-  (`defaultGrants.agents`); without it, Groceries wouldn't exist for the agent at all.
+  (`defaultTicks.agents`); without it, Groceries wouldn't exist for the agent at all.
 
 *Who decides what, on which host: the server publishes the held things, the notes part turns them into tools.*
 
@@ -193,6 +194,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   state: {
     list: listOf(Note),
   },
@@ -204,7 +206,7 @@ export const NotesKind = defineThing("notes.notes", {
   ticks: {
     write: { label: messages.message("tickWrite"), gives: ["add"] },
   },
-  defaultGrants: { everyone: ["write"], agents: ["write"] },   // new: the agents of sessions here
+  defaultTicks: { everyone: ["write"], agents: ["write"] },   // new: the agents of sessions here
 });
 ```
 
@@ -212,7 +214,7 @@ export const NotesKind = defineThing("notes.notes", {
   shop's agent Write because the session is in Family.
 - **`page` is under no tick,** like `list`: everyone let in may read. So it is never in `granted`, which holds the
   granted ticks and what they give (here `write` and `add`).
-- **Defaults are written when a thing is linked.** Changing `defaultGrants` changes what new links start with;
+- **Defaults are written when a thing is linked.** Changing `defaultTicks` changes what new links start with;
   Groceries' link in Family keeps the rows it got in chapter 1, Write for Everyone here only. So Anna gives the agents
   Write on Groceries once, with one click in its Share modal (the Agents row, Write; chapter 7 explains the table).
   Notebooks made from now on start with both.
@@ -338,7 +340,7 @@ function find(things: readonly Notebook[], id: string): Notebook {
 - **`ref.name.value`:** outside React a watchable's current value is `.value`. The name is on every reference.
 - **Every call takes `context` last,** the tool's context, so a cancelled script cancels the call on the server.
 - **The author** of the agent's note is `{ kind: "agent", session }`: `thingServer` passes the admitted caller to the
-  store exactly as for Anna (chapter 1). The page names it with `useNames().agent(session)`: "Weekly shop" for Leo,
+  store exactly as for Anna (chapter 1). The page names it with `useAgentName(session)`: "Weekly shop" for Leo,
   who is present in the session, "an agent" for a reader who isn't.
 
 ## What happens when Anna asks for eggs and coffee
@@ -363,8 +365,8 @@ reference that was revoked and is refused; the script gets an error result for t
 
 | API | What it does |
 |---|---|
-| `defaultGrants: { agents }` | the agents of every session here and below start with these ticks ([reference](16-reference.md)) |
-| `HeldThing` `{ thing, workspace, ref, granted }` | one thing the agent holds, with its live reference and the published grant |
+| `defaultTicks: { agents }` | the agents of every session here and below start with these ticks ([reference](16-reference.md)) |
+| `HeldThing` `{ thing, workspace, depth, kind, implements, ref, granted }` | one thing the agent holds, with its live reference and the published grant |
 | `thingHarness(self, Kind, (things, session) => part)` | a kind's harness part, called again on every change |
 | part `{ namespace, tools }` | the part's code-mode namespace and its tools |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, execute })` | one agent tool; `execute(args, api, context)` |

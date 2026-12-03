@@ -135,6 +135,14 @@ export class RelayedHold {
 	/** What its downstream was told holds it back (`withheld`), until it is told that it is admitted again. */
 	#heldBack: FailureCause | undefined;
 	/**
+	 * Whether its downstream had its answer: a `bound` for it was forwarded from the link it is held on, or on which a
+	 * denial released it, with its entry or filtered away (withheld while it travelled: the provider spent the answer
+	 * all the same), or its own `hold` came marked `rebind` (a relay behind this one forwarded one). Every later upstream
+	 * hold of it (a route admitting it again, the path's next link) is marked a rebinding, which the provider binds under
+	 * its window (decision "Answers go past the window").
+	 */
+	#answered: boolean;
+	/**
 	 * The follow set its downstream sent last (ERNDL-1242), as its latest `hold` or `follow` named it: a hold upstream
 	 * on a later link carries it, with its consumer's number.
 	 */
@@ -143,10 +151,11 @@ export class RelayedHold {
 	constructor(id: number, downstream: ProviderSide, request: HoldRequest, caller: Caller, path: Path) {
 		this.id = id;
 		this.#downstream = downstream;
-		const { params, trace, ...fields } = request;
+		const { params, trace, rebind, ...fields } = request;
 		// Params are never deflated: the provider side refused deflated ones.
 		const owned = typeof params === "string" ? params : (params as Uint8Array).slice();
 		this.#request = { ...fields, params: owned };
+		this.#answered = rebind === true;
 		this.#follows = fields.follows;
 		this.#trace = trace;
 		const adapter = downstream.link.host.telemetry;
@@ -175,7 +184,11 @@ export class RelayedHold {
 		return this.#upstream?.link === link;
 	}
 
-	/** Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link. */
+	/**
+	 * Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link, marked a
+	 * rebinding once a `bound` that answers it was forwarded downstream, even empty (or when its own downstream marked
+	 * it so: a relay behind this one).
+	 */
 	attach(link: HostLink): void {
 		const origin = this.#downstream.relayTo(link);
 		this.#upstream = { link, origin };
@@ -188,9 +201,24 @@ export class RelayedHold {
 			...this.#request,
 			...(follows === undefined ? {} : { follows }),
 			...(trace === undefined ? {} : { trace }),
+			...(this.#answered ? { rebind: true } : {}),
 			...actingFor(link, this.caller),
 		});
 		this.#relayed("ok");
+	}
+
+	/**
+	 * A `bound` naming its id came from `link` and is forwarded downstream, with its entry or filtered away. From the
+	 * link it is held on, or on which a denial released it (its fence's record on the path), it answers this hold: its
+	 * next upstream holds are rebindings. From another link it answers an earlier hold of the id, released, and changes
+	 * nothing. Whether it was this hold's first answer (which goes after the relay's own waiting state when its entry is
+	 * left).
+	 */
+	answeredOver(link: HostLink): boolean {
+		if (!this.heldOn(link) && !this.#path.releasedOn(this, link)) return false;
+		const first = !this.#answered;
+		this.#answered = true;
+		return first;
 	}
 
 	/**

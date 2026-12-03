@@ -197,7 +197,7 @@ describe("history tools end to end (fake provider)", () => {
 		const session = await sessions.create({ cwd: fixture.workspace }, BACKGROUND_CONTEXT);
 		const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const keep = follow(chat.view, () => {});
-		const idle = () => until(status.statuses, (value) => value?.[session.id]?.tasks === 0, 30_000);
+		const idle = () => until(status.statuses, (value) => value?.[session.id]?.tasks === 0);
 		const say = async (text: string, requestId: string) => {
 			await chat.send({ text, requestId }, BACKGROUND_CONTEXT);
 			await until(chat.view, (view) =>
@@ -209,14 +209,14 @@ describe("history tools end to end (fake provider)", () => {
 		const call = async (tool: string, args: object, requestId: string) => {
 			const before = results(chat.view.value, tool).length;
 			await chat.send({ text: `${tool} ${JSON.stringify(args)}`, requestId }, BACKGROUND_CONTEXT);
-			const view = await until(chat.view, (value) => results(value, tool).length > before, 30_000);
+			const view = await until(chat.view, (value) => results(value, tool).length > before);
 			await idle();
 			return results(view, tool).at(-1) ?? "";
 		};
 		await say("the zebrafish migration plan", "one");
 		await say("unrelated second message", "two");
 		await chat.compact({}, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => (view?.entries ?? []).some((each) => each.kind === "pi.compaction"), 60_000);
+		await until(chat.view, (view) => (view?.entries ?? []).some((each) => each.kind === "pi.compaction"));
 		await idle();
 		await say("after the compaction", "three");
 

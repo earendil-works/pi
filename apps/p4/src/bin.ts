@@ -208,7 +208,7 @@ async function start(path: string, port: number | undefined): Promise<void> {
  * The server on `dataDir` once it runs. Fails at once when nothing holds the data directory's sockets while no
  * supervisor of this command's can still take them: none was spawned, or it exited (a busy port, another server). A
  * supervisor of another `p4` started at the same moment may hold them instead of ours: that one is waited for. Else
- * fails after 30 s.
+ * fails after 30 s. The error says which: the early end names the exit, the late one the time waited.
  */
 async function untilRunning(dataDir: string, spawned: ChildProcess | undefined): Promise<Running> {
 	let exited = spawned === undefined;
@@ -216,14 +216,17 @@ async function untilRunning(dataDir: string, spawned: ChildProcess | undefined):
 		exited = true;
 	});
 	const deadline = Date.now() + START_MS;
+	const log = join(dataDir, "logs", "server.log");
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
-		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") break;
-		if (Date.now() > deadline) break;
+		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
+			throw new Error(`p4: the server did not start: it exited; see ${log}`);
+		}
+		if (Date.now() > deadline)
+			throw new Error(`p4: the server did not start within ${START_MS / 1000} s; see ${log}`);
 		await sleep(50);
 	}
-	throw new Error(`p4: the server did not start; see ${join(dataDir, "logs", "server.log")}`);
 }
 
 /**
@@ -338,7 +341,7 @@ async function apply(path: string): Promise<void> {
 	// The control plugin's answer (`ApplyAnswer`), from the server of this install on the owner's own socket.
 	const applied = reply.answer.value as ApplyAnswer;
 	for (const line of applied.lines) console.log(line);
-	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped} step`);
+	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped.step} step`);
 	console.log("applied");
 }
 
