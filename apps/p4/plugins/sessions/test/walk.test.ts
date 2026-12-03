@@ -73,7 +73,7 @@ describe("the end-to-end walk", () => {
 			const walk = await ctx.get(Walk, { session });
 			const gate = await ctx.get(WalkGate, {});
 			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
-			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx, 60_000));
+			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx));
 			const before = await walk.notesTools(ctx);
 			await store.setTick(
 				{ workspace: home, thing: groceries, party: { kind: "agent", session }, tick: "write", gives: false },

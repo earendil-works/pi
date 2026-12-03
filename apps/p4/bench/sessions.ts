@@ -200,7 +200,6 @@ for (let round = 0; round < ROUNDS; round++) {
 	await eventually(
 		() => s.starts.length,
 		(count) => count >= working.length,
-		600_000,
 	);
 	passes.push(performance.now() - started);
 	await s.n.world.reload("@earendil-works/p4-things", context);

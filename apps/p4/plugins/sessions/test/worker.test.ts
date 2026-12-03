@@ -981,10 +981,8 @@ describe("the settings while their members open", () => {
 				gate.release();
 				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness bound).
 				const first = await Promise.race([
-					until(settings, (value) => value?.ended === true, within("the end", context, 15_000)).then(
-						() => "ended",
-					),
-					until(harness.deadline, (value) => value.at === AT, within("the sleep", context, 15_000)).then(
+					until(settings, (value) => value?.ended === true, within("the end", context)).then(() => "ended"),
+					until(harness.deadline, (value) => value.at === AT, within("the sleep", context)).then(
 						() => "the archived session's work ran",
 					),
 				]);
