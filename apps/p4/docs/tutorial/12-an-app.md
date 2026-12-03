@@ -3,7 +3,7 @@
 This chapter teaches the coding app as decided: no seeds, Coding's coding tools and subagents fixed things made in its
 own commit (target §8, "Things a workspace is made with"), everything else people make ([ERNDL-1275 p4: Coding app: the
 coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail
-over World views, with read marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks,
+over Selections, with read marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks,
 unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276) and [ERNDL-1277 p4: Coding app:
 the rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4:
 kinds declare no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404),
@@ -25,8 +25,8 @@ fix she switches the skills from above off for that session only.
 - **An app view:** a workspace kind declaring its app view as data (`app: "coding.app"`), the app's own registry of the
   workspaces it shows (`shows`), its route (`WorkspaceViewProps`: `{ workspace, route }`), and which view opens (the
   View menu).
-- **The rail:** `useChildren`, World views registered by name (`defineWorldView`, `serveWorldViews`, `useWorldView`),
-  `SessionMark`; and a third-party sidebar, "Active sessions", built from the same public API.
+- **The rail:** a level's `children`, Selections registered by name (`defineSelection`, `serveSelections`,
+  `useSelection`), `SessionMark`; and a third-party sidebar, "Active sessions", built from the same public API.
 - **Flat settings screens:** `SessionDefaultsKind`, reading the nearest, `useThings`' last row (met in chapter 11),
   writing to the one here, "Override here" and "Use inherited"; the management listing (`useManagedThings`) for the
   Context switches.
@@ -179,15 +179,15 @@ its agent thing publishes after its commits, and reading it never starts a worke
 </div>
 ```
 
-*The rail's lists: World views the coding app registers on the server, read with one generic hook.*
+*The rail's lists: Selections the coding app registers on the server, read with one generic hook.*
 
 ```mermaid
 flowchart TB
   subgraph PAGE["Page · Leo"]
-    RAIL["SessionGroup (p3)<br/><small>useWorldView(ProjectSessions, p3)</small>"]
+    RAIL["SessionGroup (p3)<br/><small>useSelection(ProjectSessions, { under: p3 })</small>"]
   end
   subgraph SERVER["Server"]
-    VIEWS["World views<br/><small>coding.project-sessions, ... (serveWorldViews)</small>"]
+    VIEWS["Selections<br/><small>coding.project-sessions, ... (serveSelections)</small>"]
     ROWS[("session rows Leo is present in<br/><small>touchedAt, attention, summary</small>")]
     AG["agent things<br/><small>publish facts after their commits</small>"]
   end
@@ -334,7 +334,7 @@ coordinator agent read them.
 // coding/server.ts: Coding comes with its coding tools and subagents, fixed; a project has no hooks; the rail's views.
 
 import { CodingToolsKind, defineFacet, SubagentsKind } from "@earendil-works/p4/v1";
-import { serveWorldViews, workspaceServer } from "@earendil-works/p4/v1/server";
+import { serveSelections, workspaceServer } from "@earendil-works/p4/v1/server";
 import { Coding, Project } from "./contract.ts";
 import { ProjectSessions } from "./views.ts";
 
@@ -347,21 +347,20 @@ export default defineFacet((host) => {
     ] }),
   });
   workspaceServer(host, Project, {});
-  serveWorldViews(host, [ProjectSessions]);
+  serveSelections(host, [ProjectSessions]);
 });
 ```
 
 ```ts
-// coding/views.ts: the rail's World views, shared by the server (which registers them) and the page (which names them).
+// coding/views.ts: the rail's Selections, shared by the server (which registers them) and the page (which names them).
 
-import { defineWorldView, ReadAt, SessionWorkspace } from "@earendil-works/p4/v1";
+import { defineSelection, SessionWorkspace } from "@earendil-works/p4/v1";
 
-/** The live sessions right in one level, newest activity first, with the reader's read mark for the unread dot. */
-export const ProjectSessions = defineWorldView("coding.project-sessions", {
-  of: { kind: "kinds", kinds: [SessionWorkspace.name] },
+/** The live sessions right in one level, newest activity first; each row carries the reader's read mark. */
+export const ProjectSessions = defineSelection("coding.project-sessions", {
+  kinds: [SessionWorkspace],
   depth: "here",
   sort: [{ by: "touchedAt", dir: "desc" }],
-  marks: [ReadAt.name],                                   // read without filtering by it: a spec field 1276 adds
 });
 ```
 
@@ -371,8 +370,9 @@ export const ProjectSessions = defineWorldView("coding.project-sessions", {
   Coding's own commit and fixed there; nobody can remove, move or link them elsewhere, and a session hides them if it
   must. People make the rest, unless the app starts them as starter things (`fixed: false`). The first-login ask is
   the page's (chapter 10, target §25).
-- **A World view is registered by name on the server,** and the page names it: a page never sends a spec. Pins would
-  be another view, `where: { op: "mine", mark: "coding.pinned", value: true }` over the app's own mark.
+- **A Selection is registered by name on the server,** and the page names it: a page never sends a spec. Its rows
+  carry every mark the reader has stored on them (the read mark for the unread dot). Pins would be another Selection,
+  `where: marked(Pinned, true)` over the app's own mark.
 - **Instructions stack `all`, defaults `nearest`:** the agent of a session in p3 gets Coding's base instructions, then
   p3's rules; it starts with p3's whole Defaults, not a mix with Coding's.
 - **Coding tools and subagents give people no tick.** Nobody is let in on them as a person, the owner included; they
@@ -578,7 +578,7 @@ workspace the app doesn't show (a plain workspace inside p3) never appears, sinc
 import { useState } from "react";
 import { mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
-  type WorkspaceViewProps, SessionMark, SettingsButton, useAction, useChildren, useMessages, useRegistry, useWorldView,
+  type WorkspaceViewProps, compareNames, SessionMark, SettingsButton, useAction, useMessages, useRegistry, useSelection,
   SheetFrame, useSheet, useWatch, useWorkspace, type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type CodingWorkspace, CodingWorkspaces } from "./contract.web.tsx";
@@ -631,19 +631,17 @@ function OpenPane({ open, route, entries }: { open: string; route: ViewRoute<Ope
 
 /** One level of the rail: the listed workspaces right below `workspace`, then the sessions right below it. */
 function Level({ workspace, entries, onOpen }: { workspace: string; entries: Entries; onOpen: OnOpen }) {
-  const { t } = useMessages(messages);
-  const shown = [...entries.keys()].filter((name) => name !== SessionWorkspace.name);
-  const children = useChildren(workspace, { kinds: shown, archived: false });
-  const action = useAction();
+  const held = useWorkspace(workspace);
+  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);   // whole, live; watching = expanded
+  const shown = (level?.rows ?? [])
+    .filter((row) => row.kind !== SessionWorkspace.name && entries.has(row.kind))
+    .sort(compareNames);
   return (
     <ul>
-      {children.kind === "ready" && children.rows.map((row) => (
-        <WorkspaceRow key={row.workspace} workspace={row.workspace} name={row.name}
+      {shown.map((row) => (
+        <WorkspaceRow key={row.id} workspace={row.id} name={row.name}
           expands={entries.get(row.kind)?.children === true} entries={entries} onOpen={onOpen} />
       ))}
-      {children.kind === "ready" && children.moreAfter && (
-        <li><button onClick={() => action.run((ctx) => children.more(ctx))}>{t("more")}</button></li>
-      )}
       <SessionGroup workspace={workspace} onOpen={onOpen} />
     </ul>
   );
@@ -666,7 +664,7 @@ function WorkspaceRow({ workspace, name, expands, entries, onOpen }: RowProps) {
 /** The live sessions right in `workspace` (the registered view, depth "here"), with "+" where `makes` offers one. */
 function SessionGroup({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }) {
   const { t } = useMessages(messages);
-  const rows = useWorldView(ProjectSessions, workspace);   // ListHold<ViewRow>: the viewer is the caller
+  const rows = useSelection(ProjectSessions, { under: workspace });   // PagedHold<SelectionRow>: the viewer is the caller
   const action = useAction();
   if (rows.kind !== "ready") return null;
   return (
@@ -719,19 +717,21 @@ entry goes with it; the frame never closes itself.
   `SettingsButton` for the app's workspace. It is never a settings screen: `/w/<coding>?view=coding.app` always means
   this screen, and only a reader present in Coding reaches it (a project-only reader's links always name what they
   open).
-- **`useChildren(level, { kinds, archived: false })`** lists the workspaces right below whose workspace kind the
-  registry shows, for whoever is present in them: rows `{ workspace, kind, name, sort }`, paged.
-- **`useWorldView(ProjectSessions, level)`** gives the level's sessions as World rows (`ViewRow`: `id`, `name`, the
-  facts `touchedAt` and `attention`, the summary, the reader's marks), with the generic list answer (`moreAfter`,
-  `more`). One per level, each with its own paging; a report moves its session in every view holding it.
+- **A level is its workspace's `children`:** `useWorkspace(level)` holds it, and watching `children` lists the
+  workspaces right below the reader is present in (or on their way through), whole and live (`ChildRow { id, kind,
+  name, presence }`); the rail keeps those whose workspace kind the registry shows and sorts them by name.
+- **`useSelection(ProjectSessions, { under: level })`** gives the level's sessions as Selection rows (`SelectionRow`:
+  `id`, `name`, the facts `touchedAt` and `attention`, the summary, the reader's marks), paged (`moreAfter`, `more`):
+  a level may hold thousands of sessions. One per level, each with its own paging; a report moves its session in every
+  view holding it.
 - **The new-session form is a sheet** (`useSheet`, target §18 and §21): a modal on desktop, a full-screen sheet on a
   phone; Back, Escape, the backdrop and the close button close it (`sheet.close()`). Each `useSheet()` keys its sheets
   apart, so the start's New session and every level's "+" can all use the id `"new-session"`. `onOpen(session)` is a
   navigation (`route.go`) made while the form is open, whose entry takes the open sheets' history entry (target
   §21), so Back from the new session lands where Anna was, never on a dead form.
 - **Pins and Archive are left out to stay short:** the coding app keeps pins as its own mark (`coding.pinned`, set
-  per person and session) and shows them in a view whose `where` reads it, paged whatever their age. Its Archive group
-  lists the archived children of a level (`useChildren(level, { kinds: [SessionWorkspace.name], archived: true })`).
+  per person and session) and shows them in a Selection whose `where` reads it, paged whatever their age. Its Archive
+  group lists the archived children of a level (`useArchived(level)`, keeping the sessions).
 - **`SessionMark { row }`** draws a row's status mark in priority: failed (red), unread (bold: the reader's
   `sessions.read-at` mark before the summary's newest answer), working, idle. Marks are for real sessions only: a
   contributed workspace's row has none.
@@ -798,7 +798,7 @@ function DefaultsRow({ level }: { level: string }) {
   const editable = set !== undefined || override;
   return (
     <section>
-      <h3>{t("defaults")} <small><FromLabel origin={found.from} /></small></h3>
+      <h3>{t("defaults")} <small><FromLabel from={found.from} /></small></h3>
       {models && <ModelPicker models={models} value={defaults.model} onChange={editable ? (model) => write({ ...defaults, model }) : undefined} />}
       <label>
         <input type="checkbox" checked={defaults.shared} disabled={!editable} onChange={(event) => write({ ...defaults, shared: event.target.checked })} />
@@ -832,15 +832,15 @@ function LoginsRow({ coding }: { coding: string }) {
 
 - **The nearest and the one here come from `useThings`:** its rows always come nearest last, ordered by the World (from
   the top of the path down, the things linked here last, as the harness holds them; a page sorts them by name for
-  display), so the last row is the nearest; it is the one here when its `from` is `null` (ERNDL-1410's row shape: else
-  the id of the workspace above). A nearer thing the person isn't let in on doesn't show.
+  display; by each row's `level`, its workspace's depth), so the last row is the nearest; it is the one here when its
+  `from` is `null` (else the id of the workspace above). A nearer thing the person isn't let in on doesn't show.
 - **The one here** is where writing goes; "Override here" makes it, offered only when the rows have loaded and none
   is here.
   Because the kind allows one per workspace, two pages racing to override make one: the second make is refused in the
   store's commit.
 - **"Override here" copies every field:** `{ ...defaults, model }` takes location, shared and opensWith from what is
   shown and changes one.
-- **`FromLabel { origin }`** says "set here", "from Coding" or "from above" under the hidden-names rule
+- **`FromLabel { from }`** says "Set here" or "from Coding", naming the workspace above through its own hold
   ([chapter 5](05-workspaces.md)).
 - The coding plugin's `messages.ts` gains the texts used here.
 
@@ -863,22 +863,23 @@ const above = managed.kind === "ready" ? managed : things;        // a manager s
 // after `ws` and chapter 7's `share` state are declared, before the ready check:
 const manageTicks = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;   // Who may opens on a bare row only so
 // The open Share modal's row, if it is still listed.
-const shared = above.kind === "ready" ? above.rows.find((row) => row.thing === share) : undefined;
+const shared = above.kind === "ready" ? above.rows.find((row) => row.id === share) : undefined;
 
 // per row: a bare row says so, and Who may shows only where its table would open
-{row.name} {row.letIn ? "" : <small>{t("bareRow")}</small>} <small><FromLabel origin={row.from} /></small>
-{(row.letIn || manageTicks) && <button onClick={() => setShare(row.thing)}>{t("whoMay")}</button>}
+{row.name} {row.letIn ? "" : <small>{t("bareRow")}</small>} <small><FromLabel from={row.from} /></small>
+{(row.letIn || manageTicks) && <button onClick={() => setShare(row.id)}>{t("whoMay")}</button>}
 
 // after the map, instead of chapter 7's condition: the modal shows only while its row stays eligible
 {shared !== undefined && (shared.letIn || manageTicks) &&
-  <ManageDialog workspace={workspace} part="share" thing={shared.thing} onClose={() => setShare(undefined)} />}
+  <ManageDialog workspace={workspace} part="share" thing={shared.id} onClose={() => setShare(undefined)} />}
 ```
 
-- **The management listing** gives Hide, Link and Manage ticks holders a bare row for everything here, `{ thing, kind,
-  implements, name, from, hidden, available, letIn }`, also for things they aren't let in on. A bare row carries no
+- **The management listing** gives Hide, Link and Manage ticks holders a bare row for everything here, `{ id, kind,
+  implements, name, view, from, level, hidden, available, letIn, fixed, onlyHere }`, also for things they aren't let in
+  on. A bare row carries no
   members and opens no reference; `Workspace.hideThing` is the write.
 - **Both lists are held:** hooks can't be called conditionally, and `useManagedThings` answers `denied` for a caller
-  without those ticks, who keeps chapter 5's list. Paging (`above.more`) stays as it was.
+  without those ticks, who keeps chapter 5's list. Both come whole.
 - **Who may on a bare row:** only Manage ticks admits to a bare thing's `WhoMay` (chapter 13), so a Hide holder gets
   the switch but no Who may button there. An open modal shows only while its row stays eligible; the selection stays, so
   it would show again if the right came back, until the person closes it.
@@ -889,9 +890,9 @@ const shared = above.kind === "ready" ? above.rows.find((row) => row.thing === s
 list of every session that is working or failed, across all of Anna's projects, with nothing else
 in it. **Example.** A plugin `@acme/p4-active` adds a view "Active sessions" to every workspace. Opened on Coding it
 lists Deploy fix (working) and Hello world (failed) from both projects; clicking one shows its transcript beside the
-list. **Rule.** Everything the rail reads is public API: World views (`defineWorldView`, `serveWorldViews`,
-`useWorldView`), `useChildren`, `useManagedThings`, `SessionMark`, `Transcript`. A plugin builds its own sidebar from
-them: it registers its own World view from its server facet, and its page names it, with the same rule as the rail:
+list. **Rule.** Everything the rail reads is public API: Selections (`defineSelection`, `serveSelections`,
+`useSelection`), a level's `children`, `useManagedThings`, `SessionMark`, `Transcript`. A plugin builds its own sidebar
+from them: it registers its own Selection from its server facet, and its page names it, with the same rule as the rail:
 presence shows a session's activity. The plugin registers its page view for every workspace with `workspaceView(self,
 { view, title, View, route })`, one of the all-workspace views of "Which view opens" above; chapter 13 builds Super
 Admin the same way. Which session is selected is the view's own piece of the address, so a copied link opens it with
@@ -917,25 +918,24 @@ the same session selected, and Back steps back through the selections.
 ```
 
 ```ts
-// acme-active/views.ts: the World view, shared by the server facet (which registers it) and the page (which names it).
-import { defineWorldView, ReadAt, SessionWorkspace } from "@earendil-works/p4/v1";
+// acme-active/views.ts: the Selection, shared by the server facet (which registers it) and the page (which names it).
+import { attention, defineSelection, SessionWorkspace } from "@earendil-works/p4/v1";
 
 /** Every session below the scope that is working or failed, newest activity first. */
-export const ActiveSessionsView = defineWorldView("acme.active-sessions", {
-  of: { kind: "kinds", kinds: [SessionWorkspace.name] },
+export const ActiveSessionsView = defineSelection("acme.active-sessions", {
+  kinds: [SessionWorkspace],
   depth: "below",
-  where: { op: "attention", values: ["working", "failed"] },
+  where: attention("working", "failed"),
   sort: [{ by: "touchedAt", dir: "desc" }],
-  marks: [ReadAt.name],                                   // a spec field 1276 adds
 });
 
 // acme-active/server.ts: registered while the plugin is installed.
 import { defineFacet } from "@earendil-works/p4/v1";
-import { serveWorldViews } from "@earendil-works/p4/v1/server";
+import { serveSelections } from "@earendil-works/p4/v1/server";
 import { ActiveSessionsView } from "./views.ts";
 
 export default defineFacet((host) => {
-  serveWorldViews(host, [ActiveSessionsView]);
+  serveSelections(host, [ActiveSessionsView]);
 });
 ```
 
@@ -957,7 +957,7 @@ export default defineFacet((_host, self) => {
 // transcript of the one selected.
 import { MAIN_CONVERSATION } from "@earendil-works/p4/v1";
 import {
-  type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useMessages, useWorldView,
+  type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useMessages, useSelection,
 } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { ActiveSessionsView } from "./views.ts";
@@ -972,7 +972,7 @@ export const selectedSession: RouteShape<string | undefined> = {
 /** The view; `workspace` is where it is opened, `route.value` the selected session. */
 export function ActiveSessions({ workspace, route }: WorkspaceViewProps<string | undefined>) {
   const { t } = useMessages(messages);
-  const rows = useWorldView(ActiveSessionsView, workspace);
+  const rows = useSelection(ActiveSessionsView, { under: workspace });
   const selected = route.value;
   const action = useAction();
   if (rows.kind !== "ready") return null;
@@ -1063,10 +1063,10 @@ and its prompt section goes. Every other session keeps the skills.
 | the View menu and its order | the address's view, the remembered choice, Opens with, the inherited app, its own view, Settings |
 | `route.value`, `route.go`, `route.inner`; `RouteShape { parse, format }` | a view's piece of the address, through its host; Back steps through it |
 | `HostedView { target, view, piece, onPiece }` | shows a registered view inside another, with its piece (the session view in the app) |
-| `useChildren(workspace, { kinds, archived })` | workspaces right below: the rail's levels |
+| `useWorkspace(workspace)`'s `children`, `useArchived(workspace)` | the workspaces right below, whole: the rail's levels; a level's archive |
 | `useSheet()` (`open(id, { ended }?)`, `close`, `isOpen`) | a sheet in the history: the open sheets share one entry, Back closes them; a navigation's page takes their entry; `ended` tells the opener once it ended |
-| `defineWorldView`, `serveWorldViews(host, views)`, `useWorldView(View, scope, { since?, keep? })` | the rail's live lists: World views registered by name on the server, named by the page; public, so any plugin builds its own sidebar |
-| `ReadAt`, `unread`, `SessionMark { row }` | the reader's read mark on a session, the unread condition, a session row's status mark |
+| `defineSelection` (with `touchedSince`, `attention`, `unread`, `marked`, `anyOf`, `allOf`), `serveSelections(host, selections)`, `useSelection(Selection, { under, since? })` | the rail's live lists: Selections registered by name on the server, named by the page; public, so any plugin builds its own sidebar |
+| `ReadAt`, `SessionMark { row }` | the reader's read mark on a session, a session row's status mark |
 | `SessionDefaultsKind` | what a new session starts with; `stacking: "nearest"` |
 | `workspaceView(self, { view, title, View, route })` | a view on every workspace, of any workspace kind (a third-party sidebar) |
 | `useThings(workspace, { of: Kind })` | its rows nearest last: the last is the one here (`from === null`), else the nearest above |

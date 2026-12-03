@@ -31,7 +31,7 @@ builds them (the target API marks them the same way).
       <div class="h">p3 <span class="btn">+</span></div>
       <div class="row on"><span class="dot run"></span> Deploy fix</div>
       <div class="row"><span class="dot"></span> ERNDL-1193</div>
-      <div class="note">useWorldView over the app's registered views, SessionMark; "+" is useMakeIn when mayMake</div>
+      <div class="note">useSelection over the app's registered Selections, SessionMark; "+" is useMakeIn when mayMake</div>
     </div>
     <div class="main">
       <span class="input">claude-sonnet-4-5 ▾</span> <span class="chip">/home/anna/p3-things</span>
@@ -104,7 +104,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `constant`, `PluginError`, `withAbortSignal` | a fixed watchable; a plugin's own error; a Chord context from an abort signal (Chord's, re-exported) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
 | `formatTime`, `until`, `partyKey`, `sourceKey`, `MAIN_CONVERSATION`, `conversationKey(id)` | times, waiting for a value, a party's key, a source's key (a member row's React key), the main conversation's key, a conversation's key | [1](01-hello-thing.md), [6](06-people.md), [7](07-who-may.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `SIGN_IN_STORAGE`\*, `LINK_PROTOCOL`\*, `TOKEN_PROTOCOL`\*, `SIGN_OUT_PATH`\*, `MySignIns`\* | where a page keeps its sign-in's token, the subprotocols its link offers, where it signs out, and a person's own sign-ins (§10) | [15](15-under-the-hood.md) |
-| types `Caller`, `Source`, `Party`, `Origin`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| types `Caller`, `Source`, `Party`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | promised kinds `Workspace`, `ThisDevice`, the workspace kinds `Pi`, `Plain`, `SessionWorkspace`, `AgentKind` (`sessions.agent`, with `SessionSummary`, `RunState`: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned), the interfaces `ModelProviderV1`, `MachineV1`, `VaultV1`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `NotesKind` | every built-in kind and interface, promised for other plugins (a later built-in kind joins with its plugin) | [5](05-workspaces.md)–[12](12-an-app.md) |
 | contracts `SessionModels`, `NewSessionModels`, `ModelProviderModels`, `Machines` (with `MachineRow`, `MachineStatus`); `ReadAt`, `unread` | pickers (a model provider's rows shared by every holder); a session's read mark and the unread condition (`ReadAt` and `unread` not built yet: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `HomeDefault`\*, `VIEW_ID_PATTERN`\* | the install's default home view (every person reads it, an owner sets it), a view id's characters | [13](13-super-admin.md) |
@@ -123,7 +123,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `SignIns`\*, `SignInFlow`\*, `SignInProviders`\* | the sign-in plugin's: sign-ins (`issue`, `revoke`, `urlToken`, ...), what a provider calls once someone proved who they are, the providers' routes under `/_p4/sign-in/<name>/` (§10) | [15](15-under-the-hood.md) |
 | `Secrets` (`put`, `get`, `replace`, `remove`) | the vault, server only | [10](10-logins-and-secrets.md) |
 | `ModelDefinitions` | a model provider kind's models' definitions, keyed by kind (the providers plugin's registry) | [10](10-logins-and-secrets.md) |
-| `serveWorldViews` | a plugin's World views, registered by name | [12](12-an-app.md) |
+| `serveSelections` | a plugin's Selections, registered by name | [12](12-an-app.md) |
 | `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-interfaces-machines.md) |
 | `machineTick`, `machineAvailable`, `checkMachine` (with the type `MachineAnswer`) | the machine rule: Use of a person, Work of an agent, the server always; a refusal saying why | [9](09-interfaces-machines.md), [11](11-sessions.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
@@ -144,9 +144,9 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useAgentName`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
-| `useWorkspace`, `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useChildren`, `useRoots`, `useWorkspacePeople`, `usePicker`, `useLocate`, `useThingAs`, `useMakeIn`, `useHeld`\* (the page's one reference per params, lingering), `useHeldAll`\* (the same for a list of params that changes) | references and lists (each list hook takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
+| `useWorkspace` (no id: Pi; its `children` the level below), `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useArchived`, `usePeople`, `usePicker`, `useAgentsPicker`, `useLocate`, `useThingAs`, `useMakeIn`, `compareNames`, `matchesWords`, `FromLabel`, `useHeld`\* (the page's one reference per params, lingering), `useHeldAll`\* (the same for a list of params that changes) | references and lists (whole lists sorted and filtered on the page; a paged one takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`\*, `useGroup`, `useMe`\*, `usePreference` | Who may, people, preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
-| `useWorldView`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (World views: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `KindMake`\*, `AddThing`, `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`) | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
 | `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript`, `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`\*, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
@@ -231,8 +231,8 @@ What the tables leave out, with the target API's section:
   through Use, Edit adds `set` / `setFolder`; a skill's text is the method `readSkill`, given only by Use (the tool
   `skills_read` calls it; §18, decision 170).
 - **`scope: "main"`** on a tool holds for nested calls too: a script in a subagent can't call a main-only tool (§6).
-- **The rail's bounds:** a World view's `keep` takes at most 10,000 ids, a page's id set (§14);
-  a session's row carries its facts and summary, never its subagents (§20; ERNDL-1276, planned).
+- **The rail's bounds:** a Selection pages (a level may hold thousands of sessions); a session's row carries its facts
+  and summary, never its subagents (§20; ERNDL-1276, planned).
 
 ## What changes from main
 
@@ -250,7 +250,7 @@ What the tables leave out, with the target API's section:
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `things` |
 | `Made.workspace` (the parent) | `making({ workspace, parent })` naming the things the workspace is made with (`things`, fixed or starter); `made({ workspace, parent, by })` after the commit, no stored input; no seeds |
 | `thingsOfKind`, `WorkspaceChildren`, `Roots`, `UsableMachines`, unpaged | the lists of chapters 5 and 12, paged through the index |
-| `SessionRow` per session; pins in the sessions store | World views over session rows; read marks and pins are marks; presence shows activity ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
+| `SessionRow` per session; pins in the sessions store | Selections over session rows; read marks and pins are marks; presence shows activity ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to managers | the management listing |
 | the kinds' gone tables | deletion reruns the `deleted` hook (chapter 15) |
@@ -322,7 +322,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 2. **The plugins** onto the new API: notes, checklist, canvas, prompt, providers, environments, files, terminals,
    sessions, harness, subagents, transcript, tools, backup, layout, chrome, sign-in, people pages.
 3. **Super Admin:** home and the admin view, with its tree and nested pane grid, the routes and the View menu.
-4. **The coding app:** the two workspace kinds, flat settings screens, sessions in lists over World views, the rail,
+4. **The coding app:** the two workspace kinds, flat settings screens, sessions in lists over Selections, the rail,
    tool cards.
 5. **The inbox** (requests), **the vault** (logins move their credentials into it), **preferences**
    (replacing `MeSections`; the rail's arrangement becomes `coding.sidebar`).
@@ -367,9 +367,10 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | harness | the loop on the worker that prompts the model and runs its tools | [2](02-agents-use-it.md) |
 | harness part | a kind's function (`thingHarness`) that turns the held things of the kind into tools, prompt sections and more | [2](02-agents-use-it.md) |
 | held thing | a thing a session's agent is let in on where the session is, with its live reference | [2](02-agents-use-it.md) |
-| hidden-names rule | a person never sees the name of a workspace they aren't present in (`Origin`); ids aren't hidden | [5](05-workspaces.md) |
+| hidden-names rule | a person sees the names of the workspaces on their own paths only (inert ones included); a session's agent is named only for people in that session; ids aren't hidden | [5](05-workspaces.md) |
 | home | what `/` shows: a home view (Super Admin, or another one registered with `homeView`) over the person's topmost workspaces | [13](13-super-admin.md) |
 | host | where code runs: the server, a page (one person's browser tab), a worker (one session); also, of a view: the page or view that shows it and keeps its piece (`HostedView`, `useViewHost`) | [1](01-hello-thing.md), [12](12-an-app.md) |
+| inert | a workspace on a reader's way to where they are present, where they aren't: held with its name and the level toward their presence only, opening nothing | [5](05-workspaces.md) |
 | hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
 | inbox | where requests reach the people who may answer them | [10](10-logins-and-secrets.md) |
 | kind | what a thing is, declared once: state, methods, events, ticks (`defineThing`); its members and ticks are one Chord contract with one version | [1](01-hello-thing.md) |
@@ -402,6 +403,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | session | a workspace where people work with agents; its worker runs them | [2](02-agents-use-it.md), [11](11-sessions.md) |
 | Settings part | a kind's part in a thing's Settings view | [3](03-read-and-write.md) |
 | Share modal, Who may table | the table of who may do what with a thing (`ShareAndTicks`) | [7](07-who-may.md) |
+| Selection | a list of rows across a subtree that a plugin registers by name and a page reads with `useSelection` (a sidebar's sessions) | [12](12-an-app.md) |
 | source | who caused a change: a thing, a sign-in provider or a plugin (automated: taken back when it goes), `manual` (a person's or an agent's act by hand: no one's to take back), and as `madeBy` the person or agent who made something | [4](04-making-things.md), [6](06-people.md) |
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | starter thing | a thing its workspace's `making` names with `fixed: false`, made in the workspace's own commit, an ordinary thing from then on | [12](12-an-app.md) |
@@ -417,6 +419,5 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | worker | the host that runs one session's agents | [2](02-agents-use-it.md) |
 | workspace | a place that holds things and people; workspaces form a tree under Pi | [1](01-hello-thing.md), [5](05-workspaces.md) |
 | workspace ticks | Make, Link, Hide, Rename, Manage people, Manage ticks: they manage a workspace and never come down | [5](05-workspaces.md) |
-| World view | a list of rows across a subtree that a plugin registers by name and a page reads with `useWorldView` (a sidebar's sessions) | [12](12-an-app.md) |
 
 Next: [17 · Appendix: p4 for systems people](17-nt-analogy.md).

@@ -594,7 +594,7 @@ version differs).
 A new session and a project ask where they work: a machine and a folder on it. The picker lists the machines the
 person may use there with `useMachines(workspace)`: the projection `Machines { workspace }`, whole (a workspace has a
 few machines), live, `undefined` while it loads or where the person is not present, each row
-`{ id, name, usable, agentsWork }`, in id order: the page sorts them by name, as every whole list. Machines the person
+`{ id, name, usable, agentsWork }`, by name (`useMachines` sorts the server's id order). Machines the person
 may only edit show as not usable. This is **the machine rule**, the same in the picker, in Files, in Terminals and when
 a session starts: a person needs Use, an agent Work, server code always may.
 
@@ -604,7 +604,7 @@ a session starts: a person needs Use, an agent Work, server code always may.
 
 import { useState } from "react";
 import type { Location } from "@earendil-works/p4/v1";
-import { compareNames, useMachines, useMessages } from "@earendil-works/p4/v1/web";
+import { useMachines, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A half-typed location (a machine and the folder text) and the value it last handed up. */
@@ -621,8 +621,7 @@ export function LocationPicker({ workspace, value, onChange }: {
   // A value changed from outside (defaults loaded, a move reported) drops the local edit: the picker shows `value` now.
   if (editing !== undefined && !sameLocation(editing.handed, value)) setEditing(undefined);
   if (machines === undefined) return null;
-  const rows = [...machines].sort(compareNames);                 // whole, in no promised order: sorted by name here
-  const shown = editing ?? { machine: value?.machine ?? rows.find((row) => row.usable)?.id ?? "", folder: value?.folder ?? "" };
+  const shown = editing ?? { machine: value?.machine ?? machines.find((row) => row.usable)?.id ?? "", folder: value?.folder ?? "" };
   const hand = (machine: string, folder: string) => {
     const next = machine === "" || folder.trim() === "" ? null : { machine, folder: folder.trim() };
     setEditing({ machine, folder, handed: next });
@@ -631,7 +630,7 @@ export function LocationPicker({ workspace, value, onChange }: {
   return (
     <fieldset>
       <select value={shown.machine} onChange={(event) => hand(event.target.value, shown.folder)}>
-        {rows.map((row) => (
+        {machines.map((row) => (
           <option key={row.id} value={row.id} disabled={!row.usable}>
             {row.name} {row.usable ? (row.agentsWork ? t("agentsWorkHere") : "") : t("notUsable")}
           </option>
@@ -656,9 +655,8 @@ function sameLocation(a: Location | null, b: Location | null): boolean {
 - **`agentsWork`** tells the person whether the agents hold Work there: the permission, not a working environment
   (build-box's bash still waits for its worker part). A machine Leo may use but the agents may not work on would start
   a session whose bash can't run. The label reads "agents have Work" (`agentsWorkHere`).
-- **Sorted on the page:** `compareNames` (`/v1/web`; with [ERNDL-1410 p4: the World's lists
-  reshaped](https://linear.app/earendil/issue/ERNDL-1410), planned) orders rows by their folded names, the id breaking
-  ties, as every whole list.
+- **By name:** `useMachines` sorts the rows with `compareNames` (`/v1/web`: the folded names, the id breaking ties), the
+  order the page sorts every whole list by.
 - The coding plugin's `messages.ts` gains `agentsWorkHere` and `notUsable`. The new-session form
   ([chapter 11](11-sessions.md)) and the project's make step ([chapter 12](12-an-app.md)) use the picker.
 

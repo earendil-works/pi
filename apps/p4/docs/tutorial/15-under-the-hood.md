@@ -154,8 +154,9 @@ The rules go top down, as chapters 3 to 7 taught them:
 5. **At least one tick lets him in.** With none, the thing doesn't exist for him (except as a bare row in a manager's
    listing, chapter 12).
 
-Lists (chapter 5's `useThings`, chapter 12's `useChildren`, Who may) are **probes** over the index: each is asked again
-only after a commit that can change it, and pages through the index with bookmarks the things layer keeps. The
+Lists (chapter 5's `useThings`, a level's `children`, Who may) are **probes** over the index: each is asked again
+only after a commit that can change it. A small list (a workspace's things, people and children) is told whole, then as
+row diffs; a list that can grow without bound (a Selection, chapter 12) pages with the ends Chord keeps. The
 hidden-names rule (chapter 5) is applied there, once, for every list.
 
 ## Admission and seals

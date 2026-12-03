@@ -20,7 +20,8 @@ her). She must not learn the names of the workspaces above it.
   and its default, `setShowsThings`.
 - **Presence and workspace ticks:** being present lets you into a workspace with zero ticks; the six workspace ticks
   (Make, Link, Hide, Rename, Manage people, Manage ticks) only manage it.
-- **Hidden names:** `Origin` and `<FromLabel>` never show the name of a workspace the reader isn't present in.
+- **Hidden names and inert ancestors:** a reader sees the names of the workspaces on their own path, inert ones
+  included, and nothing names a workspace off it; `<FromLabel from />` names where a row comes from.
 
 ## What Anna and Kim see
 
@@ -41,15 +42,15 @@ off.*
 </div>
 ```
 
-*Weekly shop as Kim, a guest there: no workspace above is named, not in the crumbs and not on any row.*
+*Weekly shop as Kim, a guest there: no workspace off her way here is named, not in a list and not on any row.*
 
 ```mock
 <div class="win">
   <div class="bar"><span class="crumbs"><b>Weekly shop</b></span><span class="who">Kim</span></div>
   <div class="body">
     <div class="h">What is here</div>
-    <div class="row"><span class="muted">Only what she is let in on here (chapter 6). Nothing from above is named.</span></div>
-    <div class="note">Kim's crumbs stop at Weekly shop, her topmost workspace; Anna's read "Pi › Family › Weekly shop".</div>
+    <div class="row"><span class="muted">Only what she is let in on here (chapter 6).</span></div>
+    <div class="note">Kim's crumbs stop at Weekly shop, her topmost place; with ERNDL-1409 (planned) they show Pi › Family above it, levels on her way that open nothing.</div>
   </div>
 </div>
 ```
@@ -213,30 +214,32 @@ is now (she holds Link in Kids' corner) and may link here. After the link, Wish 
   its ticks there) and links the thing here with the kind's default ticks, checked at both ends as `linkThing` is. The
   thing never has zero links, so its `deleted` hook doesn't run.
 
-## Hidden names: `Origin`
+## Hidden names and inert ancestors
 
-**Problem.** Saying where something comes from can leak a workspace's name. A row "Groceries · from Family" is
-harmless for Leo, who is in Family. For a guest of one session below a workspace "Acme acquisition", "from Acme
-acquisition" would tell her a deal exists.
+**Problem.** Saying where something is can leak a workspace's name. A row "Groceries · from Family" is harmless for
+Leo, who is in Family. But Family also holds a workspace "Acme acquisition" Kim isn't in: listing it to her, or naming
+its session's agent, would tell her a deal exists.
 
-**Example.** Kim is a guest in Weekly shop and in nothing above it. Her crumbs stop at Weekly shop, and the session's
-`info.parent` is `{ kind: "aboveUnnamed" }` for her, which draws as "from above", never "Family". Anna, present in
-Family, gets `{ kind: "above", workspace: family, name: "Family" }` for the same session. Agent authors follow the same
-rule (`useAgentName`, chapter 1): a session's name only for people present in that session, else "an agent".
+**Example.** Kim is a guest in Weekly shop and in nothing above it. Family and Pi are on her way there, so she holds
+them **inert**: `useWorkspace(family)` answers with `info { present: false, id, name: "Family", kind, parent }` and
+`children` that lead toward Weekly shop only, and nothing else (no `makes`, no methods, no thing lists). With
+[ERNDL-1409](https://linear.app/earendil/issue/ERNDL-1409) (planned) her crumbs read Pi › Family › Weekly shop, Family a
+level that opens nothing. Acme acquisition never shows: it isn't on her way. Agent authors follow the same rule
+(`useAgentName`, chapter 1): a session's name only for people present in that session, else "an agent".
 
-**Rule.** A person never sees the name of a workspace they aren't present in: the **hidden-names rule**. The server
-decides per reader and sends an `Origin`:
+**Rule.** A person sees the names of the workspaces on their own paths (present there, or inert on their way to
+where they are), and nothing else: the **hidden-names rule**. Rows say where they come from by an id (`from`: `null`
+for here, else a workspace above on the reader's path), and the page names it through its own hold:
 
 ```ts
 // excerpt: @earendil-works/p4/v1
-type Origin =
-  | { kind: "here" }
-  | { kind: "above"; workspace: string; name: string }   // the reader is present there
-  | { kind: "aboveUnnamed" };                            // the reader isn't: no id, no name
+type WorkspaceInfo =
+  | { present: true; id: string; name: string; kind: string; parent: string | null; /* app, view, facts, ... */ }
+  | { present: false; id: string; name: string; kind: string; parent: string | null };   // inert
 ```
 
-Every list row's `from`, a workspace's `info.parent`, crumbs and party labels carry it. Draw it with `<FromLabel
-origin />` and you can't leak a name by mistake.
+Draw a row's origin with `<FromLabel from={row.from} />` ("Set here", or "from Family" named through Family's hold)
+and you can't leak a name by mistake.
 
 ## The code
 
@@ -249,12 +252,12 @@ generic parts of every session's settings screen, so the code is the same for We
 ```tsx
 // sessions/context-list.tsx
 import { withTicks } from "@earendil-works/p4/v1";
-import { FromLabel, useAction, useMessages, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import { compareNames, FromLabel, useAction, useMessages, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
 /** A workspace's Context list: the things that come down from above, each with its Hide switch. */
 export function ContextList({ workspace }: { workspace: string }) {
-  const above = useThings(workspace, { from: "above" });         // only things the person is let in on
+  const above = useThings(workspace, { from: "above" });         // whole, only things the person is let in on
   const held = useWorkspace(workspace);             // loading | denied | ready { ref }
   const ws = held.kind === "ready" ? held.ref : undefined;
   const hide = ws && withTicks(ws, "hide");                       // absent without Hide here
@@ -263,25 +266,27 @@ export function ContextList({ workspace }: { workspace: string }) {
   if (above.kind !== "ready") return null;
   return (
     <section>
-      {above.rows.map((row) => (
-        <label key={row.thing}>
+      {[...above.rows].sort(compareNames).map((row) => (
+        <label key={row.id}>
           <input type="checkbox" checked={!row.hidden} disabled={hide === undefined}
-            onChange={(e) => hide && action.run((ctx) => hide.hideThing({ thing: row.thing, shown: e.target.checked }, ctx))} />
-          {row.name} <small><FromLabel origin={row.from} /></small>
+            onChange={(e) => hide && action.run((ctx) => hide.hideThing({ thing: row.id, shown: e.target.checked }, ctx))} />
+          {row.name} <small><FromLabel from={row.from} /></small>
         </label>
       ))}
-      {above.moreAfter && <button onClick={() => action.run((ctx) => above.more(ctx))}>{t("more")}</button>}
       {action.error && <p role="alert">{action.error}</p>}
     </section>
   );
 }
 ```
 
-- **`useThings(workspace, filter)`** lists things linked here or coming down, live and paged. The filter takes
-  `from: "here" | "above"` and `of`, a kind or an interface (the declaration itself, `{ of: NotesKind }`). It answers
-  `{ kind: "loading" }`, `{ kind: "denied" }` or `{ kind: "ready", rows, moreAfter, more }`.
-- **A thing row** is `{ thing, kind, implements, name, from: Origin, hidden, available, letIn }`. `hidden` rows come
-  only to Hide holders, so a person without Hide never sees a switch for something they can't see anyway.
+- **`useThings(workspace, filter)`** lists things linked here or coming down, whole and live (a workspace holds tens),
+  nearest last; the page sorts them by name with `compareNames`. The filter takes `from: "here" | "above"` and `of`, a
+  kind or an interface (the declaration itself, `{ of: NotesKind }`). It answers `{ kind: "loading" }`, `{ kind:
+  "denied" }` or `{ kind: "ready", rows }`.
+- **A thing row** is `{ id, kind, implements, name, view, from, level, hidden, available, letIn, fixed }`: `from` `null`
+  for a thing linked here, else the id of the workspace above it comes from, `level` that workspace's depth (Pi 0).
+  `hidden` rows come only to Hide holders, so a person without Hide never sees a switch for something they can't see
+  anyway.
 - **`useWorkspace(workspace)`** answers `{ kind: "loading" }`, `{ kind: "denied" }` or `{ kind: "ready", ref }`, like the
   lists; `ref` is the workspace's `Workspace` reference as the person.
 - **`withTicks(ws, "hide")`** narrows the workspace reference by Hide, typed with what it gives, as chapter 3 narrowed
@@ -315,29 +320,30 @@ What its Link tab does underneath, with the same calls any page may use:
 ```tsx
 // excerpt: page code
 // in the component, beside the other hooks:
-const linkable = useLinkable(birthday, { kind: NotesKind });     // Wish list: Anna has Link where it is now
+const linkable = useLinkable(birthday, { of: NotesKind });       // Wish list: Anna has Link where it is now
 const held = useWorkspace(birthday);                             // loading | denied | ready { ref }
 const ws = held.kind === "ready" ? held.ref : undefined;
 const link = ws && withTicks(ws, "link");                        // absent without Link in Birthday
 const action = useAction();
 
 // in the JSX, per linkable row: a click links it (the notes kind's default ticks are written here)
-{link && <button onClick={() => action.run((ctx) => link.linkThing({ thing: row.thing }, ctx))}>{t("link")}</button>}
+{link && <button onClick={() => action.run((ctx) => link.linkThing({ thing: row.id }, ctx))}>{t("link")}</button>}
 ```
 
 - **`useLinkable`** lists the things the person may link here: let in on the thing where it is linked now, Link
-  there, Link here, nothing hidden between. It answers like `useThings`.
+  there, Link here, nothing hidden between, never a fixed thing. It answers like `useThings`, whole; the page filters it
+  by what is typed (`matchesWords`).
 - **`AddThing` offers linking with Link alone,** without Make: linking makes nothing new.
 
 ### Where a workspace sits
 
-A header that says where the open workspace sits reads `info.parent`, an `Origin` (or `null` for Pi):
+A header that says where the open workspace sits reads `info.parent`, its parent's id (`null` for Pi):
 
 ```tsx
 // excerpt: page code
 const held = useWorkspace(workspace);
-const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);   // { name, parent, app, ... }
-<h1>{info?.parent && <FromLabel origin={info.parent} />} › {info?.name}</h1>
+const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);   // { present, name, parent, ... }
+<h1>{info?.parent && <FromLabel from={info.parent} />} › {info?.name}</h1>
 ```
 
 ## What happens when ...
@@ -374,22 +380,22 @@ sequenceDiagram
 corner with all its notes. Had she unlinked it in Kids' corner too, that last unlink would delete the notebook, and
 notes' `deleted` hook would clear its rows.
 
-**Kim opens Weekly shop.** Her page holds the session's `Workspace`; `info.parent` comes as `aboveUnnamed`, so a
-header like the one above reads "from above › Weekly shop", and her crumbs stop at the session. She sees the things
-she is let in on there (chapter 6 says which); none of them names Family.
+**Kim opens Weekly shop.** Her page holds the session's `Workspace`; `info.parent` is Family's id, which she holds
+inert, so a header like the one above reads "from Family › Weekly shop". She sees the things she is let in on there
+(chapter 6 says which); Acme acquisition, beside Weekly shop, she never sees.
 
 ## Recap
 
 | API | What it does |
 |---|---|
 | `Workspace`, `things.plain`, `sessions.session` | every workspace's one contract; a workspace kind decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info` | a workspace's reference as the person (`loading`, `denied` or `ready`); `info` is `{ workspace, name, kind, parent, app, view, showsThings, showsPeople }` (`app`: chapter 12; `view`: its Opens with, `null` for none) |
-| `useThings(workspace, { from, of })` | things here and from above that the person is let in on, live and paged |
+| `useWorkspace(workspace)`, `info`, `children` | a workspace's reference as the person (`loading`, `denied` or `ready`; inert on the way to where they are); `info` is tagged by `present` (`{ present: true, id, name, kind, parent, app, view, showsThings, showsPeople, ... }`, `app`: chapter 12, `view`: its Opens with; inert: `{ present: false, id, name, kind, parent }`); `children` the workspaces right below |
+| `useThings(workspace, { from, of })` | things here and from above that the person is let in on, whole and live, nearest last |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |
 | `Workspace.hideThing({ thing, shown })`, `setShowsThings({ shown })`, `showsThings` | take away what comes from above, one thing or by default (Hide) |
 | `Workspace.renameThing({ thing, name })`, `setView`; `renameWorkspace({ workspace, name })`, `setWorkspaceView` | rename things here, and a live workspace right below (Rename) |
 | Make, Link, Hide, Rename, Manage people, Manage ticks | the workspace ticks: they manage a workspace and never come down |
-| `Origin`, `<FromLabel origin />`, `<WhatIsHere workspace />` | where a row comes from, without naming a workspace the reader isn't in |
+| `<FromLabel from />`, `compareNames`, `<WhatIsHere workspace />` | where a row comes from, named on the reader's own path; a whole list sorted by name; the built-in list |
 
 Next: [6 · People](06-people.md), where Kim joins as a guest, Kids becomes a group, and Leo is hidden in Birthday.

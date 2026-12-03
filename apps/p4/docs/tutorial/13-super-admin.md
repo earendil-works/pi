@@ -13,8 +13,8 @@ chapter replays Family's setup that way. Leo opens the same page and sees only h
 
 - **Home and all-workspace views:** Super Admin registered as a home view (`homeView`) and on every workspace
   (`workspaceView`, `nests: false`), which home view `/` shows, and how the View menu picks one.
-- **The tree:** Super Admin built from the lists you know (`useRoots`, `useChildren` with its Archived fold,
-  `useThings`, `useManagedThings`, `useWorkspacePeople`), deep links through `useLocate`, and the actions a node offers.
+- **The tree:** Super Admin built from the holds and lists you know (`useWorkspace` and its `children`, `useArchived`,
+  `useThings`, `useManagedThings`, `usePeople`), deep links through `useLocate`, and the actions a node offers.
 - **Tabs in a pane grid:** one tab per target in `PaneLayout`, each hosting a view with its piece of the address
   (`HostedView`, a tab key's `RouteShape`), and `ViewHostProvider` so a view inside a tab opens other targets as tabs.
 - **The developer's view:** the owner's Plugins tab over `control.plugins`.
@@ -85,22 +85,24 @@ opens `/`; later she works in Deploy fix inside the coding app and wants Super A
 Super Admin is built in; no plugin writes it. It is worth reading anyway, because it uses only public lists and parts,
 so your app's own admin pane is built the same way.
 
-- **Where the tree starts:** at home, at the caller's topmost workspaces (`useRoots()`; Pi for the owner). Opened on a
-  workspace (`/w/<family>?view=things.admin`), at that workspace, which the caller must be present in, like any view.
-  Leo isn't present in Pi: at home his tree starts at Family (through Kids) and Coding (by name, chapter 6); Super
-  Admin on Pi is denied for him like any address he isn't in. Birthday, where he is hidden, isn't in his tree.
-- **Each open node** holds its own lists; a closed node holds none. Every list pages with its own "more" and shows no
-  count, so nothing tells a reader how much there is that they can't open. An open workspace lists:
-  - the workspaces right below the caller is present in (`useChildren(ws, { archived: false })`);
-  - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useChildren(ws, {
-    archived: true })`), each with Restore for a Link holder here. An archived workspace is unreadable until restored:
-    its node doesn't open;
+- **Where the tree starts:** at home, at Pi (`useWorkspace()`): its children are the caller's topmost places. Leo isn't
+  present in Pi, so he holds it inert: its level lists Family (through Kids) and Coding (by name, chapter 6), and only
+  those (a workspace off his paths never shows). Opened on a workspace (`/w/<family>?view=things.admin`), the tree
+  starts at that workspace, which the caller must be present in, like any view; Super Admin on Pi is an inert target for
+  Leo, which opens nothing. Birthday, where he is hidden, isn't in his tree.
+- **Each open node** holds its own lists; a closed node holds none (watching a node's `children` is expanding it). The
+  levels, things and people come whole, the Archived fold a page at a time, and nothing shows a count, so nothing tells
+  a reader how much there is that they can't open. An open workspace lists:
+  - the workspaces right below the caller is present in or on their way through (`useWorkspace(ws)`'s `children`); an
+    inert one is a level that opens nothing but its own children;
+  - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useArchived(ws)`), each
+    with Restore for a Link holder here. An archived workspace is unreadable until restored: its node doesn't open;
   - its things: `useThings` for whoever is let in, the management listing `useManagedThings` for Hide, Link and Manage
     ticks holders (chapter 12), with bare rows (`letIn: false`) for things they aren't let in on. That is how Anna
     reaches the coding tools' Who may;
-  - **From above**, with **Hidden** inside it for Hide holders: one paged list of what comes down, the management
+  - **From above**, with **Hidden** inside it for Hide holders: one list of what comes down, the management
     listing for managers, so a Hide holder can hide an inherited thing they can't open;
-  - **People**: `useWorkspacePeople(ws)`, the persons, groups and agents put in or coming down, under chapter 6's rules
+  - **People**: `usePeople(ws)`, the persons, groups and agents put in or coming down, under chapter 6's rules
     (a guest sees no other members).
 - **Actions** sit in each node's ⋯ menu (a sheet on a long press on a phone) and show only when the reference has the
   member their tick gives, so nothing is offered and then refused: Open, Open to the side, Go to (the target's own
@@ -352,35 +354,32 @@ this, so it holds no list.
 // things/admin-tree.tsx (sketch): one open workspace node and its groups. The real tree writes these rows into one
 // tree store that Elanor's FileTree draws.
 import { type ReactNode, useState } from "react";
-import { type Context, partyKey, withTicks } from "@earendil-works/p4/v1";
+import { type ChildRow, withTicks } from "@earendil-works/p4/v1";
 import {
-  useAction, useChildren, useManagedThings, useMessages, useThings, useWorkspace, useWorkspacePeople,
+  compareNames, useAction, useArchived, useManagedThings, useMessages, usePeople, useThings, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import type { TabTarget } from "./admin-route.ts";
 import { messages } from "./messages.ts";
 
 type Open = (target: TabTarget) => void;
-type Paged = { readonly moreAfter: boolean; more(ctx: Context): Promise<null> };
 
 export function OpenNode({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
   const { t } = useMessages(messages);
   const held = useWorkspace(workspace);
   const ws = held.kind === "ready" ? held.ref : undefined;
+  const level = useWatch(ws?.children);                       // whole, live: watching it is expanding the node
+  const present = useWatch(ws?.info)?.present === true;       // an inert node: its level only
   // Hide, Link or Manage ticks here: the management listing (bare rows too); anyone else: what they are let in on.
   const manager = ws !== undefined && (withTicks(ws, "hide") ?? withTicks(ws, "link") ?? withTicks(ws, "manageTicks")) !== undefined;
   const manageTicks = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;
-  const children = useChildren(workspace, { archived: false });
   return (
     <ul>
-      {children.kind === "ready" && children.rows.map((row) => (
-        <WorkspaceNode key={row.workspace} workspace={row.workspace} name={row.name} onOpen={onOpen} />
-      ))}
-      {children.kind === "ready" && <More list={children} />}
+      {[...(level?.rows ?? [])].sort(compareNames).map((row) => <WorkspaceNode key={row.id} row={row} onOpen={onOpen} />)}
       <Fold title={t("archived")}><ArchivedChildren workspace={workspace} /></Fold>
-      {ws !== undefined && (manager
+      {present && (manager
         ? <ManagedThings workspace={workspace} manageTicks={manageTicks} onOpen={onOpen} />
         : <PlainThings workspace={workspace} onOpen={onOpen} />)}
-      <Fold title={t("people")}><People workspace={workspace} onOpen={onOpen} /></Fold>
+      {present && <Fold title={t("people")}><People workspace={workspace} onOpen={onOpen} /></Fold>}
     </ul>
   );
 }
@@ -388,41 +387,33 @@ export function OpenNode({ workspace, onOpen }: { workspace: string; onOpen: Ope
 /** A manager's things here, bare rows included: a bare row opens (Who may only) for a Manage ticks holder. */
 function ManagedThings({ workspace, manageTicks, onOpen }: { workspace: string; manageTicks: boolean; onOpen: Open }) {
   const things = useManagedThings(workspace, { from: "here" });
-  return things.kind === "ready" ? <ThingRows things={things} workspace={workspace} manageTicks={manageTicks} onOpen={onOpen} /> : null;
+  return things.kind === "ready" ? <ThingRows rows={things.rows} workspace={workspace} manageTicks={manageTicks} onOpen={onOpen} /> : null;
 }
 
 /** The things here the reader is let in on. */
 function PlainThings({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
   const things = useThings(workspace, { from: "here" });
-  return things.kind === "ready" ? <ThingRows things={things} workspace={workspace} manageTicks={false} onOpen={onOpen} /> : null;
+  return things.kind === "ready" ? <ThingRows rows={things.rows} workspace={workspace} manageTicks={false} onOpen={onOpen} /> : null;
 }
 
-type ThingRow = { thing: string; name: string; letIn: boolean; fixed: boolean };
+type ThingRow = { id: string; name: string; letIn: boolean; fixed: boolean };
 
-/** One list's rows and its "more". */
-function ThingRows({ things, workspace, manageTicks, onOpen }: {
-  things: Paged & { rows: readonly ThingRow[] }; workspace: string; manageTicks: boolean; onOpen: Open;
+/** One list's rows, by name. */
+function ThingRows({ rows, workspace, manageTicks, onOpen }: {
+  rows: readonly ThingRow[]; workspace: string; manageTicks: boolean; onOpen: Open;
 }) {
   const { t } = useMessages(messages);
   return (
     <>
-      {things.rows.map((row) => (
-        <li key={row.thing}>
-          <button disabled={!row.letIn && !manageTicks} onClick={() => onOpen({ kind: "thing", workspace, thing: row.thing })}>
+      {[...rows].sort(compareNames).map((row) => (
+        <li key={row.id}>
+          <button disabled={!row.letIn && !manageTicks} onClick={() => onOpen({ kind: "thing", workspace, thing: row.id })}>
             {row.fixed && "🔒 "}{row.name} {row.letIn ? "" : t("bareRow")}
           </button>
         </li>
       ))}
-      <More list={things} />
     </>
   );
-}
-
-/** A list's "more": shown while a page follows. */
-function More({ list }: { list: Paged }) {
-  const { t } = useMessages(messages);
-  const action = useAction();
-  return list.moreAfter ? <li><button onClick={() => action.run((ctx) => list.more(ctx))}>{t("more")}</button></li> : null;
 }
 
 /** A folded group: its list is mounted, so read, only while it is open. */
@@ -437,65 +428,66 @@ function ArchivedChildren({ workspace }: { workspace: string }) {
   const held = useWorkspace(workspace);
   const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
   const action = useAction();
-  const archived = useChildren(workspace, { archived: true });
+  const archived = useArchived(workspace);
   if (archived.kind !== "ready") return null;
   return (
     <ul>
       {archived.rows.map((row) => (
-        <li key={row.workspace} className="archived">
+        <li key={row.id} className="archived">
           {row.name}
-          {link && <button onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx))}>{t("restore")}</button>}
+          {link && <button onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace: row.id, archived: false }, ctx))}>{t("restore")}</button>}
         </li>
       ))}
-      <More list={archived} />
+      {archived.moreAfter && <li><button onClick={() => action.run((ctx) => archived.more(ctx))}>{t("more")}</button></li>}
     </ul>
   );
 }
 
-/** Persons, groups and agents here and coming down, under the people rules; paged, no count. */
+/** Persons, groups and agents here and coming down, under the people rules; whole, no count. */
 function People({ workspace, onOpen }: { workspace: string; onOpen: Open }) {
-  const people = useWorkspacePeople(workspace);
+  const { t } = useMessages(messages);
+  const people = usePeople(workspace);
   if (people.kind !== "ready") return null;
   return (
     <ul>
-      {people.rows.map((row) => (
-        <li key={partyKey(row.party)}>
-          {row.party.kind === "person" ? <button onClick={() => onOpen({ kind: "person", workspace, person: row.party.person })}>{row.label}</button>
-            : row.party.kind === "group" ? <button onClick={() => onOpen({ kind: "group", workspace, group: row.party.group })}>{row.label}</button>
-            : row.label}
+      {[...people.rows].sort(compareNames).map((row) => (
+        <li key={row.id}>
+          {row.party.kind === "person" ? <button onClick={() => onOpen({ kind: "person", workspace, person: row.party.person })}>{row.name}</button>
+            : row.party.kind === "group" ? <button onClick={() => onOpen({ kind: "group", workspace, group: row.party.group })}>{row.name}</button>
+            : row.unnamed ? t("anAgent") : row.name}
         </li>
       ))}
-      <More list={people} />
     </ul>
   );
 }
 
-/** A workspace in the tree: closed, it holds no list; open, its groups. */
-function WorkspaceNode({ workspace, name, onOpen }: { workspace: string; name: string; onOpen: Open }) {
+/** A workspace in the tree: closed, it holds no list; open, its groups. An inert one opens nothing but its level. */
+function WorkspaceNode({ row, onOpen }: { row: ChildRow; onOpen: Open }) {
   const [open, setOpen] = useState(false);
   return (
     <li>
       <button onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button>
-      <button onClick={() => onOpen({ kind: "workspace", workspace })}>{name}</button>
-      {open && <OpenNode workspace={workspace} onOpen={onOpen} />}
+      {row.presence.kind === "present"
+        ? <button onClick={() => onOpen({ kind: "workspace", workspace: row.id })}>{row.name}</button>
+        : <span>{row.name}</span>}
+      {open && <OpenNode workspace={row.id} onOpen={onOpen} />}
     </li>
   );
 }
 ```
 
-- **One list each, held while open:** a node's lists exist only while it is open, each with its own "more" and no
-  count. A manager follows only the management listing (`ManagedThings`), everyone else only `useThings`
-  (`PlainThings`): one live list per group.
-  From above and Hidden (left out here) are one more such list, `useManagedThings(workspace, { from: "above" })` for
-  managers, else `useThings(workspace, { from: "above" })`.
+- **One list each, held while open:** a node's lists exist only while it is open, whole (the Archived fold paged), no
+  count; the page sorts them by name. A manager follows only the management listing (`ManagedThings`), everyone else
+  only `useThings` (`PlainThings`): one live list per group. From above and Hidden (left out here) are one more such
+  list, `useManagedThings(workspace, { from: "above" })` for managers, else `useThings(workspace, { from: "above" })`.
 - **Bare rows and fixed rows:** a bare row opens only Who may, and only for Manage ticks holders; for a Hide or Link
   holder it offers the actions its holder's ticks give (Remove from here, for Link; Hide is for things from above) and
   no Open. A fixed row (the agent thing) carries a lock and offers no
   Move, Remove or Delete.
 - **A session's agent** in People is a party row, not a thing: it opens its session's tab when the reader is present
-  in that session, and names the session only then (here it is just its label).
+  in that session, and names the session only then (else `unnamed`: "an agent").
 - **Deep links:** a tab restored from the address whose node isn't loaded yet comes from `useLocate`, whose `path` opens
-  and pins its ancestors before their parents' pages load.
+  its ancestors.
 
 ### Tabs: hosting a view in each
 
@@ -711,12 +703,12 @@ archived: true })` on pi-mono, which she holds Link in. The row leaves pi-mono's
 live, with no count anywhere; its tab, if open, shows it "Not available" (archived is unreadable until restored), and
 Leo, who had it open, sees the same. Restore in the fold brings it back, and both tabs show it again.
 
-**Leo opens `/`.** His tree starts at his topmost workspaces, Family (through Kids) and Coding (by name). In Family,
-`useChildren` lists Kids' corner and Weekly shop but not Birthday: he is hidden there, so he isn't present in it, and a
-child is listed only for whoever is present in it. In Family he holds none of Hide, Link and Manage ticks, so his open
-node follows only `useThings`: he sees the things he is let in on, Groceries among them, whose tab shows its view, and
-on Settings its notes order and the Who may table read-only. He has no Plugins node: it is the owner's. A link to Super
-Admin on Pi is denied for him: he isn't present there.
+**Leo opens `/`.** His tree starts at Pi, which he holds inert: its level lists Family (through Kids) and Coding (by
+name), nothing else. In Family, its `children` list Kids' corner and Weekly shop but not Birthday: he is hidden there,
+so he isn't present in it, and a child is listed only for whoever is present in it or on their way through. In Family he
+holds none of Hide, Link and Manage ticks, so his open node follows only `useThings`: he sees the things he is let in
+on, Groceries among them, whose tab shows its view, and on Settings its notes order and the Who may table read-only. He
+has no Plugins node: it is the owner's. A link to Super Admin on Pi shows Not available: Pi is inert for him.
 
 **Anna applies a broken coding plugin.** The page build fails; the Plugins tab shows "failed" with the line
 `coding/rail.tsx:41:12: ...` and the chip says "apply failed". Coding's tab keeps its last good view, with the error
@@ -733,8 +725,8 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | `homeView(self, { view, title, View, route? })` | a view `/` shows over the person's topmost workspaces (Super Admin), by home's order |
 | `workspaceView(self, { view, title, View, route, nests })` | a view on every workspace, of any workspace kind; `nests: false` keeps it out of hosts |
 | the View menu, `?view=` | the page's workspace's views (at home the home views, and the owner's "Use as home for everyone"); choosing pushes the address with the view's id |
-| `useRoots()`, `useChildren(ws, { archived })` | the caller's topmost workspaces; the workspaces below, and the Archived fold |
-| `useThings`, `useManagedThings`, `useWorkspacePeople` | one open node: things, bare rows for managers, people |
+| `useWorkspace()`, `useWorkspace(ws)`'s `children`, `useArchived(ws)` | Pi, whose children are the caller's topmost places; the workspaces below, whole; the Archived fold |
+| `useThings`, `useManagedThings`, `usePeople` | one open node: things, bare rows for managers, people, whole |
 | `useLocate({ workspace, thing?, person?, group?, under? })` | where a deep-linked target sits, or one `denied` |
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
