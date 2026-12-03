@@ -74,6 +74,12 @@ const heightsOf = (session: string): Map<string, number> => {
 const NO_ITEMS: readonly TranscriptItem[] = [];
 
 /**
+ * No gaps to fill: `useEarlier` loads every entry between the earlier pages and the window. A module constant: a new
+ * function per render would redraw every row with each streamed piece.
+ */
+const NO_GAP_FILL = (): void => {};
+
+/**
  * The arrangement of a session's views on this device: page state while the page lives, the browser's storage across
  * loads (as p2 Elanor kept it per device; the server-saved arrangement has no p3 home yet). The component is keyed by
  * the session, so the state is per session.
@@ -364,7 +370,7 @@ export function RoamSessionView(props: {
 				onDetail={showDetail}
 				quoting={quoting}
 				onLoadEarlier={earlier.more ? earlier.load : undefined}
-				onFillGap={() => {}}
+				onFillGap={NO_GAP_FILL}
 			/>
 			{dock}
 		</ChatView>

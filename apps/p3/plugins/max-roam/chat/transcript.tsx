@@ -804,9 +804,8 @@ export const ConversationPane = memo(function ConversationPane({
 		const timer = setTimeout(() => setLeaving(undefined), leaveTime());
 		return () => clearTimeout(timer);
 	}, [leaving]);
-	const lastKey = items.at(-1)?.key;
 	const drawItem = useCallback(
-		(item: ChatItem) => (
+		(item: ChatItem, last: boolean) => (
 			<div className={styles.row}>
 				<ItemView
 					item={item}
@@ -816,11 +815,11 @@ export const ConversationPane = memo(function ConversationPane({
 					onDetail={onDetail}
 					quoting={quoting}
 					onFillGap={onFillGap}
-					onRetry={item.key === lastKey ? onRetry : undefined}
+					onRetry={last ? onRetry : undefined}
 				/>
 			</div>
 		),
-		[tools, reader, detail, onDetail, quoting, onFillGap, onRetry, lastKey],
+		[tools, reader, detail, onDetail, quoting, onFillGap, onRetry],
 	);
 	return (
 		<AgentTextMenu>
