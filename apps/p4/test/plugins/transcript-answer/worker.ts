@@ -14,7 +14,7 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			return {
-				answer: async ({ text }, ctx) => {
+				answer: async ({ text, at }, ctx) => {
 					const open = (await until(harness, (value) => value !== undefined, ctx))!;
 					await open.durable.commit(
 						(tx) =>
@@ -35,7 +35,7 @@ export default defineFacet((host) => {
 											cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 										},
 										stopReason: "stop",
-										timestamp: Date.now(),
+										timestamp: at ?? Date.now(),
 									},
 								],
 							}),

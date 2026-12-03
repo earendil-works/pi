@@ -419,6 +419,27 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Copy kept the focus in the draft",
 	},
 	{
+		rule: "a read mark is the newest answer shown",
+		file: `${T}/mark-read.ts`,
+		find: "value: answeredAt }, context);",
+		replace: "value: answeredAt - 1 }, context);",
+		tests: [`${T}/test/mark-read.test.ts`],
+	},
+	{
+		rule: "a lower read mark refused is done, not a failure",
+		file: `${T}/mark-read.ts`,
+		find: 'if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;',
+		replace: "throw failure;",
+		tests: [`${T}/test/mark-read.test.ts`],
+	},
+	{
+		rule: "the session's view writes its newest answer shown",
+		file: `${T}/session-view.tsx`,
+		find: "onShown={onShown}",
+		replace: "onShown={undefined}",
+		tests: [`${T}/test/session-view.test.ts`],
+	},
+	{
 		rule: "a skeleton until the first view arrives",
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',
