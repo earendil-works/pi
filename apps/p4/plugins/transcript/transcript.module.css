@@ -1,0 +1,27 @@
+/*
+ * The transcript's frame: it fills its pane as a column (the list scrolls inside it); its loading skeleton and the
+ * denial in the transcript's column. Elanor's tokens only.
+ */
+
+.transcript {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.loading,
+.denied {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin: 0 auto;
+	padding: var(--semantic-dimension-space-padding-large);
+	box-sizing: border-box;
+}
+
+.denied {
+	color: var(--semantic-color-text-secondary);
+}

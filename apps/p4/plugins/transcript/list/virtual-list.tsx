@@ -1,0 +1,288 @@
+// The transcript's virtual list: only the rows overlapping the viewport and 1.5 viewports each way are in the DOM,
+// between two spacers; the rest are heights in the `Layout`, measured by one `ResizeObserver` once drawn (kept per
+// conversation) or estimated. Scroll positions count from the top, so content arriving below the reader needs no
+// correction. At the end the list follows the end as rows grow; scrolling away stops following, and "Jump to latest"
+// brings it back. While the agent writes, the end holds its room (a row replaced by a shorter one leaves room the next
+// content fills). Content changing above the reader keeps the first visible row in place: the browser's
+// `overflow-anchor` where it has it (the spacers are never anchors), else by hand (Safari): held as a transform of the
+// rows while a finger is down or a fling runs, written to `scrollTop` at rest. A range change that would drop exactly
+// the rows the last one added keeps them (no oscillation at an edge). A hidden list (a phone pane not shown) measures
+// nothing.
+
+import { Button } from "@earendil-works/elanor-react";
+import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Layout } from "./layout.ts";
+import styles from "./virtual-list.module.css";
+
+/** How far beyond the viewport rows are drawn, in viewports, each way. */
+const OVERSCAN = 1.5;
+/** Within this many viewports of the loaded start, earlier entries load. */
+const EARLIER_WITHIN = 3;
+/** Within this many pixels of the end, the reader is at the end. */
+const AT_END = 4;
+
+/** What the list draws and reports. */
+export type VirtualListProps<R extends { readonly key: string }> = {
+	readonly rows: readonly R[];
+	/** The conversation's kept heights (measured rows, by key), written as rows are measured. */
+	readonly heights: Map<string, number>;
+	/** A row's height before it is measured. */
+	readonly estimate: (row: R) => number;
+	/** A row was measured. */
+	readonly measured: (row: R, height: number) => void;
+	/** Draws a row (memoized by the row: an unchanged row is the same object). */
+	readonly renderRow: (row: R) => ReactNode;
+	/** The agent writes: the end holds its room. */
+	readonly holding: boolean;
+	/** Earlier entries are wanted: the reader is near the loaded start, or there is less than a viewport above. */
+	readonly onEarlier: () => void;
+	/** The "Jump to latest" button's label. */
+	readonly jumpLabel: string;
+	/** The element the list scrolls (for observers that need it as their root). */
+	readonly scrollerRef?: (element: HTMLDivElement | null) => void;
+};
+
+/** Where the first visible row was: its key and its top relative to the scroll position. */
+type Anchor = { readonly key: string; readonly top: number };
+
+/** The virtual list (see the file's head). */
+export function VirtualList<R extends { readonly key: string }>(props: VirtualListProps<R>) {
+	const { rows, heights, estimate } = props;
+	const scroller = useRef<HTMLDivElement | null>(null);
+	const content = useRef<HTMLDivElement | null>(null);
+	const [, redraw] = useState(0);
+	const [following, setFollowing] = useState(true);
+	const state = useRef({
+		following: true,
+		range: [0, 0] as readonly [number, number],
+		previous: [0, 0] as readonly [number, number],
+		anchor: undefined as Anchor | undefined,
+		held: 0,
+		pending: 0,
+		touching: false,
+		hidden: false,
+		frame: 0,
+		programmatic: -1,
+	});
+	const latest = useRef(props);
+	latest.current = props;
+	// Feature detection: the browser keeps the anchor itself where it has `overflow-anchor` (not Safari).
+	const byHand = useMemo(() => !CSS.supports("overflow-anchor", "auto"), []);
+	const layout = useMemo(
+		() =>
+			new Layout(
+				rows.map((row) => row.key),
+				(key, index) => heights.get(key) ?? estimate(rows[index]!),
+			),
+		[rows, heights, estimate],
+	);
+	const layoutRef = useRef(layout);
+	layoutRef.current = layout;
+
+	/** The rows to draw for the scroll position now, and whether earlier entries are wanted. */
+	const place = useCallback(() => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null || s.hidden) return;
+		const current = layoutRef.current;
+		const view = element.clientHeight;
+		const top = element.scrollTop;
+		const wanted = current.range(top - OVERSCAN * view, top + view + OVERSCAN * view);
+		// Back to the range before the last change: keep the last one (the rows it added stay).
+		const next = wanted[0] === s.previous[0] && wanted[1] === s.previous[1] ? s.range : wanted;
+		if (next[0] !== s.range[0] || next[1] !== s.range[1]) {
+			s.previous = s.range;
+			s.range = next;
+			redraw((n) => n + 1);
+		}
+		if (current.length > 0) {
+			const first = current.rowAt(top);
+			s.anchor = { key: current.keys[first]!, top: current.offset(first) - top };
+		}
+		if (top < EARLIER_WITHIN * view || (s.following && current.total - view < view)) latest.current.onEarlier();
+	}, []);
+
+	const pin = useCallback(() => {
+		const element = scroller.current;
+		if (element === null) return;
+		const end = element.scrollHeight - element.clientHeight;
+		if (element.scrollTop !== end) {
+			state.current.programmatic = end;
+			element.scrollTop = end;
+		}
+	}, []);
+
+	// After every layout: follow the end, or keep the first visible row where the rows above changed.
+	useLayoutEffect(() => {
+		const s = state.current;
+		const element = scroller.current;
+		if (element === null) return;
+		if (s.following) pin();
+		else if (byHand && s.anchor !== undefined) {
+			const index = layout.indexOf(s.anchor.key);
+			if (index !== undefined) keep(layout.offset(index) - element.scrollTop - s.anchor.top);
+		}
+		place();
+	});
+
+	/** Moves the scroll position by `delta` so the anchor stays: at once, or as a transform while a finger is down. */
+	const keep = (delta: number) => {
+		const s = state.current;
+		const element = scroller.current;
+		if (delta === 0 || element === null) return;
+		if (s.touching) {
+			s.pending += delta;
+			if (content.current !== null) content.current.style.transform = `translateY(${-s.pending}px)`;
+			return;
+		}
+		s.programmatic = element.scrollTop + delta;
+		element.scrollTop += delta;
+	};
+
+	/** Writes a transform held while a finger was down to the scroll position. */
+	const settle = useCallback(() => {
+		const s = state.current;
+		const element = scroller.current;
+		if (s.pending === 0 || element === null) return;
+		const delta = s.pending;
+		s.pending = 0;
+		if (content.current !== null) content.current.style.transform = "";
+		s.programmatic = element.scrollTop + delta;
+		element.scrollTop += delta;
+	}, []);
+
+	// One observer per list: the drawn rows' heights, and the scroller's own size. A hidden scroller (no height: a phone
+	// pane not shown) stops observing its rows, so nothing is measured (as 0) or redrawn until it shows again.
+	const observer = useMemo(() => {
+		if (typeof ResizeObserver === "undefined") return undefined;
+		const observing: ResizeObserver = new ResizeObserver((entries) => {
+			const s = state.current;
+			const element = scroller.current;
+			if (element === null) return;
+			const hidden = element.clientHeight === 0;
+			if (hidden !== s.hidden) {
+				s.hidden = hidden;
+				observing.disconnect();
+				observing.observe(element);
+				if (!hidden) for (const row of element.querySelectorAll("[data-row-key]")) observing.observe(row);
+				redraw((n) => n + 1);
+			}
+			if (hidden) return;
+			const current = layoutRef.current;
+			const { rows: shown, heights: kept, measured } = latest.current;
+			let changed = false;
+			for (const entry of entries) {
+				const row = entry.target as HTMLElement;
+				if (row === element) continue;
+				const key = row.dataset.rowKey!;
+				const index = current.indexOf(key);
+				if (index === undefined) continue;
+				const height = entry.borderBoxSize[0]?.blockSize ?? row.offsetHeight;
+				kept.set(key, height);
+				if (current.setHeight(index, height)) {
+					measured(shown[index]!, height);
+					changed = true;
+				}
+			}
+			if (changed) redraw((n) => n + 1);
+		});
+		return observing;
+	}, []);
+	useEffect(() => () => observer?.disconnect(), [observer]);
+
+	const observeRow = useCallback(
+		(element: HTMLDivElement | null) => {
+			if (element !== null && !state.current.hidden) observer?.observe(element);
+		},
+		[observer],
+	);
+
+	const attach = useCallback(
+		(element: HTMLDivElement | null) => {
+			scroller.current = element;
+			latest.current.scrollerRef?.(element);
+			if (element !== null) observer?.observe(element);
+		},
+		[observer],
+	);
+
+	const onScroll = () => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null) return;
+		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
+		// Our own moves say nothing of where the reader wants to be.
+		if (Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {
+			s.following = atEnd;
+			setFollowing(atEnd);
+		}
+		s.programmatic = -1;
+		cancelAnimationFrame(s.frame);
+		s.frame = requestAnimationFrame(place);
+	};
+
+	const jump = () => {
+		state.current.following = true;
+		setFollowing(true);
+		pin();
+	};
+
+	// While the agent writes, the end keeps the most room it had; released when the run ends.
+	const s = state.current;
+	const total = layout.total;
+	s.held = props.holding ? Math.max(s.held, total) : 0;
+	const [first, end] = clampRange(s.range, layout.length);
+	return (
+		<div className={styles.list}>
+			<div
+				className={styles.scroller}
+				data-transcript-scroller=""
+				ref={attach}
+				onScroll={onScroll}
+				onTouchStart={() => {
+					state.current.touching = true;
+				}}
+				onTouchEnd={() => {
+					state.current.touching = false;
+					if (!("onscrollend" in window)) settle();
+				}}
+				onScrollEnd={() => {
+					if (!state.current.touching) settle();
+				}}
+				style={byHand ? { overflowAnchor: "none" } : undefined}
+			>
+				<div ref={content} className={styles.content}>
+					<div className={styles.spacer} style={{ height: layout.offset(first) }} data-transcript-spacer="top" />
+					{rows.slice(first, end).map((row) => (
+						<div key={row.key} data-row-key={row.key} ref={observeRow} className={styles.row}>
+							{props.renderRow(row)}
+						</div>
+					))}
+					<div
+						className={styles.spacer}
+						style={{ height: total - layout.offset(end) + Math.max(s.held - total, 0) }}
+						data-transcript-spacer="bottom"
+					/>
+				</div>
+			</div>
+			{following ? null : (
+				<Button
+					className={styles.jump}
+					data-transcript-jump=""
+					hierarchy="secondary"
+					iconStart={<ArrowDownwardIcon />}
+					onClick={jump}
+				>
+					{props.jumpLabel}
+				</Button>
+			)}
+		</div>
+	);
+}
+
+/** `range` within `length` rows. */
+function clampRange(range: readonly [number, number], length: number): readonly [number, number] {
+	const end = Math.min(range[1], length);
+	return [Math.min(range[0], end), end];
+}

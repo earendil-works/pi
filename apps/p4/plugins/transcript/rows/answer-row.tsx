@@ -1,0 +1,80 @@
+// The agent's answer (Max's Answer spec): Elanor's `Message` without a bubble, its Markdown (the stand-in, by block),
+// its thinking folded under "Thought", and below a finished answer one quiet row: Copy answer and its time. A note
+// between steps has no footer. The streaming answer is the same row, keyed as its committed entry will be, its text from
+// the live slice: only it re-renders per frame, and its Markdown lexes only its open block.
+
+import { Collapsible, CopyButton, Message } from "@earendil-works/elanor-react";
+import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
+import { useEffect, useMemo, useRef } from "react";
+import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
+import { answerOf } from "../content.ts";
+import { messages } from "../messages.ts";
+import { Markdown } from "../stand-ins/markdown.tsx";
+import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import styles from "./rows.module.css";
+
+/** A committed answer: `final` when its turn is over (its footer). */
+export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; readonly final: boolean }) {
+	const message = entry.model![0] as AssistantMessage;
+	const { text, thinking } = useMemo(() => answerOf(message), [message]);
+	const blocks = useMemo(() => blocksOf(text), [text]);
+	return <Answer blocks={blocks} text={text} thinking={thinking} at={message.timestamp} final={final} />;
+}
+
+/** The answer being written, from the live slice (nothing once it is committed). */
+export function StreamingRow() {
+	const partial = useLiveSlice("answer");
+	const blocks = useRef<StreamingBlocks | undefined>(undefined);
+	blocks.current ??= new StreamingBlocks();
+	if (partial === undefined) return null;
+	const { text, thinking } = answerOf(partial as unknown as AssistantMessage);
+	return (
+		<Answer
+			blocks={blocks.current.update(text)}
+			text={text}
+			thinking={thinking}
+			at={partial.timestamp}
+			final={false}
+		/>
+	);
+}
+
+/** An answer's body and, when `final`, its footer; reports itself on screen to the transcript's tracker. */
+function Answer(props: {
+	readonly blocks: readonly Block[];
+	readonly text: string;
+	readonly thinking: string;
+	readonly at: number;
+	readonly final: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const { shown } = useTranscript();
+	const root = useRef<HTMLElement | null>(null);
+	useEffect(() => (root.current === null ? undefined : shown.watch(root.current, props.at)), [shown, props.at]);
+	const time = t("time", props.at, Date.now());
+	return (
+		<Message.Root
+			ref={root}
+			time={props.final ? time : undefined}
+			data-transcript-answer={props.final ? "final" : "note"}
+		>
+			{props.thinking === "" ? null : (
+				<Collapsible.Root>
+					<Collapsible.Trigger className={styles.thinkingTrigger}>{t("thought")}</Collapsible.Trigger>
+					<Collapsible.Panel>
+						<p className={styles.thinking}>{props.thinking}</p>
+					</Collapsible.Panel>
+				</Collapsible.Root>
+			)}
+			{props.text === "" ? null : <Markdown blocks={props.blocks} />}
+			{props.final ? (
+				<Message.Footer>
+					<Message.Actions>
+						<CopyButton value={props.text} aria-label={t("copyAnswer")} copiedLabel={t("copied")} />
+					</Message.Actions>
+					<Message.Time dateTime={new Date(props.at).toISOString()} />
+				</Message.Footer>
+			) : null}
+		</Message.Root>
+	);
+}

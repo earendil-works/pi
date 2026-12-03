@@ -1,0 +1,77 @@
+/*
+ * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height), an answer's folded thinking, a tool
+ * call's card (its line, its detail). Elanor's tokens only.
+ */
+
+.edge {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	block-size: 32px;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.thinkingTrigger {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.thinking {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	min-inline-size: 0;
+}
+
+.cardHead {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.cardWords {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--semantic-font-family-code);
+}
+
+.cardStatus {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.card[data-status="error"] .cardStatus,
+.card[data-status="interrupted"] .cardStatus {
+	color: var(--semantic-color-text-negative);
+}
+
+.cardDetail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.cardCaption {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}

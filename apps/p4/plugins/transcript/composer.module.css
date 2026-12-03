@@ -1,0 +1,11 @@
+/*
+ * The composer's field in the transcript's column (its layout rules beyond this are ERNDL-1325's). Elanor's tokens only.
+ */
+
+.panel {
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	box-sizing: border-box;
+}
