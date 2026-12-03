@@ -193,7 +193,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const selectionsRegistry = self.registry(Selections);
-		const marks = new MarkWrites(t, () => marksRegistry.value);
+		const marks = new MarkWrites(t, caches, () => marksRegistry.value);
 		// Each kind's summary in use, judged against the form recorded for the kind.
 		const summaries = new Summaries(caches.forms);
 		// Each kind as registered now, recorded where its row differs (one commit: the summary form followed and the
@@ -629,7 +629,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const declared = marks.declared(args.mark);
 				return write(async (tx) => marks.set(tx, { person, ...args }, declared), ctx, {
 					permission: letInCheck(workspace, args.row, { kind: "person", person }),
-					structure: () => marks.refusal(args, declared),
+					structure: (asks) => marks.refusal(asks.reads, { person, ...args }, declared),
 				});
 			},
 			selectSecretVault: (args, ctx) => self.tx((tx) => thingSecrets.selectVault(tx, args), ctx),

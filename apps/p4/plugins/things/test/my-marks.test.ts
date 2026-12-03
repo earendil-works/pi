@@ -2,7 +2,9 @@
 // a row they are let in on (`MyMarks`), checked against the mark's schema, its fallback deleting the stored row;
 // refused alike for a row they aren't let in on and one that doesn't exist, for a mark nobody declares (its plugin
 // gone: the rows stay stored) and a value its schema refuses; nobody but a person holds `MyMarks`; a row's marks go
-// with the row, a person's with the person.
+// with the row, a person's with the person; a rising mark (a number's only, else its declaration throws) refuses a
+// value below the stored one at the write's turn, also from a set racing a higher one, and stages nothing for an equal
+// one.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -29,8 +31,9 @@ import { type World, world } from "./world.ts";
 const BY: Source = { kind: "plugin", plugin: "test" };
 const Pinned = defineMark("test.pinned", bool(), false);
 const ReadAt = defineMark("test.read-at", int(), 0);
+const Seen = defineMark("test.seen", int({ min: 0 }), 0, { rises: true });
 const MARKS_PLUGIN = "p4-test-marks";
-const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt]));
+const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen]));
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -186,7 +189,7 @@ describe("a mark set at its turn", () => {
 			await w.reload(
 				MARKS_PLUGIN,
 				context,
-				defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Late])),
+				defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen, Late])),
 			);
 			const registry = await w.host.registry(ThingMarks, context);
 			await until(registry, (table) => table.has(Late.name), context);
@@ -228,7 +231,7 @@ describe("a mark set at its turn", () => {
 					await w.reload(
 						MARKS_PLUGIN,
 						context,
-						defineFacet((host) => serveMarks(host, [next, ReadAt])),
+						defineFacet((host) => serveMarks(host, [next, ReadAt, Seen])),
 					);
 					await until(registry, (table) => table.get(Pinned.name) !== before && table.has(Pinned.name), context);
 					return staged;
@@ -242,4 +245,73 @@ describe("a mark set at its turn", () => {
 			assert.deepEqual([done!.status, left], next === Pinned ? ["fulfilled", 0] : ["rejected", 1]);
 		});
 	}
+});
+
+describe("a rising mark", () => {
+	const seen = () => stored().find((row) => row.mark === Seen.name)?.value;
+
+	it("refuses a value below the stored one, the stored kept; stores a higher one", async () => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 }), (error) =>
+			isChordError(error, "invalid"),
+		);
+		// Its fallback is below too: a rising mark is never set back to none.
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 0 }), (error) =>
+			isChordError(error, "invalid"),
+		);
+		assert.equal(seen(), 1200);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1300 });
+		assert.equal(seen(), 1300);
+	});
+
+	it("stages nothing for the value stored", async (t) => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
+		const staged: string[] = [];
+		const original = MarkWrites.prototype.set;
+		t.mock.method(MarkWrites.prototype, "set", function (this: MarkWrites, ...args: Parameters<typeof original>) {
+			const [tx, ...rest] = args;
+			const recording = new Proxy(tx, {
+				get: (target, name) => {
+					const value = Reflect.get(target, name, target);
+					if (name === "put" || name === "delete") staged.push(name);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			});
+			return original.call(this, recording, ...rest);
+		});
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
+		assert.deepEqual(staged, []);
+		// Another mark's equal set stages its write (only a rising one may skip it: its stored value only rises).
+		await set(ada, { workspace: pi, row: pi, mark: ReadAt.name, value: 5 });
+		await set(ada, { workspace: pi, row: pi, mark: ReadAt.name, value: 5 });
+		assert.deepEqual(staged, ["put", "put"]);
+		assert.equal(seen(), 1200);
+	});
+
+	it("is decided at the write's turn: a stale set racing a higher one never lowers it, whichever commits first", async () => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 });
+		for (let round = 0; round < 10; round++) {
+			const high = 1000 + round * 10;
+			// Both staged over the stored 900; the commit step decides each against what the other left.
+			const [up, stale] = await Promise.allSettled([
+				set(ada, { workspace: pi, row: pi, mark: Seen.name, value: high }),
+				set(ada, { workspace: pi, row: pi, mark: Seen.name, value: high - 5 }),
+			]);
+			assert.equal(up!.status, "fulfilled");
+			assert.equal(seen(), high);
+			assert.ok(stale!.status === "fulfilled" || isChordError(stale!.reason, "invalid"));
+		}
+	});
+
+	it("is a number mark's only: rising on another schema throws at its declaration", () => {
+		assert.throws(
+			() => defineMark("test.flag", bool(), false, { rises: true }),
+			/rises, but its schema is no number's/,
+		);
+		assert.equal(Seen.rises, true);
+		assert.equal(ReadAt.rises, false);
+	});
 });
