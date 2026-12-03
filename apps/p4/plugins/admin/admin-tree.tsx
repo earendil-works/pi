@@ -57,11 +57,15 @@ import { type AdminPiece, keyText } from "./admin-route.ts";
 import { messages } from "./messages.ts";
 import { NotAvailable } from "./not-available.tsx";
 
+/** A hold that lists its workspace's level: `children` comes with its first answer. */
+const LEVEL = { follow: ["children"] } as const;
+
 /** The desktop's tree: the notice line, the owner's Plugins node, then Pi and what the reader opens below it. */
 export const AdminTree = memo(function AdminTree() {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
-	const held = useWorkspace();
+	// Pi starts open: its hold names its level, so the first answer carries it.
+	const held = useWorkspace(undefined, LEVEL);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	return (
 		<nav aria-label={t("tree")} className={styles.tree} data-admin-tree="">
@@ -87,7 +91,8 @@ export function TreeLevel({
 	readonly route: ViewRoute<AdminPiece>;
 }) {
 	const admin = useAdmin();
-	const held = useWorkspace(workspace);
+	// A level always lists its workspaces right below: its hold names them.
+	const held = useWorkspace(workspace, LEVEL);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
 	if (held.kind === "denied") return <NotAvailable />;

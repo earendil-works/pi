@@ -240,7 +240,10 @@ function SessionsIn({ state, workspace, thing }: Held & { readonly state: StateK
 	const { t } = useMessages(messages);
 	const view = useScreenId();
 	const held = useLive(
-		useHeld(BackupsList, { workspace, thing, view, state }) as (Reference<typeof BackupsList> & LiveRef) | undefined,
+		// The hold names the list it shows: its first answer carries the rows.
+		useHeld(BackupsList, { workspace, thing, view, state }, { follow: ["list"] }) as
+			| (Reference<typeof BackupsList> & LiveRef)
+			| undefined,
 	);
 	const list = useWatch(held?.list);
 	const action = useAction();

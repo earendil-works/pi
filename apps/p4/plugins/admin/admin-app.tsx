@@ -73,7 +73,14 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 		}),
 		[marks, owner, narrow],
 	);
-	const host: ViewHost = { openTarget: (target, face) => tabs.open(target, face) };
+	// A face naming a view opens the tab on that view; Settings on its Settings; none (or an app's face, which a tab
+	// can't draw) opens or focuses the tab as it is, the order resolving a new one.
+	const host: ViewHost = {
+		openTarget: (target, face) =>
+			face?.kind === "view"
+				? tabs.show(target, face)
+				: tabs.open(target, face?.kind === "settings" ? "settings" : undefined),
+	};
 	return (
 		<AdminProvider value={admin}>
 			<div className={styles.app} data-admin-app={narrow ? "phone" : "desktop"}>

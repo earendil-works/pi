@@ -3519,13 +3519,14 @@ view, change the plugin, apply, and watch the tab reload in place, without leavi
 the path: opened on a path (`/w/<pi>/…/<W>?app=admin.app`) it opens the path's nodes and the focus's tab (its key
 written into the address in place, its face resolved), at home only Pi is open.
 
-- **The tree** loads per open node (a closed node holds no list; watching a node's `children` is expanding it); the
-  levels, things and people come whole, the archived fold pages with its own "more", and nothing shows a count. An open
-  workspace lists:
+- **The tree** loads per open node (a closed node holds no list; following a node's `children` is expanding it: Pi's
+  node, open from the start, and a phone's level name it in their hold, so it comes with the first answer; a node
+  opened later watches it); the levels, things and people come whole, the archived fold pages with its own "more", and
+  nothing shows a count. An open workspace lists:
   - the workspaces right below the caller is present in or on their way through (`useWorkspace(ws)`'s `children`;
-    Pi's own node holds `useWorkspace()`), an inert one a level that opens nothing but its own children; a session's
-    row carries its status mark (`SessionMark` over the child's presence, the component taken once per list, section
-    20);
+    Pi's own node holds `useWorkspace(undefined, { follow: ["children"] })`), an inert one a level that opens nothing
+    but its own children; a session's row carries its status mark (`SessionMark` over the child's presence, the
+    component taken once per list, section 20);
   - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useArchived(ws)`),
     each with Restore and Delete for a Link holder in ws
     (deleting what was archived needs no restore first); a row opens nothing (archived is unreadable until restored);
@@ -3582,31 +3583,31 @@ written into the address in place, its face resolved), at home only Pi is open.
   Super Admin, whatever app home would draw for the reader; the chrome builds it from the app's id as data,
   `homePath(["plugins"], "admin.app")`). Anyone but an owner gets "Not available" there and never holds
   `control.plugins`. A failed build keeps the old code, so every tab keeps its last good view; the owner sees the error
-  above it, in the top bar's chip ("Apply failed"). The data is the
-  owner's remote object `control.plugins` (the control plugin's contract, admitted for the owner only with `admitOwner`,
-  section 10): `plugins` and `problems` (followed only while followed: the chip names neither, so it never gets them),
-  `marks` (`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the
-  owner first holds it, so a base edit is named before any apply), `failures` (each running host's current failures: an
-  entry for every host that runs, by a tagged identity (`RunningHost`: the server, the page once its first set is
-  published, or a session's worker, so a session named `server` is a session), holding exactly what that host last
-  reported. Each report is the host's complete list of plugins failing there against the set it was told to run: its
-  start's, and each apply step's (the server's reload, the page's publication, a worker's reload, or a worker's skip
-  because it already runs the set, with nothing failing), so the latest one replaces the entry. A plugin taken out of
-  the set is in no later report; a host started after a step keeps its own start's report; a worker's exit removes its
-  entry. Each worker report names its worker's number: the server's monotonic clock when the runner (or a wrap, in its
-  `start` on the server) started it; a session runs one worker at a time, so its next worker's number is higher. Reports
-  of two workers of a session may arrive in any order (a wrap's channels): a report of a lower number than the entry's
-  (a late one of a worker that crashed or was replaced, its start's included) is dropped, and only the current number's
-  exit removes the entry, the number with it; a dead worker's late start report after its successor exited shows it
-  again only until its own exit, which follows it. The list is published only when it changed: a host came or went, an
-  entry moved, or an entry's list changed (compared plugin by plugin and line by line); a session's next worker with its
-  predecessor's list, its entry last already, only raises the kept number), `lastApply` (history: each host's outcome
-  with its failures' lines, the step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply
-  path, which `apply()`, `p4 apply` and an agent's shell share, in the data directory, so it outlives its requester and
-  a restart; a requester gone after the rollout's first step leaves the rollout to run to its end, recorded) and
-  `apply()` (answering the record's `seq`). The chip and the tab read a plugin's state with one rule:
-  `failingPlugins(failures)` (every running host's current failures; the record is never read) and `pluginState(plugin,
-  marks, failing)` (needs install, failed with `changedSince`, changed, loaded).
+  above it, in the top bar's chip ("Apply failed"). The data is the owner's remote object `control.plugins` (the control
+  plugin's contract, admitted for the owner only with `admitOwner`, section 10): `plugins` and `problems` (followed only
+  while followed: the tab's hold names both, the chip neither, so it never gets them), `marks` (`dirty`, `install`,
+  `set`, and `base`, the changed base files; the base starts recording its bases when the owner first holds it, so a
+  base edit is named before any apply), `failures` (each running host's current failures: an entry for every host that
+  runs, by a tagged identity (`RunningHost`: the server, the page once its first set is published, or a session's
+  worker, so a session named `server` is a session), holding exactly what that host last reported. Each report is the
+  host's complete list of plugins failing there against the set it was told to run: its start's, and each apply step's
+  (the server's reload, the page's publication, a worker's reload, or a worker's skip because it already runs the set,
+  with nothing failing), so the latest one replaces the entry. A plugin taken out of the set is in no later report; a
+  host started after a step keeps its own start's report; a worker's exit removes its entry. Each worker report names
+  its worker's number: the server's monotonic clock when the runner (or a wrap, in its `start` on the server) started
+  it; a session runs one worker at a time, so its next worker's number is higher. Reports of two workers of a session
+  may arrive in any order (a wrap's channels): a report of a lower number than the entry's (a late one of a worker that
+  crashed or was replaced, its start's included) is dropped, and only the current number's exit removes the entry, the
+  number with it; a dead worker's late start report after its successor exited shows it again only until its own exit,
+  which follows it. The list is published only when it changed: a host came or went, an entry moved, or an entry's list
+  changed (compared plugin by plugin and line by line); a session's next worker with its predecessor's list, its entry
+  last already, only raises the kept number), `lastApply` (history: each host's outcome with its failures' lines, the
+  step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path, which `apply()`, `p4
+  apply` and an agent's shell share, in the data directory, so it outlives its requester and a restart; a requester gone
+  after the rollout's first step leaves the rollout to run to its end, recorded) and `apply()` (answering the record's
+  `seq`). The chip and the tab read a plugin's state with one rule: `failingPlugins(failures)` (every running host's
+  current failures; the record is never read) and `pluginState(plugin, marks, failing)` (needs install, failed with
+  `changedSince`, changed, loaded).
 - **Phone** (below 48rem of the viewport): the tree is drill-down lists, one level per address (`w.<ws>~tree`): each
   level is a screen of its own, its own history entry, full screen, reached and left by Back like any page (it is no
   chrome that stays mounted, so the page's 30 s linger covers a quick Back, as on every screen). A level's first row
