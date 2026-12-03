@@ -131,6 +131,7 @@ describe("the bases", () => {
 				"plugins/things/page-view.ts",
 				"plugins/things/path-rows.ts",
 				"plugins/things/people-page.ts",
+				"plugins/things/shown-targets.ts",
 				"plugins/things/texts.ts",
 				"plugins/things/thing-as-page.ts",
 				"plugins/things/thing-page.ts",
