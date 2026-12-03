@@ -65,7 +65,7 @@ describe("the kind", () => {
 });
 
 describe("reading it", () => {
-	it("gives the model, the location and the choices, live, and starts no worker", async () => {
+	it("gives the model, the location and the choices (a whole list), live, and starts no worker", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
@@ -74,10 +74,21 @@ describe("reading it", () => {
 		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
 		assert.ok(location !== null);
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
-			assert.deepEqual([ref.model.value, ref.location.value, ref.settings.value], [null, location, []]);
+			const none = await until(ref.settings, (list) => list !== undefined, within("the choices", ctx));
+			assert.deepEqual(
+				[ref.model.value, ref.location.value, none],
+				[null, location, { rows: [], moreAfter: false }],
+			);
 			const model = { provider: "p1", model: "m1", thinking: "high" } as const;
 			await s.store.setModel({ agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m1", within("the model", ctx));
+			// A choice set reaches the readers; dropped (no choice of its own left), it leaves the list.
+			const moved = { machine: location.machine, folder: "/elsewhere" };
+			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: moved }, context);
+			const chosen = await until(ref.settings, (list) => list.rows.length === 1, within("the choice", ctx));
+			assert.deepEqual(chosen.rows, [{ conversation: MAIN_CONVERSATION, location: moved }]);
+			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+			await until(ref.settings, (list) => list.rows.length === 0, within("the move dropped", ctx));
 		});
 		assert.deepEqual(s.starts, []);
 	});
@@ -225,6 +236,7 @@ describe("cost and memory", () => {
 		const holders = people.map((person) =>
 			s.n.holding(person, session, agent, async (ref, ctx) => {
 				await until(ref.conversations, (list) => list !== undefined, within("the conversations", ctx));
+				await until(ref.settings, (list) => list !== undefined, within("the choices", ctx));
 				if (++live === people.length) entered.resolve();
 				await reported.promise;
 				return names(
@@ -241,7 +253,8 @@ describe("cost and memory", () => {
 			await Promise.all(holders),
 			Array.from({ length: 30 }, () => MAIN_CONVERSATION),
 		);
-		// The live list the 30 holders share follows the report's write without running its query again.
+		// The live lists the 30 holders share follow the report's write without running a query again (the choices'
+		// list reads a table the report doesn't write).
 		assert.equal(runs() - before, 0);
 		let held: WeakRef<object> | undefined;
 		await s.n.holding(people[0]!, session, agent, async (ref) => {

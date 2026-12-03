@@ -42,13 +42,6 @@ import {
 import { messages } from "./messages.ts";
 import { type AgentLine, Agents, type Choice, Conversations, type SettingLine, Settings } from "./tables.ts";
 
-/**
- * A live query or list read whole: an agent thing's rows of one kind are tens (its conversations, their choices), so
- * they come whole and live, never paged. Until Chord reads a list whole ([ERNDL-1411 Chord: a list read
- * whole](https://linear.app/earendil/issue/ERNDL-1411)), the largest first page stands for "no end".
- */
-export const WHOLE = { first: Number.MAX_SAFE_INTEGER } as const;
-
 /** An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state. */
 export const AgentRow = obj({
 	agent: str(),

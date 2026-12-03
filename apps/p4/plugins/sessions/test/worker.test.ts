@@ -1,10 +1,10 @@
 // The sessions plugin on a session's worker (target §9; ERNDL-1250 tests 15, 16, 17), the worker a host linked to the
 // sessions server as the route links one: the settings the harness follows (`SessionSettings`, from `OwnAgent`: live,
-// `ended` once the session is archived, followed again once restored), the reporter (its first report whole and fenced
-// by the worker's own incarnation; a run's failure reported and published; each change of the deadline reported as the
-// next wake, the worker busy while it sleeps), what the agent holds (`HeldThings`: a kind's part and an interface-wide
-// part called with the things the session's agent is given, by their slots; a thing taken away leaves at once), and
-// `SessionStart` (the server only).
+// the conversations' choices from its whole list, `ended` once the session is archived, followed again once restored),
+// the reporter (its first report whole and fenced by the worker's own incarnation; a run's failure reported and
+// published; each change of the deadline reported as the next wake, the worker busy while it sleeps), what the agent
+// holds (`HeldThings`: a kind's part and an interface-wide part called with the things the session's agent is given, by
+// their slots; a thing taken away leaves at once), and `SessionStart` (the server only).
 
 import assert from "node:assert/strict";
 import { StatementSync } from "node:sqlite";
@@ -135,6 +135,29 @@ describe("the settings", () => {
 		assert.equal(ended?.model?.model, "m1", "the choices last followed are kept");
 		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
 		await until(settings, (value) => value?.ended === false, within("the restore", context));
+	});
+
+	it("follow the conversations' choices, a choice set and dropped; a change of the defaults alone keeps their map", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const settings = await worker.host.registry(SessionSettings, context);
+		await until(settings, (value) => value !== undefined, within("the settings", context));
+		const location = { machine: "box", folder: "/w" };
+		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+		const moved = await until(
+			settings,
+			(value) => value?.conversations.get(MAIN_CONVERSATION)?.location !== undefined,
+			within("the choice", context),
+		);
+		assert.deepEqual(moved?.conversations.get(MAIN_CONVERSATION), { conversation: MAIN_CONVERSATION, location });
+		const model = { provider: "p1", model: "m1", thinking: "low" } as const;
+		await s.store.setModel({ agent, model }, context);
+		const defaults = await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
+		// The harness applies no conversation's entry again for a change of the defaults alone.
+		assert.equal(defaults?.conversations, moved?.conversations);
+		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+		await until(settings, (value) => value?.conversations.size === 0, within("the move dropped", context));
 	});
 });
 

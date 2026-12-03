@@ -263,7 +263,7 @@ export const AgentKind = defineThing("sessions.agent", {
     // archivedConversations: listOf(ConversationInfo), the archived subagents': a fold (ERNDL-1266, planned)
     model: ModelChoiceOrNull,          // new top-level conversations start with it
     location: LocationOrNull,          // and work there
-    settings: arr(ConversationSetting),// chosen per conversation: model, location, compaction
+    settings: listOf(ConversationSetting), // chosen per conversation, whole: model, location, compaction
   },
   methods: {
     // archiveAgent: method(obj({ conversation: ConversationKey, archived: bool() })) (ERNDL-1266, planned)
@@ -289,6 +289,8 @@ export const AgentKind = defineThing("sessions.agent", {
   report from an old worker is refused. A report never writes a setting; the worker follows the settings.
 - **`settings` per conversation:** with `conversation`, `setModel` and `moveLocation` change that conversation (it wins
   over the session's default; `null` location undoes a move); without, the default for new top-level conversations.
+  Like `conversations`, it is a whole list (`self.list` without options on the server, `{ rows }` on the page), sent
+  only while someone follows it.
 - **How the worker follows them:** it makes each conversation's agent in Durable match the settings as they change,
   with Durable's `configure`, which applies from the conversation's next request, also in a run under way. A new
   top-level conversation starts with the default as it is then, so a changed default reaches the conversations made
@@ -466,12 +468,12 @@ export function SessionHeader({ session }: { session: string }) {
   const agents = useThings(session, { of: AgentKind });
   const held = useThing(AgentKind, session, agents.kind === "ready" ? agents.rows[0]?.id : undefined);
   const agent = held.kind === "ready" ? held : undefined;
-  const settings = useWatch(agent?.ref.settings);
+  const settings = useWatch(agent?.ref.settings);                  // a whole list: { rows, moreAfter: false }
   const sessionModel = useWatch(agent?.ref.model);
   const sessionLocation = useWatch(agent?.ref.location);
   const models = useSessionModels(session);
   const action = useAction();
-  const main = settings?.find((chosen) => chosen.conversation === MAIN_CONVERSATION);
+  const main = settings?.rows.find((chosen) => chosen.conversation === MAIN_CONVERSATION);
   const model = main?.model !== undefined ? main.model : sessionModel;
   const location = main?.location !== undefined ? main.location : sessionLocation;
   const settable = agent && withTicks(agent.ref, "configure");                // absent without Configure

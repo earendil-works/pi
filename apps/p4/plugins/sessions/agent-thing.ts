@@ -10,7 +10,7 @@ import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, checkMove } from "./choice-checks.ts";
 import { AgentKind } from "./contract.ts";
-import { AgentStore, WHOLE } from "./store.ts";
+import { AgentStore } from "./store.ts";
 
 /** Serves the agent kind on `host`. */
 export function serveAgentThing(host: FacetHost<P4Principal>): void {
@@ -19,13 +19,12 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 			const store = self.get(AgentStore, {});
 			const runtime = self.registry(ServerRuntime);
 			const row = self.liveQuery(store.agents.one, { agent: thing }, { first: 1 });
-			const chosen = self.liveQuery(store.settings.of, { agent: thing }, WHOLE);
 			return {
-				// The main conversation and the subagents, newest first, whole: followed only while watched.
-				conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]], WHOLE).value,
+				// Read whole, as a screen shows them; followed only while watched.
+				conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]]).value,
+				settings: self.list("settings", [[store.settings.of, { agent: thing }]]).value,
 				model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
 				location: self.derive([row], ([{ rows }]) => rows[0]?.location ?? null),
-				settings: self.derive([chosen], ([{ rows }]) => rows),
 				setModel: async (args, ctx) => {
 					if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);
 					return store.setModel({ agent: thing, ...args }, ctx);

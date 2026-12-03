@@ -1361,7 +1361,7 @@ export const AgentKind = defineThing("sessions.agent", {
     // archivedConversations: listOf(ConversationInfo), the archived subagents' (ERNDL-1266, planned)
     model: ModelChoiceOrNull,          // desired: new top-level conversations are made with it
     location: LocationOrNull,          // desired: where new top-level conversations work (null: nowhere)
-    settings: arr(ConversationSetting),// desired, per conversation; an entry goes when its conversation ends
+    settings: listOf(ConversationSetting), // desired, per conversation, whole; an entry goes when its conversation ends
   },
   methods: {
     // archiveAgent: method(obj({ conversation: ConversationKey, archived: bool() })) (ERNDL-1266, planned)
@@ -1398,10 +1398,9 @@ export const RunState = union([
 - **Configure (`configure`) gives the session's settings, no Read:** the methods that choose models, locations and a
   conversation's compaction. The agents hold it by default to switch their own model or move, which must not open
   every session's transcripts to them.
-- **The conversations list is whole:** a session has tens of conversations, not thousands, so `conversations` comes
-  whole and live, with no `more`: A's server object reads it through `self.list` with no end (Chord's `{ first:
-  Number.MAX_SAFE_INTEGER }` until [ERNDL-1411 Chord: a list read whole (self.list without
-  first)](https://linear.app/earendil/issue/ERNDL-1411) lets `self.list(name, source)` read whole).
+- **The conversations and their choices are whole lists:** a screen shows a session's conversations whole, so
+  `conversations` and `settings` come whole and live, with no `more`: A's server object reads each with
+  `self.list(name, source)` without options (Chord's list read whole), followed only while watched.
 - **Archiving the session itself is the parent's** (section 8), never a tick on A.
 - **Archive subagents (`archive`)** (ERNDL-1266, planned) gives `archiveAgent`: an archived subagent leaves
   `conversations` for the fold `archivedConversations` and stops its work on the worker (its queued messages kept); a
@@ -1520,7 +1519,9 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
   const runtime = self.registry(ServerRuntime);
   const row = self.liveQuery(store.agents.one, { agent: thing }, { first: 1 });
   return {
-    model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),   // location, settings likewise; agents whole
+    conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]]).value,   // whole
+    settings: self.list("settings", [[store.settings.of, { agent: thing }]]).value,                  // whole
+    model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),   // location likewise
     setModel: async (args, ctx) => {                                   // moveLocation likewise (`checkMove`)
       if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);   // offered to S
       return store.setModel({ agent: thing, ...args }, ctx);
@@ -1615,7 +1616,9 @@ What the session does with it:
   first message is dispatched. A refused or interrupted setup refuses the whole spawn, so a subagent never starts on
   the inherited model.
 - **The worker follows the choices** through the sessions plugin's `SessionSettings` (base-internal, section 19,
-  contributed from `OwnAgent`'s `settings`): it makes each conversation's agent in Durable match them with Durable's
+  contributed from `OwnAgent`'s `settings`, the session's model and location, and `choices`, each conversation's own,
+  a whole list the worker follows; a change of the defaults alone keeps the choices' map, so no conversation's entry
+  is applied again): it makes each conversation's agent in Durable match them with Durable's
   `configure`, which applies from the conversation's next request, also in a run under way. A model is written only
   once the session's providers offer it (Durable ends a run whose model it doesn't know with `no_model`; it doesn't
   wait), and until then the conversation keeps the model it has. A conversation's own compaction is written as chosen:
@@ -2977,9 +2980,9 @@ host.openTarget({ kind: "workspace", workspace: session }); // takes the sheets'
 // the session header's model chip: what was chosen (desired), not what last ran
 const held = useThing(AgentKind, session, session);               // its id is the session's (ERNDL-1484, planned)
 const agent = held.kind === "ready" ? held : undefined;
-const settings = useWatch(agent?.ref.settings);                    // what was chosen (desired), not what last ran
+const settings = useWatch(agent?.ref.settings);                    // what was chosen (desired), a whole list
 const sessionModel = useWatch(agent?.ref.model);
-const chosen = settings?.find((c) => c.conversation === MAIN_CONVERSATION)?.model;
+const chosen = settings?.rows.find((c) => c.conversation === MAIN_CONVERSATION)?.model;
 const value = chosen !== undefined ? chosen : sessionModel;
 const settable = agent && withTicks(agent.ref, "configure");      // absent without "Configure"
 <ModelPicker models={useSessionModels(session)} value={value}

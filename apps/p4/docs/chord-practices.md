@@ -145,7 +145,7 @@ own session gets its own contract.
 export const AgentKind = defineThing("sessions.agent", { version: 1, makers: "plugin", workspaces: "one",
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),     // what the session's `making` resolved
 	state: { conversations: listOf(ConversationInfo), model: ModelChoiceOrNull, location: LocationOrNull,
-		settings: arr(ConversationSetting) },
+		settings: listOf(ConversationSetting) },
 	methods: { setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })), … },
 	// Send and Stop include Read: an editing tick gives the reading one (target §3).
 	ticks: { read: { label: messages.message("tickRead"), for: "all" }, send: { …, for: "people", gives: ["read"] },
@@ -155,7 +155,8 @@ export const AgentKind = defineThing("sessions.agent", { version: 1, makers: "pl
 // contract.ts: the session's worker's object on the server, its own audience (admitted for that worker only)
 export const OwnAgent = remote("sessions.own-agent", { version: 1, params: { session: str() },
 	hostAddress: () => Server(), admission: obj({}),
-	state: { settings: union([FollowedSettings, nul()]) }, methods: { report: method(Report, ReportAnswer) } });
+	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting) },
+	methods: { report: method(Report, ReportAnswer) } });
 
 // store.ts: the store, for this plugin's server code only; every other object reads its named queries
 export const AgentStore = local("sessions.store", { version: 1, params: {}, members: {
@@ -204,13 +205,15 @@ thingServer(host, AgentKind, {
 		const runtime = self.registry(ServerRuntime);
 		const row = self.liveQuery(store.agents.one, { agent: thing }, { first: 1 });
 		return {
-			conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]], WHOLE).value,
+			// Lists a screen shows whole: `self.list` without options (never a huge `first`).
+			conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]]).value,
+			settings: self.list("settings", [[store.settings.of, { agent: thing }]]).value,
 			model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
 			setModel: async (args, ctx) => {                    // the checks beyond the tick, before the store's write
 				if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);
 				return store.setModel({ agent: thing, ...args }, ctx);
 			},
-			// location, settings, moveLocation, setCompaction …
+			// location, moveLocation, setCompaction …
 		};
 	},
 	// Before the session's one commit: A's row and the session's own folder. A refused make runs `deleted`.
@@ -224,7 +227,7 @@ thingServer(host, AgentKind, {
 });
 ```
 
-**A worker's own object admits by who it is and by a live answer; its members are the store's live queries.**
+**A worker's own object admits by who it is and by a live answer; its members are the store's live reads.**
 
 ```ts
 // own-agent.ts
@@ -232,9 +235,10 @@ host.serve(OwnAgent, ({ session }, _principal, _admitted, self) => {
 	const store = self.get(AgentStore, {});
 	const facts = self.get(FactsPublisher, {});
 	const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
-	const chosen = …;                                      // the conversations' choices of A's row, likewise
+	const agent = self.derive([row], ([{ rows }]) => ({ agent: rows[0]?.agent ?? "" }));
 	return {
-		settings: self.derive([row, chosen], ([{ rows }, { rows: conversations }]) => …),
+		settings: self.derive([row], ([{ rows }]) => …),          // the session's model and location
+		choices: self.list("choices", [[store.settings.of, agent]]).value,   // whole; its arguments a watchable
 		report: async (report, ctx) => {                     // the worker's incarnation is Chord's, never the report's
 			const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);
 			if (answer.kind === "applied") await facts.publish({ session }, ctx);

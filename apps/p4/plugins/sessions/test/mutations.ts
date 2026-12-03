@@ -217,6 +217,34 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'state.kind === "loading"',
 		tests: [`${S}/test/worker.test.ts`],
 	},
+	{
+		rule: "the agent thing gives its conversations' choices",
+		file: `${S}/agent-thing.ts`,
+		find: 'self.list("settings", [[store.settings.of, { agent: thing }]])',
+		replace: 'self.list("settings", [[store.settings.of, { agent: "" }]])',
+		tests: THING,
+	},
+	{
+		rule: "OwnAgent gives the session's choices",
+		file: `${S}/own-agent.ts`,
+		find: 'self.list("choices", [[store.settings.of, agent]])',
+		replace: 'self.list("choices", [[store.settings.of, { agent: "" }]])',
+		tests: OWN,
+	},
+	{
+		rule: "the worker follows each change of the choices",
+		file: `${S}/settings.ts`,
+		find: "const rows = own.choices.value.rows;",
+		replace: "const rows = chosen ?? own.choices.value.rows;",
+		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
+		rule: "a change of the defaults alone keeps the choices' map",
+		file: `${S}/settings.ts`,
+		find: "if (rows !== chosen) conversations = new Map(",
+		replace: "conversations = new Map(",
+		tests: [`${S}/test/worker.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

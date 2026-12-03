@@ -1,7 +1,7 @@
 // `OwnAgent` (target §9; ERNDL-1250 tests 7, 11 and 12's server side): admitted for the session's own worker only and
 // only while the session is a workspace of the World (archived or removed: denied, how the worker learns its work
-// ended; restored: admitted again), the settings its agents follow (the agent thing's desired values and each
-// conversation's own choices, live), and its reports: the fence decided with the caller's own incarnation, the
+// ended; restored: admitted again), what its agents follow (the agent thing's desired values, live, and each
+// conversation's own choices, a whole list), and its reports: the fence decided with the caller's own incarnation, the
 // session's facts published once a report changed them.
 
 import assert from "node:assert/strict";
@@ -84,24 +84,23 @@ describe("who holds it", () => {
 });
 
 describe("the settings", () => {
-	it("follow the agent thing's choices live", async () => {
+	it("follow the agent thing's defaults live, and its choices as a whole list: a choice set and cleared", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
-			assert.deepEqual(own.settings.value, { model: null, location: null, conversations: [] });
+			assert.deepEqual(own.settings.value, { model: null, location: null });
+			await until(own.choices, (list) => list !== undefined && list.rows.length === 0, within("no choices", ctx));
 			const model = { provider: "p1", model: "m1", thinking: "low" } as const;
 			await s.store.setModel({ agent, model }, context);
-			await s.store.setCompaction({ agent, conversation: MAIN_CONVERSATION, compaction: null }, context);
-			const settings = await until(
-				own.settings,
-				(value) => value?.model !== null && value?.conversations.length === 1,
-				within("the choices", ctx),
-			);
-			assert.deepEqual(settings, {
-				model,
-				location: null,
-				conversations: [{ conversation: MAIN_CONVERSATION, compaction: null }],
-			});
+			await until(own.settings, (value) => value?.model?.model === "m1", within("the default model", ctx));
+			// The main conversation moved: its own choice; the move dropped: no choice of its own left.
+			const location = { machine: "box", folder: "/w" };
+			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+			const choices = await until(own.choices, (list) => list?.rows.length === 1, within("the choice", ctx));
+			assert.deepEqual(choices, { rows: [{ conversation: MAIN_CONVERSATION, location }], moreAfter: false });
+			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+			await until(own.choices, (list) => list?.rows.length === 0, within("the move dropped", ctx));
+			assert.deepEqual(own.settings.value, { model, location: null });
 		});
 	});
 });

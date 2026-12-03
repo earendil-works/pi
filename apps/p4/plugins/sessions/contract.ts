@@ -155,8 +155,8 @@ export const AgentKind = defineThing("sessions.agent", {
 		model: ModelChoiceOrNull,
 		/** Where new top-level conversations work. */
 		location: LocationOrNull,
-		/** Each conversation's own choices; an entry goes when its conversation ends. */
-		settings: arr(ConversationSetting),
+		/** Each conversation's own choices, whole; an entry goes when its conversation ends. */
+		settings: listOf(ConversationSetting),
 	},
 	methods: {
 		/** Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`). */
@@ -316,29 +316,25 @@ export const ReportAnswer = union([
 /** What a report did (see `ReportAnswer`). */
 export type ReportAnswer = Static<typeof ReportAnswer>;
 
-/** What the session's worker follows: the defaults for new top-level conversations and each conversation's own. */
-export const FollowedSettings = obj({
-	model: ModelChoiceOrNull,
-	location: LocationOrNull,
-	conversations: arr(ConversationSetting),
-});
+/** The session's defaults the worker follows: the model and location new top-level conversations get. */
+export const FollowedSettings = obj({ model: ModelChoiceOrNull, location: LocationOrNull });
 
-/** What the session's worker follows (see `FollowedSettings`). */
+/** The session's defaults the worker follows (see `FollowedSettings`). */
 export type FollowedSettings = Static<typeof FollowedSettings>;
 
 /**
  * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
- * archived or removed, it is denied): the settings its agents follow (`null` until the agent thing's row is there),
- * and its reports, fenced by the worker's incarnation and `seq`. A report's count is the worker's own: `busy` the
- * reported conversations with a run, the main one included; a conversation's run changing names it in `conversations`, and
- * the main one's is `run` too.
+ * archived or removed, it is denied): what its agents follow, the session's defaults (`settings`, `null` until the
+ * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
+ * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
+ * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
  */
 export const OwnAgent = remote("sessions.own-agent", {
 	version: 1,
 	params: { session: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { settings: union([FollowedSettings, nul()]) },
+	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting) },
 	methods: { report: method(Report, ReportAnswer) },
 });
 

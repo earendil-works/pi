@@ -1,7 +1,7 @@
 // `OwnAgent` served (target §9, "A is served on the server"): a session's worker's object on the server, admitted for
 // that worker only and only while the session is a workspace of the World (archived or removed it is denied, which is
-// how the worker learns its session's work ended: section "Archived"). It gives the settings the worker's agents follow
-// (the agent thing's desired values and each conversation's own choices, live) and takes the worker's reports: the
+// how the worker learns its session's work ended: section "Archived"). It gives what the worker's agents follow (the
+// agent thing's desired values, live, and each conversation's own choices, a whole list) and takes its reports: the
 // store applies one through the fence with the worker's incarnation (Chord's, never the report's); once applied, the
 // session's facts are published (`facts.ts`: only when the World shows others) before the report is answered.
 
@@ -19,7 +19,7 @@ import { Gives } from "../things/contract.server.ts";
 import { type FollowedSettings, OwnAgent } from "./contract.ts";
 import { FactsPublisher } from "./facts.ts";
 import { messages } from "./messages.ts";
-import { AgentStore, WHOLE } from "./store.ts";
+import { AgentStore } from "./store.ts";
 
 /** Serves `OwnAgent` on `host`. */
 export function serveOwnAgent(host: FacetHost<P4Principal>): void {
@@ -31,12 +31,12 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 			const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
 			// No agent thing has the empty id: while A's row isn't there, the choices read are none.
 			const agent = self.derive([row], ([{ rows }]) => ({ agent: rows[0]?.agent ?? "" }));
-			const chosen = self.liveQuery(store.settings.of, agent, WHOLE);
 			return {
-				settings: self.derive([row, chosen], ([{ rows }, { rows: conversations }]): FollowedSettings | null => {
+				settings: self.derive([row], ([{ rows }]): FollowedSettings | null => {
 					const [own] = rows;
-					return own === undefined ? null : { model: own.model, location: own.location, conversations };
+					return own === undefined ? null : { model: own.model, location: own.location };
 				}),
+				choices: self.list("choices", [[store.settings.of, agent]]).value,
 				report: async (report, ctx) => {
 					const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);
 					if (answer.kind !== "applied") return answer;

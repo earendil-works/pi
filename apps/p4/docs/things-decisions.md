@@ -1990,6 +1990,11 @@ builds it.
        older copy saw newer data under its older type, and each thing came twice).
      - **The list of what the worker reported is `conversations`** (`ConversationInfo`): the main conversation and the
        subagents, keyed by conversation.
+     - **The conversations and their choices are whole lists:** the agent thing's `conversations` and `settings`, read
+       with `self.list` without options; `OwnAgent` gives the session's model and location (`settings`) and the
+       choices (`choices`, a whole list the worker follows), so a change of the defaults alone keeps the worker's map
+       of choices and the harness applies no conversation's entry again. Rejected: a huge `first` standing for "no
+       end", and a stated bound (nothing in the design limits a session's conversations).
      - **The session defaults' form numbers each edit:** a save sends the person's changes over the live value, and its
        answer clears a field only while its edit is the one that save sent, so an edit made meanwhile stays, also one
        back to the sent value. Rejected: clearing by value.
