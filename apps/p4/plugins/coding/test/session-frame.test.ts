@@ -20,9 +20,31 @@ import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
-import { codingWorld } from "./world.ts";
+import { type CodingWorld, codingWorld } from "./world.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
+
+/** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
+function readMarkIs(w: CodingWorld, value: number): Promise<void> {
+	return w.page.server.host.root(
+		async (ctx) => {
+			const p3 = await ctx.get(Workspace, { workspace: w.p3 });
+			await until(
+				p3.children,
+				(list) =>
+					list?.rows.some(
+						(row) =>
+							row.id === w.deployFix &&
+							row.presence.kind === "present" &&
+							row.presence.marks[ReadAt.name] === value,
+					) === true,
+				within(`the read mark at ${value}`, ctx),
+			);
+		},
+		context,
+		{ principal: { kind: "person", id: w.page.as.id, name: w.page.as.name } },
+	);
+}
 /** A test plugin that writes a finished answer into a session's main conversation. */
 const ANSWER = "test/plugins/transcript-answer";
 /** A test plugin whose contributed composer only marks that it is mounted. */
@@ -63,26 +85,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
-			/** Waits until Anna's stored read mark on Deploy fix is `value` (her row in p3's children, as the server has it). */
-			const readMark = (value: number) =>
-				w.page.server.host.root(
-					async (ctx) => {
-						const p3 = await ctx.get(Workspace, { workspace: w.p3 });
-						await until(
-							p3.children,
-							(list) =>
-								list?.rows.some(
-									(row) =>
-										row.id === w.deployFix &&
-										row.presence.kind === "present" &&
-										row.presence.marks[ReadAt.name] === value,
-								) === true,
-							within(`the read mark at ${value}`, ctx),
-						);
-					},
-					context,
-					{ principal: person },
-				);
+			const readMark = (value: number) => readMarkIs(w, value);
 			// Anna read up to 1; the session answered at 1000: unread.
 			await w.page.server.host.root(
 				async (ctx) =>
@@ -123,6 +126,20 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await readMark(2000);
 			// The page has had the answers (the refusal came first on the link) and drawn after them.
 			await frames(browser);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("marks the session read from a transcript that reports as it mounts (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/coding-transcript-mount"]);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-test-mount-transcript]") !== null`);
+			await readMarkIs(w, 4000);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

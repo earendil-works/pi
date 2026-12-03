@@ -3030,14 +3030,23 @@ const unreadSession = unread(ReadAt, SessionSummary.field("answeredAt"));
 serveMarks(host, [ReadAt]);                                       // sessions/server.ts: a mark nobody serves is refused
 
 // marking read: whatever shows the session, with the newest answer shown (in the coding app its session frame, from
-// the transcript's onShown); a lower value than the stored one is refused (`markBelow`), which whatever marks read
-// takes as done (another device read further)
-const marks = useHeld(MyMarks, {});
-action.run((ctx) =>
-  marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answer.at }, ctx).catch((error: unknown) => {
-    if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
-  }),
-);
+// the transcript's onShown); a report before the reader's marks are held waits for them; a lower value than the
+// stored one is refused (`markBelow`), which is done
+const marks = useHeld(MyMarks, {});                                // none until this component has taken it
+const waiting = useRef<number | undefined>(undefined);             // the newest answer reported meanwhile
+const onShown = (answeredAt: number) => {
+  if (marks === undefined) waiting.current = answeredAt;
+  else void marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx)
+    .catch((failure) => {
+      if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) reportError(..., failure, ctx);
+    });
+};
+useEffect(() => {                                                  // written once the marks are held
+  const at = waiting.current;
+  if (marks === undefined || at === undefined) return;
+  waiting.current = undefined;
+  onShown(at);
+}, [marks]);
 ```
 
 `MyMarks.set` checks the mark's schema and that the person is present in the session, refusing alike for a session that

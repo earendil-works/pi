@@ -911,11 +911,12 @@ export default defineFacet((_host, self) => {
 ```tsx
 // acme-active/active-sessions.tsx: the sessions below a workspace that are working or failed, beside the
 // transcript of the one selected.
-import { isChordError, MAIN_CONVERSATION, MyMarks, ReadAt } from "@earendil-works/p4/v1";
+import { isChordError, MAIN_CONVERSATION, MyMarks, ReadAt, type Reference } from "@earendil-works/p4/v1";
 import {
   messageOf, type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useComponent, useHeld,
   useMessages, useSelection,
 } from "@earendil-works/p4/v1/web";
+import { useEffect, useRef } from "react";
 import { messages } from "./messages.ts";
 import { ActiveSessionsView } from "./views.ts";
 
@@ -932,17 +933,28 @@ export function ActiveSessions({ workspace, route }: WorkspaceViewProps<string |
   const rows = useSelection(ActiveSessionsView, { under: workspace });
   const selected = route.value;
   const action = useAction();
-  const marks = useHeld(MyMarks, {});
+  const marks = useHeld(MyMarks, {});                              // none until this component has taken it
   // What shows a session marks it read: the newest answer the transcript reports shown (a transcript sets no mark).
-  // A lower value than the stored one (another device read further) is refused with `markBelow`: done, not an error.
-  const markRead = (session: string) => (answeredAt: number) =>
-    action.run((ctx) =>
-      marks!
-        .set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx)
-        .catch((error: unknown) => {
-          if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
-        }),
-    );
+  // A report before the marks are held waits for them; a lower value than the stored one (`markBelow`) is done.
+  const waiting = useRef<{ session: string; at: number } | undefined>(undefined);
+  const write = (held: Reference<typeof MyMarks>, session: string, at: number) =>
+    action.run(async (ctx) => {
+      try {
+        await held.set({ workspace: session, row: session, mark: ReadAt.name, value: at }, ctx);
+      } catch (failure) {
+        if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
+      }
+    });
+  useEffect(() => {
+    const kept = waiting.current;
+    if (marks === undefined || kept === undefined) return;
+    waiting.current = undefined;
+    write(marks, kept.session, kept.at);
+  }, [marks]);
+  const markRead = (session: string) => (answeredAt: number) => {
+    if (marks === undefined) waiting.current = { session, at: answeredAt };
+    else write(marks, session, answeredAt);
+  };
   const Mark = useComponent(SessionMark);
   if (rows.kind !== "ready") return null;
   return (

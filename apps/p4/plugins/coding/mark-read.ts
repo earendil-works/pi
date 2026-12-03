@@ -12,11 +12,15 @@ import { messageOf } from "../things/contract.web.ts";
 /** The `onShown` that marks session `session` read up to the answer shown. */
 export function useMarkRead(session: string): (answeredAt: number) => void {
 	const marks = useHeld(MyMarks, {});
-	// The newest answer shown while the marks weren't held yet.
+	// The newest answer reported while the reader's marks weren't held yet; written once they are.
 	const waiting = useRef<number | undefined>(undefined);
-	const write = useCallback(
+	const report = useCallback(
 		(answeredAt: number) => {
-			marks!
+			if (marks === undefined) {
+				waiting.current = answeredAt;
+				return;
+			}
+			marks
 				.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, BACKGROUND_CONTEXT)
 				.catch((failure: unknown) => {
 					if (isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow") return;
@@ -26,15 +30,10 @@ export function useMarkRead(session: string): (answeredAt: number) => void {
 		[marks, session],
 	);
 	useEffect(() => {
-		if (marks === undefined || waiting.current === undefined) return;
-		write(waiting.current);
+		const answeredAt = waiting.current;
+		if (marks === undefined || answeredAt === undefined) return;
 		waiting.current = undefined;
-	}, [marks, write]);
-	return useCallback(
-		(answeredAt: number) => {
-			if (marks === undefined) waiting.current = answeredAt;
-			else write(answeredAt);
-		},
-		[marks, write],
-	);
+		report(answeredAt);
+	}, [marks, report]);
+	return report;
 }
