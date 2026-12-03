@@ -185,8 +185,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						(await ctx.get(SessionAgent, { session: running, caller: w.world.caller })).answer.value!.agent,
 					context,
 				);
-				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness): its
-				// model is chosen in the agent thing's store, past the check of offered models (as the sessions plugin's walk).
+				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness):
+				// its model is chosen in the agent thing's store, past the check of offered models (as the sessions
+				// plugin's walk).
 				await w.world.page.server.host.root(
 					async (ctx) =>
 						(await ctx.get(AgentStore, {})).setModel(
@@ -200,8 +201,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.enter();
 				await w.world.shows("[data-composer-stop]");
-				// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of one
-				// space (the button shows Send then); Stop's rule is the field Elanor calls empty.
+				// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of
+				// one space (the button shows Send then); Stop's rule is the field Elanor calls empty.
 				for (const draft of ["a draft", " "]) {
 					await w.world.page.browser.type("[data-message]", draft);
 					await w.world.shows("[data-composer-send]");

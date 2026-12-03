@@ -1,6 +1,6 @@
 // The transcript bench (`bench/transcript.ts`) in the result format: run quick (300 entries), it records per viewport
-// the opening, the streaming's script time per frame (p95), long tasks and frame interval, the scroll's dropped frames and
-// the page's heap, and the worker's view mapping per commit, with the default thresholds. It needs a browser
+// the opening, the streaming's script time per frame (p95), long tasks and frame interval, the scroll's dropped frames
+// and the page's heap, and the worker's view mapping per commit, with the default thresholds. It needs a browser
 // (`CHROMIUM_BIN`), as the page tests do.
 
 import assert from "node:assert/strict";

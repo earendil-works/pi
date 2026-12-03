@@ -48,7 +48,9 @@ export const TranscriptProbe = remote("transcript-probe.writer", {
 		note: method(obj({ from: str(), text: str() })),
 		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
 		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
-		/** Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`. */
+		/**
+		 * Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`.
+		 */
 		slot: method(obj({ tool: str(), what: str(), status: str(), output: str() }), str()),
 		/** Appends a result of `tool` whose call no entry holds (as one whose call lies above a window). */
 		orphan: method(obj({ tool: str(), result: str() })),

@@ -1,6 +1,6 @@
 // Heights before a row is measured (p2's estimate per row kind): a text row's lines from its text's length over the
-// column's width, an image's exact size from its reference, a fixed height for the rest; each kind's estimates scaled by
-// how far its measured rows were off, so the next ones land closer.
+// column's width, an image's exact size from its reference, a fixed height for the rest; each kind's estimates scaled
+// by how far its measured rows were off, so the next ones land closer.
 
 /** What the estimator needs of a row: its kind, its text's length, and its images' sizes. */
 export type Estimable = {

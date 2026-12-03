@@ -203,9 +203,9 @@ Registries a facet contributes to (one value per registry, an array for several 
 registries (server); `Translations` (server, page); `pluginTitle`, `Components` (page); `HarnessPlugins`, `MachineEnvs`
 (worker); an app's own `defineRegistry`. The helpers collect their calls into a facet's one contribution: `thingPage`,
 `workspacePage`, `interfaceHeading`, `interfaceViews`, `personView`, `groupView`, `workspaceView`, `appView`,
-`preferenceView`, `toolCard`, `entryRenderer` (page), `thingHarness` (worker, a kind's or an interface's). `thingServer`,
-`workspaceServer` and `thingInterface` contribute each kind, workspace kind or interface from an object of its own
-(`<name>.kind`); a second plugin serving the same name fails to load.
+`preferenceView`, `toolCard`, `entryRenderer` (page), `thingHarness` (worker, a kind's or an interface's).
+`thingServer`, `workspaceServer` and `thingInterface` contribute each kind, workspace kind or interface from an object
+of its own (`<name>.kind`); a second plugin serving the same name fails to load.
 
 ## Fine print: bounds and exact rules
 

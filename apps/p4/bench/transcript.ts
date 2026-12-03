@@ -1,8 +1,8 @@
 // The transcript's numbers (ERNDL-1267; performance.md, "The transcript"): a real server with the sessions, harness and
-// transcript plugins and the transcript probe (`test/plugins/transcript-probe`), a session whose main conversation holds
-// the fixture (2,000 entries: 30 % person messages, 30 % answers with Markdown and code, 40 % tool calls with outputs up
-// to 200 lines; 300 in a quick run), the probe's page in a headless Chromium at the phone's viewport with its CPU slowed
-// 4 times and at the desktop's unslowed. Measured, per viewport:
+// transcript plugins and the transcript probe (`test/plugins/transcript-probe`), a session whose main conversation
+// holds the fixture (2,000 entries: 30 % person messages, 30 % answers with Markdown and code, 40 % tool calls with
+// outputs up to 200 lines; 300 in a quick run), the probe's page in a headless Chromium at the phone's viewport with
+// its CPU slowed 4 times and at the desktop's unslowed. Measured, per viewport:
 // - opening: the page opened to the newest rows painted (targets 150 ms desktop, 400 ms phone);
 // - streaming at the end, one growing answer, a delta every 20 ms (50 a second): the page's script time per frame at
 //   the 95th percentile (a CPU profile of the page's main thread sampled every 100 µs, its script samples summed per

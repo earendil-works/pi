@@ -2128,8 +2128,8 @@ builds it.
        changed, and listeners hear once per animation frame. A token re-renders the streaming row alone.
      - **Markdown by block:** settled blocks are lexed once and drawn once (memoized by their source); only the open
        last block is lexed again as text arrives.
-     - **Only rows near the viewport:** those within 1.5 viewports each way, between two spacers; heights measured by one
-       `ResizeObserver` per list (a row leaving the DOM unobserved; a hidden list observing nothing), kept per
+     - **Only rows near the viewport:** those within 1.5 viewports each way, between two spacers; heights measured by
+       one `ResizeObserver` per list (a row leaving the DOM unobserved; a hidden list observing nothing), kept per
        conversation for the 8 shown last by the plugin's page facet (no module-level map), estimated per row kind
        before that. Following the end only until the reader's own input scrolls away (the browser's anchoring as rows
        grow is not the reader's); the end holds its room while the agent writes; content above keeps the first

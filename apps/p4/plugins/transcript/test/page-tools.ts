@@ -8,7 +8,9 @@
 
 import type { Browser } from "@earendil-works/p4/v1/testing";
 
-/** Counts each row's renders per commit in `window.rowRenders` (by row key) and the frames drawn in `window.frameCount`. */
+/**
+ * Counts each row's renders per commit in `window.rowRenders` (by row key) and the frames drawn in `window.frameCount`.
+ */
 export const COUNT_RENDERS = `(() => {
 	window.rowRenders = {};
 	window.frameCount = 0;
@@ -79,7 +81,9 @@ export async function beforeLoad(browser: Browser, source: string): Promise<stri
 	return identifier;
 }
 
-/** The scroller's state: its position, heights, whether at the end, and the rows drawn (key and top in the viewport). */
+/**
+ * The scroller's state: its position, heights, whether at the end, and the rows drawn (key and top in the viewport).
+ */
 export type Scrolled = {
 	readonly top: number;
 	readonly height: number;
@@ -142,7 +146,9 @@ export async function loadAll(browser: Browser): Promise<void> {
 	}
 }
 
-/** A wheel turn up over the transcript, as a reader's: the list stops following the end ("Jump to latest") and rests. */
+/**
+ * A wheel turn up over the transcript, as a reader's: the list stops following the end ("Jump to latest") and rests.
+ */
 export async function leaveTheEnd(browser: Browser): Promise<void> {
 	await wheel(browser, -300);
 	await browser.wait(`document.querySelector("[data-transcript-jump]") !== null`);

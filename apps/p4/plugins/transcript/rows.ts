@@ -1,8 +1,8 @@
 // The transcript's rows (pure): the committed part from the entries the page holds, recomputed only when they change (a
-// commit appended, a page loaded), never per token; and the live tail (the streaming answer, queued inputs, a compaction
-// running, a failed run) from the live slices. A turn's consecutive tool calls are one `activity` row, its words from
-// the cards' summaries; opened, its calls (and the thoughts between them) follow it as rows of their own, so the list
-// virtualizes them like any row. Every row comes from the row cache: an unchanged row is the same object.
+// commit appended, a page loaded), never per token; and the live tail (the streaming answer, queued inputs, a
+// compaction running, a failed run) from the live slices. A turn's consecutive tool calls are one `activity` row, its
+// words from the cards' summaries; opened, its calls (and the thoughts between them) follow it as rows of their own, so
+// the list virtualizes them like any row. Every row comes from the row cache: an unchanged row is the same object.
 
 import type { JsonObject } from "@earendil-works/p4/v1";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";

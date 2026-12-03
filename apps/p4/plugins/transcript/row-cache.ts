@@ -1,6 +1,7 @@
-// The rows' identity cache (the performance rule: an unchanged row is the same object, so its memoized component skips):
-// a row is kept by its key with the inputs it was built from, compared one by one by identity, and built again only when
-// one of them changed. Keys not seen in a pass are dropped at its end, so the cache holds what the transcript holds.
+// The rows' identity cache (the performance rule: an unchanged row is the same object, so its memoized component
+// skips): a row is kept by its key with the inputs it was built from, compared one by one by identity, and built again
+// only when one of them changed. Keys not seen in a pass are dropped at its end, so the cache holds what the transcript
+// holds.
 
 /** Rows by key, each with the inputs it was built from. */
 export class RowCache<R> {

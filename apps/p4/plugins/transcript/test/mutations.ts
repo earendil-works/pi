@@ -2,8 +2,8 @@
 // references, the rows' identity cache, the live slices notified per key once per frame, the
 // open block's lex, the DOM bound, anchoring by hand, the kept heights' bound, a row leaving the DOM unobserved,
 // following only the reader's input, and rows memoized.
-// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
-//   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
+// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
+// test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
 
@@ -93,13 +93,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PAGE,
 		fails: "row rendered",
 	},
-	// Left out: "the model's subscribe is one function for its life" (round 1's must 1: a `.bind` at each render let go of
-	// the view and lost what was pending). Not observable from the page: the skeleton gate (`Held` in
+	// Left out: "the model's subscribe is one function for its life" (round 1's must 1: a `.bind` at each render let go
+	// of the view and lost what was pending). Not observable from the page: the skeleton gate (`Held` in
 	// `transcript-view.tsx`) keeps a subscription of its own while a conversation shows, so the view stays followed even
 	// with the binds back, and the page case "without a composer, a running call committed with its entry shows running"
 	// passes either way (it guards the scenario, not the cause). The guards of the cause are the next rule (closing the
-	// live store settles what is pending: a re-subscription loses nothing) and the skeleton gate's subscription; a stable
-	// `subscribe` is then a cost rule (no unsubscribe and subscribe per render).
+	// live store settles what is pending: a re-subscription loses nothing) and the skeleton gate's subscription; a
+	// stable `subscribe` is then a cost rule (no unsubscribe and subscribe per render).
 	{
 		rule: "closing the live store settles what is pending",
 		file: `${T}/live-store.ts`,

@@ -2,8 +2,8 @@
 // Enter sends and Shift+Enter adds a line (never while an input method composes: Elanor's rule); the text empties at
 // once, and a refused send comes back with its reason in a notice above the field, before what was written since; Stop
 // takes Send's place while the agent works for a holder with Stop and only while the field is empty, and Escape
-// stops then too (not while something is written). The draft lives in page state for the page's life, under its key. Its layout, focus and keyboard rules and
-// drafts kept across reloads are ERNDL-1325's.
+// stops then too (not while something is written). The draft lives in page state for the page's life, under its key.
+// Its layout, focus and keyboard rules and drafts kept across reloads are ERNDL-1325's.
 
 import { type ComposerSubmitDetails, type ComposerValue, Composer as Elanor } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";

@@ -1,7 +1,7 @@
 // STAND-IN for Elanor's Ticker (Max's specs name it for the agent's work; replaced by Elanor's component once it has
-// one). A turn's run of tool calls as one quiet row: its words (the cards' summaries: "Ran 4 commands, edited 2 files"),
-// a spinner word while a call runs, the count of failures; pressed, it opens to the calls, which the transcript draws as
-// rows of their own (virtualized like any row). Built from Elanor's `Collapsible` trigger and text.
+// one). A turn's run of tool calls as one quiet row: its words (the cards' summaries: "Ran 4 commands, edited 2
+// files"), a spinner word while a call runs, the count of failures; pressed, it opens to the calls, which the
+// transcript draws as rows of their own (virtualized like any row). Built from Elanor's `Collapsible` trigger and text.
 
 import { Collapsible } from "@earendil-works/elanor-react";
 import { ExpandLessIcon, ExpandMoreIcon, StepsIcon } from "@earendil-works/p4/v1/web";

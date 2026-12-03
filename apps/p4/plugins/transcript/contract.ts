@@ -34,8 +34,8 @@ export const ImageRef = union([
 export type ImageRef = Static<typeof ImageRef>;
 
 /**
- * An image part as the feed sends it, in place of pi-ai's `{ type: "image", data, mimeType }`: its type, where its bytes
- * are, and its size in pixels when its header says it (`null` otherwise), so a row lays it out before it loads.
+ * An image part as the feed sends it, in place of pi-ai's `{ type: "image", data, mimeType }`: its type, where its
+ * bytes are, and its size in pixels when its header says it (`null` otherwise), so a row lays it out before it loads.
  */
 export type ImageReference = {
 	readonly type: "image";

@@ -1,7 +1,7 @@
 // The agent's answer (Max's Answer spec): Elanor's `Message` without a bubble, its Markdown (the stand-in, by block),
 // its thinking folded under "Thought", and below a finished answer one quiet row: Copy answer and its time. A note
-// between steps has no footer. The streaming answer is the same row, keyed as its committed entry will be, its text from
-// the live slice: only it re-renders per frame, and its Markdown lexes only its open block.
+// between steps has no footer. The streaming answer is the same row, keyed as its committed entry will be, its text
+// from the live slice: only it re-renders per frame, and its Markdown lexes only its open block.
 
 import { Collapsible, CopyButton, Message } from "@earendil-works/elanor-react";
 import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";

@@ -57,10 +57,10 @@ export function scriptP95(profile: CpuProfile, frameStarts: readonly number[]): 
 }
 
 /**
- * The page's `performance.now()` times on the profile's clock, in microseconds: `CLOCK_MARK` ran from `from` to `to` (the
- * page's milliseconds), and its first and last samples, each up to one sampling interval (`interval`, microseconds)
- * inside that span, place it. A mark whose samples span less (the sampler missed its start or end) can't place the
- * clock within that bound, and throws: the measurement fails rather than shifting every frame.
+ * The page's `performance.now()` times on the profile's clock, in microseconds: `CLOCK_MARK` ran from `from` to `to`
+ * (the page's milliseconds), and its first and last samples, each up to one sampling interval (`interval`,
+ * microseconds) inside that span, place it. A mark whose samples span less (the sampler missed its start or end) can't
+ * place the clock within that bound, and throws: the measurement fails rather than shifting every frame.
  */
 export function pageClock(profile: CpuProfile, from: number, to: number, interval: number): (ms: number) => number {
 	const mark = nodesWhere(profile, (name) => name === CLOCK_MARK);

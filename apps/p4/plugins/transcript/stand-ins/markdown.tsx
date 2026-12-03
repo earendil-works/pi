@@ -5,7 +5,8 @@
 // tables and rules as Elanor's `List`, `Blockquote`, `CodeSnippet`, `Table`, `Separator`. Not here (the spec's later
 // parts): maths, diagrams, task lists' checkboxes, highlighting. HTML stays text as written; only web and mail
 // addresses are links (a new tab); a picture is a link named by its description (pictures from other sites are not
-// drawn). Each block is drawn by a component memoized by its source, so a settled block of a streaming answer draws once.
+// drawn). Each block is drawn by a component memoized by its source, so a settled block of a streaming answer draws
+// once.
 
 import {
 	Blockquote,
@@ -30,7 +31,7 @@ export function Markdown({ blocks }: { readonly blocks: readonly Block[] }) {
 	return (
 		<Prose data-transcript-markdown="">
 			{blocks.map((block, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a block's parts are its tokens in their place; the same source has the same parts.
+				// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 				<BlockView key={index} block={block} />
 			))}
 		</Prose>
@@ -70,7 +71,7 @@ function blockOf(token: Token): ReactNode {
 					render={list.ordered ? <ol start={list.start === "" ? undefined : Number(list.start)} /> : undefined}
 				>
 					{list.items.map((item, index) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: a block's parts are its tokens in their place; the same source has the same parts.
+						// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 						<List.Item key={index}>{item.tokens.map((child, at) => keyed(blockOf(child), at))}</List.Item>
 					))}
 				</List.Root>
@@ -110,7 +111,7 @@ function tableOf(table: Tokens.Table): ReactNode {
 				<Table.Head>
 					<Table.Row>
 						{table.header.map((cell, index) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: a block's parts are its tokens in their place; the same source has the same parts.
+							// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 							<Table.HeaderCell key={index} style={{ textAlign: align(index) }}>
 								{inlinesOf(cell.tokens)}
 							</Table.HeaderCell>
@@ -119,10 +120,10 @@ function tableOf(table: Tokens.Table): ReactNode {
 				</Table.Head>
 				<Table.Body>
 					{table.rows.map((row, at) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: a block's parts are its tokens in their place; the same source has the same parts.
+						// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 						<Table.Row key={at}>
 							{row.map((cell, index) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: a block's parts are its tokens in their place; the same source has the same parts.
+								// biome-ignore lint/suspicious/noArrayIndexKey: one source's tokens keep their places.
 								<Table.Cell key={index} style={{ textAlign: align(index) }}>
 									{inlinesOf(cell.tokens)}
 								</Table.Cell>

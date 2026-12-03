@@ -1,8 +1,8 @@
 // A call as its card sees it (`cards.ts`): its status from its result (its last diagnostic: interrupted, cancelled; its
 // error flag), else from its live slot (sleeping and waiting as parked), else pending while the run goes on and
 // interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text,
-// images, a script's listed calls); the activity row's words from the cards' summaries and the generic words (also for a
-// call known only by its result).
+// images, a script's listed calls); the activity row's words from the cards' summaries and the generic words (also for
+// a call known only by its result).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

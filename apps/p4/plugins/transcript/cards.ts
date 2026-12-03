@@ -1,7 +1,7 @@
 // A tool call as its card sees it (target §18, "Tool cards"): the call's fields from Durable's live slot while it runs
 // (`pending`, `running`, `sleeping` and `waiting` as `parked`, `done`) with its running output and `details()`, then
-// from its result entry (its text, `details`, images, diagnostics; code mode's nested calls from its `details.calls`); how it
-// ended from the result's last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and
+// from its result entry (its text, `details`, images, diagnostics; code mode's nested calls from its `details.calls`);
+// how it ended from the result's last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and
 // `abandoned`: cancelled). And the activity row's words: each tool's card's summary for its calls, in the order the
 // tools were first called, the generic words for a tool without a card.
 
@@ -79,7 +79,8 @@ export function toolCallOf(
 	}
 	const message = result.model?.[0] as unknown as ResultMessage;
 	const diagnostics = diagnosticsOf(result);
-	// Only code mode's result lists a script's calls in `details.calls` (its schema); another tool's details are its own.
+	// Only code mode's result lists a script's calls in `details.calls` (its schema); another tool's details are its
+	// own.
 	const listed =
 		call.name === CODEMODE_TOOL
 			? (message.details as { calls?: readonly ListedCall[] } | undefined)?.calls

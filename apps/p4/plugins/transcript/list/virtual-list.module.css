@@ -1,6 +1,7 @@
 /*
  * The transcript's virtual list: a scroller filling its pane, its content a column (the transcript's reading width,
- * centered), the spacers never chosen as scroll anchors, and "Jump to latest" over the lower edge. Elanor's tokens only.
+ * centered), the spacers never chosen as scroll anchors, and "Jump to latest" over the lower edge. Elanor's tokens
+ * only.
  */
 
 .list {

@@ -57,17 +57,18 @@ export default defineFacet((host) => {
 		({ conversation }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
-			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as its
-			// caller's context lets it, and for the conversation, which a key of no conversation of the session refuses.
+			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
+			// its caller's context lets it, and for the conversation, which a key of no conversation of the session
+			// refuses.
 			const open = async (ctx: Context): Promise<{ harness: OpenHarness; conversation: Conversation }> => {
 				const value = await until(harness, (found) => found !== undefined, ctx);
 				const found = await value!.durable.conversation(id, ctx);
 				if (found === undefined) throw invalid("args", `transcript: no conversation ${conversation} here`);
 				return { harness: value!, conversation: found };
 			};
-			// Every holder reads: each of the agent thing's ticks gives Read (target §3: an editing tick gives the reading one),
-			// and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop does; so must
-			// ERNDL-1266's archive tick, at Stop's level), or its holders would follow a view they may not read.
+			// Every holder reads: each of the agent thing's ticks gives Read (target §3: an editing tick gives the reading
+			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop does;
+			// so must ERNDL-1266's archive tick, at Stop's level), or its holders would follow a view they may not read.
 			const followed = self.get(Followed, { conversation });
 			return {
 				view: () => followed.view,
@@ -88,8 +89,8 @@ export default defineFacet((host) => {
 					const raw = await until(followed.raw, () => true, ctx);
 					return imageBytes(queuedContent(raw, ref.item), ref.part);
 				},
-				// The admission carries no identity, so the request id is scoped by itself alone: two writers who pick the same
-				// id send once. Clients choose random ids.
+				// The admission carries no identity, so the request id is scoped by itself alone: two writers who pick the
+				// same id send once. Clients choose random ids.
 				submit: async ({ text, requestId }, ctx) => {
 					await (await open(ctx)).harness.submit(
 						conversation,

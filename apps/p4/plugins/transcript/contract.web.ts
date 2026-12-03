@@ -75,7 +75,9 @@ export const EntryRenderers = defineRegistry<
 	ReadonlyMap<string, TableItem<EntryRendererEntry>>
 >("transcript.entry-renderers", { version: 1 });
 
-/** Draws the entries of `entry`'s kind with `Render` in every transcript (its data typed by the kind, never checked). */
+/**
+ * Draws the entries of `entry`'s kind with `Render` in every transcript (its data typed by the kind, never checked).
+ */
 export function entryRenderer<D extends JsonValue>(
 	self: FacetSelf,
 	entry: Entry<D>,

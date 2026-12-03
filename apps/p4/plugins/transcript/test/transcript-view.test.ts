@@ -1,7 +1,8 @@
-// The transcript on a page (ERNDL-1267 tests 6 to 13b): a real server with the sessions, harness and transcript plugins,
-// a session in Team whose worker the page reaches through the route, the probe (`test/plugins/transcript-probe`)
-// writing its main conversation as Durable would; the probe's page shows the transcript above the composer. Each case
-// at the phone's viewport (light) and the desktop's (dark), each world ending with no error on the page or the server.
+// The transcript on a page (ERNDL-1267 tests 6 to 13b): a real server with the sessions, harness and transcript
+// plugins, a session in Team whose worker the page reaches through the route, the probe
+// (`test/plugins/transcript-probe`) writing its main conversation as Durable would; the probe's page shows the
+// transcript above the composer. Each case at the phone's viewport (light) and the desktop's (dark), each world ending
+// with no error on the page or the server.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -125,11 +126,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-${look.name}-${look.scheme}.png`);
 			});
 
-			// Opus, round 1 (must 1): drawn without a composer, the transcript let go of the view after every render and lost
-			// the live change committed with a new entry. This case guards the scenario, not that cause: the skeleton gate
-			// (`Held` in `transcript-view.tsx`) keeps a subscription of its own while the conversation shows, so the view stays
-			// followed even with a `.bind` back at every render. The cause's guards are live-store's "closing" case (a pending
-			// slice settled as the last subscriber leaves) and the skeleton gate's subscription (see `mutations.ts`).
+			// Opus, round 1 (must 1): drawn without a composer, the transcript let go of the view after every render and
+			// lost the live change committed with a new entry. This case guards the scenario, not that cause: the skeleton
+			// gate (`Held` in `transcript-view.tsx`) keeps a subscription of its own while the conversation shows, so the
+			// view stays followed even with a `.bind` back at every render. The cause's guards are live-store's "closing"
+			// case (a pending slice settled as the last subscriber leaves) and the skeleton gate's subscription (see
+			// `mutations.ts`).
 			it("without a composer, a running call committed with its entry shows running", async () => {
 				await w.page.open(`/probe?session=${deploy}&composer=0`);
 				await w.shows("[data-transcript-scroller] [data-row-key]");
@@ -146,8 +148,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// Opus, round 1 (should 3): "Start of conversation" showed before the view arrived, and for good for a key of no
-			// conversation.
+			// Opus, round 1 (should 3): "Start of conversation" showed before the view arrived, and for good for a key of
+			// no conversation.
 			it("shows a skeleton until the view arrives, never the start for a long conversation; a missing one says so", async () => {
 				await w.show(deploy);
 				assert.equal((await attributeValues(w.page, "data-transcript-edge")).includes("start"), false);
@@ -190,8 +192,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait("window.transcriptShown.includes(777)");
 			});
 
-			// Astra, round 1 (must 3, and its recheck): a pane made shorter at the end left the end below the viewport. The
-			// rows settle first (measured, at the end), so only the scroller's own resize can bring the end back.
+			// Astra, round 1 (must 3, and its recheck): a pane made shorter at the end left the end below the viewport.
+			// The rows settle first (measured, at the end), so only the scroller's own resize can bring the end back.
 			it("a height-only resize at the end keeps the newest row at the end", async () => {
 				await w.show(deploy);
 				await w.shows("[data-transcript-answer]");
@@ -508,9 +510,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(cards, (probe) => probe.busy({ on: false }, context));
 			});
 
-			// Astra, round 1 (must 7, and its recheck): a result whose call isn't loaded drew nothing, then its tool's card with
-			// made-up arguments. It is the generic card (the tool's name and the output) and the generic words until the call
-			// loads.
+			// Astra, round 1 (must 7, and its recheck): a result whose call isn't loaded drew nothing, then its tool's
+			// card with made-up arguments. It is the generic card (the tool's name and the output) and the generic words
+			// until the call loads.
 			it("a result whose call isn't loaded shows the generic card, never its tool's card", async () => {
 				const orphan = await w.session("Orphan");
 				await w.writer(orphan, (probe) => probe.orphan({ tool: "probe_tool", result: "lone" }, context));
