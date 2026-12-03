@@ -32,9 +32,10 @@ const RETRY_MAX_MS = 30_000;
 
 /**
  * Keeps the host link up until `context` aborts: each loss closes its channels (the relayed `/chord` links among them,
- * their loopback sockets closed), is reported and retried after a backoff. It connects replacing a host left behind, except after another host
- * with this server id replaced it (the relay protocol's "Host replacement"): then it waits for that one to leave (the
- * relay refuses it with 409 meanwhile) and never takes the server back, so two stand-ins never evict each other.
+ * their loopback sockets closed), is reported and retried after a backoff. It connects replacing a host left behind,
+ * except after another host with this server id replaced it (the relay protocol's "Host replacement"): then it waits
+ * for that one to leave (the relay refuses it with 409 meanwhile) and never takes the server back, so two stand-ins
+ * never evict each other.
  */
 export async function keepLink(config: RelayConfig, deps: LinkDeps, context: Context): Promise<void> {
 	const signal = context.abortSignal;

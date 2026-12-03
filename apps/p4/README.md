@@ -8,9 +8,10 @@ page its components, the page host and the view order), the notes kind (`plugins
 (`plugins/environments`: the machine interface, This device, the machine rule and picker), the sign-in plugin
 (`plugins/sign-in`: sign-ins by token, never a cookie, and the owner link), the harness, the pane grid
 (`plugins/layout`), the page's chrome (`plugins/chrome`) and the host bridge (`plugins/host-bridge`: the page's side
-of the channel to the macOS and Windows apps and the Radius shell that show it, ERNDL-1474). The other built-in kinds
-and the apps come with their own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari 26.2, Firefox 147
-or newer), and says so in one without it.
+of the channel to the macOS and Windows apps and the Radius shell that show it, [ERNDL-1474 Host bridge protocol v1:
+the spec every host implements](https://linear.app/earendil/issue/ERNDL-1474)). The other built-in kinds and the apps
+come with their own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari
+26.2, Firefox 147 or newer), and says so in one without it.
 
 ## The command
 

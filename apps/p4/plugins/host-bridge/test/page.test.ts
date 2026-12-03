@@ -1,10 +1,10 @@
 // The host bridge's page side in an app, in Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), on
-// p4's real server with a copy of the built-in plugins the test edits (`edited-pi.ts`). The test stands in for the app as ERNDL-1474
-// has it: a script that runs before the page's own defines the app's channel, WebKit's `piHost` message handler (or
-// WebView2's `chrome.webview.postMessage`), which records what the page sends (each message checked against the wire
-// format) and answers each page `hello` in this version with the app's `hello`: its current values with the next number
-// and its capabilities (`pointer`; `route` when a case asks). A change is `values` with the next number, the app's ask
-// after a commit its `hello` again. It also counts the page's `elementFromPoint` calls.
+// p4's real server with a copy of the built-in plugins the test edits (`edited-pi.ts`). The test stands in for the app
+// as ERNDL-1474 has it: a script that runs before the page's own defines the app's channel, WebKit's `piHost` message
+// handler (or WebView2's `chrome.webview.postMessage`), which records what the page sends (each message checked against
+// the wire format) and answers each page `hello` in this version with the app's `hello`: its current values with the
+// next number and its capabilities (`pointer`; `route` when a case asks). A change is `values` with the next number,
+// the app's ask after a commit its `hello` again. It also counts the page's `elementFromPoint` calls.
 //
 // In a browser the page is left as it is. The bridge says `hello` once, first, with its appearance (the system's), and
 // its route only to an app that speaks `route`. The app's values are applied, every property from its own value, at the
@@ -12,14 +12,14 @@
 // frame began, it sends `ready` with the values' number, in a task after that frame's callbacks; in WebView2 (the
 // Windows app) through `chrome.webview`. The app's `hello` is answered the same way once its frame was painted and the
 // next one began, also one whose values the page has already (it came late; older values are ignored); a change is not
-// answered; a change before the first `ready` or while a `hello` waits is the one the answer says, two frames after
-// it; of `hello`s close together only the latest is answered. A page restored from the back-forward cache says `hello`
+// answered; a change before the first `ready` or while a `hello` waits is the one the answer says, two frames after it;
+// of `hello`s close together only the latest is answered. A page restored from the back-forward cache says `hello`
 // again. A change updates the properties and the overlay, which fires one `geometrychange`, reading no declaration
 // block to tell a value is there. Malformed values, in the app's `hello` or a change, are ignored and reported, the
-// values before them kept, and nothing but `hello` comes without values; a change before a valid `hello` is not applied; a pointer before the app's `hello` is not
-// answered. An app's `hello` in another version is ignored quietly: the page stays as it is, with the browser's own
-// overlay and its own safe-area properties, says only `hello`, and answers no pointer. An overlay the page does not let
-// be replaced is reported, the rest works.
+// values before them kept, and nothing but `hello` comes without values; a change before a valid `hello` is not
+// applied; a pointer before the app's `hello` is not answered. An app's `hello` in another version is ignored quietly:
+// the page stays as it is, with the browser's own overlay and its own safe-area properties, says only `hello`, and
+// answers no pointer. An overlay the page does not let be replaced is reported, the rest works.
 //
 // The control under the app's pointer: answered at once with the values' number, nothing before a pointer; a control's
 // box, none over the empty part of p4's top bar (which marks itself for dragging), also for each of two free points in
@@ -33,15 +33,16 @@
 // switched on and off, the focus, a `:hover`, a transition. One `elementFromPoint` a frame while the pointer is in the
 // area, also after many moves, none before it came (text streaming, a resize) or once it left. Answered before the
 // first `ready` once the values came. An apply of the plugin takes over the current values (the app's answer to the new
-// bridge's `hello`), the overlay and its listeners, with this code's methods and one bridge (the stopped one says `bye`,
-// the new one `hello`; one answer about the pointer, none from the stopped one), also when the page put its own overlay
-// in the navigator's place since (which stays), and retires the stopped bridge's waiting answer; one that finds no app
-// channel any more takes the layout before off (an overlay the page put in place stays); one that brings a bridge of
-// another version keeps the layout as it is, says `hello` in its version and takes nothing of this version's app; one
-// that removes the bridge has it say `bye` after its last answer, and nothing after it, and gives the page back its own
-// layout (its own declarations before the bridge's, those it made since, also only in priority, also those the bridge
-// wrote over since, its own navigator property as it was; the emulated overlay's listeners told). A point's mark is read
-// once a look, and none for a control. Screenshots go to `SHOTS` (`/v1/testing`: `P4_SHOTS`, else `/tmp/p4-shots/`).
+// bridge's `hello`), the overlay and its listeners, with this code's methods and one bridge (the stopped one says
+// `bye`, the new one `hello`; one answer about the pointer, none from the stopped one), also when the page put its own
+// overlay in the navigator's place since (which stays), and retires the stopped bridge's waiting answer; one that finds
+// no app channel any more takes the layout before off (an overlay the page put in place stays); one that brings a
+// bridge of another version keeps the layout as it is, says `hello` in its version and takes nothing of this version's
+// app; one that removes the bridge has it say `bye` after its last answer, and nothing after it, and gives the page
+// back its own layout (its own declarations before the bridge's, those it made since, also only in priority, also those
+// the bridge wrote over since, its own navigator property as it was; the emulated overlay's listeners told). A point's
+// mark is read once a look, and none for a control. Screenshots go to `SHOTS` (`/v1/testing`: `P4_SHOTS`, else
+// `/tmp/p4-shots/`).
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -102,12 +103,12 @@ type AppOptions = {
 };
 
 /**
- * The app's stand-in, run before the page's scripts (no channel in a browser, `values` `undefined`): its channel records the
- * page's messages in `__sent` (for `ready` also its number, whether a frame began after the first contentful paint was
- * reported, whether it came in a task after that frame's callbacks, and the frames begun so far, in `__ready`), and
- * answers each page `hello` in this version, in a task of its own, with the app's `hello`: its current values
- * (`__current`, at first `values`) with the next number (`__sequence`). The frames begun in `__frames` (and at the first
- * contentful paint, `__contentfulAt`), and the page's `elementFromPoint` calls counted in `__points`.
+ * The app's stand-in, run before the page's scripts (no channel in a browser, `values` `undefined`): its channel
+ * records the page's messages in `__sent` (for `ready` also its number, whether a frame began after the first
+ * contentful paint was reported, whether it came in a task after that frame's callbacks, and the frames begun so far,
+ * in `__ready`), and answers each page `hello` in this version, in a task of its own, with the app's `hello`: its
+ * current values (`__current`, at first `values`) with the next number (`__sequence`). The frames begun in `__frames`
+ * (and at the first contentful paint, `__contentfulAt`), and the page's `elementFromPoint` calls counted in `__points`.
  */
 function appScript(values: unknown, options: AppOptions = {}): string {
 	return `(() => {
@@ -143,8 +144,8 @@ function appScript(values: unknown, options: AppOptions = {}): string {
 		let answered = false;
 		const pointerAtStart = ${JSON.stringify(options.pointerAtStart ?? null)};
 		const record = (message) => {
-			// The page's route, which the apps take no part in yet, in \`__told\`, apart from the messages the other cases
-			// pin; \`framed.test.ts\` pins its changes.
+			// The page's route, which the apps take no part in yet, in \`__told\`, apart from the messages the other
+			// cases pin; \`framed.test.ts\` pins its changes.
 			if (message.kind === "route") return void window.__told.push(JSON.parse(JSON.stringify(message)));
 			window.__sent.push(JSON.parse(JSON.stringify(message)));
 			if (message.kind === "ready") window.__ready.push({ sequence: message.sequence, contentful: window.__frames > window.__contentfulAt, afterFrame: !inFrame, frames: window.__frames });
@@ -426,8 +427,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			await ready(2);
 			// Their frame painted, then the next one begun.
 			assert.ok((await readies())[1]!.frames - (await browser.evaluate<number>("window.__changedAt")) >= 2);
-			// A page hidden says bye (the app covers it); restored from the back-forward cache it says hello again, which
-			// the app answers.
+			// A page hidden says bye (the app covers it); restored from the back-forward cache it says hello again,
+			// which the app answers.
 			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))`);
 			assert.deepEqual((await sent()).at(-1), { kind: "bye", version: VERSION });
 			await browser.evaluate(`dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))`);
@@ -1161,8 +1162,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			const at = { x: 600, y: 20 };
 			await move(at);
 			await answered("true");
-			// A change while no code listens (it came during the apply): the app's current values answer the next code's
-			// hello.
+			// A change while no code listens (it came during the apply): the app's current values answer the next
+			// code's hello.
 			const current: Values = {
 				...areas(DESKTOP.width, 60),
 				titlebarArea: { x: 90, y: 0, width: 1190, height: 60 },

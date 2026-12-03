@@ -10,10 +10,9 @@
 // not relayed (403); a relayed request's cookie and forwarded headers are not passed on, its body is; a WebSocket
 // channel echoes text and binary and closes with p4's close; a channel of no principal, another principal, a guest, a
 // forward or a stream is refused with 1008; a forwarded request on loopback without the stand-in's secret is refused
-// (403).
-// The owner's `/chord` link (its token as the page offers it) stays open as the owner and ends when the host link
-// drops. Replaced by another host (1012), the stand-in connects without `replace=1` (refused with 409 while that host is
-// there) until it is the host again; then a lost link reconnects with `replace=1`.
+// (403). The owner's `/chord` link (its token as the page offers it) stays open as the owner and ends when the host
+// link drops. Replaced by another host (1012), the stand-in connects without `replace=1` (refused with 409 while that
+// host is there) until it is the host again; then a lost link reconnects with `replace=1`.
 //
 // Every wait is named, with no deadline of its own (the case's timeout ends it and prints it), and a reply pending when
 // the host socket closes fails (Astra's review round 1: a fixture that stopped sending `end` left a case waiting for
@@ -466,16 +465,15 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 	});
 
 	/**
-	 * Signs the owner in as a relayed page does: its visit of the stand-in's route answers a page that goes to a fresh
-	 * owner link on the public origin, whose page posts the fragment's token; the sign-in's token it answers.
+	 * Signs the owner in as a relayed page does: its visit of the stand-in's route is redirected to a fresh owner link
+	 * on the public origin, whose page posts the fragment's token; the sign-in's token it answers.
 	 */
 	async function relayedSignIn(): Promise<string> {
 		const visit = await relay.http({ method: "GET", path: SIGN_IN_ROUTE, headers: [["Accept", "text/html"]] });
-		assert.equal(visit.kind === "response" && visit.status, 200);
-		const page = visit.kind === "response" ? visit.body.toString("utf8") : "";
-		const to = /location\.replace\(("[^"]*")\)/.exec(page)?.[1];
-		assert.ok(to !== undefined, page);
-		const link = new URL(JSON.parse(to) as string, PUBLIC_ORIGIN);
+		assert.equal(visit.kind === "response" && visit.status, 302);
+		const to = visit.kind === "response" ? visit.headers.get("location") : null;
+		assert.ok(to !== null);
+		const link = new URL(to, PUBLIC_ORIGIN);
 		assert.equal(link.pathname, "/_p4/sign-in/owner/");
 		const redeemed = await relay.http({
 			method: "POST",

@@ -2261,14 +2261,21 @@
 		return result;
 	}
 
-	// plugins/host-bridge/test/fixture/shim-v1.ts
-	var BACKGROUND_CONTEXT = void 0;
+	// src/api/v1/check-value.ts
 	function checkValue(schema, value) {
-		const validator = compile(schema);
+		let validator = validators.get(schema);
+		if (validator === void 0) {
+			validator = compile(schema);
+			validators.set(schema, validator);
+		}
 		if (validator.check(value)) return void 0;
 		const error = validator.errors(value)[0];
 		return `${error.path || "/"}: ${error.message}`;
 	}
+	var validators = /* @__PURE__ */ new WeakMap();
+
+	// plugins/host-bridge/test/fixture/shim-v1.ts
+	var BACKGROUND_CONTEXT = void 0;
 	function reportError(what, error, _context) {
 		console.error(`${what}: ${typeof error === "string" ? error : String(error)}`);
 	}
@@ -2296,7 +2303,9 @@
 		linkBase: opt(str2({ min: 1, max: 2048 })),
 	});
 	var Sequence = int2({ min: 0, max: Number.MAX_SAFE_INTEGER });
-	var Key = str2({ min: 1, max: 2048 });
+	var KEY_MAX = 2048;
+	var TITLE_MAX = 256;
+	var Key = str2({ min: 1, max: KEY_MAX });
 	var Appearance = union2([lit2("system"), lit2("light"), lit2("dark")]);
 	var RouteEntry = union2([lit2("push"), lit2("replace")]);
 	var HostMessage = union2([
@@ -2323,10 +2332,29 @@
 			ask: Sequence,
 			control: union2([Rect, nul2()]),
 		}),
-		obj2({ kind: lit2("route"), version: lit2(VERSION), key: Key, title: str2({ max: 256 }), entry: RouteEntry }),
+		obj2({
+			kind: lit2("route"),
+			version: lit2(VERSION),
+			key: Key,
+			title: str2({ max: TITLE_MAX }),
+			entry: RouteEntry,
+		}),
 	]);
 	function readHostMessage(value) {
-		return read(value, HOST_KINDS, HostMessage);
+		const reading = read(value, HOST_KINDS, HostMessage);
+		if (reading.kind !== "take") return reading;
+		const message = reading.message;
+		if (message.kind !== "hello" && message.kind !== "values") return reading;
+		const repeated = repeatedRegion(message.values);
+		return repeated === void 0 ? reading : { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+	}
+	function repeatedRegion(values) {
+		const ids = /* @__PURE__ */ new Set();
+		for (const { id } of values.regions) {
+			if (ids.has(id)) return id;
+			ids.add(id);
+		}
+		return void 0;
 	}
 	var HOST_KINDS = /* @__PURE__ */ new Set(["hello", "values", "pointer", "navigate"]);
 	function read(value, kinds, schema) {
@@ -2338,7 +2366,7 @@
 	}
 	var IGNORE = { kind: "ignore" };
 	function isRouteKey(key) {
-		if (key.length > 2048 || !key.startsWith("/") || key.startsWith("//")) return false;
+		if (codePointsEnd(key, KEY_MAX) < key.length || !key.startsWith("/") || key.startsWith("//")) return false;
 		if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
 		const [path = ""] = key.split("?", 1);
 		return path.split("/").every((segment) => {
@@ -2349,6 +2377,19 @@
 				return false;
 			}
 		});
+	}
+	function codePointsPrefix(text, max) {
+		return text.slice(0, codePointsEnd(text, max));
+	}
+	function codePointsEnd(text, max) {
+		if (text.length <= max) return text.length;
+		let end = 0;
+		for (let count = 0; count < max && end < text.length; count++) {
+			const unit = text.charCodeAt(end);
+			const low = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
+			end += unit >= 55296 && unit <= 56319 && low >= 56320 && low <= 57343 ? 2 : 1;
+		}
+		return end;
 	}
 
 	// plugins/host-bridge/controls.ts
@@ -2511,6 +2552,8 @@
 
 	// plugins/host-bridge/links.ts
 	var HostLinks = class {
+		/** Told the link base at each change (`null`: none). */
+		#told;
 		/** The link base, without a trailing `/`; `undefined` while none is given. */
 		#base;
 		#clicked = (event2) => {
@@ -2522,13 +2565,17 @@
 			event2.preventDefault();
 			open(`${this.#base}${link.key === "/" ? "" : link.key}`, "_blank", "noopener");
 		};
-		constructor() {
+		constructor(told) {
+			this.#told = told;
 			addEventListener("click", this.#clicked);
 			addEventListener("auxclick", this.#clicked);
 		}
 		/** Takes `base`, given by the host on `origin` (none: no link base), or none when it is not a link base there. */
 		use(base, origin) {
-			this.#base = base === void 0 || origin === void 0 ? void 0 : checked(base, origin);
+			const next = base === void 0 || origin === void 0 ? void 0 : checked(base, origin);
+			if (next === this.#base) return;
+			this.#base = next;
+			this.#told(next ?? null);
 		}
 		/** Stops opening links. */
 		stop() {
@@ -2583,8 +2630,8 @@
 			this.#tell("replace");
 		}
 		/**
-		 * Tells the host the current route again, also unchanged (a new `hello`: the host starts over; a `navigate` to where
-		 * the page is).
+		 * Tells the host the current route again, also unchanged (a new `hello`: the host starts over; a `navigate` to
+		 * where the page is).
 		 */
 		again() {
 			this.#last = void 0;
@@ -2614,10 +2661,9 @@
 			const key = current();
 			if ((key === this.#last && entry === "replace") || !isRouteKey(key)) return;
 			this.#last = key;
-			this.#report(key, document.title.slice(0, TITLE_MAX), entry);
+			this.#report(key, codePointsPrefix(document.title, TITLE_MAX), entry);
 		}
 	};
-	var TITLE_MAX = 256;
 	function current() {
 		return location.pathname + location.search;
 	}
@@ -2819,21 +2865,23 @@
 	}
 
 	// plugins/host-bridge/page-bridge.ts
-	function pageBridge() {
+	function pageBridge(linkBase) {
 		const transport = hostTransport();
 		if (transport === void 0) {
 			withdrawLayout();
 			return void 0;
 		}
-		return new PageBridge(transport);
+		return new PageBridge(transport, linkBase);
 	}
 	var APPEARANCE = "system";
 	var PageBridge = class {
 		#transport;
 		#stopListening;
-		#links = new HostLinks();
+		#links;
 		/** The overlay and the answers about the pointer, once the host's values came. */
 		#started;
+		/** Whether this visit's handshake is answered: from a host `hello` until the document is hidden. */
+		#answered = false;
 		/** The capabilities the host named in its latest `hello`. */
 		#capabilities = /* @__PURE__ */ new Set();
 		/** The page's route as the host sees it, while the host speaks `route`. */
@@ -2849,12 +2897,16 @@
 		#settled = false;
 		/** Cancels the wait for the frames after the values applied last. */
 		#cancelSettle = () => {};
-		#hidden = () => this.#transport.depart();
+		#hidden = () => {
+			this.#endVisit();
+			this.#transport.depart();
+		};
 		#restored = (event2) => {
 			if (event2.persisted) this.#greet();
 		};
-		constructor(transport) {
+		constructor(transport, linkBase) {
 			this.#transport = transport;
+			this.#links = new HostLinks(linkBase);
 			this.#stopListening = transport.listen((message, origin) => this.#received(message, origin));
 			addEventListener("pagehide", this.#hidden);
 			addEventListener("pageshow", this.#restored);
@@ -2874,6 +2926,19 @@
 			this.#links.stop();
 			this.#started?.controls.stop();
 			this.#cancelFirst();
+			this.#cancelSettle();
+		}
+		/**
+		 * Ends the visit's handshake: its route, its answers about the pointer and an owed `ready` (ERNDL-1474, section 4:
+		 * the host forgets them at `bye`); the values applied, their number and the transport's origin stay for the next.
+		 */
+		#endVisit() {
+			this.#answered = false;
+			this.#capabilities = /* @__PURE__ */ new Set();
+			this.#route?.stop();
+			this.#route = void 0;
+			this.#started?.controls.stop();
+			this.#owed = false;
 			this.#cancelSettle();
 		}
 		#greet() {
@@ -2896,11 +2961,11 @@
 					this.#hello(checked2.values, checked2.sequence, new Set(checked2.capabilities), origin);
 					return checked2;
 				case "values":
-					if (this.#started === void 0) return void 0;
+					if (!this.#answered) return void 0;
 					if (checked2.sequence > this.#sequence) this.#apply(checked2.values, checked2.sequence, origin);
 					return checked2;
 				case "pointer":
-					if (this.#started === void 0 || !this.#speaks("pointer")) return void 0;
+					if (this.#started === void 0 || !this.#answered || !this.#speaks("pointer")) return void 0;
 					this.#started.controls.pointer(checked2.ask, checked2.at);
 					return checked2;
 				case "navigate":
@@ -2915,6 +2980,7 @@
 		 * owed (with the page's newer number when the values are older).
 		 */
 		#hello(values, sequence, capabilities, origin) {
+			this.#answered = true;
 			this.#capabilities = capabilities;
 			this.#owed = true;
 			if (sequence > this.#sequence) this.#apply(values, sequence, origin);
@@ -3027,7 +3093,7 @@
 		titlebarWidth: "--titlebar-area-width",
 		titlebarHeight: "--titlebar-area-height",
 	};
-	pageBridge();
+	pageBridge(() => {});
 	render();
 	function render() {
 		const root = document.getElementById("root");

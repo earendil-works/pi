@@ -25,7 +25,8 @@ const PROPERTIES = {
 	titlebarHeight: "--titlebar-area-height",
 } as const;
 
-pageBridge();
+// The stand-in renders no link of its own under a link base (its one link is a route of the page's, `links.ts`'s).
+pageBridge(() => {});
 render();
 
 /** The stand-in's content, and its values kept current as the bridge changes them. */

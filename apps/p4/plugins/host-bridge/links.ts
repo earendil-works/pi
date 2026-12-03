@@ -3,8 +3,9 @@
 // plain click on a link with `target="_blank"`) opens the host's page of that route (`<link base><key>`), not the bare
 // Pi origin, which a tab of its own cannot use (the shell's frame holds the Pi's sign-in, ERNDL-1199). Any other plain
 // click stays the page's. What the browser reads from the link itself (Copy Link, the context menu's Open in New Tab)
-// still names the Pi's origin: only hrefs built under the link base would change that, which is the chrome's (owner,
-// 2026-12-02, ERNDL-1199: with p4's ERNDL-1271).
+// is its `href`: the link base is told on (`told`, the web facet's `LinkBase`, `contract.web.ts`), and a plugin that
+// renders a link builds its `href` under it (`useLinkHref`: the chrome's links), so a person copies what a Ctrl click
+// opens; such a link is no longer on the page's origin, and the browser opens it itself.
 //
 // The link base is checked here, where it is used (a trust boundary: the host's value): an absolute http(s) URL on the
 // host's own origin (where its message came from), without a query or fragment; another is ignored.
@@ -13,6 +14,8 @@ import { isRouteKey } from "./bridge.ts";
 
 /** Opens the page's own links under the link base, while one is given; `stop` ends it. */
 export class HostLinks {
+	/** Told the link base at each change (`null`: none). */
+	readonly #told: (base: string | null) => void;
 	/** The link base, without a trailing `/`; `undefined` while none is given. */
 	#base: string | undefined;
 	readonly #clicked = (event: MouseEvent): void => {
@@ -25,14 +28,18 @@ export class HostLinks {
 		open(`${this.#base}${link.key === "/" ? "" : link.key}`, "_blank", "noopener");
 	};
 
-	constructor() {
+	constructor(told: (base: string | null) => void) {
+		this.#told = told;
 		addEventListener("click", this.#clicked);
 		addEventListener("auxclick", this.#clicked);
 	}
 
 	/** Takes `base`, given by the host on `origin` (none: no link base), or none when it is not a link base there. */
 	use(base: string | undefined, origin: string | undefined): void {
-		this.#base = base === undefined || origin === undefined ? undefined : checked(base, origin);
+		const next = base === undefined || origin === undefined ? undefined : checked(base, origin);
+		if (next === this.#base) return;
+		this.#base = next;
+		this.#told(next ?? null);
 	}
 
 	/** Stops opening links. */

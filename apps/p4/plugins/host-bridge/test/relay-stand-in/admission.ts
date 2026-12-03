@@ -49,9 +49,9 @@ export class RelayMark {
 
 	/**
 	 * The headers of the loopback request for `head`, a channel Radius opened at `publicOrigin`: the browser's without
-	 * hop-by-hop ones, its cookie (who it is comes from Radius alone), the forwarded ones and the WebSocket handshake's;
-	 * plus the forwarded host (so Chord asks the relays), the secret, the origin and the shell from `x-radius-shell-origin`
-	 * when it is `shell`, the one the configuration lets frame the page.
+	 * hop-by-hop ones, its cookie (who it is comes from Radius alone), the forwarded ones and the WebSocket
+	 * handshake's; plus the forwarded host (so Chord asks the relays), the secret, the origin and the shell from
+	 * `x-radius-shell-origin` when it is `shell`, the one the configuration lets frame the page.
 	 */
 	headers(head: RequestHead, publicOrigin: string, shell: string): Record<string, string> {
 		const headers: Record<string, string> = {};

@@ -27,12 +27,16 @@
 // `popstate` alone (WebKit 26.5). A key is p4's address as text (path and query).
 //
 // Links: a link opened in a new tab (a Ctrl click, a plain click on one with `target="_blank"`) goes under the shell's
-// link base, never under one of another origin.
+// link base, never under one of another origin; the chrome's links (the switcher's) carry their `href` under it, so
+// what a person copies is what a Ctrl click opens, while a plain pick still moves the page in place. A route's title
+// reaches the shell whole up to 256 code points.
 //
 // Departure: a document hidden for a reload says `bye` on the port of the shell's `hello` it got, never through the
-// window, and the next document says `hello`; one hidden before the shell's `hello` and restored from the back-forward cache says
-// only `hello` again, and no `bye` after it. An apply of the plugin says `bye` through the window, then `hello`; the
-// next bridge learns the shell's origin again and answers `ready` with the next number.
+// window, and the next document says `hello`; one hidden before the shell's `hello` and restored from the back-forward
+// cache says only `hello` again, and no `bye` after it; one hidden after the handshake and restored says only `hello`
+// until the shell answers (no route of the visit it ended), then its route and `ready`; a change before that answer
+// is not applied. An apply of the plugin says `bye` through the window, then
+// `hello`; the next bridge learns the shell's origin again and answers `ready` with the next number.
 
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
@@ -298,7 +302,8 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 
 		it("answers ready where the browser reports no paints, once the page rendered", async () => {
 			// Astra, review round 1: WebKit as Playwright ships it has no paint timing, and the page never said ready.
-			// Here Chromium hides it as that WebKit does: not among the supported types, and observing it reports nothing.
+			// Here Chromium hides it as that WebKit does: not among the supported types, and observing it reports
+			// nothing.
 			await withFrameScript(
 				`const types = PerformanceObserver.supportedEntryTypes.filter((type) => type !== "paint");
 				Object.defineProperty(PerformanceObserver, "supportedEntryTypes", { get: () => types, configurable: true });
@@ -369,7 +374,8 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			await browser.wait(
 				`document.querySelector("iframe").contentDocument?.getElementById("root")?.firstElementChild != null`,
 			);
-			// A message the frame posts now comes after any its bridge posted at its start, which came before its render.
+			// A message the frame posts now comes after any its bridge posted at its start, which came before its
+			// render.
 			await inFrame(`parent.postMessage("marker", "*")`);
 			await browser.wait(`window.__fromFrame.includes("marker")`);
 			assert.deepEqual(await browser.evaluate("window.__fromFrame"), ["marker"]);
@@ -424,6 +430,17 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			);
 			assert.deepEqual(routes, ["/me replace", "/me?tab=1 push", "/ push", "/me?tab=1 replace", "/me?tab=2 push"]);
 		});
+		it("reports a title of 256 code points whole, its last a surrogate pair", async () => {
+			// Astra, round 1 of the port: a 256-code-point title ending in an emoji reached the shell ending in a lone half.
+			const title = `${"x".repeat(255)}\u{1f642}`;
+			await frameWait(`document.getElementById("root")?.firstElementChild != null`);
+			await inFrame(`document.title = ${JSON.stringify(title)}`);
+			await browser.evaluate("__hello()");
+			await posted(`m.kind === "ready"`);
+			const route = (await got()).find(({ message }) => message.kind === "route")?.message;
+			assert.equal(route?.kind === "route" ? route.title : undefined, title);
+		});
+
 		it("reports its route again for a navigate to where it already is", async () => {
 			// Review round 6: the shell waits for a route to settle the move it asked for; nothing moves here.
 			await browser.evaluate("__hello()");
@@ -493,6 +510,43 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			assert.equal(await opened(LINK, { ctrlKey: true }), "");
 		});
 
+		it("gives the switcher's links their href under the link base: Copy Link copies what a Ctrl click opens", async () => {
+			// Astra, round 1 of the port (decided in the item): the switcher's Home copied the bare frame URL while a Ctrl
+			// click opened the shell's page.
+			const base = `${shellOrigin}/pi/acme/p1`;
+			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
+			await posted(`m.kind === "ready"`);
+			await frameWait(`document.querySelector("[data-switcher]") !== null`);
+			await inFrame(`document.querySelector("[data-switcher]").click()`);
+			await frameWait(`document.querySelector("[data-switcher-home]") !== null`);
+			const ctrl = await inFrame<{ href: string; prevented: boolean; opened: string }>(`(() => {
+				delete document.documentElement.dataset.opened;
+				const a = document.querySelector("[data-switcher-home]");
+				// Last on the way up, after the page's handlers (React's root, the bridge's): whether they left the click to
+				// the browser; then the test keeps the browser from opening the tab.
+				let prevented = true;
+				addEventListener("click", (event) => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+				a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
+				return { href: a.href, prevented, opened: document.documentElement.dataset.opened ?? "" };
+			})()`);
+			// The href is the shell's page of home; the page neither prevents the Ctrl click nor opens a second tab.
+			assert.deepEqual(ctrl, { href: base, prevented: false, opened: "" });
+			// A plain pick moves the page in place, to its own route (the frame's origin); the Ctrl click closed the menu.
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me", entry: "push" })`);
+			await posted(`m.kind === "route" && m.key === "/me"`);
+			await frameWait(`document.querySelector("[data-switcher-home]") === null`);
+			await inFrame(`document.querySelector("[data-switcher]").click()`);
+			await frameWait(`document.querySelector("[data-switcher-home]") !== null`);
+			await inFrame(`document.querySelector("[data-switcher-home]").click()`);
+			await frameWait(`location.pathname === "/" && location.origin === ${JSON.stringify(origin)}`);
+			// Without a link base the href is the route itself.
+			await browser.evaluate("__hello()");
+			await posted(`m.kind === "ready" && m.sequence === 2`);
+			await frameWait(`document.querySelector("[data-switcher-home]") === null`);
+			await inFrame(`document.querySelector("[data-switcher]").click()`);
+			await frameWait(`document.querySelector("[data-switcher-home]")?.getAttribute("href") === "/"`);
+		});
+
 		/** A link to `/me` in the page (a frame expression), made once. */
 		const LINK = `(document.querySelector("[data-test-link]") ?? (() => { const a = Object.assign(document.createElement("a"), { href: "/me", textContent: "me" }); a.setAttribute("data-test-link", ""); return document.body.appendChild(a); })())`;
 
@@ -544,6 +598,32 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			assert.deepEqual(await kinds(), ["hello", "hello", "route", "ready", "route", "ready"]);
 			assert.deepEqual(await kinds("port"), []);
 			assert.deepEqual(await kinds("gone"), []);
+		});
+
+		it("says only hello when restored after the handshake, its route and ready once the shell answers", async () => {
+			// Astra, round 1 of the port: the visit the hidden document ended still reported its route between the restored
+			// document's hello and the shell's answer (ERNDL-1474 §4: only hello until answered).
+			await browser.evaluate("__hello()");
+			await posted(`m.kind === "ready"`);
+			await inFrame(`(() => {
+				dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+				dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+				history.pushState(null, "", "/me?restore=1");
+				parent.postMessage({ channel: "pi-host", message: { kind: "marker" } }, "*");
+			})()`);
+			await browser.wait(`__got.some(({ data }) => data.message.kind === "marker")`);
+			// A change before the shell's answer is not this visit's.
+			await browser.evaluate(
+				`__post({ kind: "values", version: 1, sequence: __next(), values: { ...${JSON.stringify(AREAS)}, titlebarArea: { x: 300, y: 0, width: 800, height: 48 } } })`,
+			);
+			await browser.evaluate("__hello()");
+			await posted(`m.kind === "ready" && m.sequence === 3`);
+			const framed = await browser.evaluate<string[]>(
+				`__got.filter(({ from }) => from === "frame").map(({ data: { message } }) => message.kind === "route" ? "route " + message.key : message.kind)`,
+			);
+			assert.deepEqual(framed, ["hello", "route /me", "ready", "hello", "marker", "route /me?restore=1", "ready"]);
+			assert.equal(await property("--titlebar-area-x"), "180px");
+			assert.deepEqual(await kinds("port"), ["bye"]);
 		});
 
 		it("an apply of the plugin says bye through the window, then hello; the next bridge learns the origin again", async () => {

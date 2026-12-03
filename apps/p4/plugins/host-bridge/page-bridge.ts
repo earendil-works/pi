@@ -2,18 +2,20 @@
 // is loaded, over the page's transport (`transport.ts`). In a browser tab (no app, no cross-origin parent) it does
 // nothing and the page stays as it is. With a host it says `hello` at once, with its light or dark preference, and
 // then waits for the host's `hello`; the page renders meanwhile as in a browser, under the host's cover. Each host
-// `hello` brings the values and the capabilities (a change before the first is ignored): the page emulates the browser's overlay and applies the values
-// (`safe-areas.ts`), follows the capabilities (the pointer's answers, `controls.ts`; the route, `route.ts`), opens its
-// own links under the link base (`links.ts`), and owes `ready`: once its first frame with content is on screen and the
-// frame with the latest values is, it answers once, with the latest values' number. A change of the values is applied
-// and not answered.
+// `hello` brings the values and the capabilities (a change before the first is ignored): the page emulates the
+// browser's overlay and applies the values (`safe-areas.ts`), follows the capabilities (the pointer's answers,
+// `controls.ts`; the route, `route.ts`), opens its own links under the link base and tells it on (`links.ts`), and owes
+// `ready`: once its first frame with content is on screen and the frame with the latest values is, it answers once,
+// with the latest values' number. A change of the values is applied and not answered.
 //
 // It says `bye` when the document is hidden (a navigation, a reload, the back-forward cache; framed on the departure
-// port) and when it stops (an apply of the plugin replaced or removed it); a document restored from the back-forward
-// cache says `hello` again. Removed for good, it takes the values off the page, which is laid out as in a browser
-// again. A bridge replaced by an apply keeps the layout as it is until the next code's host `hello`. A message in
-// another version, or of a kind the page does not know, is ignored quietly; a known one that does not fit is ignored
-// and reported.
+// port) and when it stops (an apply of the plugin replaced or removed it). A hidden document's visit ends with its
+// `bye` (ERNDL-1474, section 4): no route, no answer about the pointer and no `ready` owed from then on, the values
+// before the next host `hello` not applied; the values applied, their number and the framed host's origin stay. A
+// document restored from the back-forward cache says `hello` again and speaks nothing else until the host's `hello`
+// answers it. Removed for good, it takes the values off the page, which is laid out as in a browser again. A bridge
+// replaced by an apply keeps the layout as it is until the next code's host `hello`. A message in another version, or
+// of a kind the page does not know, is ignored quietly; a known one that does not fit is ignored and reported.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
 import {
@@ -32,17 +34,18 @@ import { applySafeAreas, emulateOverlay, type Overlay, withdrawLayout } from "./
 import { hostTransport, type Transport } from "./transport.ts";
 
 /**
- * Starts the page's bridge to its host; `undefined` without one. `stop` ends it (the web facet, `web.tsx`; the
- * shared stand-in, `test/fixture/`, starts it alone).
+ * Starts the page's bridge to its host, telling `linkBase` the host's link base at each change (`null`: none);
+ * `undefined` without a host. `stop` ends it (the web facet, `web.tsx`; the shared stand-in, `test/fixture/`, starts
+ * it alone).
  */
-export function pageBridge(): { stop(): void } | undefined {
+export function pageBridge(linkBase: (base: string | null) => void): { stop(): void } | undefined {
 	const transport = hostTransport();
 	if (transport === undefined) {
 		// An earlier code's layout, with the host gone since; a browser's page has none.
 		withdrawLayout();
 		return undefined;
 	}
-	return new PageBridge(transport);
+	return new PageBridge(transport, linkBase);
 }
 
 /**
@@ -62,9 +65,11 @@ const APPEARANCE: Appearance = "system";
 class PageBridge {
 	readonly #transport: Transport;
 	readonly #stopListening: () => void;
-	readonly #links = new HostLinks();
+	readonly #links: HostLinks;
 	/** The overlay and the answers about the pointer, once the host's values came. */
 	#started: Started | undefined;
+	/** Whether this visit's handshake is answered: from a host `hello` until the document is hidden. */
+	#answered = false;
 	/** The capabilities the host named in its latest `hello`. */
 	#capabilities: ReadonlySet<string> = new Set();
 	/** The page's route as the host sees it, while the host speaks `route`. */
@@ -80,13 +85,17 @@ class PageBridge {
 	#settled = false;
 	/** Cancels the wait for the frames after the values applied last. */
 	#cancelSettle = (): void => {};
-	readonly #hidden = (): void => this.#transport.depart();
+	readonly #hidden = (): void => {
+		this.#endVisit();
+		this.#transport.depart();
+	};
 	readonly #restored = (event: PageTransitionEvent): void => {
 		if (event.persisted) this.#greet();
 	};
 
-	constructor(transport: Transport) {
+	constructor(transport: Transport, linkBase: (base: string | null) => void) {
 		this.#transport = transport;
+		this.#links = new HostLinks(linkBase);
 		this.#stopListening = transport.listen((message, origin) => this.#received(message, origin));
 		addEventListener("pagehide", this.#hidden);
 		addEventListener("pageshow", this.#restored);
@@ -107,6 +116,20 @@ class PageBridge {
 		this.#links.stop();
 		this.#started?.controls.stop();
 		this.#cancelFirst();
+		this.#cancelSettle();
+	}
+
+	/**
+	 * Ends the visit's handshake: its route, its answers about the pointer and an owed `ready` (ERNDL-1474, section 4:
+	 * the host forgets them at `bye`); the values applied, their number and the transport's origin stay for the next.
+	 */
+	#endVisit(): void {
+		this.#answered = false;
+		this.#capabilities = new Set();
+		this.#route?.stop();
+		this.#route = undefined;
+		this.#started?.controls.stop();
+		this.#owed = false;
 		this.#cancelSettle();
 	}
 
@@ -132,13 +155,13 @@ class PageBridge {
 				this.#hello(checked.values, checked.sequence, new Set(checked.capabilities), origin);
 				return checked;
 			case "values":
-				// Before the host's first `hello` the page is laid out as in a browser (ERNDL-1474, section 4): a change
-				// on its way into a new document is not this document's to apply, and its `hello` brings the values.
-				if (this.#started === undefined) return undefined;
+				// Before the visit's host `hello` the values are not this visit's (ERNDL-1474, section 4): a change on its
+				// way into a new document, or one for the visit a hidden document ended; the `hello` brings the values.
+				if (!this.#answered) return undefined;
 				if (checked.sequence > this.#sequence) this.#apply(checked.values, checked.sequence, origin);
 				return checked;
 			case "pointer":
-				if (this.#started === undefined || !this.#speaks("pointer")) return undefined;
+				if (this.#started === undefined || !this.#answered || !this.#speaks("pointer")) return undefined;
 				this.#started.controls.pointer(checked.ask, checked.at);
 				return checked;
 			case "navigate":
@@ -154,6 +177,7 @@ class PageBridge {
 	 * owed (with the page's newer number when the values are older).
 	 */
 	#hello(values: Values, sequence: number, capabilities: ReadonlySet<string>, origin: string | undefined): void {
+		this.#answered = true;
 		this.#capabilities = capabilities;
 		this.#owed = true;
 		if (sequence > this.#sequence) this.#apply(values, sequence, origin);

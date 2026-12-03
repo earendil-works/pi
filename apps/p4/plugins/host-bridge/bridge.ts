@@ -98,8 +98,14 @@ export type Values = Static<typeof Values>;
 /** A number the host gives: a values number (`sequence`) or a pointer's (`ask`), growing, never starting again. */
 const Sequence = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 
+/** The most code points a route's key has (ERNDL-1474, section 2: lengths are code points, a lone surrogate one). */
+const KEY_MAX = 2_048;
+
+/** The most code points a route's title has. */
+export const TITLE_MAX = 256;
+
 /** A route's key: the path and query of a page of the Pi's own (`isRouteKey` checks the rest). */
-const Key = str({ min: 1, max: 2_048 });
+const Key = str({ min: 1, max: KEY_MAX });
 
 /** The page's light or dark preference: the system's scheme, or one forced. */
 export const Appearance = union([lit("system"), lit("light"), lit("dark")]);
@@ -157,7 +163,7 @@ export const PageMessage = union([
 		ask: Sequence,
 		control: union([Rect, nul()]),
 	}),
-	obj({ kind: lit("route"), version: lit(VERSION), key: Key, title: str({ max: 256 }), entry: RouteEntry }),
+	obj({ kind: lit("route"), version: lit(VERSION), key: Key, title: str({ max: TITLE_MAX }), entry: RouteEntry }),
 ]);
 
 /** The page's message to the host. */
@@ -174,9 +180,27 @@ export type Reading<T> =
 	| { readonly kind: "report"; readonly why: string }
 	| { readonly kind: "foreign"; readonly version: number };
 
-/** How the page takes `value`, whatever its host sent (a trust boundary). */
+/**
+ * How the page takes `value`, whatever its host sent (a trust boundary): its shape, and then the values' region ids,
+ * unique within one message (ERNDL-1474, section 3), which a schema cannot say.
+ */
 export function readHostMessage(value: unknown): Reading<HostMessage> {
-	return read(value, HOST_KINDS, HostMessage);
+	const reading = read<HostMessage>(value, HOST_KINDS, HostMessage);
+	if (reading.kind !== "take") return reading;
+	const message = reading.message;
+	if (message.kind !== "hello" && message.kind !== "values") return reading;
+	const repeated = repeatedRegion(message.values);
+	return repeated === undefined ? reading : { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+}
+
+/** The first region id `values` names twice, or `undefined` when each is named once. */
+function repeatedRegion(values: Values): string | undefined {
+	const ids = new Set<string>();
+	for (const { id } of values.regions) {
+		if (ids.has(id)) return id;
+		ids.add(id);
+	}
+	return undefined;
 }
 
 /** How a host takes `value`, whatever the page sent (a trust boundary; hosts in other languages follow it). */
@@ -222,12 +246,12 @@ export type Framed = { readonly channel: typeof CHANNEL; readonly message: HostM
 
 /**
  * Whether `key` is a route of the page's own a host may name: a plain absolute path with an optional query, at most
- * 2,048 characters, no `//` at its start, no backslash, control character or fragment, no `.` or `..` segment (also
- * encoded), so it never leaves the page's origin. Both sides check it with the same rule (the fixture's route keys,
- * `test/fixture/conformance.json`).
+ * 2,048 code points (as the schema counts the key), no `//` at its start, no backslash, control character or fragment,
+ * no `.` or `..` segment (also encoded), so it never leaves the page's origin. Both sides check it with the same rule
+ * (the fixture's route keys, `test/fixture/conformance.json`).
  */
 export function isRouteKey(key: string): boolean {
-	if (key.length > 2_048 || !key.startsWith("/") || key.startsWith("//")) return false;
+	if (codePointsEnd(key, KEY_MAX) < key.length || !key.startsWith("/") || key.startsWith("//")) return false;
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
 	if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
 	const [path = ""] = key.split("?", 1);
@@ -239,4 +263,25 @@ export function isRouteKey(key: string): boolean {
 			return false;
 		}
 	});
+}
+
+/** `text`'s first `max` code points (a lone surrogate one, as JSON Schema counts): whole when it has no more. */
+export function codePointsPrefix(text: string, max: number): string {
+	return text.slice(0, codePointsEnd(text, max));
+}
+
+/**
+ * Where `text`'s first `max` code points end, in UTF-16 units: at most `2 * max` of them are read, never the rest of an
+ * overlong text. A text of at most `max` units has at most `max` code points: nothing is read.
+ */
+function codePointsEnd(text: string, max: number): number {
+	if (text.length <= max) return text.length;
+	let end = 0;
+	for (let count = 0; count < max && end < text.length; count++) {
+		const unit = text.charCodeAt(end);
+		const low = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
+		// A high surrogate followed by a low one is one code point; any other unit is one too.
+		end += unit >= 0xd800 && unit <= 0xdbff && low >= 0xdc00 && low <= 0xdfff ? 2 : 1;
+	}
+	return end;
 }

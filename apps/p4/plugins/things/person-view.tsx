@@ -11,6 +11,7 @@ import {
 	followLink,
 	PersonDetails,
 	type PersonViewProps,
+	useLinkHref,
 	useLocate,
 	useMe,
 	useMessages,
@@ -23,6 +24,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, person });
 	const me = useMe();
+	const href = useLinkHref();
 	if (located.kind !== "ready" || located.placement !== "people") return null;
 	const { row, through } = located;
 	const own = me?.kind === "person" && me.id === person;
@@ -51,7 +53,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 					<ButtonLink
 						data-things-person-account=""
 						hierarchy="secondary"
-						href="/me"
+						href={href("/me")}
 						// A plain pick through the page's history; Ctrl, Cmd, Shift, Alt or the middle button the browser's.
 						onClick={(event) => followLink(event, "/me")}
 					>

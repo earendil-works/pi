@@ -1,19 +1,19 @@
 // The host bridge's transports (ERNDL-1474, section 7): how the page's messages reach its host and the host's reach the
-// page. An app's channel (WebKit's handler `piHost`, the macOS app; WebView2's `chrome.webview`, the Windows app) always
-// wins, also when its page is framed; its messages come as `HOST_EVENT` on `window`. Without one, a page framed by a
-// parent of another origin speaks `postMessage` with that parent: the Radius shell, the only framer the Pi's CSP allows
-// (`frame-ancestors` from the relay's verified framer). Anything else (a tab, a same-origin parent such as an artifact
-// preview) has no host and no transport.
+// page. An app's channel (WebKit's handler `piHost`, the macOS app; WebView2's `chrome.webview`, the Windows app)
+// always wins, also when its page is framed; its messages come as `HOST_EVENT` on `window`. Without one, a page framed
+// by a parent of another origin speaks `postMessage` with that parent: the Radius shell, the only framer the Pi's CSP
+// allows (`frame-ancestors` from the relay's verified framer). Anything else (a tab, a same-origin parent such as an
+// artifact preview) has no host and no transport.
 //
 // Framed, the transport does not know its parent's origin: nothing is put into the page's HTML. It posts `hello` for
-// any origin (it carries only the version and the preference) and takes the parent's messages from any origin until
-// a valid host `hello` came (the bridge says so); from then on it posts to that origin only and takes only its messages. Messages
-// sent before that wait, the latest of each kind, and go once the origin is known (a `hello` once known goes there
-// too); a `hello` starts over (it clears
-// what waits), and a `bye` never waits: one sent then clears what waits and goes nowhere, so a document hidden before
-// the shell answered and restored from the back-forward cache never says a `bye` after its next `hello`. Each valid
-// host `hello` that transfers one port gives the document its departure port (the latest only): a hidden document's
-// window is gone by the time its message arrives (it comes with no `source`), so its `bye` goes there (`depart`).
+// any origin (it carries only the version and the preference) and takes the parent's messages from any origin until a
+// valid host `hello` came (the bridge says so); from then on it posts to that origin only and takes only its messages.
+// Messages sent before that wait, the latest of each kind, and go once the origin is known (a `hello` once known goes
+// there too); a `hello` starts over (it clears what waits), and a `bye` never waits: one sent then clears what waits
+// and goes nowhere, so a document hidden before the shell answered and restored from the back-forward cache never says
+// a `bye` after its next `hello`. Each valid host `hello` that transfers one port gives the document its departure port
+// (the latest only): a hidden document's window is gone by the time its message arrives (it comes with no `source`), so
+// its `bye` goes there (`depart`).
 
 import { CHANNEL, type Framed, HANDLER, HOST_EVENT, type HostMessage, type PageMessage, VERSION } from "./bridge.ts";
 

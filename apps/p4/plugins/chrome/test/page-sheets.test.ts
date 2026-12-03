@@ -82,7 +82,6 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// Astra, round 1, should 7: the app entries' links held `#`, so a copied link was the current page.
 	it("the places sheet keeps out of an app's top inset and titlebar area, to the viewport's bottom (ERNDL-1209)", async () => {
 		await chromePage(
 			"anna",
@@ -94,19 +93,27 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
 				const drawer = '[data-sheet-frame="drawer"]';
 				await browser.settled(drawer);
-				for (const area of [undefined, ...titlebarAreas(PHONE.width)]) {
-					await setTitlebarArea(browser, area);
+				// The apps' areas, the top inset their bottom; then the two apart, each order (Opus and Astra, round 1 of the
+				// port: equal, either operand of the rule could go).
+				const cases = [
+					...[undefined, ...titlebarAreas(PHONE.width)].map((area) => ({ area, inset: undefined })),
+					{ area: { x: 0, y: 0, width: PHONE.width, height: 30 }, inset: 70 },
+					{ area: { x: 0, y: 0, width: PHONE.width, height: 50 }, inset: 10 },
+				];
+				for (const { area, inset } of cases) {
+					await setTitlebarArea(browser, area, inset);
 					await browser.settled(drawer);
 					const box = await browser.box(drawer);
-					// The helper's top inset is the area's bottom, as the apps give it.
-					const top = area === undefined ? 0 : area.y + area.height;
-					assert.deepEqual([box.y, box.y + box.height], [top, PHONE.height], `area ${JSON.stringify(area)}`);
+					const top = area === undefined ? 0 : Math.max(inset ?? 0, area.y + area.height);
+					const at = `area ${JSON.stringify(area)}, inset ${inset}`;
+					assert.deepEqual([box.y, box.y + box.height], [top, PHONE.height], at);
 				}
 			},
 			{ viewport: PHONE },
 		);
 	});
 
+	// Astra, round 1, should 7: the app entries' links held `#`, so a copied link was the current page.
 	it("the places sheet's app entries are links to their destinations, a tap going there", async () => {
 		await chromePage(
 			"kim",

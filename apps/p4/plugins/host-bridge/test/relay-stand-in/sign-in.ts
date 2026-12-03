@@ -1,10 +1,11 @@
 // How the relay stand-in signs the owner in: p4's page starts only with a sign-in token in its origin's storage, so a
-// page relayed from Radius first visits the stand-in's sign-in provider (`/_p4/sign-in/relay-stand-in/`). For a
-// request this relay verified (Radius opened its channel for the server's owner, `link.ts`), it makes a fresh owner
-// link with the base's `owner-link` command (the sign-in plugin's, as `p4 owner-link` asks it) and sends the browser
-// there on the public origin, so the sign-in is the owner provider's own (the machine's owner, its sign-in labelled
-// and revoked as any); any other request is refused (403). Making the link drops an owner link `p4` asked for before
-// (one at a time). Part of the relay stand-in (`server.ts` says what it is for).
+// page relayed from Radius first visits the stand-in's sign-in provider (`/_p4/sign-in/relay-stand-in/`). For a request
+// this relay verified (Radius opened its channel for the server's owner, `link.ts`), it makes a fresh owner link with
+// the base's `owner-link` command (the sign-in plugin's, as `p4 owner-link` asks it) and redirects the browser there on
+// the public origin (the link's path and fragment: a browser keeps a `Location`'s fragment), so the sign-in is the
+// owner provider's own (the machine's owner, its sign-in labelled and revoked as any); any other request is refused
+// (403). Making the link drops an owner link `p4` asked for before (one at a time). Part of the relay stand-in
+// (`server.ts` says what it is for).
 
 import { defineMessages, type P4Principal, type StoreSelf } from "@earendil-works/p4/v1";
 import { type HttpRequest, ServerCommands, SignInProviders } from "@earendil-works/p4/v1/server";
@@ -27,13 +28,10 @@ export function serveSignIn(self: StoreSelf<P4Principal>): void {
 				if (!relayed(request)) return { kind: "error", status: 403 };
 				const ownerLink = commands.value.get("owner-link");
 				if (ownerLink === undefined) return { kind: "error", status: 503 };
-				// The sign-in plugin's command answers the link as text (`http://127.0.0.1:<port>/_p4/sign-in/owner/#<token>`).
+				// The sign-in plugin's command answers the link as text:
+				// `http://127.0.0.1:<port>/_p4/sign-in/owner/#<token>`.
 				const link = new URL((await ownerLink.run(ctx)) as string);
-				const to = JSON.stringify(`${link.pathname}${link.hash}`);
-				return {
-					kind: "html",
-					body: `<!doctype html><title>Pi</title><script nonce="${request.nonce}">location.replace(${to});</script>`,
-				};
+				return { kind: "redirect", to: `${link.pathname}${link.hash}` };
 			},
 		},
 	});

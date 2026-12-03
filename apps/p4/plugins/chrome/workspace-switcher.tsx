@@ -10,6 +10,7 @@ import {
 	homePath,
 	type PageShown,
 	useAction,
+	useLinkHref,
 	useMessages,
 	useMessageText,
 	usePopup,
@@ -84,17 +85,21 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 	);
 }
 
-/** A menu entry that is a link to `path`: a plain pick navigates on the page, any other click is the browser's. */
+/**
+ * A menu entry that is a link to `path`: a plain pick navigates on the page, any other click is the browser's, at its
+ * `href` (under the host's link base in a frame that gives one: what Copy Link copies is what a Ctrl click opens).
+ */
 function SwitcherLink(props: {
 	readonly path: string;
 	readonly data: Readonly<Record<string, string>>;
 	readonly children: ReactNode;
 }) {
+	const href = useLinkHref();
 	return (
 		<ProjectSwitcher.LinkItem
 			{...props.data}
 			closeOnClick
-			href={props.path}
+			href={href(props.path)}
 			onClick={(event: MouseEvent) => followLink(event, props.path)}
 		>
 			{props.children}

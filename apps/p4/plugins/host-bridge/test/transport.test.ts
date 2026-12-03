@@ -1,12 +1,13 @@
-// The framed transport's own rules (`transport.ts`), in Node with a parent of another origin standing in for the shell's
-// window (its location unreadable, its `postMessage` recorded), as Astra's reproduction of review round 1 ran it. What
-// the browser does with them is `framed.test.ts`'s; these are the rules a page cannot show apart.
+// The framed transport's own rules (`transport.ts`), in Node with a parent of another origin standing in for the
+// shell's window (its location unreadable, its `postMessage` recorded), as Astra's reproduction of review round 1 ran
+// it. What the browser does with them is `framed.test.ts`'s; these are the rules a page cannot show apart.
 //
 // Before the shell's origin is known: `hello` goes for any origin, other messages wait (the latest of each kind) and go
-// once the shell's valid `hello` fixed the origin (no other message fixes it); a `bye` goes nowhere and clears what waits; a `hello` starts over, clearing it
-// too; a document hidden and restored never says the first visit's `bye` after its next `hello`. The departure
-// port: the one a valid host `hello` transferred, the latest only (the one before closed), never one of another message
-// or of an invalid one; `depart` says `bye` there and only there, nothing without one; the transport's stop closes it.
+// once the shell's valid `hello` fixed the origin (no other message fixes it); a `bye` goes nowhere and clears what
+// waits; a `hello` starts over, clearing it too; a document hidden and restored never says the first visit's `bye`
+// after its next `hello`. The departure port: the one a valid host `hello` transferred, the latest only (the one before
+// closed), never one of another message or of an invalid one; `depart` says `bye` there and only there, nothing without
+// one; the transport's stop closes it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

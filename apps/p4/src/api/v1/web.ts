@@ -93,6 +93,7 @@ export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/p
 export { createPortal } from "react-dom";
 export { TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
+export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {
 	activatePane,
 	closePanes,

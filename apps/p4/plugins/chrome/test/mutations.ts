@@ -974,6 +974,20 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\tblock-size: 100dvh;",
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
+	{
+		rule: "ERNDL-1209 a sheet's drawer: out of the top inset",
+		file: "plugins/things/sheet-frame.module.css",
+		find: "\t--drawer-top: max(\n\t\tvar(--safe-area-inset-top, 0px),\n",
+		replace: "\t--drawer-top: max(\n",
+		tests: [`${C}/test/page-sheets.test.ts`],
+	},
+	{
+		rule: "ERNDL-1209 a sheet's drawer: out of the titlebar area",
+		file: "plugins/things/sheet-frame.module.css",
+		find: "\t\tvar(--safe-area-inset-top, 0px),\n\t\tcalc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))\n",
+		replace: "\t\tvar(--safe-area-inset-top, 0px)\n",
+		tests: [`${C}/test/page-sheets.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

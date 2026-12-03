@@ -16,6 +16,7 @@ import {
 	type Sheet,
 	SheetFrame,
 	useAction,
+	useLinkHref,
 	useMe,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
@@ -213,6 +214,7 @@ export function ViewSheet(props: {
 function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 	const { t } = useMessages(messages);
 	const title = useChoiceTitle();
+	const href = useLinkHref();
 	return (
 		<SideNavigation.Group>
 			<SideNavigation.GroupLabel>{t("thisWorkspace")}</SideNavigation.GroupLabel>
@@ -222,7 +224,7 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 						<SideNavigation.Link
 							active={choice === menu.shown}
 							data-view-choice={choiceKey(choice)}
-							href={choicePath(menu, choice)}
+							href={href(choicePath(menu, choice))}
 							onClick={(event: MouseEvent) => followLink(event, choicePath(menu, choice))}
 						>
 							{title(choice)}
@@ -234,17 +236,21 @@ function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 	);
 }
 
-/** One entry of a sheet's list: a link to `path`, which a plain pick follows on the page (`followLink`). */
+/**
+ * One entry of a sheet's list: a link to `path`, which a plain pick follows on the page (`followLink`); its `href` under
+ * the host's link base where one is given (`useLinkHref`).
+ */
 function Entry(props: {
 	readonly path: string;
 	readonly data: Readonly<Record<string, string>>;
 	readonly children: ReactNode;
 }) {
+	const href = useLinkHref();
 	return (
 		<SideNavigation.Item>
 			<SideNavigation.Link
 				{...props.data}
-				href={props.path}
+				href={href(props.path)}
 				onClick={(event: MouseEvent) => followLink(event, props.path)}
 			>
 				{props.children}

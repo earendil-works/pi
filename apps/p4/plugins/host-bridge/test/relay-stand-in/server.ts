@@ -1,11 +1,11 @@
 // The relay stand-in on the server: shows this p4 inside the Radius shell without p4's Radius plugin. It reads
 // `<data directory>/relay-stand-in.json` (none: it does nothing), keeps the host link to Radius's relay (`link.ts`),
-// admits the loopback requests it marks as relayed (`admission.ts`), and signs the owner in through them
-// (`sign-in.ts`: a fresh owner link, so a relayed sign-in drops an owner link `p4 owner-link` made before).
-// A dev-only stand-in for p4's Radius plugin (ERNDL-721: no flow control, the owner only, no forwards, guests or
-// shares), used by ERNDL-1199's local end-to-end run and its test: a test fixture of the host bridge, no built-in plugin.
-// It lives in the host bridge's `test/` folder, which no build reads and no release ships; only the run that copies it
-// into a Pi's user root loads it.
+// admits the loopback requests it marks as relayed (`admission.ts`), and signs the owner in through them (`sign-in.ts`:
+// a fresh owner link, so a relayed sign-in drops an owner link `p4 owner-link` made before). A dev-only stand-in for
+// p4's Radius plugin (ERNDL-721: no flow control, the owner only, no forwards, guests or shares), used by ERNDL-1199's
+// local end-to-end run and its test: a test fixture of the host bridge, no built-in plugin. It lives in the host
+// bridge's `test/` folder, which no build reads and no release ships; only the run that copies it into a Pi's user root
+// loads it.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";

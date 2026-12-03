@@ -1,7 +1,8 @@
 // The shared fixture every host's tests use (`fixture/`, ERNDL-1474 section 8): the committed `stand-in.js` and
 // `conformance.json` are what a fresh build makes; the page's and a host's readers take each message of the
 // conformance cases as the cases say; the route keys are the page's own as they say; the reference host follows every
-// trace. In Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`): the stand-in in an app paints p4's
+// trace; the stand-in checks messages with the page's own `checkValue`, its validator compiled once per schema. In
+// Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`): the stand-in in an app paints p4's
 // canvas, says `hello`, applies the host's `hello`, shows its values and says `ready` with their number, and a host's
 // change is applied.
 
@@ -12,11 +13,13 @@ import type { AddressInfo } from "node:net";
 import { extname } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { num, checkValue as pageCheck } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, Browser } from "@earendil-works/p4/v1/testing";
 import { isRouteKey, readHostMessage, readPageMessage } from "../bridge.ts";
 import { fixtureFiles } from "./fixture/build.ts";
 import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES } from "./fixture/conformance.ts";
 import { ReferenceHost } from "./fixture/reference-host.ts";
+import { checkValue as standInCheck } from "./fixture/shim-v1.ts";
 
 /** The fixture's folder. */
 const FIXTURE = fileURLToPath(new URL("./fixture/", import.meta.url));
@@ -39,6 +42,27 @@ describe("the shared fixture", () => {
 			routeKeys: ROUTE_KEYS,
 			traces: TRACES,
 		});
+	});
+});
+
+describe("the stand-in's checks", () => {
+	// Astra, round 1 of the port: the stand-in compiled the schema at every message (each pointer move), the page once.
+	it("compile a schema once, as the page's do: the second message reads nothing of it", () => {
+		const readsOnSecond = (check: typeof pageCheck) => {
+			let reads = 0;
+			const schema = new Proxy(num({ min: 0, max: 100_000 }), {
+				get(target, key, receiver) {
+					if (key === "type") reads++;
+					return Reflect.get(target, key, receiver);
+				},
+			});
+			assert.equal(check(schema, 52), undefined);
+			reads = 0;
+			assert.equal(check(schema, 53), undefined);
+			return reads;
+		};
+		assert.equal(readsOnSecond(pageCheck), 0);
+		assert.equal(readsOnSecond(standInCheck), 0);
 	});
 });
 

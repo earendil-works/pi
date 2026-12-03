@@ -26,16 +26,17 @@ export function titlebarAreas(width: number): readonly Area[] {
 }
 
 /**
- * Sets the app's titlebar area on the root as the host bridge does (`--titlebar-area-*`, CSS pixels, and the top
- * inset, the area's bottom as the apps give it), or clears them (`undefined`: a browser), then lets two frames pass.
+ * Sets the app's titlebar area on the root as the host bridge does (`--titlebar-area-*`, CSS pixels, and the top inset:
+ * `insetTop`, else the area's bottom as the apps give it), or clears them (`undefined`: a browser), then lets two
+ * frames pass.
  */
-export async function setTitlebarArea(browser: Browser, area: Area | undefined): Promise<void> {
+export async function setTitlebarArea(browser: Browser, area: Area | undefined, insetTop?: number): Promise<void> {
 	const values: Record<string, number | undefined> = {
 		"--titlebar-area-x": area?.x,
 		"--titlebar-area-y": area?.y,
 		"--titlebar-area-width": area?.width,
 		"--titlebar-area-height": area?.height,
-		"--safe-area-inset-top": area === undefined ? undefined : area.y + area.height,
+		"--safe-area-inset-top": area === undefined ? undefined : (insetTop ?? area.y + area.height),
 	};
 	const set = Object.entries(values).map(([name, value]) =>
 		value === undefined
