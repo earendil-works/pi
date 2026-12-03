@@ -3,8 +3,8 @@
 // `ExecuteScriptAsync`). It numbers the values it sends: the number grows with each `hello` and `values` and never
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
-// first (`TakeNumber`) so the window's model has counted the `hello` before its script is sent and observed (what a
-// script's failure was sent to: PageModel's `Sending`). A change goes to the document there now as `values`.
+// first (`TakeNumber`) so the window's model knows the `hello`'s number before its script is sent and observed with it
+// (PageModel's `Sending`). A change goes to the document there now as `values`, observed with its number too.
 //
 // The pointer in the titlebar area goes as `pointer`, in its place among the messages:
 //
@@ -26,9 +26,10 @@ namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="scriptSent">Observes each script sent to the document there but a pointer's.</param>
+/// <param name="scriptSent">Observes each script with values sent to the document there, with their number.</param>
 /// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
-public sealed class WebViewBridge(Func<string, Task> run, Action<Task> scriptSent, Action<Task, Func<bool>> pointerSent)
+public sealed class WebViewBridge(
+	Func<string, Task> run, Action<Task, long> scriptSent, Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -70,7 +71,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> scriptSen
 	public void Update(SafeAreas next)
 	{
 		areas = next;
-		if (TakeNumber() is { } number) Send(HostBridge.Values(next, number, origin!));
+		if (TakeNumber() is { } number) Send(HostBridge.Values(next, number, origin!), number);
 	}
 
 	/// <summary>
@@ -79,11 +80,14 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> scriptSen
 	/// </summary>
 	public long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
 
+	/// <summary>The number taken last (0: none yet).</summary>
+	public long LatestNumber => sequence;
+
 	/// <summary>
 	/// Sends the document there the app's <c>hello</c>: the current values with <paramref name="number"/>, taken from
 	/// <see cref="TakeNumber"/> in this turn. The document's ready with that number or a later one answers it.
 	/// </summary>
-	public void Hello(long number) => Send(HostBridge.Hello(areas!, number, origin!));
+	public void Hello(long number) => Send(HostBridge.Hello(areas!, number, origin!), number);
 
 	/// <summary>
 	/// Gives the page the pointer numbered <paramref name="ask"/> at <paramref name="at"/> (none: it left the area), in
@@ -112,9 +116,10 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> scriptSen
 	}
 
 	/// <summary>
-	/// Sends <paramref name="source"/> to the document there once the script before it was run; observed.
+	/// Sends <paramref name="source"/>, with the values numbered <paramref name="number"/>, to the document there once
+	/// the script before it was run; observed.
 	/// </summary>
-	void Send(string source) => scriptSent(Send(() => source));
+	void Send(string source, long number) => scriptSent(Send(() => source), number);
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once

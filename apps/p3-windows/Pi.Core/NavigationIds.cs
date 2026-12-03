@@ -3,17 +3,14 @@
 // one had started was replaced (`WindowEvent.NavigationEnded`). It also follows the navigation that committed the
 // document there now: when that one fails as if the Pi were gone before the document was shown, the document is cut off
 // (it may never say ready), also when a newer navigation had started by then, so the window signs in again once no
-// navigation is under way and the document is still covered (`WindowStates.LostThePi`). And whether that document is
-// one of the Pi committed since the sign-in (on its origin, no error page), whichever navigation committed it: only its
-// `ready` counts, and with one there a failed navigation signs nothing in. A new sign-in forgets them all, so an
-// earlier sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
+// navigation is under way and the document is still covered (`WindowStates.LostThePi`). A new sign-in forgets them all,
+// so an earlier sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>
 /// Which navigation is the one that counts: the latest started in the current sign-in. WebView2 names each navigation
-/// by an id; a commit of the latest makes the document the window's, the end of another was replaced. And what is known
-/// of the document there now: whether it was cut off (the navigation that committed it failed), and whether it can be
-/// asked again.
+/// by an id; a commit of the latest ends the wait for it, the end of another was replaced. And whether the document
+/// there now was cut off (the navigation that committed it failed).
 /// </summary>
 public sealed class NavigationIds
 {
@@ -29,18 +26,11 @@ public sealed class NavigationIds
 	/// <summary>Whether the latest navigation failed as if the Pi were gone.</summary>
 	public bool LatestUnreachable { get; private set; }
 
-	/// <summary>
-	/// Whether the document there now is one of the Pi: it committed since the sign-in, on the Pi's origin, and it is no
-	/// error page (which never answers, nor does an <c>about:</c> page). Only its <c>ready</c> counts, and with it there
-	/// the window does not sign in again when the latest navigation failed.
-	/// </summary>
-	public bool PiDocument { get; private set; }
-
 	/// <summary>A sign-in starts: no navigation of the one before counts.</summary>
 	public void Forget()
 	{
 		latest = committed = null;
-		DocumentCutOff = LatestUnreachable = PiDocument = false;
+		DocumentCutOff = LatestUnreachable = false;
 	}
 
 	/// <summary>The navigation <paramref name="id"/> started: it is the latest.</summary>
@@ -53,15 +43,11 @@ public sealed class NavigationIds
 	/// <summary>Whether <paramref name="id"/> is the latest navigation of this sign-in.</summary>
 	public bool IsLatest(ulong id) => id == latest;
 
-	/// <summary>
-	/// The navigation <paramref name="id"/> committed the document there now, a document of the Pi if
-	/// <paramref name="piDocument"/> (else WebView2's error page, or an <c>about:</c> page).
-	/// </summary>
-	public void Committed(ulong id, bool piDocument)
+	/// <summary>The navigation <paramref name="id"/> committed the document there now.</summary>
+	public void Committed(ulong id)
 	{
 		committed = id;
 		DocumentCutOff = false;
-		PiDocument = piDocument;
 	}
 
 	/// <summary>

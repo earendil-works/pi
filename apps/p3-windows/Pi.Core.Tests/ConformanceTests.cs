@@ -102,7 +102,7 @@ public sealed class ConformanceTests
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			bridge = new WebViewBridge(Run, scripts.Add, (sent, _) => scripts.Add(sent));
+			bridge = new WebViewBridge(Run, (sent, _) => scripts.Add(sent), (sent, _) => scripts.Add(sent));
 			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
 			model.Measured();
@@ -110,7 +110,7 @@ public sealed class ConformanceTests
 			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
 			model.ContentLoading(navigation, errorPage: false, PiPage);
 			model.NavigationCompleted(navigation, unreachable: false);
-			Assert.AreEqual(new WindowState.Loading(Pi, null, new NavigationState.None()), model.State);
+			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
 			started = true;
 			bridge.Trust(trusted);
 		}
@@ -174,6 +174,8 @@ public sealed class ConformanceTests
 		}
 
 		public long? TakeNumber() => bridge.TakeNumber();
+
+		public long LatestNumber => bridge.LatestNumber;
 
 		public void SendHello(long number) => bridge.Hello(number);
 

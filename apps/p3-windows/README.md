@@ -69,8 +69,8 @@ check` does not cover C#.
   page hears of and where the window may drag, the window's caption and what a resize makes anew, when the page is shown
   (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's
   recoveries, the crash log's line, and the model of the page driven with WebView2's events in their orders (the sign-in
-  and its channel, the page's messages, a document a replaced navigation left, a Pi gone, a failed script (one fresh
-  `hello`, never a sign-in), a refused load, the browser gone before or after a failure, each recovery once until a
+  and its channel, the page's messages, a document a replaced navigation left, a Pi gone, a failed script (a fresh
+  `hello`, never a sign-in; only the latest `hello`'s or change's failure counts; a navigation's abort spends no retry), a refused load, the browser gone before or after a failure, each recovery once until a
   page is shown, across web views). The model's
   later work runs on the test's own thread (`TestThread.cs`), never waited for with a sleep.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
@@ -108,8 +108,9 @@ check` does not cover C#.
 
 - The cover stays until the page answers the app's latest `hello` (sent after its commit and to its own `hello`) with
   `ready` and that number (or a later one), so the window shows no page when that never comes (a page without the host
-  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since). The fallback
-  screen is ERNDL-1185 (on ERNDL-1474's section 5: ERNDL-1214).
+  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since, a `hello` whose
+  script failed and whose one retry failed too). The fallback screen is ERNDL-1185 (on ERNDL-1474's section 5:
+  ERNDL-1214).
 - The window learns where the pointer is by asking Windows (every frame while the cursor is in the titlebar area,
   every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). At rest that costs the app 0.3 %
   of a core (measured in the VM; every frame over the whole window cost 1 %). The window drags only from the pixel the

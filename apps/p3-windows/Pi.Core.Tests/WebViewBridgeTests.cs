@@ -25,7 +25,7 @@ public sealed class WebViewBridgeTests
 	/// Each script sent, as observed: its task and, for a pointer's (whose failure goes to the pointer, not the model),
 	/// whether it is still the latest pointer.
 	/// </summary>
-	readonly List<(Task Sent, Func<bool>? Latest)> observed = [];
+	readonly List<(Task Sent, long? Number, Func<bool>? Latest)> observed = [];
 	WebViewBridge bridge = null!;
 
 	[TestInitialize]
@@ -36,8 +36,8 @@ public sealed class WebViewBridgeTests
 			runs.Add((Scripts.Sent(script), script, done));
 			return done.Task;
 		},
-		sent => observed.Add((sent, null)),
-		(sent, latest) => observed.Add((sent, latest)));
+		(sent, number) => observed.Add((sent, number, null)),
+		(sent, latest) => observed.Add((sent, null, latest)));
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
 
@@ -73,6 +73,9 @@ public sealed class WebViewBridgeTests
 			new[] { "hello 1", "pointer 1", "values 2" }, Ran, "a failure holds up nothing after it");
 		Assert.AreEqual(3, observed.Count, "every script observed");
 		Assert.IsTrue(observed[1].Sent.IsFaulted);
+		// Each script with values observed with their number, for the model to tell a superseded failure.
+		CollectionAssert.AreEqual(new long?[] { 1, null, 2 }, observed.Select(script => script.Number).ToArray());
+		Assert.AreEqual(2, bridge.LatestNumber);
 	});
 
 	[TestMethod]

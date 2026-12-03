@@ -246,6 +246,9 @@ sealed class PageHost : IPageView
 	public long? TakeNumber() => bridge!.TakeNumber();
 
 	/// <inheritdoc/>
+	public long LatestNumber => bridge!.LatestNumber;
+
+	/// <inheritdoc/>
 	public void SendHello(long number)
 	{
 		bridge!.Hello(number);
@@ -279,13 +282,14 @@ sealed class PageHost : IPageView
 	public void EndApp(Exception error) => App.End(error);
 
 	/// <summary>
-	/// Tells the model if the script <paramref name="sent"/> fails, with what it was sent to (taken now), on a later
-	/// turn of the dispatcher (ScriptFailure): never in the middle of the event that sent it.
+	/// Tells the model if the script <paramref name="sent"/> with the values numbered <paramref name="number"/> fails,
+	/// with when it was sent (taken now), on a later turn of the dispatcher (ScriptFailure): never in the middle of the
+	/// event that sent it.
 	/// </summary>
-	void ObserveScript(Task sent)
+	void ObserveScript(Task sent, long number)
 	{
-		var to = model.Sending;
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () => model.ScriptFailed(to)), App.End);
+		var script = model.Sending(number);
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () => model.ScriptFailed(script)), App.End);
 	}
 
 	/// <summary>
