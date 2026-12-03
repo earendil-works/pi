@@ -224,7 +224,9 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		const thing = await removed(w);
 		await called(2);
 		assert.ok(
-			reported.mock.calls.some((call) => String(call.arguments[0]).includes(`the delete hook of ${Fragile.name}`)),
+			reported.mock.calls.some((call) =>
+				String(call.arguments[0]).includes(`the retirement of ${Fragile.name} ${thing}`),
+			),
 		);
 		behaviour = "clear";
 		await eventually(
