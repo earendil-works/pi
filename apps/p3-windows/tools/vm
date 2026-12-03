@@ -49,6 +49,10 @@ STATE=${PI_WIN_STATE:-$HOME/.config/pi-windows}
 KEY=$STATE/id_ed25519
 QEMU_DIR=${PI_WIN_QEMU_DIR:-$HOME/Developer/VMs/win11}
 REMOTE='C:\dev\p3-windows'
+# The host bridge's shared fixture (ERNDL-1474, section 8), which the app's stand-in serves and its unit tests run: in
+# the VM where the projects find it, beside the app's folder as in the repo.
+FIXTURE=$APP/../p3/plugins/host-bridge/test/fixture
+REMOTE_FIXTURE='C:\dev\p3\plugins\host-bridge\test\fixture'
 PUBLISH='C:\dev\p3-windows-publish'
 DEVTOOLS_PORT=9222
 
@@ -222,15 +226,18 @@ exit \$code"
 	"${SSH[@]}" "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(encode "$bootstrap"); exit \$LASTEXITCODE"
 }
 
-# The app's folder, without build output; what is no longer on the Mac goes in the VM too (the build compiles every file
-# it finds), the build output stays.
+# The app's folder, without build output, and the fixture's files the projects take; what is no longer on the Mac goes
+# in the VM too (the build compiles every file it finds), the build output stays.
 # Under the lock, held from here to the command's end unless this run holds it already.
 sync() {
 	hold
-	ps "New-Item -ItemType Directory -Force '$REMOTE' | Out-Null
-Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
+	ps "New-Item -ItemType Directory -Force '$REMOTE', '$REMOTE_FIXTURE' | Out-Null
+Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force
+Get-ChildItem '$REMOTE_FIXTURE' -File | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
 		"${SSH[@]}" "tar -xzf - -C ${REMOTE//\\//}"
+	COPYFILE_DISABLE=1 tar -czf - -C "$FIXTURE" stand-in.html stand-in.js conformance.json |
+		"${SSH[@]}" "tar -xzf - -C ${REMOTE_FIXTURE//\\//}"
 }
 
 # dotnet format in the VM (the .NET SDK is there), then the C# files it changed back here. A file edited here since the
@@ -427,7 +434,7 @@ measure() {
 	publish "$rid"
 	dir="$PUBLISH\\$rid"
 	exe="$dir\\Pi.exe"
-	page="$dir\\StandIn\\index.html"
+	page="$dir\\StandIn\\stand-in.html"
 	echo "== size: $dir"
 	ps "& '$REMOTE\\tools\\measure.ps1' size '$dir'"
 	# Asks a run under way to stop, ends the measured app, puts the stand-in's page back. Global, not local: the trap

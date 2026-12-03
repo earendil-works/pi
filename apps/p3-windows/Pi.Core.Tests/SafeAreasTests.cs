@@ -1,9 +1,10 @@
 // The safe areas (SafeAreas.cs) and how the caption bar becomes them (`SafeAreas.Measure`): the JSON has the bridge's
-// shape (`apps/p3/plugins/host-bridge/bridge.ts`), field for field; windowed, the titlebar area runs from the leading
-// edge to the caption buttons less the gap, the top inset covers the bar, and the buttons are the `window-controls`
-// region; right to left, the buttons and the gap are at the leading edge; with no bar (full screen) the page has the
-// whole top edge with no height; a fractional scale's lengths are quantized to quarter CSS pixels; equal values are
-// equal safe areas.
+// shape (`Values` in `apps/p3/plugins/host-bridge/bridge.ts`), field for field; windowed, the titlebar area runs from
+// the leading edge to the caption buttons less the gap, the top inset covers the bar, and the buttons are the
+// `window-controls` region; right to left, the buttons and the gap are at the leading edge; with buttons at both ends
+// the region ids stay unique (the trailing ones `window-controls-trailing`); with no bar (full screen) the page has the
+// whole top edge with no height; a fractional scale's lengths are quantized to quarter CSS pixels, the inset to whole
+// ones; equal values are equal safe areas.
 using System.Text.Json;
 using Pi.Core;
 
@@ -19,7 +20,9 @@ public sealed class SafeAreasTests
 	public void TheJsonHasTheBridgesShape()
 	{
 		var areas = SafeAreas.Measure(1100, Tall);
-		using var json = JsonDocument.Parse(areas.ToJson());
+		var buffer = new MemoryStream();
+		using (var writer = new Utf8JsonWriter(buffer)) areas.WriteTo(writer);
+		using var json = JsonDocument.Parse(buffer.ToArray());
 		var root = json.RootElement;
 		// No version: the bridge's messages carry it, around the safe areas.
 		CollectionAssert.AreEqual(new[] { "insets", "titlebarArea", "regions" }, Names(root));
@@ -49,6 +52,20 @@ public sealed class SafeAreasTests
 		Assert.AreEqual(new CssRect(138 + SafeAreas.Gap, 0, 1100 - 138 - SafeAreas.Gap, 48), areas.TitlebarArea);
 		CollectionAssert.AreEqual(
 			new[] { new Region("window-controls", new CssRect(0, 0, 138, 48)) }, areas.Regions.ToArray());
+	}
+
+	[TestMethod]
+	public void WithButtonsAtBothEndsTheRegionIdsStayUnique()
+	{
+		var areas = SafeAreas.Measure(1100, new CaptionBar(48, 100, 138));
+		CollectionAssert.AreEqual(
+			new[]
+			{
+				new Region("window-controls", new CssRect(0, 0, 100, 48)),
+				new Region("window-controls-trailing", new CssRect(962, 0, 138, 48)),
+			},
+			areas.Regions.ToArray());
+		Assert.AreEqual(new CssRect(100 + SafeAreas.Gap, 0, 1100 - 238 - 2 * SafeAreas.Gap, 48), areas.TitlebarArea);
 	}
 
 	[TestMethod]

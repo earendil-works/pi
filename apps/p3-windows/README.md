@@ -5,8 +5,10 @@ over the page and the page told where they are (its safe areas). The plan and th
 app: skeleton"); it parallels the macOS app (`apps/p3-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
 
-**For now the Pi is a stand-in.** The app shows the stand-in page it carries (`Pi/StandIn/index.html`), answered by
-`Pi/StandInChannel.cs`. The page speaks the host bridge as p3's page does and shows what it got. Remote Pis come first
+**For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
+`stand-in.js` from `apps/p3/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
+folder by the build), answered by `Pi/StandInChannel.cs`. The page is p3's real page bridge in a small page: a top bar
+marked for dragging with a control in it, and the values it applied. Remote Pis come first
 (owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its
 Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command
 channel to be safe on Windows (ERNDL-1059).
@@ -31,7 +33,9 @@ tools/vm page-shot         # the page's pixels, over WebView2's DevTools
 tools/vm input hittest 400,24 70,24   # by hand: what Windows answers there (caption, client, minimize, ...)
 ```
 
-`tools/vm` with no arguments lists everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both
+`tools/vm sync` also copies the fixture's files the projects take (the stand-in, `conformance.json`) to
+`C:\dev\p3\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments
+lists everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both
 do). SSH commands run in Windows' service session, where windows are invisible, so the app and the UI tests start in the
 signed-in user's session through a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened
 by WebView2's own environment variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the
@@ -58,27 +62,30 @@ check` does not cover C#.
 
 ## Tests
 
-- **`Pi.Core.Tests`** (MSTest): the safe areas and their JSON, the host bridge's messages and scripts (the values'
-  numbers included) and from which origin a message is taken, the Pi's origin, the window's caption and what a resize
-  makes anew, when the page is shown (the cover: by the number of the values its `ready` and controls say), where a link
-  goes (only a person opens another app), the first values' script, the window's recoveries, the crash log's line, and
-  the model of the page driven with WebView2's events in their orders (the sign-in and its channel, a document a
-  replaced navigation left, a Pi gone, a failed call into the web view and the browser gone, either first, each recovery
-  once until a page is shown, across web views). The model's later work runs on the test's own thread (`TestThread.cs`),
-  never waited for with a sleep.
+- **`Pi.Core.Tests`** (MSTest): the host bridge's shared conformance cases (`ConformanceTests.cs`: every page message
+  read as `conformance.json` expects, and every trace for any host and for the apps run through the model of the page,
+  its state machine and its numbers), the safe areas and their JSON, the host bridge's messages and scripts and from
+  which origin a message is taken, the Pi's origin, the pointer the page hears of and where the window may drag, the
+  window's caption and what a resize makes anew, when the page is shown (the cover: a `ready` to the latest `hello`),
+  where a link goes (only a person opens another app), the window's recoveries, the crash log's line, and the model of
+  the page driven with WebView2's events in their orders (the sign-in and its channel, the page's messages, a document a
+  replaced navigation left, a Pi gone, a failed call into the web view and the browser gone, either first, each
+  recovery once until a page is shown, across web views). The model's later work runs on the test's own thread
+  (`TestThread.cs`), never waited for with a sleep.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
-  - the page loads and shows the values the app measured; its top bar controls stay clear of the caption buttons;
-  - Windows answers caption on the empty bar, client on the page's controls, minimize, maximize (Snap Layouts) and close
-    on the caption buttons; a click on a control reaches the page, a drag on the empty bar moves the window, one from a
-    control does not;
+  - the page loads and shows the values the app measured; its top bar stays clear of the caption buttons;
+  - Windows answers caption only at the pixel the pointer rests on in the page's drag region, once the page answered it
+    free; client on the page's control, elsewhere on the bar and below it; minimize, maximize (Snap Layouts) and close
+    on the caption buttons; while the cover is up, caption on the whole titlebar area; a click on the control reaches
+    the page, a drag on the empty bar moves the window, one from the control does not;
   - the values and the caption follow a resize (also of the height alone), a maximize, a minimize and full screen (F11,
-    also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs); the page answers
-    none of these changes (it answers the app's `show` only);
-  - a frame inside the page gets no `window.piHost` and what it posts changes nothing;
-  - a reloaded document stays covered until it said ready with its own number (its answers held back and given through
-    DevTools, also with the number before and the first values'); a covered page gets no key, and gets the keyboard
-    back once shown; after the page's or WebView2's browser process ended, the window signs in again (a new owner link)
-    and shows a new document (after the page's, its values numbered on);
+    also with the page focused), and a larger text size (the page's CSS pixels are then not DIPs); none of these changes
+    is a `hello`;
+  - a frame inside the page gets none of the app's messages and what it posts changes nothing;
+  - a reloaded document stays covered until it said ready to its own `hello` (its answers held back and given through
+    DevTools, also with the number before and 0); a covered page gets no key, and gets the keyboard back once shown;
+    the window and its cover follow the page's appearance; after the page's or WebView2's browser process ended, the
+    window signs in again (a new owner link) and shows a new document (after the page's, its numbers going on);
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
@@ -91,17 +98,21 @@ check` does not cover C#.
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
-- **The page's side** of the bridge, in the form this app speaks (controls reported by the page, p3's `c8eb96f89`), is
-  the stand-in's `Pi/StandIn/bridge.js`, exercised by the UI tests; p3's own tests (`apps/p3/plugins/host-bridge/test/`)
-  now cover its pointer form, which this app takes on with its switch.
+- **The page's side** of the bridge is p3's own, in the shared stand-in, exercised by the UI tests; p3's tests
+  (`apps/p3/plugins/host-bridge/test/`) cover it.
 - **Not tested:** which failed loads mean the Pi is gone (`PageHost.Unreachable`, over WebView2's own error status,
   which Pi.Core cannot name): the stand-in is never unreachable. A real channel comes with ERNDL-1088.
 
 ## Known limits
 
-- The cover stays until the page answers the app's `show` (sent after its commit) with `ready` in the app's version and
-  the `show`'s number (or a later one), so the window shows no page when that never comes (a page without the host
-  bridge or with one of another version, an error page). The fallback screen is ERNDL-1185.
+- The cover stays until the page answers the app's latest `hello` (sent after its commit and to its own `hello`) with
+  `ready` and that number (or a later one), so the window shows no page when that never comes (a page without the host
+  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since). The fallback
+  screen is ERNDL-1185 (on ERNDL-1474's section 5: ERNDL-1214).
+- The window learns where the pointer is by asking Windows (every frame while the cursor is over the window, every
+  100 ms otherwise): WebView2 gives it no mouse message over the page (measured). The window drags only from the pixel
+  the pointer rests on once the page answered it free, so a press while the pointer moves goes to the page (ERNDL-1474,
+  section 6).
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20
@@ -114,7 +125,7 @@ check` does not cover C#.
 - The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
 - The app's scripts in the page use the page's own `dispatchEvent` and `CustomEvent`: a page that replaces them can make
   a script throw, which WebView2 reports as a script that ran (its result is `null`, as for a document on another
-  origin), so the app cannot tell. Such a page misses the values or the `show` and stays covered, as one without the
+  origin), so the app cannot tell. Such a page misses the values or the `hello` and stays covered, as one without the
   bridge does.
 - Downloads, permission prompts and script dialogs (`alert`, `beforeunload`) are WebView2's own, also while the cover
   is up: the host bridge's downloads are ERNDL-1204, the permissions ERNDL-1225.
@@ -125,29 +136,31 @@ check` does not cover C#.
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
-  bridge's app side (`HostBridge.cs`; its wire format is `apps/p3/plugins/host-bridge/bridge.ts` as of `c8eb96f89`), the
-  window's caption (`CaptionRegions.cs`) and its titlebar as measured (`TitlebarLayout.cs`), what the window shows, as
+  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p3/plugins/host-bridge/bridge.ts`),
+  the pointer as the page hears of it (`PagePointer.cs`), the window's titlebar as measured and its caption
+  (`TitlebarLayout.cs`), what the window shows, as
   one state machine (`WindowState.cs`, with `NavigationIds.cs`), the model of the page that drives it with the web
   view's events, the sign-in and the failures of calls into the web view (`PageModel.cs`), the window's recoveries
   before a page is shown again (`RecoveryBudget.cs`), a script's failure heard on a later turn (`ScriptFailure.cs`),
   work nobody awaits (`Unawaited.cs`), the crash log's line (the app's own reason in words, never another error's
-  message; `CrashLine.cs`), the first values' script (`FirstValuesInstaller.cs`), where a link goes
+  message; `CrashLine.cs`), where a link goes
   (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name
   (`PiProfile.cs`), the page's background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
-  keyboard while it is up, the theme, full screen. `PageHost.cs` is one web view: it tells the model of the page
+  keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is. `PageHost.cs` is one web view: it tells the model of the page
   WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
   `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
   procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
   `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line logged (`App.End`, also for
   work nobody awaits: `Unawaited` in Pi.Core, and work queued on the dispatcher: `Queued.cs`), `PiDataDirectory.cs` a
   Pi's data directory by its real path (the key of a Pi on this PC's profile, the stand-in's for now),
-  `StandInChannel.cs` and `StandIn/` the stand-in Pi (`bridge.js`, the bridge's page side its pages speak),
+  `StandInChannel.cs` the stand-in Pi (its page: the shared stand-in, linked into `StandIn/` by `Pi.csproj`),
   `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
-- `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`) and their DevTools client (`DevTools.cs`).
+- `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`) and the stand-in page
+  as they read it (`StandIn.cs`).
 - `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session,
   which releases the VM's lock when they end (`ui-test.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
   same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through

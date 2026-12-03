@@ -1,17 +1,20 @@
 // The window's model of its page (PageModel.cs), driven as PageHost drives it, with WebView2's events in the orders
 // WebView2 raises them: it signs in and loads the owner link once the window is measured; a channel that answers after
 // the window closed, or whose own timeout ends a try, changes nothing more, or asks again (a close while it waits ends
-// the asking); a document a replaced navigation committed is asked again once the latest navigation ended without a
-// document of its own (a download), in either order of that end and the commit, and shown on its answer, but an error
-// page or an earlier sign-in's document is not; a document cut off before it said ready signs in once no navigation is
-// under way, in either order of its failure and the end of a navigation away from it, and a Pi gone again before a page
-// was shown is asked for after the wait for a Pi; the page's messages are taken from the Pi's origin only; only a
-// person opens another app; a failed call into the web view is dropped for a closed model or a document a commit or a
-// sign-in replaced, retires the model once when the browser process ended (before or after WebView2 said so), and
-// otherwise signs in again; a failed install loads nothing; after the page's process ended the owner link waits for no
-// install until a navigation started since committed; each recovery is made once until a page is shown, across web
-// views, then the app ends; a redirect is no new navigation. The work the model goes on with later runs on the test's
-// own thread (TestThread), when the test drains it.
+// the asking); each commit and each page hello in the app's version is answered with the app's hello, and the page
+// shown on a ready to the latest; a bye and a hello in another version cover and ask nothing; the page's appearance is
+// followed, its answers about the pointer handed on and the pointer given again after each hello, a message that does
+// not fit reported, a route dropped; a document a replaced navigation committed is asked again once the latest
+// navigation ended without a document of its own (a download), in either order of that end and the commit, and shown
+// on its answer, but an error page or an earlier sign-in's document is not; a document cut off before it said ready
+// signs in once no navigation is under way, in either order of its failure and the end of a navigation away from it,
+// and a Pi gone again before a page was shown is asked for after the wait for a Pi; the page's messages are taken from
+// the Pi's origin only; only a person opens another app; a failed call into the web view is dropped for a closed model
+// or a document a commit or a sign-in replaced, retires the model once when the browser process ended (before or after
+// WebView2 said so), and otherwise signs in again; after the page's process ended the window signs in again and loads
+// at once; each recovery is made once until a page is shown, across web views, then the app ends; a redirect is no new
+// navigation. The work the model goes on with later runs on the test's own thread (TestThread), when the test drains
+// it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -23,8 +26,7 @@ public sealed class PageModelTests
 	static readonly Uri Link = LinkOf(1);
 
 	/// <summary>The owner link of the <paramref name="signIn"/>-th sign-in.</summary>
-	static Uri LinkOf(int signIn) => new($"https://pi-stand-in.example/index.html?sign-in={signIn}");
-	static readonly CssRect[] Tabs = [new(100, 8, 80, 28)];
+	static Uri LinkOf(int signIn) => new($"https://pi-stand-in.example/stand-in.html?sign-in={signIn}");
 
 	/// <summary>A navigation the page started (a script, or a link the page itself followed).</summary>
 	static readonly NavigationCause ByPage = new(UserInitiated: false, Redirected: false);
@@ -37,29 +39,28 @@ public sealed class PageModelTests
 	{
 		public bool BrowserGone { get; set; }
 
-		/// <summary>
-		/// The origin the first values' script in place serves; the Pi's, unless a test says otherwise.
-		/// </summary>
-		public Uri? Served { get; set; } = Pi;
-
-		/// <summary>Why the web view was done, each time.</summary>
-		public List<WebViewEnd> Ends { get; } = [];
+		/// <summary>How many times the web view was done (its browser ended).</summary>
+		public int Gone { get; private set; }
 		public List<WindowState> Shown { get; } = [];
-		public List<IReadOnlyList<CssRect>> Controls { get; } = [];
 		public List<Uri> Navigated { get; } = [];
 		public Uri? Trusted { get; private set; }
-		/// <summary>The number of the show sent last: what a document there can answer.</summary>
+		/// <summary>The number of the hello sent last: what a document there can answer.</summary>
 		public long Sequence { get; private set; }
-		/// <summary>What the install gives each wait for it, the first wait first.</summary>
-		public Queue<Task> Installed { get; } = [];
+		/// <summary>The numbers of the hellos sent, in order.</summary>
+		public List<long> Hellos { get; } = [];
+		/// <summary>How many times the pointer was given again.</summary>
+		public int GivenAgain { get; private set; }
+		public List<PageMessage.Pointer> Answers { get; } = [];
+		public List<Appearance> Followed { get; } = [];
+		public List<string> Reports { get; } = [];
+		/// <summary>What each load throws, the first load first; a load with none left loads.</summary>
+		public Queue<Exception> LoadFailures { get; } = [];
 
 		public void Show(WindowState state) => Shown.Add(state);
 
-		void IPageView.Controls(IReadOnlyList<CssRect> controls) => Controls.Add(controls);
-
 		public void Trust(Uri? origin) => Trusted = origin;
 
-		/// <summary>What the model says each show is sent to, while <see cref="Stamp"/> is set.</summary>
+		/// <summary>What the model says each hello is sent to, while <see cref="Stamp"/> is set.</summary>
 		public List<ScriptSent> Asked { get; } = [];
 
 		/// <summary>
@@ -72,31 +73,37 @@ public sealed class PageModelTests
 
 		public long? TakeNumber() => Trusted is null ? null : ++taken;
 
-		public void AskForReady(long number)
+		public void SendHello(long number)
 		{
 			Sequence = number;
+			Hellos.Add(number);
 			if (Stamp is { } stamp) Asked.Add(stamp());
 		}
 
-		public Task InstalledAsync() => Installed.TryDequeue(out var next) ? next : Task.CompletedTask;
+		public void GiveAgain() => GivenAgain++;
+
+		public void Answered(PageMessage.Pointer answer) => Answers.Add(answer);
+
+		public void Follow(Appearance preference) => Followed.Add(preference);
+
+		public void Report(string why) => Reports.Add(why);
 
 		/// <summary>The addresses loaded, as the web view got them.</summary>
 		public List<string> Addresses { get; } = [];
 
 		public void Navigate(string link)
 		{
+			if (LoadFailures.TryDequeue(out var failure)) throw failure;
 			Addresses.Add(link);
 			Navigated.Add(new Uri(link));
 		}
-
-		public bool ScriptServes(Uri origin) => Served == origin;
 
 		/// <summary>The errors the app was ended with.</summary>
 		public List<Exception> Ended { get; } = [];
 
 		public void EndApp(Exception error) => Ended.Add(error);
 
-		void IPageView.Gone(WebViewEnd reason) => Ends.Add(reason);
+		void IPageView.Gone() => Gone++;
 	}
 
 	/// <summary>A channel that answers as <see cref="Answer"/> says, counting the asks.</summary>
@@ -173,12 +180,16 @@ public sealed class PageModelTests
 		model.ScriptFailed(error, model.Sending);
 	}
 
-	static WindowState Loading(long? document, bool navigating = false) =>
-		new WindowState.Loading(Pi, document,
+	/// <summary>A loading state: the window's document if <paramref name="counts"/>, the hello awaited.</summary>
+	static WindowState Loading(bool counts, long? asked, bool navigating = false) =>
+		new WindowState.Loading(Pi, counts, asked,
 			navigating ? new NavigationState.UnderWay(false) : new NavigationState.None());
 
 	static string Ready(long sequence) =>
 		$$"""{"kind":"ready","version":{{HostBridge.Version}},"sequence":{{sequence}}}""";
+
+	static string Message(string kind, string fields = "") =>
+		$$"""{"kind":"{{kind}}","version":{{HostBridge.Version}}{{fields}}}""";
 
 	[TestMethod]
 	public void ItSignsInAndLoadsTheOwnerLinkOnceTheWindowIsMeasured()
@@ -189,10 +200,11 @@ public sealed class PageModelTests
 		CollectionAssert.AreEqual(Array.Empty<Uri>(), view.Navigated);
 		model.Measured();
 		CollectionAssert.AreEqual(new[] { Link }, view.Navigated);
-		Assert.AreEqual(Loading(null, navigating: true), model.State);
+		Assert.AreEqual(Loading(false, null, navigating: true), model.State);
 		model.NavigationStarting(1, Link.ToString(), ByPage);
 		model.ContentLoading(1, errorPage: false);
-		Assert.AreEqual(Loading(1), model.State);
+		Assert.AreEqual(Loading(true, 1), model.State);
+		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos, "asked with the app's hello");
 		model.Message(Pi.ToString(), Ready(1));
 		Assert.AreEqual(new WindowState.Shown(Pi, 1, false), model.State);
 	}
@@ -263,11 +275,10 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.ContentLoading(1, errorPage: false);
-		Assert.AreEqual(Loading(null, navigating: true), model.State);
+		Assert.AreEqual(Loading(false, view.Sequence, navigating: true), model.State, "asked, not the window's");
+		long first = view.Sequence;
 		model.NavigationCompleted(2, unreachable: false);
-		var asked = (WindowState.Loading)model.State;
-		Assert.AreEqual(view.Sequence, asked.Document, "asked with a new show");
-		Assert.AreEqual(new NavigationState.None(), asked.Navigation);
+		Assert.AreEqual(Loading(true, first + 1), model.State, "asked anew with a hello");
 		model.NavigationCompleted(1, unreachable: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.AreEqual(new WindowState.Shown(Pi, view.Sequence, false), model.State);
@@ -277,9 +288,9 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.NavigationCompleted(2, unreachable: false);
-		Assert.AreEqual(Loading(null), model.State, "nothing to ask yet");
+		Assert.AreEqual(Loading(false, null), model.State, "nothing to ask yet");
 		model.ContentLoading(1, errorPage: false);
-		Assert.AreEqual(Loading(view.Sequence), model.State);
+		Assert.AreEqual(Loading(true, view.Sequence), model.State);
 	}
 
 	[TestMethod]
@@ -290,15 +301,15 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: true);
 		long sequence = view.Sequence;
 		model.NavigationCompleted(2, unreachable: false);
-		Assert.AreEqual(Loading(null), model.State);
-		Assert.AreEqual(sequence, view.Sequence, "no show sent");
+		Assert.AreEqual(Loading(false, sequence), model.State);
+		Assert.AreEqual(sequence, view.Sequence, "no hello sent again");
 
 		// Navigation 9 started before this sign-in (the page's process ended under it).
 		Make();
 		SignInAndLoad();
 		model.NavigationCompleted(1, unreachable: false);
 		model.ContentLoading(9, errorPage: false);
-		Assert.AreEqual(Loading(null), model.State);
+		Assert.AreEqual(Loading(false, view.Sequence), model.State);
 	}
 
 	[TestMethod]
@@ -378,27 +389,6 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void ThePagesMessagesAreTakenFromThePisOriginOnly()
-	{
-		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
-		model.Message("about:blank", Ready(view.Sequence));
-		model.Message("https://elsewhere.example/", Ready(view.Sequence));
-		model.Message("https://pi-stand-in.example:444/", Ready(view.Sequence));
-		Assert.AreEqual(Loading(view.Sequence), model.State);
-		string controls = $$"""
-			{"kind":"controls","version":{{HostBridge.Version}},"sequence":{{view.Sequence}},
-			"controls":[{"x":100,"y":8,"width":80,"height":28}]}
-			""";
-		model.Message("about:blank", controls);
-		Assert.IsFalse(view.Controls.Any(list => list.Count > 0));
-		model.Message(Pi + "index.html", controls);
-		CollectionAssert.AreEqual(Tabs, view.Controls[^1].ToArray());
-		model.Message(Pi + "index.html", Ready(view.Sequence));
-		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
-	}
-
-	[TestMethod]
 	public void OnlyAPersonOpensAnotherApp()
 	{
 		// Opus, review round 2: the rule lived in PageHost's handlers, where no test reached it.
@@ -425,7 +415,7 @@ public sealed class PageModelTests
 		model.BrowserExited();
 		view.BrowserGone = true;
 		model.ScriptFailed(new InvalidOperationException("the browser ended"), model.Sending);
-		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
+		Assert.AreEqual(1, view.Gone);
 		Assert.IsTrue(model.Closed);
 	}
 
@@ -437,19 +427,31 @@ public sealed class PageModelTests
 		model.Start();
 		model.ScriptFailed(new InvalidOperationException("the browser ended"), model.Sending);
 		model.BrowserExited();
-		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
+		Assert.AreEqual(1, view.Gone);
 	}
 
 	[TestMethod]
-	public void AnInstallTheLoadWaitedForFailingWithTheBrowserGoneRetiresTheModel()
+	public void ALoadRefusedWithTheBrowserGoneRetiresTheModel()
 	{
 		view.BrowserGone = true;
-		view.Installed.Enqueue(Task.FromException(new InvalidOperationException("the browser ended")));
+		view.LoadFailures.Enqueue(new InvalidOperationException("the browser ended"));
 		model.Start();
 		model.Measured();
-		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded }, view.Ends);
+		Assert.AreEqual(1, view.Gone);
 		Assert.AreEqual(0, view.Ended.Count);
 	}
+
+	[TestMethod]
+	public void ARefusedLoadSignsInAgain() => TestThread.Run(thread =>
+	{
+		// Here the second load goes through; refused again before a page was shown, the app would end.
+		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
+		model.Start();
+		model.Measured();
+		CollectionAssert.AreEqual(Array.Empty<Uri>(), view.Navigated);
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { LinkOf(2) }, view.Navigated);
+	});
 
 	[TestMethod]
 	public void AFailedScriptForADocumentACommitOrASignInReplacedIsDropped() => TestThread.Run(thread =>
@@ -467,14 +469,14 @@ public sealed class PageModelTests
 		model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked, "the renderer's sign-in only");
-		Assert.AreEqual(0, view.Ends.Count);
+		Assert.AreEqual(0, view.Gone);
 		Assert.AreEqual(0, view.Ended.Count);
 	});
 
 	[TestMethod]
 	public void ACurrentFailureIsAskedAgainThenSignsInOnce() => TestThread.Run(thread =>
 	{
-		// The document is asked again with a new show (Opus, the Polish review); a second failure for the same document
+		// The document is asked again with a new hello (Opus, the Polish review); a second failure for the same document
 		// signs in again, which loads the page anew (Astra, the Polish review).
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false);
@@ -495,9 +497,9 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void AnOlderFailureTheRecoveryShowSupersededSignsNothingIn() => TestThread.Run(thread =>
+	public void AnOlderFailureTheRecoveryHelloSupersededSignsNothingIn() => TestThread.Run(thread =>
 	{
-		// Astra, review round 5: two changes in flight; the first one's failure was answered by a fresh show the page
+		// Astra, review round 5: two changes in flight; the first one's failure was answered by a fresh hello the page
 		// said ready to, and the second, older failure then signed in again and replaced the healthy page.
 		SignInAndShow();
 		view.Stamp = () => model.Sending;
@@ -508,17 +510,17 @@ public sealed class PageModelTests
 		model.ScriptFailed(new InvalidOperationException("the second change"), second);
 		thread.Drain();
 		Assert.AreEqual(1, channel.Asked, "the page stays");
-		// The recovery show's own failure is the document's.
-		model.ScriptFailed(new InvalidOperationException("the show"), view.Asked[^1]);
+		// The recovery hello's own failure is the document's.
+		model.ScriptFailed(new InvalidOperationException("the hello"), view.Asked[^1]);
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked);
 	});
 
 	[TestMethod]
-	public void AnOlderFailureTheRecoveryShowSupersededSendsNothingAcrossADownload() => TestThread.Run(thread =>
+	public void AnOlderFailureTheRecoveryHelloSupersededSendsNothingAcrossADownload() => TestThread.Run(thread =>
 	{
-		// Astra, the fixes' review of round 5: a navigation's free show came before the check, and its failure would have
-		// reloaded the page. The older failures come during a download and after one.
+		// Astra, the fixes' review of round 5: a navigation's free hello came before the check, and its failure would
+		// have reloaded the page. The older failures come during a download and after one.
 		SignInAndShow();
 		view.Stamp = () => model.Sending;
 		var first = model.Sending;
@@ -534,15 +536,15 @@ public sealed class PageModelTests
 		model.NavigationCompleted(3, unreachable: false);
 		model.ScriptFailed(new InvalidOperationException("the third change"), third);
 		thread.Drain();
-		Assert.AreEqual(asked, view.Asked.Count, "no show sent");
+		Assert.AreEqual(asked, view.Asked.Count, "no hello sent");
 		Assert.AreEqual(1, channel.Asked);
 	});
 
 	[TestMethod]
-	public void AFailureAnyLaterShowSupersededSignsNothingIn() => TestThread.Run(thread =>
+	public void AFailureAnyLaterHelloSupersededSignsNothingIn() => TestThread.Run(thread =>
 	{
 		// Astra, review round 6: the document's retry spent, a change sent during a download and one after it; the first
-		// one's failure got a free show, which carried the second one's values and was answered, and the second one's
+		// one's failure got a free hello, which carried the second one's values and was answered, and the second one's
 		// failure then signed in again.
 		SignInAndShow();
 		model.ScriptFailed(new InvalidOperationException("a failure"), model.Sending);
@@ -553,7 +555,7 @@ public sealed class PageModelTests
 		var after = model.Sending;
 		long sequence = view.Sequence;
 		model.ScriptFailed(new InvalidOperationException("the change during the download"), during);
-		Assert.AreEqual(sequence + 1, view.Sequence, "a fresh show");
+		Assert.AreEqual(sequence + 1, view.Sequence, "a fresh hello");
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		model.ScriptFailed(new InvalidOperationException("the change after it"), after);
 		thread.Drain();
@@ -562,10 +564,10 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void AShowSentSinceAnswersAMissedScriptToo() => TestThread.Run(thread =>
+	public void AHelloSentSinceAnswersAMissedScriptToo() => TestThread.Run(thread =>
 	{
-		// Astra, the fixes' review of round 6: navigation 2 commits while 3 is under way and its show fails (missed); 3
-		// ends as a download and the show that asks 2's document again is answered; the next download sent one more.
+		// Astra, the fixes' review of round 6: navigation 2 commits while 3 is under way and its hello fails (missed); 3
+		// ends as a download and the hello that asks 2's document again is answered; the next download sent one more.
 		SignInAndShow();
 		view.Stamp = () => model.Sending;
 		model.NavigationStarting(2, Link.ToString(), ByPage);
@@ -579,14 +581,14 @@ public sealed class PageModelTests
 		model.NavigationStarting(4, Link.ToString(), ByPage);
 		model.NavigationCompleted(4, unreachable: false);
 		thread.Drain();
-		Assert.AreEqual(asked, view.Asked.Count, "no show for a script the show since answered");
+		Assert.AreEqual(asked, view.Asked.Count, "no hello for a script the hello since answered");
 	});
 
 	[TestMethod]
 	public void ARecoveryANewDocumentOvertookIsDropped() => TestThread.Run(thread =>
 	{
 		// Astra, review round 7: the document's script and its retry failed, and before the queued sign-in ran a new
-		// document committed with its own show; the sign-in then spent an owner link and navigated away from it.
+		// document committed with its own hello; the sign-in then spent an owner link and navigated away from it.
 		SignInAndShow();
 		FailTwice(new InvalidOperationException("the first document's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
@@ -623,7 +625,7 @@ public sealed class PageModelTests
 	public void ARecoveryADocumentAReplacedNavigationLeftOvertookIsDropped() => TestThread.Run(thread =>
 	{
 		// Astra, the fixes' review of round 7: navigation 2 commits while 3 is under way, 3 ends as a download, and 2's
-		// document becomes the window's through a fresh show; the recovery queued before still navigated away from it.
+		// document becomes the window's through a fresh hello; the recovery queued before still navigated away from it.
 		SignInAndShow();
 		FailTwice(new InvalidOperationException("the first document's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
@@ -683,34 +685,6 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void AFailedInstallLoadsNothingAndTheWindowSignsInAgain() => TestThread.Run(thread =>
-	{
-		// It fails while the load waits for it; the sign-in again installs anew (here it succeeds; failing again before a
-		// page was shown would end the app).
-		var installed = new TaskCompletionSource();
-		view.Installed.Enqueue(installed.Task);
-		model.Start();
-		model.Measured();
-		installed.SetException(new InvalidOperationException("the install failed"));
-		CollectionAssert.AreEqual(Array.Empty<Uri>(), view.Navigated);
-		thread.Drain();
-		CollectionAssert.AreEqual(new[] { LinkOf(2) }, view.Navigated);
-	});
-
-	[TestMethod]
-	public void AnInstallFinishingAfterANewerSignInLoadsNoOlderLink() => TestThread.Run(thread =>
-	{
-		var installed = new TaskCompletionSource();
-		view.Installed.Enqueue(installed.Task);
-		SignInAndLoad();
-		// The page's process ended under the install: the newer sign-in loads at once, the older one's wait ends later.
-		model.RendererExited();
-		installed.SetResult();
-		thread.Drain();
-		CollectionAssert.AreEqual(new[] { LinkOf(2) }, view.Navigated, "the newer sign-in's load only");
-	});
-
-	[TestMethod]
 	public void AScriptANavigationAbortedIsTheNextDocumentsBusinessOrAskedAgainWhenNoneCame()
 	{
 		SignInAndLoad();
@@ -755,28 +729,28 @@ public sealed class PageModelTests
 					if (failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
 					model.NavigationCompleted(download, unreachable: false);
 					if (!failureFirst) model.ScriptFailed(new OperationCanceledException("aborted"), sent);
-					Assert.AreEqual(sequence + 1, view.Sequence, $"a fresh show after download {download}");
+					Assert.AreEqual(sequence + 1, view.Sequence, $"a fresh hello after download {download}");
 					model.Message(Pi.ToString(), Ready(view.Sequence));
 					Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 				}
 			}
 			thread.Drain();
 			Assert.AreEqual(1, channel.Asked, "no sign-in");
-			// That show failing is the document's own failure: asked again once, then a sign-in.
-			FailTwice(new InvalidOperationException("the show failed"));
+			// That hello failing is the document's own failure: asked again once, then a sign-in.
+			FailTwice(new InvalidOperationException("the hello failed"));
 			thread.Drain();
 			Assert.AreEqual(2, channel.Asked);
 		});
 
 	[TestMethod]
-	public void ACommitsOwnShowFailingIsTheDocumentsFailure() => TestThread.Run(thread =>
+	public void ACommitsOwnHelloFailingIsTheDocumentsFailure() => TestThread.Run(thread =>
 	{
-		// Astra, the fixes' reviews: sent before the state machine heard of the commit, the show was stamped as sent
+		// Astra, the fixes' reviews: sent before the state machine heard of the commit, the hello was stamped as sent
 		// during the navigation, and its failure got a free retry.
 		SignInAndLoad();
 		view.Stamp = () => model.Sending;
 		model.ContentLoading(1, errorPage: false);
-		var failed = new InvalidOperationException("the show failed");
+		var failed = new InvalidOperationException("the hello failed");
 		model.ScriptFailed(failed, view.Asked[^1]);
 		Assert.AreEqual(2, view.Asked.Count, "asked again once");
 		model.ScriptFailed(failed, view.Asked[^1]);
@@ -800,68 +774,6 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void AfterThePagesProcessEndedTheOwnerLinkLoadsWithoutWaitingForAnInstall()
-	{
-		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
-		// An install that cannot finish until a document loads (Astra, the Polish re-review: the window resized while
-		// the page's process was gone).
-		view.Installed.Enqueue(new TaskCompletionSource().Task);
-		model.RendererExited();
-		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
-	}
-
-	[TestMethod]
-	public void AfterThePagesProcessEndedOnlyACommitOfANavigationStartedSinceLetsALoadWaitForAnInstall() =>
-		TestThread.Run(thread =>
-		{
-			// Astra, review round 2: a commit the ended process had queued made the load wait for an install WebView2
-			// holds until a document loads, and the window stayed covered for good.
-			SignInAndLoad();
-			var answer = new TaskCompletionSource<PiConnection>();
-			channel.Answer = _ => answer.Task;
-			model.RendererExited();
-			model.ContentLoading(1, errorPage: false);
-			view.Installed.Enqueue(new TaskCompletionSource().Task);
-			answer.SetResult(new PiConnection(Pi, LinkOf(2)));
-			thread.Drain();
-			CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
-			Assert.AreEqual(0, view.Ends.Count);
-			// The owner link's own commit is a document loaded since: the next sign-in's load waits for its install.
-			channel.Answer = _ => Task.FromResult(new PiConnection(Pi, LinkOf(3)));
-			model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
-			model.ContentLoading(2, errorPage: false);
-			model.NavigationCompleted(2, unreachable: true);
-			thread.Drain();
-			Assert.AreEqual(3, channel.Asked);
-			CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated, "waiting for the install");
-		});
-
-	[TestMethod]
-	public void AfterThePagesProcessEndedAnotherPiGetsANewWebView()
-	{
-		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
-		// The Pi started again on another port: no script in place serves it (Opus, the Polish re-review).
-		channel.Answer = _ => Task.FromResult(
-			new PiConnection(new Uri("https://pi-stand-in.example:8443"), new Uri("https://pi-stand-in.example:8443/")));
-		model.RendererExited();
-		CollectionAssert.AreEqual(new[] { WebViewEnd.NoScriptInPlace }, view.Ends);
-		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
-	}
-
-	[TestMethod]
-	public void APageProcessThatEndedBeforeTheFirstScriptWasInPlaceGetsANewWebView()
-	{
-		// No script registered yet for the Pi (its first add under way): the document would start without
-		// `window.piHost` and never say ready (Astra, the Polish re-review).
-		view.Served = null;
-		SignInAndLoad();
-		model.RendererExited();
-		CollectionAssert.AreEqual(new[] { WebViewEnd.NoScriptInPlace }, view.Ends);
-	}
-
-	[TestMethod]
 	public void ARecoveryPendingWhenAPageComesOnScreenOrStaysShownStillSignsIn() => TestThread.Run(thread =>
 	{
 		// The document's script fails twice while it loads; then it says ready (Astra, the Polish re-review: showing it
@@ -883,23 +795,6 @@ public sealed class PageModelTests
 		model.NavigationCompleted(2, unreachable: false);
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked);
-	});
-
-	[TestMethod]
-	public void APageProcessThatEndedWhileSignedOutIsDecidedByTheScriptInPlace() => TestThread.Run(thread =>
-	{
-		// Waiting for a Pi when the page's process ended, then a resize (Opus, the Polish re-review: the load waited for
-		// an install WebView2 held).
-		var answer = new TaskCompletionSource<PiConnection>();
-		channel.Answer = _ => answer.Task;
-		model.Start();
-		model.Measured();
-		model.RendererExited();
-		view.Installed.Enqueue(new TaskCompletionSource().Task);
-		answer.SetResult(new PiConnection(Pi, LinkOf(1)));
-		thread.Drain();
-		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
-		Assert.AreEqual(0, view.Ends.Count);
 	});
 
 	[TestMethod]
@@ -955,26 +850,113 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void WebViewsReplacedInALoopEndTheAppAndAPageShownGivesEachReplacementBack()
+	public void BrowsersEndingInALoopEndTheAppAndAPageShownGivesTheReplacementBack()
 	{
-		// The browser ending in the next web view before a page was shown ends the app; another reason is no loop; a
-		// page shown gives each back.
+		// The browser ending again in the next web view before a page was shown ends the app; a page shown between gives
+		// the replacement back.
 		SignInAndLoad();
 		model.BrowserExited();
-		model = Next();
-		view.Served = null;
-		SignInAndLoad();
-		model.RendererExited();
-		CollectionAssert.AreEqual(new[] { WebViewEnd.BrowserEnded, WebViewEnd.NoScriptInPlace }, view.Ends);
-		view.Served = Pi;
 		model = Next();
 		SignInAndShow();
 		model.BrowserExited();
 		model = Next();
 		SignInAndLoad();
 		model.BrowserExited();
-		Assert.AreEqual(3, view.Ends.Count);
+		Assert.AreEqual(2, view.Gone);
 		Assert.IsInstanceOfType<AppEndException>(view.Ended.Single());
+	}
+
+	[TestMethod]
+	public void AfterThePagesProcessEndedTheWindowSignsInAgainAndLoadsAtOnce()
+	{
+		// Nothing is put in the page before its own scripts run any more, so nothing is waited for (Astra, the Polish
+		// re-review: the load waited for an install WebView2 held after the process ended).
+		SignInAndShow();
+		model.RendererExited();
+		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
+		Assert.AreEqual(0, view.Gone);
+		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+	}
+
+	[TestMethod]
+	public void APageHelloIsAnsweredWithTheAppsHelloAndCoversUntilItsReady()
+	{
+		SignInAndShow();
+		long before = view.Sequence;
+		int again = view.GivenAgain;
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"dark\""));
+		Assert.AreEqual(before + 1, view.Sequence, "answered with a new number");
+		Assert.AreEqual(Loading(true, before + 1), model.State);
+		Assert.AreEqual(again + 1, view.GivenAgain, "the pointer given again after the hello");
+		CollectionAssert.AreEqual(new[] { Appearance.Dark }, view.Followed);
+		model.Message(Pi.ToString(), Ready(before));
+		Assert.AreEqual(Loading(true, before + 1), model.State, "a ready to the hello before");
+		model.Message(Pi.ToString(), Ready(before + 1));
+		Assert.AreEqual(new WindowState.Shown(Pi, before + 1, false), model.State);
+	}
+
+	[TestMethod]
+	public void AByeOrAHelloInAnotherVersionCoversAndAsksNothing()
+	{
+		foreach (string message in new[] { Message("bye"), "{\"kind\":\"hello\",\"version\":2}" })
+		{
+			Make();
+			SignInAndShow();
+			long sequence = view.Sequence;
+			int again = view.GivenAgain;
+			model.Message(Pi.ToString(), message);
+			Assert.AreEqual(Loading(true, null), model.State, message);
+			Assert.AreEqual(sequence, view.Sequence, $"nothing asked: {message}");
+			Assert.AreEqual(again + 1, view.GivenAgain, $"the pointer given again: {message}");
+			// The leaving document's ready counts for nothing; only one to a later hello does.
+			model.Message(Pi.ToString(), Ready(sequence));
+			Assert.AreEqual(Loading(true, null), model.State, message);
+			model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+			model.Message(Pi.ToString(), Ready(view.Sequence));
+			Assert.IsInstanceOfType<WindowState.Shown>(model.State, message);
+		}
+	}
+
+	[TestMethod]
+	public void TheWindowFollowsTheAppearanceTakesThePointersAnswersAndReportsWhatDoesNotFit()
+	{
+		SignInAndShow();
+		model.Message(Pi.ToString(), Message("appearance", ",\"preference\":\"light\""));
+		model.Message(Pi.ToString(), Message("appearance", ",\"preference\":\"system\""));
+		CollectionAssert.AreEqual(new[] { Appearance.Light, Appearance.System }, view.Followed);
+		model.Message(Pi.ToString(), Message("pointer", ",\"sequence\":3,\"ask\":7,\"control\":null"));
+		CollectionAssert.AreEqual(new[] { new PageMessage.Pointer(3, 7, null) }, view.Answers);
+		var state = model.State;
+		// A route, which the app does not speak, is dropped; a kind the spec does not name is ignored quietly; a known
+		// kind that does not fit is reported, and changes nothing.
+		model.Message(Pi.ToString(), Message("route", ",\"key\":\"/\",\"title\":\"\",\"entry\":\"push\""));
+		model.Message(Pi.ToString(), Message("controls", ",\"sequence\":1,\"controls\":[]"));
+		Assert.AreEqual(0, view.Reports.Count);
+		model.Message(Pi.ToString(), Message("ready", ",\"sequence\":-1"));
+		Assert.AreEqual(1, view.Reports.Count);
+		Assert.AreEqual(state, model.State);
+	}
+
+	[TestMethod]
+	public void ThePagesMessagesAreTakenFromThePisOriginOnly()
+	{
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false);
+		string[] elsewhere = ["about:blank", "https://elsewhere.example/", "https://pi-stand-in.example:444/"];
+		foreach (string source in elsewhere)
+		{
+			model.Message(source, Ready(view.Sequence));
+			model.Message(source, Message("pointer", ",\"sequence\":1,\"ask\":1,\"control\":null"));
+			model.Message(source, Message("hello", ",\"appearance\":\"dark\""));
+			model.Message(source, Message("ready", ",\"sequence\":-1"));
+		}
+		Assert.AreEqual(Loading(true, view.Sequence), model.State);
+		Assert.AreEqual(0, view.Answers.Count + view.Followed.Count + view.Reports.Count);
+		model.Message(Pi + "stand-in.html", Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 	}
 
 	[TestMethod]
@@ -986,7 +968,7 @@ public sealed class PageModelTests
 		var redirect = new NavigationCause(UserInitiated: false, Redirected: true);
 		Assert.AreEqual(new Navigation.Allow(), model.NavigationStarting(1, LinkOf(5).ToString(), redirect));
 		model.ContentLoading(2, errorPage: false);
-		Assert.AreEqual(Loading(view.Sequence), model.State, "2 is still the latest");
+		Assert.AreEqual(Loading(true, view.Sequence), model.State, "2 is still the latest");
 	}
 
 	[TestMethod]

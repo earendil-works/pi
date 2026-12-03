@@ -13,6 +13,12 @@
   <ItemGroup>
     <ProjectReference Include="..\Pi.Core\Pi.Core.csproj" />
   </ItemGroup>
+  <!-- The host bridge's shared conformance cases (ERNDL-1474, section 8), from the page side's fixture as it is
+       (tools/vm sync copies it into the VM beside the app's folder). -->
+  <ItemGroup>
+    <Content Include="..\..\p3\plugins\host-bridge\test\fixture\conformance.json" Link="conformance.json"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
   </ItemGroup>

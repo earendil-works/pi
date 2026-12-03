@@ -1,103 +1,125 @@
-// The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core). It numbers the
-// values it sends: the number grows with each send and never starts again for this web view, also not at a sign-in, so
-// a number of the document before never counts for the next. The first values are the document-created script, numbered
-// 0, kept current by FirstValuesInstaller (Pi.Core), so a document that loads later starts with the current values; the
-// owner link is loaded only once it is in place (`InstalledAsync`). A change goes to the document there now; each new
-// document, when it commits, is asked for `ready` with `show` (`Show`): the current values with a new number, taken
-// first (`TakeNumber`) so the window's model can wait for it before the show goes out. A document a page reloads itself
-// starts with whatever script is in place then; the `show` at its commit corrects it. Every script sent to the document
-// is observed, also one that fails before it returns a task: its failure goes to the window's model (PageModel) on a
-// later turn (PageHost), which decides by state what it means. An install's failure reaches the model only through the
-// owner link's load that waits for it (`InstalledAsync`); one no load waits for is tried again at the next change
-// (FirstValuesInstaller). A script that throws in the page completes with `null`, as one that found another origin
-// does, so the app cannot tell: the scripts throw only in a page that replaced what they use (README, Known limits).
+// The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core; the spec:
+// ERNDL-1474). It numbers the values it sends: the number grows with each `hello` and `values` and never starts again
+// for this web view, also not at a sign-in, so a number of the document before never counts for the next. Each new
+// document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken first
+// (`TakeNumber`) so the window's model can wait for it before the `hello` goes out. A change goes to the document there
+// now as `values`. The pointer in the titlebar area goes as `pointer`, the latest one once the one before was run (a
+// pointer moves faster than the page needs to hear of it).
+//
+// The scripts go out one after the other, in the order sent: each is run once the one before was (WebView2 promises
+// no order between scripts in flight), so a pointer given again after a `hello` reaches the page after it, and the page
+// takes no pointer before its first `hello` (ERNDL-1474, section 4, the host's rule 4). Every script sent to the
+// document is observed, also one that fails before it returns a task: its failure goes to the window's model
+// (PageModel) on a later turn (PageHost), which decides by state what it means. A script that throws in the page
+// completes with `null`, as one that found another origin does, so the app cannot tell: the scripts throw only in a
+// page that replaced what they use (README, Known limits).
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
 namespace Pi;
 
-/// <summary>The bridge to the page in one web view: the safe areas in.</summary>
-sealed class WebViewBridge
+/// <summary>The bridge to the page in one web view: the app's messages in.</summary>
+/// <param name="core">The web view.</param>
+/// <param name="script">Observes each script sent to the document there.</param>
+sealed class WebViewBridge(CoreWebView2 core, Action<Task> script)
 {
-	readonly CoreWebView2 core;
-	readonly Action<Task> script;
-	readonly FirstValuesInstaller first;
 	SafeAreas? areas;
 	Uri? origin;
 	/// <summary>The number of the values sent last: it grows with each, never starting again.</summary>
 	long sequence;
+	/// <summary>The script sent last: the next one runs once it was run.</summary>
+	Task last = Task.CompletedTask;
+	/// <summary>Whether a pointer sent to the page is on its way.</summary>
+	bool pointerOnItsWay;
+	/// <summary>The pointer still to give the page, while one before it is on its way.</summary>
+	(long Ask, CssPoint? At)? nextPointer;
 
 	/// <summary>
-	/// The bridge into <paramref name="core"/>; <paramref name="script"/> observes each script sent to the document
-	/// there (a change, a <c>show</c>).
+	/// The Pi whose page gets the messages: documents on other origins get none. None while signed out.
 	/// </summary>
-	public WebViewBridge(CoreWebView2 core, Action<Task> script)
-	{
-		this.core = core;
-		this.script = script;
-		first = new FirstValuesInstaller(
-			source => core.AddScriptToExecuteOnDocumentCreatedAsync(source).AsTask(),
-			core.RemoveScriptToExecuteOnDocumentCreated);
-	}
+	public void Trust(Uri? trusted) => origin = trusted;
 
 	/// <summary>
-	/// The Pi whose page gets the values: documents on other origins get none. None while signed out (then nothing is
-	/// sent; the first values' script in place stays, FirstValuesInstaller says why).
-	/// </summary>
-	public void Trust(Uri? trusted)
-	{
-		origin = trusted;
-		first.Trust(trusted);
-	}
-
-	/// <summary>
-	/// Gives <paramref name="next"/> to the page: for documents that load from now on, and as a change now (changed
-	/// values only: TitlebarLayout gives no others).
+	/// Takes <paramref name="next"/> as the values: in the next <c>hello</c>, and as a change now (changed values only:
+	/// TitlebarLayout gives no others).
 	/// </summary>
 	public void Update(SafeAreas next)
 	{
 		areas = next;
-		first.Update(next);
-		if (TakeNumber() is { } number) Send(HostBridge.Change, number);
+		if (TakeNumber() is { } number) Send(HostBridge.Values(next, number, origin!));
 	}
 
 	/// <summary>
 	/// Numbers the current values anew: the number, none before any values or while signed out. The next send carries
-	/// it (a change, or a <c>show</c>: <see cref="Show"/>).
+	/// it (a change, or a <c>hello</c>: <see cref="Hello"/>).
 	/// </summary>
 	public long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
 
 	/// <summary>
-	/// Asks the document there for <c>ready</c> (the bridge's <c>show</c>): the current values with
-	/// <paramref name="number"/>, taken from <see cref="TakeNumber"/> in this turn. The document's ready with that
-	/// number or a later one is the first that can count for it.
+	/// Sends the document there the app's <c>hello</c>: the current values with <paramref name="number"/>, taken from
+	/// <see cref="TakeNumber"/> in this turn. The document's ready with that number or a later one answers it.
 	/// </summary>
-	public void Show(long number) => Send(HostBridge.Show, number);
-
-	/// <summary>Whether the first values' script in place serves documents on <paramref name="trusted"/>.</summary>
-	public bool ScriptServes(Uri trusted) => first.Serves(trusted);
-
-	/// <summary>Done once the first values' script gives the current values to the trusted origin.</summary>
-	public Task InstalledAsync() => first.InstalledAsync();
+	public void Hello(long number) => Send(HostBridge.Hello(areas!, number, origin!));
 
 	/// <summary>
-	/// Sends the current values with <paramref name="number"/> to the document there as the message
-	/// <paramref name="message"/> makes.
+	/// Gives the page the pointer numbered <paramref name="ask"/> at <paramref name="at"/> (none: it left the area),
+	/// once the pointer before it was run; a later one replaces it meanwhile. Nothing while signed out.
 	/// </summary>
-	void Send(Func<SafeAreas, long, Uri, string> message, long number)
+	public void Pointer(long ask, CssPoint? at)
 	{
-		Task sent;
+		nextPointer = (ask, at);
+		if (!pointerOnItsWay) SendPointer();
+	}
+
+	void SendPointer()
+	{
+		if (nextPointer is not { } next) return;
+		nextPointer = null;
+		if (origin is not { } trusted) return;
+		pointerOnItsWay = true;
+		Unawaited.Run(DeliveredAsync(Send(HostBridge.Pointer(next.Ask, next.At, trusted))), App.End);
+	}
+
+	/// <summary>Once the pointer <paramref name="sent"/> was run (or failed), the one waiting goes out.</summary>
+	async Task DeliveredAsync(Task sent)
+	{
 		try
 		{
-			// A number is given only with values and an origin, and sent in the same turn (nothing changes them
-			// meanwhile).
-			sent = core.ExecuteScriptAsync(message(areas!, number, origin!)).AsTask();
+			await sent;
 		}
-		catch (Exception error)
+		catch (Exception)
 		{
-			// WebView2 may refuse at once (a closed web view): the same failure as a task's.
-			sent = Task.FromException(error);
+			// Observed with the script (`script`): the next pointer goes all the same.
 		}
+		pointerOnItsWay = false;
+		SendPointer();
+	}
+
+	/// <summary>
+	/// Sends <paramref name="source"/> to the document there once the script before it was run; observed.
+	/// </summary>
+	Task Send(string source)
+	{
+		var sent = RunAfterAsync(last, source);
+		last = sent;
 		script(sent);
+		return sent;
+	}
+
+	/// <summary>
+	/// Runs <paramref name="source"/> once <paramref name="before"/> was run, whether it failed or not.
+	/// </summary>
+	async Task RunAfterAsync(Task before, string source)
+	{
+		try
+		{
+			await before;
+		}
+		catch (Exception)
+		{
+			// Observed with its own script.
+		}
+		// WebView2 may refuse at once (a closed web view): the same failure as a task's.
+		await core.ExecuteScriptAsync(source);
 	}
 }

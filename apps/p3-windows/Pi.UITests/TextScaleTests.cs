@@ -1,8 +1,8 @@
 // The text size (Settings, Accessibility, Text size) zooms WebView2's page in WinUI (measured: at 150 % the page's
 // viewport is two thirds of the window's DIPs), so the safe areas are the page's CSS pixels, not DIPs: at 150 % the
-// titlebar area ends at the caption buttons less the gap in CSS pixels, the bar is 32 CSS pixels high, and Windows'
-// caption leaves the page's controls their clicks (Astra, review of chunk 2, found the DIPs given as CSS pixels).
-using System.Globalization;
+// titlebar area ends at the caption buttons less the gap in CSS pixels, the bar is 32 CSS pixels high, the page's
+// control stays client, and the pointer resting on the empty bar is caption at its own pixel (Astra, review of chunk 2,
+// found the DIPs given as CSS pixels).
 using Pi.Core;
 
 namespace Pi.UITests;
@@ -12,24 +12,24 @@ namespace Pi.UITests;
 public sealed class TextScaleTests
 {
 	[TestMethod]
-	public void AtALargerTextSizeTheSafeAreasAreThePagesCssPixelsAndTheCaptionLeavesItsControls()
+	public void AtALargerTextSizeTheSafeAreasAreThePagesCssPixelsAndTheCaptionFollowsThePointer()
 	{
 		const double text = 1.5;
 		using var scale = Settings.TextScale(150);
-		using var app = PiApp.Launch();
+		using var app = PiApp.LaunchWithDevTools();
 		app.WaitForPage();
+		using var devTools = app.DevTools();
+		var page = StandIn.Watch(devTools);
 		double buttons = app.CaptionButtonsLeft(), width = app.ClientWidth;
-		Assert.AreEqual(
-			width / text, Number(app.Value("viewport").Split(' ')[0]), 1, "the page's viewport in CSS pixels");
-		var area = app.Value("titlebar-area").Split(' ').Select(Number).ToArray();
-		Assert.AreEqual(buttons / text - SafeAreas.Gap, area[2], 1);
-		Assert.AreEqual(48 / text, area[3], 0.5);
-		foreach (var id in new[] { "tab-one", "tab-two", "tab-three" })
-			PiApp.Until(() => $"{id} is client", () => app.HitTest(app.Element(id)) == "client");
-		var two = app.Element("tab-two");
-		var three = app.Element("tab-three");
-		Assert.AreEqual("caption", app.HitTest((two.Right + three.X) / 2, two.Y + two.Height / 2), "the empty bar");
+		Assert.AreEqual(width / text, page.ViewportWidth, 1, "the page's viewport in CSS pixels");
+		var area = page.Values()!.TitlebarArea;
+		Assert.AreEqual(buttons / text - SafeAreas.Gap, area.Width, 1);
+		Assert.AreEqual(48 / text, area.Height, 0.5);
+		PiApp.Until(() => "the control is client", () => app.HitTest(app.Control()) == "client");
+		// The empty bar near its end, in DIPs: the area's CSS pixels times the text scale.
+		double x = (area.X + area.Width * 0.75) * text, y = 24;
+		app.Hover(x, y);
+		PiApp.Until(() => "caption under the pointer", () => app.HitTest(x, y) == "caption");
+		Assert.AreEqual("client", app.HitTest(x + 4, y), "the empty bar beside the pointer");
 	}
-
-	static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 }

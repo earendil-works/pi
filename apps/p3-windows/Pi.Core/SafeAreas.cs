@@ -1,9 +1,10 @@
-// The safe areas the app gives the page: where the window's caption buttons cover it, and how the window's title bar
-// becomes them. The shape is the host bridge's (`apps/p3/plugins/host-bridge/bridge.ts`, `SafeAreas`): the insets, the
-// Window Controls Overlay's titlebar area and each control's rectangle by id. Every length is in the page's CSS pixels
-// (the web view fills the window; a CSS pixel is a DIP times the text scale: `TitlebarLayout.cs`, "Lengths"). The
-// page applies them; the app only measures and sends them.
-using System.Text;
+// The safe areas the app gives the page, the bridge's values (ERNDL-1474, section 3): where the window's caption
+// buttons cover it, and how the window's title bar becomes them. The shape is the bridge's `Values`
+// (`apps/p3/plugins/host-bridge/bridge.ts`): the insets, the Window Controls Overlay's titlebar area and each control's
+// rectangle by id, unique (`window-controls` for the caption buttons, `window-controls-trailing` for the trailing ones
+// when there are buttons at both ends); no link base. Rectangles are rounded to quarter pixels, insets to whole ones.
+// Every length is in the page's CSS pixels (the web view fills the window; a CSS pixel is a DIP times the text scale:
+// `TitlebarLayout.cs`, "Lengths"). The page applies them; the app only measures and sends them.
 using System.Text.Json;
 
 namespace Pi.Core;
@@ -17,20 +18,6 @@ public readonly record struct CssRect(double X, double Y, double Width, double H
 	/// <summary>The bottom edge.</summary>
 	public double Bottom => Y + Height;
 
-	/// <summary>Whether the rectangle covers nothing.</summary>
-	public bool IsEmpty => Width <= 0 || Height <= 0;
-
-	/// <summary>Where this and <paramref name="other"/> overlap; empty when they do not.</summary>
-	public CssRect Intersect(CssRect other)
-	{
-		double left = Math.Max(X, other.X), top = Math.Max(Y, other.Y);
-		double right = Math.Min(Right, other.Right), bottom = Math.Min(Bottom, other.Bottom);
-		return right <= left || bottom <= top ? default : new CssRect(left, top, right - left, bottom - top);
-	}
-
-	/// <summary>Grown by <paramref name="margin"/> on every side.</summary>
-	public CssRect Inflate(double margin) => new(X - margin, Y - margin, Width + 2 * margin, Height + 2 * margin);
-
 	/// <summary>
 	/// Rounded to quarter pixels: stable across a resize's frames, precise enough for layout (as on macOS).
 	/// </summary>
@@ -38,6 +25,9 @@ public readonly record struct CssRect(double X, double Y, double Width, double H
 
 	static double Quarter(double value) => Math.Round(value * 4) / 4;
 }
+
+/// <summary>A point in the page's viewport, in CSS pixels.</summary>
+public readonly record struct CssPoint(double X, double Y);
 
 /// <summary>The distance from each edge that the page's full-width content and controls keep out of.</summary>
 public readonly record struct Insets(double Top, double Right, double Bottom, double Left);
@@ -72,42 +62,42 @@ public sealed record SafeAreas(Insets Insets, CssRect TitlebarArea, IReadOnlyLis
 		if (shown.Leading > 0)
 			regions.Add(new("window-controls", new CssRect(0, 0, shown.Leading, shown.Height).Quantized()));
 		if (shown.Trailing > 0)
-			regions.Add(
-				new("window-controls", new CssRect(width - shown.Trailing, 0, shown.Trailing, shown.Height).Quantized()));
+		{
+			// Ids are unique within one message: with buttons at both ends, the trailing ones are named apart.
+			string id = shown.Leading > 0 ? "window-controls-trailing" : "window-controls";
+			regions.Add(new(id, new CssRect(width - shown.Trailing, 0, shown.Trailing, shown.Height).Quantized()));
+		}
 		double left = shown.Leading > 0 ? shown.Leading + Gap : 0;
 		double right = shown.Trailing > 0 ? width - shown.Trailing - Gap : width;
 		var area = new CssRect(left, 0, Math.Max(0, right - left), shown.Height).Quantized();
 		return new(new Insets(Math.Ceiling(shown.Height), 0, 0, 0), area, regions);
 	}
 
-	/// <summary>The JSON the page gets: the bridge's <c>SafeAreas</c>, its fields in the bridge's order.</summary>
-	public string ToJson()
+	/// <summary>
+	/// Writes the values to <paramref name="json"/>: the bridge's <c>Values</c>, its fields in its order.
+	/// </summary>
+	public void WriteTo(Utf8JsonWriter json)
 	{
-		var buffer = new MemoryStream();
-		using (var json = new Utf8JsonWriter(buffer))
+		json.WriteStartObject();
+		json.WriteStartObject("insets");
+		json.WriteNumber("top", Insets.Top);
+		json.WriteNumber("right", Insets.Right);
+		json.WriteNumber("bottom", Insets.Bottom);
+		json.WriteNumber("left", Insets.Left);
+		json.WriteEndObject();
+		json.WriteStartObject("titlebarArea");
+		WriteRect(json, TitlebarArea);
+		json.WriteEndObject();
+		json.WriteStartArray("regions");
+		foreach (var region in Regions)
 		{
 			json.WriteStartObject();
-			json.WriteStartObject("insets");
-			json.WriteNumber("top", Insets.Top);
-			json.WriteNumber("right", Insets.Right);
-			json.WriteNumber("bottom", Insets.Bottom);
-			json.WriteNumber("left", Insets.Left);
-			json.WriteEndObject();
-			json.WriteStartObject("titlebarArea");
-			WriteRect(json, TitlebarArea);
-			json.WriteEndObject();
-			json.WriteStartArray("regions");
-			foreach (var region in Regions)
-			{
-				json.WriteStartObject();
-				json.WriteString("id", region.Id);
-				WriteRect(json, region.Rect);
-				json.WriteEndObject();
-			}
-			json.WriteEndArray();
+			json.WriteString("id", region.Id);
+			WriteRect(json, region.Rect);
 			json.WriteEndObject();
 		}
-		return Encoding.UTF8.GetString(buffer.ToArray());
+		json.WriteEndArray();
+		json.WriteEndObject();
 	}
 
 	/// <summary>Equal when every value is: the regions compared element by element, not as lists.</summary>

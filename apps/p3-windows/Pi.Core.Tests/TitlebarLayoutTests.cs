@@ -1,8 +1,12 @@
 // The window's titlebar (TitlebarLayout.cs): what the window measured becomes the page's safe areas in CSS pixels (the
-// width and the bar divided by the text scale, the bar from physical pixels) and the caption in physical pixels; the
-// same measure again, or the same controls again, makes nothing anew (under a byte a call: a cost guard, Astra, review
-// rounds 1 and 2) and gives nothing on; a new scale with the same areas gives the caption only; a bar without caption
-// buttons (a minimized window) keeps what the page had; in full screen the whole top edge is the page's.
+// width and the bar divided by the text scale, the bar from physical pixels); the same measure again makes nothing
+// anew (under a byte a call: a cost guard, Astra, review rounds 1 and 2) and gives nothing on; a bar without caption
+// buttons (a minimized window) keeps what the page had; in full screen the whole top edge is the page's and there is no
+// caption. The cursor becomes the point given to the page only inside the titlebar area (not over the caption buttons,
+// below the bar or in full screen), in CSS pixels. The caption: while the cover is up, the whole titlebar area in
+// physical pixels (also after a new scale); with the page shown, only the cursor's pixel once the page answered its
+// point free, nothing for a point not answered or answered another, and nothing once the cursor moved on or the
+// answer was taken back.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -22,43 +26,38 @@ public sealed class TitlebarLayoutTests
 	/// </summary>
 	static readonly WindowMeasure Windowed = new(1100, 1, 1.5, new CaptionBar(72, 0, 207));
 
+	/// <summary>The titlebar area at 150 % in physical pixels: 1100 - 138 - 8 = 954 DIPs wide, 48 high.</summary>
+	static readonly PhysicalRect Area = new(0, 0, 1431, 72);
+
 	[TestMethod]
-	public void TheSafeAreasAreInCssPixelsAndTheCaptionInPhysicalPixels()
+	public void TheSafeAreasAreInCssPixelsAndTheCoveredCaptionTheWholeAreaInPhysicalPixels()
 	{
 		layout.Measure(Windowed with { TextScale = 1.25 });
 		var measured = areas.Single();
 		// 1100 DIPs at a text scale of 1.25: 880 CSS pixels; the bar 72 / (1.5 * 1.25) = 38.4 CSS pixels high.
 		Assert.AreEqual(new CssRect(0, 0, 880 - 110.5 - SafeAreas.Gap, 38.5), measured.TitlebarArea);
-		CollectionAssert.AreEqual(
-			CaptionRegions.Physical([measured.TitlebarArea], 1.875), captions.Single());
+		// 761.5 x 38.5 CSS pixels at 1.875 physical pixels each.
+		CollectionAssert.AreEqual(new[] { new PhysicalRect(0, 0, 1428, 72) }, captions.Single());
 	}
 
 	[TestMethod]
-	public void TheSameMeasureOrTheSameControlsAgainMakeNothingAnew()
+	public void TheSameMeasureAgainMakesNothingAnew()
 	{
-		CssRect[] tabs = [new(100, 8, 80, 28)];
 		layout.Measure(Windowed);
-		layout.Controls(tabs);
 		Assert.AreEqual(1, areas.Count);
-		Assert.AreEqual(2, captions.Count, "the area's caption, then the controls'");
-		// A cost guard: making the safe areas or the caption anew allocates, comparing what they come from does not
-		// (Astra, review round 1 and the Polish review).
-		CssRect[] same = [new(100, 8, 80, 28)];
+		Assert.AreEqual(1, captions.Count);
+		// A cost guard: making the safe areas anew allocates, comparing what they come from does not (Astra, review round
+		// 1 and the Polish review).
 		long before = GC.GetAllocatedBytesForCurrentThread();
 		for (int i = 0; i < 1000; i++) layout.Measure(Windowed);
 		long measures = GC.GetAllocatedBytesForCurrentThread() - before;
-		before = GC.GetAllocatedBytesForCurrentThread();
-		for (int i = 0; i < 1000; i++) layout.Controls(same);
-		long controls = GC.GetAllocatedBytesForCurrentThread() - before;
 		// Under a byte a call: what the runtime allocates once (a few hundred bytes, measured), never per call (making
 		// the areas anew is hundreds of bytes each time).
-		Assert.IsTrue(measures < 1000 && controls < 1000, $"{measures} and {controls} bytes by 1000 unchanged calls");
-		Assert.AreEqual(1, areas.Count);
-		Assert.AreEqual(2, captions.Count);
+		Assert.IsTrue(measures < 1000, $"{measures} bytes by 1000 unchanged calls");
 		// A width that comes to the same quarter pixels: made anew, the same areas, nothing given on.
 		layout.Measure(Windowed with { Width = 1100.0001 });
 		Assert.AreEqual(1, areas.Count);
-		Assert.AreEqual(2, captions.Count);
+		Assert.AreEqual(1, captions.Count);
 	}
 
 	[TestMethod]
@@ -68,8 +67,7 @@ public sealed class TitlebarLayoutTests
 		// The window moved to a screen at 200 %: the same DIPs and CSS pixels, other physical pixels.
 		layout.Measure(new WindowMeasure(1100, 1, 2, new CaptionBar(96, 0, 276)));
 		Assert.AreEqual(1, areas.Count);
-		Assert.AreEqual(2, captions.Count);
-		CollectionAssert.AreEqual(CaptionRegions.Physical([layout.Areas!.TitlebarArea], 2), captions[1]);
+		CollectionAssert.AreEqual(new[] { new PhysicalRect(0, 0, 1908, 96) }, captions[^1]);
 	}
 
 	[TestMethod]
@@ -81,5 +79,52 @@ public sealed class TitlebarLayoutTests
 		layout.Measure(Windowed with { Bar = null });
 		Assert.AreEqual(new CssRect(0, 0, 1100, 0), areas[^1].TitlebarArea);
 		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], "no caption in full screen");
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(300, 0)), "no titlebar area to point into");
+	}
+
+	[TestMethod]
+	public void TheCursorIsGivenToThePageOnlyInsideTheTitlebarArea()
+	{
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(30, 30)), "not measured yet");
+		layout.Measure(Windowed);
+		Assert.AreEqual(new CssPoint(20, 30), layout.Pointer(new PhysicalPoint(30, 45)));
+		Assert.AreEqual(new CssPoint(0, 0), layout.Pointer(new PhysicalPoint(0, 0)));
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(1431, 30)), "the gap before the caption buttons");
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(1500, 30)), "the caption buttons");
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(30, 72)), "below the bar");
+		Assert.IsNull(layout.Pointer(null), "not over the window");
+	}
+
+	[TestMethod]
+	public void ShownTheCaptionIsOnlyThePixelThePageAnsweredFree()
+	{
+		layout.Measure(Windowed);
+		CollectionAssert.AreEqual(new[] { Area }, captions[^1], "covered");
+		layout.Cover(false);
+		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], "shown, nothing answered");
+		var at = layout.Pointer(new PhysicalPoint(600, 30))!.Value;
+		Assert.AreEqual(2, captions.Count, "a point not answered is the page's");
+		layout.Drag(at);
+		CollectionAssert.AreEqual(new[] { new PhysicalRect(600, 30, 1, 1) }, captions[^1]);
+		// The cursor moved on: the page's until it answers the new point.
+		layout.Pointer(new PhysicalPoint(601, 30));
+		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1]);
+		var next = layout.Pointer(new PhysicalPoint(602, 30))!.Value;
+		layout.Drag(next);
+		CollectionAssert.AreEqual(new[] { new PhysicalRect(602, 30, 1, 1) }, captions[^1]);
+		// The answer taken back (a control came under the pointer, a hello, a bye).
+		layout.Drag(null);
+		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1]);
+		// An answer for another point.
+		layout.Drag(at);
+		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1]);
+		// Covered again: the whole area, whatever the page answered.
+		layout.Drag(next);
+		layout.Cover(true);
+		CollectionAssert.AreEqual(new[] { Area }, captions[^1]);
+		// The cursor left the area.
+		layout.Cover(false);
+		layout.Pointer(new PhysicalPoint(600, 200));
+		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1]);
 	}
 }

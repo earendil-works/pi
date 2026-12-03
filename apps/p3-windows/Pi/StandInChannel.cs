@@ -1,9 +1,10 @@
 // The stand-in for the channel to a Pi until the channel to a remote Pi takes its place (ERNDL-1227; the owner's
-// decisions on ERNDL-1085): it answers the stand-in page the app carries (`StandIn/`) as the Pi, served from the app's
-// folder through WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it
-// with), and that page as the owner link, a new one at each sign-in as p3's are (the page shows which it was loaded
-// with). Its key is that folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is
-// not a test mode: it is the only Pi the skeleton has.
+// decisions on ERNDL-1085): it answers the stand-in page the app carries (`StandIn/`: the host bridge's shared
+// stand-in, `stand-in.html` with `stand-in.js`, ERNDL-1474, section 8) as the Pi, served from the app's folder through
+// WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), and that
+// page as the owner link, a new one at each sign-in as p3's are (`?sign-in=`, which the UI tests read). Its key is that
+// folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is
+// the only Pi the skeleton has.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
@@ -36,5 +37,5 @@ sealed class StandInChannel : IPiChannel
 
 	/// <inheritdoc/>
 	public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
-		Task.FromResult(new PiConnection(Origin, new Uri(Origin, $"index.html?sign-in={++links}")));
+		Task.FromResult(new PiConnection(Origin, new Uri(Origin, $"stand-in.html?sign-in={++links}")));
 }

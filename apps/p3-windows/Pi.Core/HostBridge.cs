@@ -1,220 +1,336 @@
-// The app's side of the host bridge, as far as the skeleton needs it (ERNDL-1085; the whole bridge: ERNDL-1106). The
-// wire format is the page's side's, `apps/p3/plugins/host-bridge/bridge.ts`, in the form of `c8eb96f89`: the page
-// reports its controls (`controls`). p3's bridge has since moved to the app's pointer and the page's answer for it
-// (`pointer`, `bye`); this app speaks the earlier form, with its own stand-in page (`Pi/StandIn/bridge.js`), until its
-// switch, a change of its own. What WebView2 runs and receives, without WebView2 (`Pi/WebViewBridge.cs` does the calls
-// and numbers the values):
+// The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
+// format: `apps/p3/plugins/host-bridge/bridge.ts`): what the app reads of the page's messages and the scripts that
+// give the page the app's, without WebView2 (`Pi/WebViewBridge.cs` runs them and numbers the values).
 //
-// - The app numbers the values it sends (`sequence`): it grows with each, and never starts again for one web view, also
-//   not at a sign-in, so a number of the document before never counts for the next.
-// - The first safe areas go in as one line of data that runs at the start of every document (WebView2's
-//   document-created script, `FirstValues`), numbered 0: the next document gets it too, maybe before the app took its
-//   commit, so its number must not count for the document before. WebView2 runs it in every frame, so it sets
-//   `window.piHost` only in the top-level document on the Pi's origin, and only where no message set it already:
-//   WebView2 promises no order between it and the `show` sent at the commit (its documentation says each runs around
-//   the time of `ContentLoading`), and values numbered 0 over the commit's would leave the page's `ready` at 0, which
-//   never counts (bridge.ts names this guard for web views that promise no order). It is replaced with every change, so
-//   a page loaded or reloaded later starts with the current values.
-// - A message sets `window.piHost` in the page to the values and their number, when newer than the values there
-//   (WebView2 promises no order between the scripts it runs in a document starting), so page code that starts later
-//   (after an apply of the bridge plugin) reads the current values; then it dispatches `pi-host` with the message all
-//   the same. A change is `safe-areas` (`Change`), which the page does not answer. After each commit the app asks the
-//   new document for `ready` with `show` (`Show`): the current values again with a new number, which only that
-//   document can answer with. The page answers a late `show` (values not newer than its own) too, with its own number.
-// - Every message says the bridge's version it speaks (`Version`), around its content: the app's in `window.piHost` and
-//   each message, the page's in `hello` (once, as its bridge starts), `ready` and controls. The app reads the version
-//   first: a `hello` in another version covers the page; its `ready` and controls count for nothing.
+// - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own
+//   (`Hello`): the values, numbered, and the capability it speaks (`pointer`). A change of the values is `values`
+//   (`Values`), which the page does not answer. The pointer in the titlebar area goes to the page as `pointer`
+//   (`Pointer`), numbered on its own (`ask`); the page answers with the control at that point, or none.
+// - Each script dispatches `pi-host` on `window` with the message, in the top-level document (where WebView2 runs it)
+//   and only on the Pi's origin: it runs in whatever document the web view holds then. Nothing is put in the page
+//   before its own scripts run: it renders under the cover until the app's `hello` comes.
 // - The page's messages come through `window.chrome.webview.postMessage`, which WebView2 delivers to the app from the
 //   top-level document only (a frame's would need the app to listen to that frame: it does not); the app takes them
-//   only from the Pi's origin and only as the bridge has them (`PageMessage.Admit`): objects are closed, numbers and
-//   lengths bounded.
+//   only from the Pi's origin (`PageReading.Admit`) and reads them as the spec has it (`PageReading.Parse`, section 8):
+//   `version` first, and in another version only a `hello` counts (`Foreign`: the page speaks a bridge the app does
+//   not), anything else is ignored quietly, as is a kind the spec does not name (the earlier form's `show` and
+//   `controls`); a kind the spec names is read by its shape, also `route`, which the app does not speak (then dropped),
+//   and one that does not fit is reported. Objects are closed. Numbers are read as JavaScript has them: doubles, a
+//   sequence an integer from 0 to 2^53 - 1, a length from 0 to 100,000; a text's length in UTF-16 units.
+using System.Text;
 using System.Text.Json;
 
 namespace Pi.Core;
 
-/// <summary>What the page tells the app.</summary>
+/// <summary>The page's light or dark preference: the system's scheme, or one forced.</summary>
+public enum Appearance
+{
+	/// <summary>The system's scheme.</summary>
+	System,
+
+	/// <summary>Light, whatever the system's.</summary>
+	Light,
+
+	/// <summary>Dark, whatever the system's.</summary>
+	Dark,
+}
+
+/// <summary>What the page tells the app, in the app's version.</summary>
 public abstract record PageMessage
 {
-	/// <summary>
-	/// The bridge started in this document, in <paramref name="Version"/>: once, before anything else.
-	/// </summary>
-	public sealed record Hello(long Version) : PageMessage;
+	/// <summary>The bridge started in this document, with the page's <paramref name="Appearance"/>.</summary>
+	public sealed record Hello(Appearance Appearance) : PageMessage;
 
-	/// <summary>
-	/// The values numbered <paramref name="Sequence"/> are applied and a frame with them is on screen (taken in the
-	/// app's version only).
-	/// </summary>
+	/// <summary>The values numbered <paramref name="Sequence"/> (or newer) are applied and a frame with them is on
+	/// screen.</summary>
 	public sealed record Ready(long Sequence) : PageMessage;
 
-	/// <summary>
-	/// Its controls in the titlebar area, sampled with the values numbered <paramref name="Sequence"/>: the app drags
-	/// the window from the rest of it (taken in the app's version only).
-	/// </summary>
-	public sealed record Controls(long Sequence, IReadOnlyList<CssRect> Rects) : PageMessage;
+	/// <summary>The page's preference changed to <paramref name="Preference"/>.</summary>
+	public sealed record AppearanceChanged(Appearance Preference) : PageMessage;
 
-	/// <summary>The highest number of values the bridge has: JavaScript's <c>Number.MAX_SAFE_INTEGER</c>.</summary>
+	/// <summary>This document's bridge ends: the document is going away, or the bridge stopped.</summary>
+	public sealed record Bye : PageMessage;
+
+	/// <summary>
+	/// At the point of the app's pointer numbered <paramref name="Ask"/>, the page has the control whose box is
+	/// <paramref name="Control"/>, or none (the window may drag there); with the values numbered
+	/// <paramref name="Sequence"/>.
+	/// </summary>
+	public sealed record Pointer(long Sequence, long Ask, CssRect? Control) : PageMessage;
+
+	/// <summary>
+	/// The page's route (the capability <c>route</c>, which the app does not speak): read, then dropped.
+	/// </summary>
+	public sealed record Route : PageMessage;
+}
+
+/// <summary>
+/// How the app takes what the page posted (ERNDL-1474, section 8): a message it takes, one it ignores quietly, one it
+/// reports (a kind the spec names that does not fit), or a <c>hello</c> in another version.
+/// </summary>
+public abstract record PageReading
+{
+	/// <summary>A message in the app's version, as the spec has it.</summary>
+	public sealed record Take(PageMessage Message) : PageReading;
+
+	/// <summary>
+	/// Another version's message (but <c>hello</c>), a kind the spec does not name, or another origin's.
+	/// </summary>
+	public sealed record Ignore : PageReading;
+
+	/// <summary>A kind the spec names that does not fit, and <paramref name="Why"/>.</summary>
+	public sealed record Report(string Why) : PageReading;
+
+	/// <summary>A <c>hello</c> in <paramref name="Version"/>, not the app's: the page speaks no bridge the app
+	/// does.</summary>
+	public sealed record Foreign(long Version) : PageReading;
+
+	/// <summary>The highest number the bridge has: JavaScript's <c>Number.MAX_SAFE_INTEGER</c>.</summary>
 	public const long MaxSequence = (1L << 53) - 1;
 
 	/// <summary>
-	/// Most controls a message may name: the app's own bound (the bridge's <c>MAX_CONTROLS</c> in the form this app
-	/// speaks; a page with more sends its whole area).
-	/// </summary>
-	public const int MaxControls = 200;
-
-	/// <summary>
-	/// The longest length a control's rectangle may have, in CSS pixels: far beyond any screen, so a number past it is
-	/// no length but a page's mistake.
+	/// The longest length or position, in CSS pixels: a number past it is no length but a page's mistake.
 	/// </summary>
 	public const double MaxLength = 100_000;
 
-	/// <summary>
-	/// The message a document at <paramref name="source"/> posted as <paramref name="json"/>, if the window takes it:
-	/// from the Pi's origin <paramref name="trusted"/> only (none while signed in to no Pi), and only as the bridge has
-	/// it. WebView2 delivers the top-level document's messages only (the app listens to no frame); this is the only
-	/// guard for a top-level document elsewhere (an <c>about:</c> page, which the window lets load).
-	/// </summary>
-	public static PageMessage? Admit(string source, string json, Uri? trusted) =>
-		PiOrigin.Contains(source, trusted) ? Parse(json) : null;
+	/// <summary>The longest route key and title, in UTF-16 units.</summary>
+	const int MaxKey = 2_048, MaxTitle = 256;
 
 	/// <summary>
-	/// The message <paramref name="json"/> holds, or null for anything else (a trust boundary: what the page posted).
+	/// How the window takes the message a document at <paramref name="source"/> posted as <paramref name="json"/>: from
+	/// the Pi's origin <paramref name="trusted"/> only (none while signed in to no Pi), anything else ignored. WebView2
+	/// delivers the top-level document's messages only (the app listens to no frame); this is the only guard for a
+	/// top-level document elsewhere (an <c>about:</c> page, which the window lets load).
 	/// </summary>
-	public static PageMessage? Parse(string json)
+	public static PageReading Admit(string source, string json, Uri? trusted) =>
+		PiOrigin.Contains(source, trusted) ? Parse(json) : Ignored;
+
+	/// <summary>How the app takes <paramref name="json"/> (a trust boundary: what the page posted).</summary>
+	public static PageReading Parse(string json)
 	{
 		try
 		{
 			using var document = JsonDocument.Parse(json);
 			return Read(document.RootElement);
 		}
-		catch (Exception error) when (error is JsonException or InvalidOperationException)
+		catch (JsonException)
 		{
-			// Not JSON, or a string JSON cannot decode (an unpaired surrogate escaped in it).
-			return null;
+			// Not JSON (WebView2 gives none such), or nested past the reader's 64 levels.
+			return Ignored;
 		}
 	}
 
-	/// <summary>
-	/// The version first: a message in another version is taken only as a <c>hello</c> (whatever else it holds: its
-	/// shape is that version's), which covers the page; its <c>ready</c> and controls count for nothing.
-	/// </summary>
-	static PageMessage? Read(JsonElement message)
+	static readonly Ignore Ignored = new();
+
+	/// <summary>The version first, then the kind, then the shape.</summary>
+	static PageReading Read(JsonElement message)
 	{
-		if (message.ValueKind != JsonValueKind.Object || !message.TryGetProperty("kind", out var kind)) return null;
-		if (ReadVersion(message) is not { } version) return null;
-		string? name = kind.ValueKind == JsonValueKind.String ? kind.GetString() : null;
-		if (version != HostBridge.Version) return name == "hello" ? new Hello(version) : null;
-		int fields = message.EnumerateObject().Count();
-		switch (name)
+		if (message.ValueKind != JsonValueKind.Object) return Ignored;
+		string? kind = message.TryGetProperty("kind", out var named)
+			? Kinds.FirstOrDefault(known => Is(named, known))
+			: null;
+		bool hello = kind == "hello";
+		if (!message.TryGetProperty("version", out var version) || Number(version) is not { } number) return Ignored;
+		if (number != HostBridge.Version)
+			return hello && Math.Floor(number) == number && Math.Abs(number) <= MaxSequence
+				? new Foreign((long)number)
+				: Ignored;
+		return kind switch
 		{
-			case "hello" when fields == 2:
-				return new Hello(version);
-			case "ready" when fields == 3:
-				return ReadSequence(message) is { } readySequence ? new Ready(readySequence) : null;
-			case "controls" when fields == 4:
-				if (ReadSequence(message) is not { } sequence) return null;
-				if (!message.TryGetProperty("controls", out var list) || list.ValueKind != JsonValueKind.Array) return null;
-				if (list.GetArrayLength() > MaxControls) return null;
-				var rects = new List<CssRect>();
-				foreach (var item in list.EnumerateArray())
-				{
-					if (ReadRect(item) is not { } rect) return null;
-					rects.Add(rect);
-				}
-				return new Controls(sequence, rects);
-			default:
-				return null;
-		}
+			"hello" => Closed(message, "appearance") && ReadAppearance(message, "appearance") is { } appearance
+				? new Take(new PageMessage.Hello(appearance))
+				: Malformed(kind),
+			"ready" => Closed(message, "sequence") && Sequence(message, "sequence") is { } sequence
+				? new Take(new PageMessage.Ready(sequence))
+				: Malformed(kind),
+			"appearance" => Closed(message, "preference") && ReadAppearance(message, "preference") is { } preference
+				? new Take(new PageMessage.AppearanceChanged(preference))
+				: Malformed(kind),
+			"bye" => Closed(message) ? new Take(new PageMessage.Bye()) : Malformed(kind),
+			"pointer" => ReadPointer(message) is { } pointer ? new Take(pointer) : Malformed(kind),
+			"route" => IsRoute(message) ? new Take(new PageMessage.Route()) : Malformed(kind),
+			_ => Ignored,
+		};
+	}
+
+	/// <summary>The kinds of the page's messages the spec names.</summary>
+	static readonly string[] Kinds = ["hello", "ready", "appearance", "bye", "pointer", "route"];
+
+	static Report Malformed(string kind) => new($"a {kind} that does not fit the bridge");
+
+	/// <summary>
+	/// Whether <paramref name="message"/> has its kind, its version and <paramref name="fields"/>, and nothing else.
+	/// </summary>
+	static bool Closed(JsonElement message, params string[] fields) =>
+		fields.All(field => message.TryGetProperty(field, out _)) &&
+		message.EnumerateObject().All(property =>
+			property.Name is "kind" or "version" || fields.Contains(property.Name));
+
+	static PageMessage.Pointer? ReadPointer(JsonElement message)
+	{
+		if (!Closed(message, "sequence", "ask", "control")) return null;
+		if (Sequence(message, "sequence") is not { } sequence || Sequence(message, "ask") is not { } ask) return null;
+		var control = message.GetProperty("control");
+		if (control.ValueKind == JsonValueKind.Null) return new PageMessage.Pointer(sequence, ask, null);
+		return ReadRect(control) is { } box ? new PageMessage.Pointer(sequence, ask, box) : null;
 	}
 
 	/// <summary>
-	/// The version a message says: any 64-bit integer, as the macOS app takes it (a hello's goes to the window, which
-	/// decides what another version means; anything else in another version is dropped here).
+	/// Whether <paramref name="message"/> is a <c>route</c> as the spec has it: a key of 1 to 2,048 UTF-16 units, a
+	/// title of at most 256, and its entry (whose rule for a key the page's own the app never needs: it drops it).
 	/// </summary>
-	static long? ReadVersion(JsonElement message) =>
-		message.TryGetProperty("version", out var version) && version.ValueKind == JsonValueKind.Number &&
-		version.TryGetInt64(out long number)
+	static bool IsRoute(JsonElement message) =>
+		Closed(message, "key", "title", "entry") &&
+		TextLength(message.GetProperty("key")) is >= 1 and <= MaxKey &&
+		TextLength(message.GetProperty("title")) is >= 0 and <= MaxTitle &&
+		message.GetProperty("entry") is { ValueKind: JsonValueKind.String } entry &&
+		(Is(entry, "push") || Is(entry, "replace"));
+
+	/// <summary>
+	/// A text's length in UTF-16 units, as JavaScript counts it, or -1 for no text. Counted from the JSON as written: a
+	/// lone surrogate, which JavaScript keeps in a text, is one unit, where .NET refuses to decode it.
+	/// </summary>
+	static int TextLength(JsonElement text)
+	{
+		if (text.ValueKind != JsonValueKind.String) return -1;
+		string raw = text.GetRawText();
+		int length = 0;
+		// Between the quotes: an escape is one unit (`\uXXXX` six characters, any other two), anything else as it is.
+		for (int i = 1; i < raw.Length - 1; i += raw[i] != '\\' ? 1 : raw[i + 1] == 'u' ? 6 : 2) length++;
+		return length;
+	}
+
+	static Appearance? ReadAppearance(JsonElement message, string field)
+	{
+		var value = message.GetProperty(field);
+		if (Is(value, "system")) return Appearance.System;
+		if (Is(value, "light")) return Appearance.Light;
+		return Is(value, "dark") ? Appearance.Dark : null;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="value"/> is the text <paramref name="literal"/>, its escapes read: a text with a lone
+	/// surrogate, which .NET refuses to decode (JavaScript keeps it), is none of the bridge's words.
+	/// </summary>
+	static bool Is(JsonElement value, string literal)
+	{
+		if (value.ValueKind != JsonValueKind.String) return false;
+		try
+		{
+			return value.ValueEquals(literal);
+		}
+		catch (InvalidOperationException)
+		{
+			return false;
+		}
+	}
+
+	/// <summary>A number as JavaScript has it; none for anything else, or past a double's range.</summary>
+	static double? Number(JsonElement value) =>
+		value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number) && double.IsFinite(number)
 			? number
 			: null;
 
-	/// <summary>A number of values as the bridge has it: an integer from 0 to <see cref="MaxSequence"/>.</summary>
-	static long? ReadSequence(JsonElement message) =>
-		message.TryGetProperty("sequence", out var sequence) && sequence.ValueKind == JsonValueKind.Number &&
-		sequence.TryGetInt64(out long number) && number is >= 0 and <= MaxSequence
-			? number
+	/// <summary>A number the app gave (a sequence, an ask): an integer from 0 to <see cref="MaxSequence"/>.</summary>
+	static long? Sequence(JsonElement message, string field) =>
+		Number(message.GetProperty(field)) is { } number && number is >= 0 and <= MaxSequence &&
+		Math.Floor(number) == number
+			? (long)number
 			: null;
 
 	static CssRect? ReadRect(JsonElement rect)
 	{
-		if (rect.ValueKind != JsonValueKind.Object || rect.EnumerateObject().Count() != 4) return null;
+		if (rect.ValueKind != JsonValueKind.Object) return null;
+		if (rect.EnumerateObject().Any(property => property.Name is not ("x" or "y" or "width" or "height"))) return null;
 		if (Length(rect, "x") is not { } x || Length(rect, "y") is not { } y) return null;
 		if (Length(rect, "width") is not { } width || Length(rect, "height") is not { } height) return null;
 		return new CssRect(x, y, width, height);
 	}
 
 	/// <summary>A length as the bridge has it: a number from 0 to <see cref="MaxLength"/>.</summary>
-	static double? Length(JsonElement rect, string name)
-	{
-		if (!rect.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Number) return null;
-		// A number beyond a double's range (1e400) is no length either.
-		if (!value.TryGetDouble(out double length)) return null;
-		return double.IsFinite(length) && length >= 0 && length <= MaxLength ? length : null;
-	}
+	static double? Length(JsonElement rect, string name) =>
+		rect.TryGetProperty(name, out var value) && Number(value) is { } length && length is >= 0 and <= MaxLength
+			? length
+			: null;
 }
 
-/// <summary>The bridge's version and scripts.</summary>
+/// <summary>The bridge's version and the scripts that give the page the app's messages.</summary>
 public static class HostBridge
 {
-	/// <summary>
-	/// The bridge's version the app speaks: on each of its messages, and the one a page's messages must say to count
-	/// (the bridge's <c>VERSION</c>).
-	/// </summary>
+	/// <summary>The bridge's version the app speaks: on each of its messages, and the one a page's must say.</summary>
 	public const int Version = 1;
 
-	/// <summary>
-	/// The event the app dispatches in the page with each message, a change or <c>show</c> (the bridge's
-	/// <c>HOST_EVENT</c>).
-	/// </summary>
+	/// <summary>The event the app dispatches in the page with each message (the bridge's <c>HOST_EVENT</c>).</summary>
 	public const string Event = "pi-host";
 
-	/// <summary>
-	/// The script that runs at the start of every document: <c>window.piHost</c> with <paramref name="areas"/>,
-	/// numbered 0 (a number that never counts), in the top-level document on <paramref name="origin"/> only, unless a
-	/// message set it already.
-	/// </summary>
-	public static string FirstValues(SafeAreas areas, Uri origin) =>
-		$"if (window === window.top && location.origin === {Quoted(PiOrigin.Text(origin))} && " +
-			"window.piHost === undefined) " +
-			$"window.piHost = {{ version: {Version}, sequence: 0, safeAreas: {areas.ToJson()} }};";
+	/// <summary>The capability the app speaks: the page answers its pointer in the titlebar area.</summary>
+	public const string Capability = "pointer";
 
 	/// <summary>
-	/// The script that gives the top-level document on <paramref name="origin"/> a change numbered
-	/// <paramref name="sequence"/> (from 1): the bridge's <c>safe-areas</c>, which the page does not answer.
+	/// The script that gives the top-level document on <paramref name="origin"/> the app's <c>hello</c>:
+	/// <paramref name="values"/> numbered <paramref name="sequence"/> and the app's capability. The page answers it
+	/// with <c>ready</c>.
 	/// </summary>
-	public static string Change(SafeAreas areas, long sequence, Uri origin) =>
-		Message("safe-areas", areas, sequence, origin);
+	public static string Hello(SafeAreas values, long sequence, Uri origin) => Script(origin, "hello", json =>
+	{
+		json.WriteNumber("sequence", sequence);
+		json.WritePropertyName("values");
+		values.WriteTo(json);
+		json.WriteStartArray("capabilities");
+		json.WriteStringValue(Capability);
+		json.WriteEndArray();
+	});
 
 	/// <summary>
-	/// The script that asks the top-level document on <paramref name="origin"/>, committed just now, for <c>ready</c>:
-	/// the bridge's <c>show</c>, the current values numbered <paramref name="sequence"/>.
+	/// The script that gives the top-level document on <paramref name="origin"/> a change of the values:
+	/// <paramref name="values"/> numbered <paramref name="sequence"/>, not answered.
 	/// </summary>
-	public static string Show(SafeAreas areas, long sequence, Uri origin) => Message("show", areas, sequence, origin);
+	public static string Values(SafeAreas values, long sequence, Uri origin) => Script(origin, "values", json =>
+	{
+		json.WriteNumber("sequence", sequence);
+		json.WritePropertyName("values");
+		values.WriteTo(json);
+	});
 
 	/// <summary>
-	/// A message of <paramref name="kind"/>: <c>window.piHost</c> set to the values unless the document has these or
-	/// newer ones, then the message all the same (the page ignores older values but answers a late <c>show</c>).
+	/// The script that gives the top-level document on <paramref name="origin"/> the pointer numbered
+	/// <paramref name="ask"/>: at <paramref name="at"/> in the titlebar area, or none (it left the area).
 	/// </summary>
-	static string Message(string kind, SafeAreas areas, long sequence, Uri origin) => $$"""
-		(() => {
-			if (location.origin !== {{Quoted(PiOrigin.Text(origin))}}) return;
-			const kind = {{Quoted(kind)}};
-			const version = {{Version}};
-			const sequence = {{sequence}};
-			const safeAreas = {{areas.ToJson()}};
-			const newer = !(window.piHost && window.piHost.sequence >= sequence);
-			if (newer) window.piHost = { version, sequence, safeAreas };
-			dispatchEvent(new CustomEvent("{{Event}}", { detail: { kind, version, sequence, safeAreas } }));
-		})();
-		""";
+	public static string Pointer(long ask, CssPoint? at, Uri origin) => Script(origin, "pointer", json =>
+	{
+		json.WriteNumber("ask", ask);
+		if (at is { } point)
+		{
+			json.WriteStartObject("at");
+			json.WriteNumber("x", point.X);
+			json.WriteNumber("y", point.Y);
+			json.WriteEndObject();
+		}
+		else
+		{
+			json.WriteNull("at");
+		}
+	});
+
+	/// <summary>
+	/// A script that dispatches the message of <paramref name="kind"/> (its other fields from
+	/// <paramref name="fields"/>) as <c>pi-host</c>, in a document on <paramref name="origin"/> only.
+	/// </summary>
+	static string Script(Uri origin, string kind, Action<Utf8JsonWriter> fields)
+	{
+		var buffer = new MemoryStream();
+		using (var json = new Utf8JsonWriter(buffer))
+		{
+			json.WriteStartObject();
+			json.WriteString("kind", kind);
+			json.WriteNumber("version", Version);
+			fields(json);
+			json.WriteEndObject();
+		}
+		// JSON is a JavaScript expression; the writer escapes `<` and every character beyond ASCII.
+		return $"if (location.origin === {Quoted(PiOrigin.Text(origin))}) " +
+			$"dispatchEvent(new CustomEvent(\"{Event}\", {{ detail: {Encoding.UTF8.GetString(buffer.ToArray())} }}));";
+	}
 
 	/// <summary>
 	/// <paramref name="text"/> as a JavaScript string literal (JSON's escapes, which also escape <c>&lt;</c>).
