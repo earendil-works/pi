@@ -1788,9 +1788,12 @@ export class Attempt implements StoreSelf, KeyDeclarer, RegistryWaiter {
 	/**
 	 * Detaches its derives and live queries (once their object no longer needs them: reads throw `released`, their
 	 * watches end; no commit re-runs the queries), its followed sources (their observers detached, their watches ended)
-	 * and its writables (their watches ended).
+	 * and its writables (their watches ended). The one point every path that retires an attempt goes through: from here
+	 * it is no source, so what its object's holders waited on it for ends (`MemberDemand.instanceDetached`).
 	 */
 	detach(): void {
+		// An attempt whose factory never returned has no members: nothing waited on them.
+		if (this.#members !== undefined) this.#object.memberDemand?.instanceDetached(this);
 		const declarations = this.#extras?.registryDeclarations;
 		const adapted = this.#extras?.adapted;
 		// The object's error only for what takes it: an attempt with none of these made one for nothing (0.3 KiB).

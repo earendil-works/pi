@@ -424,15 +424,21 @@ export class ChordObject implements Target {
 	}
 
 	/**
-	 * Whether its state members have values for a holder of `version`: once live (a local object stays live until it
-	 * ends), and while a restart's old attempt is open (its consumers check their version through `stateFor`); for a
-	 * version that has a member plain which the instance's has followed, once that member has its first outcome too
-	 * (ERNDL-1242: its holders are told then).
+	 * Whether its state members have values for a holder of `version` and `fingerprint` whose hold declared `declared`:
+	 * once live (a local object stays live until it ends), and while a restart's old attempt is open (its consumers
+	 * check their version through `stateFor`); for a version that has a member plain which the instance's has followed,
+	 * once that member has its first outcome too (ERNDL-1242: its holders are told then); and when the holder binds the
+	 * live instance at the object's own version and fingerprint, once each declared member has one too (ERNDL-1476,
+	 * design §7: elsewhere it binds as without a follow set).
 	 */
-	hydratedFor(version: number): boolean {
+	hydratedFor(version: number, fingerprint: string, declared: readonly string[]): boolean {
 		const instance = this.instance;
 		if (instance === undefined) return false;
-		return this.#extras?.demand?.hydratedFor(version, instance) ?? true;
+		const { contract } = this.served;
+		const promised =
+			this.#state.kind === "live" && version === contract.version && fingerprint === contract.fingerprint;
+		// A holder that declared members follows them (its lease): its demand exists.
+		return this.#extras?.demand?.hydratedFor(version, instance, promised ? declared : NO_ITEMS) ?? true;
 	}
 
 	/**
@@ -445,6 +451,17 @@ export class ChordObject implements Target {
 			return LIVE;
 		}
 		return this.state;
+	}
+
+	/**
+	 * The served type whose instance a holder of `version` and `fingerprint` binds (the `binds` rule, version and
+	 * fingerprint): a restart's open old attempt's while it serves them (`oldServes`: `stateFor` shows them live, its
+	 * `instance` is that attempt), else the object's own when its provider binds them (its live attempt's, or its next
+	 * one's); `undefined` when neither does (such a holder leaves unfit).
+	 */
+	bindingServed(version: number, fingerprint: string): Served | undefined {
+		if (this.oldServes(version, fingerprint)) return this.openOldAttempt!.served;
+		return binds(this.served.provider, version, fingerprint) ? this.served : undefined;
 	}
 
 	/** Whether a restart's open old attempt binds `version` and `fingerprint`: its consumers of that version may use it. */
@@ -708,9 +725,9 @@ export class ChordObject implements Target {
 		return this.#state.kind === "live" ? this.#state.attempt : this.openOldAttempt;
 	}
 
-	/** The live instance's state member `member` as a consumer of `version` follows it (a hold over a link). */
-	liveMember(member: string, version: number): DeriveSource {
-		return this.#live().memberAt(member, version);
+	/** A holder's hydration holds for the instance shown (`instance`). */
+	get hydrationScope(): Attempt | undefined {
+		return this.instance;
 	}
 
 	/** How a consumer of `version` reads keyed member `member`'s documents: mapped back when older (`undefined`: as they are). */

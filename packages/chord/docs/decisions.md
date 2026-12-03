@@ -4838,6 +4838,40 @@ Everything else from earlier lists is decided (see the entries above and `packag
   split them; round 5: an older group starved); pacing readmissions at the relay (round 2: it could not know the
   worker's turns, mistook forwarded for answered, kept a closed link, walked its FIFO on acks). Each was a patch on
   state the window's scheduler did not know; the cut-back keeps only the one answer the latency needs, with written
-  invariants. What it gives up: rows of a `follow` sent after its hold bound (or of a list paused when its hold joined
-  a live object) wait under the window, up to a round trip when two messages are unacknowledged; a worker's re-holds
-  after an upstream drop bind as before (two at once, the rest at the next slot).
+  invariants. What it gives up: rows of a `follow` sent after its hold bound wait under the window, up to a round trip
+  when two messages are unacknowledged (a member the hold names, a list paused on a live object included, comes in its
+  first `bound`, which waits for its first outcome, when its hold binds the live instance at the object's own version:
+  ERNDL-1476's follow sets); a worker's re-holds after an upstream drop bind as before (two at once, the rest at the
+  next slot).
+
+## A hold declares its follow set (ERNDL-1476, 2026-12-03; the owner: no derived follow sets, the holder declares them; after seven review rounds, cut back to the common case)
+
+- **The problem:** a followed member runs and crosses the link only while something follows it, and `watch` on a
+  reference that is not live yet waits for its first values before it follows. A page holding a notebook and watching
+  its list sent `hold`, waited for `bound`, then sent `follow` and waited again: two round trips where one would do
+  (measured at 100 ms per round trip, perf-open, 2026-12-03: a notebook from its row 3 round trips, Back 1-2).
+- **Taken: the hold names the members its holder reads.** `host.hold(Type, params, context, { follow })` and
+  `host.get` (`HoldOptions<C>`, `FollowedName<C>`, or `"all"`); the reference follows them for its life as a lease
+  taken before it is placed, the `hold` names them (`hold.follows`, no wire change) and its object counts them as any
+  followed member. `followMembers(ref, members | "all")` adds names to a held reference later; a name that is no
+  followed member throws `invalid/member`. Rejected: a lease sent as its own `follow` right after the hold (an ordered
+  link may deliver it after the provider answered the hold, so the reference went live without the member); a follow
+  set derived from what a view watched (the holder declares what it reads; nothing guesses); a `keepFollowing` option
+  (a page's held entry owns its holders' follows until it is released).
+- **The first answer waits for them in the common case only:** when the holder binds the object's live instance at the
+  object's own version and fingerprint, the reference is hydrated only once each declared member has its first outcome
+  (a value, a failure, or a member its grant lacks), and over a link the provider's `bound` waits likewise and carries
+  them. The wait observes the members (`FirstOutcomes`, a dependent until their first change) and ends at their first
+  outcome or when their instance detaches, the one point every path retiring an instance goes through. Rejected after
+  seven review rounds: the same wait during a restart's drain, a rollback or through a version mapping, which needed
+  demand counted per (holder version, member) across draining and successor attempts and found new holes each round,
+  several also on main. Those holders bind as without a follow set, their members coming by their own start; that part
+  is ERNDL-1490 (promised members during a drain, a rollback or a version mapping), with round 7's cases as its spec.
+- **Where it holds, said plainly:** over a link a reference with a follow set is never live without its declared
+  members (the consumer waits for each replica's first outcome, also when the provider bound at once). On the object's
+  own host outside the common case the reference is live at once and its declared members read `not_ready` until their
+  start. Rejected: waiting locally there too (it needs the version-mapped sources ERNDL-1490 builds). Page code always
+  holds over a link, so pages see the first rule.
+- **Found on the way, fixed on main's paths:** a hold on a draining instance sends its version's mapping, not the raw
+  member; a `follow`'s indexes are read off the version the hold binds, not the replacement's contract; a pending hold
+  does not resend a failure it told.

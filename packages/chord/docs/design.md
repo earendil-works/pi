@@ -1338,10 +1338,11 @@ location are dropped.
   watches wait for its first values. A member the new binding lacks is not a failed reference: it fails (`forbidden` for a
   given one; reads throw it, watches get one `failed` call) until a later binding brings it back. Keyed watches and pins
   re-pin on each new instance the same way (a key keeps its last value until the new instance has loaded it); a
-  dependent's factory pin is still loaded before the dependent goes live. Once hydrated, a reference has last values for every state member of its binding, read or not: when it
-  detaches it takes them at its version from the outgoing instance (through that instance's mapping for an older
-  version), keeping no node of it. After a `failed` call, the next good value arrives as `[["r", value]]` even when
-  unchanged; a watch opened while failed starts at the last value and gets the failure once. No source, mapping,
+  dependent's factory pin is still loaded before the dependent goes live. Once hydrated, a reference has last values
+  for every state member of its binding, read or not (a followed member while followed; one its hold declared, for its
+  life): when it detaches it takes them at its version from the outgoing instance (through that instance's mapping for
+  an older version), keeping no node of it. After a `failed` call, the next good value arrives as `[["r", value]]` even
+  when unchanged; a watch opened while failed starts at the last value and gets the failure once. No source, mapping,
   document handle or pin of an instance outlives it through a reference: a detached reference keeps only plain last
   values and its failure; releasing it drops them and its bindings; stopping a keyed watch drops its pin. A host-keyed member of a
   reference (§5) takes addresses of its kind, checked and turned into canonical keys before its reads and pins. Derives over a failed reference member compute on its last value (a contribution built on it stays); only the
@@ -1381,20 +1382,55 @@ location are dropped.
   Events need no hydration (an event-only contract binds live). An event member is not a `Watchable`: no derive or
   `on` source, no state member.
 - **Followed members on a reference** (ERNDL-1242): a reference's member of a followed member has a value only while
-  something follows it through that reference (a watch, a derive someone follows, a hold re-exposing it); otherwise
-  its reads throw `not_ready` (its start is `none`) and it keeps no last value, also of a failure (a detach takes last
-  values of the members followed then; one with no value yet keeps nothing). It does not count for hydration:
-  `host.get` resolves without it. `watch` on it follows it and resolves once its value arrived (`openWhenValued`: one
-  run of the reads behind it on this host, one round trip over a link), or rejects with its first failure, never
-  letting go of it in between. Getting or losing its value by its followers alone marks the derives over it (in a
-  batch of their own). On this host the reference's follow is the provider member's follow (a derive's sources, a
-  reader resumed), and its object counts it (section 11, "Object-level demand"). Over a link the consumer's
-  `RemoteObject` counts, per followed member, the references following it; the set (indexes into the version's sorted
-  state members) is named by each `hold` (`follows`, with the set's number) and, after a change, by a `follow` message
-  a microtask later when it differs from the set last sent (an unfollow and a follow in one turn send nothing); each
-  set sent has the next number (the fence, section 22). A reference of a version that has the member plain while its
-  object's version has it followed (§27) is the version's promise: its object follows the member for the reference's
-  life, and the reference is hydrated (`live`, `get`) once the member has its first outcome. Section 22 has the wire.
+  something follows it through that reference (a watch, a derive someone follows, a hold re-exposing it); otherwise its
+  reads throw `not_ready` (its start is `none`) and it keeps no last value, also of a failure (a detach takes last
+  values of the members followed then; one with no value yet keeps nothing). It does not count for hydration, unless the
+  hold declared it (`follow`, below): `host.get` resolves without it. `watch` on it follows it and resolves once its
+  value arrived (`openWhenValued`: one run of the reads behind it on this host, one round trip over a link), or rejects
+  with its first failure, never letting go of it in between. Getting or losing its value by its followers alone marks
+  the derives over it (in a batch of their own). On this host the reference's follow is the provider member's follow (a
+  derive's sources, a reader resumed), and its object counts it (section 11, "Object-level demand"). Over a link the
+  consumer's `RemoteObject` counts, per followed member, the references following it; the set (indexes into the
+  version's sorted state members) is named by each `hold` (`follows`, with the set's number) and, after a change, by a
+  `follow` message a microtask later when it differs from the set last sent (an unfollow and a follow in one turn send
+  nothing); each set sent has the next number (the fence, section 22). A reference of a version that has the member
+  plain while its object's version has it followed (§27) is the version's promise: its object follows the member for the
+  reference's life, and the reference is hydrated (`live`, `get`) once the member has its first outcome. Section 22 has
+  the wire.
+- **A hold's follow set** (ERNDL-1476): `host.hold(Type, params, context, { follow })` and `host.get` (`HoldOptions<C>`)
+  name the followed members (`listOf`, `whileFollowed`) the holder reads, `FollowedName<C>`, or `"all"`. Problem:
+  `watch` on a reference that is not live yet waits for its first values before it follows, so a page holding a notebook
+  and watching its list sent `hold`, waited for `bound`, then sent `follow` and waited again; and a lease taken right
+  after the hold still sent its `follow` as a frame of its own, which an ordered link may deliver after the provider
+  answered the hold, so the reference went live without the list. The declared members are followed through the
+  reference for its life from before it is placed, as a lease (below) would follow them: the `hold` names them
+  (`hold.follows`) and its object counts them as any followed member (section 11). **When the holder binds the object's
+  live instance at the object's own version and fingerprint** (the common case: no restart draining, no older version
+  read through a mapping), its first answer waits for them: the reference is hydrated (`ref.state` live, getters, its
+  dependents) only once each declared member has its first outcome (a value or a failure; a member its grant lacks
+  counts), so its first live state carries them, and over a link the provider's `bound` waits the same way and carries
+  them. **Otherwise** (a restart's old instance draining, a rollback, an older version read through a mapping) it binds
+  as without a follow set: the members follow on the instance it binds and come by their own start. On the object's own
+  host the reference is then live at once, its declared members reading `not_ready` until their start. Over a link they
+  come a round trip later (a fresh start after the `bound`), and there a reference with a follow set is still never live
+  without its declared members: a consumer's reference whose `bound` lacked a declared member it was granted (and one
+  joining a bound shared hold, which sends its set as a `follow`) shows `loading` until that member's replica has its
+  first outcome, the other references staying live. ERNDL-1490 takes up holders bound outside the common case. The wait
+  observes the members as a dependent and ends at their first outcome, or when their instance detaches (the one point
+  every path retiring an instance goes through: a restart, a failed successor, a live failure, a denial or readmission,
+  the object's end; the holders asked again of what was shown when it was sealed or cut): nothing subscribes or computes
+  for it; once hydrated, a state read checks no member again until another instance or binding (a restart, a rebind;
+  another holder's first outcome on the same one changes nothing). A declared member's source keeps its last value when
+  the reference detaches. A name that is no followed member of the contract throws `invalid/member` at once, holding
+  nothing. Nothing derives a set: the holder declares what it reads.
+- **Follows added later** (ERNDL-1476): `followMembers(ref, members | "all")` takes a lease following more followed
+  members of a held reference by name until the returned call (once) or the reference's release, at once, also before
+  its binding (its names then join the hold's). A member added so to a live reference arrives by its own fresh start;
+  the reference stays live meanwhile. The lease reaches its sources weakly: kept after the release, it keeps nothing
+  alive, and its call then changes nothing. The names are untyped (`C` cannot be inferred from `Reference<C>`):
+  `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
+  `invalid/member`; a released reference throws `released`. A page's held objects take one for the names a later
+  holder adds to a reference held with a smaller set.
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
   params, address (the one its placement computed) and caller (its principal's JSON as the wire carries it, and its
@@ -2753,16 +2789,18 @@ written ran 2,000 list runs on the server, sent about 296 KB to the agent's host
 The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only while something follows it.
 
 - **Followers.** Every JSON source counts what follows it: its watches, its subscribers (a hold over a link, a
-  reference's member passing a watch through) and the sources that follow it on someone's behalf. A derive followed
-  follows each JSON source it reads (it lets go of them, and of the last good value a watch opened while it is failed
-  would start at, when nothing follows it); a reference's member follows the instance member it is bound to (a move
-  moves the follow); a reader follows its arguments' source while it reads; an admission follows its decision for the
-  decision's life (a decision over a followed member with no value yet loads, keeping the last decision). Only 0↔1
-  changes travel (an admission's decision is followed only when it got a reference to a contract with followed
-  members: any other follows nothing). In a version with followed members the object follows its plain members and the readers (own
-  queries included) no followed member alone reads for the attempt's life (section 6), so everything unmarked runs as
-  before. A version without followed members follows nothing at all and arms no reader (D134): with decision 138's
-  rule (below) nothing of it can reach a list or a followed member.
+  reference's member passing a watch through), a hold's declared follow set and a reference's follow leases (`follow`,
+  `followMembers`, section 7) and the sources that follow it on someone's behalf. A derive followed follows each JSON
+  source it reads (it lets go of them, and of the last good value a watch opened while it is failed would start at, when
+  nothing follows it); a reference's member follows the instance member it is bound to (a move moves the follow); a
+  reader follows its arguments' source while it reads; an admission follows its decision for the decision's life (a
+  decision over a followed member with no value yet loads, keeping the last decision). Only 0↔1 changes travel (an
+  admission's decision is followed only when it got a reference to a contract with followed members: any other follows
+  nothing). In a version with followed members the object follows its plain members and the readers (own queries
+  included) no followed member alone reads for the attempt's life (section 6), so everything unmarked runs as before. A
+  version without followed members follows nothing at all and arms no reader (decision "Followed members", paying no
+  follows where nothing is followed): with decision 138's rule (below) nothing of it can reach a list or a followed
+  member.
 - **Availability is part of a source's state.** A source's start is a value, a failure (with its last good value) or
   `none`: no value because nothing follows it or it has not run yet (`valueless` asks for `none`, nothing is thrown to
   find out). Framed sources, derives and reference members keep what their watches have as none, a value or a failure
@@ -2794,18 +2832,18 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   is the reader's own code. The owner's own `self.query` of such
   a version loads at the reader step when something follows it then (a failure of that first load fails the
   activation `broken`, as before), else when followed.
-- **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it:
-  a reference whose member source something follows, a hold whose consumer follows it (bound, or waiting to send its
-  `bound`), and every holder of an older version that has the member plain (§27: that version's promise, for the
-  holder's life).
-  Whichever attempt the object runs follows the member's source while its count is above 0: a restart's successor
-  opens what its holders read before they move (a hold waiting for a window slot keeps a list's loaded end), and lets
-  go when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own
-  query's first load included (a failure it still meets is reported), and a reader its holders let go of during the
-  reader step lets go of its arguments too, so a reader that only those arguments read is let go of with it; a check
-  is given up on at the drop itself (not when the drop reaches its wait), and then opens no further reader and
-  installs no wake (calls behind the gate go on). A holder of such an
-  older version is hydrated once those members have their first outcome: until then its reference shows `loading`
+- **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it: a
+  reference whose member source something follows, a hold whose consumer follows it (bound, or waiting to send its
+  `bound`), every holder of an older version that has the member plain (§27: that version's promise, for the holder's
+  life), and every reference whose hold declared the member (section 7, "A hold's follow set": it follows it for its
+  life). Whichever attempt the object runs follows the member's source while its count is above 0: a restart's successor
+  opens what its holders read before they move (a hold waiting for a window slot keeps a list's loaded end), and lets go
+  when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own query's
+  first load included (a failure it still meets is reported), and a reader its holders let go of during the reader step
+  lets go of its arguments too, so a reader that only those arguments read is let go of with it; a check is given up on
+  at the drop itself (not when the drop reaches its wait), and then opens no further reader and installs no wake (calls
+  behind the gate go on). A holder of such an older version, and in section 7's common case a holder whose hold declared
+  members, is hydrated once those members have their first outcome: until then its reference shows `loading`
   (`ref.state`, getters, the dependencies of the objects that declared it) and a hold sends no `bound`; its event
   members tap the instance when it goes live, from the counter then (nothing emitted before is replayed). Waiting for
   that outcome observes the member (as a dependent) and follows nothing, so a getter cancelled meanwhile leaves the
@@ -3977,29 +4015,41 @@ validation, no clone of snapshots or ops.
 - **Followed members on the wire** (ERNDL-1242): a hold subscribes a followed member of its version only while its
   consumer follows it (its `hold.follows`, then each `follow`), a plain one always (a version where the member is plain
   keeps it subscribed, and the hold's `bound` waits until such a member, followed in the instance's version, has its
-  first outcome: section 27). `bound` carries a followed member only when followed and valued then; one followed with
-  no value yet (a paused list runs now), and one followed after the binding, starts *fresh*: its first entry (a
-  `[["r", value]]` when it has a value, else its first frame or failure) lists it in `fresh`, encoded by a new encoder.
-  An unfollow unsubscribes it and drops its queued ops, failure, retirement and encoder (a state with nothing left for
-  any hold is not sent). The consumer drops a replica's value and decoder when the `follow` that leaves it out is sent,
-  and from then on drops the member's ops and failures unopened (a deflated part is never inflated) until an entry
-  that starts it fresh for a set it is followed under; a followed member missing from `bound` is no protocol error.
-  **The fence is exact by numbers:** the consumer numbers its follow sets per hold (`hold.follows { members, n }`, each
-  `follow` the next `n`); the provider echoes, per fresh member, the number of the set it had applied when it started
-  it (`fresh: [{ member, n }]`), and in `bound` the number of the set it applied last before the snapshot
-  (`follows`). The consumer keeps, per followed member, the number of the set that started it (`startedAt`), and takes
-  a fresh start, or a `bound` snapshot of the member, only when the echoed number is that one or later: the provider
-  had applied the set that started it, and the member stayed followed since. A start made for an earlier set (the
-  member was unfollowed and followed again meanwhile: A's first answer arriving after B's follow), a snapshot made
-  before the set, and an old fresh failure are dropped. A relay keeps the latest `{ members, n }` with its kept hold,
-  so an upstream re-hold carries the consumer's own number and its echoes still name the consumer's sets (which is why
-  the rule is "that set or later", not "exactly that set"). Members whose follow did not change keep decoding as they
-  were. Why a fence and not "the next `r`": each member's encoder interns paths across messages, so a consumer that
-  skipped ops would decode later ones wrongly, an older `r` still in flight would show a stale value, and the first
-  answer of a cancelled follow could start a later one at the wrong value. The fresh value rides the member's pending
-  queue under the window like any state. Follow indexes are checked where they arrive, once the hold's object is
-  known (a `hold.follows`, a `follow` before or after the bind): one naming no followed member of the hold's version is
-  a protocol error (reported, the link closes).
+  first outcome: section 27). A reference held with a follow set (section 7, "A hold's follow set") names it in its
+  first `hold`, and in section 7's common case (the hold binds the live instance at its object's own version and
+  fingerprint) the hold's `bound` waits likewise until each member its consumer follows when it binds (from the hold, or
+  by a `follow` that arrived while it waited, which re-evaluates the wait: one that drops members may let it bind) and
+  is granted has its first outcome, so the `bound` carries them; a wait on an instance ends when that instance detaches
+  (section 7). Outside it the hold binds at once and those members start fresh after the `bound` (a round trip later),
+  the consumer's reference staying `loading` until each has one. Which instance a hold binds is the `binds` rule,
+  version and fingerprint: a restart's open old attempt while it binds them, else the object's own provider when it
+  does; a `follow`'s indexes, at the hold and later, are read off that one version (a bound hold's own), and it sends
+  for a member that instance's `memberAt(member, version)`, its mapping for an older version also while it drains. A
+  failure the hold told while pending is not told again (its object tells its holders at the seal and again when it
+  stopped changing). The consumer's reference is live only once each has one (a joiner of a bound hold: its replica's; a
+  denial dropping the binding ends that wait). `bound` carries a followed member only when followed and valued then; one
+  followed with no value yet (a paused list runs now), and one followed after the binding, starts *fresh*: its first
+  entry (a `[["r", value]]` when it has a value, else its first frame or failure) lists it in `fresh`, encoded by a new
+  encoder. An unfollow unsubscribes it and drops its queued ops, failure, retirement and encoder (a state with nothing
+  left for any hold is not sent). The consumer drops a replica's value and decoder when the `follow` that leaves it out
+  is sent, and from then on drops the member's ops and failures unopened (a deflated part is never inflated) until an
+  entry that starts it fresh for a set it is followed under; a followed member missing from `bound` is no protocol
+  error. **The fence is exact by numbers:** the consumer numbers its follow sets per hold (`hold.follows { members, n
+  }`, each `follow` the next `n`); the provider echoes, per fresh member, the number of the set it had applied when it
+  started it (`fresh: [{ member, n }]`), and in `bound` the number of the set it applied last before the snapshot
+  (`follows`). The consumer keeps, per followed member, the number of the set that started it (`startedAt`), and takes a
+  fresh start, or a `bound` snapshot of the member, only when the echoed number is that one or later: the provider had
+  applied the set that started it, and the member stayed followed since. A start made for an earlier set (the member was
+  unfollowed and followed again meanwhile: A's first answer arriving after B's follow), a snapshot made before the set,
+  and an old fresh failure are dropped. A relay keeps the latest `{ members, n }` with its kept hold, so an upstream
+  re-hold carries the consumer's own number and its echoes still name the consumer's sets (which is why the rule is
+  "that set or later", not "exactly that set"). Members whose follow did not change keep decoding as they were. Why a
+  fence and not "the next `r`": each member's encoder interns paths across messages, so a consumer that skipped ops
+  would decode later ones wrongly, an older `r` still in flight would show a stale value, and the first answer of a
+  cancelled follow could start a later one at the wrong value. The fresh value rides the member's pending queue under
+  the window like any state. Follow indexes are checked where they arrive, once the hold's object is known (a
+  `hold.follows`, a `follow` before or after the bind): one naming no followed member of the hold's version is a
+  protocol error (reported, the link closes).
 - **Size limits per part (R2, Q2; slice 4b):** limits apply to each part (an event's value too: an oversized one is
   dropped where it is parsed and counted, its hold stays bound), configurable per
   link, checked from the part's length before it is parsed or inflated; the decoded limit is enforced in the one
@@ -4762,12 +4812,14 @@ const accepted = checkAccepts(NotesV2, {
   order, each checked against the draft as it stands; at the end of a version its ticks are checked against its
   members (every name exists, no cycle) and the names against the history (a name is a member or a tick, never both).
 - **A member that becomes followed or plain** (`e.state("list", listOf(Note))`, `e.state("list", arr(Note))`;
-  ERNDL-1242) is an edit, with a mapping like any changed state member (the identity when the shape stays): the
-  provider reads each consumer's version from its hold, and a version where the member is plain keeps it subscribed.
-  That version's promise is the member's value: its object follows the member for each such holder's life (a hold,
-  bound or waiting, or a reference on the provider's host; section 11, "Object-level demand"), and the holder is
-  hydrated (a hold's `bound`, a reference's `live`) only once the member has its first outcome, also when it joins an
-  object whose member is paused. No new base: unlike grants, following has no refusal per version.
+  ERNDL-1242) is an edit, with a mapping like any changed state member (the identity when the shape stays): the provider
+  reads each consumer's version from its hold, and a version where the member is plain keeps it subscribed. That
+  version's promise is the member's value: its object follows the member for each such holder's life (a hold, bound or
+  waiting, or a reference on the provider's host; section 11, "Object-level demand"), and the holder is hydrated (a
+  hold's `bound`, a reference's `live`) only once the member has its first outcome, also when it joins an object whose
+  member is paused. A hold's declared follow set (section 7) waits the same way only in its common case (the live
+  instance at the object's own version and fingerprint); during a drain, a rollback or through a mapping it binds as a
+  plain follow (ERNDL-1490 takes these up). No new base: unlike grants, following has no refusal per version.
 - **Ticks across versions** (D149, D153; `contracts/ticks.ts`): `tickMapping(contract, fromVersion)` maps tick names
   written at an older version (a stored grant row, the things layer's) to the current version's: each tick of that
   version to the ticks it became (itself, its new name, a split's targets, `[]` when removed); a name the map lacks was

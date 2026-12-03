@@ -33,6 +33,7 @@ export type {
 	EventMember,
 	EventSource,
 	EventSubscription,
+	FollowedName,
 	GrantedName,
 	HostKeyed,
 	Implementation,

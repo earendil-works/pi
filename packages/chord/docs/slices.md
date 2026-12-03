@@ -300,6 +300,22 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   describes "a whole list ..."), `ordered-window.test.ts`, `read-declarations.test.ts`, `staging.test.ts`,
   `attempt.test.ts`, `test/store/window.test.ts`; `test/bench/ordered-list.ts`'s modes `whole` and `whole-sql`; example
   99.
+- **A hold declares its follow set** (built 2026-12-03, no slice of its own; decision "A hold declares its follow set",
+  ERNDL-1476): `host.hold`/`host.get` take `HoldOptions<C>` `{ follow }` (`FollowedName<C>` or `"all"`; `host/host.ts`,
+  `contracts/contract.ts`, exported by `host/index.ts` and `contracts/index.ts`); the reference follows the declared
+  members for its life as a lease taken before placement and the `hold` names them (`Binding.declareFollows`,
+  `#followedNames` in `host/reference.ts`); in design §7's common case (the live instance at the object's own version
+  and fingerprint) the reference is hydrated, and over a link the provider's `bound` sent, only once each has its first
+  outcome (`ChordObject.hydratedFor` in `host/object.ts`, `MemberDemand.hydratedFor` and `instanceDetached` in
+  `host/member-demand.ts`, the detach point in `host/attempt.ts`, `Hold.#bindHydrated` and `#awaited` in
+  `remote/hold.ts`, the joiner's wait in `remote/remote-object.ts`), the wait being `FirstOutcomes`
+  (`state/first-outcomes.ts`); `followMembers(ref, members | "all")` adds names later. Main-side fixes: a draining
+  hold's mapping send (`#sourceOf`), a `follow`'s indexes off the version the hold binds (`bindingServed`,
+  `#followVersion`), no resent told failure. Tests in `test/host/reference.test.ts` (the describes "a hold's declared
+  follow set" and "followMembers: a lease on followed members by name"), `test/state/first-outcomes.test.ts`,
+  `test/host/member-demand.test.ts`, `test/remote/hold.test.ts` ("fresh starts and the window"),
+  `test/contracts/declare.test.ts`; example 100. Outside the common case (a drain, a rollback, a mapping) the hold binds
+  as without a follow set: carry-over below ("Later: follows", ERNDL-1490).
 
 ## The slices
 
@@ -460,8 +476,9 @@ pattern, no code. Decided cuts are noted where they apply.
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
-| 7, 22 | a reference's followed member (no value nor last value while unfollowed, no hydration), the consumer's follow counts per wire hold, `hold.follows` and the `follow` message with numbered follow sets, a `state` entry's `fresh` and a `bound` entry's `follows` echoing them (the fence), relays keeping the latest follows, `PROTOCOL_VERSION` 3 | ERNDL-1242 |
-| 27 | a member becoming followed or plain is an evolve edit (a plain version keeps it subscribed and demanded; its holders hydrate once it has a first outcome) | ERNDL-1242 |
+| 7, 22 | a reference's followed member (no value nor last value while unfollowed, no hydration wait unless declared: the row below), the consumer's follow counts per wire hold, `hold.follows` and the `follow` message with numbered follow sets, a `state` entry's `fresh` and a `bound` entry's `follows` echoing them (the fence), relays keeping the latest follows, `PROTOCOL_VERSION` 3 | ERNDL-1242 |
+| 7, 11, 22 | a hold's declared follow set (`HoldOptions<C>` `{ follow }`, `FollowedName<C>`, `"all"`): a lease for the reference's life named in its `hold` and counted by its object; in §7's common case the reference hydrated and the provider's `bound` sent only once each member has its first outcome (`FirstOutcomes`, ended at the instance's detach), over a link never live without them; `followMembers` adding names later; example 100 | ERNDL-1476 (drain, rollback, mapping: ERNDL-1490) |
+| 27 | a member becoming followed or plain is an evolve edit (a plain version keeps it subscribed and demanded; its holders hydrate once it has a first outcome; a declared follow set is the same promise only in §7's common case) | ERNDL-1242, ERNDL-1476 |
 | 29 | telemetry spans, events, metrics, carriers | 9 (cost counters: every slice) |
 | 30 | cost guards per hop | every slice |
 
@@ -578,6 +595,12 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   publication; reads of a `cached` member inside its functions and memos (today only a step check's `read` reads one).
 
 ### Later: follows (when a case needs it)
+
+- **A declared follow set during a drain, a rollback or through a version mapping:** such a hold binds as without a
+  follow set, its declared members coming by their own start (on the object's host the reference live at once, over a
+  link `loading` until each replica's first outcome). Waiting for them there too needs demand per (holder version,
+  member) reaching draining and successor attempts, with §27's implied members under the same holes. (ERNDL-1490,
+  starting from ERNDL-1476's round-7 head named there, its round-7 cases as its spec.)
 
 - **`self.follow(over, attach)` over a JSON watchable** (a reference's member, a document, a derive): only registry
   values and writables are taken, compared by identity; a JSON source changes by ops, so a new value is no new

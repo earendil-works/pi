@@ -2,7 +2,8 @@
 // `list` is a `listOf` member (a list of the board's notes, with each note's author's name read by a live query behind
 // it), `size` a `whileFollowed` member over the list, `title` a plain member over its own read, and `mine` a `listOf`
 // member the tick `writer` gives, whose builder declares a list of its own. A server host serves them over a store;
-// clients connect over memory links whose bytes towards each client are counted; the server counts its query runs.
+// clients connect over memory links whose bytes towards each client are counted and whose messages each way are listed
+// by kind; the server counts its query runs.
 
 import type { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
@@ -156,6 +157,8 @@ export type Client = {
 	bytes(): number;
 	/** The kinds of the messages this client sent the server, in order. */
 	readonly sent: string[];
+	/** The kinds of the messages the server sent this client, in order. */
+	readonly received: string[];
 	/** Closes the client's link (its references go `loading` and hold again on `reconnect`). */
 	drop(): void;
 	/** A new link to the server for the client. */
@@ -197,6 +200,7 @@ export async function followedWorld(): Promise<{
 		clients.push(host);
 		let bytes = 0;
 		const sent: string[] = [];
+		const received: string[] = [];
 		const codec = testCodec();
 		let links: readonly [Link, Link] | undefined;
 		const reconnect = () => {
@@ -206,6 +210,7 @@ export async function followedWorld(): Promise<{
 			const send = toClient.send.bind(toClient);
 			toClient.send = (message: Uint8Array) => {
 				bytes += message.byteLength;
+				received.push(codec.decode(message).kind);
 				return send(message);
 			};
 			const up = toServer.send.bind(toServer);
@@ -217,7 +222,7 @@ export async function followedWorld(): Promise<{
 			host.connect(toServer, { principal: { kind: "server" }, codec }, context);
 		};
 		reconnect();
-		return { host, bytes: () => bytes, sent, drop: () => links?.[1].close(), reconnect };
+		return { host, bytes: () => bytes, sent, received, drop: () => links?.[1].close(), reconnect };
 	};
 	return {
 		server,

@@ -2709,6 +2709,32 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		return peer;
 	}
 
+	// Astra, ERNDL-1476 round 7: a list followed after two plain answers filled the window runs at once, and its rows are
+	// a push: no frame until an ack frees a slot, then one fresh start with the real rows.
+	it("holds a cold list followed after its bound under the window: it runs at once, rows at the next slot", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		await store.add({ board: "a", id: 27, author: "ann" }, context);
+		const peer = await slowGuest(world);
+		for (const [hold, board] of ["a", "b"].entries()) {
+			peer.send(boardHold(hold, board));
+			const bound = await peer.next("bound");
+			expect(bound.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
+		}
+		const before = world.runs();
+		peer.send({ kind: "follow", hold: 0, members: [0], n: 1 });
+		await transported();
+		expect(world.runs()).toBeGreaterThan(before);
+		expect(peer.kinds()).toEqual([]);
+		peer.ack();
+		const state = await peer.next("state");
+		expect(state.holds[0]!.fresh).toEqual([{ member: 0, n: 1 }]);
+		expect(partValue(state.holds[0]!.members[0]!.ops)).toMatchObject([["r", { rows: [{ id: 27, author: "ann" }] }]]);
+		await transported();
+		expect(peer.kinds()).toEqual([]);
+		await world.close();
+	});
+
 	it("carries a page's rows in its first bounds: three boards held with their follows, every list in its bound, no ack", async () => {
 		const world = await followedWorld();
 		const store = await world.server.get(Store, {}, context);
@@ -2726,7 +2752,10 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		await world.close();
 	});
 
-	it("keeps a rebinding's fresh start under the window: a readmitted list's first rows wait for an ack (Astra's round-3 case)", async () => {
+	// Re-pinned for ERNDL-1476: this case pinned that a re-hold naming the list bound without it, its rows a fresh start
+	// later; a hold's named follows now make its bound (a rebinding's too) wait for and carry them. Its 1477 point, a
+	// rebinding's fresh start is a push under the window, is kept by a follow after the bound (`size`).
+	it("keeps a rebinding's fresh start under the window: the named list in its bound, a later follow waits", async () => {
 		const world = await followedWorld();
 		const store = await world.server.get(Store, {}, context);
 		await store.add({ board: "b", id: 1, author: "ann" }, context);
@@ -2751,13 +2780,16 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		await parent.next("pong");
 		parent.send({ ...tabHold, rebind: true });
 		const again = await parent.next("bound");
-		// The list had no rows for it at the rebinding: they start fresh later.
-		expect(again.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
+		// The re-hold names the list (its `follows`): its bound waits for the list's first outcome and carries it
+		// (ERNDL-1476), so nothing of it starts fresh; a follow after the bound is a push (the case below).
+		expect(again.holds[0]!.members.map(({ member }) => member)).toContain(0);
+		// The tab follows `size` too, after the rebinding: its first value starts fresh, a push.
+		parent.send({ kind: "follow", origin: 1, hold: 0, members: [0, 2], n: 2 });
 		await transported();
-		// The first bound and the rebinding take both slots: the list's first rows belong to the rebinding, a push.
+		// The first bound and the rebinding take both slots: the fresh start waits for an ack.
 		expect(parent.kinds()).not.toContain("state");
 		parent.ack(1);
-		expect((await parent.next("state")).holds[0]!.fresh).toEqual([{ member: 0, n: 1 }]);
+		expect((await parent.next("state")).holds[0]!.fresh.map(({ n }) => n)).toEqual([2]);
 		await world.close();
 	});
 
@@ -2807,7 +2839,10 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		},
 	);
 
-	it("lets a hold that joins a live board with its list paused have its rows under the window: its bound past it, the rows at the next slot", async () => {
+	// Re-pinned for ERNDL-1476: this case pinned that a hold naming a paused list bound at once without it, its rows a
+	// fresh start under the window; a hold's named follows now make its bound wait for and carry them. Its 1477 point, a
+	// bound goes past a full window while a fresh start waits for a slot, is kept by a follow after the bound.
+	it("a hold joining a live board, its list paused, has the rows in its bound; a later follow waits", async () => {
 		const world = await followedWorld();
 		const store = await world.server.get(Store, {}, context);
 		await store.add({ board: "b", id: 1, author: "ann" }, context);
@@ -2818,19 +2853,23 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 			await peer.next("bound");
 		}
 		peer.send(boardHold(2, "b", LIST));
-		// It binds in the turn it arrives in, before the list ran for it: the bound goes past the window without the rows.
+		// Its follows name the list: the bound waits for the list's first outcome (ERNDL-1476) and goes past the window
+		// with the rows, though two bounds fill it; nothing of the list starts fresh after it.
 		const bound = await peer.next("bound");
-		expect(bound.holds.map(({ hold, members }) => [hold, members.map(({ member }) => member)])).toEqual([[2, [2]]]);
+		expect(bound.holds.map(({ hold, members }) => [hold, members.map(({ member }) => member)])).toEqual([
+			[2, [0, 2]],
+		]);
+		// Then it follows `size` too: its first value starts fresh, a push waiting for a slot. Three in flight: the second
+		// ack frees one.
+		peer.send({ kind: "follow", hold: 2, members: [0, 2], n: 2 });
 		await transported();
-		// The rows are a fresh start: a push, waiting for a slot. Three in flight: the second ack frees one.
 		expect(peer.kinds()).toEqual([]);
 		peer.ack();
 		await transported();
 		expect(peer.kinds()).toEqual([]);
 		peer.ack();
 		const rows = await peer.next("state");
-		expect(rows.holds.map(({ hold, fresh }) => [hold, fresh])).toEqual([[2, [{ member: 0, n: 1 }]]]);
-		expect(partValue(rows.holds[0]!.members[0]!.ops)).toMatchObject([["r", { rows: [{ id: 1 }] }]]);
+		expect(rows.holds.map(({ hold, fresh }) => [hold, fresh.map(({ n }) => n)])).toEqual([[2, [2]]]);
 		await world.close();
 	});
 });

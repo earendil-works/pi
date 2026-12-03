@@ -54,7 +54,7 @@ import {
 	type WireAddress,
 } from "../link/internal.ts";
 import { NO_ITEMS } from "../lists.ts";
-import type { DeriveSource } from "../state/internal.ts";
+import { type DeriveSource, FirstOutcomes } from "../state/internal.ts";
 import { capped, carrierOf, chordSpans, ended, OpenSpan, parentOf, spanFailed, untraced } from "../telemetry.ts";
 import { Bindings } from "./bindings.ts";
 import type { ConsumerSide } from "./consumer.ts";
@@ -228,6 +228,11 @@ export class RemoteObject implements Target {
 	#holds = 0;
 	/** What its references follow (ERNDL-1242, `ConsumerFollows`); made by the first follow (most never follow). */
 	#follows: ConsumerFollows | undefined;
+	/**
+	 * The declared members a reference waits for the first outcome of (ERNDL-1476: one that joined it bound, whose
+	 * members arrive by their fresh starts); made by the first such wait.
+	 */
+	#firsts: FirstOutcomes | undefined;
 
 	/**
 	 * Made for its first reference (its getter's `trigger`), on `path`; `unindex` takes it out of its path's sharing
@@ -317,9 +322,25 @@ export class RemoteObject implements Target {
 		return this.granted;
 	}
 
-	/** Whether its state members have values: bound once. */
-	hydratedFor(): boolean {
-		return this.#bound !== undefined;
+	/**
+	 * Whether its state members have values for a reference that declared `declared`: bound once, and each declared
+	 * member with a value or a failure (its provider's `bound` carries a first hold's; one that joined it bound waits for
+	 * their fresh starts); a member not granted has no replica, and that is its outcome. Its references are told once a
+	 * member waited for changed.
+	 */
+	hydratedFor(_version: number, _fingerprint: string, declared: readonly string[]): boolean {
+		const bound = this.#bound;
+		if (bound === undefined) return false;
+		let hydrated = true;
+		for (const member of declared) {
+			const replica = bound.replicas.get(member);
+			if (replica === undefined) continue;
+			this.#firsts ??= new FirstOutcomes(() => {
+				for (const binding of this.#bindings.list()) binding.moved();
+			});
+			if (!this.#firsts.has(replica)) hydrated = false;
+		}
+		return hydrated;
 	}
 
 	/** Whether its path is the host's unplaced one: a part past the limits failed it, so it holds nothing anywhere. */
@@ -452,6 +473,12 @@ export class RemoteObject implements Target {
 		return unseen;
 	}
 
+	/** Drops its binding (denied, or ended): no reference waits for a first outcome of its replicas any more. */
+	#discardBinding(): void {
+		this.#firsts?.end();
+		this.#bound = undefined;
+	}
+
 	/** How many values the replica of `member` took; `undefined` without one. */
 	generationOf(member: string): number | undefined {
 		return this.#bound?.replicas.get(member)?.generation;
@@ -539,7 +566,7 @@ export class RemoteObject implements Target {
 		side?.release(this.#holdId, cause.kind === "denied" ? revoked(this.label, error) : error);
 		this.#lastFailure = error;
 		this.#held("failed", error);
-		if (cause.kind === "denied") this.#bound = undefined;
+		if (cause.kind === "denied") this.#discardBinding();
 		if (this.#state.kind !== "ended") this.#move({ kind: "failed", cause, retryAt: undefined });
 	}
 
@@ -629,6 +656,11 @@ export class RemoteObject implements Target {
 	/** Keyed members are only in local contracts: no instance to pin a key on. */
 	get instance(): undefined {
 		return undefined;
+	}
+
+	/** A reference's hydration holds for the binding while live (a rebind is another). */
+	get hydrationScope(): Bound | undefined {
+		return this.#state.kind === "live" ? this.#bound : undefined;
 	}
 
 	/** Keyed members are only in local contracts (`keyedMember`). */
@@ -925,7 +957,7 @@ export class RemoteObject implements Target {
 		const error = asChordError(errorFromWire(message.cause.error), this.label);
 		this.#lastFailure = error;
 		this.#held("failed", error);
-		if (message.cause.kind === "denied") this.#bound = undefined;
+		if (message.cause.kind === "denied") this.#discardBinding();
 		const retryAt = message.retryIn === undefined ? undefined : Date.now() + message.retryIn;
 		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error }, retryAt });
 	}
@@ -1070,7 +1102,7 @@ export class RemoteObject implements Target {
 		this.#bindings.clear();
 		this.#dependent = undefined;
 		this.#side = undefined;
-		this.#bound = undefined;
+		this.#discardBinding();
 		this.#path.detach(this);
 		for (const replica of bound?.replicas.values() ?? []) replica.end(error);
 	}

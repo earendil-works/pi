@@ -83,6 +83,12 @@ Rules:
 - `Derive`: declared with its raw sources; `attach(resolve, report)` resolves them at activation (and drops the raw
   list; `report` gets a failure of its compute, once per episode), `detach(error)` when its object ends (later reads
   throw `error` for good), `invalidate()` from its sources (a failed derive too: it recomputes on its next read).
+- `FirstOutcomes`: a one-shot wait for sources' first outcomes (a holder hydrated only once members have a value or a
+  failure: §27's promised members, a hold's declared follow set). `has(source)` answers whether the source has one,
+  and when it has none becomes its dependent (flags only, follows nothing); the first change of a waited source ends
+  every wait and tells the owner once, after the batch, which asks again; `drop(source)` stops waiting for one source
+  that is gone (its instance detached), telling nothing; `end()` stops waiting and tells nothing.
+  `MemberDemand` (`host/`) and a remote object's references (`remote/`) use it.
 - `followValue(source, apply, ctx)`: applies the value a watch of `source` acquired, then each later value (a `failed`
   call applies nothing), until `ctx` aborts; the listener is started before the first `apply`, which may stop the
   follower; a first `apply` that throws stops the watch and rejects with its error. Used by the active language and
