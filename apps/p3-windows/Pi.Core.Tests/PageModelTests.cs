@@ -25,6 +25,9 @@ public sealed class PageModelTests
 	static readonly Uri Pi = new("https://pi-stand-in.example");
 	static readonly Uri Link = LinkOf(1);
 
+	/// <summary>A document of the Pi, as WebView2 gives its address at the commit.</summary>
+	static readonly string PiPage = Pi + "stand-in.html";
+
 	/// <summary>The owner link of the <paramref name="signIn"/>-th sign-in.</summary>
 	static Uri LinkOf(int signIn) => new($"https://pi-stand-in.example/stand-in.html?sign-in={signIn}");
 
@@ -167,7 +170,7 @@ public sealed class PageModelTests
 	void SignInAndShow()
 	{
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
@@ -202,7 +205,7 @@ public sealed class PageModelTests
 		CollectionAssert.AreEqual(new[] { Link }, view.Navigated);
 		Assert.AreEqual(Loading(false, null, navigating: true), model.State);
 		model.NavigationStarting(1, Link.ToString(), ByPage);
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		Assert.AreEqual(Loading(true, 1), model.State);
 		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos, "asked with the app's hello");
 		model.Message(Pi.ToString(), Ready(1));
@@ -274,7 +277,7 @@ public sealed class PageModelTests
 		// stayed covered for good at "loading: no document".
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		Assert.AreEqual(Loading(false, view.Sequence, navigating: true), model.State, "asked, not the window's");
 		long first = view.Sequence;
 		model.NavigationCompleted(2, unreachable: false);
@@ -290,7 +293,7 @@ public sealed class PageModelTests
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(Loading(false, null), model.State, "nothing to ask yet");
 		int givenAgain = view.GivenAgain;
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		Assert.AreEqual(Loading(true, view.Sequence), model.State);
 		// The window's at its commit, asked once by the commit's own hello (Astra, review of the migration, round 1: a
 		// second hello and pointer right after it).
@@ -310,7 +313,7 @@ public sealed class PageModelTests
 			Make();
 			SignInAndLoad();
 			model.NavigationStarting(2, Link.ToString(), ByPage);
-			model.ContentLoading(1, errorPage: false);
+			model.ContentLoading(1, errorPage: false, PiPage);
 			model.Message(Pi.ToString(), Ready(view.Sequence));
 			model.NavigationCompleted(2, unreachable);
 			Assert.AreEqual(new WindowState.Shown(Pi, false), model.State, $"unreachable: {unreachable}");
@@ -326,12 +329,29 @@ public sealed class PageModelTests
 		// and navigated away from it.
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(2, unreachable: true);
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		Assert.AreEqual(2, view.Hellos.Count, "adopted and asked anew");
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
+	}
+
+	[TestMethod]
+	public void AnAboutPageAReplacedNavigationLeftIsNoDocumentOfThePi()
+	{
+		// Astra, review of the migration, round 3: an `about:blank` the window let load was adopted when the latest
+		// navigation failed, and the window stayed covered instead of signing in again.
+		SignInAndLoad();
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(1, errorPage: false, "about:blank");
+		model.NavigationCompleted(2, unreachable: true);
+		Assert.AreEqual(2, channel.Asked, "signed in again");
+		// Its own latest navigation's commit makes it no document of the window's either.
+		Make();
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false, "about:blank");
+		Assert.AreEqual(Loading(false, view.Sequence, navigating: true), model.State);
 	}
 
 	[TestMethod]
@@ -355,7 +375,7 @@ public sealed class PageModelTests
 	{
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ContentLoading(1, errorPage: true);
+		model.ContentLoading(1, errorPage: true, PiPage);
 		long sequence = view.Sequence;
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(Loading(false, sequence), model.State);
@@ -366,7 +386,7 @@ public sealed class PageModelTests
 		Make();
 		SignInAndLoad();
 		model.NavigationCompleted(1, unreachable: false);
-		model.ContentLoading(9, errorPage: false);
+		model.ContentLoading(9, errorPage: false, PiPage);
 		Assert.AreEqual(Loading(true, view.Sequence), model.State);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
@@ -382,7 +402,7 @@ public sealed class PageModelTests
 		{
 			Make();
 			SignInAndLoad();
-			model.ContentLoading(1, errorPage: false);
+			model.ContentLoading(1, errorPage: false, PiPage);
 			model.NavigationStarting(2, Link.ToString(), ByPage);
 		}
 
@@ -417,7 +437,7 @@ public sealed class PageModelTests
 	public void TheLatestNavigationFailingAsIfThePiWereGoneWithNoDocumentSignsIn()
 	{
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: true);
+		model.ContentLoading(1, errorPage: true, PiPage);
 		model.NavigationCompleted(1, unreachable: true);
 		Assert.AreEqual(2, channel.Asked);
 		// Cancelled: no sign of a Pi gone.
@@ -432,12 +452,12 @@ public sealed class PageModelTests
 	{
 		// Astra, review round 3: each failed load asked for a fresh owner link at once.
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: true);
+		model.ContentLoading(1, errorPage: true, PiPage);
 		model.NavigationCompleted(1, unreachable: true);
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked, "the first time at once");
 		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
-		model.ContentLoading(2, errorPage: true);
+		model.ContentLoading(2, errorPage: true, PiPage);
 		var third = channel.Reached(3);
 		model.NavigationCompleted(2, unreachable: true);
 		// Before the test's thread runs anything the wait's timer queued (Opus, Astra, the fixes' review: a drain here
@@ -517,10 +537,10 @@ public sealed class PageModelTests
 	public void AFailedScriptForADocumentACommitOrASignInReplacedIsDropped() => TestThread.Run(thread =>
 	{
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		var sentTo = model.Sending;
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.ScriptFailed(new InvalidOperationException("gone with its document"), sentTo);
 		// A sign-in since (the page's process ended): a script sent before it is the document before's (Astra, review
 		// round 2).
@@ -539,7 +559,7 @@ public sealed class PageModelTests
 		// The document is asked again with a new hello (Opus, the Polish review); a second failure for the same document
 		// signs in again, which loads the page anew (Astra, the Polish review).
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		var current = new InvalidOperationException("the current document's");
 		long sequence = view.Sequence;
@@ -632,7 +652,7 @@ public sealed class PageModelTests
 		view.Stamp = () => model.Sending;
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.NavigationStarting(3, Link.ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.ScriptFailed(new OperationCanceledException("aborted"), view.Asked[^1]);
 		model.NavigationCompleted(3, unreachable: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
@@ -652,7 +672,7 @@ public sealed class PageModelTests
 		SignInAndShow();
 		FailTwice(new InvalidOperationException("the first document's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		thread.Drain();
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
@@ -674,7 +694,7 @@ public sealed class PageModelTests
 		FailTwice(new InvalidOperationException("the first document's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.NavigationStarting(3, Link.ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		thread.Drain();
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
@@ -690,7 +710,7 @@ public sealed class PageModelTests
 		SignInAndShow();
 		FailTwice(new InvalidOperationException("A's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.NavigationCompleted(2, unreachable: false);
 		FailTwice(new InvalidOperationException("B's"));
 		thread.Drain();
@@ -707,7 +727,7 @@ public sealed class PageModelTests
 		FailTwice(new InvalidOperationException("the first document's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.NavigationStarting(3, Link.ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.NavigationCompleted(3, unreachable: false);
 		thread.Drain();
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
@@ -719,12 +739,12 @@ public sealed class PageModelTests
 		// No loop of sign-ins; the app ends through the view (Opus, the Polish re-review: thrown into WebView2's
 		// handler, it was lost).
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		FailTwice(new InvalidOperationException("the first"));
 		thread.Drain();
 		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.NavigationCompleted(2, unreachable: false);
 		var again = new InvalidOperationException("again");
 		FailTwice(again);
@@ -740,7 +760,7 @@ public sealed class PageModelTests
 		FailTwice(new InvalidOperationException("the first"));
 		thread.Drain();
 		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.NavigationCompleted(2, unreachable: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
@@ -765,7 +785,7 @@ public sealed class PageModelTests
 	public void AScriptANavigationAbortedIsTheNextDocumentsBusinessOrAskedAgainWhenNoneCame()
 	{
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		// A change in flight when a navigation starts: WebView2 aborts it (Opus, the Polish review).
 		model.NavigationStarting(2, Link.ToString(), ByPage);
@@ -779,7 +799,7 @@ public sealed class PageModelTests
 		// One that commits asks its own document; the failure is forgotten.
 		model.NavigationStarting(3, Link.ToString(), ByPage);
 		model.ScriptFailed(new OperationCanceledException("aborted"), model.Sending);
-		model.ContentLoading(3, errorPage: false);
+		model.ContentLoading(3, errorPage: false, PiPage);
 		sequence = view.Sequence;
 		model.NavigationCompleted(3, unreachable: false);
 		Assert.AreEqual(sequence, view.Sequence);
@@ -826,7 +846,7 @@ public sealed class PageModelTests
 		// during the navigation, and its failure got a free retry.
 		SignInAndLoad();
 		view.Stamp = () => model.Sending;
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		var failed = new InvalidOperationException("the hello failed");
 		model.ScriptFailed(failed, view.Asked[^1]);
 		Assert.AreEqual(2, view.Asked.Count, "asked again once");
@@ -839,7 +859,7 @@ public sealed class PageModelTests
 	public void ASignInThatStartedWhileARecoveryWaitedIsTheRecovery() => TestThread.Run(thread =>
 	{
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		FailTwice(new InvalidOperationException("the current document's"));
 		// The page's process ended: that sign-in loads the page anew (Opus, the Polish re-review: the recovery signed
@@ -856,7 +876,7 @@ public sealed class PageModelTests
 		// The document's script fails twice while it loads; then it says ready (Astra, the Polish re-review: showing it
 		// repairs nothing the failure broke).
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		FailTwice(new InvalidOperationException("failed"));
 		model.Message(Pi.ToString(), Ready(view.Sequence));
@@ -881,7 +901,7 @@ public sealed class PageModelTests
 		model.RendererExited();
 		// A page shown since: the next end signs in again.
 		model.NavigationStarting(5, LinkOf(2).ToString(), ByPage);
-		model.ContentLoading(5, errorPage: false);
+		model.ContentLoading(5, errorPage: false, PiPage);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		model.RendererExited();
 		Assert.AreEqual(3, channel.Asked);
@@ -910,7 +930,7 @@ public sealed class PageModelTests
 		// Astra, review round 2: a spent sign-in retry did not survive a replacement. The retry is spent once its sign-in
 		// started (a recovery that never ran spends nothing: Astra, the fixes' review of round 7).
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		FailTwice(new InvalidOperationException("failed"));
 		thread.Drain();
@@ -918,7 +938,7 @@ public sealed class PageModelTests
 		model.BrowserExited();
 		model = Next();
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		var again = new InvalidOperationException("failed again");
 		FailTwice(again);
@@ -953,7 +973,7 @@ public sealed class PageModelTests
 		CollectionAssert.AreEqual(new[] { LinkOf(1), LinkOf(2) }, view.Navigated);
 		Assert.AreEqual(0, view.Gone);
 		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 	}
@@ -1021,7 +1041,7 @@ public sealed class PageModelTests
 	public void ThePagesMessagesAreTakenFromThePisOriginOnly()
 	{
 		SignInAndLoad();
-		model.ContentLoading(1, errorPage: false);
+		model.ContentLoading(1, errorPage: false, PiPage);
 		string[] elsewhere = ["about:blank", "https://elsewhere.example/", "https://pi-stand-in.example:444/"];
 		foreach (string source in elsewhere)
 		{
@@ -1044,7 +1064,7 @@ public sealed class PageModelTests
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		var redirect = new NavigationCause(UserInitiated: false, Redirected: true);
 		Assert.AreEqual(new Navigation.Allow(), model.NavigationStarting(1, LinkOf(5).ToString(), redirect));
-		model.ContentLoading(2, errorPage: false);
+		model.ContentLoading(2, errorPage: false, PiPage);
 		Assert.AreEqual(Loading(true, view.Sequence), model.State, "2 is still the latest");
 	}
 

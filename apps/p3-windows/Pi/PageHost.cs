@@ -313,7 +313,8 @@ sealed class PageHost : IPageView
 	}
 
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args) =>
-		model.ContentLoading(args.NavigationId, args.IsErrorPage);
+		// The new document's address: WebView2 raises SourceChanged before ContentLoading.
+		model.ContentLoading(args.NavigationId, args.IsErrorPage, sender.Source);
 
 	void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args) =>
 		model.NavigationCompleted(args.NavigationId, !args.IsSuccess && Unreachable(args.WebErrorStatus));

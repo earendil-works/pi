@@ -189,20 +189,23 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		Closed ? new Navigation.Cancel() : PageNavigation.DecideNewWindow(uri, userInitiated);
 
 	/// <summary>
-	/// The navigation <paramref name="id"/> committed a new document (WebView2's error page if
+	/// The navigation <paramref name="id"/> committed a new document at <paramref name="uri"/> (WebView2's error page if
 	/// <paramref name="errorPage"/>): it is covered and asked with the app's <c>hello</c>, and shown once it said ready
 	/// with that number or a later one (kept while the latest navigation is under way).
 	/// </summary>
-	public void ContentLoading(ulong id, bool errorPage)
+	public void ContentLoading(ulong id, bool errorPage, string uri)
 	{
 		if (Closed) return;
 		generation++;
-		navigations.Committed(id, errorPage);
-		// Only a document of the latest navigation that is no error page (WebView2's never says ready) is the window's,
-		// or one another navigation (a replaced one, or one an earlier sign-in started) committed after the latest ended
-		// without a document of its own (a download, a cancel), with no navigation under way: nothing else would ever
-		// show it. Asked once, by the commit's own `hello`.
-		Handle(new WindowEvent.Committed(!errorPage && (navigations.IsLatest(id) || !Navigating)));
+		// A document of the Pi: on its origin, and no error page (WebView2's never says ready, nor does an `about:` page,
+		// which the window lets load).
+		bool piDocument = !errorPage && PiOrigin.Contains(uri, State.TrustedOrigin);
+		navigations.Committed(id, piDocument);
+		// Only a document of the Pi the latest navigation committed is the window's, or one another navigation (a
+		// replaced one, or one an earlier sign-in started) committed after the latest ended without a document of its
+		// own (a download, a cancel), with no navigation under way: nothing else would ever show it. Asked once, by the
+		// commit's own `hello`.
+		Handle(new WindowEvent.Committed(piDocument && (navigations.IsLatest(id) || !Navigating)));
 	}
 
 	/// <summary>

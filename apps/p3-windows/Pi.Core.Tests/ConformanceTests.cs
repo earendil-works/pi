@@ -20,6 +20,9 @@ public sealed class ConformanceTests
 {
 	static readonly Uri Pi = new("https://pi-stand-in.example");
 
+	/// <summary>A document of the Pi, as WebView2 gives its address at the commit.</summary>
+	static readonly string PiPage = Pi + "stand-in.html";
+
 	/// <summary>The fixture's cases.</summary>
 	static JsonElement Cases()
 	{
@@ -101,7 +104,7 @@ public sealed class ConformanceTests
 			model.Measured();
 			model.Start();
 			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
-			model.ContentLoading(navigation, errorPage: false);
+			model.ContentLoading(navigation, errorPage: false, PiPage);
 			model.NavigationCompleted(navigation, unreachable: false);
 			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
 			started = true;
@@ -124,7 +127,7 @@ public sealed class ConformanceTests
 				case "commit":
 					navigation++;
 					model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
-					model.ContentLoading(navigation, errorPage: false);
+					model.ContentLoading(navigation, errorPage: false, PiPage);
 					model.NavigationCompleted(navigation, unreachable: false);
 					break;
 				case "values-changed":

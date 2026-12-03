@@ -82,7 +82,7 @@ public sealed class WindowStateTests
 	{
 		var ids = new NavigationIds();
 		ids.Started(1);
-		ids.Committed(1, errorPage: !piDocument);
+		ids.Committed(1, piDocument);
 		ids.Started(2);
 		if (cutOff) ids.Failed(1);
 		if (latestUnreachable) ids.Failed(2);
@@ -285,7 +285,7 @@ public sealed class WindowStateTests
 		var askable = new NavigationIds();
 		askable.Started(1);
 		askable.Started(2);
-		askable.Committed(1, errorPage: false);
+		askable.Committed(1, piDocument: true);
 		Assert.IsTrue(WindowStates.AsksAgain(Loading(false, null), askable));
 		Assert.IsTrue(WindowStates.AsksAgain(Loading(false, 3), askable));
 		Assert.IsFalse(WindowStates.AsksAgain(Loading(false, null, navigating: true), askable));
@@ -317,7 +317,7 @@ public sealed class WindowStateTests
 		ids.Failed(2);
 		Assert.IsFalse(ids.DocumentCutOff, "nothing committed yet");
 		Assert.IsTrue(ids.LatestUnreachable);
-		ids.Committed(2, errorPage: false);
+		ids.Committed(2, piDocument: true);
 		ids.Failed(1);
 		Assert.IsFalse(ids.DocumentCutOff, "1 committed nothing");
 		ids.Started(3);
@@ -325,7 +325,7 @@ public sealed class WindowStateTests
 		ids.Failed(2);
 		Assert.IsTrue(ids.DocumentCutOff, "2 committed it, 3 is the latest");
 		Assert.IsFalse(ids.LatestUnreachable);
-		ids.Committed(3, errorPage: false);
+		ids.Committed(3, piDocument: true);
 		Assert.IsFalse(ids.DocumentCutOff, "a new document");
 		ids.Failed(3);
 		Assert.IsTrue(ids.DocumentCutOff);
@@ -346,15 +346,15 @@ public sealed class WindowStateTests
 		var ids = new NavigationIds();
 		Assert.IsFalse(ids.DocumentAskable, "nothing committed");
 		ids.Started(1);
-		ids.Committed(1, errorPage: false);
+		ids.Committed(1, piDocument: true);
 		Assert.IsTrue(ids.DocumentAskable);
-		ids.Committed(1, errorPage: true);
+		ids.Committed(1, piDocument: false);
 		Assert.IsFalse(ids.DocumentAskable, "an error page never answers");
-		ids.Committed(1, errorPage: false);
+		ids.Committed(1, piDocument: true);
 		ids.Forget();
 		Assert.IsFalse(ids.DocumentAskable, "the sign-in before's document");
 		// Astra, review of the migration, round 2: one an earlier sign-in started that commits since is the Pi's too.
-		ids.Committed(2, errorPage: false);
+		ids.Committed(2, piDocument: true);
 		Assert.IsTrue(ids.DocumentAskable, "2 started before the sign-in");
 	}
 

@@ -4,10 +4,10 @@
 // committed the document there now: when that one fails as if the Pi were gone before the document was shown, the
 // document is cut off (it may never say ready), also when a newer navigation had started by then, so the window signs
 // in again once no navigation is under way and the document is still covered (`WindowStates.LostThePi`). And whether
-// that document can be asked for `ready` again: one committed since the sign-in that is no error page, which a
-// navigation other than the latest left there (a replaced one, or one an earlier sign-in started) when the latest ended
-// without a document of its own (`WindowEvent.Adopted`). A new sign-in forgets them all, so an earlier sign-in's
-// navigation can neither end the new one's wait nor cut off a document it did not commit since.
+// that document can be asked for `ready` again: one of the Pi committed since the sign-in (on its origin, no error
+// page), which a navigation other than the latest left there (a replaced one, or one an earlier sign-in started) when
+// the latest ended without a document of its own (`WindowEvent.Adopted`). A new sign-in forgets them all, so an earlier
+// sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>
@@ -32,8 +32,8 @@ public sealed class NavigationIds
 
 	/// <summary>
 	/// Whether the document there now is one of the Pi that can be asked for <c>ready</c>: it committed since the
-	/// sign-in, and it is no error page (which never answers). Only its <c>ready</c> counts, and the window adopts it
-	/// rather than signing in again when the latest navigation failed.
+	/// sign-in, on the Pi's origin, and it is no error page (which never answers, nor does an <c>about:</c> page). Only
+	/// its <c>ready</c> counts, and the window adopts it rather than signing in again when the latest navigation failed.
 	/// </summary>
 	public bool DocumentAskable { get; private set; }
 
@@ -55,14 +55,14 @@ public sealed class NavigationIds
 	public bool IsLatest(ulong id) => id == latest;
 
 	/// <summary>
-	/// The navigation <paramref name="id"/> committed the document there now, WebView2's error page if
-	/// <paramref name="errorPage"/>.
+	/// The navigation <paramref name="id"/> committed the document there now, a document of the Pi if
+	/// <paramref name="piDocument"/> (else WebView2's error page, or an <c>about:</c> page).
 	/// </summary>
-	public void Committed(ulong id, bool errorPage)
+	public void Committed(ulong id, bool piDocument)
 	{
 		committed = id;
 		DocumentCutOff = false;
-		DocumentAskable = !errorPage;
+		DocumentAskable = piDocument;
 	}
 
 	/// <summary>
