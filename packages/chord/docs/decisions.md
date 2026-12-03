@@ -1187,8 +1187,7 @@ validation and copies the v2 kernel added around Delta.
   reading: 23.4 MiB, RSS +121 MB in 15 s). IPC `send()` returns false from about 64 KB yet 623k sends cost +1,035 MB;
   its callback acknowledges the write, not the handler. Rules:
   - At most K=2 unacked `bound`/`state` messages per link; the consumer sends a small `ack` after applying each one.
-    (**Superseded in part** by "Answers go past the window": K bounds the provider's pushes; a hold's first `bound`
-    and a followed member's fresh start go past it, counted.)
+    (**Superseded in part** by "Answers go past the window": a hold's first `bound` goes past K, counted.)
   - Ops queued meanwhile are merged per hold; a snapshot replaces them only when the merged ops exceed the member's
     value size (2,000 appends: 46,024 B one by one, 26,021 B merged, 8,035 B as a snapshot; but a member with 500 KB
     of history would cost 508,035 B as a snapshot).
@@ -4794,63 +4793,37 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
   the bound is what keeps that cheap.
 
-## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, rounds 1 to 4's corrections included)
+## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well", and after five review rounds "we can't break such chord basics": cut back to the first answer, design first)
 
 - **The problem:** the window (decision "Flow control: an ack-clocked window", K = 2) held back every `bound` and
-  `state` alike. A page opening a view sends several holds, then follows its lists; their answers filled the window
-  and the third waited a round trip for an `ack`. Measured at 100 ms per round trip (perf-open, 2026-12-03): picking
-  a workspace from the switcher (6 holds, 4 follows) bound at 216, 232 and 317 ms (the third waiting for an ack)
-  and showed the lists' rows at 335, 421 and 437 ms (again): two round trips of 451 ms; a cold deep link three of
-  768 ms. Phones pay it on every open (35 ms at home, 50 to 100 ms or more on mobile data).
-- **Taken: answers go past the window, pushes stay under it.** An answer is what the consumer asked for: a hold's
-  first `bound`, the fresh start of each member it newly followed (once per member, whether a `follow` or the `hold`
-  named it) and a call's answer (decision "A call's answer follows its state"). Every answer goes after the origin's
-  waiting state (one `state` message before it; a fresh start rides in it), so the consumer never shows one commit
-  torn across holds. A push is what the provider sends on its own: a commit's `state`, a rebinding's `bound` (reload,
-  restart, failure, admission, a relay's re-hold marked `rebind`). Answers are counted and acknowledged as before
-  (fences, the relays' senders FIFO unchanged), so pushes wait until fewer than K are in flight. The holds of an origin
-  that bind for the first time in one turn share one `bound` (a microtask at the end of the turn, no timer). One wire
-  change, `hold.rebind` (protocol 5, below); no option; the consumer is unchanged.
-- **The unit is a member, not a request:** a `follow` naming two members whose first values come in two batches is
-  answered by two messages. Rejected: one message per request (a member ready on its own would wait for its siblings,
-  a paused list holding back a ready count).
-- **K bounds pushes, not answers in flight.** Those are bounded by what the consumer itself asked (the holds it sent,
-  the members it named, its calls within N), each value sent once, no more bytes than the window would have sent
-  later; the provider keeps one small entry per unacknowledged message (its ack FIFO). A consumer that asks more than
-  it reads costs itself, as one that acknowledged without reading always could (the window never bounded a consumer
-  that lies about reading). Why it is safe: the window keeps a slow consumer's unread state out of transport buffers,
-  where it would go stale, and folds the commits that wait; an answer folds nothing (the consumer waits for it).
-- **A relay's re-hold is marked a rebinding** (round 2). A route that denies, then allows a tab's hold again, has the
-  relay release it upstream and hold it again on the same link (behind the fence); the provider sees a new hold and
-  would answer it as a first `bound`, a message past K the tab never asked for (round 1, Astra). Taken: once a `bound`
-  for a relayed hold reached its downstream, the relay marks every later upstream `hold` of it `rebind: true` (a new
-  optional field, protocol version 5; no compatibility with 4: Chord is not released), and the provider binds such a
-  hold as a push, under its window, waiting rebindings coalesced into one `bound` at the next slot. The decision is made
-  where the window and the holds' readiness are known. Rejected: pacing the re-holds at the relay by the upstream
-  link's messages in flight (round 1's fix, dropped in round 2: the relay can't know which re-holds the provider binds
-  in one turn, so one ack let two `bound`s through; it took "forwarded upstream" for "answered" and paced a hold whose
-  first `bound` never came; it kept a closed link reachable from a denied hold; and its waiting map made acks walk the
-  senders FIFO); holding back the provider's `bound` at the relay (a snapshot encoded and then delayed, folding
-  nothing). A re-hold on a new link after a drop is marked too: that link's provider has nothing in flight, so its
-  rebindings of one turn go at once, in one `bound`.
-- **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns, 16 ms apart: still
-  three messages, still the stall, and the follows' first rows untouched); a larger K (a number with no reason, more
-  stale state buffered for a slow consumer, and an open with more than K answers still stalls); every `bound` outside
-  the window (a reload rebinding hundreds of holds, an admission flapping, would push snapshots with no backpressure);
-  a byte window or credit messages (decision "Flow control: an ack-clocked window").
-- **A rebinding's fresh start is a push** (round 3). A member that has no value when a hold binds starts fresh in a
-  later `state`. It answers the consumer only when the consumer asked for it: a `follow` newly naming the member, or
-  the hold's first binding. One a rebinding produces is a push, under K, coalesced into the waiting state at the next
-  slot. Round 0 took every fresh start as an answer, judging that a rebinding always carries its followed members in
-  its `bound` (a member its holders follow is read before its object goes live again after a reload); round 3 showed a
-  case: a route denies a tab's hold while another consumer keeps the object live, the relay's release pauses the list,
-  and the readmission's marked rebinding binds before the list has rows, whose fresh start then went past K
-  (Astra; tested). Each fresh start records whether it answers (`FreshStart`). A `follow` that newly names a member
-  while its hold waits to rebind is the consumer's request too (round 4, Astra): the hold remembers such members until
-  its next binding, which marks their fresh starts answers (`HoldFollows.asked`), so the same follow is answered the
-  same way before and after the rebinding's snapshot.
-- **Rebindings of one turn share one `bound`** (round 3, Opus): like first bindings, a turn's rebindings go as one
-  `bound` at the turn's end when a slot is free (taking turns with the waiting state), else at the next slot: a relay's
-  re-holds after an upstream drop, a reload's restarted objects, take one slot together instead of one each. An `ack`
-  inside the turn does not send them early (round 4, Astra: it split them into two `bound`s): a turn's rebindings wait
-  for its end.
+  `state` alike. A page opening a view sends several holds; their bindings filled the window and the third waited a
+  round trip for an `ack`. Measured at 100 ms per round trip (perf-open, 2026-12-03): picking a workspace from the
+  switcher (6 holds, 4 follows) bound at 216, 232 and 317 ms and showed its lists' rows at 335, 421 and 437 ms: two
+  round trips of 451 ms waiting for acks; a cold deep link three of 768 ms.
+- **Taken: a hold's first `bound` goes past the window; everything else is the window as it was.** The first `bound`
+  answers a `hold` the consumer sent: it goes at the end of the turn its object went live for it, with every hold of
+  the origin binding for the first time in that turn, after the origin's waiting state (as a call's answer does),
+  counted and acknowledged like any other message. Whether a binding is the first is decided where the `hold` arrives. With
+  ERNDL-1476's follow sets in the `hold`, an open's rows ride in that `bound`. Commits, rebindings and the first values
+  of members followed later keep the window, its folding and its turns unchanged.
+- **A relay's re-hold carries `rebind`** (protocol 5): once a `bound` for a relayed hold reached its downstream, every
+  later upstream `hold` of it (a route admitting it again, the path's next link after a drop) is marked, and the
+  provider binds it as a rebinding under its window: one client `hold`, one answer. The relay decides nothing about any
+  window; it records only that it forwarded a `bound`.
+- **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state), bound (one answer per
+  client `hold`, input read as on main before any work, no state per member or past the turn), fairness (pushes keep
+  main's window and turns), linear cost.
+- **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns: still the stall);
+  a larger K (a number with no reason, more stale state buffered for a slow consumer); every `bound` outside the window
+  (reload rebinding storms and admission flaps without backpressure); a byte window or credit messages (decision "Flow
+  control: an ack-clocked window").
+- **Rejected after five review rounds** (the history is in ERNDL-1477 and its reviews): sending more kinds past the
+  window, each needing a classification made at send time with state across turns or hosts. Fresh starts as answers
+  (round 3 found one a rebinding produced passing K; round 4 a follow before the snapshot losing it; round 5 the
+  remembered follows quadratic on unchecked input); rebindings of one turn grouped by a turn-end flag (round 4: an ack
+  split them; round 5: an older group starved); pacing readmissions at the relay (round 2: it could not know the
+  worker's turns, mistook forwarded for answered, kept a closed link, walked its FIFO on acks). Each was a patch on
+  state the window's scheduler did not know; the cut-back keeps only the one answer the latency needs, with written
+  invariants. What it gives up: rows of a `follow` sent after its hold bound (or of a list paused when its hold joined
+  a live object) wait under the window, up to a round trip when two messages are unacknowledged; a worker's re-holds
+  after an upstream drop bind as before (two at once, the rest at the next slot).

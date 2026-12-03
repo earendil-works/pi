@@ -450,56 +450,69 @@ host.route(Session, {
   run, find it silent and close theirs past `close` (a stall shorter than `close − ping` is sure to close nothing): their
   holders wait `loading`, never live with an old value, until a new link holds them again (a page's connection
   reconnects).
-- **Flow control: an ack-clocked window per origin** (owner, 2026-10-23; per origin 2026-10-24; answers past it,
-  decision "Answers go past the window", 2026-12-03). Per (link, origin), the provider **pushes** a `bound` or `state`
-  message of its own only while fewer than **K = 2** of its own `bound` and `state` messages are unacknowledged;
-  **answers** go past the window. Only these two kinds count (everything else is control, a consumer's `follow`
+- **Flow control: an ack-clocked window per origin** (owner, 2026-10-23; per origin 2026-10-24; a hold's first `bound`
+  past it, decision "Answers go past the window", 2026-12-03). Per (link, origin), at most **K = 2** of the provider's
+  own `bound` and `state` messages are unacknowledged; past it go only a hold's first `bound` and the waiting state a
+  call's answer sends first (below). Only these two kinds count (everything else is control, a consumer's `follow`
   included, never queued behind them; `event` messages have a window of their own, below). The consumer sends `ack`
   (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in flight is ignored.
-  - **Pushes and answers.** A push is what the provider sends on its own: a commit's `state`, and a rebinding's
-    `bound` (a hold whose object is live again after a reload's restart, a failure or an admission's change; a hold a
-    relay holds again upstream after its downstream had a `bound`, marked `rebind`, "Relays"), and a fresh start such a
-    rebinding produces. An answer is what the consumer asked for: a hold's first `bound`, the fresh start of a member
-    its consumer newly followed (once per member: a `follow` newly naming it, or the hold's first binding that named
-    it) and a call's `result` or `error` (below). **An answer goes at once, past the window, after the origin's
-    waiting state** (one `state` message before it; a fresh start rides in that message): every commit made before
-    the answer reaches the consumer first, so it never shows one commit torn across holds. An answer is counted and
-    acknowledged like any other message (once, in order; a `bound`'s binding fence the same), so pushes wait until
-    fewer than K are in flight. **K bounds pushes, not answers in flight:** those are bounded by what the consumer
-    itself asked (the holds it sent, the members it named, its calls within N), each value sent once, no more bytes
-    than the window would have sent later; the provider keeps one small entry per unacknowledged message (its ack
-    FIFO). A consumer that asks more than it reads costs itself, as one that acknowledged without reading always
-    could. Why: the window keeps what a slow consumer has not read out of transport buffers, where it would go stale,
-    and folds the commits that wait; holding back an answer folds nothing (the consumer waits for it) and costs a round
-    trip per K messages: a page that opens with several holds and follows waited one round trip for acks per wave
-    (measured at 100 ms per round trip: picking a workspace waited two, a deep link three, of 451 and 768 ms).
+  - **A hold's first `bound` is its answer.** It answers a `hold` message the consumer sent, and goes at once, past the
+    window: at the end of the turn in which the hold's object went live for it (a microtask, no timer), in one message
+    with every hold of the origin that binds for the first time in that turn (a page's holds of objects live already
+    arrive in one turn, a publication wakes several, an object going live binds all its holds of the origin), after
+    the origin's waiting state (one `state` message first, as before a call's answer); counted and acknowledged like any
+    other message (once, in order, its binding fence the same), so the window opens again only when fewer than K are in
+    flight. With ERNDL-1476's follow sets in the `hold`, an open's rows ride in that `bound`. Whether a binding is a
+    hold's first is decided where its `hold` arrives and holds for the hold's life; a `hold` a relay marks `rebind`
+    ("Relays") had its answer downstream, so its binding is a rebinding.
+  - **Everything else is main's window, unchanged:** commits' `state`, rebindings (a `bound` after the first: a reload's
+    restart, a failure, an admission's change, a relay's `rebind` re-hold) and the first values of members followed
+    later (fresh starts, §22) wait for a slot; waiting ops fold in the pending queues, waiting rebindings share one
+    `bound`, and rebindings and waiting state take turns when both wait.
+  - **Invariants**, each pinned by a test (`test/remote/provider.test.ts` unless named):
+    1. **Order.** Per (link, origin) the consumer applies the provider's commits in commit order and never sees one
+       commit torn across two holds: a first `bound` and a call's answer go after the waiting state. Tests: "sends a
+       first bound after the waiting state of the commit it shows: no commit torn across two holds", "answers a hold
+       that binds while the window is full at once, after the waiting state", the call's-answer tests ("an answer after
+       its state").
+    2. **Bound.** Past the window go at most one `bound` per `hold` message the consumer sent and did not mark `rebind`,
+       and at most one waiting-state message per call answer (calls are at most N); every other `bound` and `state` is
+       under K. A hold's wire input (params, follow set, the `rebind` flag) is read as on main, before any work for
+       it; the answer adds no state per member and none past the turn (one set entry per hold until its turn's end). A
+       relay marks every upstream re-hold of a hold whose downstream had a `bound` (a readmission and the path's next
+       link), so one `hold` of a client buys one answer. Tests: "answers holds that bind in five turns without an ack:
+       every bound in one round trip, the window counting them", "binds a hold a relay marked a rebinding as a push",
+       "keeps rebindings under the window: a reload's restarted objects wait for a slot", route-admission.test.ts
+       "marks the re-hold of an answered hold a rebinding, and holds one never answered again as a first hold" and
+       "keeps a second readmission of the same tab hold under the window".
+    3. **Fairness.** The pushes keep main's window and turn-taking: K = 2, folding, waiting rebindings sharing one
+       `bound`, rebindings and state taking turns; an answer only counts as in flight, it never takes a waiting push's
+       turn and holds no push back beyond its own unacknowledged message. Tests: main's window tests ("holds at most two
+       unacknowledged bound and state messages…", "ignores acks that cross nothing", the overflow), "lets a rebinding
+       that waits take turns with waiting state", "lets a follow's first rows wait under the window like any state",
+       "never starves a waiting rebinding while acks arrive…" (round 5).
+    4. **Linear cost.** Per message the provider's work is linear in the message and the holds it names: no step walks
+       wire input against earlier input, an `ack` takes one entry off the senders FIFO, a turn's answers cost one set
+       entry per hold and one microtask per turn. Tests: hold.test.ts "inspects O(N) for two follows of N members on a
+       hold not yet bound" and "reads none of the previous set when a follow adds a member on a hold waiting to rebind"
+       (round 5), route-admission.test.ts "walks nothing on an ack after a readmission".
+
+    Why: the window keeps what a slow consumer has not read out of transport buffers, where it would go stale, and
+    folds the commits that wait; holding back a hold's first `bound` folds nothing (the consumer waits for it) and cost
+    a round trip per K holds: picking a workspace waited two, a deep link three, of 451 and 768 ms at a 100 ms round
+    trip.
   - while the window is full, each touched hold member keeps its ops in its **pending queue** (section 11: raw, never
     mutated, folded through the leaf index, at most 10,000 ops, then only "replace with the current value"); when an
     `ack` frees a slot, one `state` message carries every waiting hold's entry, its members' pending ops encoded once
     (or `[["r", value]]` after an overflow), all reflecting the latest commit, still atomic for the consumer. So a slow
     consumer gets coarser updates, never stale ones (measured: a `bufferedAmount` cap alone left state 9.4 s old behind
     kernel and proxy buffers; acks kept it 0.0 s old);
-  - **bindings:** a hold's snapshot and subscription are taken in one synchronous step when its `bound` is sent. Its
-    first `bound` goes at the end of the turn in which its object went live for it (a microtask, no timer), after the
-    origin's waiting state, in one message with every hold of the origin that bound for the first time in that turn:
-    a page's holds of objects live already arrive in one turn, a publication wakes several, an object going live binds
-    all its holds of the origin. The rebindings of one turn share one `bound` too, a push: at the turn's end when a
-    slot is free (an `ack` within the turn frees the slot but sends no rebinding of the turn: more may still come),
-    else at the next slot with every rebinding waiting then; rebindings and waiting state take turns when both wait, so
-    neither starves;
+  - **bindings:** a hold's snapshot and subscription are taken in one synchronous step when its `bound` is sent; a
+    rebinding waits for a slot (now when one is free and nothing waits), waiting rebindings share one `bound`, and they
+    and the waiting state take turns when both wait, so neither starves;
   - a hold whose object leaves `live` while its `bound` waits (for its turn's end or for a slot) goes back to pending
     (owner, 2026-10-24; built in slice 7b with the reload, which makes a live object leave `live`); so does a bound
     one, unbound (§7, §22);
-  - **fresh starts:** a followed member's first value or failure after a binding or a follow (the entry that lists it
-    in `fresh`, §22) answers its consumer when its consumer asked for it: a `follow` newly naming it (whenever it
-    arrives: also while its hold waits to rebind, whose snapshot then takes the member), or the hold's first binding
-    at which it had no value yet (a hold naming it that joined an object whose member was paused). Such
-    a fresh start goes at once in one `state` message with the origin's waiting state, past the window if it is full;
-    one per newly followed member, when it is ready (a `follow` naming two members whose first values come in two
-    batches is answered by two messages, so a ready member never waits for its sibling). A fresh start a rebinding
-    produces (a reload's, a relay's re-hold marked `rebind` whose member lost its demand while released) is a push: it
-    waits with the waiting state and goes with it at the next slot. Either way the member leaves the fresh ones with
-    the message that carries it, and its later changes are pushes;
   - **a call's answer follows its state** (decision "A call's answer follows its state", owner, 2026-11-05): before
     the provider sends a call's `result` or `error` (its own, or one it forwards as a relay), it sends the origin's
     waiting state (every hold with pending ops, one `state` message), past the window if it is full. So when the call
@@ -584,10 +597,8 @@ drops, folds or resets.
   intermediate relay would answer the `ping` before the final provider's old replies have drained through it.
   **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold
   reached its downstream, every later upstream `hold` of it (a route admitting it again, the path's next link) carries
-  `rebind`, and the provider binds it as a push: under its window for the origin, waiting rebindings sharing one
-  `bound` at the next slot, never an answer the downstream did not ask for. The relay holds nothing back itself: only
-  the host that sends the `bound` knows its window and which holds are ready; a relay also forwards a `rebind` its own
-  downstream sent.
+  `rebind`, and the provider binds it as a rebinding, under its window. The relay holds nothing back and keeps one
+  boolean per relayed hold beside its fence; it forwards a `rebind` its own downstream sent.
 - **Nothing is parsed:** the relay routes by the hold's address and authorizes it; params, arguments, results,
   snapshots and ops travel as opaque parts. Cost per message: decode the envelope, swap the origin, encode the
   envelope; parts copied once into the outgoing buffer.
@@ -632,7 +643,7 @@ drops, folds or resets.
   unconsumed downstream (two senders behind an upstream relay), so the downstream's acks, in order, stay the only credit.
 - **Acks:** the relay forwards each upstream `bound`/`state` at once and returns its `ack` to the upstream link that
   sent it when the downstream acknowledges it (the senders FIFO). A tab served by W workers may have 2W pushes in flight
-  (plus the relay's own 2) and the answers to its requests, each worker's window bounding its own. A slow tab stalls
+  (plus the relay's own 2) and the first `bound`s of its holds, each worker's window bounding its own. A slow tab stalls
   only its origin at each worker; other tabs are other origins. Measured: a slow tab through the relay catches up like a
   direct one (a 60 s stall: 0.38 s, 23.7 KiB at 64 KiB/s; before the rework, 24 s and three full snapshots).
 - **Upstream drop:** the relay sends `loading { hold }` downstream for every relayed hold on the dropped link, fails
@@ -3931,9 +3942,9 @@ validation, no clone of snapshots or ops.
 - **Sending:** one `state` message per commit per link and origin while the window has a slot; otherwise the ops wait in
   the members' pending queues and leave as one message when an `ack` frees a slot, or before a call's `result` or
   `error` of that origin, past the window (section 3, "a call's answer follows its state"; a relay sends its own before
-  each answer it forwards), or with a followed member's fresh start, past the window. A hold's first `bound` goes at the
-  end of the turn it bound in, past the window after the origin's waiting state, with the origin's other first bindings
-  of that turn; a rebinding's when a slot is free (section 3, "Pushes and answers"). No message kind or field changes.
+  each answer it forwards). A hold's first `bound` goes at the end of the turn it bound in, past the window after the
+  origin's waiting state, with the origin's other first bindings of that turn; a rebinding's when a slot is free
+  (section 3, "A hold's first `bound` is its answer").
   Events go at the event flush (section 11), within the origin's event window (section 3); a consumer consumes an
   `event` message once its parts are inflated and parsed and its entries delivered or deliberately dropped (no listener,
   an unknown or released hold, a part over the limit) and acknowledges it then (`ack { events }`); an index outside the
@@ -3964,9 +3975,7 @@ validation, no clone of snapshots or ops.
   were. Why a fence and not "the next `r`": each member's encoder interns paths across messages, so a consumer that
   skipped ops would decode later ones wrongly, an older `r` still in flight would show a stale value, and the first
   answer of a cancelled follow could start a later one at the wrong value. The fresh value rides the member's pending
-  queue like any state; when it answers its consumer (a `follow` newly naming the member, the hold's first binding)
-  the batch that carries it sends the origin's waiting state at once, past the window, else it waits for a slot
-  (section 3, "fresh starts"). Follow indexes are checked where they arrive, once the hold's object is
+  queue under the window like any state. Follow indexes are checked where they arrive, once the hold's object is
   known (a `hold.follows`, a `follow` before or after the bind): one naming no followed member of the hold's version is
   a protocol error (reported, the link closes).
 - **Size limits per part (R2, Q2; slice 4b):** limits apply to each part (an event's value too: an oversized one is
@@ -3996,14 +4005,14 @@ validation, no clone of snapshots or ops.
   compressed; byte segments stay raw; the codec is in the part's envelope (the text codec tags every part, so no JSON
   value is reserved); relays forward it compressed; the end that owns it inflates it. Option (b) (owner, 2026-10-24):
   hosts without a compressor (browsers) send uncompressed and inflate asynchronously (`DecompressionStream`), holding
-  later messages of that link in order (bounded by the window, N and the answers to the host's own requests; acks go
+  later messages of that link in order (bounded by the window, N and the first `bound`s of the host's own holds; acks go
   out after apply). **Child links refuse
   compressed parts** (protocol error): honest clients never send them, and a 65 KB part could inflate to 64 MiB on the
   server; so asynchronous inflate happens only on a host receiving from its parent or a route. Because a host cannot
   tell whether its parent sees it as a child (a tab) or over a route (a worker), call arguments sent up a parent link
   are never compressed; results and state going up are. Compressed hold params are a protocol error on every link.
   The asynchronous inflate runs one part at a time; the queue behind it is bounded by the sending peer's window, N and
-  the answers to this host's own requests,
+  the first `bound`s of this host's own holds,
   so only a misbehaving parent or route peer could grow it (accepted: those are the app's own hosts). The adapter reports "too large"
   and "corrupt" as a tagged result. Limits and the threshold count bytes. No per-link compression.
 - **Trace carriers (R5; slice 9)** are an optional field `trace` of `call` and `hold`: an adapter's string record of at

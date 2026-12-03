@@ -1,12 +1,12 @@
 // The provider side of one origin on a link (§3, §22, W1; decision "Relay flow control per origin"): the holds the peer
 // sent for that origin, served here or relayed, by their ids; the calls on them, at most this side's N at once (none on
-// a trusted link), relayed ones waiting for their upstream link's window; the window: this host's own pushes go while
-// fewer than K of its own `bound` and `state` messages are unacknowledged, with what they leave waiting meanwhile, and
-// answers go past it (decision "Answers go past the window": a hold's first `bound`, a follow's fresh start and a
-// call's answer, after the waiting state); the sender of every message in flight, so each `ack` reaches the host that
-// sent its message; and events (decision "Events: fire-and-forget members"), with a window of their own: at most
-// `eventWindow` of this host's `event` messages unacknowledged (a full window drops a flush's events) and a FIFO of
-// tickets naming each message's sender. A served call's method runs under the call's carrier (slice 9).
+// a trusted link), relayed ones waiting for their upstream link's window; the window: at most K unacknowledged `bound`
+// and `state` messages of this host's own, with what waits meanwhile, and past it only a hold's first `bound` (decision
+// "Answers go past the window") and a call's answer, each after the waiting state; the sender of every message in
+// flight, so each `ack` reaches the host that sent its message; and events (decision "Events: fire-and-forget
+// members"), with a window of their own: at most `eventWindow` of this host's `event` messages unacknowledged (a full
+// window drops a flush's events) and a FIFO of tickets naming each message's sender. A served call's method runs under
+// the call's carrier (slice 9).
 
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { type Context, withAbortSignal } from "../context/index.ts";
@@ -70,21 +70,20 @@ const LOCAL = { kind: "local" } as const;
 type Relay = { readonly origin: number; readonly links: Set<HostLink> };
 
 /**
- * This host's pushes (a commit's `state`, a rebinding's `bound`) go out while fewer than this many of its own `bound`
- * and `state` messages are unacknowledged per origin; answers go past it.
+ * At most this many of this host's own `bound` and `state` messages unacknowledged per origin; past it only a hold's
+ * first `bound` and the waiting state a call's answer sends first.
  */
 const WINDOW = 2;
 
 /**
  * The provider side of one origin on a link. Ids are the origin's; a message naming an id this side does not know is
  * ignored (Q1), one reusing a live id is a protocol error, and so are more concurrent calls than this side announced.
- * This host's own pushes go through the window: locally served holds wait while it is full (their ops in their members'
- * pending queues, their rebindings for the next slot). Answers to what the consumer asked go past it, counted like any
- * other, each after the waiting state: a hold's first `bound` (the holds that bind in one turn share one), a newly
- * followed member's fresh start (in the waiting state's message) and a call's answer. A relay forwards upstream
- * messages at once (each upstream host keeps its own window for the origin it sees), so a slow consumer stalls only
- * its origin; its upstream holds of a hold that had its first `bound` are marked rebindings (`hold.rebind`), which the
- * upstream host binds as pushes.
+ * This host's own `bound` and `state` messages go through the window: locally served holds wait while it is full
+ * (their ops in their members' pending queues, their rebindings for the next slot). Past it go, counted like any other,
+ * a hold's first `bound` (the holds that bind for the first time in one turn share one) and a call's answer, each after
+ * the waiting state. A relay forwards upstream messages at once (each upstream host keeps its own window for the origin
+ * it sees), so a slow consumer stalls only its origin; its upstream holds of a hold whose downstream had a `bound` are
+ * marked `rebind`, which the upstream host binds under its window.
  */
 export class ProviderSide implements EventSender {
 	readonly link: HostLink;
@@ -117,16 +116,6 @@ export class ProviderSide implements EventSender {
 	readonly #answering = new Set<Hold>();
 	/** The end of a turn that bound holds for the first time (`#sendAnswers`): one function, no closure per turn. */
 	readonly #answerTurn = (): void => this.#sendAnswers();
-	/**
-	 * Whether a turn's rebindings wait for their turn's end: until then no freed slot sends them (an `ack` in the same
-	 * turn would split them), so every rebinding of the turn goes in one `bound`.
-	 */
-	#rebindPending = false;
-	/** The end of a turn that rebound holds: their one `bound` goes when a slot is free (`#slotFreed`). */
-	readonly #rebindTurn = (): void => {
-		this.#rebindPending = false;
-		this.#slotFreed();
-	};
 	/** The waiting rebindings take the next slot: the last one went to waiting state while they waited. */
 	#bindingTurn = false;
 	/** Set once a hold of this origin is relayed. */
@@ -202,12 +191,10 @@ export class ProviderSide implements EventSender {
 			if (entry.kind === "served" && !closing) entry.release();
 			else entry.drop();
 		}
-		// A batch, an event flush or a turn's answers or rebindings running later find nothing of this side.
+		// A batch, an event flush or a turn's answers running later find nothing of this side.
 		this.#touched = NO_ITEMS;
 		this.#events = NO_ITEMS;
 		this.#answering.clear();
-		this.#binding.clear();
-		this.#waiting.clear();
 		const relay = this.#relay;
 		if (relay === undefined) return;
 		this.link.host.relays.delete(relay.origin);
@@ -478,15 +465,15 @@ export class ProviderSide implements EventSender {
 
 	/**
 	 * A hold's object is live again (after a reload's restart, a failure, an admission's change), or a relay marked its
-	 * hold a rebinding: a push. The rebindings of one turn share one `bound`, sent at the end of the turn when a slot is
-	 * free (taking turns with waiting state), else at the next slot with every rebinding waiting then.
+	 * hold `rebind`: its `bound` goes now when a slot is free and nothing waits, else with the next free slot's
+	 * rebindings.
 	 */
 	rebind(hold: Hold): void {
-		if (!this.#rebindPending) {
-			this.#rebindPending = true;
-			queueMicrotask(this.#rebindTurn);
+		if (this.#free) {
+			this.#sendOwn({ kind: "bound", holds: [hold.boundEntry(this.link.context)] });
+		} else {
+			this.#binding.add(hold);
 		}
-		this.#binding.add(hold);
 	}
 
 	/** A hold stopped waiting for a slot or for its turn's answers: it was forgotten. */
@@ -826,20 +813,12 @@ export class ProviderSide implements EventSender {
 			return;
 		}
 		// A bound hold never waits for its binding.
-		let answers = false;
 		for (const hold of holds) {
 			if (!hold.bound) continue;
-			// Asked before `queue` takes the batch's changes.
-			if (hold.answersFresh) answers = true;
 			hold.queue();
 			this.#waiting.add(hold);
 			this.#waitingSince ??= performance.now();
 		}
-		// A followed member's first value or failure that answers its consumer (its `follow` newly naming it, or the
-		// first binding of the `hold` that named it) goes now, past the window, with everything waiting, as a call's
-		// answer does; one a rebinding started is a push and waits with the rest. At most one per member: the member
-		// leaves the fresh ones with the message that carries it.
-		if (answers) this.#sendWaiting(context);
 	}
 
 	/** Whether this host's next message goes out now: a slot is free and nothing waits for one. */
@@ -855,9 +834,7 @@ export class ProviderSide implements EventSender {
 	#slotFreed(): void {
 		const context = this.link.context;
 		while (this.#inFlight < WINDOW) {
-			// Rebindings of a turn not ended yet wait for it: more of that turn may still come.
-			const binding = this.#binding.size > 0 && !this.#rebindPending;
-			if (binding && (this.#waiting.size === 0 || this.#bindingTurn)) {
+			if (this.#binding.size > 0 && (this.#waiting.size === 0 || this.#bindingTurn)) {
 				const holds = [...this.#binding];
 				this.#binding.clear();
 				this.#bindingTurn = false;
@@ -872,9 +849,8 @@ export class ProviderSide implements EventSender {
 	}
 
 	/**
-	 * The waiting state as one `state` message, taking a slot: a freed one, or one past the window for an answer (a
-	 * call's, which goes after it, or a fresh start it carries); none when nothing is left of it. Waiting rebindings take
-	 * the next slot.
+	 * The waiting state as one `state` message, taking a slot: a freed one, or one past the window before an answer (a
+	 * call's, or a turn's first bindings); none when nothing is left of it. Waiting rebindings take the next slot.
 	 */
 	#sendWaiting(context: Context): void {
 		const holds = [...this.#waiting];

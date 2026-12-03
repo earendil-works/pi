@@ -67,24 +67,21 @@ within each link's limits, compression at the origin, activation chains and revo
   admitted. Compressed params (on any link) and compressed arguments from a child are protocol errors: params are never
   compressed, and clients never send compressed parts. Holds of a principal being revoked that hold nothing (before the
   publication, refused, relayed and waiting for their link) end with `gone` (`revokeUnbound`).
-- **The window** (K = 2, `ProviderSide`; decision "Answers go past the window"): this host pushes a `bound` or `state`
-  of its own only while fewer than two of them are unacknowledged per origin; answers go past it, counted. Every other
-  message is control and never waits. The consumer sends `ack` with the origin after applying each. The side keeps the
-  sender of every message in flight in order (`local`, or the upstream link a relayed one came from); each `ack`
-  answers the oldest: its own frees a slot, a relayed one goes to that upstream link as `ack` with the origin's number
-  there. One with nothing in flight is ignored.
+- **The window** (K = 2, `ProviderSide`; decision "Answers go past the window", design §3's invariants): at most two of
+  this host's own `bound` and `state` messages unacknowledged per origin; past it only a hold's first `bound` and the
+  waiting state a call's answer sends first, counted. Every other message is control and never waits. The consumer
+  sends `ack` with the origin after applying each. The side keeps the sender of every message in flight in order
+  (`local`, or the upstream link a relayed one came from); each `ack` answers the oldest: its own frees a slot, a
+  relayed one goes to that upstream link as `ack` with the origin's number there. One with nothing in flight is
+  ignored.
   - At the end of a batch, with a slot free and nothing waiting, one `state` message carries an entry per hold the
     batch touched. Otherwise each touched hold's ops join its members' pending queues (`PendingOps` from `delta/`: raw
-    ops, folded by the leaf index, past 10,000 only "replace with the current value") and the hold waits; a batch that
-    starts a followed member fresh as an answer (a `follow` newly naming it, also while the hold waits to rebind, or
-    the hold's first binding: `answersFresh`)
-    sends the waiting state at once, past the window. A fresh start a rebinding produced waits with the rest.
+    ops, folded by the leaf index, past 10,000 only "replace with the current value") and the hold waits.
   - A hold that goes live for the first time answers its `hold` (`answer`): every such hold of the origin in one turn
     goes in one `bound` at the turn's end (a microtask), after the waiting state, past the window. One that goes live
-    again, or arrived marked `rebind` by a relay, is a rebinding (`rebind`): the rebindings of one turn share one
-    `bound` at the turn's end when a slot is free (`#slotFreed`; an `ack` within the turn sends none of them), else at
-    the next slot. Its snapshot and subscription
-    are taken in one synchronous step when its `bound` is sent (race 2).
+    again, or arrived marked `rebind` by a relay, is a rebinding (`rebind`): now when a slot is free and nothing waits,
+    else it waits for a slot. Its snapshot and subscription are taken in one synchronous step when its `bound` is sent
+    (race 2).
   - When an `ack` frees a slot: waiting state goes out as one `state` message (each waiting member's pending ops encoded
     once, or `[["r", value]]` after an overflow), waiting rebindings as one `bound` with every waiting hold; when both
     wait they take turns, state first, so neither a hold that keeps changing nor a stream of rebindings starves the

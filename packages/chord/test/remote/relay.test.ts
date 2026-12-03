@@ -11,7 +11,6 @@ import { constant } from "../../src/state/index.ts";
 import {
 	addNote,
 	assertGranted,
-	boundHolds,
 	countInflated,
 	EDITOR,
 	expectCollected,
@@ -131,7 +130,7 @@ const PlacedFeed = remote("app.placed-feed", {
 	state: { items: whileFollowed(int()) },
 });
 
-/** Sends a hold of `PlacedFeed` `id` on session S1 with id `hold`, naming its address. */
+/** Sends a hold of `PlacedFeed` `id` on session S1 with id `hold`, naming its address and following its `items`. */
 function holdFeed(peer: RawPeer, hold: number, id: number): void {
 	peer.send({
 		kind: "hold",
@@ -141,6 +140,7 @@ function holdFeed(peer: RawPeer, hold: number, id: number): void {
 		fingerprint: PlacedFeed.fingerprint,
 		params: jsonPart({ session: "S1", id }),
 		address: { kind: "session", params: { id: "S1" } },
+		follows: { members: [0], n: 1 },
 	});
 }
 
@@ -429,7 +429,7 @@ forEachCodec(() => {
 	});
 
 	describe('answers through a relay (decision "Answers go past the window")', () => {
-		it("answers a deep link's holds and its follows in one round trip each, the server's and a worker's: the tab acks nothing", async () => {
+		it("answers a deep link's holds, their followed rows in the first bounds, the server's and a worker's: the tab acks nothing", async () => {
 			const relay = await relayed({
 				server: (h) => void serveNotes(h),
 				worker: (h) => h.serve(PlacedFeed, ({ id }) => ({ items: constant(id) })),
@@ -437,20 +437,23 @@ forEachCodec(() => {
 			const [a, b] = memoryLinkPair();
 			relay.server.accept(a, { principal: { kind: "owner" }, codec: testCodec() }, context);
 			const tab = new RawPeer(b, { ack: false });
-			// The page's holds, in one turn: three served by the server, four by session S1's worker through it.
+			// The page's holds, in one turn: three served by the server, four by session S1's worker through it, each feed
+			// naming its followed member in its hold (ERNDL-1476).
 			for (const [hold, session] of ["S1", "S2", "S3"].entries()) holdNotes(tab, hold, session);
 			for (const id of [0, 1, 2, 3]) holdFeed(tab, 10 + id, id);
-			expect((await boundHolds(tab, 7)).sort((x, y) => x - y)).toEqual([0, 1, 2, 10, 11, 12, 13]);
-			// Then its lists' follows, still without an ack: each first value comes back at once.
 			const items = wireNames(PlacedFeed).state.items!;
-			for (const id of [0, 1, 2, 3]) tab.send({ kind: "follow", hold: 10 + id, members: [items], n: 1 });
-			const fresh: [number, unknown][] = [];
-			while (fresh.length < 4) {
-				for (const { hold, members } of (await tab.next("state")).holds) {
-					fresh.push([hold, partValue(members[0]!.ops)]);
+			const rows = new Map<number, unknown>();
+			while (rows.size < 7) {
+				for (const { hold, members } of (await tab.next("bound")).holds) {
+					rows.set(hold, partValue(members.find(({ member }) => member === items)?.value ?? "null"));
 				}
 			}
-			expect(fresh).toEqual([0, 1, 2, 3].map((id) => [10 + id, [["r", id]]]));
+			// Every hold answered past the window, each feed's value in its bound: one round trip, no ack.
+			expect([...rows].filter(([hold]) => hold >= 10).sort(([x], [y]) => x - y)).toEqual(
+				[0, 1, 2, 3].map((id) => [10 + id, id]),
+			);
+			await transported();
+			expect(tab.kinds()).toEqual(["hello"]);
 			expect(relay.errors).toEqual({ tab: [], server: [], worker: [] });
 		});
 	});

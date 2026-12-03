@@ -1,16 +1,16 @@
 // A hold arriving on a link and served here (§7, §22, W1): where it goes once the host published (waiting in the
 // unbound index until then), why it is unbound (refused: kept in the index while it waits for a name, dependency model
 // §1), the object it keeps, the notices of its object's failures and new attempts, the snapshot and subscription taken
-// in one synchronous step when its `bound` goes (its first at the end of its turn, an answer; a rebinding when a slot
-// of the window is free), and the ops of its members per batch (sent at once, or pending while the window is full; a
-// member's fresh start at once, an answer), each member with its own Delta encoder. Across a reload a bound hold is
-// kept while its object shows it live (a restart's open old attempt that binds its version, decision "Reload restarts
-// every affected object"), then unbound (`loading` or `failed`, then a fresh `bound`; a `loading` one keeps its calls
-// in flight and takes more by its old names); a version no longer bound or a removed type leaves it waiting unbound. A
-// hold of an older version follows its object's adapted members (Q10). A bound hold taps its instance's event members
-// from the counter value of its `bound` (decision "Events: fire-and-forget members"), until it unbinds. Its calls are
-// decoded by what its consumer had applied when it sent them: one binding fence per unacknowledged `bound` (design §22;
-// slice 14, where an admission may rebind a hold several times before the first `ack`).
+// in one synchronous step when its `bound` goes (its first at the end of its turn, past the window; a rebinding when a
+// slot of the window is free), and the ops of its members per batch (sent at once, or pending while the window is
+// full), each member with its own Delta encoder. Across a reload a bound hold is kept while its object shows it live (a
+// restart's open old attempt that binds its version, decision "Reload restarts every affected object"), then unbound
+// (`loading` or `failed`, then a fresh `bound`; a `loading` one keeps its calls in flight and takes more by its old
+// names); a version no longer bound or a removed type leaves it waiting unbound. A hold of an older version follows its
+// object's adapted members (Q10). A bound hold taps its instance's event members from the counter value of its `bound`
+// (decision "Events: fire-and-forget members"), until it unbinds. Its calls are decoded by what its consumer had
+// applied when it sent them: one binding fence per unacknowledged `bound` (design §22; slice 14, where an admission may
+// rebind a hold several times before the first `ack`).
 
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import type { Context } from "../context/index.ts";
@@ -140,23 +140,13 @@ const BINDING: HoldState = { kind: "binding" };
  * (indexes into its version's sorted state members, and the set's number, echoed with the fresh starts it makes and in
  * `bound`; kept across unbinds, rebinds and refusals); the followed members it names, checked against the hold's
  * version once its object is known (wire input: an index naming no followed member is a protocol error there; its
- * object counts them from its `hold` to its release); its followed members waiting to be sent fresh (made by the
- * first); and the members a `follow` newly named while the hold was not bound (indexes as in its sets), whose first
- * values answer that follow even when a rebinding takes their snapshot. One field per hold; most share
- * `NOTHING_FOLLOWED`.
+ * object counts them from its `hold` to its release); and its followed members waiting to be sent fresh, each with
+ * the number of the set that started it (made by the first). One field per hold; most share `NOTHING_FOLLOWED`.
  */
 type HoldFollows = FollowedNames & {
 	readonly set: FollowSet;
-	fresh: Map<Followed, FreshStart> | undefined;
-	asked: readonly number[] | undefined;
+	fresh: Map<Followed, number> | undefined;
 };
-
-/**
- * A followed member waiting to be sent fresh: the number of the follow set that started it, and whether its start
- * answers its consumer (a `follow` newly naming it, or its hold's first binding: it goes past the window) or belongs
- * to a rebinding (a push under the window, decision "Answers go past the window").
- */
-type FreshStart = { readonly n: number; readonly answers: boolean };
 
 /** The followed members a follow set names, as a list (its object counts them) and as a set (each member asks it). */
 type FollowedNames = { readonly names: readonly string[]; readonly named: ReadonlySet<string> };
@@ -165,16 +155,16 @@ type FollowedNames = { readonly names: readonly string[]; readonly named: Readon
 const NO_NAMES: FollowedNames = { names: NO_ITEMS, named: new Set() };
 
 /** A hold whose consumer follows nothing (set number 0): shared, never written. */
-const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, ...NO_NAMES, fresh: undefined, asked: undefined };
+const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, ...NO_NAMES, fresh: undefined };
 
 /**
  * One hold served here: a reference to its object acting as its caller (the hold's principal). While pending, each
  * failure of its object is sent as `failed` (with the rest of its backoff window) and the next attempt as `loading`; a
  * hold that cannot be taken holds nothing: `failed { waiting }` (not served, another version) until a publication
  * re-runs its start, `failed { broken }` (invalid params, a cycle) until a `retry` does. Once live it binds, the first
- * time at the end of its turn (its answer), later when its link's window has a slot; then it sends a part per batch
- * that changed its members (or keeps their ops pending while the window is full), and `gone` when its object ends. It
- * counts as one of the host's references from its arrival to its end, bound or not.
+ * time at the end of its turn, past the window (its `hold`'s answer), later when its link's window has a slot; then it
+ * sends a part per batch that changed its members (or keeps their ops pending while the window is full), and `gone`
+ * when its object ends. It counts as one of the host's references from its arrival to its end, bound or not.
  */
 export class Hold implements Holder, UnboundRequest {
 	readonly id: number;
@@ -212,8 +202,8 @@ export class Hold implements Holder, UnboundRequest {
 	/** Whether the hold counts as one of the host's references (`host.activity`): from its arrival until it ends. */
 	#counted = true;
 	/**
-	 * Whether its first `bound` went (its answer to the `hold`), or a relay marked it a rebinding (`hold.rebind`): every
-	 * later one is a rebinding, under the window.
+	 * Whether its first `bound` went (its `hold`'s answer), or a relay marked its hold `rebind` (its downstream had its
+	 * answer): every later one is a rebinding, under the window.
 	 */
 	#answered = false;
 	/**
@@ -230,10 +220,7 @@ export class Hold implements Holder, UnboundRequest {
 		this.#provider = provider;
 		this.caller = caller;
 		this.limits = limits;
-		this.#follows =
-			follows === NO_FOLLOW_SET
-				? NOTHING_FOLLOWED
-				: { set: follows, ...NO_NAMES, fresh: undefined, asked: undefined };
+		this.#follows = follows === NO_FOLLOW_SET ? NOTHING_FOLLOWED : { set: follows, ...NO_NAMES, fresh: undefined };
 		provider.link.host.count("references", 1);
 		provider.link.host.metrics.upDownCounter("chord.holds.active").add(1);
 	}
@@ -330,7 +317,7 @@ export class Hold implements Holder, UnboundRequest {
 	 * (`moved`) in the turn it arrived. A hold that cannot be served here waits refused (`#refuse`).
 	 */
 	start(request: HoldRequest): void {
-		// A relay's re-hold of a hold that had its first `bound` downstream: its binding is a rebinding, a push.
+		// A relay's re-hold of a hold whose downstream had a `bound`: its binding is a rebinding.
 		if (request.rebind === true) this.#answered = true;
 		const { link } = this.#provider;
 		if (!link.host.published) {
@@ -383,7 +370,7 @@ export class Hold implements Holder, UnboundRequest {
 				this.#protocolError(`follows ${set.members.join(",")}`);
 				return;
 			}
-			this.#follows = { set, ...names, fresh: undefined, asked: this.#follows.asked };
+			this.#follows = { set, ...names, fresh: undefined };
 		}
 		// Its params as the text they parsed from (strict UTF-8): the same bytes on the wire when it is relayed or placed
 		// again, and owned, no view of the message they came in (which the link's buffers may hold). A copy of the bytes
@@ -467,14 +454,13 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its `bound`
-	 * (for its turn's end or a slot), pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies
-	 * to a bound hold as a rebinding too, model §5) its calls in flight are rejected with its error, `forbidden/revoked`
-	 * for a denial (slice 14 §2.2: access withdrawn under a running call). Without (`loading`, which tells the consumer it
-	 * rebinds) they stay, and calls by the names it was bound with keep arriving (sent before its consumer learnt of the
-	 * `loading`): each gets exactly one answer from what it waits on, the instance it already runs on (its result, or
-	 * `released` at the seal) or its object's gate (the new instance's result, its failure, `park_timeout`, its end),
-	 * design §22.
+	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its `bound`,
+	 * pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies to a bound hold as a rebinding
+	 * too, model §5) its calls in flight are rejected with its error, `forbidden/revoked` for a denial (slice 14 §2.2:
+	 * access withdrawn under a running call). Without (`loading`, which tells the consumer it rebinds) they stay, and
+	 * calls by the names it was bound with keep arriving (sent before its consumer learnt of the `loading`): each gets
+	 * exactly one answer from what it waits on, the instance it already runs on (its result, or `released` at the seal) or
+	 * its object's gate (the new instance's result, its failure, `park_timeout`, its end), design §22.
 	 */
 	#unbind(cause: FailureCause | undefined, object: ChordObject): void {
 		const state = this.#state;
@@ -565,11 +551,10 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * The hold's binding, sent at the end of its turn (its first) or when a slot is free (a rebinding). The snapshot of
-	 * every member, as a value or failed, and the subscription are taken in this synchronous step (race 2), so each
-	 * member's next ops continue exactly from it, and its event members are tapped from the counter value now: it gets
-	 * only what is emitted after its `bound`. Names travel as indexes into the bound version (2b). Counts one encode
-	 * (`chord.link.encodes`).
+	 * The hold's binding, sent at the end of its turn (its first) or when a slot is free. The snapshot of every member, as
+	 * a value or failed, and the subscription are taken in this synchronous step (race 2), so each member's next ops
+	 * continue exactly from it, and its event members are tapped from the counter value now: it gets only what is emitted
+	 * after its `bound`. Names travel as indexes into the bound version (2b). Counts one encode (`chord.link.encodes`).
 	 */
 	boundEntry(context: Context): BoundEntry {
 		const object = this.#object!;
@@ -585,7 +570,6 @@ export class Hold implements Holder, UnboundRequest {
 		const { version } = this.contract;
 		const at = state.version;
 		const names = state.names.state;
-		const asked = this.#takeAsked(at);
 		for (let index = 0; index < names.length; index++) {
 			const member = names[index]!;
 			const followedMember = at.followed.has(member);
@@ -600,9 +584,7 @@ export class Hold implements Holder, UnboundRequest {
 				// failure goes as a fresh start.
 				const start = followed.source instanceof Source ? followed.source.start() : undefined;
 				if (start?.kind === "none") {
-					// Its first value answers the hold at its first binding, or a `follow` that newly named it while the
-					// hold waited; otherwise a rebinding's is a push.
-					this.#markFresh(followed, !this.#answered || asked?.has(member) === true);
+					this.#markFresh(followed);
 					continue;
 				}
 				if (start?.kind === "failed") {
@@ -681,11 +663,9 @@ export class Hold implements Holder, UnboundRequest {
 		// A message's lists are typed mutable; this one is never written.
 		const set = { members: members as number[], n };
 		const { fresh } = this.#follows;
-		// Not bound: the members it newly names are its consumer's request whatever binding takes their snapshot.
-		const asked = this.#state.kind === "bound" ? undefined : askedAfter(this.#follows, members);
 		const object = this.#object;
 		if (object === undefined) {
-			this.#follows = { set, ...NO_NAMES, fresh, asked };
+			this.#follows = { set, ...NO_NAMES, fresh };
 			return;
 		}
 		const follows = followedNames(versionAt(object.served.contract, this.contract.version), members);
@@ -694,7 +674,7 @@ export class Hold implements Holder, UnboundRequest {
 			return;
 		}
 		const before = this.#follows;
-		this.#follows = { set, ...follows, fresh, asked };
+		this.#follows = { set, ...follows, fresh };
 		for (const member of before.names) if (!follows.named.has(member)) object.memberFollowed(member, false);
 		for (const member of follows.names) if (!before.named.has(member)) object.memberFollowed(member, true);
 		const state = this.#state;
@@ -761,8 +741,7 @@ export class Hold implements Holder, UnboundRequest {
 	 */
 	#startFollowing(state: Bound, index: number, source: DeriveSource): void {
 		const followed = this.#follow(state, index, source);
-		// Its consumer's `follow` newly names it: its first value answers that.
-		this.#markFresh(followed, true);
+		this.#markFresh(followed);
 		const start = startOf(source);
 		if (start.kind === "value") {
 			this.advanced(followed, { kind: "value", value: start.value, ops: [["r", start.value]], retired: false });
@@ -783,41 +762,13 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * `followed` starts fresh, for the follow set applied last, an answer or not (`FreshStart`): the next entry that
-	 * carries it says so. Only a followed member its consumer follows starts fresh, so the hold has follows of its own
-	 * (never `NOTHING_FOLLOWED`).
+	 * `followed` starts fresh, for the follow set applied last: the next entry that carries it says so. Only a followed
+	 * member its consumer follows starts fresh, so the hold has follows of its own (never `NOTHING_FOLLOWED`).
 	 */
-	#markFresh(followed: Followed, answers: boolean): void {
+	#markFresh(followed: Followed): void {
 		const follows = this.#follows;
 		follows.fresh ??= new Map();
-		follows.fresh.set(followed, { n: follows.set.n, answers });
-	}
-
-	/**
-	 * The members a `follow` newly named while the hold was not bound, by name at `version`, taken: the binding being
-	 * made now answers them. Most holds have none.
-	 */
-	#takeAsked(version: VersionData): ReadonlySet<string> | undefined {
-		const follows = this.#follows;
-		const { asked } = follows;
-		if (asked === undefined) return undefined;
-		follows.asked = undefined;
-		// Checked where the follow arrived (or at the start that placed the hold): every index names a followed member.
-		return followedNames(version, asked)!.named;
-	}
-
-	/**
-	 * Whether this batch answers its consumer: the first value or failure of a followed member whose fresh start answers
-	 * (a `follow` newly naming it, or its hold's first binding) is among the batch's changes.
-	 */
-	get answersFresh(): boolean {
-		const { fresh } = this.#follows;
-		if (fresh === undefined || fresh.size === 0) return false;
-		for (const [followed] of this.#changes) if (fresh.get(followed)?.answers === true) return true;
-		const failed = this.#failed;
-		if (failed === undefined) return false;
-		for (const [followed, start] of fresh) if (start.answers && failed.has(followed.index)) return true;
-		return false;
+		follows.fresh.set(followed, follows.set.n);
 	}
 
 	/** The window is full: this batch's ops join the members' pending queues (raw, never mutated). */
@@ -1040,7 +991,7 @@ export class Hold implements Holder, UnboundRequest {
 	 * it: listed, and fresh no more.
 	 */
 	#takeFresh(
-		waiting: Map<Followed, FreshStart>,
+		waiting: Map<Followed, number>,
 		members: StateEntry["members"],
 		failed: readonly FailedMember[],
 	): readonly FreshMember[] {
@@ -1049,7 +1000,7 @@ export class Hold implements Holder, UnboundRequest {
 		for (const { member } of members) carried.add(member);
 		for (const { member } of failed) carried.add(member);
 		const fresh: FreshMember[] = [];
-		for (const [followed, { n }] of waiting) {
+		for (const [followed, n] of waiting) {
 			if (!carried.has(followed.index)) continue;
 			fresh.push({ member: followed.index, n });
 			waiting.delete(followed);
@@ -1136,17 +1087,6 @@ function followedNames(version: VersionData, indexes: readonly number[]): Follow
 		named.add(member);
 	}
 	return { names: [...named], named };
-}
-
-/**
- * The members newly named by follow set `members` while a hold is not bound, after `follows`: those it asked before and
- * still names, and those the previous set did not name; none: `undefined`.
- */
-function askedAfter(follows: HoldFollows, members: readonly number[]): readonly number[] | undefined {
-	const before = follows.set.members;
-	const earlier = follows.asked;
-	const asked = members.filter((member) => !before.includes(member) || earlier?.includes(member) === true);
-	return asked.length === 0 ? undefined : asked;
 }
 
 /** What a hold takes of `source` (a constant's value at once). */

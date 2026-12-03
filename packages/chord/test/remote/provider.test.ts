@@ -27,7 +27,6 @@ import { constant } from "../../src/state/index.ts";
 import type { Batch } from "../../src/state/internal.ts";
 import {
 	addNote,
-	boundHolds,
 	countInflated,
 	EDITOR,
 	expectCollected,
@@ -786,7 +785,7 @@ forEachCodec(() => {
 		});
 	});
 
-	describe('answers past the window (decision "Answers go past the window")', () => {
+	describe('a hold\'s first bound past the window (decision "Answers go past the window")', () => {
 		it("answers holds that bind in five turns without an ack: every bound in one round trip, the window counting them", async () => {
 			const { server, peer } = await slowConsumer();
 			for (const id of [1, 2, 3, 4, 5]) {
@@ -885,45 +884,28 @@ forEachCodec(() => {
 			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1]);
 		});
 
-		it("binds the rebindings of one turn in one bound, one slot (Opus's round-3 case)", async () => {
-			const { peer } = await slowConsumer();
-			// Four holds a relay marked rebindings, in one turn, on an idle window (as after an upstream drop).
-			for (const id of [1, 2, 3, 4]) peer.send({ ...notesHold(id), rebind: true });
-			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1, 2, 3, 4]);
-			await transported();
-			expect(windowed(peer)).toEqual([]);
-		});
-
-		it("binds a turn's rebindings in one bound also across an ack in that turn (Astra's round-4 case)", async () => {
-			const { peer } = await slowConsumer();
-			// A live object and one slot taken; then, in one turn: a rebinding, the ack of the first bound, a rebinding.
+		it("lets a rebinding that waits take turns with waiting state: the state first, the rebinding at the next slot", async () => {
+			const { server, peer } = await slowConsumer();
 			hold(peer, 0, Notes, { session: "S1" });
 			await peer.next("bound");
+			await addNote(server, "S1", "a");
+			await addNote(server, "S1", "b");
 			peer.send({ ...notesHold(1), rebind: true });
+			await transported();
+			expect(windowed(peer)).toEqual(["state"]);
 			peer.ack();
-			peer.send({ ...notesHold(2), rebind: true });
 			await transported();
-			expect(
-				peer.received
-					.filter((message) => message.kind === "bound")
-					.map(({ holds }) => holds.map(({ hold }) => hold)),
-			).toEqual([[1, 2]]);
+			expect(windowed(peer)).toEqual(["state", "state"]);
+			await addNote(server, "S1", "c");
+			peer.ack();
+			await transported();
+			// Hold 1's snapshot is taken now, with every commit so far.
+			const bound = peer.received.findLast(({ kind }) => kind === "bound") as Extract<Message, { kind: "bound" }>;
+			expect(bound.holds.map(({ hold }) => hold)).toEqual([1]);
+			expect(EDITOR.named(bound.holds[0]!.members).count).toBe(3);
 		});
 
-		it("sends nothing for a rebinding of an origin closed before its turn ended; a new hold of its ids is its own (Astra's round-4 control)", async () => {
-			const { peer } = await slowConsumer("parent");
-			hold(peer, 10, Notes, { session: "S1" });
-			await peer.next("bound");
-			peer.send({ ...notesHold(1), rebind: true, origin: 1 });
-			peer.send({ kind: "closed", origin: 1 });
-			peer.send({ ...notesHold(1), origin: 1 });
-			await transported();
-			const bounds = peer.received.filter((message) => message.kind === "bound");
-			expect(bounds.map(({ origin, holds }) => [origin, holds.map(({ hold }) => hold)])).toEqual([[1, [1]]]);
-			expect(peer.closed).toBe(false);
-		});
-
-		it("gives waiting state, a turn's rebindings and waiting state successive slots (Astra's round-4 control)", async () => {
+		it("gives waiting state, waiting rebindings and waiting state successive slots (Astra's round-4 control)", async () => {
 			const { peer, server } = await slowConsumer();
 			hold(peer, 0, Notes, { session: "S1" });
 			await peer.next("bound");
@@ -943,7 +925,7 @@ forEachCodec(() => {
 			expect(windowed(peer)).toEqual([]);
 			peer.ack();
 			await transported();
-			// Then the rebindings, both, with every commit so far.
+			// Then the waiting rebindings, both in one bound, with every commit so far.
 			const binding = await peer.next("bound");
 			expect(binding.holds.map(({ hold, members }) => [hold, EDITOR.named(members).count])).toEqual([
 				[1, 3],
@@ -953,46 +935,47 @@ forEachCodec(() => {
 			await transported();
 			peer.ack();
 			await transported();
-			// Then the state waiting since: the turn's rebinding waits for the next slot.
+			// Then the state waiting since; the new rebinding waits for the next slot.
 			expect(windowed(peer)).toEqual(["state"]);
 			const state = await peer.next("state");
 			expect(state.holds.map(({ hold, members }) => [hold, EDITOR.named(members).count])).toEqual([[0, [["r", 3]]]]);
 		});
 
-		it("answers follows at once: four followed members' first values without an ack, each past the window", async () => {
-			const { peer } = await feedServer();
-			for (const id of [0, 1, 2, 3]) hold(peer, id, Feed, { id });
-			expect(await boundHolds(peer, 4)).toEqual([0, 1, 2, 3]);
-			for (const id of [0, 1, 2, 3]) peer.send({ kind: "follow", hold: id, members: [FEED.state.items!], n: 1 });
+		it("never starves a waiting rebinding while acks arrive, state and a new rebinding joining in the ack's turn (Astra's round-5 case)", async () => {
+			const { peer, server } = await slowConsumer();
+			hold(peer, 0, Notes, { session: "S1" });
+			await peer.next("bound");
+			await addNote(server, "S1", "a");
+			await peer.next("state");
+			await addNote(server, "S1", "b");
+			peer.send({ ...notesHold(1), rebind: true });
 			await transported();
-			const states = statesOf(peer);
-			expect(states.map(({ holds }) => holds.map(({ hold, fresh }) => [hold, fresh]))).toEqual(
-				[0, 1, 2, 3].map((id) => [[id, [{ member: FEED.state.items, n: 1 }]]]),
-			);
-			expect(states.map(({ holds }) => FEED.named(holds[0]!.members))).toEqual(
-				[0, 1, 2, 3].map((id) => ({ items: [["r", id]] })),
-			);
+			peer.ack();
+			// The state had the contested slot: the rebindings have the next one.
+			await peer.next("state");
+			await addNote(server, "S1", "c");
+			// No yield between the new rebinding and the ack.
+			peer.send({ ...notesHold(2), rebind: true });
+			peer.ack();
+			await transported();
+			expect(windowed(peer)).toEqual(["bound"]);
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1, 2]);
 		});
 
-		it("sends a fresh start with the origin's waiting state in one message, past the full window", async () => {
-			const { peer, titles } = await feedServer();
-			hold(peer, 0, Feed, { id: 0 });
-			await peer.next("bound");
-			await titles.get(0)!(1);
-			await peer.next("state");
-			// The window is full (the bound, a state): the next change waits.
-			await titles.get(0)!(2);
-			await transported();
-			expect(windowed(peer)).toEqual([]);
+		it("lets a follow's first rows wait under the window like any state: no answer past it", async () => {
+			const { peer } = await feedServer();
+			// Two holds in two turns: two bounds fill the window.
+			for (const id of [0, 1]) {
+				hold(peer, id, Feed, { id });
+				await peer.next("bound");
+			}
 			peer.send({ kind: "follow", hold: 0, members: [FEED.state.items!], n: 1 });
-			const state = await peer.next("state");
-			expect(state.holds).toHaveLength(1);
-			expect(state.holds[0]!.fresh).toEqual([{ member: FEED.state.items, n: 1 }]);
-			expect(FEED.named(state.holds[0]!.members)).toEqual({ items: [["r", 0]], title: [["r", 2]] });
-			// A change of the plain member after it is a push again: the window is fuller still.
-			await titles.get(0)!(3);
 			await transported();
 			expect(windowed(peer)).toEqual([]);
+			peer.ack();
+			const state = await peer.next("state");
+			expect(state.holds[0]).toMatchObject({ hold: 0, fresh: [{ member: FEED.state.items, n: 1 }] });
+			expect(FEED.named(state.holds[0]!.members)).toEqual({ items: [["r", 0]] });
 		});
 
 		it("keeps rebindings under the window: a reload's restarted objects wait for a slot, then share one bound", async () => {
