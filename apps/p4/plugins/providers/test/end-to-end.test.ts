@@ -12,6 +12,7 @@ import { ModelDefinitions } from "@earendil-works/p4/v1/server";
 import { testModelProvider } from "@earendil-works/p4/v1/testing";
 import {
 	type HeldThing,
+	interfaceSlot,
 	ModelProviderCode,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
@@ -22,6 +23,7 @@ import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/faux-model-p
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { scripted } from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { within } from "../../../test/until.ts";
+import { ModelProviderV1 } from "../contract.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 import { type WorkerWorld, workerWorld } from "./worker-world.ts";
 
@@ -53,6 +55,16 @@ async function held(w: WorkerWorld, workspace: string, thing: string, holdContex
 	};
 }
 
+/** The interface part's slot: where the sessions plugin's holding lists the model providers for this plugin's part. */
+const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "@earendil-works/p4-providers");
+
+/** A holding's lists of `things` (model providers of the test kind): under their kind, and at the interface part's slot. */
+const listed = (things: readonly HeldThing[]) =>
+	new Map([
+		[FauxModelProvider.name, things],
+		[PROVIDERS_SLOT, things],
+	]);
+
 /** Settings choosing `model` of `provider`. */
 const choosing = (provider: string, model: string): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
@@ -77,7 +89,7 @@ describe("the providers on the real harness", () => {
 		const { context: holds } = withCancel(context);
 		worker.hold({
 			workspace: session,
-			things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+			things: listed([await held(worker, session, thing, holds)]),
 		});
 		worker.settle(choosing(thing, "faux-1"));
 		const harness = await worker.harness(context);
@@ -92,7 +104,7 @@ describe("the providers on the real harness", () => {
 		worker = await workerWorld(s.host, session, context);
 		const { context: holds } = withCancel(context);
 		const things = [await held(worker, session, one, holds), await held(worker, session, two, holds)];
-		worker.hold({ workspace: session, things: new Map([[FauxModelProvider.name, things]]) });
+		worker.hold({ workspace: session, things: listed(things) });
 		worker.settle(choosing(one, "faux-1"));
 		const harness = await worker.harness(context);
 		assert.equal(await submitted(harness, "first", "r1"), "done");
@@ -140,7 +152,7 @@ describe("the providers on the real harness", () => {
 			const { context: holds } = withCancel(context);
 			worker.hold({
 				workspace: session,
-				things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+				things: listed([await held(worker, session, thing, holds)]),
 			});
 			worker.settle(choosing(thing, "faux-1"));
 			const harness = await worker.harness(context);
@@ -170,7 +182,7 @@ describe("the providers on the real harness", () => {
 		const { context: holds } = withCancel(context);
 		worker.hold({
 			workspace: session,
-			things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+			things: listed([await held(worker, session, thing, holds)]),
 		});
 		worker.settle(choosing(thing, "faux-1"));
 		const harness = await worker.harness(context);
@@ -232,7 +244,7 @@ describe("the providers on the real harness", () => {
 			const { context: holds } = withCancel(context);
 			worker.hold({
 				workspace: session,
-				things: new Map([[FauxModelProvider.name, [await held(worker, session, thing, holds)]]]),
+				things: listed([await held(worker, session, thing, holds)]),
 			});
 			worker.settle(choosing(thing, "faux-1"));
 			const harness = await worker.harness(context);
