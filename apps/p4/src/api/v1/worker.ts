@@ -62,6 +62,7 @@ export {
 	defineSignal,
 	defineTask,
 	type EntryId,
+	type EntryRecord,
 	type Extension,
 	GenerationTask,
 	Harness,

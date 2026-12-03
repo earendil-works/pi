@@ -57,6 +57,18 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
+// Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`defineEntry<D>(kind)`, the
+// transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.
+export {
+	AssistantEntry,
+	CompactionEntry,
+	defineEntry,
+	type Entry,
+	ResetEntry,
+	SystemEntry,
+	ToolResultEntry,
+	UserEntry,
+} from "@earendil-works/pi-durable";
 // The harness's shared names: how a conversation is named outside Durable, where one works and which model it runs.
 export {
 	ConversationKey,
@@ -324,3 +336,13 @@ export {
 	StartLocation,
 } from "../../../plugins/sessions/contract.ts";
 export { CodingToolsKind } from "../../../plugins/tools/contract.ts";
+// The transcript plugin's contract (target §9, "Reaching the worker"): a conversation of a session on its worker, and
+// what its members take and answer.
+export {
+	EntriesPage,
+	EntriesQuery,
+	ImageRef,
+	type ImageReference,
+	Send,
+	TranscriptFeed,
+} from "../../../plugins/transcript/contract.ts";

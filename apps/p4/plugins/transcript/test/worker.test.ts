@@ -1,0 +1,352 @@
+// The transcript plugin on a session's worker (ERNDL-1267 tests 1 to 4): `TranscriptFeed` admitted from the caller's
+// answer on the session's agent thing, the real `SessionAgent` of the sessions plugin on a test server the worker links
+// to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with Read; Configure
+// alone nothing; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
+// conversation however many people read it, none for a holder who never reads the view, and a reload of the harness
+// plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
+// references in the view and in pages, their bytes through `image`.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	conversationKey,
+	MAIN_CONVERSATION,
+	type P4Principal,
+	type RefState,
+	SystemEntry,
+	UserEntry,
+	until,
+	type WithTicks,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import {
+	AssistantEntry,
+	type ConversationId,
+	type ConversationView,
+	fauxAssistantMessage,
+	type OpenHarness,
+	ROOT_CONVERSATION_ID,
+} from "@earendil-works/p4/v1/worker";
+import { within } from "../../../test/until.ts";
+import {
+	FAUX,
+	HARNESS,
+	type HarnessWorld,
+	harnessWorld,
+	holdingOf,
+	ModelProviderKind,
+	PROVIDER,
+	SETTINGS,
+} from "../../harness/test/world.ts";
+import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
+import { type EntriesPage, type ImageReference, TranscriptFeed } from "../contract.ts";
+import transcriptWorker from "../worker.ts";
+
+const TRANSCRIPT = { name: "@earendil-works/p4-transcript", facet: transcriptWorker };
+
+let s: SessionsServer;
+let w: HarnessWorld;
+let session: string;
+let agent: string;
+
+beforeEach(async () => {
+	s = await sessionsServer(context);
+	session = await s.session("Robot");
+	agent = await s.agentOf(session);
+	w = await harnessWorld(context, {
+		sessionId: session,
+		server: s.n.host,
+		facets: [TRANSCRIPT],
+		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+		settings: SETTINGS,
+	});
+});
+
+afterEach(async () => {
+	await w.close(context);
+	await s.close();
+});
+
+/** A feed granted Read and Send. */
+type Reader = WithTicks<typeof TranscriptFeed, ["read", "send"]>;
+
+/** Runs `fn` with `principal` holding the feed of `conversation` on the worker, granted Read and Send. */
+function feeding<T>(
+	principal: P4Principal,
+	fn: (feed: Reader, ctx: Ctx<P4Principal>) => Promise<T>,
+	conversation = MAIN_CONVERSATION,
+): Promise<T> {
+	return w.host.root(
+		async (ctx) => {
+			const feed = await ctx.get(TranscriptFeed, { session, conversation }, { readyTimeout: 2000 });
+			const reader = withTicks(feed, "read", "send");
+			assert.ok(reader !== undefined, "granted Read and Send");
+			return fn(reader, ctx);
+		},
+		context,
+		{ principal },
+	);
+}
+
+/** What `principal` is granted on the main conversation's feed, sorted; `undefined` when denied. */
+async function grantedTo(principal: P4Principal): Promise<string[] | undefined> {
+	try {
+		return await w.host
+			.root(
+				async (ctx) => [
+					...(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }, { readyTimeout: 2000 }))
+						.granted,
+				],
+				context,
+				{ principal },
+			)
+			.then((granted) => granted.sort());
+	} catch {
+		return undefined;
+	}
+}
+
+/** The view once it has `count` entries. */
+async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
+	const value = await until(
+		feed.view,
+		(view) => view !== null && (view as ConversationView).entries.length >= count,
+		within(`a view of ${count} entries`, ctx),
+	);
+	return value as ConversationView;
+}
+
+describe("admission by the agent thing's ticks", () => {
+	it("Read gives the view, pages and images; Send the submit; Stop the abort; Configure alone nothing", async () => {
+		const ann = await s.n.person("Ann");
+		const person = { kind: "person", person: ann.id } as const;
+		// Everyone here: Read and Send by default.
+		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "send", "submit", "view"]);
+		await s.n.tick(session, agent, person, "stop", true);
+		assert.deepEqual(await grantedTo(ann), ["abort", "entries", "image", "read", "send", "stop", "submit", "view"]);
+		await s.n.tick(session, agent, person, "stop", false);
+		await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
+		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "view"]);
+		await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
+		await s.n.tick(session, agent, person, "configure", true);
+		assert.deepEqual(await grantedTo(ann), [], "Configure gives no Read");
+	});
+
+	it("a withholding cuts a held feed live; an archived session admits nobody", async () => {
+		const ann = await s.n.person("Ann");
+		await feeding(ann, async (feed, ctx) => {
+			await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
+			await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
+			await until(
+				feed.state,
+				(state: RefState) => state.kind === "failed" && state.cause.kind === "denied",
+				within("the feed denied", ctx),
+			);
+		});
+		await s.n.tick(session, agent, { kind: "everyone" }, "read", true);
+		assert.ok((await grantedTo(ann))?.includes("view"));
+		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		assert.equal(await grantedTo(ann), undefined);
+	});
+});
+
+describe("one follow per conversation", () => {
+	it("ten readers make one Durable observation; a holder granted no Read makes none", async () => {
+		const harness = await w.harness(context);
+		const observed = countObservations(harness);
+		const people = await Promise.all(Array.from({ length: 10 }, (_, i) => s.n.person(`P${i}`)));
+		// Configure alone: the feed is held, granted nothing, so nothing follows the conversation.
+		const kim = await s.n.person("Kim");
+		await s.n.tick(session, agent, { kind: "person", person: kim.id }, "read", false);
+		await s.n.tick(session, agent, { kind: "person", person: kim.id }, "send", false);
+		await s.n.tick(session, agent, { kind: "person", person: kim.id }, "configure", true);
+		assert.deepEqual(await grantedTo(kim), []);
+		assert.equal(observed.count, 0, "no reader, no observation");
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		await feeding(people[0]!, (feed, ctx) => feed.submit({ text: "hi", requestId: "r1" }, ctx));
+		// A holder granted Read follows the view while it holds the feed (Send includes Read): that one let go.
+		observed.count = 0;
+		// All ten hold at once: each waits until every one has the view before it lets go.
+		const all = Promise.withResolvers<void>();
+		let seen = 0;
+		await Promise.all(
+			people.map((person) =>
+				feeding(person, async (feed, ctx) => {
+					await viewWith(feed, 2, ctx);
+					if (++seen === people.length) all.resolve();
+					await all.promise;
+				}),
+			),
+		);
+		assert.equal(observed.count, 1);
+	});
+
+	it("a reload of the harness plugin while the view is followed fails nothing, and the view continues", async () => {
+		const ann = await s.n.person("Ann");
+		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ text: "first", requestId: "r1" }, ctx);
+			await viewWith(feed, 2, ctx);
+			await w.reload(HARNESS.name, ctx);
+			await feed.submit({ text: "second", requestId: "r2" }, ctx);
+			const view = (await until(
+				feed.view,
+				(value) => answers(value as ConversationView | null) === 2,
+				within("the second answer", ctx),
+			)) as ConversationView;
+			assert.deepEqual(
+				view.entries.filter(({ kind }) => kind !== SystemEntry.kind).map(({ kind }) => kind),
+				[UserEntry.kind, AssistantEntry.kind, UserEntry.kind, AssistantEntry.kind],
+			);
+			assert.equal(feed.state.value.kind, "live");
+		});
+		assert.deepEqual(w.errors, []);
+	});
+});
+
+describe("conversations by key", () => {
+	it("the main conversation and a later one by key; a key of no conversation answers null and refuses", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		const child = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.appendEntry(UserEntry, child.id, { model: [{ role: "user", content: "in the child", timestamp: 1 }] }),
+			context,
+		);
+		await feeding(
+			ann,
+			async (feed, ctx) => {
+				const view = await viewWith(feed, 1, ctx);
+				assert.equal(view.conversation.id, child.id);
+			},
+			conversationKey(child.id),
+		);
+		await feeding(
+			ann,
+			async (feed, ctx) => {
+				assert.equal(await until(feed.view, () => true, ctx), null);
+				await assert.rejects(feed.entries({ limit: 10 }, ctx), /no conversation 99/);
+				await assert.rejects(feed.submit({ text: "hi", requestId: "r9" }, ctx), /no conversation 99/);
+			},
+			"99",
+		);
+		await feeding(ann, async (feed, ctx) => {
+			const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
+			assert.equal(view.conversation.id, ROOT_CONVERSATION_ID);
+		});
+	});
+});
+
+describe("images as references", () => {
+	it("a view and a page carry references, never bytes; image answers a part's bytes", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		const screenshot = pngOf(2_000_000, 1280, 720);
+		// 60 entries, ten of them with a 2 MB screenshot: the view's window is the newest 50.
+		await harness.durable.commit(async (tx) => {
+			for (let i = 0; i < 60; i++) {
+				const content =
+					i % 6 === 0
+						? [
+								{ type: "text" as const, text: `shot ${i}` },
+								{ type: "image" as const, data: screenshot, mimeType: "image/png" },
+							]
+						: `message ${i}`;
+				await tx.appendEntry(UserEntry, ROOT_CONVERSATION_ID as ConversationId, {
+					model: [{ role: "user", content, timestamp: i }],
+				});
+			}
+		}, context);
+		await feeding(ann, async (feed, ctx) => {
+			const view = await viewWith(feed, 50, ctx);
+			assert.ok(JSON.stringify(view).length < 200 * 1024, "the window weighs under 200 KiB");
+			const shown = view.entries.find((entry) => Array.isArray(entry.model?.[0]?.content))!;
+			const reference = (shown.model![0]!.content as unknown[])[1] as ImageReference;
+			assert.deepEqual(
+				{ ...reference, ref: undefined },
+				{ type: "image", mimeType: "image/png", ref: undefined, width: 1280, height: 720 },
+			);
+			const bytes = await feed.image(reference.ref, ctx);
+			assert.equal(Buffer.from(bytes).toString("base64"), screenshot);
+			const page = (await feed.entries({ maxEntryId: view.entries[0]!.id - 1, limit: 10 }, ctx)) as EntriesPage;
+			assert.equal(page.items.length, 10);
+			assert.ok(JSON.stringify(page).length < 20 * 1024, "the page carries references");
+			assert.equal(page.more, false);
+			await assert.rejects(feed.image({ kind: "entry", entry: shown.id, message: 0, part: 0 }, ctx), /no image/);
+		});
+	});
+});
+
+describe("a queued input's images", () => {
+	it("travel as references in the view's queue; image answers their bytes while queued", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("one");
+			},
+			fauxAssistantMessage("two"),
+		]);
+		const shot = pngOf(100_000, 64, 32);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ text: "first", requestId: "r1" }, ctx);
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID as ConversationId, ctx))!;
+			await root.submit(
+				{
+					type: "input",
+					whenBusy: "followUp",
+					content: [{ type: "image", data: shot, mimeType: "image/png" }],
+				},
+				ctx,
+			);
+			const view = (await until(
+				feed.view,
+				(value) => queued(value as ConversationView | null).length === 1,
+				within("the queued input", ctx),
+			)) as ConversationView;
+			const reference = (queued(view)[0]!.content as ImageReference[])[0]!;
+			assert.equal(reference.ref.kind, "queued");
+			assert.deepEqual([reference.width, reference.height], [64, 32]);
+			assert.equal(Buffer.from(await feed.image(reference.ref, ctx)).toString("base64"), shot);
+			gate.resolve();
+		});
+	});
+});
+
+/** The queued inputs of `view`'s `pi.inbox` document. */
+function queued(view: ConversationView | null): { readonly content?: unknown }[] {
+	return ((view?.docs["pi.inbox"] as { items?: { content?: unknown }[] } | undefined)?.items ?? []) as {
+		readonly content?: unknown;
+	}[];
+}
+
+/** How many answers `view` holds. */
+function answers(view: ConversationView | null): number {
+	return view?.entries.filter(({ kind }) => kind === AssistantEntry.kind).length ?? 0;
+}
+
+/** Counts the conversation observations `harness`'s Durable is asked for from now on. */
+function countObservations(harness: OpenHarness): { count: number } {
+	const counted = { count: 0 };
+	const durable = harness.durable;
+	const observe = durable.observeConversation.bind(durable);
+	durable.observeConversation = (...args) => {
+		counted.count++;
+		return observe(...args);
+	};
+	return counted;
+}
+
+/** A PNG's base64 text of about `size` bytes whose header says `width` by `height` (the rest is padding). */
+function pngOf(size: number, width: number, height: number): string {
+	const bytes = Buffer.alloc(size);
+	Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]).copy(bytes);
+	bytes.writeUInt32BE(width, 16);
+	bytes.writeUInt32BE(height, 20);
+	return bytes.toString("base64");
+}
