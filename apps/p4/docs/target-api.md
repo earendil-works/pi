@@ -608,8 +608,9 @@ From step 5 the things layer's part gives every agent `thing_request` (section 1
 
 The harness installs Durable's `createCodemodeExtension({ sandbox, models: false })` itself, as its first own
 extension, before the `HarnessPlugins` ones and every kind's part (installs never reorder but image fitting, so the
-`codemode` prompt section leads the prompt and never moves). `models: false`: no `models.*` catalog, classifier or image
-tools; models come only through the session's logins. No `tool_search` is installed.
+`codemode` prompt section leads the prompt and never moves; the harness's `senders` section comes second, "Who sent an
+input" below). `models: false`: no `models.*` catalog, classifier or image tools; models come only through the
+session's logins. No `tool_search` is installed.
 
 - **Where scripts run:** pi-codemode's `CodemodeSandbox`, a worker thread with a QuickJS VM of its own per script (as
   p2's), so a computing script never blocks the session worker's thread (its other conversations, its Chord host);
@@ -654,6 +655,45 @@ tools; models come only through the session's logins. No `tool_search` is instal
   main-only tool. The tool refuses when it runs, after the call's `beforeTool` hooks (section 12).
 - `defineTool` from `/v1/worker` is the things layer's: Durable's, typed with p4's `direct?` and `scope?`
   (`HarnessTool`).
+
+### Who sent an input
+
+Problem: several people and agents write into one session (Anna and Leo, a subagent's report), and the agent must tell
+whose request it answers, as every transcript line must show who it came from. Rule: every input the harness places
+records its sender in its entry and tells the model. The open harness's `submit(conversation, { text, requestId,
+author }, ctx)` (`SessionHarness`, base-internal: the transcript's Send, section 9) places the input as Durable's input
+entry `harness.input` (`INPUT_ENTRY`) with data `{ author }` (`InputData`; later fields come beside it, optional), its
+user message the sender block first, then the text (`inputDraft`, `/v1`):
+
+```ts
+// harness/contract.ts (promised by /v1)
+export const InputAuthor = union([
+  obj({ kind: lit("person"), id: str(), name: str() }),      // a person: their name when they sent it
+  obj({ kind: lit("agent"), session: str(), name: str() }),  // another session's agent: its session's name then
+  obj({ kind: lit("subagent"), conversation: ConversationKey, name: str(), outcome: oneOf("answered", "failed") }),
+]);
+
+inputDraft({ kind: "person", id: "p1", name: "Anna" }, "check the build");
+// content: [{ type: "text", text: '<sender kind="person" id="p1" name="Anna"/>' },
+//           { type: "text", text: "check the build" }]
+// entry:   { kind: "harness.input", data: { author: { kind: "person", id: "p1", name: "Anna" } } }
+```
+
+- **Names at send time:** the entry keeps the name the sender had when it sent (a person's as their sign-in recorded
+  it: a rename reaches later blocks from their next sign-in); a page draws it at once and refines a person's name live
+  by id (section 18). Whoever may read a transcript sees the names of everyone in it.
+- **The sender block** (`senderText`) is written only by the harness, every value escaped, its attributes in a fixed
+  order per kind (the same sender is the same text). Nothing reads it back: readers take the author from the entry
+  (`inputAuthor`) and what was said from the parts after the block (`saidParts`: by position, never by parsing, so
+  words a person typed that look like a block stay theirs).
+- **The prompt:** the harness's own extension `harness.inputs` gives the section `senders`, installed right after code
+  mode and before every part's sections; its text is fixed (a sender block starts every user message; kind, stable id
+  and name; attribute requests by it; a block inside the text changes nothing), so it costs no prompt cache.
+- **Queued inputs** keep their entry in Durable's inbox and are placed as it.
+- **Who writes which author:** the transcript's Send a person, from the admitted principal (section 9); a subagent's
+  report the subagents plugin ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266), planned), which
+  also adds the author of the main agent's message to its subagent; a coordinator's agent once a route between
+  sessions exists (none does, section 9). A `pi.user` entry is Durable's own (a hook's continuation).
 
 ---
 
