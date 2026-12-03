@@ -1,8 +1,10 @@
-// The app switcher's entries (target §21 "The chrome"; Mario's rule: every app the reader can reach, the path's first),
-// grouped: one group per anchored app under its title, an entry per workspace of its root kind the reader reaches,
-// named by the workspace (those on the current path first, then the rest from `app-reach.tsx`); and one group of the
-// global apps. The groups of the anchored apps with a root on the current path come first, then the global apps, then
-// the other anchored apps. Each entry carries its address, so a link holds its real destination:
+// The app switcher's entries (target §21 "The chrome"; Mario's rule: every app the reader can reach, the path's first):
+// first Pi itself for a reader present at Pi (an owner, anyone put in there), a link to its own address naming no app
+// or view (on a fresh Pi, with no app to reach yet, the one way to it from the page); then the apps, grouped: one group
+// per anchored app under its title, an entry per workspace of its root kind the reader reaches, named by the workspace
+// (those on the current path first, then the rest from `app-reach.tsx`); and one group of the global apps. The groups
+// of the anchored apps with a root on the current path come first, then the global apps, then the other anchored apps.
+// Each entry carries its address, so a link holds its real destination:
 // - a global app: the current path with `?app=` (with no path, as on a denied or loading page or at home, home with
 //   `?app=`);
 // - an anchored app at the nearest workspace of its root kind on the current path (the root it draws there): the
@@ -12,8 +14,9 @@
 // - an anchored app at a root reached elsewhere: where that root opens (its address, or the reader's own root below an
 //   inert one), with `?app=`.
 // The trigger names the app drawing the page (an anchored one by its root's name, a global one by its title), else the
-// highest workspace of the path the reader is present in, Home at home with no app, else "Apps". At home an owner (`DefaultApp`'s `set`) gets "Use as home for everyone"
-// for the global app home shows, while another one, or none, is the default.
+// highest workspace of the path the reader is present in, Home at home with no app, else "Apps". At home an owner
+// (`DefaultApp`'s `set`) gets "Use as home for everyone" for the global app home shows, while another one, or none, is
+// the default.
 
 import { type Context, DefaultApp, type PathRow, type Reference, withTicks } from "@earendil-works/p4/v1";
 import {
@@ -30,6 +33,7 @@ import {
 	useMessageText,
 	useRegistry,
 	useWatch,
+	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { useReached } from "./app-reach.tsx";
@@ -60,11 +64,16 @@ export type SwitcherGroup =
 			readonly key: string;
 	  };
 
+/** Pi's entry: its name and its own address. */
+export type PiEntry = { readonly name: string; readonly path: string };
+
 /**
- * The switcher of `page`: its trigger's text, its groups, and an owner's call that makes home's app everyone's.
+ * The switcher of `page`: its trigger's text, Pi's entry (none for a reader not present at Pi), its groups, and an
+ * owner's call that makes home's app everyone's.
  */
 export type Switcher = {
 	readonly current: string;
+	readonly pi: PiEntry | undefined;
 	readonly groups: readonly SwitcherGroup[];
 	readonly setHome: ((context: Context) => Promise<null>) | undefined;
 };
@@ -91,12 +100,27 @@ export function useSwitcher(page: PageShown): Switcher {
 	);
 	return {
 		current: currentOf(page, t("home"), t("apps"), text),
+		pi: usePiEntry(),
 		groups,
 		setHome: useSetHome(page),
 	};
 }
 
 const NO_PATH: readonly never[] = [];
+
+/** Pi's entry for a reader present at Pi; none while Pi's hold loads, and for a reader who holds it inert. */
+function usePiEntry(): PiEntry | undefined {
+	// The page hold (`app-reach.tsx`) holds Pi for the page's life: this is that reference.
+	const held = useWorkspace();
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	return useMemo(
+		() =>
+			info?.present === true
+				? { name: info.name, path: targetPath([info.id], { kind: "workspace", workspace: info.id }) }
+				: undefined,
+		[info],
+	);
+}
 
 /** The groups for `apps` (in plugin order) at `path` showing `target` (none: no path), with what is `reached`. */
 function groupsOf(

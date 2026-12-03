@@ -1,15 +1,16 @@
 // The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is (the inert crumbs as
-// text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's), a pick taking the
-// sheet's entry for the new page (no sheet entry left behind), Back closing it first; once its close resolves (the
-// history back on its base entry), nothing of it is shown or hit-testable, light and dark; the View sheet's "This
-// workspace" choices, and its "This tab" filled by the top view's slot (home's app's too, home having no View menu).
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's; Pi under Home for an
+// owner, held by the frame), a pick taking the sheet's entry for the new page (no sheet entry left behind), Back closing it first; once
+// its close resolves (the history back on its base entry), nothing of it is shown or hit-testable, light and dark; the
+// View sheet's "This workspace" choices, and its "This tab" filled by the top view's slot (home's app's too, home
+// having no View menu). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { at, chromePage, clickElsewhere, openPages, pathTo } from "./chrome-page.ts";
+import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
+import { at, chromePage, clickElsewhere, openPages, ownerPage, pathTo } from "./chrome-page.ts";
 
 describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 	it("the places sheet: a pick pops it before it goes; Back closes it first", async () => {
@@ -126,6 +127,31 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 			},
 			{ viewport: PHONE },
 		);
+	});
+
+	it("the places sheet lists Pi under Home for an owner, a link to Pi's own address, Pi held by the frame", async () => {
+		await ownerPage([], { viewport: PHONE }, async (page) => {
+			await recordFrames(page);
+			await page.open("/");
+			// Pi held as `useWorkspace()` does (`""`): by the frame, with no app to reach, before the sheet opens.
+			const piHolds = async () =>
+				(await sentHolds(page)).filter(
+					({ contract, params }) => contract === "things.workspace" && JSON.parse(params).workspace === "",
+				).length;
+			await eventually(piHolds, (n) => n === 1);
+			await page.browser.click("[data-place]");
+			await page.browser.wait(`document.querySelector("[data-places-sheet] [data-switcher-pi]") !== null`);
+			// Home first, then Pi.
+			const order = `[...document.querySelectorAll("[data-places-sheet] :is([data-switcher-home], [data-switcher-pi])")].map((e) => e.hasAttribute("data-switcher-pi") ? "pi" : "home").join(" ")`;
+			assert.equal(await page.browser.evaluate(order), "home pi");
+			assert.match(
+				await page.browser.evaluate<string>(
+					`document.querySelector("[data-places-sheet] [data-switcher-pi]").getAttribute("href")`,
+				),
+				/^\/w\/[^/?]+$/,
+			);
+			assert.equal(await piHolds(), 1);
+		});
 	});
 
 	it("the View sheet: This workspace's choices, and This tab from the top view's slot", async () => {

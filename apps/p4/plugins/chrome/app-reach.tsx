@@ -3,10 +3,11 @@
 // `Locate`), and those below the reader's places where the reader is present (`DescendantsList`). The places are the
 // workspaces the reader can open: Pi's children they are present in, and below each one they hold inert (a level on the
 // way to where they are present) its own places, walked down a level at a time (one `Workspace` hold per level, its
-// `children`). `AppReach`, the chrome's page hold, holds the levels and each place's reach for the page's life and
-// tells the page's one `ReachStore` (one per Chord host); the switcher and the phone's places sheet read it with
-// `useReached`, so opening either fetches nothing and mounts nothing (`reach-store.ts` merges what each place
-// reaches). The roots on the current path come from the page's own path rows (`switcher.ts`), not from here.
+// `children`). `AppReach`, the chrome's page hold, holds Pi (the switcher's Pi entry, also with no app to reach), the
+// levels and each place's reach for the page's life and tells the page's one `ReachStore` (one per Chord host); the
+// switcher and the phone's places sheet read it with `useReached`, so opening either fetches nothing and mounts nothing
+// (`reach-store.ts` merges what each place reaches). The roots on the current path come from the page's own path rows
+// (`switcher.ts`), not from here.
 
 import type { ChildRow, Host, PathRow } from "@earendil-works/p4/v1";
 import {
@@ -28,6 +29,8 @@ type Kinds = readonly { readonly name: string }[];
 export function AppReach() {
 	const apps = useRegistry(Apps);
 	const store = storeOf(useHost());
+	// Pi held for the page's life even with no app to reach: the switcher's Pi entry reads its info.
+	useWorkspace();
 	// One array per change of the apps (a source's identity for the lists' `kinds`, never a comparison).
 	const kinds = useMemo(() => (apps === undefined ? [] : [...apps.byRoot.keys()].map((name) => ({ name }))), [apps]);
 	if (kinds.length === 0) return null;

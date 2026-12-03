@@ -1,14 +1,15 @@
 // The app switcher (`workspace-switcher.tsx`, `switcher.ts`, `app-reach.tsx`) in a browser: Home, then every app the
 // reader can reach, grouped (each anchored app's roots, by their workspaces' names, under its title; the global apps
 // under "Apps"), those on the current path first: the anchored app at its root on the path, the global apps, the
-// anchored roots reached elsewhere (below the reader's places where present, every place at once, one below a level
-// the reader holds inert too); a guest gets an inert root on her own path, also at home, where choosing it opens her
-// own workspace inside the app; a pick keeps the path with `?app=`, an off-path root opens at its address; of two roots
-// of one app on the path the nearer keeps the path, the outer opens at its own address (left out where inert); every
-// entry a link, a Ctrl or middle click on it the browser's; the trigger names the app drawing the page (by its root's
-// name), else where the page is, "Apps" where it is denied; the levels are the frame's hold: one hold of Pi for the
-// page across navigations, none more on opening; an owner makes home's app everyone's, a person who isn't one is
-// offered nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// anchored roots reached elsewhere (below the reader's places where present, every place at once, one below a level the
+// reader holds inert too); a guest gets an inert root on her own path, also at home, where choosing it opens her own
+// workspace inside the app; a pick keeps the path with `?app=`, an off-path root opens at its address; of two roots of
+// one app on the path the nearer keeps the path, the outer opens at its own address (left out where inert); every entry
+// a link, a Ctrl or middle click on it the browser's; Pi first, under Home, for a reader present at Pi (an owner on a
+// fresh Pi, a pick opening Pi's own address), none for a member present only below; the trigger names the app drawing
+// the page (by its root's name), else where the page is, "Apps" where it is denied; the levels are the frame's hold:
+// one hold of Pi for the page across navigations, none more on opening; an owner makes home's app everyone's, a person
+// who isn't one is offered nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,6 +25,9 @@ const ENTRIES = `[...document.querySelectorAll("[data-switcher-popup] [data-swit
 
 /** The open switcher's groups, `<key>=<title>:<entries' texts>`. */
 const GROUPS = `[...document.querySelectorAll("[data-switcher-popup] [data-switcher-group]")].map((g) => g.dataset.switcherGroup + "=" + g.firstElementChild.textContent + ":" + [...g.querySelectorAll("[data-switcher-app]")].map((e) => e.textContent).join(",")).join(" | ")`;
+
+/** The open switcher's parts in order: `home`, `pi`, then a `group` per group. */
+const MENU_ORDER = `[...document.querySelectorAll("[data-switcher-popup] :is([data-switcher-home], [data-switcher-pi], [data-switcher-group])")].map((e) => e.hasAttribute("data-switcher-home") ? "home" : e.hasAttribute("data-switcher-pi") ? "pi" : "group").join(" ")`;
 
 /** The trigger's text. */
 const TRIGGER = `document.querySelector("[data-switcher]")?.textContent`;
@@ -225,6 +229,31 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.ok(listed.includes(inner) && !listed.includes(outer));
 			assert.equal(await outerHolds(), 1);
+		});
+	});
+
+	it("lists Pi first, under Home, for an owner on a fresh Pi: a link to Pi's own address, opening its Settings", async () => {
+		await ownerPage([], { viewport: DESKTOP }, async (page) => {
+			await page.open("/");
+			await page.browser.click("[data-switcher]");
+			await page.browser.wait(`document.querySelector("[data-switcher-popup] [data-switcher-pi]") !== null`);
+			assert.equal(await page.browser.evaluate(MENU_ORDER), "home pi");
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-switcher-pi]").textContent`), "Pi");
+			const pi = await page.browser.evaluate<string>(
+				`document.querySelector("[data-switcher-pi]").getAttribute("href")`,
+			);
+			assert.match(pi, /^\/w\/[^/?]+$/, "Pi's own address, naming no app or view");
+			await page.browser.click("[data-switcher-pi]");
+			await page.browser.wait(`document.querySelector('[data-things-settings="workspace"]') !== null`);
+			assert.ok((await page.browser.evaluate<string>("location.pathname")).startsWith(pi));
+		});
+	});
+
+	it("lists no Pi for a member present only below it", async () => {
+		await chromePage("anna", async (page, { pi, A, C, N }) => {
+			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await entries(page, `test-app.app@${A} test-app.global@ test-app.nested@${N}`);
+			assert.equal(await page.browser.evaluate(MENU_ORDER), "home group group group");
 		});
 	});
 

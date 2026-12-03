@@ -1,9 +1,10 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is: its path rows, the inert
-// ones as text; the app switcher: Home and every app the reader can reach, grouped as on the desktop, at home an
-// owner's "Use as home for everyone"; from the corner button also the View menu's choices and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`; "This
-// workspace", the View menu's choices) and the account sheet (the phone's account button: the person's own page and
-// Sign out). Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's
-// entry. Lists are Elanor's side navigation, each entry a link to its address.
+// ones as text; the app switcher: Home, Pi for a reader present there, and every app the reader can reach, grouped as
+// on the desktop, at home an owner's "Use as home for everyone"; from the corner button also the View menu's choices
+// and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace",
+// the View menu's choices) and the account sheet (the phone's account button: the person's own page and Sign out). Each
+// opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's entry. Lists are
+// Elanor's side navigation, each entry a link to its address.
 
 import { Button, Separator, SideNavigation } from "@earendil-works/elanor-react";
 import {
@@ -29,8 +30,8 @@ import { choiceKey, choicePath, useChoiceTitle, type ViewMenuChoices } from "./v
 import { useSwitcherTexts } from "./workspace-switcher.tsx";
 
 /**
- * The places sheet: where the page is, then the app switcher's Home and apps; with `menu`, the View menu's choices, and
- * with `account`, the person's own page and Sign out (the corner button's, on a phone).
+ * The places sheet: where the page is, then the app switcher's Home, Pi and apps; with `menu`, the View menu's choices,
+ * and with `account`, the person's own page and Sign out (the corner button's, on a phone).
  */
 export function PlacesSheet(props: {
 	readonly sheet: Sheet;
@@ -75,6 +76,11 @@ export function PlacesSheet(props: {
 						<Entry data={{ "data-switcher-home": "" }} path={homePath([])}>
 							{t("home")}
 						</Entry>
+						{switcher.pi === undefined ? null : (
+							<Entry data={{ "data-switcher-pi": "" }} path={switcher.pi.path}>
+								{switcher.pi.name}
+							</Entry>
+						)}
 					</SideNavigation.List>
 				</SideNavigation.Group>
 				{switcher.groups.map((group) => (

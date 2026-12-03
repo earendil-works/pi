@@ -1,8 +1,8 @@
 // `WorkspaceSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): Elanor's project switcher as the app switcher
-// (`switcher.ts`): Home, then every app the reader can reach, grouped (each anchored app's roots under its title, the
-// global apps under "Apps"), those on the current path first, each a link to its destination; at home an owner's "Use
-// as home for everyone", its failure under it. What it reaches off the path is the page hold's (`app-reach.tsx`), so
-// opening it fetches nothing.
+// (`switcher.ts`): Home, Pi for a reader present there, then every app the reader can reach, grouped (each anchored
+// app's roots under its title, the global apps under "Apps"), those on the current path first, each a link to its
+// destination; at home an owner's "Use as home for everyone", its failure under it. What it reaches off the path is the
+// page hold's (`app-reach.tsx`), so opening it fetches nothing.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
@@ -20,7 +20,7 @@ import { messages } from "./messages.ts";
 import { type SwitcherEntry, type SwitcherGroup, useSwitcher } from "./switcher.ts";
 import styles from "./workspace-switcher.module.css";
 
-/** The switcher of `page`: its trigger names where the page is, its menu Home and the apps. */
+/** The switcher of `page`: its trigger names where the page is, its menu Home, Pi and the apps. */
 export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const switcher = useSwitcher(page);
@@ -38,6 +38,11 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 						<SwitcherLink data={{ "data-switcher-home": "" }} path={homePath([])}>
 							{t("home")}
 						</SwitcherLink>
+						{switcher.pi === undefined ? null : (
+							<SwitcherLink data={{ "data-switcher-pi": "" }} path={switcher.pi.path}>
+								{switcher.pi.name}
+							</SwitcherLink>
+						)}
 						{switcher.groups.map((group) => (
 							<Fragment key={group.key}>
 								<ProjectSwitcher.Separator />
