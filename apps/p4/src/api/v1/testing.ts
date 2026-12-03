@@ -88,8 +88,9 @@ export async function testPlugin(
 	facet: TestedFacet,
 	context: Context,
 ): Promise<TestedPlugin<P4Principal>> {
-	// The test's own folder: its directory and its work root inside, so its close removes only what it made.
-	const own = await mkdtemp(join(tmpdir(), "p4-test-plugin-"));
+	// The test's own folder: its directory and its work root inside, so its close removes only what it made. A real
+	// path, as `ServerRuntime.dataDir` promises (on macOS the temporary folder is behind a link).
+	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-test-plugin-")));
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
 	let server: Host<P4Principal> | undefined;
@@ -334,7 +335,8 @@ async function startTestServer(
 	owned: string | undefined,
 	context: Context,
 ): Promise<TestServer> {
-	const root = owned ?? (await mkdtemp(join(tmpdir(), "p4-test-")));
+	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
+	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p4-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
 	const workRoot = join(root, "work");
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));

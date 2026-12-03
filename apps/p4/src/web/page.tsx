@@ -15,6 +15,7 @@ import * as BaseUiAccordion from "@base-ui/react/accordion";
 import * as BaseUiButton from "@base-ui/react/button";
 import * as BaseUiCollapsible from "@base-ui/react/collapsible";
 import * as BaseUiContextMenu from "@base-ui/react/context-menu";
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import * as BaseUiMergeProps from "@base-ui/react/merge-props";
 import * as BaseUiPopover from "@base-ui/react/popover";
 import * as BaseUiTooltip from "@base-ui/react/tooltip";
@@ -85,6 +86,16 @@ const pageFacet = defineFacet((host) => {
 const root = createRoot(document.getElementById("root")!);
 
 /**
+ * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
+ * to hide native scrollbars, so it renders none and reset.css carries those rules. One provider here covers every
+ * plugin: the Base UI parts on the page are the page bundle's (Elanor's and the host packages), one instance with one
+ * context.
+ */
+function show(page: React.ReactNode): void {
+	root.render(<CSPProvider disableStyleElements>{page}</CSPProvider>);
+}
+
+/**
  * Shows the page signed out (the connection, if any, stops retrying), forgetting `refused`, the token the server
  * refused, if it is still the one kept: another tab may have kept a new one meanwhile (storage is the origin's), which
  * stays.
@@ -93,7 +104,7 @@ function signOut(refused?: string): void {
 	if (refused !== undefined && localStorage.getItem(SIGN_IN_STORAGE) === refused) {
 		localStorage.removeItem(SIGN_IN_STORAGE);
 	}
-	root.render(<SignedOut />);
+	show(<SignedOut />);
 }
 
 /**
@@ -119,7 +130,7 @@ const token = localStorage.getItem(SIGN_IN_STORAGE);
 // The page's history moves through the Navigation API (`page-history.ts`), which every browser p4 serves has (Chrome
 // 102, Safari 26.2, Firefox 147): a feature check, since an older one has none.
 if (!("navigation" in window)) {
-	root.render(<TooOld />);
+	show(<TooOld />);
 } else {
 	// The page's history before anything reads it: one owner and its sheets, the entry keyed (each document its own
 	// screens), through `/v1/web`, the plugins' copy of the base's modules.
@@ -165,7 +176,7 @@ function start(token: string): void {
 			setConnection?.(state);
 		},
 		render: (host) => {
-			root.render(
+			show(
 				<HostProvider host={host}>
 					<Root />
 				</HostProvider>,
