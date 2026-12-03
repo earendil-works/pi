@@ -114,8 +114,12 @@ async function withUploads(
 			// The members `StoreUploads` uses; a cast: the fake is no `BackupUploader` by its private fields.
 			return {
 				committed: () => void fake.committed++,
-				stop: async () => void (fake.stopped = true),
-				close: async () => void (fake.closed = true),
+				stop: async () => {
+					fake.stopped = true;
+				},
+				close: async () => {
+					fake.closed = true;
+				},
 			} as unknown as BackupUploader;
 		},
 		report: (status, target) => reports.push({ status, target }),
