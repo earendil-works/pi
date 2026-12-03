@@ -100,6 +100,7 @@ describe("the bases", () => {
 			[
 				...PROMISED,
 				"plugins/chrome/contract.web.ts",
+				"plugins/coding/contract.web.ts",
 				"plugins/environments/contract.web.ts",
 				"plugins/host-bridge/contract.web.ts",
 				"plugins/layout/contract.web.ts",
