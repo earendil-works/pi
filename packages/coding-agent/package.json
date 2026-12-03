@@ -57,7 +57,7 @@
 		"ignore": "7.0.8",
 		"jiti": "2.7.0",
 		"lovely-mermaid": "0.3.3",
-		"minimatch": "11.0.3",
+		"minimatch": "11.0.9",
 		"proper-lockfile": "4.1.2",
 		"quickjs-wasi": "3.6.2",
 		"semver": "7.8.5",
