@@ -3,11 +3,25 @@
 // view with its piece, or the Settings face; a denied target, and an address naming another path than its real one,
 // the neutral "Not available". Each piece's changes become the page's history: a push is a new entry (`navigate`), a
 // replace corrects the current one (`redirect`), always at the same path with the app's or view's id pinned. A target
-// the page's view host found denied comes as `denied` too (`usePageView` binds the host to what shows).
+// the page's view host found denied comes as `denied` too (`usePageView` binds the host to what shows). While the next
+// address loads, the app shown last stays drawn as it was (the same component, so its frame and its state are kept: a
+// move inside an app doesn't blank or rebuild it); nothing of the next address shows before it is decided. A target an
+// app shows that turns unreadable at the same address (archived while shown) stays in the app, which shows it "Not
+// available" itself (target §21), and comes back there once it is readable again.
 
-import { homePath, navigate, type OnPiece, redirect, type Target, targetPath } from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo } from "react";
-import type { RegisteredApp } from "./apps.ts";
+import {
+	homePath,
+	navigate,
+	type OnPiece,
+	type Route,
+	redirect,
+	type Target,
+	targetPath,
+	useRegistry,
+	useRoute,
+} from "@earendil-works/p4/v1/web";
+import { useCallback, useMemo, useRef } from "react";
+import { Apps, type RegisteredApp } from "./apps.ts";
 import { Settings } from "./contract.web.ts";
 import { useHostedRoute } from "./hosted-route.ts";
 import { HostedShown } from "./hosted-view.tsx";
@@ -16,14 +30,26 @@ import type { PageShown } from "./page-view.ts";
 
 /** What `usePageView()` decided (see the file's head). */
 export function PageViewPart({ page }: { readonly page: PageShown }) {
+	// The app page shown last, kept while the next address loads; another page ends it. Written in the render: it only
+	// ever holds a page that was decided, so a render React drops leaves a valid one.
+	const kept = useRef<AppPage | undefined>(undefined);
+	const apps = useRegistry(Apps);
+	const route = useRoute();
+	// Denied at the address the kept app shows (not an open the view host found denied): the app stays.
+	const inApp = page.kind === "denied" && !page.refused && kept.current !== undefined && shows(kept.current, route);
+	if (page.kind === "app") kept.current = page;
+	else if (page.kind !== "loading" && !inApp) kept.current = undefined;
+	// An app gone from the registry (its plugin removed) isn't kept: it draws nothing of a plugin no longer there.
+	const still = kept.current !== undefined && apps?.byId.get(kept.current.app.app)?.value === kept.current.app;
 	switch (page.kind) {
+		case "loading":
+			return still ? <App page={kept.current!} /> : null;
 		case "me":
 		case "unknown":
-		case "loading":
 		case "nothing":
 			return null;
 		case "denied":
-			return <NotAvailable />;
+			return inApp && still ? <App page={kept.current!} /> : <NotAvailable />;
 		case "app":
 			return <App page={page} />;
 		case "target":
@@ -31,8 +57,31 @@ export function PageViewPart({ page }: { readonly page: PageShown }) {
 	}
 }
 
+/** Whether `page` shows `route`'s target at its path. */
+function shows(page: AppPage, route: Route): boolean {
+	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
+	return page.path.length === route.path.length && page.path.every((row, i) => row.id === route.path[i]);
+}
+
+/** Whether `a` and `b` name the same target, field by field. */
+function sameTarget(a: Target, b: Target): boolean {
+	switch (a.kind) {
+		case "workspace":
+			return b.kind === "workspace" && a.workspace === b.workspace;
+		case "thing":
+			return b.kind === "thing" && a.workspace === b.workspace && a.thing === b.thing;
+		case "person":
+			return b.kind === "person" && a.workspace === b.workspace && a.person === b.person;
+		case "group":
+			return b.kind === "group" && a.workspace === b.workspace && a.group === b.group;
+	}
+}
+
+/** A page an app draws. */
+type AppPage = Extract<PageShown, { readonly kind: "app" }>;
+
 /** The app drawing the main area, its changes at the same path (or home) with its id pinned. */
-function App({ page }: { readonly page: Extract<PageShown, { readonly kind: "app" }> }) {
+function App({ page }: { readonly page: AppPage }) {
 	const { app, target, path } = page;
 	const ids = useMemo(() => path.map(({ id }) => id), [path]);
 	const onPiece = useCallback<OnPiece>(

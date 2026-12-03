@@ -47,7 +47,8 @@ export type PageShown =
 	| { readonly kind: "me" }
 	| { readonly kind: "unknown" }
 	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	/** `refused`: an open the page's view host found denied (the address unchanged); else the address's own target. */
+	| { readonly kind: "denied"; readonly refused: boolean }
 	| { readonly kind: "nothing" }
 	| {
 			readonly kind: "app";
@@ -94,7 +95,7 @@ export function usePageView(): PageShown {
 		if (to !== undefined && to !== location.pathname + location.search) redirect(to);
 	}, [to]);
 	const refused = usePageRefused();
-	return refused ? DENIED : shownOf(decided);
+	return refused ? REFUSED : shownOf(decided);
 }
 
 /**
@@ -174,7 +175,9 @@ type Decided =
 
 const WAIT = { kind: "wait" } as const;
 
-const DENIED = { kind: "denied" } as const;
+const DENIED = { kind: "denied", refused: false } as const;
+
+const REFUSED = { kind: "denied", refused: true } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 
