@@ -1296,6 +1296,11 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   Admin's tree) and one line under its name in its Settings, worded by its workspace kind: `workspacePage`'s
   `fixedLine` ("Part of this session: it can't be removed, moved or linked elsewhere."), else the things layer's "Part
   of this workspace: ...".
+- **A session's agent thing has the session's id** ([ERNDL-1484](https://linear.app/earendil/issue/ERNDL-1484),
+  planned): the session kind's `making` gives its fixed agent thing the session's own id, so a page or server code that
+  knows the session holds its agent in one step, `useThing(AgentKind, session, session)` (server:
+  `self.get(AgentKind.contract, { workspace: session, thing: session })`), with no list read to find it; thing ids and
+  workspace ids never share a key anywhere (lists, rows, marks, indexes), so the same id names both.
 - **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing. In the target: a
   session's agent thing, Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding
   app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned,
@@ -2742,8 +2747,8 @@ decided:
 
   A value at or below the stored one (another device read further) is refused by the mark's rise rule, and the frame
   takes that refusal as done. Nothing marks a session read when it is made.
-- **The model chip** finds the agent thing as the one row of `useThings(session, { of: AgentKind })` (ERNDL-1278,
-  planned).
+- **The model chip** holds the agent thing by the session's id, `useThing(AgentKind, session, session)` (ERNDL-1278,
+  planned; the id rule: ERNDL-1484, planned).
 - **A project's start folder** is its fixed Defaults (section 8), and the first-login ask is the page's (section 25,
   item 6).
 
@@ -2933,8 +2938,7 @@ const { workspace: session } = await projectWs.makeWorkspace({ kind: SessionWork
 host.openTarget({ kind: "workspace", workspace: session }); // takes the sheets' entry, in the app (no useOpenWorkspace)
 
 // the session header's model chip: what was chosen (desired), not what last ran
-const agents = useThings(session, { of: AgentKind });             // the fixed agent thing: the one row of its kind
-const held = useThing(AgentKind, session, agents.kind === "ready" ? agents.rows[0]?.id : undefined);   // 1410 rows
+const held = useThing(AgentKind, session, session);               // its id is the session's (ERNDL-1484, planned)
 const agent = held.kind === "ready" ? held : undefined;
 const settings = useWatch(agent?.ref.settings);                    // what was chosen (desired), not what last ran
 const sessionModel = useWatch(agent?.ref.model);
