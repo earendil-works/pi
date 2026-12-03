@@ -69,7 +69,13 @@ function conformance(): string {
 		routeKeys: ROUTE_KEYS,
 		traces: TRACES,
 	};
-	return formatted(JSON.stringify(cases), "conformance.json");
+	// ASCII only: a character past it written as itself (DEL among them) reached the file as U+FFFD through the
+	// formatter (ERNDL-1199's report), and every host reads `\u` escapes alike.
+	const ascii = JSON.stringify(cases).replace(
+		/[\u007f-\uffff]/gu,
+		(character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
+	return formatted(ascii, "conformance.json");
 }
 
 /** `text` as the repository's formatter writes the file `name` (Biome, its `biome.json`): the check reads them too. */

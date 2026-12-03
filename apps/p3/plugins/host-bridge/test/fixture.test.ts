@@ -26,6 +26,19 @@ describe("the shared fixture", () => {
 			assert.equal(await readFile(`${FIXTURE}${name}`, "utf8"), text, `${name} is stale: run fixture/build.ts`);
 		}
 	});
+
+	it("holds the conformance cases as they are written, character for character", async () => {
+		// ERNDL-1199's report: DEL reached the file as U+FFFD through the formatter, and the fresh build did too.
+		const committed: unknown = JSON.parse(await readFile(`${FIXTURE}conformance.json`, "utf8"));
+		assert.deepEqual(committed, {
+			spec: "ERNDL-1474",
+			version: 1,
+			hostMessages: HOST_MESSAGES,
+			pageMessages: PAGE_MESSAGES,
+			routeKeys: ROUTE_KEYS,
+			traces: TRACES,
+		});
+	});
 });
 
 describe("the conformance cases", () => {

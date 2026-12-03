@@ -443,7 +443,7 @@
 		{ "key": "/a%5Cb", "own": false },
 		{ "key": "/a#top", "own": false },
 		{ "key": "/a\u0001", "own": false },
-		{ "key": "/a�", "own": false },
+		{ "key": "/a\u007f", "own": false },
 		{ "key": "/a/../b", "own": false },
 		{ "key": "/a/./b", "own": false },
 		{ "key": "/a/%2e%2e/b", "own": false },
