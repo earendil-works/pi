@@ -133,7 +133,7 @@ const DEV_CASE = { timeout: 600_000 };
 test(
 	"manual button/CLI reloads are atomic during streaming; explicit restarts preserve workers and inputs",
 	DEV_CASE,
-	async () => {
+	async (t) => {
 		const directory = await mkdtemp(join(tmpdir(), "p2-dev-"));
 		const project = join(directory, "apps/p2");
 		await mkdir(join(project, "scripts"), { recursive: true });
@@ -196,6 +196,8 @@ test(
 		child.stderr.on("data", (chunk: Buffer) => {
 			log += chunk.toString();
 		});
+		// A case that timed out never reaches its catch: its dev server's log is printed then.
+		t.signal.addEventListener("abort", () => console.error(log));
 		const ports = () => [...log.matchAll(/p2: http:\/\/127\.0\.0\.1:(\d+)/g)].map((match) => Number(match[1]));
 		let browser: Host | undefined;
 		let page: Browser | undefined;
@@ -629,7 +631,7 @@ test(
 	},
 );
 
-test("a forced dev restart reaps locked workers before resuming their stores", DEV_CASE, async () => {
+test("a forced dev restart reaps locked workers before resuming their stores", DEV_CASE, async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), "p2-dev-forced-restart-"));
 	const project = join(directory, "apps/p2");
 	const dataDir = join(directory, "data");
@@ -687,6 +689,8 @@ test("a forced dev restart reaps locked workers before resuming their stores", D
 	child.stderr.on("data", (chunk: Buffer) => {
 		log += chunk.toString();
 	});
+	// A case that timed out never reaches its catch: its dev server's log is printed then.
+	t.signal.addEventListener("abort", () => console.error(log));
 	const ports = () => [...log.matchAll(/p2: http:\/\/127\.0\.0\.1:(\d+)/g)].map((match) => Number(match[1]));
 	let browser: Host | undefined;
 	let oldWorkerPid: number | undefined;
