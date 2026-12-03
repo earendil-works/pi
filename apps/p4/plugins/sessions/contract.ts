@@ -81,7 +81,7 @@ export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step:
 
 /**
  * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
- * run is set; failed or stopped (an abort: Stop, or the session's work ended) by the newest run's failure, its reason
+ * run is set; failed or stopped (an abort: Stop) by the newest run's failure, its reason
  * Durable's code (`runFailure.reason`) and its detail the text that came with it; idle otherwise.
  */
 export const RunState = union([
@@ -168,13 +168,14 @@ export const AgentKind = defineThing("sessions.agent", {
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), for: "all" },
-		// An editing tick gives the reading one (target §3): nobody writes to agents whose transcripts they can't see.
+		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
+		// can't see.
 		send: { label: messages.message("tickSend"), for: "people", gives: ["read"] },
 		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"] },
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "all",
-			gives: ["setModel", "moveLocation", "setCompaction"],
+			gives: ["read", "setModel", "moveLocation", "setCompaction"],
 		},
 	},
 	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },

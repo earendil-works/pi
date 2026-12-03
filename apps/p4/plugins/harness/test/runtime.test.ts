@@ -462,18 +462,6 @@ describe("busy", () => {
 	});
 });
 
-/** A direct tool that waits until its call is aborted: a run under way. */
-const holdOn = defineTool({
-	name: "hold_on",
-	direct: true,
-	description: "Waits.",
-	parameters: obj({}),
-	execute: async (_args, _api, ctx) => {
-		await untilAborted(ctx);
-		return { output: [{ type: "text", text: "done" }] };
-	},
-});
-
 describe("interface-wide parts", () => {
 	it("are called with the things the holding lists at their slot, installed under it, called again with none once the holding drops them", async () => {
 		const Gadget = defineInterface("test.gadget", { version: 1, ticks: {} });
@@ -506,57 +494,142 @@ describe("interface-wide parts", () => {
 });
 
 describe("the session's work ended", () => {
-	it("aborts a run under way, refuses sends, keeps the worker up for nothing; restored, it takes sends again", async () => {
-		const plugin = defineFacet((_host, self) =>
-			self.contribute(HarnessPlugins, [defineExtension({ name: "test.waits", tools: [holdOn], tasks: [Sleeper] })]),
-		);
-		world = await harnessWorld(context, {
-			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
-			settings: SETTINGS,
-			facets: [{ name: "test.plugin", facet: plugin }],
-		});
-		const harness = await world.harness(context);
-		const busy = await world.host.registry(WorkerBusy, context);
-		FAUX.setResponses([fauxAssistantMessage([fauxToolCall("hold_on", {})], { stopReason: "toolUse" })]);
-		const running = await harness.submit(undefined, { text: "go", requestId: "r-run" }, context);
-		// Stored work the session won't resume: a sleep with a deadline.
-		await harness.durable.commit(
-			(tx) =>
-				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
-			context,
-		);
+	it("freezes the work: Durable closed, the worker stopped, sends refused; restored, a new worker resumes the run mid-tool and the queued input", async () => {
+		const first = await toolsWorld();
+		world = first;
+		const harness = await first.harness(context);
+		const id = await submitRun(harness, "r-frozen");
+		await entered.promise;
+		// Queued behind the run (a follow-up): kept across the archive.
+		const queued = await harness.submit(undefined, { text: "and then", requestId: "r-queued" }, context);
+		first.settle({ ...SETTINGS, ended: true });
 		await eventually(
-			() => busy.value,
-			(value) => value === 1,
-		);
-		world.settle({ ...SETTINGS, ended: true });
-		const settled = await (await harness.durable.submission(running, context))!.wait(context);
-		assert.deepEqual(
-			[settled.status, settled.status === "unanswered" ? settled.reason : undefined],
-			["unanswered", "aborted"],
-		);
-		await eventually(
-			() => busy.value,
-			(value) => value === 0,
+			() => first.closes(),
+			(count) => count === 1,
 		);
 		await assert.rejects(
 			harness.submit(undefined, { text: "again", requestId: "r-again" }, context),
 			(error) => isChordError(error, "forbidden") && /work ended/.test(error.message),
 		);
-		world.settle(SETTINGS);
-		FAUX.setResponses([fauxAssistantMessage("back")]);
-		const back = await harness.submit(undefined, { text: "back", requestId: "r-back" }, context);
-		assert.equal((await (await harness.durable.submission(back, context))!.wait(context)).status, "done");
+		// Closed: Durable takes no further work.
+		await assert.rejects(harness.durable.inspect(context));
+		await first.stop(context);
+		// Restored: the next worker opens the store and resumes where the work was (the interrupted call answered as
+		// interrupted, the run to its answer, then the queued input).
+		FAUX.setResponses([fauxAssistantMessage([fauxText("done")]), fauxAssistantMessage([fauxText("then")])]);
+		world = await toolsWorld({ at: first.path });
+		try {
+			const resumed = await world.harness(context);
+			assert.equal(await settled(resumed, id), "done");
+			assert.equal(await settled(resumed, queued), "done");
+			assert.deepEqual((await transcript(resumed)).answers.slice(-2), ["done", "then"]);
+		} finally {
+			await first.close(context);
+		}
 	});
 
-	// Astra, ERNDL-1250 non-core round: a send whose conversation lookup returned after the end and its abort was
-	// submitted and ran.
-	it("refuses a send whose conversation lookup returns after the work ended and its abort ran", async (t) => {
+	it("runs nothing after the end on a harness not resumed yet: a pending background task waits for the restore", async () => {
+		const plugin = {
+			name: "test.napping",
+			facet: defineFacet((_host, self) =>
+				self.contribute(HarnessPlugins, [defineExtension({ name: "test.napping", tasks: [Napper] })]),
+			),
+		};
+		// No holding yet: the harness waits for it, so nothing resumed.
+		const first = await harnessWorld(context, { settings: SETTINGS, facets: [plugin] });
+		world = first;
+		const harness = await first.harness(context);
+		const task = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Napper, null, {
+					ownership: { kind: "conversation" },
+					conversationId: ROOT_CONVERSATION_ID,
+					background: true,
+				}),
+			context,
+		);
+		assert.equal((await harness.durable.inspect(context)).scheduling, "paused");
+		first.settle({ ...SETTINGS, ended: true });
+		await eventually(
+			() => first.closes(),
+			(count) => count === 1,
+		);
+		await first.stop(context);
+		// The next worker, before it resumes: the task never ran (it would be asleep or done).
+		world = await harnessWorld(context, { settings: SETTINGS, facets: [plugin], at: first.path });
+		try {
+			const next = await world.harness(context);
+			const inspected = await next.durable.inspect(context);
+			assert.deepEqual(
+				[inspected.scheduling, inspected.tasks.find(({ record }) => record.id === task)?.state.kind],
+				["paused", "pending"],
+			);
+			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+			await eventually(
+				() => next.durable.getTask(task, context),
+				(record) => record?.state.status === "terminal",
+			);
+		} finally {
+			await first.close(context);
+		}
+	});
+
+	it("resumes nothing when the work ended while the harness waited for readiness", async (t) => {
+		// No holding: the harness and a send wait for it.
+		world = await harnessWorld(context, { settings: SETTINGS });
+		const harness = await world.harness(context);
+		const resume = t.mock.method(harness.durable, "resume");
+		// The end's close held, so a resume made at readiness's end would still reach an open Durable.
+		const closing = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const close = harness.durable.close.bind(harness.durable);
+		t.mock.method(harness.durable, "close", async (...args: Parameters<typeof close>) => {
+			closing.resolve();
+			await release.promise;
+			return close(...args);
+		});
+		try {
+			const pending = harness.submit(undefined, { text: "while waiting", requestId: "r-waiting" }, context);
+			world.settle({ ...SETTINGS, ended: true });
+			await closing.promise;
+			// The send's wait ended with the harness's own (both end at the end): the harness's went on before it.
+			await assert.rejects(pending, (error) => isChordError(error, "forbidden") && /work ended/.test(error.message));
+			assert.equal(resume.mock.callCount(), 0);
+		} finally {
+			release.resolve();
+		}
+	});
+
+	it("ends a send's wait for readiness at the end: refused at once, not after the ready bound", async () => {
+		// No holding: a send waits for it (up to the ready bound, 10 s).
+		world = await harnessWorld(context, { settings: SETTINGS });
+		const harness = await world.harness(context);
+		const pending = harness.submit(undefined, { text: "while waiting", requestId: "r-waiting" }, context);
+		world.settle({ ...SETTINGS, ended: true });
+		// A deadline for the refusal well inside the ready bound: past it, the end didn't end the wait.
+		const deadline = Promise.withResolvers<"still waiting">();
+		const timer = setTimeout(() => deadline.resolve("still waiting"), 2_000);
+		try {
+			const outcome = await Promise.race([
+				pending.then(
+					() => "sent",
+					(error: unknown) =>
+						isChordError(error, "forbidden") && /work ended/.test(error.message) ? "refused" : error,
+				),
+				deadline.promise,
+			]);
+			assert.equal(outcome, "refused");
+		} finally {
+			clearTimeout(timer);
+		}
+	});
+
+	// Astra, ERNDL-1250 non-core round: a send whose conversation lookup returned after the end was submitted and ran.
+	it("refuses a send whose conversation lookup returns after the work ended", async (t) => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		const harness = await world.harness(context);
 		const looked = Promise.withResolvers<void>();
 		const unblock = Promise.withResolvers<void>();
-		const aborted = Promise.withResolvers<void>();
 		const root = harness.durable.root.bind(harness.durable);
 		t.mock.method(harness.durable, "root", async (...args: Parameters<typeof root>) => {
 			const target = await root(...args);
@@ -564,24 +637,14 @@ describe("the session's work ended", () => {
 			await unblock.promise;
 			return target;
 		});
-		// The end's abort of the top-level conversation, seen once it finished.
-		const conversation = harness.durable.conversation.bind(harness.durable);
-		t.mock.method(harness.durable, "conversation", async (...args: Parameters<typeof conversation>) => {
-			const target = await conversation(...args);
-			if (target !== undefined) {
-				const abort = target.abort.bind(target);
-				t.mock.method(target, "abort", async (...rest: Parameters<typeof abort>) => {
-					const done = await abort(...rest);
-					aborted.resolve();
-					return done;
-				});
-			}
-			return target;
-		});
 		const pending = harness.submit(undefined, { text: "across the end", requestId: "r-across" }, context);
 		await looked.promise;
 		world.settle({ ...SETTINGS, ended: true });
-		await aborted.promise;
+		await until(
+			await world.host.registry(SessionSettings, context),
+			(value) => value?.ended === true,
+			within("the end", context),
+		);
 		unblock.resolve();
 		await assert.rejects(pending, (error) => isChordError(error, "forbidden") && /work ended/.test(error.message));
 	});

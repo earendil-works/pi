@@ -1469,7 +1469,8 @@ problem and recommendation.
      with Write given, ✕ on Read leaves Read in effect ("given by Write"). Defaults keep the reading tick beside the
      editing one where withholding the editing tick should leave a reader. Ticks that change plain state or manage (the
      agent thing's Configure and Archive) are not editing ticks of what Read shows and give no Read: the agents' default
-     Configure must not open every session's transcripts to them. Rejected: listing Read's members again under Write
+     Configure must not open every session's transcripts to them (amended by 207: Configure gives Read, as at a session
+     the Agents party is its own agents only). Rejected: listing Read's members again under Write
      (two lists that drift); leaving Write without Read possible (a writer adding notes they can't see).
 
 191. DECIDED (Mario, 2026-12-02, with item 190): **the agent thing's Model & location tick is Configure,
@@ -1976,9 +1977,17 @@ builds it.
      - **The base records each session's current worker** (`ServerRuntime.currentWorker`, set at the route's open,
        cleared at that link's close), which the fence compares a report's incarnation with, and gives the runner the
        route uses (`ServerRuntime.runner`, the wraps composed over it) for the agent thing's removal and the sweep.
-     - **Archived through `Gives`:** `OwnAgent` admits a session's worker while the session is a workspace of the
+     - **Archived freezes the work:** `OwnAgent` admits a session's worker while the session is a workspace of the
        World (the server's `Gives` answer at it), so an archive or a removal denies it and the worker's settings say
-       `ended`. A send whose conversation lookup returns after the end is refused at its write.
+       `ended`; the harness then closes Durable (no invocation runs once that resolved; stopped tasks back to pending,
+       no outcome; queued inputs kept) and stops the worker, and a worker after a restore reopens and resumes where the
+       work was. Sends are refused from the end on. Rejected: aborting the top-level conversations (Durable's
+       conversation abort enables scheduling first, so a harness not resumed yet started work at the end; and it
+       left background work running), aborting with background work too (the same, and it ends background subagents),
+       aborting each live task (holds only while scheduling is paused), and closing with abort marks resumed at the
+       restore (it repeats Durable's selection, and the session would come back idle).
+     - **Configure includes Read:** the agent thing's `configure` gives `read` as an editing tick gives the reading one
+       (amends 190); the agents' default stays, since at a session, a leaf, the Agents party is its own agents only.
      - **The reporter follows the session's settings:** a move changes only them, and the next report reads each
        conversation's location again.
      - **The holding per part and binding:** one reference per held thing and selected binding; a kind's part and

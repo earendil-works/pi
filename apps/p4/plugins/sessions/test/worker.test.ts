@@ -45,6 +45,8 @@ import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES } from "./
 
 let s: SessionsServer;
 let w: HarnessWorld | undefined;
+/** Workers stopped for a next one on their store: removed after it. */
+let stopped: HarnessWorld[] = [];
 
 beforeEach(async () => {
 	s = await sessionsServer(context, [DEVICES, ...WITH_MACHINES]);
@@ -53,6 +55,8 @@ beforeEach(async () => {
 afterEach(async () => {
 	await w?.close(context);
 	w = undefined;
+	for (const last of stopped) await last.close(context);
+	stopped = [];
 	await s.close();
 });
 
@@ -91,6 +95,25 @@ const FixedSleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, nul
 	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
 });
 
+/** How often `Counted`'s first phase ran (in any worker of the test). */
+let counted = 0;
+
+/** A sleep of 300 ms whose first phase counts its runs. */
+const Counted = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
+	name: "test.counted",
+	version: 1,
+	initial: () => ({ phase: "sleep" }),
+	phases: {
+		sleep: (_task, runtime, ctx) => {
+			counted++;
+			return runtime.sleepUntil(runtime.now() + 300, { phase: "end" }, ctx);
+		},
+		end: (_task, runtime, ctx) =>
+			runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx),
+	},
+	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+});
+
 /** The test's worker facet: the device kind registered, a part over the interface, the sleeper. */
 const parts = defineFacet((_host, self) => {
 	thingHarness(self, Local);
@@ -98,15 +121,18 @@ const parts = defineFacet((_host, self) => {
 		called.devices = things.map(({ thing }) => thing);
 		return {};
 	});
-	self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper] })]);
+	self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper, Counted] })]);
 	contribute(_host, "test.subagents", (object) => {
 		named = object.writable<SessionAgentsMap>(new Map());
 		object.contribute(SessionAgents, named);
 	});
 });
 
-/** Session `session`'s worker, linked to the sessions server, as the current worker the base records. */
-async function workerOf(session: string): Promise<HarnessWorld> {
+/**
+ * Session `session`'s worker, linked to the sessions server, as the current worker the base records; with `at`, on the
+ * store a stopped worker left (the next worker).
+ */
+async function workerOf(session: string, at?: string): Promise<HarnessWorld> {
 	w = await harnessWorld(context, {
 		session: false,
 		sessionId: session,
@@ -115,9 +141,18 @@ async function workerOf(session: string): Promise<HarnessWorld> {
 			{ name: SESSIONS, facet: sessionsWorker },
 			{ name: "test.parts", facet: parts },
 		],
+		...(at === undefined ? {} : { at }),
 	});
 	s.current.set(session, w.host.incarnation);
 	return w;
+}
+
+/** Stops the current worker (as its close does) and starts the next one on its store: a worker after a restore. */
+async function nextWorker(session: string): Promise<HarnessWorld> {
+	const last = w!;
+	await last.stop(context);
+	stopped.push(last);
+	return workerOf(session, last.path);
 }
 
 describe("the settings", () => {
@@ -159,6 +194,141 @@ describe("the settings", () => {
 		assert.equal(defaults?.conversations, moved?.conversations);
 		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
 		await until(settings, (value) => value?.conversations.size === 0, within("the move dropped", context));
+	});
+});
+
+describe("an archive freezes the session's work", () => {
+	it("closes Durable and stops the worker; the worker after the restore resumes a background sleep due meanwhile", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const settings = await worker.host.registry(SessionSettings, context);
+		await until(settings, (value) => value?.ended === false, within("the settings", context));
+		const harness = await worker.harness(context);
+		counted = 0;
+		const task = await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Counted, null, {
+					ownership: { kind: "conversation" },
+					conversationId: ROOT_CONVERSATION_ID,
+					background: true,
+				}),
+			context,
+		);
+		await until(harness.deadline, ({ at }) => at !== undefined, within("the sleep armed", context));
+		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await eventually(
+			() => worker.closes(),
+			(count) => count === 1,
+		);
+		await assert.rejects(harness.durable.inspect(context));
+		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+		const next = await nextWorker(session);
+		const resumed = await next.harness(context);
+		await eventually(
+			() => resumed.durable.getTask(task, context),
+			(record) => record?.state.status === "terminal",
+		);
+		assert.equal(counted, 1, "its first phase ran once, before the archive");
+	});
+
+	// Astra, ERNDL-1250 keeper delta recheck: the end's abort enabled scheduling on a harness not resumed yet, and a
+	// pending background task ran while the session stayed archived.
+	it("runs nothing after the end on a worker not resumed yet: a pending background task waits for the restore", async (t) => {
+		const session = await s.session("Robot");
+		const gate = holdMembersFollow(t);
+		const starting = workerOf(session);
+		await gate.reached;
+		try {
+			const worker = await starting;
+			const harness = await worker.harness(context);
+			counted = 0;
+			const task = await harness.durable.commit(
+				(tx) =>
+					tx.createTask(Counted, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+						background: true,
+					}),
+				context,
+			);
+			assert.equal((await harness.durable.inspect(context)).scheduling, "paused");
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await eventually(
+				() => worker.closes(),
+				(count) => count === 1,
+			);
+			gate.release();
+			// Closed: nothing of this worker runs any more, and nothing ran.
+			assert.equal(counted, 0);
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			const next = await nextWorker(session);
+			const resumed = await next.harness(context);
+			await eventually(
+				() => resumed.durable.getTask(task, context),
+				(record) => record?.state.status === "terminal",
+			);
+			assert.equal(counted, 1);
+		} finally {
+			gate.release();
+		}
+	});
+
+	// Astra, ERNDL-1250 keeper delta recheck: archived, restored before the first follow, archived again, the follower
+	// reloaded while denied; restored, the latest choices.
+	it("follows archive and restore flapping, a reload while denied included; restored, the latest choices", async (t) => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const gate = holdMembersFollow(t);
+		const starting = workerOf(session);
+		await gate.reached;
+		try {
+			const worker = await starting;
+			const settings = await worker.host.registry(SessionSettings, context);
+			const own = worker.host.hold(OwnAgent, { session }, context);
+			const archive = (archived: boolean) =>
+				s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+			try {
+				await archive(true);
+				await until(settings, (value) => value?.ended === true, within("the first end", context));
+				gate.release();
+				await archive(false);
+				await until(own.state, (state) => state.kind === "live", within("the first restore", context));
+				await archive(true);
+				await until(own.state, (state) => state.kind === "failed", within("the second denial", context));
+				await worker.reload(SESSIONS, context);
+				await until(settings, (value) => value?.ended === true, within("ended after the reload", context));
+				const location = { machine: "box", folder: "/w" };
+				await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+				await archive(false);
+				await until(
+					settings,
+					(value) =>
+						value?.ended === false && value.conversations.get(MAIN_CONVERSATION)?.location?.folder === "/w",
+					within("the latest choices", context),
+				);
+				assert.ok(worker.closes() >= 1, "the first end closed Durable and stopped the worker");
+				assert.deepEqual(
+					worker.errors.filter((error) => error.kind === "routine_failed"),
+					[],
+				);
+			} finally {
+				own.release();
+			}
+		} finally {
+			gate.release();
+		}
+	});
+
+	it("closes Durable and stops the worker once the session is removed", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const settings = await worker.host.registry(SessionSettings, context);
+		await until(settings, (value) => value?.ended === false, within("the settings", context));
+		await s.n.things.removeWorkspace({ workspace: session }, context);
+		await eventually(
+			() => worker.closes(),
+			(count) => count === 1,
+		);
 	});
 });
 
@@ -223,17 +393,21 @@ describe("the settings while their members open", () => {
 });
 
 /**
- * Holds back every frame the worker sends the server from its first follow of an `OwnAgent` member on, in order, until
- * `release`; the server's frames still reach the worker (a denial among them).
+ * Holds back every frame the first worker sends the server from its first follow of an `OwnAgent` member on, in order,
+ * until `release`; the server's frames still reach the worker (a denial among them). A later worker's link is not held.
  */
 function holdMembersFollow(t: TestContext): { readonly reached: Promise<void>; release(): void } {
 	const reached = Promise.withResolvers<void>();
 	let release = () => {};
+	/** Whether the first worker's link was accepted. */
+	let first = false;
 	const accept = s.n.host.accept.bind(s.n.host);
 	t.mock.method(
 		s.n.host,
 		"accept",
 		(to: Link, ...rest: Parameters<typeof accept> extends [Link, ...infer R] ? R : never) => {
+			if (first) return accept(to, ...rest);
+			first = true;
 			const gated: Link = {
 				send: (bytes) => to.send(bytes),
 				onMessage: (listener) => {

@@ -7,8 +7,9 @@
 // harness (`SessionHarness`), Durable's run settings and what keeps the worker alive (`WorkerBusy`): a runnable task,
 // or an armed sleep (`wakeups.ts`; Durable §5.6: without the server taking over its wakes, the process that sleeps
 // stays up and wakes the sleep itself). Once the session's work ended (`SessionSettings.ended`: archived or removed)
-// it aborts every top-level conversation, refuses sends, resumes nothing and keeps the worker up for nothing, so the
-// runner's idle stop ends it; stored work stays, and a session restored while its worker runs takes sends again.
+// it freezes the work: it closes Durable (no invocation runs once that resolved; the tasks it stopped are written back
+// as pending, no outcome; queued inputs kept) and stops the worker. A worker started after a restore opens Durable
+// again and resumes where it was, as after any worker stop.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -60,6 +61,9 @@ import { Wakeups } from "./wakeups.ts";
  */
 export const READY_MS = 10_000;
 
+/** Why a wait for readiness ended early: the session's work ended. */
+const ENDED = new Error("harness: the session's work ended");
+
 /** What a withdrawn holding leaves the session object: no things (the same map each time). */
 const NO_THINGS: Holding["things"] = new Map();
 
@@ -94,7 +98,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const changed = (): void => changes.set(changes.value + 1);
 	const deadline = self.writable<Deadline>({ at: undefined });
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
-	/** Whether the session's work ended (archived or removed): nothing resumes or keeps the worker up, sends refused. */
+	/** Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused. */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
 	/** What the session object answers: the holding last applied; withdrawn, its workspace only (no things kept). */
 	let held: Holding | undefined;
@@ -134,12 +138,17 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 * model; settings known as none don't delay). A give started while the settings were waited for (a model provider
 	 * added) is waited for too, then the settings again, as its models may offer a choice still to write; settings that
 	 * changed meanwhile ask the parts' readiness again (a new choice may wait for its model's definition). Past the
-	 * bound, or on a failure, it goes on, reported; the caller's own cancellation stays one and lets go of the caller at
-	 * once (each shared wait a `Completion` the caller leaves).
+	 * bound, or on a failure, it goes on, reported; the session's work ending ends it at once, unreported; the caller's own
+	 * cancellation stays one and lets go of the caller at once (each shared wait a `Completion` the caller leaves).
 	 */
 	const ready = async (context: Context): Promise<void> => {
 		const { context: bound, cancel } = withCancel(context);
 		const timer = setTimeout(() => cancel(new Error(`not ready in ${READY_MS} ms`)), READY_MS);
+		// The end stops the wait: its Durable is closing, and what waited goes no further. (Rejects at the wait's end.)
+		until(ended, (over) => over, bound).then(
+			() => cancel(ENDED),
+			() => {},
+		);
 		let waiting = "the holding";
 		try {
 			await until(holding, (value) => value !== undefined, bound);
@@ -157,6 +166,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			}
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;
+			if (ended.value) return;
 			const why = bound.abortSignal?.aborted === true ? `not ready in ${READY_MS} ms` : "failed";
 			reportError(`p4 harness: ${runtime.value.session}: ${waiting} ${why}`, error, BACKGROUND_CONTEXT);
 		} finally {
@@ -166,7 +176,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	self.contribute(
 		WorkerBusy,
-		self.derive([active, deadline, ended], ([now, { at }, over]) => (!over && (now || at !== undefined) ? 1 : 0)),
+		self.derive([active, deadline], ([now, { at }]) => (now || at !== undefined ? 1 : 0)),
 	);
 	self.on(holding, apply);
 	self.on(parts, apply);
@@ -174,22 +184,21 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	self.on(plugins, ({ value }) => opened.value.parts.plugins(value));
 	// The settings are written into the conversations' agents when they or the models change, never at a submit.
 	self.on(settings, changed);
-	self.on(changes, (_value, ctx) => opened.value.settings.follow(ctx));
+	// Nothing is written once the work ended: its Durable is closing.
+	self.on(changes, (_value, ctx) => (ended.value ? undefined : opened.value.settings.follow(ctx)));
 	// The work the last worker left resumes once what the agent holds is applied and ready, unless the session's work
-	// ended; a session restored while its worker still runs resumes then.
-	let started = false;
+	// ended meanwhile (its Durable is closing).
 	self.onLive(async (ctx) => {
 		await ready(ctx);
-		started = true;
 		if (!ended.value) wakeups.resumed();
 	});
+	// The end freezes the work (Durable's close, not an abort: an abort enables scheduling first, so a paused harness
+	// would start work at the end) and stops the worker; a restore starts a new one, which resumes.
 	self.on(ended, async ({ value: over }, ctx) => {
-		if (!over) {
-			if (started) wakeups.resumed();
-			return;
-		}
+		if (!over) return;
 		wakeups.close();
-		await abortTopLevel(opened.value.durable, ctx);
+		await opened.value.durable.close(ctx);
+		runtime.value.close();
 	});
 	/** Refuses a send once the session's work ended. */
 	const refuseEnded = (): void => {
@@ -211,32 +220,13 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 					? await durable.root(context)
 					: await durable.conversation(conversationId(conversation), context);
 			if (target === undefined) throw invalid("args", `harness: no conversation ${conversation}`);
-			// Again at the write: the work may have ended (and its abort run) while the conversation was looked up; a send
-			// submitted before the end is one the abort covers.
+			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
+			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
 			return (await target.submit({ type: "input", content: text, requestId }, context)).id;
 		},
 	};
 	self.contribute(SessionHarness, harness);
-}
-
-/** How many conversation records a scan reads at a time: a batch, every conversation visited. */
-const SCAN_PAGE = 100;
-
-/**
- * Aborts every top-level conversation (no owner) of `durable`: queued inputs withdrawn, queued writes kept, the tasks
- * of its current work aborted (Durable's `Conversation.abort`); stored work stays.
- */
-async function abortTopLevel(durable: Harness, context: Context): Promise<void> {
-	let page = await durable.commit((tx) => tx.scanConversations({}, SCAN_PAGE), context);
-	for (;;) {
-		for (const record of page.items) {
-			if (record.owner === undefined) await (await durable.conversation(record.id, context))?.abort(context);
-		}
-		const next = page.next;
-		if (next === undefined) return;
-		page = await durable.commit((tx) => tx.scanConversations({}, SCAN_PAGE, next), context);
-	}
 }
 
 /** The registries and writables the harness opens with, read at each use. */

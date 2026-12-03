@@ -1373,7 +1373,7 @@ export const AgentKind = defineThing("sessions.agent", {
     read: { label: m("tickRead"), for: "all" },                                     // see the transcripts (gives no member)
     send: { label: m("tickSend"), for: "people", gives: ["read"] },                 // write to the agents; includes Read
     stop: { label: m("tickStop"), for: "people", gives: ["read"] },                 // stop a run; includes Read
-    configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation", "setCompaction"] },   // no Read
+    configure: { label: m("tickConfigure"), for: "all", gives: ["read", "setModel", "moveLocation", "setCompaction"] },
     // archive: { label: m("tickArchiveAgents"), for: "all", gives: ["archiveAgent"] } (ERNDL-1266, planned)
   },
   defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },   // "archive": ERNDL-1266
@@ -1387,7 +1387,7 @@ export const ConversationSetting = obj({ conversation: ConversationKey, model: o
 export const RunState = union([
   obj({ kind: lit("busy"), work: opt(Work) }),          // Work: since, rounds, step (thinking | tools{names} | compacting | working)
   obj({ kind: lit("failed"), reason: str(), detail: opt(str()) }),
-  obj({ kind: lit("stopped"), reason: opt(str()) }),    // Stop, or the session's work ended
+  obj({ kind: lit("stopped"), reason: opt(str()) }),    // Stop
   obj({ kind: lit("idle") }),
 ]);
 ```
@@ -1395,9 +1395,10 @@ export const RunState = union([
 - **Send is every message:** a turn, a steering message during a run, a queued follow-up all need Send, and Send
   includes Read (an editing tick includes the reading one, section 3): nobody writes to agents whose transcripts they
   can't see. Stop includes Read the same way.
-- **Configure (`configure`) gives the session's settings, no Read:** the methods that choose models, locations and a
-  conversation's compaction. The agents hold it by default to switch their own model or move, which must not open
-  every session's transcripts to them.
+- **Configure (`configure`) gives the session's settings and includes Read:** the methods that choose models,
+  locations and a conversation's compaction, and Read, as an editing tick includes the reading one (section 3). The
+  agents hold it by default to switch their own model or move; at a session, a leaf, the Agents party is that session's
+  own agents only (section 11), so no other session's agent reads its transcripts by it.
 - **The conversations and their choices are whole lists:** a screen shows a session's conversations whole, so
   `conversations` and `settings` come whole and live, with no `more`: A's server object reads each with
   `self.list(name, source)` without options (Chord's list read whole), followed only while watched.
@@ -1593,15 +1594,19 @@ The World's `attention` keeps `"needs-you"` as a value; a session sets it nowher
 
 Archiving S is the parent's `Workspace` (section 8; archived means unreadable until restored).
 What the session does with it:
-- **Its work ends once S is no longer held:** `OwnAgent` admits worker S only while S is a workspace of the World (the
-  server's `Gives { S, server }` answer, which an archived or removed workspace doesn't have); when S is archived (or
-  removed) it is denied, and the worker's settings publish
-  `SessionSettings.ended`: every top-level conversation is aborted, sends are refused, nothing resumes, and the idle
-  stop ends the worker. Stored work stays. A send whose conversation lookup returns after the end is refused at its
-  write.
+- **Its work freezes once S is no longer held:** `OwnAgent` admits worker S only while S is a workspace of the World
+  (the server's `Gives { S, server }` answer, which an archived or removed workspace doesn't have); when S is archived
+  (or removed) it is denied, the worker's settings publish `SessionSettings.ended`, and the harness closes Durable and
+  stops the worker. Durable's close starts nothing (an abort would enable scheduling first, so a harness not resumed
+  yet would start work at the end): once it resolved, no invocation runs; the tasks it stopped are written back as
+  pending, with no outcome, and queued inputs stay queued. Background work (ERNDL-1266's subagents) freezes the same
+  way. A send is refused from the end on, also one whose conversation lookup returns after it.
 - **Nobody reaches an archived session:** no hold reaches it and no route starts its worker; its transcript is read
   again once it is restored. A's rows stay in A's store; its World rows leave with S and come back on Restore.
-- **A restored session** resumes with its next send, when it is opened, or at the next start pass (below).
+- **A restored session** gets a worker at its next send, when it is opened, or at the next start pass (below); it
+  opens Durable and resumes where the work was, as after any worker stop: a run goes on (a replay-safe tool call runs
+  again, an unsafe one is answered as interrupted, a generation is retried), then the queued inputs. A session that
+  should come back idle is a later, explicit abort after the reopen.
 
 ### Models and locations: one writer
 

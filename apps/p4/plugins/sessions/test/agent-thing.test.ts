@@ -1,5 +1,5 @@
 // The agent thing (target §9; ERNDL-1250 tests 1, 2, 9): its ticks (Read; Send and Stop including Read; Configure
-// giving the choices' writes and no Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
+// giving the choices' writes and Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
 // private session's agent thing without Everyone's); reading it (model, location, choices, the conversations) starts no
 // worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
 // the choices' writes go through Configure.
@@ -33,13 +33,13 @@ const conversation = (key: string, lastActivity: number): ConversationInfo => ({
 });
 
 describe("the kind", () => {
-	it("has Read, Send and Stop including Read, and Configure giving the choices' writes and no Read", () => {
+	it("has Read, Send and Stop including Read, and Configure giving the choices' writes and Read", () => {
 		const ticks = Object.fromEntries(ticksOf(AgentKind.contract).map(({ name, gives }) => [name, [...gives].sort()]));
 		assert.deepEqual(ticks, {
 			read: [],
 			send: ["read"],
 			stop: ["read"],
-			configure: ["moveLocation", "setCompaction", "setModel"],
+			configure: ["moveLocation", "read", "setCompaction", "setModel"],
 		});
 		assert.deepEqual(AgentKind.info.defaultTicks, {
 			everyone: ["read", "send"],
@@ -48,7 +48,7 @@ describe("the kind", () => {
 		});
 	});
 
-	it("gives a person present Read and Send, the session's agents Configure; a private session's outsider nothing", async () => {
+	it("gives a person present Read and Send, the session's agents Configure (and the Read it gives); a private session's outsider nothing", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
@@ -56,6 +56,7 @@ describe("the kind", () => {
 		assert.deepEqual(await s.n.granted({ kind: "worker", session }, session, agent), [
 			"configure",
 			"moveLocation",
+			"read",
 			"setCompaction",
 			"setModel",
 		]);

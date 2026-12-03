@@ -103,7 +103,7 @@ Read without Send on A.
 | Read (`read`) | people and agents | see the transcripts (gives no member) |
 | Send (`send`) | people | write to the agents; includes Read |
 | Stop (`stop`) | people | stop a run; includes Read |
-| Configure (`configure`) | people and agents | `setModel`, `moveLocation`, `setCompaction`; no Read |
+| Configure (`configure`) | people and agents | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 | Archive subagents (`archive`, ERNDL-1266, planned) | people and agents | `archiveAgent`: a subagent leaves the list and stops its work |
 
 A's defaults: Everyone here Read and Send, a share's guests Read, the agents `configure` (and `archive`, with
@@ -113,8 +113,8 @@ the worker reported, and the session's own folder.
 
 **Send is every message.** A turn, a steering message while a run goes on and a queued follow-up all need Send, and
 Send includes Read, as an editing tick includes the reading one (chapter 3): nobody writes to agents whose transcripts
-they can't see. Stop includes Read too. Configure changes the session's settings and gives no Read: the agents hold it
-by default to switch their own model or move, and that must not open every session's transcripts to them.
+they can't see. Stop and Configure include Read too. The agents hold Configure by default to switch their own model
+or move; at a session the Agents party is that session's own agents, so no other session's agent reads it.
 
 **A fixed thing.** S's `making` names A as its fixed thing, and A is made in S's own make commit: there is no moment in
 which S exists without A. A is linked in S only, can't be unlinked, moved or linked elsewhere, goes with S, and S has
@@ -520,7 +520,8 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
   (inside the session view, chapter 12). It asks the worker, which checks the viewer's Read, Send and Stop on A for
   each call: Kim gets the transcript without a composer; Leo gets the composer but no Stop button.
 - **No archive button here:** archiving a session is its parent's Archive, like any workspace's (the Settings view,
-  Super Admin: chapter 13). The worker's work ends with it; an archived session is unreadable until restored.
+  Super Admin: chapter 13). The worker's work freezes with it (Durable closed, the worker stopped) and resumes where it
+  was once the session is restored; an archived session is unreadable until then.
 - **Move waits for a whole location:** `moveLocation` with `null` undoes a conversation's own move (it follows its
   owner again), so the chip never sends the `null` a cleared folder hands up.
 - **The server checks the move:** `moveLocation` checks the caller's Use (or the agents' Work) on the machine and the
@@ -636,7 +637,7 @@ Everyone's Read and Send, in the same commit. Leo isn't present in S: it isn't i
 | API | What it does |
 |---|---|
 | `sessions.session` (`SessionWorkspace`) | the session workspace kind: a leaf with `agent: true`; its one make input ([reference](16-reference.md)) |
-| `sessions.agent` (`AgentKind`) | the agent thing, owning the session's data: Read, Send (includes Read), Stop (includes Read), Configure (`setModel`, `moveLocation`, `setCompaction`), Archive subagents (`archiveAgent`) |
+| `sessions.agent` (`AgentKind`) | the agent thing, owning the session's data: Read, Send (includes Read), Stop (includes Read), Configure (`setModel`, `moveLocation`, `setCompaction`; includes Read), Archive subagents (`archiveAgent`) |
 | `things` (`fixed: true`), `requires`, `showsPeople` in `making`'s answer | the things S comes with, in its own commit; checks redone before the commit; a private session |
 | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`; `Workspace.makeWorkspace({ kind, name, input })` | the page's make of a thing in any workspace; of a workspace right below one |
 | `useNewSessionModels(workspace)`, `useSessionModels(session)` | the models a new session would get, the models a session's agents get |

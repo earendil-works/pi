@@ -66,8 +66,9 @@ export const HeldThings = defineRegistry<Holding | undefined, Holding | undefine
  * an archived subagent, which the subagents plugin stops; the harness ignores it. A conversation with its own entry
  * follows it: change its model or compaction through the row, as the harness overwrites a change made in Durable
  * directly when it walks the entry next. An unchanged entry keeps its objects. `ended`: the session's work ended (it
- * was archived or removed: the server no longer lets its worker in), so the harness aborts its top-level conversations,
- * refuses sends, resumes nothing and keeps the worker up for nothing, until it is restored.
+ * was archived or removed: the server no longer lets its worker in), so the harness freezes it: it closes Durable
+ * (stopped tasks written back as pending, queued inputs kept) and stops the worker; a worker started after a restore
+ * resumes where it was.
  */
 export type SessionSettings = {
 	readonly ended: boolean;
