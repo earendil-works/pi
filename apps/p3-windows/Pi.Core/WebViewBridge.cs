@@ -4,7 +4,7 @@
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
 // first (`TakeNumber`) so the window's model knows the `hello`'s number before its script is sent. A change goes to the
-// document there now as `values`. Each script with values is stamped (PageModel's `Sending`) when its turn comes, right
+// document there now as `values`. Each script with values is stamped (PageModel's `Stamp`) when its turn comes, right
 // before WebView2 is called, and again when it failed, as soon as this thread can know: a navigation that started only
 // while it waited behind another script, or only after it failed, did not abort it.
 //
@@ -26,7 +26,7 @@
 // so the app cannot tell: the scripts throw only in a page that replaced what they use (README, Known limits).
 namespace Pi.Core;
 
-/// <summary>The bridge to the page in one web view: the app's messages in.</summary>
+/// <summary>The bridge to the page in one web view: gives the page the app's messages, numbered and in order.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
 /// <param name="stamp">Stamps the script with the values numbered by its argument, now.</param>
 /// <param name="scriptSent">

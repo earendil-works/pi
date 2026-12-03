@@ -44,7 +44,12 @@ public sealed class TitlebarLayout(
 	double pixels = 1;
 	/// <summary>Whether the cover is up: it is from the start.</summary>
 	bool covered = true;
-	/// <summary>The cursor's pixel and its point in the titlebar area, as given to the page last.</summary>
+
+	/// <summary>Whether the cover is up: the whole titlebar area is caption, and the page hears of no pointer.</summary>
+	public bool Covered => covered;
+	/// <summary>
+	/// The cursor's pixel and its point in the titlebar area, as looked at last (while covered, the page got none).
+	/// </summary>
 	(PhysicalPoint Pixel, CssPoint Point)? pointer;
 	/// <summary>The point the page answered as free to drag from, as told last.</summary>
 	CssPoint? drag;

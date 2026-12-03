@@ -1,7 +1,8 @@
 // What the window shows, as one explicit state machine (owner, 2026-11-30; the same states and debug strings as the
 // macOS app's): a pure function from the state and an event to the next state and its effects. The window covers the
 // page in every state but `Shown`, and while covered shows the state's debug string, with a progress indicator while
-// it loads (`Describe`, `Loads`). The fallback for a Pi that cannot be reached is ERNDL-1185.
+// it loads (`Describe`, `Loads`). The fallback for a Pi that cannot be reached is ERNDL-1185 (on ERNDL-1474's section
+// 5: ERNDL-1214).
 //
 //   SigningIn      the channel is asked for the Pi and an owner link
 //   WaitingForPi   no Pi answered; asked again every second
@@ -250,17 +251,18 @@ public static class WindowStates
 
 	/// <summary>
 	/// Whether the window lost its Pi after a navigation ended, in <paramref name="state"/>, and signs in again: covered
-	/// with no navigation under way, and either no document of the Pi is there (the owner link's load failed with no
-	/// commit, or WebView2's error page committed: not <see cref="WindowState.Loading.Document"/>; another navigation's
-	/// document of the Pi there is asked and shown instead) and the latest navigation failed as if the Pi were gone
-	/// (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before it was shown
-	/// (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a navigation away
-	/// from it came. A navigation that ends in a download commits nothing and leaves the window's
-	/// document there, shown or still covered. A load of the document cancelled by a newer navigation (WebView2's
+	/// with no navigation under way and none of this sign-in's still to end (a replaced one may yet commit a document of
+	/// the Pi: <see cref="NavigationIds.Pending"/>), and either no document of the Pi is there (the owner link's load
+	/// failed with no commit, or WebView2's error page committed: not <see cref="WindowState.Loading.Document"/>;
+	/// another navigation's document of the Pi there is asked and shown instead) and the latest navigation failed as if
+	/// the Pi were gone (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before it was
+	/// shown (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a navigation
+	/// away from it came. A navigation that ends in a download commits nothing and leaves the window's document there,
+	/// shown or still covered. A load of the document cancelled by a newer navigation (WebView2's
 	/// <c>OperationCanceled</c>) cuts nothing off: no sign of a Pi gone, and not measured.
 	/// </summary>
 	public static bool LostThePi(WindowState state, NavigationIds navigations) =>
-		state is WindowState.Loading { Navigation: NavigationState.None } loading &&
+		state is WindowState.Loading { Navigation: NavigationState.None } loading && !navigations.Pending &&
 		((navigations.LatestUnreachable && !loading.Document) || navigations.DocumentCutOff);
 
 	/// <summary>

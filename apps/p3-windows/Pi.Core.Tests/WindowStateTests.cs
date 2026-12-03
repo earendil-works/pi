@@ -86,6 +86,9 @@ public sealed class WindowStateTests
 		ids.Started(2);
 		if (cutOff) ids.Failed(1);
 		if (latestUnreachable) ids.Failed(2);
+		// Both ended, as WebView2 ends every navigation it started.
+		ids.Ended(1);
+		ids.Ended(2);
 		return ids;
 	}
 
@@ -277,7 +280,18 @@ public sealed class WindowStateTests
 		var nothingCommitted = new NavigationIds();
 		nothingCommitted.Started(1);
 		nothingCommitted.Failed(1);
+		nothingCommitted.Ended(1);
 		Assert.IsTrue(WindowStates.LostThePi(Loading(null, document: false), nothingCommitted));
+		// A replaced navigation not ended yet may still commit a document of the Pi: nothing signs in before it ended
+		// (Astra, review of the migration, round 9).
+		var replacedPending = new NavigationIds();
+		replacedPending.Started(1);
+		replacedPending.Started(2);
+		replacedPending.Failed(2);
+		replacedPending.Ended(2);
+		Assert.IsFalse(WindowStates.LostThePi(Loading(null, document: false), replacedPending));
+		replacedPending.Ended(1);
+		Assert.IsTrue(WindowStates.LostThePi(Loading(null, document: false), replacedPending));
 		// Another navigation's document of the Pi is there: asked and shown on its ready, not given up for a sign-in
 		// (Astra, review of the migration, round 3).
 		Assert.IsFalse(WindowStates.LostThePi(Loading(5), unreachable));
@@ -343,8 +357,11 @@ public sealed class WindowStateTests
 		Assert.IsFalse(ids.DocumentCutOff, "shown");
 		ids.Failed(3);
 		Assert.IsFalse(ids.DocumentCutOff, "shown: it said ready");
-		// A sign-in later (the page's process ended): navigation 3 is an earlier sign-in's.
+		// A sign-in later (the page's process ended): navigation 3 is an earlier sign-in's, and one of its navigations
+		// that never ends holds nothing back.
+		Assert.IsTrue(ids.Pending);
 		ids.Forget();
+		Assert.IsFalse(ids.Pending);
 		Assert.IsFalse(ids.IsLatest(3));
 		Assert.IsFalse(ids.DocumentCutOff);
 		Assert.IsFalse(ids.LatestUnreachable);

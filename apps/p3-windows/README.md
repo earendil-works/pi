@@ -111,11 +111,12 @@ check` does not cover C#.
   bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since, a `hello` whose
   script failed and whose one retry failed too). The fallback screen is ERNDL-1185 (on ERNDL-1474's section 5:
   ERNDL-1214).
-- The window learns where the pointer is by asking Windows (every frame while the cursor is in the titlebar area,
-  every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). With the cursor resting over
-  the page that costs the app 0.26 % of a core (measured in the VM; every frame over the whole window cost 0.94 %).
-  The window drags only from the pixel the pointer rests on once the page answered it free, so a press while the
-  pointer moves goes to the page (ERNDL-1474, section 6), as does one within 100 ms of the cursor entering the bar.
+- The window learns where the pointer is by asking Windows (every frame while the cursor is in a shown page's
+  titlebar area, every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). With the
+  cursor resting over the page that costs the app 0.26 % of a core (measured in the VM; every frame over the whole
+  window cost 0.94 %). The window drags only from the pixel the pointer rests on once the page answered it free, so a
+  press while the pointer moves goes to the page (ERNDL-1474, section 6), as does one within 100 ms of the cursor
+  entering the bar.
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20

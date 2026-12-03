@@ -31,7 +31,6 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	CssPoint? drag;
 	/// <summary>Whether the cover is up: the page then has no titlebar area on screen, and no pointer.</summary>
 	bool covered = true;
-	/// <summary>Whether the pointer given last reached the page, as far as the app knows.</summary>
 	Delivery delivery;
 
 	/// <summary>Whether the pointer given last reached the page, as far as the app knows.</summary>

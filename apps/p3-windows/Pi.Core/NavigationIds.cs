@@ -3,8 +3,11 @@
 // one had started was replaced (`WindowEvent.NavigationEnded`). It also follows the navigation that committed the
 // document there now: when that one fails as if the Pi were gone before the document was shown, the document is cut off
 // (it may never say ready), also when a newer navigation had started by then, so the window signs in again once no
-// navigation is under way and the document is still covered (`WindowStates.LostThePi`). A new sign-in forgets them all,
-// so an earlier sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
+// navigation is under way and the document is still covered (`WindowStates.LostThePi`). And which of this sign-in's
+// navigations have not ended yet (`Pending`): a replaced one may still commit a document of the Pi after the latest
+// ended, so nothing signs in again before they all ended (WebView2 ends every navigation it started, also a replaced
+// one). A new sign-in forgets them all, so an earlier sign-in's navigation can neither end the new one's wait nor cut
+// off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>
@@ -16,6 +19,12 @@ public sealed class NavigationIds
 {
 	ulong? latest;
 	ulong? committed;
+
+	/// <summary>This sign-in's navigations that started and have not ended yet.</summary>
+	readonly HashSet<ulong> started = [];
+
+	/// <summary>Whether a navigation of this sign-in has not ended yet: it may still commit a document.</summary>
+	public bool Pending => started.Count > 0;
 
 	/// <summary>
 	/// Whether the navigation that committed the document there now failed after it committed, before the document was
@@ -31,6 +40,7 @@ public sealed class NavigationIds
 	{
 		latest = committed = null;
 		DocumentCutOff = LatestUnreachable = false;
+		started.Clear();
 	}
 
 	/// <summary>The navigation <paramref name="id"/> started: it is the latest.</summary>
@@ -38,7 +48,11 @@ public sealed class NavigationIds
 	{
 		latest = id;
 		LatestUnreachable = false;
+		started.Add(id);
 	}
+
+	/// <summary>The navigation <paramref name="id"/> ended (an earlier sign-in's changes nothing here).</summary>
+	public void Ended(ulong id) => started.Remove(id);
 
 	/// <summary>Whether <paramref name="id"/> is the latest navigation of this sign-in.</summary>
 	public bool IsLatest(ulong id) => id == latest;

@@ -142,7 +142,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// The script with the values numbered <paramref name="number"/> as the model is now: stamped by the bridge when
 	/// WebView2 is called for it and when it failed (PageHost hands both back with the failure).
 	/// </summary>
-	public ScriptStamp Sending(long number) => new(number, navigationsStarted, Navigating);
+	public ScriptStamp Stamp(long number) => new(number, navigationsStarted, Navigating);
 
 	/// <summary>
 	/// Whether a handshake with the document there stands: shown, or a document of the Pi asked with a <c>hello</c>
@@ -212,6 +212,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	{
 		if (Closed) return;
 		bool latest = navigations.IsLatest(id);
+		navigations.Ended(id);
 		// Also for a replaced navigation: it may be the one that committed the document there.
 		if (unreachable) navigations.Failed(id);
 		// Also after a commit of the latest navigation, which already ended the wait (then nothing changes); after an
@@ -290,7 +291,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void BrowserExited() => Retire();
 
 	/// <summary>
-	/// A script failed, stamped (<see cref="Sending"/>) when WebView2 was called (<paramref name="called"/>) and when it
+	/// A script failed, stamped (<see cref="Stamp"/>) when WebView2 was called (<paramref name="called"/>) and when it
 	/// failed (<paramref name="failed"/>): a browser gone retires the model; anything else goes to the retries
 	/// (RetryState), aborted if a navigation was under way at the call or started before the failure.
 	/// </summary>
@@ -371,12 +372,13 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// Signs in again for a refused load still pending, once the sign-in under way is done and no navigation is under
-	/// way: one that is decides at its end (its document of the Pi drops it: Handle). It spends the window's budget
+	/// way or still to end (a replaced one may yet commit): the last to end decides (a document of the Pi drops it:
+	/// Handle). It spends the window's budget
 	/// (RecoveryBudget): needed again before a page was shown, the app ends instead.
 	/// </summary>
 	void Recover()
 	{
-		if (Closed || refused is not { } error || !signingIn.IsCompleted || Navigating) return;
+		if (Closed || refused is not { } error || !signingIn.IsCompleted || Navigating || navigations.Pending) return;
 		refused = null;
 		if (!budget.Spend(new Recovery.LoadRefused()))
 		{

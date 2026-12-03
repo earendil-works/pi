@@ -32,8 +32,11 @@ public sealed class WebViewBridgeTests
 	/// <summary>How many navigations started, as the model would stamp them: the test moves it.</summary>
 	int navigations;
 
-	/// <summary>What the next script run fails with at once, as WebView2 may (none: it runs as the test says).</summary>
-	Exception? refuseAtOnce;
+	/// <summary>
+	/// What the next script run fails with at once, as WebView2 may (none: it runs as the test says): thrown by the call
+	/// itself if <c>Throws</c>, else as the task it returns.
+	/// </summary>
+	(Exception Error, bool Throws)? refuseAtOnce;
 
 	WebViewBridge bridge = null!;
 
@@ -43,7 +46,8 @@ public sealed class WebViewBridgeTests
 		{
 			var done = new TaskCompletionSource();
 			runs.Add((Scripts.Sent(script), script, done));
-			return refuseAtOnce is { } refused ? Task.FromException(refused) : done.Task;
+			if (refuseAtOnce is { Throws: true } thrown) throw thrown.Error;
+			return refuseAtOnce is { } refused ? Task.FromException(refused.Error) : done.Task;
 		},
 		number => new ScriptStamp(number, navigations, Navigating: false),
 		(sent, stamped) => observed.Add((sent, stamped, null)),
@@ -113,15 +117,19 @@ public sealed class WebViewBridgeTests
 		// Astra, the fix review of round 8: a script WebView2 refused at once was taken for one a navigation aborted,
 		// when the navigation started before its failure was heard (a later turn).
 		SignIn();
-		// Not 0: a stamp never taken (default) would read 0 (Astra, the re-review of round 8's fixes).
-		navigations = 3;
-		refuseAtOnce = new InvalidOperationException("refused");
-		bridge.Hello(bridge.TakeNumber()!.Value);
-		navigations = 4;
-		thread.Drain();
-		var (called, failed) = observed[0].Stamped!();
-		Assert.AreEqual(3, called.Navigations);
-		Assert.AreEqual(3, failed.Navigations, "stamped as it failed, before the navigation");
+		// Both forms of refusing at once (Astra, review of the migration, round 9); not 0: a stamp never taken (default)
+		// would read 0 (Astra, the re-review of round 8's fixes).
+		foreach (bool throws in new[] { false, true })
+		{
+			navigations = 3;
+			refuseAtOnce = (new InvalidOperationException("refused"), throws);
+			bridge.Hello(bridge.TakeNumber()!.Value);
+			navigations = 4;
+			thread.Drain();
+			var (called, failed) = observed[^1].Stamped!();
+			Assert.AreEqual(3, called.Navigations, $"throws: {throws}");
+			Assert.AreEqual(3, failed.Navigations, $"stamped as it failed, before the navigation (throws: {throws})");
+		}
 		// One that fails later is stamped then.
 		refuseAtOnce = null;
 		bridge.Update(Wider);

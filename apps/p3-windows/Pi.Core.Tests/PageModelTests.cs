@@ -70,7 +70,7 @@ public sealed class PageModelTests
 		/// <summary>Each hello as the model says it was sent (<see cref="Stamp"/>), to fail it.</summary>
 		public List<ScriptStamp> Asked { get; } = [];
 
-		/// <summary>The model's <c>Sending</c>, taken as PageHost takes it when the hello's script is sent.</summary>
+		/// <summary>The model's <c>Stamp</c>, taken as PageHost takes it when the hello's script is sent.</summary>
 		public Func<long, ScriptStamp> Stamp { get; set; } = null!;
 
 		/// <summary>The numbers the model took: one it took but never sent is never <see cref="Sequence"/>.</summary>
@@ -154,7 +154,7 @@ public sealed class PageModelTests
 	public void Make()
 	{
 		view = new View();
-		view.Stamp = number => model.Sending(number);
+		view.Stamp = number => model.Stamp(number);
 		channel = new Channel();
 		budget = new RecoveryBudget();
 		model = Next();
@@ -163,12 +163,12 @@ public sealed class PageModelTests
 	/// <summary>
 	/// A change of the values the bridge sends now, with a number of its own, as the model hears of it.
 	/// </summary>
-	ScriptStamp Change() => model.Sending(view.TakeNumber()!.Value);
+	ScriptStamp Change() => model.Stamp(view.TakeNumber()!.Value);
 
 	/// <summary>
 	/// The script stamped <paramref name="called"/> failed now: its failure stamped as the test hears it.
 	/// </summary>
-	void Fail(ScriptStamp called) => model.ScriptFailed(called, model.Sending(called.Number));
+	void Fail(ScriptStamp called) => model.ScriptFailed(called, model.Stamp(called.Number));
 
 	/// <summary>The model of a web view the window made next: the same window's budget and channel.</summary>
 	PageModel Next() => new(channel, view, budget, TimeSpan.FromMilliseconds(1));
@@ -348,6 +348,41 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void AReplacedNavigationThatMayStillCommitHoldsBackTheSignInUntilItEnded() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 9: A and B start, B fails as if the Pi were gone with no commit, and A's
+		// document of the Pi commits after: the sign-in at B's end navigated away from it.
+		foreach (bool commits in new[] { true, false })
+		{
+			Make();
+			SignInAndLoad();
+			model.NavigationStarting(2, Link.ToString(), ByPage);
+			model.NavigationCompleted(2, unreachable: true);
+			Assert.AreEqual(1, channel.Asked, $"navigation 1 may still commit (commits: {commits})");
+			if (commits) model.ContentLoading(1, errorPage: false, PiPage);
+			model.NavigationCompleted(1, unreachable: !commits);
+			thread.Drain();
+			Assert.AreEqual(commits ? 1 : 2, channel.Asked, $"commits: {commits}");
+		}
+		// The same holds a refused load's sign-in back: the owner link refused, A (an earlier sign-in's) and B pending.
+		Make();
+		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
+		model.Start();
+		model.Measured();
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		model.NavigationCompleted(3, unreachable: false);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "navigation 2 may still commit");
+		model.ContentLoading(2, errorPage: false, PiPage);
+		model.NavigationCompleted(2, unreachable: false);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+	});
+
+	[TestMethod]
 	public void AnAboutPageAReplacedNavigationLeftIsNoDocumentOfThePi()
 	{
 		// Astra, review of the migration, round 3: an `about:blank` the window let load was kept when the latest
@@ -356,6 +391,8 @@ public sealed class PageModelTests
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.ContentLoading(1, errorPage: false, "about:blank");
 		model.NavigationCompleted(2, unreachable: true);
+		Assert.AreEqual(1, channel.Asked, "the replaced navigation has not ended");
+		model.NavigationCompleted(1, unreachable: false);
 		Assert.AreEqual(2, channel.Asked, "signed in again");
 		// Committed by the latest navigation, it is no document of the Pi either: asked, never heard.
 		Make();
@@ -529,7 +566,7 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.BrowserExited();
 		view.BrowserGone = true;
-		Fail(model.Sending(1));
+		Fail(model.Stamp(1));
 		Assert.AreEqual(1, view.Gone);
 		Assert.IsTrue(model.Closed);
 	}
@@ -540,7 +577,7 @@ public sealed class PageModelTests
 		// Read from the process (Opus, Astra, review round 1: a timer decided it).
 		view.BrowserGone = true;
 		model.Start();
-		Fail(model.Sending(1));
+		Fail(model.Stamp(1));
 		model.BrowserExited();
 		Assert.AreEqual(1, view.Gone);
 	}

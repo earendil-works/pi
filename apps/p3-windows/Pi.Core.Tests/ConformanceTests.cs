@@ -109,7 +109,7 @@ public sealed class ConformanceTests
 		public Host()
 		{
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
-			bridge = new WebViewBridge(Run, model.Sending, (sent, _) => scripts.Add(sent), (sent, _) => scripts.Add(sent));
+			bridge = new WebViewBridge(Run, model.Stamp, (sent, _) => scripts.Add(sent), (sent, _) => scripts.Add(sent));
 			pointer = new PagePointer(bridge.Pointer, _ => { });
 			bridge.Update(Values());
 			model.Measured();

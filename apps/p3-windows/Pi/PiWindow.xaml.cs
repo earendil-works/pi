@@ -76,7 +76,9 @@ public sealed partial class PiWindow : Window
 		{
 			var at = layout.Pointer(cursor);
 			page?.PointerAt(at);
-			return at is not null;
+			// Each frame only where a shown page hears of the pointer: covered, the whole bar is caption anyway (Astra,
+			// review of the migration, round 9).
+			return at is not null && !layout.Covered;
 		});
 		Root.Loaded += OnLoaded;
 		Root.SizeChanged += OnSizeChanged;
