@@ -49,7 +49,8 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	public void Cover(bool up)
 	{
 		covered = up;
-		Give(null);
+		// Told at every state the window shows: a page that stays shown keeps its pointer.
+		if (up) Give(null);
 	}
 
 	/// <summary>

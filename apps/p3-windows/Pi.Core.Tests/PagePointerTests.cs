@@ -63,6 +63,22 @@ public sealed class PagePointerTests
 	}
 
 	[TestMethod]
+	public void APageThatStaysShownKeepsItsPointer()
+	{
+		// Astra, review of the migration, round 2: told again that it is shown (a hello asked again after a failed
+		// script), the page lost its point, and the pointer given again after the hello was none.
+		pointer.Hello(1);
+		pointer.Give(Here);
+		pointer.Take(Answer(1, 1));
+		pointer.Cover(false);
+		CollectionAssert.AreEqual(new (long, CssPoint?)[] { (1, Here) }, sent);
+		CollectionAssert.AreEqual(new CssPoint?[] { Here }, drags);
+		pointer.Hello(2);
+		pointer.GiveAgain();
+		CollectionAssert.AreEqual(new (long, CssPoint?)[] { (1, Here), (2, Here) }, sent);
+	}
+
+	[TestMethod]
 	public void TheWindowDragsOnlyFromThePointTheLatestPointerAnsweredFreeWithTheLatestHellosValues()
 	{
 		pointer.Hello(4);
