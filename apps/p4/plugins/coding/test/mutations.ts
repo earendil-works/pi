@@ -1,12 +1,13 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the coding app's rules (ERNDL-1275, 1277, 1278): the
 // project's fixed Defaults from its make input and the nearest defaults, the machine rule at its make, the main area
-// by focus, a thing with no view's own Settings face, the first-login condition, the rail's levels and sessions and
-// their orders, inert rows as text, a level on the path opened and then kept, the rows' full-path address with the app
-// kept, a level's own sort, the rail kept while the page loads, an archived focus shown in the app, the sheets' one
-// make and their late makes, an open dropped at its entry's first departure, an app kept only at the address it drew,
-// what counts as a Coding for the starter, the drawer closed on widening, the registry's slot rule and header order,
-// the read mark written by the frame with the rise refusal taken as done, the chip's Configure gate and its refusal,
-// and code mode's card with its result.
+// by focus, the first-login condition, the rail's levels and sessions and their orders, inert rows as text, a level on
+// the path opened and then kept, the rows' full-path address with the app kept, a level's own sort, the rail kept while
+// the page loads, an archived focus shown in the app, the sheets' one make and their late makes, an open dropped at its
+// entry's first departure, an app kept only at the address it drew, what counts as a Coding for the starter, the drawer
+// closed on widening, the registry's slot rule and header order, the read mark written by the frame with the rise
+// refusal taken as done, the chip's Configure gate and its refusal, code mode's card with its result, and the flat
+// settings screens (ERNDL-1279: the gear in the app's piece, a hosted thing's gear its own Settings face, the effective
+// thing, read-only from above, Override here and its prefill, Use inherited's ticks, From above's Hide switches).
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -17,6 +18,7 @@ const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
 const RAIL = [`${C}/test/rail.test.ts`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
+const SETTINGS = [`${C}/test/settings-screen.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -250,6 +252,76 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '(nested) => nested.status === "error"',
 		replace: "() => false",
 		tests: ["plugins/transcript/test/codemode-card.test.ts"],
+	},
+	{
+		rule: "the gear opens the level's settings screen in the app's piece",
+		file: `${C}/coding-app.tsx`,
+		find: 'value={() => route.go("settings")}',
+		replace: "value={() => {}}",
+		tests: SETTINGS,
+	},
+	{
+		rule: "a hosted thing's gear opens its own Settings face",
+		file: `${C}/settings-gear.tsx`,
+		find: 'host.openTarget(target, "settings")',
+		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, "settings")',
+		tests: SETTINGS,
+	},
+	{
+		rule: "what applies is the last row not hidden",
+		file: `${C}/applies-here.tsx`,
+		find: 'if (!row.hidden && kinds[row.kind]?.stacking === "nearest")',
+		replace: 'if (kinds[row.kind]?.stacking === "nearest")',
+		tests: SETTINGS,
+	},
+	{
+		rule: "a thing from above shows read-only",
+		file: `${C}/applies-here.tsx`,
+		find: "readOnly={!here}",
+		replace: "readOnly={false}",
+		tests: SETTINGS,
+	},
+	{
+		rule: "Override here needs Make",
+		file: `${C}/applies-here.tsx`,
+		find: "mayOverride={makes !== undefined && mayMake(makes, { name: row.kind })}",
+		replace: "mayOverride",
+		tests: SETTINGS,
+	},
+	{
+		rule: "Use inherited needs Link and a thing that isn't fixed",
+		file: `${C}/applies-here.tsx`,
+		find: 'here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : undefined',
+		replace: 'here && ws !== undefined ? withTicks(ws, "read") : undefined',
+		tests: SETTINGS,
+	},
+	{
+		rule: "Override here starts from the values above",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: "value={defaults ?? NEW_DEFAULTS}",
+		replace: "value={NEW_DEFAULTS}",
+		tests: SETTINGS,
+	},
+	{
+		rule: "a from-above Settings part offers no Save",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: 'readOnly ? undefined : withTicks(ref, "edit")',
+		replace: 'withTicks(ref, "edit")',
+		tests: SETTINGS,
+	},
+	{
+		rule: "From above lists bare rows for a Hide holder",
+		file: `${C}/context-list.tsx`,
+		find: "const rows = [...above.rows].sort(compareNames);",
+		replace: "const rows = above.rows.filter((row) => row.letIn).sort(compareNames);",
+		tests: SETTINGS,
+	},
+	{
+		rule: "a Hide switch needs Hide",
+		file: `${C}/context-list.tsx`,
+		find: "disabled={hide === undefined}",
+		replace: "disabled={false}",
+		tests: SETTINGS,
 	},
 ];
 
