@@ -94,6 +94,7 @@ describe("the bases", () => {
 				...PROMISED,
 				"plugins/chrome/contract.web.ts",
 				"plugins/environments/contract.web.ts",
+				"plugins/host-bridge/contract.web.ts",
 				"plugins/layout/contract.web.ts",
 				"plugins/layout/grid-store.ts",
 				"plugins/layout/pane-drag.ts",
