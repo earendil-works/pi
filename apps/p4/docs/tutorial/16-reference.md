@@ -152,7 +152,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `useWhoMay`, `usePerson`, `useGroup`, `useMe`\*, `usePreference` | Who may, people (a person as themself and the owners hold them, a group), preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
 | `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them drawn with `markOf` and `SessionMark`), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
-| `Settings`, `ThingPart`, `KindMake`\*, `AddThing`, `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`), `PersonDetails` | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
+| `Settings`, `ThingPart`, `KindMake`\*, `AddThing` (`part`: the side it opens on; `onAdded(made, what)`), `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`), `PersonDetails` | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
 | `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript`, `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `PaneLayout` | the pane grid every view uses, nested | [13](13-super-admin.md) |
 | `defineComponent`\*, `Components`\* | replaceable components | |
@@ -325,7 +325,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
    in `/v1`, third-party kinds pinned, `Kind.evolve`; `names.md` and `thing-practices.md`.
 2. **The plugins** onto the new API: notes, checklist, canvas, prompt, providers, environments, files, terminals,
    sessions, harness, subagents, transcript, tools, backup, layout, chrome, sign-in, people pages.
-3. **Super Admin:** home and the admin view, with its tree and nested pane grid, the routes and the View menu.
+3. **Super Admin:** home's global app, with its tree and nested pane grid, the routes and the View menu.
 4. **The coding app:** the two workspace kinds, flat settings screens, sessions in lists over Selections, the rail,
    tool cards.
 5. **The inbox** (requests), **the vault** (logins move their credentials into it), **preferences**
@@ -374,7 +374,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | harness part | a kind's function (`thingHarness`) that turns the held things of the kind into tools, prompt sections and more | [2](02-agents-use-it.md) |
 | held thing | a thing a session's agent is let in on where the session is, with its live reference | [2](02-agents-use-it.md) |
 | hidden-names rule | a person sees the names of the workspaces on their own paths only (inert ones included: crumbs, path rows, `from`); a session's agent is named only for people in that session; ids aren't hidden | [5](05-workspaces.md) |
-| home | what `/` shows: an app with no path and no focus (Super Admin, or another global app), over the person's topmost workspaces | [13](13-super-admin.md) |
+| home | what `/` shows: an app with no path and no focus (Super Admin, or another global app) | [13](13-super-admin.md) |
 | host | where code runs: the server, a page (one person's browser tab), a worker (one session); also, of a view: the page or view that shows it and keeps its piece (`HostedView`, `useViewHost`) | [1](01-hello-thing.md), [12](12-an-app.md) |
 | inert | a workspace on a reader's way to where they are present, where they aren't: held with its name and the level toward their presence only, opening nothing | [5](05-workspaces.md) |
 | hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
@@ -414,7 +414,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | starter thing | a thing its workspace's `making` names with `fixed: false`, made in the workspace's own commit, an ordinary thing from then on | [12](12-an-app.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
-| Super Admin | a global app (home's, and anywhere's with `?app=things.admin`): the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
+| Super Admin | a global app, `admin.app`, a plugin of its own (home's, and anywhere's with `?app=admin.app`): the tree from Pi of every workspace the reader is present in or on their way to, and what they open in a pane grid | [13](13-super-admin.md) |
 | thing | anything people and agents use: a notebook, a login, a machine, a workspace | [1](01-hello-thing.md) |
 | tick | one thing a kind gives a party in a workspace: members and other ticks, or no member at all (a yes the kind checks with `granted.has`); a permission or a contribution | [1](01-hello-thing.md), [3](03-read-and-write.md) |
 | tool card | how a tool call shows in the transcript (`toolCard`) | [11](11-sessions.md) |

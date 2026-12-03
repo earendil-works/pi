@@ -1593,7 +1593,11 @@ export function TeamsHome({ path }: AppProps) {
 ```
 
 - At home it gets `{ root: null, path: [], focus: null }`.
-- Link to it with `homePath(piece, app)`.
+- Link to it with `homePath(piece, app)`: the chrome's Plugins chip links Super Admin's Plugins tab so,
+  `homePath(["plugins"], "admin.app")`, the app's id as data.
+- The example to read is Super Admin, `plugins/admin` (a plugin of its own on `/v1` and `/v1/web` alone): the tree
+  from Pi over `useWorkspace(x).children`, `useThings`/`useManagedThings` and `usePeople`, tabs in `PaneLayout`, its
+  piece a tab key with its face (`admin-route.ts`).
 
 See: target [§21 "Home"](target-api.md#home).
 
