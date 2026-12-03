@@ -202,6 +202,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		bool piDocument = !errorPage && PiOrigin.Contains(uri, State.TrustedOrigin);
 		navigations.Committed(id);
 		Handle(new WindowEvent.Committed(piDocument, navigations.IsLatest(id)));
+		// The last navigation that could still commit did, with no document of the Pi (an `about:` page) after the latest
+		// had failed: the recoveries decide now, not at its end, which may come late.
+		if (!LostThePi()) Recover();
 	}
 
 	/// <summary>
@@ -219,17 +222,23 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// error page's or a replaced navigation's commit, which left the navigation under way, the latest navigation's
 		// end ends it; and for a navigation within the document, which commits nothing.
 		Handle(new WindowEvent.NavigationEnded(!latest));
-		if (WindowStates.LostThePi(State, navigations))
-		{
-			// Gone again before a page was shown: the channel is asked after the wait for a Pi that does not answer, not
-			// at once, so a Pi whose page cannot be reached does not cost an owner link per load.
-			SignIn(budget.Spend(new Recovery.PiGone()) ? TimeSpan.Zero : askAgain);
-			return;
-		}
+		if (LostThePi()) return;
 		// The document a navigation aborted a script of stays once none is under way: it is given what it is owed now (a
 		// commit's own `hello` would have carried it).
 		Take(new RetryEvent.NavigationEnded());
 		Recover();
+	}
+
+	/// <summary>
+	/// Signs in again if the window lost its Pi (<see cref="WindowStates.LostThePi"/>), after a navigation's commit or
+	/// end; whether it did. Gone again before a page was shown, the channel is asked after the wait for a Pi that does
+	/// not answer, not at once, so a Pi whose page cannot be reached does not cost an owner link per load.
+	/// </summary>
+	bool LostThePi()
+	{
+		if (!WindowStates.LostThePi(State, navigations)) return false;
+		SignIn(budget.Spend(new Recovery.PiGone()) ? TimeSpan.Zero : askAgain);
+		return true;
 	}
 
 	/// <summary>
@@ -372,9 +381,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// Signs in again for a refused load still pending, once the sign-in under way is done and no navigation is under
-	/// way or still to end (a replaced one may yet commit): the last to end decides (a document of the Pi drops it:
-	/// Handle). It spends the window's budget
-	/// (RecoveryBudget): needed again before a page was shown, the app ends instead.
+	/// way or may still commit (a replaced one): the last commit or end decides (a document of the Pi drops it: Handle).
+	/// It spends the window's budget (RecoveryBudget): needed again before a page was shown, the app ends instead.
 	/// </summary>
 	void Recover()
 	{

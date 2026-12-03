@@ -4,10 +4,10 @@
 // document there now: when that one fails as if the Pi were gone before the document was shown, the document is cut off
 // (it may never say ready), also when a newer navigation had started by then, so the window signs in again once no
 // navigation is under way and the document is still covered (`WindowStates.LostThePi`). And which of this sign-in's
-// navigations have not ended yet (`Pending`): a replaced one may still commit a document of the Pi after the latest
-// ended, so nothing signs in again before they all ended (WebView2 ends every navigation it started, also a replaced
-// one). A new sign-in forgets them all, so an earlier sign-in's navigation can neither end the new one's wait nor cut
-// off a document it did not commit since.
+// navigations may still commit (`Pending`: started, neither committed nor ended): a replaced one may commit a document
+// of the Pi after the latest ended, so nothing signs in again while one may (WebView2 ends every navigation it
+// started, also a replaced one; one that committed can bring no other document). A new sign-in forgets them all, so an
+// earlier sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>
@@ -20,11 +20,11 @@ public sealed class NavigationIds
 	ulong? latest;
 	ulong? committed;
 
-	/// <summary>This sign-in's navigations that started and have not ended yet.</summary>
-	readonly HashSet<ulong> started = [];
+	/// <summary>This sign-in's navigations that started and have neither committed nor ended yet.</summary>
+	readonly HashSet<ulong> uncommitted = [];
 
-	/// <summary>Whether a navigation of this sign-in has not ended yet: it may still commit a document.</summary>
-	public bool Pending => started.Count > 0;
+	/// <summary>Whether a navigation of this sign-in may still commit a document.</summary>
+	public bool Pending => uncommitted.Count > 0;
 
 	/// <summary>
 	/// Whether the navigation that committed the document there now failed after it committed, before the document was
@@ -40,7 +40,7 @@ public sealed class NavigationIds
 	{
 		latest = committed = null;
 		DocumentCutOff = LatestUnreachable = false;
-		started.Clear();
+		uncommitted.Clear();
 	}
 
 	/// <summary>The navigation <paramref name="id"/> started: it is the latest.</summary>
@@ -48,11 +48,11 @@ public sealed class NavigationIds
 	{
 		latest = id;
 		LatestUnreachable = false;
-		started.Add(id);
+		uncommitted.Add(id);
 	}
 
 	/// <summary>The navigation <paramref name="id"/> ended (an earlier sign-in's changes nothing here).</summary>
-	public void Ended(ulong id) => started.Remove(id);
+	public void Ended(ulong id) => uncommitted.Remove(id);
 
 	/// <summary>Whether <paramref name="id"/> is the latest navigation of this sign-in.</summary>
 	public bool IsLatest(ulong id) => id == latest;
@@ -62,6 +62,7 @@ public sealed class NavigationIds
 	{
 		committed = id;
 		DocumentCutOff = false;
+		uncommitted.Remove(id);
 	}
 
 	/// <summary>

@@ -364,22 +364,27 @@ public sealed class PageModelTests
 			thread.Drain();
 			Assert.AreEqual(commits ? 1 : 2, channel.Asked, $"commits: {commits}");
 		}
-		// The same holds a refused load's sign-in back: the owner link refused, A (an earlier sign-in's) and B pending.
-		Make();
-		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
-		model.Start();
-		model.Measured();
-		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.NavigationStarting(3, Link.ToString(), ByPage);
-		model.NavigationCompleted(3, unreachable: false);
-		thread.Drain();
-		Assert.AreEqual(1, channel.Asked, "navigation 2 may still commit");
-		model.ContentLoading(2, errorPage: false, PiPage);
-		model.NavigationCompleted(2, unreachable: false);
-		thread.Drain();
-		Assert.AreEqual(1, channel.Asked);
-		model.Message(Pi.ToString(), Ready(view.Sequence));
-		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		// The same holds a refused load's sign-in back: the owner link refused, A and B (both started after it) pending.
+		// A document of the Pi from A keeps the page; an `about:` page from A, its end still to come, signs in at its
+		// commit (Astra, the fix review of round 9).
+		foreach (bool piDocument in new[] { true, false })
+		{
+			Make();
+			view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
+			model.Start();
+			model.Measured();
+			model.NavigationStarting(2, Link.ToString(), ByPage);
+			model.NavigationStarting(3, Link.ToString(), ByPage);
+			model.NavigationCompleted(3, unreachable: false);
+			thread.Drain();
+			Assert.AreEqual(1, channel.Asked, $"navigation 2 may still commit (Pi document: {piDocument})");
+			model.ContentLoading(2, errorPage: false, piDocument ? PiPage : "about:blank");
+			thread.Drain();
+			Assert.AreEqual(piDocument ? 1 : 2, channel.Asked, $"Pi document: {piDocument}");
+			if (!piDocument) continue;
+			model.Message(Pi.ToString(), Ready(view.Sequence));
+			Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		}
 	});
 
 	[TestMethod]
@@ -391,9 +396,17 @@ public sealed class PageModelTests
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.ContentLoading(1, errorPage: false, "about:blank");
 		model.NavigationCompleted(2, unreachable: true);
-		Assert.AreEqual(1, channel.Asked, "the replaced navigation has not ended");
-		model.NavigationCompleted(1, unreachable: false);
+		// Navigation 1 committed: it can bring no document of the Pi any more, ended or not (Astra, the fix review of
+		// round 9: the sign-in waited for its end).
 		Assert.AreEqual(2, channel.Asked, "signed in again");
+		// The other order: the latest fails first, then navigation 1 commits the `about:` page, its end still to come.
+		Make();
+		SignInAndLoad();
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.NavigationCompleted(2, unreachable: true);
+		Assert.AreEqual(1, channel.Asked, "navigation 1 may still commit a document of the Pi");
+		model.ContentLoading(1, errorPage: false, "about:blank");
+		Assert.AreEqual(2, channel.Asked, "signed in again at its commit");
 		// Committed by the latest navigation, it is no document of the Pi either: asked, never heard.
 		Make();
 		SignInAndLoad();

@@ -42,11 +42,6 @@ public sealed class TitlebarLayout(
 	WindowMeasure? measure;
 	/// <summary>Physical pixels per CSS pixel, as measured last.</summary>
 	double pixels = 1;
-	/// <summary>Whether the cover is up: it is from the start.</summary>
-	bool covered = true;
-
-	/// <summary>Whether the cover is up: the whole titlebar area is caption, and the page hears of no pointer.</summary>
-	public bool Covered => covered;
 	/// <summary>
 	/// The cursor's pixel and its point in the titlebar area, as looked at last (while covered, the page got none).
 	/// </summary>
@@ -58,6 +53,12 @@ public sealed class TitlebarLayout(
 
 	/// <summary>The safe areas measured last; none before the first measure.</summary>
 	public SafeAreas? Areas { get; private set; }
+
+	/// <summary>
+	/// Whether the cover is up (it is from the start): the whole titlebar area is caption, and the page hears of no
+	/// pointer.
+	/// </summary>
+	public bool Covered { get; private set; } = true;
 
 	/// <summary>Takes what the window measured: the safe areas and the caption again, if it changed.</summary>
 	public void Measure(WindowMeasure next)
@@ -119,7 +120,7 @@ public sealed class TitlebarLayout(
 	/// <summary>The cover is up (<paramref name="up"/>) or down.</summary>
 	public void Cover(bool up)
 	{
-		covered = up;
+		Covered = up;
 		MarkCaption();
 	}
 
@@ -127,7 +128,7 @@ public sealed class TitlebarLayout(
 	void MarkCaption()
 	{
 		if (Areas is null) return;
-		PhysicalRect[] rects = covered ? [.. Physical(Areas.TitlebarArea)]
+		PhysicalRect[] rects = Covered ? [.. Physical(Areas.TitlebarArea)]
 			: pointer is { } given && given.Point == drag ? [new(given.Pixel.X, given.Pixel.Y, 1, 1)]
 			: [];
 		if (rects.SequenceEqual(caption)) return;
