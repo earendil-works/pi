@@ -38,7 +38,14 @@ import {
 	reportError,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import { AccessRules, computeAccess, type MakesBasis, partyKeysOf, type Who } from "./access-rules.ts";
+import {
+	AccessRules,
+	computeAccess,
+	type GroupAccess,
+	type MakesBasis,
+	partyKeysOf,
+	type Who,
+} from "./access-rules.ts";
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Caches, MemberLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
@@ -68,7 +75,6 @@ import {
 	ownerAnswer,
 	ownHere,
 	sameAnswer,
-	seesPeople,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
@@ -82,11 +88,8 @@ import { type ViewHold, Views } from "./world-views.ts";
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
 
-/**
- * What a caller may do with a group (`Group`'s admission, target §10): change its members (the manager check), see its
- * info and members (a manager, an owner, a member, or one it is present for: the group presence), or nothing.
- */
-export type GroupAccess = "change" | "see" | "none";
+/** What a caller may do with a group (`AccessRules.groupAccess`, `Group`'s admission): change, see, or nothing. */
+export type { GroupAccess };
 
 /** An attached group view: the caller's access to the group now, and how to stop. */
 export type GroupAttachment = { readonly value: GroupAccess; detach(): void };
@@ -1157,33 +1160,9 @@ export class World {
 	 * they see people (`seesPeople`) may `see`. Records where it looked.
 	 */
 	#judgeGroup(view: GroupView, who: Who): void {
-		const { group, caller } = view;
-		const target = partyKey({ kind: "group", group });
 		const looked = new Set<string>();
 		view.looked = looked;
-		view.last = "none";
-		const managedBy = this.c.groups.get({ group })?.managedBy;
-		if (managedBy === undefined || caller.kind === "server") return;
-		if (this.rules.manages(managedBy, who, looked)) {
-			view.last = "change";
-			return;
-		}
-		const entries = who.entries;
-		if (entries === undefined) return;
-		if (entries.owner || entries.groups.some(({ party }) => party === target)) {
-			view.last = "see";
-			return;
-		}
-		for (const at of view.meetings) {
-			const access = this.#accessOf(at);
-			// Only where they see people (more than a guest there, target §10): a guest sees no group's members.
-			if (access.present.has(target) && seesPeople(this.rules.counted(access, who))) {
-				looked.add(at);
-				view.last = "see";
-				return;
-			}
-		}
-		for (const at of view.meetings) looked.add(at);
+		view.last = this.rules.groupAccess(view.group, who, view.meetings, looked);
 	}
 
 	/**

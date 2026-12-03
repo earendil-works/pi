@@ -1713,8 +1713,8 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into
   a workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no
   other members of a workspace and no group's members; a group's members show to its managers and to members present
-  where it is put in, and to those its members' pages are located for there (section 14, `Locate`'s `through`;
-  ERNDL-1273, planned).
+  where it is put in (the same readers `Group`'s members show to, so a member's page is located for them by id:
+  section 14, `Locate`'s `through`; ERNDL-1273, planned).
 - **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
   them directly, through the things layer's tools `people_manage` and `ticks_set` (footgun in
   section 11).

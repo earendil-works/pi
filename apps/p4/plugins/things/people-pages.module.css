@@ -19,6 +19,13 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/* The header's description: the group a person is here through and where they come from, on one line that wraps. */
+.line {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
 /* A member's name as a button: it wraps within the cell, an unbroken name anywhere. */
 .name {
 	max-inline-size: 100%;

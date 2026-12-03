@@ -12,7 +12,10 @@ import { Workspace } from "./workspace.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
-	/** "Managed by Family" (`workspace`: the managing workspace's name, `undefined` off the reader's paths), the owners, a share's, a provider's, a plugin's. */
+	/**
+	 * "Managed by Family" (`workspace`: the managing workspace's name, `undefined` off the reader's paths), the owners,
+	 * a share's, a provider's, a plugin's.
+	 */
 	manager(managedBy: ManagedBy, workspace: string | undefined): string;
 	/** One text per kind of source among `sources`, in their order. */
 	sources(sources: readonly Source[]): string;

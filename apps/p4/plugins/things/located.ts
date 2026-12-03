@@ -1,7 +1,8 @@
 // Where one target sits for a caller (`Locate`, target §14), computed on the server from the World's access rules over
-// its caches, by key: O(depth), nothing listed. `locate.ts` holds the contract and its answer's shape; it is shared
-// through `/v1` with the page, so the computation lives here, beside the lists' rows it reuses (`list-rows.ts`: the
-// management row of a thing, the people row of a party, the rule that hides a thing from all but a Hide holder).
+// its caches, by key: O(depth), O(groups × depth) for a person found through a group, nothing listed. `locate.ts`
+// holds the contract and its answer's shape; it is shared through `/v1` with the page, so the computation lives here,
+// beside the lists' rows it reuses (`list-rows.ts`: the management row of a thing, the people row of a party, the rule
+// that hides a thing from all but a Hide holder).
 
 import type { Asker } from "./callers.ts";
 import { type Party, partyKey } from "./contract.ts";
@@ -28,12 +29,13 @@ export type LocateSource = {
 };
 
 /**
- * Where `source`'s target sits for its asker, by key, O(depth): the path rows of every workspace from Pi down to
- * `workspace`, each saying whether the asker is present there, then the thing's management row (placed `here`, `above`
- * or `hidden`), the person's or group's people row (`people`; a person present only through a group present here:
- * their row through it, for a reader who sees people here), or the workspace's own path row; one `denied` for every
- * case no list would show (not present, not let in without a management tick, hidden from a non-holder, gone, `under`
- * not a workspace on the path the asker is present in).
+ * Where `source`'s target sits for its asker, by key, O(depth) (O(groups × depth) through a group): the path rows of
+ * every workspace from Pi down to `workspace`, each saying whether the asker is present there, then the thing's
+ * management row (placed `here`, `above` or `hidden`), the person's or group's people row (`people`; a person present
+ * only through a group present here: their row through it, for a reader who may see that group's members,
+ * `memberThrough`), or the workspace's own path row; one `denied` for every case no list would show (not present, not
+ * let in without a management tick, hidden from a non-holder, gone, `under` not a workspace on the path the asker is
+ * present in).
  */
 export function locatedOf(r: ListReads, source: LocateSource): LocateAnswer {
 	const here = hereOf(r, source.workspace, source.asker);

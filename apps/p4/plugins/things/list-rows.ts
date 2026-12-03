@@ -328,20 +328,21 @@ export function peopleList(r: ListReads, workspace: string, asker: Asker): Compu
 	return { rows, rowOf: people.rowOf };
 }
 
+/** The people rule of one caller's workspace (`peopleOf`): whether they see people there, and a party's row there. */
+export type PeopleHere = {
+	readonly sees: boolean;
+	/** The workspace above, for a Manage people holder there who sees people (their hidden rows' source). */
+	readonly above: WorkspaceAccess | undefined;
+	rowOf(key: string): PartyRow | undefined;
+};
+
 /**
  * The people rule of the caller's workspace (see `peopleList`): whether they see people there, what its workspace
  * above has for a Manage people holder who does (their hidden rows' source), and party `key`'s row there
  * (`undefined`: not shown to the caller): present and not hidden, hidden here for that holder, or a guest's own (they
  * count here through their Guests group, never by a member row of their own: their own row still shows).
  */
-export function peopleOf(
-	r: ListReads,
-	here: Here,
-): {
-	readonly sees: boolean;
-	readonly above: WorkspaceAccess | undefined;
-	rowOf(key: string): PartyRow | undefined;
-} {
+export function peopleOf(r: ListReads, here: Here): PeopleHere {
 	const sees = here.who.everything || seesPeople(here.counted);
 	const line = r.c.workspaces.get({ workspace: here.workspace })!;
 	const above =
@@ -363,35 +364,38 @@ export function peopleOf(
 
 /**
  * Person `person`'s row through a group, for the caller of `people` (target §10, §14: `Locate`'s `through`): when they
- * have no row of their own here (`people.rowOf` answered none) and are not switched off here, the first of their groups
- * whose row the caller sees here unhidden (the people rule: so the caller sees people here, which is seeing that group's
- * members; a guest sees no group's row), by where it was put in, nearest first, then by key; `from` is where that group
- * was put in. `undefined`: none.
+ * have no row of their own here (`people.rowOf` answered none) and are not switched off here, through the one of their
+ * groups whose row the caller sees here unhidden and whose members the caller may see (`AccessRules.groupAccess`, the
+ * judgement `Group`'s admission uses, met here: so a present agent that doesn't manage the group gets none), put in
+ * nearest (the lowest depth of its row's `from`), then by key; the person's `from` is that group's. One pass over the
+ * person's groups, each group's row read once by the people rule: O(groups × depth) at worst (each row's put-in walk).
+ * `undefined`: none, and at once for a caller who sees no people here (no group's row is theirs to see).
  */
 export function memberThrough(
 	r: ListReads,
 	here: Here,
-	people: ReturnType<typeof peopleOf>,
+	people: PeopleHere,
 	person: string,
 ): { readonly row: PartyRow; readonly through: string } | undefined {
 	const key = partyKey({ kind: "person", person });
-	if (here.access.hidden.has(key)) return undefined;
-	const groups = (r.rules.who({ kind: "person", person }).entries?.groups ?? [])
-		.flatMap(({ party }) => {
-			const group = partyOf(party);
-			return group.kind === "group" && people.rowOf(party)?.hidden === false
-				? [{ key: party, id: group.group }]
-				: [];
-		})
-		.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-	if (groups.length === 0) return undefined;
-	for (let at = here.workspace; at !== ""; at = r.c.workspaces.get({ workspace: at })?.parent ?? "") {
-		const group = groups.find(({ key: each }) => r.c.members.get({ workspace: at, partyKey: each }) !== undefined);
-		if (group === undefined) continue;
-		const row = partyRow(r, here, key, false, at);
-		return row === undefined ? undefined : { row, through: group.id };
+	if (!people.sees || here.access.hidden.has(key)) return undefined;
+	const met = new Set([here.workspace]);
+	let best:
+		| { readonly id: string; readonly key: string; readonly depth: number; readonly from: string | null }
+		| undefined;
+	for (const { party } of r.rules.who({ kind: "person", person }).entries?.groups ?? []) {
+		const group = partyOf(party);
+		const row = group.kind === "group" ? people.rowOf(party) : undefined;
+		if (group.kind !== "group" || row === undefined || row.hidden) continue;
+		const depth = row.from === null ? 0 : here.depths.get(row.from)!;
+		// Code-point order, as the World orders keys.
+		if (best !== undefined && (depth > best.depth || (depth === best.depth && party > best.key))) continue;
+		if (r.rules.groupAccess(group.group, here.who, met, new Set()) === "none") continue;
+		best = { id: group.group, key: party, depth, from: row.from };
 	}
-	return undefined;
+	if (best === undefined) return undefined;
+	const row = partyRow(r, here, key, false, best.from ?? here.workspace);
+	return row === undefined ? undefined : { row, through: best.id };
 }
 
 /**

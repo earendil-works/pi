@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	Group,
 	Locate,
 	LocateAnswer,
 	type P4Principal,
@@ -25,7 +26,7 @@ import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { type World, world, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -349,6 +350,85 @@ describe("Locate, served by the World", () => {
 			await store.removeParty({ workspace: org, party: { kind: "group", group: kids } }, context);
 			await until(ref.state, (state) => state.kind === "failed", within("denied once Kids left Org", ctx));
 		});
+	});
+
+	it("locates a member through the group put in nearest, then by key", async () => {
+		const { org, team, ann, kids, leo } = await throughKids();
+		// A second group of Leo's put into Team, nearer than Kids (in Org), whichever key is lower.
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
+		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
+		await store.putParty({ workspace: team, party: { kind: "group", group: crew }, source: BY }, context);
+		const nearer = await located(ann.principal, { workspace: team, person: leo.id });
+		assert.deepEqual(nearer.kind === "ready" && nearer.placement === "people" && [nearer.through, nearer.row.from], [
+			crew,
+			null,
+		]);
+		// Both in Org: the lower key.
+		await store.removeParty({ workspace: team, party: { kind: "group", group: crew } }, context);
+		await store.putParty({ workspace: org, party: { kind: "group", group: crew }, source: BY }, context);
+		const tied = await located(ann.principal, { workspace: team, person: leo.id });
+		assert.equal(tied.kind === "ready" && tied.placement === "people" && tied.through, [crew, kids].sort()[0]);
+	});
+
+	// Astra, ERNDL-1273 round 2 (must): the route through a group is `Group`'s member judgement, for every principal.
+	it("locates a member through a group for a present agent only where it manages the group, as Group admits it", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(team, "Lab");
+		const agent: Party = { kind: "agent", session: lab };
+		await store.putParty({ workspace: team, party: agent, source: BY }, context);
+		const worker: P4Principal = { kind: "worker", session: lab };
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew", source: BY }, context);
+		const leo = await person("Leo");
+		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
+		// Present in Team (it sees people there) but managing nothing: no member, as `Group` gives it no members.
+		assert.equal((await located(worker, { workspace: team, person: leo.id })).kind, "denied");
+		const asGroup = await w.host
+			.root(async (ctx) => (await ctx.get(Group, { group: crew }, { readyTimeout: 500 })).info.value.name, context, {
+				principal: worker,
+			})
+			.catch((error: { code?: string }) => error.code);
+		assert.equal(asGroup, "forbidden");
+		// Given Manage people in Team, Crew's manager: Leo is located through Crew.
+		await give(team, agent, ["managePeople"]);
+		const managed = await located(worker, { workspace: team, person: leo.id });
+		assert.equal(managed.kind === "ready" && managed.placement === "people" && managed.through, crew);
+	});
+
+	// Astra, ERNDL-1273 round 2 (should): one membership change reads each group's placement once.
+	it("reads each group's placement once on a membership change: one pass over the person's groups", async (t) => {
+		const { w: counted, engine } = await worldWithEngine(context);
+		t.after(() => counted.close(context));
+		const s = await counted.host.get(ThingsStore, {}, context);
+		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		let leaf = root;
+		for (const name of ["Org", "Team", "Subteam", "Project"])
+			leaf = await s.makeWorkspace({ workspace: leaf, kind: "things.plain", name, input: {}, by: BY }, context);
+		const reader = (await s.machineOwner({}, context)).person;
+		const pat = await s.createPerson({ name: "Pat", madeBy: BY }, context);
+		const groups: string[] = [];
+		for (const name of ["Ops", "Editors", "Leads", "Core", "Staff", "Support"]) {
+			const group = await s.makeGroup({ name, managedBy: { kind: "people" }, outside: false }, context);
+			groups.push(group);
+			await s.addToGroup({ group, person: pat, source: BY }, context);
+			await s.putParty({ workspace: root, party: { kind: "group", group }, source: BY }, context);
+		}
+		const asker = { kind: "person", person: reader } as const;
+		const held = await engine.attachValue(
+			{ of: "locate", workspace: leaf, asker, person: pat, group: "", thing: "", under: "" },
+			{ advance() {}, end() {} },
+		);
+		t.after(() => held?.detach());
+		const kept = new Set(groups.slice(0, 5).map((group) => `group/${group}`));
+		const reads = t.mock.method(engine.c.members, "get");
+		const patches = counted.count("things.world.patches");
+		await s.removeFromGroup({ group: groups[5]!, person: pat, source: BY }, context);
+		assert.equal(counted.count("things.world.patches") - patches, 1);
+		const placements = reads.mock.calls
+			.map((call) => call.arguments[0])
+			.filter((at) => kept.has(at.partyKey))
+			.map((at) => `${at.partyKey} @ ${at.workspace}`);
+		// Five groups put in at Pi, five levels up from the leaf: each pair read once.
+		assert.deepEqual([placements.length, new Set(placements).size], [25, 25]);
 	});
 
 	it("reads by key, O(depth): a target among 30 siblings computes no sibling's entries", async () => {

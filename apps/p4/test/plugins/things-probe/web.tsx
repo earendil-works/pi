@@ -4,11 +4,10 @@
 // each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
 // (of `?from=`, a workspace's id, none for here), `button`, `person` and `group` (the person or group views of `p` or
 // `g` hosted, by the view order as a host's tab shows them; `openTarget` from inside shows that target there instead,
-// as a host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`,
-// `of=notes` where it narrows); `window.titleReads` counts the host's reads of the plugins' titles registry (one per
-// subscriber: what a list of people reads it with);
-// a dialog's close and add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the
-// components.
+// as a host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`, `of=notes` where it narrows); a
+// dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's reads of
+// the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain elements
+// around the components.
 
 import { defineFacet, NotesKind } from "@earendil-works/p4/v1";
 import {

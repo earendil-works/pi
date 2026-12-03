@@ -144,4 +144,69 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+
+	it("follows memberships, placements and switches on the open page: nearer put-in, then key, wins", async () => {
+		// Astra, ERNDL-1273 round 2 (held up; kept as a test).
+		const w = await pageWorld();
+		try {
+			const [a, z] = [await w.group("First", w.pi), await w.group("Second", w.pi)].sort() as [string, string];
+			const pat = await w.store((store, ctx) =>
+				store.createPerson({ name: "Pat", madeBy: { kind: "manual" } }, ctx),
+			);
+			const source = { kind: "manual" } as const;
+			const join = (group: string) => w.store((store, ctx) => store.addToGroup({ group, person: pat, source }, ctx));
+			const leave = (group: string) =>
+				w.store((store, ctx) => store.removeFromGroup({ group, person: pat, source }, ctx));
+			const party = (group: string) => ({ kind: "group", group }) as const;
+			const hide = (group: string, hidden: boolean) =>
+				w.store((store, ctx) =>
+					store.setSwitch(
+						{
+							workspace: w.team,
+							item: { kind: "party", party: party(group) },
+							...(hidden ? { shown: false } : {}),
+						},
+						ctx,
+					),
+				);
+			const through = (group: string) => w.shows(`[data-things-person-through="${group}"]`);
+			const unavailable = async () => {
+				await w.shows("[data-things-not-available]");
+				assert.ok(await w.gone("[data-things-person]"));
+			};
+			await join(a);
+			await w.recordFrames();
+			await w.page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.gate.match = ${JSON.stringify(pat)}`,
+			});
+			await w.probe("person", { p: pat });
+			await gatedFrames(w.page);
+			await leave(a);
+			await join(z);
+			await w.putIn(party(z), w.team);
+			await releaseFrames(w.page);
+			await through(z);
+			await join(a);
+			await w.putIn(party(a), w.team);
+			await through(a); // both in Team: the lower key
+			await w.takeOut(party(a), w.team);
+			await through(z); // Second in Team, First above: the nearer
+			await w.takeOut(party(z), w.team);
+			await through(a); // both above: the lower key
+			await hide(a, true);
+			await through(z);
+			await leave(z);
+			await unavailable();
+			await hide(a, false);
+			await through(a);
+			await w.hide({ kind: "party", party: { kind: "person", person: pat } });
+			await unavailable();
+			await w.putIn({ kind: "person", person: pat }, w.team);
+			await w.shows(`[data-things-person="${pat}"]`);
+			assert.ok(await w.gone("[data-things-person-through]"));
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });

@@ -68,7 +68,9 @@ function GroupRow({ joined, texts }: { readonly joined: Joined<PersonGroup>; rea
 		<Table.Row data-things-person-group={joined.row.id}>
 			<Table.Cell>
 				<Table.CellPrimary>{joined.row.name}</Table.CellPrimary>
-				<Table.CellSecondary>{`${texts.manager(joined.row.managedBy, workspace)} · ${texts.sources(joined.sources)}`}</Table.CellSecondary>
+				<Table.CellSecondary>
+					{`${texts.manager(joined.row.managedBy, workspace)} · ${texts.sources(joined.sources)}`}
+				</Table.CellSecondary>
 			</Table.Cell>
 		</Table.Row>
 	);

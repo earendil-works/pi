@@ -31,11 +31,15 @@ import {
 	ownHere,
 	type PersonEntries,
 	personCounts,
+	seesPeople,
 	type ThingHere,
 	type TickEntry,
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
+
+/** What a caller may do with a group (`AccessRules.groupAccess`): change its members, see them, or nothing. */
+export type GroupAccess = "change" | "see" | "none";
 
 /**
  * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
@@ -311,6 +315,32 @@ export class AccessRules implements Asks {
 			default:
 				return false;
 		}
+	}
+
+	/**
+	 * What `who` may do with group `group` (target §10), the one judgement `Group`'s admission and `Locate`'s route through
+	 * a group share: its manager `change`; an owner, a member, or one it is present for at one of `meetings` (where their
+	 * lines and the group's meet) who sees people there `see` (a guest sees no group's members); else, and for the
+	 * server (`Group` admits it apart) and an agent that doesn't manage it (it has no person's entries), `none`. Notes
+	 * in `looked` where its answer can change: the meeting that gave `see`, else every one.
+	 */
+	groupAccess(group: string, who: Who, meetings: ReadonlySet<string>, looked: Set<string>): GroupAccess {
+		const managedBy = this.reads.groups.get({ group })?.managedBy;
+		if (managedBy === undefined || who.asker.kind === "server") return "none";
+		if (this.manages(managedBy, who, looked)) return "change";
+		const entries = who.entries;
+		if (entries === undefined) return "none";
+		const target = partyKey({ kind: "group", group });
+		if (entries.owner || entries.groups.some(({ party }) => party === target)) return "see";
+		for (const at of meetings) {
+			const access = this.accessOf(at);
+			if (access.present.has(target) && seesPeople(this.counted(access, who))) {
+				looked.add(at);
+				return "see";
+			}
+		}
+		for (const at of meetings) looked.add(at);
+		return "none";
 	}
 
 	/** Who `asker` is for one question: a person's entries read once; an owner and the server get everything. */

@@ -38,7 +38,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 				</Heading>
 				{row.from === null && through === null ? null : (
 					<PageHeader.Description>
-						<span className={styles.title}>
+						<span className={styles.line}>
 							{through === null ? null : <Through group={through} workspace={workspace} />}
 							{row.from === null ? null : <FromLabel from={row.from} />}
 						</span>
