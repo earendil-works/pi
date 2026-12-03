@@ -8,7 +8,7 @@
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
-import { arr, bool, lit, obj, oneOf, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
+import { arr, bool, lit, nul, obj, oneOf, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
 import { ManagedRow, PartyRow } from "./lists.ts";
 
 /**
@@ -24,13 +24,21 @@ export type PathRow = Static<typeof PathRow>;
 /**
  * Where a target sits: `path`, the path rows from Pi down to `workspace` (the caller present at least there, and at
  * `under` when it is given); then, tagged by `placement`, a thing's row as the management listing has it (`here`,
- * `above`, `hidden`), a person's or group's row as Who is here has it (`people`), or the workspace's own path row, the
- * path's last (`workspace`: no thing, person or group asked).
+ * `above`, `hidden`), a person's or group's row as Who is here has it (`people`; `through`: `null` for a party present
+ * by its own row, else the group a person is present through, for a reader who may see that group's members, the
+ * row's `from` where that group was put in), or the workspace's own path row, the path's last (`workspace`: no thing,
+ * person or group asked).
  */
 export const LocateAnswer = union([
 	obj({ kind: lit("denied") }),
 	obj({ kind: lit("ready"), placement: oneOf("here", "above", "hidden"), path: arr(PathRow), row: ManagedRow }),
-	obj({ kind: lit("ready"), placement: lit("people"), path: arr(PathRow), row: PartyRow }),
+	obj({
+		kind: lit("ready"),
+		placement: lit("people"),
+		path: arr(PathRow),
+		row: PartyRow,
+		through: union([str(), nul()]),
+	}),
 	obj({ kind: lit("ready"), placement: lit("workspace"), path: arr(PathRow), row: PathRow }),
 ]);
 

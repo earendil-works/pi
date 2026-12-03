@@ -18,7 +18,7 @@ import type { Schema } from "@earendil-works/p4/v1";
 import type { AccessRules, Who } from "./access-rules.ts";
 import type { Caches, ThingLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { itemKey, partyOf } from "./contract.ts";
+import { itemKey, partyKey, partyOf } from "./contract.ts";
 import { labelOf } from "./labels.ts";
 import {
 	type ManagedRow,
@@ -361,19 +361,53 @@ export function peopleOf(
 	};
 }
 
-/** Party `key`'s row as seen from the caller's workspace (`undefined`: the party is gone). */
-function partyRow(r: ListReads, here: Here, key: string, hidden: boolean): PartyRow | undefined {
+/**
+ * Person `person`'s row through a group, for the caller of `people` (target §10, §14: `Locate`'s `through`): when they
+ * have no row of their own here (`people.rowOf` answered none) and are not switched off here, the first of their groups
+ * whose row the caller sees here unhidden (so the caller sees people here, which is seeing that group's members), by
+ * where it was put in, nearest first, then by key; `from` is where that group was put in. `undefined`: none.
+ */
+export function memberThrough(
+	r: ListReads,
+	here: Here,
+	people: ReturnType<typeof peopleOf>,
+	person: string,
+): { readonly row: PartyRow; readonly through: string } | undefined {
+	const key = partyKey({ kind: "person", person });
+	if (!people.sees || here.access.hidden.has(key)) return undefined;
+	const groups = (r.rules.who({ kind: "person", person }).entries?.groups ?? [])
+		.flatMap(({ party }) => {
+			const group = partyOf(party);
+			return group.kind === "group" && people.rowOf(party)?.hidden === false
+				? [{ key: party, id: group.group }]
+				: [];
+		})
+		.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+	if (groups.length === 0) return undefined;
+	for (let at = here.workspace; at !== ""; at = r.c.workspaces.get({ workspace: at })?.parent ?? "") {
+		const group = groups.find(({ key: each }) => r.c.members.get({ workspace: at, partyKey: each }) !== undefined);
+		if (group === undefined) continue;
+		const row = partyRow(r, here, key, false, at);
+		return row === undefined ? undefined : { row, through: group.id };
+	}
+	return undefined;
+}
+
+/**
+ * Party `key`'s row as seen from the caller's workspace (`undefined`: the party is gone), put in at `at` (its own member
+ * row's workspace unless given: a person through a group, where the group was put in).
+ */
+function partyRow(
+	r: ListReads,
+	here: Here,
+	key: string,
+	hidden: boolean,
+	at = putIn(r, here.workspace, key),
+): PartyRow | undefined {
 	const party = partyOf(key);
 	const label = labelOf(r, party, here.who);
 	if (label === undefined) return undefined;
-	return {
-		id: key,
-		party,
-		name: label.label,
-		unnamed: label.unnamed,
-		from: fromOf(here, putIn(r, here.workspace, key)),
-		hidden,
-	};
+	return { id: key, party, name: label.label, unnamed: label.unnamed, from: fromOf(here, at), hidden };
 }
 
 /** Where party `key` is put in for `workspace`: the nearest workspace at or above it with its member row. */

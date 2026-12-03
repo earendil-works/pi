@@ -5,7 +5,16 @@
 
 import type { Asker } from "./callers.ts";
 import { type Party, partyKey } from "./contract.ts";
-import { EVERY_THING, type Here, hereOf, type ListReads, managedRow, peopleOf, thingAt } from "./list-rows.ts";
+import {
+	EVERY_THING,
+	type Here,
+	hereOf,
+	type ListReads,
+	managedRow,
+	memberThrough,
+	peopleOf,
+	thingAt,
+} from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
 
 /** Where one target sits, as `Locate` asks: from `workspace`, for `asker`, a thing, a person or a group (`""`: not). */
@@ -21,7 +30,8 @@ export type LocateSource = {
 /**
  * Where `source`'s target sits for its asker, by key, O(depth): the path rows of every workspace from Pi down to
  * `workspace`, each saying whether the asker is present there, then the thing's management row (placed `here`, `above`
- * or `hidden`), the person's or group's people row (`people`), or the workspace's own path row; one `denied` for every
+ * or `hidden`), the person's or group's people row (`people`; a person present only through a group present here:
+ * their row through it, for a reader who sees people here), or the workspace's own path row; one `denied` for every
  * case no list would show (not present, not let in without a management tick, hidden from a non-holder, gone, `under`
  * not a workspace on the path the asker is present in).
  */
@@ -39,8 +49,12 @@ export function locatedOf(r: ListReads, source: LocateSource): LocateAnswer {
 	if (source.person !== "" || source.group !== "") {
 		const party: Party =
 			source.person !== "" ? { kind: "person", person: source.person } : { kind: "group", group: source.group };
-		const row = peopleOf(r, here).rowOf(partyKey(party));
-		return row === undefined ? DENIED : { kind: "ready", placement: "people", path, row };
+		const people = peopleOf(r, here);
+		const row = people.rowOf(partyKey(party));
+		if (row !== undefined) return { kind: "ready", placement: "people", path, row, through: null };
+		// A person present only through a group: located for a reader who may see that group's members.
+		const member = source.person === "" ? undefined : memberThrough(r, here, people, source.person);
+		return member === undefined ? DENIED : { kind: "ready", placement: "people", path, ...member };
 	}
 	return { kind: "ready", placement: "workspace", path, row: path.at(-1)! };
 }

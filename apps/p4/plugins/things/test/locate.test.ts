@@ -2,7 +2,9 @@
 // `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own path row
 // (a row of another form refused); the path is every workspace from Pi down, each named and marked present or not
 // (inert ancestors above a presence gap and between gaps), `under` only checked (a present row of the path); a hidden
-// thing shows to a Hide holder, a bare row to a Link holder; a person or group as Who is here shows them; one identical
+// thing shows to a Hide holder, a bare row to a Link holder; a person or group as Who is here shows them, a person
+// present only through a group present here through it (for a reader who sees people there; denied to a guest,
+// through a hidden group, for a person switched off; live as they leave the group or the group leaves); one identical
 // `denied` for not present, not let in, hidden, gone, `under` off the path or inert; it follows live (a rename of the
 // target or of an inert ancestor, a presence change above, a revoke) and reads by key, O(depth); a fixed thing's row is
 // marked `fixed`.
@@ -56,12 +58,13 @@ describe("Locate's answer", () => {
 		for (const answer of [
 			{ kind: "denied" },
 			{ kind: "ready", placement: "here", path: [step], row: managed },
-			{ kind: "ready", placement: "people", path: [step], row: party },
+			{ kind: "ready", placement: "people", path: [step], row: party, through: null },
+			{ kind: "ready", placement: "people", path: [step], row: party, through: "kids" },
 			{ kind: "ready", placement: "workspace", path: [step], row: step },
 		])
 			assert.equal(checkValue(LocateAnswer, answer), undefined, JSON.stringify(answer));
 		assert.notEqual(
-			checkValue(LocateAnswer, { kind: "ready", placement: "people", path: [], row: managed }),
+			checkValue(LocateAnswer, { kind: "ready", placement: "people", path: [], row: managed, through: null }),
 			undefined,
 		);
 		assert.notEqual(checkValue(LocateAnswer, { kind: "ready", placement: "here", path: [], row: party }), undefined);
@@ -270,6 +273,81 @@ describe("Locate, served by the World", () => {
 			await until(ref.located, (answer) => pathOf(answer)[1] === `(${org}:Acme)`, within("the rename", ctx));
 			await store.putParty({ workspace: org, party: ann.party, source: BY }, context);
 			await until(ref.located, (answer) => pathOf(answer)[1] === `${org}:Acme`, within("present at Org", ctx));
+		});
+	});
+
+	/** Org > Team; Kids put into Org; Ann a member of Team (she sees people there); Leo in Kids only. */
+	async function throughKids() {
+		const org = await plain(pi, "Org");
+		const team = await plain(org, "Team");
+		const ann = await person("Ann", team);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		await store.putParty({ workspace: org, party: { kind: "group", group: kids }, source: BY }, context);
+		const leo = await person("Leo");
+		await store.addToGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+		return { org, team, ann, kids, leo };
+	}
+
+	// ERNDL-1273 (M1): a group's page opens its members' pages.
+	it("locates a person present only through a group, through it, from where the group was put in", async () => {
+		const { org, team, ann, kids, leo } = await throughKids();
+		const answer = await located(ann.principal, { workspace: team, person: leo.id });
+		assert.deepEqual(answer.kind === "ready" && answer.placement === "people" && [answer.through, answer.row], [
+			kids,
+			{ id: `person/${leo.id}`, party: leo.party, name: "Leo", unnamed: false, from: org, hidden: false },
+		]);
+		// Opus's round-1 probe: the machine's owner too.
+		const owner = await store.machineOwner({}, context);
+		const asOwner = await located(
+			{ kind: "person", id: owner.person, name: owner.name },
+			{ workspace: team, person: leo.id },
+		);
+		assert.equal(asOwner.kind === "ready" && asOwner.placement === "people" && asOwner.through, kids);
+		// A party present by its own row: `through` null.
+		const own = await located(ann.principal, { workspace: team, person: ann.id });
+		assert.equal(own.kind === "ready" && own.placement === "people" && own.through, null);
+	});
+
+	it("denies a person through a group to a reader who can't see its members, a hidden group, a person switched off", async () => {
+		const { team, ann, kids, leo } = await throughKids();
+		// A guest of Team (through its Guests group) sees no group's members.
+		const owner = (await store.machineOwner({}, context)).person;
+		const link = await store.createInvite(
+			{ workspace: team, name: "Kim", role: "guest", by: { kind: "person", person: owner } },
+			context,
+		);
+		const redeemed = await store.redeemInvite({ link }, context);
+		assert.equal(redeemed.kind, "made");
+		const kim: P4Principal = { kind: "person", id: redeemed.kind === "made" ? redeemed.person : "", name: "Kim" };
+		assert.equal((await located(kim, { workspace: team, person: leo.id })).kind, "denied");
+		// Leo switched off in Team: he counts there by no route.
+		await store.setSwitch({ workspace: team, item: { kind: "party", party: leo.party }, shown: false }, context);
+		assert.equal((await located(ann.principal, { workspace: team, person: leo.id })).kind, "denied");
+		await store.setSwitch({ workspace: team, item: { kind: "party", party: leo.party } }, context);
+		// Kids hidden in Team (its row a Manage people holder's only): its members aren't shown through it.
+		await give(team, ann.party, ["managePeople"]);
+		await store.setSwitch(
+			{ workspace: team, item: { kind: "party", party: { kind: "group", group: kids } }, shown: false },
+			context,
+		);
+		assert.equal((await located(ann.principal, { workspace: team, person: leo.id })).kind, "denied");
+	});
+
+	it("follows live: leaving the group or the group taken out turns it denied, asking no list again", async () => {
+		const { org, team, ann, kids, leo } = await throughKids();
+		await locating(ann.principal, { workspace: team, person: leo.id }, async (ref, ctx) => {
+			assert.equal(ref.located.value.kind, "ready");
+			const lists = w.count("things.world.lists");
+			await store.removeFromGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied once he left Kids", ctx));
+			// Patched by Leo's key; no list (none of Leo's own, no picker) asked again.
+			assert.equal(w.count("things.world.lists") - lists, 0);
+		});
+		await store.addToGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
+		await locating(ann.principal, { workspace: team, person: leo.id }, async (ref, ctx) => {
+			assert.equal(ref.located.value.kind, "ready");
+			await store.removeParty({ workspace: org, party: { kind: "group", group: kids } }, context);
+			await until(ref.state, (state) => state.kind === "failed", within("denied once Kids left Org", ctx));
 		});
 	});
 
