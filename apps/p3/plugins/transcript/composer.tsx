@@ -1,9 +1,10 @@
 // The composer (`Composer` of contract.web.tsx) on Elanor's Composer (Max's Composer spec): words and chips (mentions,
-// long pastes) in one field. Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only the
-// send button sends. While the agent works and the field is empty, Stop replaces Send, and Escape stops. The draft is
-// per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once,
-// so one can go on writing; a refused one comes back before what was written since, with the reason above the field
-// (also for a send started elsewhere: `sending`).
+// long pastes, quoted answers) in one field; the placing view quotes into it through its handle (`ComposerHandle`).
+// Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only the send button sends. While
+// the agent works and the field is empty, Stop replaces Send, and Escape stops. The draft is per person and draft key
+// (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once, so one can go on writing;
+// a refused one comes back before what was written since, with the reason above the field (also for a send started
+// elsewhere: `sending`).
 
 import {
 	announce,
@@ -20,6 +21,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -33,7 +35,9 @@ import {
 	type Message,
 	type MessageChip,
 	pastedValue,
+	quotedValue,
 	renderChip,
+	spokenLabel,
 	toText,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
@@ -102,6 +106,20 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
 	}, [touch]);
+	useImperativeHandle(
+		props.ref,
+		() => ({
+			quote: (quote) => {
+				const composer = actions.current;
+				if (composer === null) return;
+				const value = quotedValue(quote, composer.getValue());
+				if (value.length > 0) composer.insert(value, { startLine: true });
+				// Not `focusText`: focus on a touch screen too, as the person asked to reply (spec, "Focus and keyboard").
+				composer.focus({ at: "caret" });
+			},
+		}),
+		[],
+	);
 	const onClose = useCallback(() => {
 		store.dismiss();
 		focusText();
@@ -176,6 +194,16 @@ const DraftRoot = memo(function DraftRoot(props: {
 	const { t } = useMessages(messages);
 	const { store, actions } = props;
 	const value = useSyncExternalStore(store.subscribe, () => store.read().value);
+	const describe = (chip: MessageChip): string => {
+		switch (chip.kind) {
+			case "mention":
+				return t(chip.party);
+			case "paste":
+				return t("pastedText");
+			case "quote":
+				return t("quotedResponse");
+		}
+	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
 	useEffect(() => {
 		// Not on a touch screen: the focus would raise the keyboard unasked.
@@ -186,7 +214,9 @@ const DraftRoot = memo(function DraftRoot(props: {
 			actionsRef={actions}
 			chipDeletion={chipDeletion}
 			chipSelectable={chipSelectable}
-			getChipDescription={(chip) => (chip.kind === "mention" ? t(chip.party) : t("pastedText"))}
+			getChipDescription={describe}
+			getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
+			getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
 			getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
 			historyKey={props.draft}
 			onSubmit={props.onSubmit}

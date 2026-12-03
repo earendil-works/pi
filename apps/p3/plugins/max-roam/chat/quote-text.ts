@@ -1,5 +1,8 @@
 // A person's message's quotes, read from its text (a quote is written as a Markdown blockquote of its own
-// paragraph), and quoted Markdown as the plain text a reference shows (quotes.tsx).
+// paragraph), quoted Markdown as the plain text a reference shows (quotes.tsx), and text selected in the agent's prose
+// as the Markdown to quote.
+
+import type { SelectedPart } from "../ui/selection-menu/index.ts";
 
 /** A message's text in its parts, in order: its own words (Markdown), and what it quotes (Markdown, without `>`). */
 export type MessagePart = { readonly kind: "text" | "quote"; readonly text: string };
@@ -53,4 +56,20 @@ export function plainText(markdown: string): string {
 		.replace(/`+([^`]*)`+/g, "$1")
 		.replace(/\s+/g, " ")
 		.trim();
+}
+
+/**
+ * Text selected in the agent's prose as Markdown to quote: prose as it reads, each piece of code in a fenced block with
+ * its language so its lines, indentation and blank lines stay. The fence is longer than any backtick run inside, which
+ * would otherwise close it.
+ */
+export function selectedMarkdown(parts: readonly SelectedPart[]): string {
+	return parts
+		.map(({ text, code }) => {
+			if (!code) return text;
+			const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+			const fence = "`".repeat(Math.max(3, longest + 1));
+			return `${fence}${code.language ?? ""}\n${text}\n${fence}`;
+		})
+		.join("\n\n");
 }

@@ -10,7 +10,7 @@
 
 import type { Context } from "@earendil-works/p3/v1";
 import { defineComponent } from "@earendil-works/p3/v1/web";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /** What the composer is placed with. */
 export type ComposerProps = {
@@ -48,7 +48,29 @@ export type ComposerProps = {
 	 * the composer's root again.
 	 */
 	readonly footer?: ReactNode;
+	/** Receives this composer's own handle (not another composer's of the same draft), to quote into it. */
+	readonly ref?: Ref<ComposerHandle> | undefined;
 };
+
+/** What a placing view can do with the composer it placed. */
+export type ComposerHandle = {
+	/**
+	 * Inserts `quote` at the caret (at the end if the text never had one) and focuses the text after it, also on a touch
+	 * screen, as the person asked to reply. Call it in the press's handler: iOS raises the keyboard only for a focus made
+	 * there.
+	 */
+	readonly quote: (quote: Quote) => void;
+};
+
+/** What a placing view quotes into the composer (`ComposerHandle.quote`). */
+export type Quote =
+	/** Markdown quoted in the text (a selection, its code fenced; a note): on its own line, then a new paragraph. */
+	| { readonly kind: "text"; readonly markdown: string }
+	/**
+	 * A whole answer, named by `key`: in the text when short (the composer's rule), else as a quote chip, once per
+	 * `key`.
+	 */
+	| { readonly kind: "answer"; readonly key: string; readonly markdown: string };
 
 /**
  * What a placing view's `send` rejects with when its `notice` says why (a model pick refused before the message could

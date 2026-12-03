@@ -37,5 +37,11 @@ export const messages = defineMessages("transcript", {
 		pasted: "Pasted",
 		pastedText: "pasted text",
 		lines: (count: number) => `${count} lines`,
+		quoted: "Quoted response:",
+		quotedShort: "Quote:",
+		quotedResponse: "quoted response",
+		chipSelected: (name: string, description: string, key: string) =>
+			`${name}, ${description}, selected. Press ${key} to remove it`,
+		chipRemoved: (name: string) => `Removed ${name}`,
 	},
 });

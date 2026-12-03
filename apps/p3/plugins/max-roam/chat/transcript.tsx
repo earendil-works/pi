@@ -58,12 +58,13 @@ import { useReveal, useRevealing } from "./reveal.ts";
 /** An answer to quote: its row's key (which names it) and its text. */
 type QuotedAnswer = { readonly key: string; readonly text: string };
 
-// PORT: `Quoting` lived in prompt.tsx (the composer's quoting actions), which is data wiring and not ported. The
-// shape is kept so the pane's quoting props read as they did; the wiring layer provides the actions.
+/** The composer's quoting actions, provided by the wiring layer (session-view.tsx). */
 export type Quoting = {
+	/** A finished answer, quoted whole. */
 	readonly answer: (answer: QuotedAnswer) => void;
 	/** Markdown, quoted in the text. */
 	readonly text: (markdown: string) => void;
+	/** Text selected in the agent's prose, quoted in the text as Markdown, its code fenced. */
 	readonly selection: (selection: SelectionMenu.SelectionMenuSelection) => void;
 };
 
