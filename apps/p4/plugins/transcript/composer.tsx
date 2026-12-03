@@ -80,16 +80,13 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 				else actions.current?.focus({ at: "end" });
 			}
 			actions.current?.clearHistory();
-			// Kept until it goes out (p4: p3 dropped it here), so a page load while it waits behind a pick finds it back.
-			const id = store.sent(message);
+			const send = store.sent();
 			const { props, errorText } = latest.current;
 			props.notice?.onClose();
 			void props
-				.send(text, BACKGROUND_CONTEXT, () => store.dispatched(id))
-				.then(
-					() => store.dispatched(id),
-					(error: unknown) =>
-						store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error), id),
+				.send(text, BACKGROUND_CONTEXT)
+				.catch((error: unknown) =>
+					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error), send),
 				);
 		},
 		[store, touch],

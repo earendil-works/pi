@@ -7,14 +7,9 @@
 // paste) takes 1 ms to write, 2 ms with the CPU four times slower (Chrome), well inside a frame, so no write is
 // deferred and none is lost when the page goes. An emptied draft is removed from localStorage.
 //
-// p4 (Astra, round 2 and its recheck; p3 dropped a message at Send): a message sent but not yet gone out (waiting
-// behind a model pick) stays in localStorage, under its own key (`<draft>.sending.<owner>.<time>.<id>`), until it is
-// dispatched or refused. Its owner is this store, which holds a Web Lock of its own name while its page lives: a page
-// that finds a waiting send whose owner's lock nobody holds (the page that sent it was reloaded or closed) puts it back
-// in the draft; one still owned by a live page (another tab) is left alone. A send moves the stored draft to its key:
-// the draft's key is removed before the send's is written, so the move needs no room for a second copy (if the write
-// fails anyway, the draft is put back). Refused and recovered sends come back in the order they were sent, before what
-// was written since.
+// p4 (Astra, round 2): refused sends come back in the order they were sent, also when answered out of order or with an
+// edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
+// answered loses it, as p2 does.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import { usePageState } from "@earendil-works/p4/v1/web";
@@ -35,19 +30,14 @@ export type DraftStore = {
 	readonly read: () => Draft;
 	readonly subscribe: (changed: () => void) => () => void;
 	readonly edit: (value: Message) => void;
-	/**
-	 * After a send of `message`: empties the draft and clears the failure; `message` is kept until `dispatched` (or
-	 * `refused`) with the id this answers, so a page load before it goes out finds it back.
-	 */
-	readonly sent: (message: Message) => number;
-	/** Send `id` went out (or was taken): it is no longer kept. */
-	readonly dispatched: (id: number) => void;
+	/** After a send: empties the draft and clears the failure; answers the send's number, for `refused`. */
+	readonly sent: () => number;
 	/**
 	 * A send refused for `reason` (`undefined`: the placing view's notice says why): puts `message` back before the
-	 * current draft, on a line of its own, among the sends put back since the last edit in the order they were sent
-	 * (`id`'s: its kept copy is given up; none: a send started elsewhere, before them all).
+	 * current draft, on a line of its own, among the refused sends still whole at its start in the order they were sent
+	 * (`send`: the number `sent` answered; none: a send started elsewhere, before them all).
 	 */
-	readonly refused: (message: Message, reason: string | undefined, id?: number) => void;
+	readonly refused: (message: Message, reason: string | undefined, send?: number) => void;
 	/** A stop failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
@@ -66,34 +56,20 @@ export function useDraftStore(person: string, draft: string): DraftStore {
 
 const EMPTY: Message = [];
 
+/** A refused send put back: its number and its message. */
+type Restored = { readonly send: number; readonly message: Message };
+
 /**
  * A draft's store, starting from the draft stored under `storageKey`. localStorage is read at the first `read`, so a
  * store that page state does not keep (a remount's) never reads it.
  */
 function draftStore(storageKey: string): DraftStore {
-	const owner = crypto.randomUUID();
-	const sendingPrefix = `${storageKey}.sending.`;
 	let kept: Draft | undefined;
-	let nextId = 1;
-	/** Each waiting send's key, by id. */
-	const keys = new Map<number, string>();
-	/** Gives up send `id`'s kept copy. */
-	const forget = (id: number) => {
-		const key = keys.get(id);
-		if (key === undefined) return;
-		keys.delete(id);
-		removeKey(key);
-	};
-	/** The sends put back since the last edit, in the order they were sent, before `rest` (the draft then). */
-	let restored: { readonly order: number; readonly message: Message }[] = [];
-	let rest: Message = EMPTY;
+	let sends = 0;
+	/** The refused sends put back since the last send, in the order they were sent: the start of the draft. */
+	let restored: Restored[] = [];
 	const current = (): Draft => {
-		if (kept === undefined) {
-			kept = { value: storedDraft(storageKey) ?? EMPTY, unsaved: false, failure: undefined };
-			// Held while this page lives: another page tells a send of a live owner from one whose page is gone.
-			void navigator.locks.request(`${sendingPrefix}${owner}`, () => new Promise(() => {}));
-			void recover();
-		}
+		kept ??= { value: storedDraft(storageKey) ?? EMPTY, unsaved: false, failure: undefined };
 		return kept;
 	};
 	const subscribers = new Set<() => void>();
@@ -103,28 +79,6 @@ function draftStore(storageKey: string): DraftStore {
 		for (const changed of subscribers) changed();
 	};
 	const withValue = (value: Message): Draft => ({ ...current(), value, unsaved: !stored(storageKey, value) });
-	/** Puts `message` back among the sends put back since the last edit, at its place by `order`. */
-	const restore = (message: Message, order: number): Message => {
-		if (restored.length === 0) rest = current().value;
-		const at = restored.findIndex((each) => each.order > order);
-		restored.splice(at === -1 ? restored.length : at, 0, { order, message });
-		let value = rest;
-		for (let index = restored.length - 1; index >= 0; index--) value = lines(restored[index]!.message, value);
-		return value;
-	};
-	/** Puts back the waiting sends of pages that are gone (their owner's lock is free), oldest first. */
-	const recover = async () => {
-		const held = new Set(((await navigator.locks.query()).held ?? []).map((lock) => lock.name));
-		const left = waitingSends(sendingPrefix).filter((send) => !held.has(`${sendingPrefix}${send.owner}`));
-		if (left.length === 0) return;
-		let value = current().value;
-		for (const [index, send] of left.entries()) {
-			// Before this page's own sends (their ids start at 1), in the order they were sent.
-			value = restore(send.message, index - left.length);
-			removeKey(send.key);
-		}
-		change(withValue(value));
-	};
 	return {
 		read: current,
 		subscribe: (changed) => {
@@ -134,24 +88,23 @@ function draftStore(storageKey: string): DraftStore {
 			};
 		},
 		edit: (value) => {
-			if (value === current().value) return;
-			restored = [];
-			change(withValue(value));
+			if (value !== current().value) change(withValue(value));
 		},
-		sent: (message) => {
-			const id = nextId++;
+		sent: () => {
 			restored = [];
-			// The time orders the waiting sends of pages that are gone, when another page puts them back.
-			const key = `${sendingPrefix}${owner}.${String(Date.now()).padStart(15, "0")}.${String(id).padStart(8, "0")}`;
-			keys.set(id, key);
-			const moved = moveDraft(storageKey, key, message);
-			change({ ...current(), value: EMPTY, failure: undefined, unsaved: !moved });
-			return id;
+			change({ ...withValue(EMPTY), failure: undefined });
+			return ++sends;
 		},
-		dispatched: forget,
-		refused: (message, reason, id) => {
-			if (id !== undefined) forget(id);
-			change({ ...withValue(restore(message, id ?? 0)), failure: reason });
+		refused: (message, reason, send = 0) => {
+			// The sends put back before are kept in place while the draft still starts with them whole; an edit that
+			// changed them made them the person's own text.
+			const after = afterLines(current().value, restored);
+			if (after === undefined) restored = [];
+			const rest = after ?? current().value;
+			const at = restored.findIndex((each) => each.send > send);
+			restored.splice(at === -1 ? restored.length : at, 0, { send, message });
+			const value = restored.reduceRight((below, each) => lines(each.message, below), rest);
+			change({ ...withValue(value), failure: reason });
 		},
 		failed: (reason) => change({ ...current(), failure: reason }),
 		dismiss: () => {
@@ -165,56 +118,44 @@ function draftStore(storageKey: string): DraftStore {
 	};
 }
 
+/** `first` and `second` on lines of their own (either may be empty). */
+function lines(first: Message, second: Message): Message {
+	if (first.length === 0) return second;
+	// Adjacent words are not merged here: Elanor merges them when it shows the value.
+	return second.length === 0 ? first : [...first, "\n", ...second];
+}
+
 /**
- * Moves the stored draft at `draftKey` to `sendingKey` as `message` (a send's kept copy), in that order so the move
- * needs no room for a second copy; `false` (the draft put back) when localStorage refused the write.
+ * What follows `value`'s start when it is `restored`'s messages, each on a line of its own, else `undefined`. Words are
+ * compared character by character (Elanor merges adjacent words), chips by identity (the editor keeps the objects it
+ * was given).
  */
-function moveDraft(draftKey: string, sendingKey: string, message: Message): boolean {
-	let before: string | null = null;
-	try {
-		before = localStorage.getItem(draftKey);
-		localStorage.removeItem(draftKey);
-		localStorage.setItem(sendingKey, JSON.stringify(message));
+function afterLines(value: Message, restored: readonly Restored[]): Message | undefined {
+	if (restored.length === 0) return value;
+	let item = 0;
+	let offset = 0;
+	/** Whether `value` has `char` at the cursor; moves past it if so. */
+	const word = (char: string): boolean => {
+		const at = value[item];
+		if (typeof at !== "string" || at[offset] !== char) return false;
+		offset++;
+		if (offset === at.length) [item, offset] = [item + 1, 0];
 		return true;
-	} catch {
-		// Storage full or refused (a private window): the draft's last copy stays where it was; the composer says so.
-		try {
-			if (before !== null) localStorage.setItem(draftKey, before);
-		} catch {
-			// Refused again: the page keeps it, as for any draft not saved.
+	};
+	for (const [index, each] of restored.entries()) {
+		if (index > 0 && !word("\n")) return undefined;
+		for (const segment of each.message) {
+			if (typeof segment !== "string") {
+				if (offset > 0 || value[item] !== segment) return undefined;
+				item++;
+			} else for (const char of segment) if (!word(char)) return undefined;
 		}
-		return false;
 	}
-}
-
-/** Removes `key` from localStorage (refused: nothing to do, the next page finds the send and puts it back). */
-function removeKey(key: string): void {
-	try {
-		localStorage.removeItem(key);
-	} catch {
-		// Storage refused (a `SecurityError`).
-	}
-}
-
-/** The waiting sends stored under `prefix` (`<owner>.<time>.<id>` after it), in the order they were sent. */
-function waitingSends(prefix: string): { readonly key: string; readonly owner: string; readonly message: Message }[] {
-	const sends: { key: string; owner: string; at: string; message: Message }[] = [];
-	try {
-		for (let index = 0; index < localStorage.length; index++) {
-			const key = localStorage.key(index);
-			if (key === null || !key.startsWith(prefix)) continue;
-			const value: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-			// A trust boundary: what the browser's storage holds (another version's, a person's edit).
-			if (checkValue(Message, value) !== undefined) continue;
-			const [owner = "", at = ""] = key.slice(prefix.length).split(".");
-			sends.push({ key, owner, at, message: value as Message });
-		}
-	} catch {
-		// Storage refused (a `SecurityError`) or invalid JSON: none.
-		return [];
-	}
-	// By the time each was sent (padded, so text order is time order), then by key (one owner's ids).
-	return sends.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+	if (item === value.length) return EMPTY;
+	if (!word("\n")) return undefined;
+	if (offset === 0) return value.slice(item);
+	// Inside a word: only a word moves the cursor within an item.
+	return [(value[item] as string).slice(offset), ...value.slice(item + 1)];
 }
 
 /** Writes `value` to localStorage under `key` (an empty one removed); `false` when localStorage refused it. */
@@ -227,12 +168,6 @@ function stored(key: string, value: Message): boolean {
 		// Storage full or refused (a private window): the composer says so.
 		return false;
 	}
-}
-
-/** `first` and `second` on lines of their own (either may be empty). */
-function lines(first: Message, second: Message): Message {
-	if (first.length === 0) return second;
-	return second.length === 0 ? first : [...first, "\n", ...second];
 }
 
 /** The draft stored under `key`, if a readable one is there. */

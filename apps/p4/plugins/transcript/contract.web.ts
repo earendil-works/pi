@@ -73,11 +73,10 @@ export type ComposerProps = {
 	/**
 	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since
 	 * (several in the order they were sent), with the reason above the field (for `REFUSED_WITH_NOTICE`, `notice` gives
-	 * the reason). The placing view calls `dispatched` as the message goes out (it may wait first, behind a model
-	 * pick): until then, or until `send` settles, the message is kept, so a page load finds it back in the draft. Read
-	 * at send time: a new function each render is fine.
+	 * the reason). Until it settles the message lives only in the page (a page load before then loses it). Read at send
+	 * time: a new function each render is fine.
 	 */
-	readonly send: (text: string, context: Context, dispatched: () => void) => Promise<unknown>;
+	readonly send: (text: string, context: Context) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
 	 * stops then (not while something is written). Read when pressed, as `send`.

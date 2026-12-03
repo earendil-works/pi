@@ -97,19 +97,18 @@ function ProbePage() {
 	);
 }
 
-/** The composer alone, its sends going out at once and answered by the test (`window.answerSend`). */
+/** The composer alone, its sends answered by the test (`window.answerSend`). */
 function ControlledComposer({ session }: { readonly session: string }) {
 	window.answerSend ??= {};
 	return (
 		<Composer
 			workspace={session}
 			draft={`controlled/${session}`}
-			send={(text, _context, dispatched) => {
-				dispatched();
-				return new Promise((resolve, reject) => {
+			send={(text) =>
+				new Promise((resolve, reject) => {
 					window.answerSend[text] = (refused) => (refused ? reject(new Error("refused")) : resolve(null));
-				});
-			}}
+				})
+			}
 		/>
 	);
 }

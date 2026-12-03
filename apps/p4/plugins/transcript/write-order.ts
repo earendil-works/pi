@@ -44,14 +44,11 @@ export class WriteOrder {
 	}
 
 	/**
-	 * Sends (`submit`) once the pick unanswered at the call is answered, calling `dispatched` as it goes out; refused with
-	 * `PickRefused` when that pick is refused. A pick made later waits for its answer.
+	 * Sends (`submit`) once the pick unanswered at the call is answered; refused with `PickRefused` when that pick is
+	 * refused. A pick made later waits for its answer.
 	 */
-	send(submit: () => Promise<unknown>, dispatched: () => void): Promise<unknown> {
-		const answered = this.#after(this.#pick).then(() => {
-			dispatched();
-			return submit();
-		});
+	send(submit: () => Promise<unknown>): Promise<unknown> {
+		const answered = this.#after(this.#pick).then(submit);
 		// Every send still out stays in the barrier: one answered first (refused at once) never lets a pick past an older
 		// one. Settled to `undefined`, so a run of sends holds no nest of answers.
 		this.#tail = Promise.all([this.#tail, answered.catch(() => undefined)]).then(() => undefined);

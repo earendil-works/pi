@@ -81,9 +81,9 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	// In the conversation's order: after the picks before it (by any placement), so it goes to the model picked; a pick
 	// it waited on that is refused refuses it, told by this placement's notice when the pick was its own.
 	const send = useCallback(
-		(text: string, ctx: Context, dispatched: () => void) =>
+		(text: string, ctx: Context) =>
 			model.writes
-				.send(() => feed.submit({ text, requestId: crypto.randomUUID() }, ctx), dispatched)
+				.send(() => feed.submit({ text, requestId: crypto.randomUUID() }, ctx))
 				.catch((error: unknown) => {
 					if (error instanceof PickRefused) throw error.by === by ? REFUSED_WITH_NOTICE : error.reason;
 					throw error;

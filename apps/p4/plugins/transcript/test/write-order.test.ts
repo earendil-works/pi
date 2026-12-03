@@ -30,18 +30,15 @@ describe("a conversation's writes", () => {
 		const a = held("set A", log);
 		const message = held("message", log);
 		const b = held("set B", log);
-		const dispatched: string[] = [];
 		const by = {};
 		void order.pick(a.write, by);
-		const sent = order.send(message.write, () => dispatched.push("message"));
+		const sent = order.send(message.write);
 		void order.pick(b.write, by);
 		await settle();
 		assert.deepEqual(log, ["set A"]);
-		assert.deepEqual(dispatched, []);
 		a.answer();
 		await settle();
 		assert.deepEqual(log, ["set A", "message"]);
-		assert.deepEqual(dispatched, ["message"]);
 		message.answer();
 		await sent;
 		await settle();
@@ -55,10 +52,7 @@ describe("a conversation's writes", () => {
 		const pick = held("pick", log);
 		const by = {};
 		const picked = order.pick(pick.write, by).catch(() => "refused");
-		const waiting = order.send(
-			async () => log.push("sent"),
-			() => log.push("dispatched"),
-		);
+		const waiting = order.send(async () => log.push("sent"));
 		await settle();
 		pick.refuse("not offered");
 		assert.equal(await picked, "refused");
@@ -70,11 +64,8 @@ describe("a conversation's writes", () => {
 		assert.equal(error.reason, "not offered");
 		assert.equal(error.by, by);
 		assert.deepEqual(log, ["pick"]);
-		await order.send(
-			async () => log.push("sent"),
-			() => log.push("dispatched"),
-		);
-		assert.deepEqual(log, ["pick", "dispatched", "sent"]);
+		await order.send(async () => log.push("sent"));
+		assert.deepEqual(log, ["pick", "sent"]);
 	});
 
 	// Astra, round 2 recheck: a pick went past an older send still out once a newer send had failed.
@@ -82,20 +73,14 @@ describe("a conversation's writes", () => {
 		const order = new WriteOrder();
 		const first = Promise.withResolvers<void>();
 		const log: string[] = [];
-		const older = order.send(
-			async () => {
-				log.push("older submit began");
-				await first.promise;
-				log.push("older submit answered");
-			},
-			() => undefined,
-		);
-		const newer = order.send(
-			async () => {
-				throw new Error("newer submit refused");
-			},
-			() => undefined,
-		);
+		const older = order.send(async () => {
+			log.push("older submit began");
+			await first.promise;
+			log.push("older submit answered");
+		});
+		const newer = order.send(async () => {
+			throw new Error("newer submit refused");
+		});
 		await assert.rejects(newer);
 		const pick = order.pick(async () => {
 			log.push("set B");
@@ -109,17 +94,11 @@ describe("a conversation's writes", () => {
 	it("go on after a send that failed", async () => {
 		const order = new WriteOrder();
 		const log: string[] = [];
-		const failed = order.send(
-			async () => {
-				throw new Error("refused");
-			},
-			() => undefined,
-		);
+		const failed = order.send(async () => {
+			throw new Error("refused");
+		});
 		await assert.rejects(failed);
-		await order.send(
-			async () => log.push("next"),
-			() => undefined,
-		);
+		await order.send(async () => log.push("next"));
 		assert.deepEqual(log, ["next"]);
 	});
 });
