@@ -12,6 +12,13 @@
 	block-size: var(--semantic-dimension-size-icon-small);
 }
 
+.button {
+	padding: 0;
+	border: none;
+	background: none;
+	cursor: default;
+}
+
 .dot {
 	inline-size: 0.5rem;
 	block-size: 0.5rem;
