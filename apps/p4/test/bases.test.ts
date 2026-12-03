@@ -37,7 +37,7 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * the sign-in plugin's page object (ERNDL-1271), the built-in kinds and interfaces (the machine interface and This
  * device, ERNDL-1261, whose machine rule, worker registry and picker hook the other bases read), the providers
  * plugin's interface, kinds and model lists (ERNDL-1260), the secrets plugin's vault interface, the sessions plugin's
- * shared names (ERNDL-1250), and the backup plugin's kind (ERNDL-1269).
+ * shared names (ERNDL-1250), the backup plugin's kind (ERNDL-1269), and the coding tools kind (ERNDL-1268).
  */
 const PROMISED = [
 	"plugins/backup/contract.ts",
@@ -72,6 +72,8 @@ const PROMISED = [
 	"plugins/things/who-may.ts",
 	"plugins/things/workspace.ts",
 	"plugins/things/selection-spec.ts",
+	"plugins/tools/contract.ts",
+	"plugins/tools/messages.ts",
 ];
 
 /**

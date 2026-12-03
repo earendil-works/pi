@@ -15,9 +15,11 @@ HarnessPlugins)](https://linear.app/earendil/issue/ERNDL-1265)): ten workers wit
 model provider is pi-ai's real Anthropic provider against a local HTTPS stub, idle, an answer, a burst of 20 turns with
 tool calls; its rows of those phases declare the budget in a release run, and a release run over it fails: only a
 release run checks the budget (`npm run release:p4:local -- --bench` runs the bench so; `bench:compare` runs from
-source, where a worker reads near twice a release's). The coding tools and a subagent tool join it
-with [ERNDL-1268 p4: tools reimplemented (the coding tools)](https://linear.app/earendil/issue/ERNDL-1268) and
-[ERNDL-1266 p4: subagents reimplemented (its own plugin)](https://linear.app/earendil/issue/ERNDL-1266).
+source, where a worker reads near twice a release's). Its burst's `read` and `bash` are the bench plugin's stand-ins:
+the coding tools plugin ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268)) landed without
+joining it (it adds no dependency; Durable's coding tools are in every worker's bundle already), so the real coding
+tools and a subagent tool ([ERNDL-1266 p4: subagents reimplemented (its own
+plugin)](https://linear.app/earendil/issue/ERNDL-1266)) are still to join it.
 
 Where it stands, measured on p3's old base (slayer, Node 26.11.1, the release, USS MiB, median of 20 workers):
 

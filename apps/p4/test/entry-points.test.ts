@@ -58,6 +58,7 @@ describe("the entry points", () => {
 			"ChildPresence",
 			"ChildRow",
 			"ChildRowOrder",
+			"CodingToolsKind",
 			"Column",
 			"ControlPlugins",
 			"ConversationKey",

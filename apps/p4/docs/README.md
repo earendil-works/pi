@@ -4,12 +4,12 @@ p4 is one Pi per person: a server on the person's machine, one worker process pe
 plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It is the target API built clean beside p3,
 in `apps/p4/` on main ([ERNDL-702 Area: Services](https://linear.app/earendil/issue/ERNDL-702)): today
 its base (the server, the session workers, the `p4` command, the API plugins import) with the runner and control
-plugins, the things layer (with the page's components, its page host and the view order), the notes kind, the machines
-(`environments`), sign-in, the harness, the pane grid (`layout`), the page's chrome and the host bridge (the page's side
-of the channel to the apps and the Radius shell that show it); the other built-in kinds and the apps come with their
-own items, each a Linear issue with its full design. This folder holds the target API, its
-decisions, its tutorial and the guides an agent needs while building. p3's history (its decisions, slice briefs and
-older designs) stays in `apps/p3/docs/`.
+plugins, the things layer (with the page's components, its page host and the view order), the notes kind, the coding
+tools (`tools`), the machines (`environments`), sign-in, the harness, the pane grid (`layout`), the page's chrome and
+the host bridge (the page's side of the channel to the apps and the Radius shell that show it); the other built-in
+kinds and the apps come with their own items, each a Linear issue with its full design. This folder holds the target
+API, its decisions, its tutorial and the guides an agent needs while building. p3's history (its decisions, slice
+briefs and older designs) stays in `apps/p3/docs/`.
 
 ## What to read
 
@@ -48,8 +48,8 @@ surfaces) and its plugin guide (`packages/chord/docs/plugin-authoring.md`).
 ## Where each topic is
 
 One place per topic, each with a worked example in the built-in plugin that does it best. Paths in the last column
-starting `notes/` are p4's notes plugin (`apps/p4/plugins/notes/`); the others are p3's (`apps/p3/plugins/`, its old
-API) until p4 has a plugin that shows them.
+starting `notes/` or `tools/` are p4's own plugins (`apps/p4/plugins/`); the others are p3's (`apps/p3/plugins/`, its
+old API) until p4 has a plugin that shows them.
 
 | Topic | The place | The example |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ API) until p4 has a plugin that shows them.
 | serving it: `implement` and the hooks | `target-api.md` §4; `kind-pattern.md` §4 | `notes/server.ts:33-62` |
 | the store, its tables and migrations | `target-api.md` §4, §23; `kind-pattern.md` §5; the rules: `chord-practices.md`, "Data" | `notes/store.ts:56-140`; a migration: `canvas/store.ts:63-81` |
 | lists and reads | `target-api.md` §14; `kind-pattern.md` §6; the rules: `chord-practices.md`, "Lists" | `notes/server.ts:72-143` |
-| the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:27-40` and the tools below it; a flag kind: `tools/worker.ts:17-25` |
+| the harness part and its tools | `target-api.md` §6; `kind-pattern.md` §8 | `notes/worker.ts:27-40` and the tools below it; a flag kind (nothing held, the nearest, its grant): `tools/worker.ts:33-66` |
 | the web facet in React: views, components, hooks, `data-*`, phone and desktop | `target-api.md` §5, §18; `kind-pattern.md` §9 | `notes/notes-view.tsx:24-178` (on Elanor, with `notes/notes.module.css`); components: `canvas/board-view.tsx` with `canvas/toolbar.tsx` |
 | messages and their test | `kind-pattern.md` §10 | `notes/messages.ts:11-36` |
 | errors and refusals | `kind-pattern.md` §11 | `notes/store.ts:142-145`; `files/places.ts` |
@@ -145,7 +145,7 @@ Radius still titles both with p3, their names from before the move to p4.
 | `apps/p4/README.md` | the `p4` command, the session workers, plugins and the repository layout |
 | `apps/p4/src/` | the base (a restart changes it): `bin.ts` (the `p4` command), `server.ts`, `worker.ts`, `supervisor.ts`, the Pis and their data directories (`files.ts`), the sockets that are the locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, facet kinds, principals), the bases' records (`base-code.ts`), the route's recovery (`route-recovery.ts`, `closing-link.ts`), the open links by sign-in (`links.ts`) |
 | `apps/p4/src/api/v1/` | the API plugins import: `@earendil-works/p4/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, and `/v1/testing` for their tests (`testPlugin`, `testServer`, `workerScripts`, and for page tests `openPage` with the browser driver `Browser`) |
-| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session), `control` (the command's `apply` and its answer, and the owner's `control.plugins`), `things` (the things layer, with the page host and the view order), `sign-in`, `harness`, `notes`, `environments` (the machine interface, This device, the machine rule and picker, the worker's environments), `layout` (the pane grid, `PaneLayout`, and each grid's storage), `chrome` (the page's frame: the top bar, the breadcrumb, the switcher, the View menu, the corner button, `/me`), and `host-bridge` (the page's side of the host bridge, [ERNDL-1474 Host bridge protocol v1: the spec every host implements](https://linear.app/earendil/issue/ERNDL-1474): the safe areas and the titlebar area as CSS properties, the emulated Window Controls Overlay, `ready`, the pointer's answers, the route; its `test/fixture/` the stand-in page and conformance cases every host's tests load) |
+| `apps/p4/plugins/` | the built-in plugins: `runner` (one process per session), `control` (the command's `apply` and its answer, and the owner's `control.plugins`), `things` (the things layer, with the page host and the view order), `sign-in`, `harness`, `notes`, `tools` (the coding tools: the agent's read, write, edit and bash, agents-only ticks), `environments` (the machine interface, This device, the machine rule and picker, the worker's environments), `layout` (the pane grid, `PaneLayout`, and each grid's storage), `chrome` (the page's frame: the top bar, the breadcrumb, the switcher, the View menu, the corner button, `/me`), and `host-bridge` (the page's side of the host bridge, [ERNDL-1474 Host bridge protocol v1: the spec every host implements](https://linear.app/earendil/issue/ERNDL-1474): the safe areas and the titlebar area as CSS properties, the emulated Window Controls Overlay, `ready`, the pointer's answers, the route; its `test/fixture/` the stand-in page and conformance cases every host's tests load) |
 | `apps/p4/test/` | the tests of the base and of the whole, their harness (`topology.ts`, `support.ts`, `until.ts`, `copied.ts`) and the tests' plugins (`test/plugins/`: the base's `probe` and `bridge`, and the probes the page tests open, the test app (its home view `test-app.home`), `test-home` (a second home view) and the frame); a plugin's own tests sit in its `test/` folder |
 | `apps/p4/bench/` | the benchmarks (`skeleton.ts`, `runner.ts`, `route.ts`, `apply.ts`, `things.ts`, `archive.ts`, `environments.ts`, `harness.ts`, `codemode.ts`); their result format and readings (`support/`); `npm run bench:compare`, the A/B against a base ref (`compare/`) |
 | `apps/p3/` | p3, frozen except where a Chord change migrates it: its plugins are the reference for a kind's shape (below) |
@@ -162,7 +162,7 @@ it.
 | Plugin | The shape it shows | Still rough: do not copy |
 | --- | --- | --- |
 | `notes` (the reference), `checklist` | a kind with a store and a view | `useAction` and `failureText` copied into both views (p4's is the shared `useAction` of `/v1/web`, on `useErrorText`); a draft kept in `useState` is lost on an apply (`usePageState` if it must survive); neither has a browser test of its view (`canvas/test/view.test.ts` has); the `gone` mark in its store is a per-kind workaround for a race every kind with a store has (a write begun before the delete, committed after): keep the guard and its test (the late write is refused in its transaction), but a shared answer from the things plugin is to replace it (notes and checklist: a table `<plugin>.gone`); notes' page cursor is a joined text (`<order>:<cursor>`), and its authors' read with `first: Number.MAX_SAFE_INTEGER` is no model for a bounded read |
-| `tools` | a flag kind with a harness part and no view | – (cleaned up in `2798b9be8`) |
+| `tools` (p4's own: `apps/p4/plugins/tools/`) | a flag kind with a harness part and no view: agents-only ticks giving no member, the nearest held thing's tools, the grant checked at the offer and at the call | – |
 | `prompt` | two kinds in one plugin | `server.ts` compares `by.plugin` with its own package name written out to seed the first instructions (declare a `create.input` instead) |
 | `environments` (p4's own: `apps/p4/plugins/environments/`) | an interface and its owner (`MachineV1`), a kind implementing it with no data of its own (This device, its `one` thing), the owner's registry keyed by kind on the worker (`MachineEnvs`) read by an interface-wide part from a host-lifetime object, a server projection over `givesTo` for another plugin's picker (`Machines`), a rule other plugins' server code imports (the machine rule) | – |
 | `files` | HTTP routes held as the person | `files/transfers.ts` checks one right in several overlapping ways and races the request's body by hand; `files/test/server.test.ts` holds the routes' cases named after a review round |

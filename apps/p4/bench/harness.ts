@@ -20,8 +20,9 @@
 //   rows after the images, carry the 55 MiB budget in a release run (`--release`; the images' peaks carry none: the
 //   budget is for settled memory), and such a run exits non-zero when a worker passed it
 //   (`npm run release:p4:local -- --bench` runs it so). A source run's workers, as `bench:compare` runs them,
-//   transpile and load unbundled sources, about twice the USS: no budget. The coding tools and a subagent tool join it
-//   with ERNDL-1268 and ERNDL-1266.
+//   transpile and load unbundled sources, about twice the USS: no budget. The burst's `read` and `bash` are this
+//   bench's stand-ins: the real coding tools (ERNDL-1268, landed without joining it) and a subagent tool (ERNDL-1266)
+//   are still to join it.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
 // Run from apps/p4, with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]

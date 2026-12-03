@@ -635,8 +635,9 @@ tools; models come only through the session's logins. No `tool_search` is instal
 - **Each part is its own namespace** (`Extension.namespace`: `{ name, description, instructions? }`), listed in the
   `codemode` prompt section while the part is installed, also before it has tools.
 - **`direct: true`** also offers a tool to the model (read, write, edit, bash, subagent); scripts may call it too.
-  `createCodingTools()` answers Durable's tools as they are; the coding tools part keeps those its ticks grant and
-  marks them `direct: true`.
+  `createCodingTools()` answers Durable's tools as they are; the coding tools part (`plugins/tools`) keeps those the
+  nearest coding tools thing's ticks grant as published, marks them `direct: true`, and refuses a call whose tick that
+  thing's reference no longer grants (a call already running finishes).
 - **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` and return
   `structuredOutput` (the type of `HarnessTool` enforces it), so a script gets `{ id }` as a value; `output` stays the
   model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares `str()` and returns

@@ -7,7 +7,8 @@
 // (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
 // `Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's `MachineV1`,
 // `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup plugin's
-// `BackupKind`) and the control plugin's `ControlPlugins`; later items add theirs. Their files are base files.
+// `BackupKind`, the tools plugin's `CodingToolsKind`) and the control plugin's `ControlPlugins`; later items add theirs.
+// Their files are base files.
 // Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
 // first), never a name this module defines itself.
 
@@ -322,3 +323,4 @@ export {
 	SessionWorkspace,
 	StartLocation,
 } from "../../../plugins/sessions/contract.ts";
+export { CodingToolsKind } from "../../../plugins/tools/contract.ts";
