@@ -9,13 +9,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Facet, type P4Principal } from "@earendil-works/p4/v1";
-import { workspaceServer } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { TreeWrites } from "../../things/tree.ts";
+import toolsServer from "../../tools/server.ts";
+import { serveCoding } from "../coding-kind.ts";
 import { Coding } from "../contract.ts";
 import { serveProject } from "../project.ts";
 import codingServer from "../server.ts";
@@ -25,9 +26,12 @@ import { codingsIn, starterCoding } from "./starter-coding.ts";
 /** The coding plugin's name. */
 const NAME = "@earendil-works/p4-coding";
 
+/** The tools plugin: Coding's fixed coding tools are its kind. */
+const TOOLS = { name: "@earendil-works/p4-tools", facet: toolsServer };
+
 /** The coding plugin's facet without its starter: its kinds alone, as before the plugin first started in this Pi. */
 const KINDS_ONLY: Facet<P4Principal> = defineFacet((host) => {
-	workspaceServer(host, Coding, {});
+	serveCoding(host);
 	serveProject(host);
 });
 
@@ -37,7 +41,7 @@ afterEach(() => s?.close());
 
 /** A test server with the coding plugin's facet `facet`. */
 async function serverWith(facet: Facet<P4Principal>): Promise<SessionsServer> {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: NAME, facet }]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, { name: NAME, facet }]);
 	return s;
 }
 
@@ -54,12 +58,19 @@ async function startCoding(server: SessionsServer): Promise<void> {
 }
 
 describe("a fresh Pi's Coding", () => {
-	it("is made once, by the coding plugin, with Coding's default ticks", async () => {
+	it("is made once, by the coding plugin, with Coding's default ticks and its fixed coding tools", async () => {
 		const server = await serverWith(codingServer);
 		const coding = await starterCoding(server.n.things, server.n.pi, context);
 		await eventually(() => decided(server), Boolean);
 		const [line] = server.n.world.rows("workspaces").filter((row) => row.workspace === coding);
 		assert.deepEqual([line?.name, line?.madeByKey], ["Coding", `plugin/${NAME}`]);
+		// It comes with its fixed coding tools, linked only in it.
+		const tools = server.n.world
+			.rows("links")
+			.filter((row) => row.workspace === coding)
+			.map((link) => server.n.world.rows("things").find((row) => row.thing === link.thing))
+			.map((row) => [row?.kind, row?.name, row?.fixed, row?.linkCount]);
+		assert.deepEqual(tools, [["tools.coding", "Coding tools", 1, 1]]);
 		const ticks = server.n.world
 			.rows("ticks")
 			.filter((row) => row.thing === coding && row.partyKey === "everyone")

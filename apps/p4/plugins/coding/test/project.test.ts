@@ -19,17 +19,20 @@ import { within } from "../../../test/until.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
+import toolsServer from "../../tools/server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
 import { starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "@earendil-works/p4-coding", facet: codingServer };
+/** The tools plugin: Coding's fixed coding tools are its kind. */
+const TOOLS = { name: "@earendil-works/p4-tools", facet: toolsServer };
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, CODING]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, CODING]);
 });
 
 afterEach(() => s.close());

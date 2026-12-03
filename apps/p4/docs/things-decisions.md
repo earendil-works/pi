@@ -2170,8 +2170,9 @@ builds it.
        its entry only while on).
      - **The frame writes the read mark** from the transcript's `onShown`, whichever transcript the registry picked; a
        value below the stored one (another device read further, `markBelow`) is done.
-     - **Coding's fixed coding tools and subagents come with their kinds** (ERNDL-1268, ERNDL-1266): a fixed thing whose
-       kind isn't registered refuses the make, so each entry lands with its kind's item.
+     - **Coding's fixed coding tools and subagents come with their kinds**: a fixed thing whose kind isn't registered
+       refuses the make, so each entry lands with its kind's item; the coding tools are the tools plugin's
+       (ERNDL-1268), the subagents come with ERNDL-1266.
      - **A Pi comes with a Coding** (Mario): the coding plugin's server makes one in Pi once, as the plugin (Coding's
        default ticks), when its starter pass finds no record of having decided and no Coding anywhere, live or archived,
        not removed (one below a removed workspace counts as removed: `Things.hasWorkspaceOfKind`, the kind's lines by
