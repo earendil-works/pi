@@ -260,6 +260,14 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   a joined read's too with its probes and keyed lookups, against the rows in order; an order of 32 columns; a lone
   surrogate in a list), `test/store/table-handle.test.ts` and `test/store/window.test.ts`; `test/bench/store.ts`'s
   case of one key's 10,000 rows; example 98.
+- **Answers past the window** (built 2026-12-03, no slice of its own; decision "Answers go past the window",
+  ERNDL-1477): a hold's first `bound` and a followed member's fresh start go past the flow-control window, counted;
+  pushes (a commit's `state`, a rebinding's `bound`) stay under it; the holds of an origin that bind for the first
+  time in one turn share one `bound` (`ProviderSide.answer`, `rebind`, `#sendAnswers` and `#flush` in
+  `remote/provider.ts`; a hold's first binding and `Hold.startsFresh` in `remote/hold.ts`); tests in
+  `test/remote/provider.test.ts` (the describe "answers past the window"), `hold.test.ts` ("fresh starts and the
+  window", "keeps rebindings under the window"), `relay.test.ts` ("answers through a relay"); example 14 (steps 5
+  and 6).
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
@@ -335,6 +343,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 3 | host kinds, addresses, `route` (`authorize`, `resolve`), relayed holds and calls, re-resolve after a drop | 4a |
 | 3 | a resolve completing while its address is still suspended serves nobody (its link refused, the resolve result's `refused`; its rejection no failure, or a new resolve once the suspension was lifted for a holder; the last release alone refuses the link), `RouteHandle.recover`, `suspend`'s answer; §23: a stop asked during a start is that start's stop (the workers keep only route-decided stop state), the rollout recovers; example 82 | after 15 (ERNDL-1293) |
 | 3 | IPC and WebSocket links, trusted links, the ack-clocked window per origin (K unacked state messages, pending queues, call window N per origin), relays with flow control per origin (`origin`, `closed`, senders FIFO), heartbeat | 4a |
+| 3 | answers past the window: a hold's first `bound` (an origin's first bindings of a turn in one) and a followed member's fresh start go at once, counted; pushes (a commit's `state`, a rebinding's `bound`) under it | ERNDL-1477 |
 | 3 | call windows by trust (`callWindow`, none announced on trusted links, optional `hello.calls`), relays honouring each upstream window (relayed calls queued per upstream link and origin); the event window per link and origin (`eventWindow`), event tickets, relays forwarding and filtering events without acks of their own | events |
 | 3 | timeouts: `closeTimeout`, call drain, `readyTimeout` (C13: two host timeouts) | 2 |
 | 3 | provider-side `linger` (C7: kept) | 3b |
