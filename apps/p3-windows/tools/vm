@@ -109,14 +109,10 @@ shot() {
 			dir=$(mktemp -d /tmp/pi-vm-shot.XXXXXX)
 			printf 'screendump %s -f png\n' "$dir/screen.png" | nc -U "$QEMU_DIR/monitor.sock" -w 1 >/dev/null || true
 			for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$dir/screen.png" ] && break; sleep 0.3; done
-			if [ -s "$dir/screen.png" ]; then
-				mv "$dir/screen.png" "$file"
-				rm -rf "$dir"
-			else
-				rm -rf "$dir"
-				echo "shot: QEMU wrote no screenshot" >&2
-				exit 1
-			fi ;;
+			local moved=false
+			[ -s "$dir/screen.png" ] && mv "$dir/screen.png" "$file" && moved=true
+			rm -rf "$dir"
+			$moved || { echo "shot: QEMU wrote no screenshot, or it could not be moved to $file" >&2; exit 1; } ;;
 		parallels)
 			prlctl capture "$PRL_VM" --file "$file" >/dev/null ;;
 	esac
