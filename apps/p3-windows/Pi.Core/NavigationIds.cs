@@ -7,7 +7,7 @@
 // that document can be asked for `ready` again: one committed since the sign-in that is no error page, which a
 // navigation other than the latest left there (a replaced one, or one an earlier sign-in started) when the latest ended
 // without a document of its own (`WindowEvent.Adopted`). A new sign-in forgets them all, so an earlier sign-in's
-// navigation can neither end the new one's wait nor cut its document off.
+// navigation can neither end the new one's wait nor cut off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>

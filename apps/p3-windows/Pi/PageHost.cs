@@ -177,6 +177,8 @@ sealed class PageHost : IPageView
 	public void Close()
 	{
 		model.Close();
+		// Nothing waiting in the bridge runs in the closed web view.
+		bridge?.Trust(null);
 		if (environment is not null) environment.BrowserProcessExited -= OnBrowserProcessExited;
 		View.Close();
 		if (browser is BrowserProcess.Held held) held.Process.Dispose();
@@ -230,7 +232,12 @@ sealed class PageHost : IPageView
 	}
 
 	/// <inheritdoc/>
-	public void Show(WindowState state) => events.State(state);
+	public void Show(WindowState state)
+	{
+		// The page's pointer leaves as the cover rises, before the window hears of it.
+		pointer.Cover(state is not WindowState.Shown);
+		events.State(state);
+	}
 
 	/// <inheritdoc/>
 	public void Trust(Uri? origin) => bridge!.Trust(origin);
@@ -261,7 +268,12 @@ sealed class PageHost : IPageView
 	public void Navigate(string link) => core!.Navigate(link);
 
 	/// <inheritdoc/>
-	public void Gone() => events.Gone(this);
+	public void Gone()
+	{
+		// Nothing waiting in the bridge runs in a web view that is done.
+		bridge?.Trust(null);
+		events.Gone(this);
+	}
 
 	/// <inheritdoc/>
 	public void EndApp(Exception error) => App.End(error);

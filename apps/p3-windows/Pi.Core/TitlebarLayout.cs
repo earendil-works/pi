@@ -7,7 +7,7 @@
 // nothing (Windows reports one for every move of a maximized window's frame, say) costs one comparison.
 //
 // The caption (ERNDL-1474, section 6): while the cover is up, the whole titlebar area, as nothing of the page is on
-// screen and a window that waits for its Pi stays movable; the page gets no pointer then. With the page shown, only the
+// screen and a window that waits for its Pi stays movable. With the page shown, only the
 // pixel of the point given to the page last, once the page answered that very pointer with no control there (`Drag`):
 // Windows hit-tests at the press, before the app could ask the page, so any other point stays the page's. A press while
 // the pointer moves goes to the page.
@@ -77,13 +77,13 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 
 	/// <summary>
 	/// The cursor is at the pixel <paramref name="cursor"/> of the client area (none: not over the window): the point
-	/// in the titlebar area to give the page, none outside it (over the caption buttons, below the bar, in full screen)
-	/// and none while the cover is up (the host's own view: nothing of the page's bar is on screen).
+	/// in the titlebar area to give the page, none outside it (over the caption buttons, below the bar, in full screen;
+	/// while the cover is up, PagePointer gives the page none).
 	/// </summary>
 	public CssPoint? Pointer(PhysicalPoint? cursor)
 	{
 		(PhysicalPoint Pixel, CssPoint Point)? now = null;
-		if (!covered && cursor is { } pixel && Areas?.TitlebarArea is { } area)
+		if (cursor is { } pixel && Areas?.TitlebarArea is { } area)
 		{
 			var point = new CssPoint(pixel.X / pixels, pixel.Y / pixels);
 			if (point.X >= area.X && point.X < area.Right && point.Y >= area.Y && point.Y < area.Bottom)

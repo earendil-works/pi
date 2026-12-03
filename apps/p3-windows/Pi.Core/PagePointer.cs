@@ -1,7 +1,8 @@
 // The pointer in the titlebar area as the page hears of it, and the page's answers about it (the bridge's capability
 // `pointer`, ERNDL-1474, section 6), in one web view: which point the app gave the page last, with which number, and
 // whether the page answered that very pointer with no control at its point, the one thing that lets the window drag
-// there (TitlebarLayout marks that point as the window's caption).
+// there (TitlebarLayout marks that point as the window's caption). While the cover is up the page has no titlebar area
+// on screen and no pointer: it leaves as the cover rises (`Cover`), as on macOS.
 //
 // Every pointer given gets a new number (`ask`, growing, never starting again in this web view), and only an answer to
 // the pointer given last counts (another is dropped as it comes): an answer that was on its way while the pointer left
@@ -28,13 +29,27 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	PageMessage.Pointer? answer;
 	/// <summary>The point the window may drag from, as told last.</summary>
 	CssPoint? drag;
+	/// <summary>Whether the cover is up: the page then has no titlebar area on screen, and no pointer.</summary>
+	bool covered = true;
 
 	/// <summary>
-	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last.
+	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last; none while the
+	/// cover is up.
 	/// </summary>
 	public void Give(CssPoint? at)
 	{
+		if (covered) at = null;
 		if (at != given) GiveAgain(at);
+	}
+
+	/// <summary>
+	/// The cover is up (<paramref name="up"/>) or down: covered, the page's pointer leaves at once (not at the next look
+	/// at the cursor, which may come after the cover went again); uncovered, the next point given goes.
+	/// </summary>
+	public void Cover(bool up)
+	{
+		covered = up;
+		Give(null);
 	}
 
 	/// <summary>

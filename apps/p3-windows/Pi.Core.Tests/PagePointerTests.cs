@@ -2,7 +2,8 @@
 // with a new number when asked to (after a hello, at a bye), also when it did not move; the window may drag only from
 // the point given last, once the page answered that very pointer with no control and the latest hello's values or
 // newer; an answer to another pointer, one with a control, one with older values or none yet leaves the point the
-// page's, and a new point or a pointer given again takes back what an answer allowed.
+// page's, and a new point or a pointer given again takes back what an answer allowed; as the cover rises the pointer
+// leaves at once, none is given while it is up, and the point goes anew once it went.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -16,8 +17,13 @@ public sealed class PagePointerTests
 
 	static readonly CssPoint Here = new(300, 20), There = new(310, 20);
 
+	/// <summary>A pointer for a page the cover went from.</summary>
 	[TestInitialize]
-	public void Make() => pointer = new PagePointer((ask, at) => sent.Add((ask, at)), drags.Add);
+	public void Make()
+	{
+		pointer = new PagePointer((ask, at) => sent.Add((ask, at)), drags.Add);
+		pointer.Cover(false);
+	}
 
 	static PageMessage.Pointer Answer(long sequence, long ask, CssRect? control = null) => new(sequence, ask, control);
 
@@ -34,6 +40,26 @@ public sealed class PagePointerTests
 		pointer.GiveAgain();
 		CollectionAssert.AreEqual(
 			new (long, CssPoint?)[] { (1, Here), (2, There), (3, There), (4, null), (5, null) }, sent);
+	}
+
+	[TestMethod]
+	public void ACoveredPageHasNoPointerFromTheMomentTheCoverRises()
+	{
+		// Astra, review of the migration, round 2: the point went on after a hello until the next look at the cursor,
+		// and none left at all when the cover went before it.
+		pointer.Hello(1);
+		pointer.Give(Here);
+		pointer.Take(Answer(1, 1));
+		pointer.Cover(true);
+		CollectionAssert.AreEqual(new (long, CssPoint?)[] { (1, Here), (2, null) }, sent, "at once, with no look");
+		CollectionAssert.AreEqual(new CssPoint?[] { Here, null }, drags);
+		pointer.Give(Here);
+		pointer.GiveAgain();
+		CollectionAssert.AreEqual(new (long, CssPoint?)[] { (1, Here), (2, null), (3, null) }, sent, "covered");
+		// Uncovered, the next look gives the point anew.
+		pointer.Cover(false);
+		pointer.Give(Here);
+		CollectionAssert.AreEqual(new (long, CssPoint?)[] { (1, Here), (2, null), (3, null), (4, Here) }, sent);
 	}
 
 	[TestMethod]
