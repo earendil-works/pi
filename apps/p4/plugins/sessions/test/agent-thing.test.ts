@@ -7,14 +7,17 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, ticksOf, until } from "@earendil-works/p4/v1";
+import { testModelProvider } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { TestBox } from "../../environments/test/test-machine.ts";
+import { refused } from "../../things/test/kind-server.ts";
 import { type AgentInfo, AgentKind, type Report } from "../contract.ts";
-import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
+import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS]);
 });
 
 afterEach(() => s.close());
@@ -67,8 +70,11 @@ describe("reading it", () => {
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
 		s.starts.length = 0;
+		// Made by server code with This device in Pi: its own folder there.
+		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
+		assert.ok(location !== null);
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
-			assert.deepEqual([ref.model.value, ref.location.value, ref.settings.value], [null, null, []]);
+			assert.deepEqual([ref.model.value, ref.location.value, ref.settings.value], [null, location, []]);
 			const model = { provider: "p1", model: "m1", thinking: "high" } as const;
 			await s.store.setModel({ agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m1", within("the model", ctx));
@@ -120,14 +126,71 @@ describe("a reload while held", () => {
 
 describe("choosing", () => {
 	it("goes through Configure: the session's agent switches its own model; a person present has no such method", async () => {
+		const ann = await s.n.person("Ann");
+		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const ann = await s.n.person("Ann");
-		const model = { provider: "p1", model: "m2", thinking: "low" } as const;
+		const model = { provider, model: "faux-thinking", thinking: "low" } as const;
 		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
 			await ref.setModel!({ model }, ctx);
 		});
 		assert.deepEqual((await s.store.agents.one.page({ agent }, 1, context)).items[0]?.model, model);
 		await s.n.holding(ann, session, agent, async (ref) => assert.equal(ref.setModel, undefined));
+	});
+
+	it("takes a model the session's providers offer, refuses one they don't, and a cleared one always", async () => {
+		const ann = await s.n.person("Ann");
+		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const model = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.model;
+		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
+			await refused(
+				ref.setModel!({ model: { provider, model: "no-such-model", thinking: "off" } }, ctx),
+				"forbidden",
+				"modelNotOffered",
+			);
+			await refused(
+				ref.setModel!({ model: { provider: "no-provider", model: "faux-1", thinking: "off" } }, ctx),
+				"forbidden",
+				"modelNotOffered",
+			);
+			assert.equal(await model(), null);
+			await ref.setModel!({ model: { provider, model: "faux-1", thinking: "off" } }, ctx);
+			await ref.setModel!({ model: null }, ctx);
+		});
+		assert.equal(await model(), null);
+	});
+
+	it("moves only where the machine rule lets the caller use and the session's agents work; null drops a move", async () => {
+		const ann = await s.n.person("Ann");
+		const box = await s.n.things.make(
+			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: { kind: "person", person: ann.id } },
+			context,
+		);
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const person = { kind: "person", person: ann.id } as const;
+		// Ann may configure the session's agents, and sees the box without Use through its own Edit.
+		await s.n.tick(session, agent, person, "configure", true);
+		await s.n.tick(s.n.pi, box, person, "edit", true);
+		const where = { machine: box, folder: "/w" };
+		const moved = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.location;
+		const move = (location: typeof where | null) =>
+			s.n.holding(ann, session, agent, (ref, ctx) => ref.moveLocation!({ location }, ctx));
+		// The session's agents without Work there (it was all they had on the box: they get nothing there).
+		await s.n.tick(s.n.pi, box, { kind: "agent", session }, "work", false);
+		await refused(move(where), "forbidden", "notHere");
+		await s.n.tick(s.n.pi, box, { kind: "agent", session }, "work", true);
+		// Ann without Use there.
+		await s.n.tick(s.n.pi, box, person, "use", false);
+		await refused(move(where), "forbidden", "noUse");
+		await s.n.tick(s.n.pi, box, person, "use", true);
+		await move(where);
+		assert.deepEqual(await moved(), where);
+		await move(null);
+		assert.equal(await moved(), null);
+		// A thing that is no machine is not available.
+		await refused(move({ machine: agent, folder: "/w" }), "forbidden", "notHere");
 	});
 });

@@ -19,12 +19,28 @@ import {
 	type Reference,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, type WorkerRunner, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
+import environmentsServer from "../../environments/server.ts";
+import { BOXES } from "../../environments/test/test-machine.ts";
+import providersServer from "../../providers/server.ts";
 import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import type { Recording } from "../../things/test/world.ts";
-import { AgentKind } from "../contract.ts";
+import { AgentKind, SessionStart } from "../contract.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
+
+/** The environments plugin and a second machine kind (`test.box`): This device in Pi, boxes people make. */
+export const WITH_MACHINES: readonly PluginFacet<P4Principal>[] = [
+	{ name: "@earendil-works/p4-environments", facet: environmentsServer },
+	BOXES,
+];
+
+/** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
+export const WITH_MODELS: readonly PluginFacet<P4Principal>[] = [
+	{ name: "@earendil-works/p4-providers", facet: providersServer },
+	{ name: "p4-test-model-provider", facet: fauxServer },
+];
 
 /** The sessions plugin's name. */
 export const SESSIONS = "@earendil-works/p4-sessions";
@@ -108,22 +124,47 @@ export async function sessionsServer(
 	let held: Promise<void> | undefined;
 	let underWay = 0;
 	let most = 0;
-	// The start pass holds `SessionStart` through `host.root`: recorded here, each start answering at once.
-	const recording = {
-		root: async (fn: (ctx: { get(type: unknown, params: { session: string }): Promise<unknown> }) => Promise<void>) =>
-			fn({
-				get: async (_type, { session }) => {
-					starts.push(session);
-					most = Math.max(most, ++underWay);
-					try {
-						await held;
-					} finally {
-						underWay--;
-					}
-					return {};
-				},
-			}),
+	/** A start the start pass asks (its hold of `SessionStart`), recorded, answering at once (or once `held` is). */
+	const start = async (session: string) => {
+		starts.push(session);
+		most = Math.max(most, ++underWay);
+		try {
+			await held;
+		} finally {
+			underWay--;
+		}
+		return {};
 	};
+	// The server's host as the base's is (the providers plugin holds through it), but `SessionStart` recorded in its
+	// roots instead of routed (this tier has no workers): every other hold of a root goes to the test's host (a choice's
+	// check holds `SessionModels` as the server).
+	let real: Host<P4Principal> | undefined;
+	const root = async <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, ctx: Context) =>
+		(await hostOf.promise).root(
+			(inner) =>
+				fn(
+					new Proxy(inner, {
+						get: (target, name) => {
+							if (name !== "get") {
+								const value = Reflect.get(target, name, target);
+								return typeof value === "function" ? value.bind(target) : value;
+							}
+							return (type: unknown, params: { session: string }, ...rest: unknown[]) =>
+								type === SessionStart
+									? start(params.session)
+									: (target.get as (...args: unknown[]) => unknown)(type, params, ...rest);
+						},
+					}),
+				),
+			ctx,
+		);
+	const recording = new Proxy({} as Host<P4Principal>, {
+		get: (_target, name) => {
+			if (name === "root") return root;
+			const value = Reflect.get(real!, name, real);
+			return typeof value === "function" ? value.bind(real) : value;
+		},
+	});
 	const runners: TestRunner[] = [];
 	// The runner the route would use, as the base composes it (the wraps over the one runner), on the test's host once
 	// it is there (the start pass asks for it as the host loads).
@@ -164,6 +205,7 @@ export async function sessionsServer(
 		[base, ...beside],
 		telemetry,
 	);
+	real = n.host;
 	hostOf.resolve(n.host);
 	const store = await n.host.get(AgentStore, {}, context);
 	return {

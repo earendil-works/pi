@@ -19,6 +19,7 @@ import { NotesKind } from "../../notes/contract.ts";
 import { NotesStore } from "../../notes/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { SessionWorkspace } from "../contract.ts";
+import { AgentStore } from "../store.ts";
 
 const WALK = fileURLToPath(new URL("../../../test/plugins/walk/", import.meta.url));
 
@@ -60,14 +61,14 @@ describe("the end-to-end walk", () => {
 			const { workspace: session } = await makeWorkspace(
 				things,
 				SessionWorkspace,
-				{
-					workspace: home,
-					name: "Errands",
-					input: { model: { provider, model: "m1", thinking: "off" }, location: null },
-					by: BY,
-				},
+				{ workspace: home, name: "Errands", input: { model: null, location: null }, by: BY },
 				ctx,
 			);
+			// The walk's provider is no model provider the providers plugin lists (a kind's part gives it to the harness):
+			// its model is chosen in the agent thing's store, past the check of offered models.
+			const agents = await ctx.get(AgentStore, {});
+			const [row] = (await agents.agents.ofSession.page({ session }, 1, ctx)).items;
+			await agents.setModel({ agent: row!.agent, model: { provider, model: "m1", thinking: "off" } }, ctx);
 			const walk = await ctx.get(Walk, { session });
 			const gate = await ctx.get(WalkGate, {});
 			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);

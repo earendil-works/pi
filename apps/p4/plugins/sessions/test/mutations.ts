@@ -1,5 +1,6 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
-// thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep).
+// thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep), and the
+// rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -10,6 +11,8 @@ const STORE = [`${S}/test/store.test.ts`];
 const OWN = [`${S}/test/own-agent.test.ts`];
 const FACTS = [`${S}/test/facts.test.ts`];
 const PASS = [`${S}/test/start-pass.test.ts`];
+const SESSION = [`${S}/test/session.test.ts`];
+const THING = [`${S}/test/agent-thing.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -132,6 +135,41 @@ const MUTATIONS: readonly Mutation[] = [
 		find: ".filter(({ archived }) => !archived)",
 		replace: "",
 		tests: PASS,
+	},
+	{
+		rule: "a refused make runs the agent thing's deleted",
+		file: `${S}/agent-thing.ts`,
+		find: "await (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx);",
+		replace: "",
+		tests: SESSION,
+	},
+	{
+		rule: "a session's model is one its agents are offered there (the make's model requirement)",
+		file: `${S}/session.ts`,
+		find: 'model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],',
+		replace: "start.requires,",
+		tests: SESSION,
+	},
+	{
+		rule: "a preset is taken only on a machine the maker may use",
+		file: `${S}/start-location.ts`,
+		find: "if (answer !== undefined && machineAvailable(caller, answer)) return at(preset, requires(preset.machine));",
+		replace: "if (answer !== undefined) return at(preset, requires(preset.machine));",
+		tests: SESSION,
+	},
+	{
+		rule: "a chosen model is one the session's providers offer",
+		file: `${S}/agent-thing.ts`,
+		find: "if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);",
+		replace: "",
+		tests: THING,
+	},
+	{
+		rule: "a move needs the session's agents' Work there",
+		file: `${S}/choice-checks.ts`,
+		find: "checkMachine(location.machine, agents, await answerOf(agents));",
+		replace: "",
+		tests: THING,
 	},
 ];
 

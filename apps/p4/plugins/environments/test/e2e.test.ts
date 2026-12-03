@@ -17,6 +17,7 @@ import {
 	fauxText,
 	fauxToolCall,
 	type HeldThing,
+	interfaceSlot,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type SubmissionId,
@@ -51,9 +52,17 @@ const DEVICE_HELD = {
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
-/** A holding of the fixture's model provider, the tools, and This device while `held`. */
+/** The machine part's slot: where the sessions plugin's holding lists the machines for this plugin's part. */
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "@earendil-works/p4-environments");
+
+/** A holding of the fixture's model provider, the tools, and This device while `held` (also at the machine part's slot). */
 const holding = (held: boolean) =>
-	holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Tools.name]: [], [ThisDevice.name]: held ? [DEVICE_HELD] : [] });
+	holdingOf({
+		[ModelProviderKind.name]: [PROVIDER],
+		[Tools.name]: [],
+		[ThisDevice.name]: held ? [DEVICE_HELD] : [],
+		[MACHINES_SLOT]: held ? [DEVICE_HELD] : [],
+	});
 
 let world: HarnessWorld | undefined;
 let folder: string | undefined;

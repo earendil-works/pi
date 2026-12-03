@@ -1,8 +1,9 @@
-// The session workspace kind on the server (`sessions.session`, target §9): its `making` resolves what the form left out
-// from the nearest session defaults (read as the server; an explicit `null` stays), where the session starts (R41,
-// `start-location.ts`), whether it is private, and names the session's agent thing as its fixed thing, made with it in
-// one commit with what was resolved as its input. A session writes no data of its own (its agent thing's `making`
-// does), so it has no `deleted`.
+// The session workspace kind on the server (`sessions.session`, target §9): its `making` resolves what the form left
+// out from the nearest session defaults (read as the server; an explicit `null` stays), where the session starts (R41,
+// `start-location.ts`), what must still hold at its commit (the maker's tick on the start machine, a model the new
+// session's agents are offered there), whether it is private, and names the session's agent thing as its fixed thing,
+// made with it in one commit with what was resolved as its input. A session writes no data of its own (its agent
+// thing's `making` does), so it has no `deleted`.
 
 import type { Ctx, FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
@@ -24,7 +25,9 @@ export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 			const model = input.model === undefined ? defaults.model : input.model;
 			const start = await startLocation({ parent, asked: input.location, preset: defaults.location, by }, ctx);
 			return {
-				requires: start.requires,
+				// A model must be one a new session's agents there are offered, checked just before the commit.
+				requires:
+					model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
 				...(shared ? {} : { showsPeople: false }),
 				...(opensWith === null ? {} : { view: opensWith }),
 				fixed: [
