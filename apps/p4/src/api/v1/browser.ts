@@ -41,7 +41,8 @@ export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 const waits = new Map<() => Promise<string>, AbortController>();
 
 // Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the waits
-// it stopped in, each with what the page showed then.
+// it stopped in, each with what the page showed then. A process a test starts inherits the variable: one importing
+// `/v1/testing` that is no test file clears it, else this hook makes it report to the runner on its stdout.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
 	afterEach(async (context) => {
 		// A hook after each case: its context is the case's, its signal aborted when the case timed out.

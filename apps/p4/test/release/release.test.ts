@@ -66,7 +66,9 @@ describe("the installed release", () => {
 			"plugins ship as source only, no tests",
 		);
 		for (const plugin of ["control", "harness", "runner"]) assert.ok(plugins.includes(plugin), plugin);
-		// The test model provider `/v1/testing` names ships with it, as source, where the installed module finds it.
+		// The test model provider `/v1/testing` names ships with it, as source, where the installed module finds it. Not
+		// a test run of its own: `/v1/testing` under the runner's context (NODE_TEST_CONTEXT, which a child inherits)
+		// hooks the runner's cases and reports to it on stdout.
 		const found = await run(
 			process.execPath,
 			[
@@ -74,7 +76,7 @@ describe("the installed release", () => {
 				"-e",
 				'import { TEST_MODEL_PROVIDER } from "@earendil-works/p4/v1/testing"; import { readdirSync } from "node:fs"; console.log(readdirSync(TEST_MODEL_PROVIDER).sort().join(" "));',
 			],
-			{ cwd: P4_RELEASE },
+			{ cwd: P4_RELEASE, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
 		);
 		assert.equal(found.stdout.trim(), "contract.ts package.json server.ts worker.ts");
 	});
