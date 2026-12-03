@@ -2050,7 +2050,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | whom the caller may put in or give ticks here (persons and groups), the groups an invite from here may join | | `usePicker(workspace, { purpose: "people" \| "inviteGroup" })` | |
 | the sessions' agents the caller may put in or give ticks here, searched | | `useAgentsPicker(workspace, { query })` | |
 | where one target sits, by id (a deep link) | | `useLocate({ workspace, thing?, person?, group?, under? })` | |
-| the nearest of a kind at or above, the one here | `ThingsList`'s last row (below) | `useThings(workspace, { of })`'s last row (below) | the held list, nearest last |
+| the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { of })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing)` (loading, denied or ready, section 5), `useWorkspace(workspace)` (the same) | `HeldThing.ref` |
 | what a workspace offers to make | `Workspace.makes` | `useWatch(ws.makes)` | `session.makes` (ERNDL-1419, planned) |
 | rows across a subtree as a registered Selection (a sidebar's sessions, its pins) | | `useSelection(Selection, { under, since? })` (sessions: section 20) | |
@@ -2195,9 +2195,12 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   ```ts
   const listed = useThings(project, { of: SessionDefaultsKind });                     // whole, live, nearest last
   const rows = listed.kind === "ready" ? listed.rows : [];
-  const nearest = rows.at(-1);
+  const nearest = rows.findLast((row) => !row.hidden);                                // hidden rows: Hide holders'
   const here = nearest?.from === null ? nearest : undefined;                          // the one linked here
   ```
+
+  The nearest is the last row **not hidden** there (ERNDL-1279, planned): a Hide holder's list carries the rows hidden
+  there, which apply to nobody, so the page skips them as the server's resolution does.
 
   Server code reads the same list object (`ThingsList { workspace, of, from }`, what `useThings` holds); the harness
   holds the nearest the agent is let in on. The known limit: a nearer thing the reader isn't let in on doesn't show (the
@@ -2472,7 +2475,7 @@ section 2's table.
 | Component | What |
 |---|---|
 | `Settings { target }` | the generic Settings view of a workspace or a thing (persons and groups have their own views). A workspace: **General** (name with Rename, Opens with, Archive where the parent gives `archiveWorkspace`: archived, it is unreadable until restored from the parent's archive), What is here, Who is here, Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens with and, unless `fixed`, Remove or Delete by `onlyHere` (with `expect`), and a fixed thing one line under its name saying why it has none (its workspace kind's `fixedLine`, section 8); from above, only its Hide switch and `FromLabel`; then its kind's Settings part, then Who may |
-| `ThingPart { kind?, workspace, thing, part }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads, for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| string`, a view id the kind's `thingPage` registers (`<ThingPart kind={NotesKind} part="notes.notes" ... />`); an id it doesn't register renders nothing ([ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main, with `kind`, `part` is typed by the kind's declared views) |
+| `ThingPart { kind?, workspace, thing, part, readOnly? }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads, for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| string`, a view id the kind's `thingPage` registers (`<ThingPart kind={NotesKind} part="notes.notes" ... />`); an id it doesn't register renders nothing ([ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main, with `kind`, `part` is typed by the kind's declared views). `readOnly` (ERNDL-1279, planned): the Settings part shows its values and offers no write, where a screen shows a thing it doesn't write to (a level's settings screen showing a thing from above, section 20); the part gets it as `ThingSettingsProps`' `readOnly` (`ThingViewProps` and `readOnly`), and a part that writes honours it |
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, of?, onAdded, onClose }` (`of`: a kind or an interface, as list filters take it) | make (what `makes` offers) or link (what `useLinkable` offers) |
 | `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Things a workspace is made with"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; whole, by name, no counts |
@@ -2789,9 +2792,11 @@ Pi
   (named), and her session the focus; the app shows her only what she is present in.
 - **The app's piece** follows a `-` segment (`/w/<pi>/<coding>/<p3>/<deploy-fix>/-/<checklist>?app=coding.app`): the
   app declares its shape with `appView`'s `route` and hands what follows its own segments to the view it hosts.
-- **The Settings face never stays inside an app:** the session gear opens the base's Settings face full page
-  (`/w/<pi>/…/<deploy-fix>/settings`); an app that wants settings inside its frame hosts the `Settings` component in its
-  own piece.
+- **The Settings face never stays inside an app:** the base's Settings face is full page, no app
+  (`/w/<pi>/…/<deploy-fix>/settings`); an app that wants settings inside its frame draws them in its own piece. The
+  coding app's gears open its settings screen of that level in its piece (`/w/<pi>/…/<deploy-fix>/-/~settings?app=coding.app`,
+  a history entry, Back returns; "Flat settings screens", below), whose "All settings" opens the base's Settings face
+  (ERNDL-1279, planned).
 - **Super Admin** draws an app the same way, unanchored (a global app,
   [ERNDL-1274](https://linear.app/earendil/issue/ERNDL-1274), planned); inside its tabs no app is applied.
 
@@ -2968,10 +2973,13 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
 ### Flat settings screens
 
 The app shows one settings screen per level: Coding, a project, a session. Each control maps to a thing:
-1. **Reading shows the effective value:** the nearest thing of that kind at or above that the person is let in on
-   (section 14: a nearer one they aren't let in on doesn't show), labelled by where it comes from (`FromLabel`).
+1. **Reading shows the effective value:** the nearest thing of that kind at or above that the person is let in on and
+   that isn't hidden there (section 14: a nearer one they aren't let in on doesn't show), labelled by where it comes
+   from (`FromLabel`).
 2. **Writing goes to the thing at the screen's level.** With none there, "Override here" opens the form prefilled with
-   the values from above and makes one thing with all of them. "Use inherited" unlinks the one here.
+   the values from above and makes one thing with all of them. "Use inherited" unlinks the one here. A thing from
+   above shows its values read-only (`ThingPart`'s `readOnly`, section 18) and is edited on its own level's screen
+   (ERNDL-1279, planned).
 3. **Session defaults are one whole thing,** fully specified or not saved: model, location, shared and opensWith are
    all set (null is a value each field defines). No per-field mixing.
 4. **Switches on things from above are Hide switches** at that level. "Agent: off" is ✕ in the Agents row.
@@ -2982,7 +2990,7 @@ The app shows one settings screen per level: Coding, a project, a session. Each 
 // a project's session defaults row
 const listed = useThings(project, { of: SessionDefaultsKind });   // nearest last (section 14)
 const rows = listed.kind === "ready" ? listed.rows : [];
-const nearest = rows.at(-1);                                      // labelled with FromLabel by its `from`
+const nearest = rows.findLast((row) => !row.hidden);              // labelled with FromLabel by its `from`
 const here = nearest?.from === null ? nearest : undefined;
 const held = useThing(SessionDefaultsKind, project, here?.id);
 const set = held.kind === "ready" ? withTicks(held.ref, "edit") : undefined;   // edit: set.set({ defaults }, ctx)
@@ -3004,6 +3012,18 @@ const hide = ws && withTicks(ws, "hide");
 By default a screen is generic: the things at its level with their `Settings` parts embedded, the nearest-stacking kinds
 with where each comes from (`FromLabel`) and "Override here", the Context list of things from above, People. An app
 imports a kind only where it pulls a control out of that kind's form (the model chip in the session header).
+
+The coding app's screen (`coding/settings-screen.tsx`, ERNDL-1279, planned) is generic in full; it imports no kind:
+- **Applies here:** one whole `useThings(level)`, and per kind whose `stacking` (`ThingKindsView`, `/v1`) is `nearest`
+  its effective thing, the last row not hidden, with `FromLabel` and its Settings part (`readOnly` from above);
+  "Override here" (none here, the kind in `makes`) is `<AddThing workspace={level} of={kind} />`, the kind's own make
+  step, which for session defaults starts from the nearest defaults above (`DefaultsMake`), so the made thing carries
+  every value from above; "Use inherited" (here, not fixed, Link) is `unlinkThing({ thing })`. A fixed thing here (a
+  project's Defaults) offers no "Use inherited".
+- **Here:** the other things linked at the level, each with its Settings part.
+- **Model providers:** the rows implementing `ModelProviderV1` with `FromLabel`, and Add, `AddThing` over the interface.
+- **Context:** `useManagedThings(level, { from: "above" })`, bare rows too, a Hide switch each.
+- **People:** `WhoIsHere`; and "All settings", the base's Settings face of the level.
 
 ### What the agent gets in Deploy fix
 
@@ -3181,7 +3201,7 @@ The pieces of the built-in views:
 | View or app | Its segments | Then |
 |---|---|---|
 | Super Admin (`things.admin`) | the focused tab's key: `w.<ws>`, `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>` or `plugins`, with its view `~v.<viewId>` or `~settings`; on a phone a tree level `w.<ws>~tree`, `~above`, `~people`, `~archived`; none: no tab focused | the focused tab's view's piece |
-| the coding app (`coding.app`) | its own ([ERNDL-1275](https://linear.app/earendil/issue/ERNDL-1275), planned) | the hosted session view's piece |
+| the coding app (`coding.app`) | `~settings`: the settings screen of the focused level (ERNDL-1279, planned); none: the main area by the focus ([ERNDL-1275](https://linear.app/earendil/issue/ERNDL-1275), planned) | the hosted view's piece (nothing after `~settings`) |
 | a session's view (`transcript.session`) | its focused pane: none (the transcript), or a thing's id | that pane's view's piece |
 
 **A session's panes.** The session view's grid is the transcript plus the panes the person opened, per device. A pane
