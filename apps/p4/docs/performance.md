@@ -330,6 +330,14 @@ the harness, the coding tools and a subagent tool: never compare the two.
 - **The page's fonts:** the UI's Inter (`/fonts/inter/`, every subset by `unicode-range`, cached a day) adds about
   50.7 KB to a first page load in a latin script: 2.4 KB of stylesheet and the 48.3 KB latin file; the other subsets
   load only when the page's text needs them (85 KB for latin-ext, 10-26 KB each for Cyrillic, Greek, Vietnamese).
+- **Round trips per open** (`test/open-round-trips.test.ts`, ERNDL-1476): on a phone the server answers a hold in a few
+  ms and a round trip to the server costs 30 to 100 ms, so an open's latency is its round trips one after another. The
+  test delays the page's link 40 ms each way and counts each open's waves (a hold, follow or call sent after something
+  arrived since the wave began): a workspace from the switcher 2 (its `Workspace`, then its view's lists), a notebook 2
+  (`Locate`, then the notebook with its list), a thing's Who may 1, a phone's section 1, Back within the linger 0 (also
+  after another face of the thing). What keeps them there: a hold names the followed members its holder reads
+  (`follow`), so its first answer carries them; a held reference keeps following what its holders named until released,
+  lingering too. A view that reads a followed member its hold does not name pays one more round trip.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.

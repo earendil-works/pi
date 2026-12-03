@@ -38,6 +38,9 @@ const NONE: readonly string[] = [];
 /** One provider's name and rows as followed (each `undefined` until its first frame). */
 type Followed = { readonly name: string | undefined; readonly models: readonly ModelInfo[] | undefined };
 
+/** Each provider's hold names its models: the first answer carries them. */
+const MODELS = { follow: ["models"] } as const;
+
 /** The rows of the providers `list` names, once it is complete and each has its rows. */
 function useRows(
 	list: Reference<typeof SessionModels> | Reference<typeof NewSessionModels> | undefined,
@@ -45,7 +48,7 @@ function useRows(
 	const providers = useWatch(list?.providers) ?? NONE;
 	const complete = useWatch(list?.complete);
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
-	const refs = useHeldAll(ModelProviderModels, params);
+	const refs = useHeldAll(ModelProviderModels, params, MODELS);
 	const followed = useFollowed(refs);
 	return useMemo(() => {
 		if (complete !== true) return undefined;

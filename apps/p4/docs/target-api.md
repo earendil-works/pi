@@ -432,7 +432,7 @@ export default defineFacet((_host, self) => {
   thingPage(self, NotesKind, {
     title: messages.message("kindTitle"),
     Icon: DescriptionIcon,
-    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView }],
+    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] }],
     Settings: NotesSettings,
   });
   self.contribute(Translations, messages.translations);
@@ -450,7 +450,7 @@ function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 | Field | Meaning |
 |---|---|
 | `title`, `Icon` | how the page names and shows the kind (never by its id); `Icon` is any React component |
-| `views` | `{ view, title, area, View, route? }`, the kind's views in order: this registration is its one list (section 3; [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main one per id `defineThing` declares, in that order, a tuple typed by the ids); `area` `"main"` (beside the navigation) or `"page"` (whole page); `route` its piece of the address (section 21). The first is the default |
+| `views` | `{ view, title, area, View, route?, follow? }`, the kind's views in order: this registration is its one list (section 3; [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main one per id `defineThing` declares, in that order, a tuple typed by the ids); `area` `"main"` (beside the navigation) or `"page"` (whole page); `route` its piece of the address (section 21); `follow` the kind's followed members the view reads (below). The first is the default |
 | `Settings` | its part in the thing's Settings view; optional |
 | `Make` | its make step when the input needs a form (a sign-in): `MakeProps<Input>`, `{ workspace, onReady(input: Input) }`, typed by `input` |
 
@@ -468,9 +468,18 @@ view always has a held reference: nothing while it loads, the denial's message (
 - **Ticks:** `ref.granted.has("send")` (a tick that gives no member is read this way; any granted tick is in `granted`).
 - **Events:** `useEvents(ref.voted, ({ value, at }) => ...)` calls the latest listener for each event while the
   component is mounted; it re-renders nothing by itself, and an `undefined` member (not granted) does nothing.
-- **One thing by id:** `useThing(Kind, workspace, thing)`, and `useWorkspace(workspace)` for a workspace, answer `{
-  kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`, like the lists, so a tool card can tell "loading"
-  from "you can't open this".
+- **One thing by id:** `useThing(Kind, workspace, thing, { follow? })`, and `useWorkspace(workspace, { follow? })` for
+  a workspace, answer `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`, like the lists, so a tool
+  card can tell "loading" from "you can't open this".
+- **A hold names the followed members its holder reads** (`follow`): a followed member (`listOf`, `whileFollowed`)
+  runs and crosses the link only while something follows it, and a watch follows only once the reference's first
+  answer is in, so a holder that reads one names it and the hold follows it from the start: its first answer carries
+  it, one round trip instead of two. `follow: ["list"]` names members typed by the kind (an unknown or plain member is
+  refused in the types), `"all"` every followed member; plain members always come. A kind's view names its own on its
+  registration (`follow: ["list"]` above: the view gets a live reference and holds nothing itself); nothing derives a
+  follow set. The page's reference follows every member its holders named until it is released, also while it lingers
+  after its last reader left (`useHeld`'s linger, section 18), so Back shows it with no message, after another face of
+  the thing (its Settings) too; a member a component only watched goes with the component.
 - **One thing through an interface:** `useThingAs(Interface, workspace, thing)` answers `InterfaceHold`: the same, plus
   `{ kind: "unavailable"; error }` (section 7).
 - **A kind with no look of its own** registers with `thingPage(self, Kind)`, no parts: the page knows its data and
@@ -2176,8 +2185,9 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   window (Chord's window, as designed): every row of a list ordered by place does when a container above them is
   renamed or moved, and the window is told no row while more follow; the paged hooks then ask the next page
   themselves, answering `loading` meanwhile, so no empty state is drawn before the rows come (ERNDL-1343, planned).
-- **Big trees expand on demand:** each open node holds its own `useWorkspace` (whose `children` is followed only while
-  watched: watching it is expanding the node) and `useThings`.
+- **Big trees expand on demand:** each open node holds its own `useWorkspace(node, { follow: ["children"] })` (whose
+  `children` is followed only while followed: holding it so is expanding the node) and `useThings`.
+- **Each list hook's hold names its list** (`follow`, section 5): the first answer carries the rows, one round trip.
 - **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
   the caller isn't let in on leaves the server only in the management listing.
 - **One row shape.** Every row has its `id` and its `name`; where it comes from or sits is a workspace id, named by
@@ -2620,8 +2630,8 @@ plugin changes them on every open page.
 | `usePageView()`, `useViewOrder(target, { where, asked? })`, `useViewChoices(target, where)`, `usePathRows(target)`, `useRegistry(Apps)` | the page host and the view order (section 21): what the page shows for its address (`me`, `unknown`, `loading`, `denied` (also an address naming another path than its target's real one), `nothing` (home with no app), an `app` with its root, path rows, focus and piece, or a `target` with its path rows, its face and its `area`), the address replaced in place where it doesn't name what draws it; which view a target opens in when no app draws (`ViewPick`), `where` `"page"` or `"tab"` (a host resolving by the order); the View menu's list (`ViewChoice`: a view or Settings); a target's path rows (`PathRows`: loading, denied, or the rows from Pi with the target's own name), the one place the page reads them; the registered apps (`RegisteredApps`: by id, the first anchored app of each root kind, the first global app) |
 | `useStoredGrid(key, { parse, initial })`, `startPaneDrag(drop, title, event)`, `closePanes(tree, closed, focused)` | the pane grid's helpers (section 21): a host's grid for the signed-in person on this device; a drag from outside any layout (a tree node) that a layout with `onExternalDrop` takes; closing panes, with where the focus goes |
 | `useHostedRoute(shape, piece, onPiece)`, `useViewHost()` (a `ViewHost`: `openTarget(target, face?)`), `ViewHostProvider` | routes and view hosts (section 21): a component's typed route over a piece; ask the nearest view host to show another target (with no provider above, the page's host: it navigates to the target's full path, looked up when the target is off the shown path, keeping the app drawing the page where that app draws the target, `keepsApp`); a view host providing its own (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host) |
-| `useHeldAll(Type, params[])` | the page's references for a list of params that changes (one model provider's rows per provider a session lists), each shared with `useHeld`'s readers, given back when it leaves the list; the same array while it holds the same references |
-| `useHeld(Type, params)`, `useHeldOutcome(Type, params)` (a `HeldOutcome`: `none`, `held` with `ref`, or `refused` with `error`), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin (none while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and `useHeldOutcome` answers it as `refused` with why, so a hook shows it: the list hooks as `failed`, `useThing`, `useWorkspace`, `useLocate` and `useWhoMay` as denied; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once; a reference no component uses lingers 30 s, so Back, Forward and switching tabs or screens within that time reopen what was shown with no fetch; at most 32 linger at once, the oldest released first, and one in use never counts. The things layer's page hooks (`useThing`, `useWorkspace`, `useLocate`, the list hooks, `useWhoMay`, `useMe`) hold through it; Chord's `useHold` stays for a reference a component must own alone |
+| `useHeldAll(Type, params[], { follow? })` | the page's references for a list of params that changes (one model provider's rows per provider a session lists, each following `models`), each shared with `useHeld`'s readers, given back when it leaves the list; the same array while it holds the same references |
+| `useHeld(Type, params, { follow? })`, `useHeldOutcome(Type, params, { follow? })` (a `HeldOutcome`: `none`, `held` with `ref`, or `refused` with `error`), `HELD_LINGER_MS`, `HELD_LINGER_CAP` | the page's one reference to `Type(params)`, shared by every component of every plugin, following from its hold the followed members `follow` names (`readonly FollowedName<C>[]` or `"all"`, section 5: the first answer carries them), the union of what its holders named until it is released (none while `params` is `undefined`; a hold the host refuses is reported once, whoever shows it, and `useHeldOutcome` answers it as `refused` with why, so a hook shows it: the list hooks as `failed`, `useThing`, `useWorkspace`, `useLocate` and `useWhoMay` as denied; the readers that come while one reads a refusal share it, one attempt and one report, and once none reads it the next reader attempts anew: nothing negative is kept); an ended reference (revoked, its host closed) leaves the page's store at once; a reference no component uses lingers 30 s, still following every member its holders named, so Back, Forward and switching tabs or screens within that time reopen what was shown with no message; at most 32 linger at once, the oldest released first, and one in use never counts. The things layer's page hooks (`useThing`, `useWorkspace`, `useLocate`, the list hooks, `useWhoMay`, `useMe`) hold through it; Chord's `useHold` stays for a reference a component must own alone |
 | `useSheet()` | `open(id, { ended }?)`, `close()`, `isOpen(id)`: the one owner of the history entry of the open sheets, one for the whole stack (section 21); the first sheet pushes it and shows once that push was made, a sheet above pushes nothing; an inner sheet's `close()` closes only it, the last one's leaves the entry, Back closes the whole stack; `ended` runs once when that open's sheet ends (closed, cancelled before it showed, the open ignored while another first sheet waited to open, or never made); a navigation from inside a sheet is a plain `navigate` or `route.go` while the sheet is open (not from `ended`): its page takes the stack's entry; a component unmounted takes all its sheets with it. Ids are this hook's own: each `useSheet()` keys its entries apart, so `isOpen(id)` answers for this hook's sheets, and two components may both use `"new-session"` |
 | `usePopup()` (a `Popup`: `open`, `onOpenChange`) | a menu's open state, spread on its root (Elanor's `Menu.Root`, `ContextMenu.Root`, the project switcher's): the menu closes when the page traverses (the browser's Back or Forward), which Base UI's menus don't do themselves; an item navigates with a plain `navigate(path)`, a link item (an `href` from `useLinkHref()`) with `followLink(event, path)`, which leaves a Ctrl, Cmd, Shift, Alt or middle click to the browser (section 21) |
 | `useLinkHref()` (a function: `href(path)`) | a link's `href` for a route of the Pi's own (`path`, as `navigate` takes it): under the link base a framing host gives (the Radius shell's page of that route, `LinkBase`), else `path` itself, so what a person copies is what a Ctrl or middle click opens; the click still goes to `followLink(event, path)`. Called once per list (the switcher, a sheet), each entry getting its built `href` (section 21, "The chrome") |

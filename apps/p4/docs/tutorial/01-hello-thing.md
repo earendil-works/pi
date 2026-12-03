@@ -511,7 +511,7 @@ export default defineFacet((_host, self) => {
   thingPage(self, NotesKind, {
     title: messages.message("kindTitle"),
     Icon: DescriptionIcon,
-    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView }],
+    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] }],
   });
   self.contribute(Translations, messages.translations);
 });
@@ -524,6 +524,11 @@ export default defineFacet((_host, self) => {
   take the whole page). The first view is the default.
 - **`thingPage` draws loading and denied itself:** the view always gets a held reference, so it never handles "not
   yet" or "not allowed" for the notebook as a whole.
+- **`follow: ["list"]`:** the list is a followed member (`listOf`): it runs, and crosses the link, only while
+  something follows it. The view names it, so the page's hold of the notebook follows it from the start and the
+  notebook arrives with its notes: one round trip. Without it the view would follow the list only once it renders,
+  after the notebook's first answer: a second round trip. Plain members always come; `follow` takes only the kind's
+  followed members (checked by the types), or `"all"`.
 
 ### `notes-view.tsx`
 
@@ -538,7 +543,7 @@ import { messages } from "./messages.ts";
 
 /** The notebook: an add box for a caller with Write, then the notes, newest first. */
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
-  const list = useWatch(ref.list);                 // watching starts the list read on the server
+  const list = useWatch(ref.list);                 // followed since the hold (`follow: ["list"]`): here at once
   const add = ref.add;                             // absent without Write
   const action = useAction();
   const { t } = useMessages(messages);

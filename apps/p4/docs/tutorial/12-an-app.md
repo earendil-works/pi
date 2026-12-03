@@ -554,8 +554,8 @@ function Focus({ focus, path, route }: { focus: Target; path: readonly PathRow[]
 
 /** One level of the rail: the projects right below `workspace`, by name, then the sessions right below it. */
 function Level({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }) {
-  const held = useWorkspace(workspace);
-  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);   // whole, live; watching = expanded
+  const held = useWorkspace(workspace, { follow: ["children"] });                  // its children come with it
+  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);   // whole, live
   const projects = (level?.rows ?? []).filter((row) => row.kind === Project.name).sort(compareNames);
   return (
     <ul>
@@ -636,9 +636,10 @@ entry goes with it; the frame never closes itself.
   never stays inside an app).
 - **A guest's rail** starts at the highest workspace of her path she is present in: Kim's is Deploy fix itself, with
   no project above it named as a row (its name shows only in her breadcrumb, as an inert crumb).
-- **A level is its workspace's `children`:** `useWorkspace(level)` holds it, and watching `children` lists the
-  workspaces right below the reader is present in (or on their way through), whole and live (`ChildRow { id, kind,
-  name, presence }`); the rail keeps the projects and sorts them by name.
+- **A level is its workspace's `children`:** `useWorkspace(level, { follow: ["children"] })` holds it with them (the
+  first answer carries the rows: one round trip), and `children` lists the workspaces right below the reader is present
+  in (or on their way through), whole and live (`ChildRow { id, kind, name, presence }`); the rail keeps the projects
+  and sorts them by name.
 - **`useSelection(ProjectSessions, { under: level })`** gives the level's sessions as Selection rows (`SelectionRow`:
   `id`, `name`, the facts `touchedAt` and `attention`, the summary, the reader's marks), paged (`moreAfter`, `more`):
   a level may hold thousands of sessions. One per level, each with its own paging; a report moves its session in every

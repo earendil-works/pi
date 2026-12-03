@@ -86,6 +86,17 @@ function ListsProbe() {
 			<button type="button" data-go-archived-page onClick={() => navigate(`${go("archived")}&screen=p4.page`)}>
 				the page's archived fold
 			</button>
+			<button
+				type="button"
+				data-go-next
+				onClick={() =>
+					navigate(
+						`/w/${w}?${new URLSearchParams({ ...Object.fromEntries(query), probe: query.get("next") ?? "" })}`,
+					)
+				}
+			>
+				next
+			</button>
 			<Probe probe={query.get("probe") ?? ""} query={query} w={w} />
 		</main>
 	);
@@ -154,7 +165,7 @@ function Linkable({ query, w }: ProbeProps) {
 
 /** The workspace's hold: its state, its `info` and its `children` (watched: the level expanded). */
 function Children({ w }: { readonly w: string }) {
-	const held = useWorkspace(w);
+	const held = useWorkspace(w, { follow: ["children"] });
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
 	const children = useWatch(ref?.children);

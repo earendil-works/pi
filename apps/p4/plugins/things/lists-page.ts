@@ -163,7 +163,7 @@ export function useAgentsPicker(workspace: string, filter: { readonly query: str
  */
 export function useArchived(workspace: string, options: ListScreen = {}): PagedHold<ArchivedRow> {
 	const view = useView(options);
-	const hold = useThingHold<typeof ArchivedList>(ArchivedList, { workspace, view });
+	const hold = useThingHold<typeof ArchivedList>(ArchivedList, { workspace, view }, LIST);
 	return pagedHoldOf<ArchivedRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
 }
 
@@ -178,6 +178,8 @@ export function useSelection(
 	options: { readonly under: string; readonly since?: number } & ListScreen,
 ): PagedHold<SelectionRow> {
 	const view = useView(options);
+	// No `follow`: its `since` is a call that keeps each window's end, so the list is read once it went (after the first
+	// answer), never before at none.
 	const hold = useThingHold<typeof SelectionList>(SelectionList, {
 		view,
 		selection: selection.name,
@@ -249,6 +251,9 @@ const LOADING = { kind: "loading" } as const;
 
 const DENIED = { kind: "denied" } as const;
 
+/** Every list object's hold names its rows: the first answer carries them (one round trip, not a hold then a follow). */
+const LIST = { follow: ["list"] } as const;
+
 /** The whole list objects of `lists.ts`: each has a `list` member of all its rows, given by no tick. */
 type WholeContract =
 	| typeof ThingsList
@@ -260,7 +265,7 @@ type WholeContract =
 
 /** `Type(params)` held as a whole list of `R`, its own row (see `WholeHold`). */
 function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: ParamsOf<C>): WholeHold<R> {
-	const hold = useThingHold<WholeContract>(Type, params);
+	const hold = useThingHold<WholeContract>(Type, params, LIST);
 	const list = useWatch(hold.kind === "ready" ? hold.ref.list : undefined);
 	if (hold.kind === "refused") return { kind: "failed", error: hold.error };
 	if (hold.kind === "denied") return DENIED;

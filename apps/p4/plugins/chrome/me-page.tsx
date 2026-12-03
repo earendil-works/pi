@@ -26,11 +26,14 @@ import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
 
+/** The sign-ins' hold names their list: the first answer carries it. */
+const LIST = { follow: ["list"] } as const;
+
 /** `/me`: the person's name and their sign-ins. */
 export function MePage() {
 	const { t } = useMessages(messages);
 	const me = useMe();
-	const mine = useLive(useHeld(MySignIns, {}) as (Reference<typeof MySignIns> & LiveRef) | undefined);
+	const mine = useLive(useHeld(MySignIns, {}, LIST) as (Reference<typeof MySignIns> & LiveRef) | undefined);
 	const list = useWatch(mine?.list);
 	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
 	const [own] = useState(pageSignIn);

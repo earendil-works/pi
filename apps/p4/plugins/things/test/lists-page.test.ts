@@ -1,7 +1,8 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
 // (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (denied while not
 // admitted, ready with every row at once, a live change, denied after a revoke), one object for every screen asking it;
-// a workspace's hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook
+// each list's hold names its list (its `follow` right behind its hold, before any answer: the rows come with the first
+// one); a workspace's hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook
 // sends (`of` a kind's name, `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live;
 // `useSelection` sending `since` again at each hold live anew; a page-wide paged list (`screen`) kept across
 // navigations with no new hold; the screen id the same on Back to an entry and apart across entries, the first entry's
@@ -21,7 +22,17 @@ import {
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { type PageWorld, pageWorld, recordFrames, sentFrames, sentHolds } from "./page-world.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	type PageWorld,
+	pageWorld,
+	recordFrames,
+	releaseFrames,
+	sentFrames,
+	sentHolds,
+} from "./page-world.ts";
 
 /** The probe and a second kind (cards) for `of`. */
 const PLUGINS = ["test/plugins/lists-probe", "test/plugins/chrome-kinds"];
@@ -125,6 +136,39 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.back();
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 3`);
 			assert.equal(await made(), 1);
+		});
+	});
+
+	it("each list's hold names its list: its follow leaves right behind the hold, before any answer, the rows with it", async () => {
+		await probing(async (w) => {
+			await w.thing("A note");
+			// The picker's people answer a Manage people holder.
+			await w.tick(w.team, "managePeople");
+			await recordFrames(w.page);
+			const cases = [
+				["things", "things.things-list"],
+				["managed", "things.managed-things-list"],
+				["linkable", "things.linkable-list"],
+				["people", "things.people-list"],
+				["picker", "things.picker-list"],
+				["archived", "things.archived-list"],
+			] as const;
+			for (const [probe, contract] of cases) {
+				await w.probe("other", { next: probe, purpose: "people" });
+				// Everything from the list's hold on is held back: nothing answers it, so a follow sent now is the hold's own.
+				await gateFrames(w.page, contract);
+				await w.page.browser.click("[data-go-next]");
+				await gatedFrames(w.page);
+				const held = await heldFrames(w.page);
+				const hold = held.find((frame) => frame.kind === "hold" && frame.contract === contract);
+				assert.ok(hold?.kind === "hold", probe);
+				assert.ok(
+					held.some((frame) => frame.kind === "follow" && frame.id === hold.id),
+					`${probe}: its follow went with its hold`,
+				);
+				await releaseFrames(w.page);
+				await shows(w.page, `a.kind === "ready"`);
+			}
 		});
 	});
 

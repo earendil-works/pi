@@ -40,7 +40,7 @@ export function AppReach() {
  */
 function Level(props: { readonly workspace: string; readonly kinds: Kinds; readonly store: ReachStore }) {
 	const { workspace, kinds, store } = props;
-	const held = useWorkspace(workspace === "" ? undefined : workspace);
+	const held = useWorkspace(workspace === "" ? undefined : workspace, CHILDREN);
 	const rows = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows ?? NO_ROWS;
 	return rows.map((row) =>
 		row.presence.kind === "inert" ? (
@@ -50,6 +50,9 @@ function Level(props: { readonly workspace: string; readonly kinds: Kinds; reado
 		),
 	);
 }
+
+/** A level's hold names its children: the first answer carries them. */
+const CHILDREN = { follow: ["children"] } as const;
 
 /** No rows yet (a level's hold or its children loading). */
 const NO_ROWS: readonly ChildRow[] = [];

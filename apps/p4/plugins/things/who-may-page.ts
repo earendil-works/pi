@@ -39,6 +39,9 @@ export type WhoMayHold =
 /** The party kinds a Who may form shows lines of. */
 export type WhoMayParties = readonly Party["kind"][];
 
+/** The table's hold names its lines: the first answer carries them. */
+const LINES = { follow: ["lines"] } as const;
+
 /** The Who may table of `thing` in `workspace`, its columns narrowed to `ticks`, its lines to `parties`. */
 export function useWhoMay(
 	workspace: string,
@@ -49,14 +52,11 @@ export function useWhoMay(
 	const { parties, ticks } = options;
 	const shows = (kind: Party["kind"]) => parties === undefined || parties.includes(kind);
 	const hold = thingHoldOf(
-		useThingHold(WhoMay, {
-			workspace,
-			thing,
-			view,
-			persons: shows("person"),
-			groups: shows("group"),
-			agents: shows("agent"),
-		}),
+		useThingHold(
+			WhoMay,
+			{ workspace, thing, view, persons: shows("person"), groups: shows("group"), agents: shows("agent") },
+			LINES,
+		),
 	);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const columns = useWatch(ref?.ticks);

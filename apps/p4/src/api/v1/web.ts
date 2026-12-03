@@ -235,7 +235,16 @@ export {
 	workspacePage,
 	workspaceView,
 } from "../../../plugins/things/contract.web.ts";
-export { HELD_LINGER_CAP, HELD_LINGER_MS, type HeldOutcome, useHeld, useHeldAll, useHeldOutcome } from "./held.ts";
+export {
+	type Follow,
+	HELD_LINGER_CAP,
+	HELD_LINGER_MS,
+	type HeldOutcome,
+	type HoldOptions,
+	useHeld,
+	useHeldAll,
+	useHeldOutcome,
+} from "./held.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type Face,

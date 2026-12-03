@@ -17,6 +17,8 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import {
+	type Follow,
+	type HoldOptions,
 	type LiveRef,
 	type RouteShape,
 	useHeldOutcome,
@@ -58,6 +60,11 @@ export type ThingView<K extends AnyKind = AnyKind, R = undefined, Id extends str
 	readonly area: "main" | "page";
 	readonly View: ComponentType<ThingViewProps<K, R>>;
 	readonly route?: RouteShape<R>;
+	/**
+	 * The kind's followed members the view reads (`listOf`, `whileFollowed`), or `"all"`: held with them, so the view's
+	 * first render has them; none, it follows nothing by its hold (its own watches follow after the first answer).
+	 */
+	readonly follow?: Follow<K["contract"]>;
 };
 
 /**
@@ -148,7 +155,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		title,
 		Icon,
 		views: (views as readonly ThingView<K, unknown>[]).map((view) =>
-			hostedEntry({ ...view, View: holding(Kind, view.View) }),
+			hostedEntry({ ...view, View: holding(Kind, view.View, view.follow) }),
 		),
 		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings) }),
 		// The page hands a kind's make step only input of the kind's own schema.
@@ -186,18 +193,29 @@ export type ThingHold<C extends Contract> =
 	| { readonly kind: "denied" }
 	| { readonly kind: "ready"; readonly ref: Reference<C> };
 
-/** Thing `thing` of kind `Kind`, seen from `workspace`: the page's one reference (`useHeld`) while it is mounted. */
-export function useThing<K extends AnyKind>(Kind: K, workspace: string, thing: string): ThingHold<K["contract"]> {
-	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing)));
+/**
+ * Thing `thing` of kind `Kind`, seen from `workspace`: the page's one reference (`useHeld`) while it is mounted,
+ * following the followed members `follow` names from its hold (its first answer carries them).
+ */
+export function useThing<K extends AnyKind>(
+	Kind: K,
+	workspace: string,
+	thing: string,
+	options: HoldOptions<K["contract"]> = {},
+): ThingHold<K["contract"]> {
+	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), options));
 }
 
 /**
  * Workspace `workspace`, Pi when left out: the page's one reference (`useHeld`) while it is mounted (anyone present
- * there is let in; inert on a path to where they are present).
+ * there is let in; inert on a path to where they are present), following what `follow` names (`children`) from its hold.
  */
-export function useWorkspace(workspace?: string): ThingHold<typeof Workspace> {
+export function useWorkspace(
+	workspace?: string,
+	options: HoldOptions<typeof Workspace> = {},
+): ThingHold<typeof Workspace> {
 	// No id: Pi, resolved on the server (`""`), so a reader's tree starts without naming it.
-	return thingHoldOf(useThingHold(Workspace, { workspace: workspace ?? "" }));
+	return thingHoldOf(useThingHold(Workspace, { workspace: workspace ?? "" }, options));
 }
 
 /**
@@ -222,11 +240,15 @@ const LOADING = { kind: "loading" } as const;
 const DENIED = { kind: "denied" } as const;
 
 /**
- * `Type` with `params` held (the page's one reference), and where it stands (see `HoldAnswer`). No `params`: nothing
- * held, loading (a hold that waits for what decides it).
+ * `Type` with `params` held (the page's one reference), following what `follow` names from its hold, and where it
+ * stands (see `HoldAnswer`). No `params`: nothing held, loading (a hold that waits for what decides it).
  */
-export function useThingHold<C extends Contract>(Type: C, params: ParamsOf<C> | undefined): HoldAnswer<C> {
-	const outcome = useHeldOutcome(Type, params);
+export function useThingHold<C extends Contract>(
+	Type: C,
+	params: ParamsOf<C> | undefined,
+	options: HoldOptions<C> = {},
+): HoldAnswer<C> {
+	const outcome = useHeldOutcome(Type, params, options);
 	const ref = outcome.kind === "held" ? outcome.ref : undefined;
 	const state = useRefState(ref);
 	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up.
@@ -251,15 +273,16 @@ export function useThingHold<C extends Contract>(Type: C, params: ParamsOf<C> | 
 }
 
 /**
- * `View` of kind `Kind`, holding the thing it shows: nothing while it loads, the denial's text when denied, else the
- * view with its reference and the route its host gave.
+ * `View` of kind `Kind`, holding the thing it shows with the followed members it names (`follow`): nothing while it
+ * loads, the denial's text when denied, else the view with its reference and the route its host gave.
  */
 function holding<K extends AnyKind, R>(
 	Kind: K,
 	View: ComponentType<ThingViewProps<K, R>>,
+	follow?: Follow<K["contract"]>,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
-		const held = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing));
+		const held = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), { follow });
 		const errorText = useErrorText();
 		switch (held.kind) {
 			case "loading":

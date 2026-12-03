@@ -25,6 +25,7 @@ import {
 	type FacetSelf,
 	type Host,
 	type HostError,
+	NotesKind,
 	obj,
 	type P4Principal,
 	type PluginFacet,
@@ -47,6 +48,8 @@ import {
 	ThingPages,
 	type ThingViewProps,
 	thingPage,
+	useThing,
+	useWorkspace,
 	WorkspacePages,
 	workspacePage,
 } from "../thing-page.ts";
@@ -260,6 +263,26 @@ describe("a kind's declared views (typed parts)", () => {
 			// @ts-expect-error a view the kind doesn't declare
 			thingPage(self, Defaults, { ...parts([]), views: [other] });
 			thingPage(self, Board, { ...parts([]), views: [board, full] });
+		};
+	});
+
+	it("a view's `follow` and `useThing`'s and `useWorkspace`'s take only the kind's followed members, or all", () => {
+		// Type tests: never run, only checked.
+		const _typed = (self: FacetSelf) => {
+			const parts = { title: title("notes"), Icon: View };
+			const notes = { view: "notes.notes" as const, title: title("notes"), area: "main" as const, View };
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["list"] }] });
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: "all" }] });
+			// @ts-expect-error `order` is a plain member: it always comes
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["order"] }] });
+			// @ts-expect-error no such member
+			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["lists"] }] });
+			useThing(NotesKind, "w", "t", { follow: ["list"] });
+			// @ts-expect-error a plain member
+			useThing(NotesKind, "w", "t", { follow: ["order"] });
+			useWorkspace("w", { follow: ["children"] });
+			// @ts-expect-error a plain member
+			useWorkspace("w", { follow: ["info"] });
 		};
 	});
 });
