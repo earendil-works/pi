@@ -68,14 +68,15 @@ public sealed class ConformanceTests
 			foreach (var expected in trace.GetProperty("steps").EnumerateArray())
 			{
 				step++;
-				var sent = host.Take(expected.GetProperty("event"));
-				// A script's failure is heard on a later turn: none may come (each ran).
+				host.Take(expected.GetProperty("event"));
+				// What comes on a later turn counts too (a script's failure, a send): drained first (Astra, review of the
+				// migration, round 11).
 				thread.Drain();
 				CollectionAssert.AreEqual(Array.Empty<string>(), host.Failures, $"{name}, step {step}: every script ran");
 				var sends = expected.GetProperty("sends").EnumerateArray()
 					.Select(send => $"{send.GetProperty("kind").GetString()} {send.GetProperty("sequence").GetInt64()}")
 					.ToArray();
-				CollectionAssert.AreEqual(sends, sent.ToArray(), $"{name}, step {step}: sent");
+				CollectionAssert.AreEqual(sends, host.Sent.ToArray(), $"{name}, step {step}: sent");
 				Assert.AreEqual(
 					expected.GetProperty("covered").GetBoolean(), host.Covered, $"{name}, step {step}: {host.State}");
 			}
@@ -100,6 +101,11 @@ public sealed class ConformanceTests
 		ulong navigation = 1;
 		/// <summary>The bridge's hellos and values for the event under way, as the trace writes them.</summary>
 		readonly List<string> sent = [];
+
+		/// <summary>
+		/// What the app sent for the last event, as the trace writes it: read once the test drained the turns after it.
+		/// </summary>
+		public IReadOnlyList<string> Sent => sent;
 		/// <summary>
 		/// Every failure the link reported (a failed script would be one the trace does not read): none, the test checks.
 		/// </summary>
@@ -128,8 +134,8 @@ public sealed class ConformanceTests
 		/// <summary>Whether the window was last told to show the cover (every state but shown).</summary>
 		public bool Covered { get; private set; } = true;
 
-		/// <summary>Takes a trace's <paramref name="event"/>; what the app sent for it, as the trace writes it.</summary>
-		public List<string> Take(JsonElement @event)
+		/// <summary>Takes a trace's <paramref name="event"/> (what the app sends for it: <see cref="Sent"/>).</summary>
+		public void Take(JsonElement @event)
 		{
 			sent.Clear();
 			switch (@event.GetProperty("kind").GetString())
@@ -151,7 +157,6 @@ public sealed class ConformanceTests
 					Assert.Fail($"an event the app does not know: {kind}");
 					break;
 			}
-			return [.. sent];
 		}
 
 		/// <summary>The values of a window as wide as <see cref="width"/>.</summary>
@@ -188,7 +193,7 @@ public sealed class ConformanceTests
 		public void Show(WindowState state)
 		{
 			Covered = state is not WindowState.Shown;
-			link.Cover(Covered);
+			link.Show(state);
 		}
 
 		public void Trust(Uri? origin)

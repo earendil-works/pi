@@ -280,6 +280,23 @@ public sealed class WindowTests
 	}
 
 	[TestMethod]
+	public void AReloadOnARouteOfThePagesOwnShowsThePageAgain()
+	{
+		// Astra, review of the migration, round 11: the stand-in's link moves to `/stand-in/next` without a load; a
+		// reload there found no file, and the window signed in again onto the owner link: the route was lost (measured).
+		// The stand-in serves its page there, as a Pi does.
+		App.WaitForPage();
+		Page.DevTools.Evaluate("document.querySelector('[data-stand-in-link]').click()");
+		PiApp.Until(
+			() => "the page's own route", () => Page.DevTools.Evaluate("location.pathname") == "\"/stand-in/next\"");
+		long before = Page.Asked;
+		Page.DevTools.Evaluate("setTimeout(() => location.reload(), 0)");
+		PiApp.Until(() => "the reloaded page asked", () => Page.Asked > before);
+		App.WaitForPage();
+		Assert.AreEqual("\"/stand-in/next\"", Page.DevTools.Evaluate("location.pathname"));
+	}
+
+	[TestMethod]
 	public void ACoveredPageGetsNoKeyAndGetsTheKeyboardBackOnceShown()
 	{
 		App.Click(App.Control());

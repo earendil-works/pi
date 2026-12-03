@@ -1,10 +1,13 @@
 // The stand-in for the channel to a Pi until the channel to a remote Pi takes its place (ERNDL-1227; the owner's
 // decisions on ERNDL-1085): it answers the stand-in page the app carries (`StandIn/`: the host bridge's shared
 // stand-in, `stand-in.html` with `stand-in.js`, ERNDL-1474, section 8) as the Pi, served from the app's folder through
-// WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), and that
-// page as the owner link, a new one at each sign-in as p3's are (`?sign-in=`, which the UI tests read). Its key is that
-// folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is
-// the only Pi the skeleton has.
+// WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), as a Pi
+// serves its page: a file of the folder by its name, the page for any other path (a route of the page's own, such as
+// the stand-in's `/stand-in/next`, which a reload loads; Astra, review of the migration, round 11: a folder mapping
+// served nothing there: measured, the window signed in again and lost the route), and that page as the owner link, a
+// new one at each sign-in as p3's are (`?sign-in=`, which the UI tests read). Its key is that folder's real path in
+// upper case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is the only Pi the skeleton
+// has.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
@@ -32,10 +35,30 @@ sealed class StandInChannel : IPiChannel
 	public string Key => ProfileKey;
 
 	/// <summary>Serves the stand-in's page to <paramref name="core"/>, from the app's folder.</summary>
-	public void Prepare(CoreWebView2 core) =>
-		core.SetVirtualHostNameToFolderMapping(Origin.Host, Folder, CoreWebView2HostResourceAccessKind.DenyCors);
+	public void Prepare(CoreWebView2 core)
+	{
+		core.AddWebResourceRequestedFilter(
+			$"{Origin.GetLeftPart(UriPartial.Authority)}/*", CoreWebView2WebResourceContext.All);
+		core.WebResourceRequested += (_, args) => args.Response = Serve(core.Environment, new Uri(args.Request.Uri));
+	}
+
+	/// <summary>The stand-in's page.</summary>
+	const string Page = "stand-in.html";
+
+	/// <summary>
+	/// The stand-in's answer to <paramref name="request"/>: the folder's file named as its last segment, else the page.
+	/// Only names in the folder are served (a segment is no path).
+	/// </summary>
+	static CoreWebView2WebResourceResponse Serve(CoreWebView2Environment environment, Uri request)
+	{
+		string file = Path.Combine(Folder, Path.GetFileName(request.AbsolutePath));
+		if (!File.Exists(file)) file = Path.Combine(Folder, Page);
+		string type = Path.GetExtension(file) == ".js" ? "text/javascript" : "text/html";
+		return environment.CreateWebResourceResponse(
+			File.OpenRead(file).AsRandomAccessStream(), 200, "OK", $"Content-Type: {type}; charset=utf-8");
+	}
 
 	/// <inheritdoc/>
 	public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
-		Task.FromResult(new PiConnection(Origin, new Uri(Origin, $"stand-in.html?sign-in={++links}")));
+		Task.FromResult(new PiConnection(Origin, new Uri(Origin, $"{Page}?sign-in={++links}")));
 }

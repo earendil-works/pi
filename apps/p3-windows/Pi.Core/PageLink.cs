@@ -1,7 +1,7 @@
 // The app's link to the page in one web view, as the window's model needs it from its view (PageModel's `IPageView`):
 // the host bridge's scripts (WebViewBridge) and the pointer as the page hears of it (PagePointer), wired together. Each
 // `hello` the app sends tells the pointer its number (an answer counts only with those values or newer; the model then
-// has the pointer given again, `GiveAgain`); the pointer leaves as the cover rises (`Cover`); a script's failure goes
+// has the pointer given again, `GiveAgain`); the pointer leaves as the cover rises (`Show`); a script's failure goes
 // to the model with its stamps, a pointer's to the pointer, each heard on a later turn (ScriptFailure). One place for
 // this wiring, so the app's web view (`Pi/PageHost.cs`, which runs the scripts with WebView2) and the conformance tests
 // run the same.
@@ -64,8 +64,11 @@ public sealed class PageLink
 	/// <summary>The page answered about the pointer with <paramref name="answer"/>.</summary>
 	public void Answered(PageMessage.Pointer answer) => pointer.Take(answer);
 
-	/// <summary>The cover is <paramref name="up"/> or down: covered, the page's pointer leaves at once.</summary>
-	public void Cover(bool up) => pointer.Cover(up);
+	/// <summary>
+	/// The window shows <paramref name="state"/>: covered in every state but shown, and the page's pointer leaves at
+	/// once as the cover rises.
+	/// </summary>
+	public void Show(WindowState state) => pointer.Cover(state is not WindowState.Shown);
 
 	/// <summary>The cursor is at <paramref name="at"/> in the titlebar area (none: not in it).</summary>
 	public void PointerAt(CssPoint? at) => pointer.Give(at);

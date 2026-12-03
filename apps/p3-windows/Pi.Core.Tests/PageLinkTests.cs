@@ -13,6 +13,8 @@ public sealed class PageLinkTests
 	static readonly Uri Pi = new("https://pi-stand-in.example");
 	static readonly SafeAreas Values = SafeAreas.Measure(1000, new CaptionBar(48, 0, 138));
 	static readonly CssPoint Bar = new(10, 10);
+	static readonly WindowState Shown = new WindowState.Shown(Pi, false);
+	static readonly WindowState Covered = new WindowState.Loading(Pi, true, null, new NavigationState.None());
 
 	/// <summary>The scripts run, as written.</summary>
 	readonly List<string> ran = [];
@@ -59,10 +61,10 @@ public sealed class PageLinkTests
 	public void TheCoverRisingTakesThePointerAwayFromThePage()
 	{
 		link.SendHello();
-		link.Cover(false);
+		link.Show(Shown);
 		link.PointerAt(Bar);
 		Assert.AreEqual("""{"x":10,"y":10}""", LastPointerAt());
-		link.Cover(true);
+		link.Show(Covered);
 		Assert.AreEqual("null", LastPointerAt(), "it left as the cover rose");
 	}
 
@@ -70,7 +72,7 @@ public sealed class PageLinkTests
 	public void AHelloTellsThePointerItsNumberSoOnlyAnAnswerWithItsValuesOrNewerLetsTheWindowDrag()
 	{
 		Assert.AreEqual(1, link.SendHello());
-		link.Cover(false);
+		link.Show(Shown);
 		link.PointerAt(Bar);
 		using var detail = Scripts.Split(ran[^1]).Detail;
 		long ask = detail.RootElement.GetProperty("ask").GetInt64();
@@ -84,7 +86,7 @@ public sealed class PageLinkTests
 	public void AScriptsFailureReachesTheModelAndAPointersThePointer() => TestThread.Run(thread =>
 	{
 		link.SendHello();
-		link.Cover(false);
+		link.Show(Shown);
 		refuse = new InvalidOperationException("refused");
 		link.Update(SafeAreas.Measure(1100, new CaptionBar(48, 0, 138)));
 		link.PointerAt(Bar);

@@ -234,7 +234,7 @@ sealed class PageHost : IPageView
 	public void Show(WindowState state)
 	{
 		// The page's pointer leaves as the cover rises, before the window hears of it.
-		link?.Cover(state is not WindowState.Shown);
+		link?.Show(state);
 		events.State(state);
 	}
 
