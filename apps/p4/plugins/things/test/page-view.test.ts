@@ -35,10 +35,17 @@ function notAvailable(page: OpenedPage): Promise<void> {
 	return page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 }
 
-/** Waits until the Settings view of a `of` ("thing" or "workspace") shows its General section. */
-function settingsOf(page: OpenedPage, of: "thing" | "workspace"): Promise<void> {
-	return page.browser.wait(
-		`document.querySelector(${JSON.stringify(`[data-things-settings="${of}"] [data-things-section="general"]`)}) !== null`,
+/**
+ * Waits until the Settings view of a `of` ("thing" or "workspace") has rendered General's content, then asserts that
+ * content is visible: a Settings view rendered hidden (a blank page) fails here, not in a wait.
+ */
+async function settingsOf(page: OpenedPage, of: "thing" | "workspace"): Promise<void> {
+	const general = `document.querySelector(${JSON.stringify(`[data-things-settings="${of}"] [data-things-general]`)})`;
+	await page.browser.wait(`${general} !== null`);
+	assert.equal(
+		await page.browser.evaluate(`${general}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`),
+		true,
+		`the ${of}'s Settings shows its General`,
 	);
 }
 
@@ -276,18 +283,29 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 							"a kind with no view opens its Settings face, written in place",
 						);
 						await settingsOf(page, "thing");
-						// From its workspace's What is here, as a person reaches it: a step, and Back returns.
+						// From its workspace's What is here, as a person reaches it: exactly one step, and one Back returns.
 						await page.open(pathTo([tree.pi, P], "/settings"));
 						await settingsOf(page, "workspace");
 						if (viewport.phone) await page.browser.click(`[data-things-section-toggle="what"]`);
+						const before = await page.browser.history();
 						await page.browser.click(`[data-things-open="${tag}"]`);
 						await at(page, face);
 						await settingsOf(page, "thing");
 						await page.browser.screenshot(`${SHOTS}/no-view-settings-${width}-${colorScheme}.png`);
-						const { urls } = await page.browser.history();
-						assert.equal(urls.filter((url) => url.endsWith(`/t/${tag}`)).length, 0, "no entry names no face");
+						const after = await page.browser.history();
+						const kept = before.urls.slice(0, before.index + 1);
+						assert.deepEqual(
+							{ index: after.index, urls: after.urls.slice(0, -1), face: after.urls.at(-1)?.endsWith(face) },
+							{ index: before.index + 1, urls: kept, face: true },
+							"one step to the Settings face, the entries before it kept",
+						);
 						await page.browser.back();
 						await at(page, pathTo([tree.pi, P], "/settings"));
+						assert.equal(
+							(await page.browser.history()).index,
+							before.index,
+							"one Back to the workspace's Settings",
+						);
 						await settingsOf(page, "workspace");
 						assert.deepEqual(page.server.errors, []);
 					},

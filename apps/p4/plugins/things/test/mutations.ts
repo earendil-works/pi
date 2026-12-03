@@ -322,6 +322,25 @@ const APPS: readonly Mutation[] = [
 		fails: "a kind with no view opens its Settings face, written in place",
 	},
 	{
+		rule: "ERNDL-1504 the page host: a thing's Settings face is drawn, not a blank page (in a browser)",
+		file: `${T}/page-view.tsx`,
+		find: 'case "settings":\n\t\t\treturn target.kind === "workspace" || target.kind === "thing" ? <Settings target={target} /> : null;',
+		// Astra, ERNDL-1504 round 1: the thing's Settings mounted hidden passed a check of the DOM alone.
+		replace:
+			'case "settings":\n\t\t\tif (target.kind === "thing") return <div hidden><Settings target={target} /></div>;\n\t\t\treturn target.kind === "workspace" || target.kind === "thing" ? <Settings target={target} /> : null;',
+		tests: [`${T}/test/page-view.test.ts`],
+		fails: "the thing's Settings shows its General",
+	},
+	{
+		rule: "ERNDL-1504 opening a thing from What is here is one history step (in a browser)",
+		file: `${T}/view-host.ts`,
+		find: "if (at !== -1) {\n\t\t\tnavigate(addressOf(",
+		// Astra, ERNDL-1504 round 1: an extra entry before the step passed the bare-entry and one-Back checks.
+		replace: "if (at !== -1) {\n\t\t\tnavigate(location.pathname + location.search);\n\t\t\tnavigate(addressOf(",
+		tests: [`${T}/test/page-view.test.ts`],
+		fails: "one step to the Settings face, the entries before it kept",
+	},
+	{
 		rule: "ERNDL-1409 DefaultApp: only an owner is granted set",
 		file: `${T}/default-app-object.ts`,
 		find: "(owner ? OWNER : PERSON)",
