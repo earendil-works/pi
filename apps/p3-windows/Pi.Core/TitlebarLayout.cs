@@ -7,10 +7,10 @@
 // nothing (Windows reports one for every move of a maximized window's frame, say) costs one comparison.
 //
 // The caption (ERNDL-1474, section 6): while the cover is up, the whole titlebar area, as nothing of the page is on
-// screen and a window that waits for its Pi stays movable. With the page shown, only the
-// pixel of the point given to the page last, once the page answered that very pointer with no control there (`Drag`):
-// Windows hit-tests at the press, before the app could ask the page, so any other point stays the page's. A press while
-// the pointer moves goes to the page.
+// screen and a window that waits for its Pi stays movable. With the page shown, only the pixel of the point given to
+// the page last, once the page answered that very pointer with no control there (`Drag`): Windows hit-tests at the
+// press, before the app could ask the page, so any other point stays the page's. A press while the pointer moves goes
+// to the page.
 //
 // Lengths: the page's CSS pixels are DIPs divided by the text scale (Settings, Accessibility, Text size: WebView2 in
 // WinUI zooms the page by it, measured), and Windows takes the caption in physical pixels, CSS pixels times the

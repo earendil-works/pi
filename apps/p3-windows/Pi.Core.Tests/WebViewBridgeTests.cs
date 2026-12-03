@@ -1,10 +1,11 @@
 // The bridge's calls into one web view (WebViewBridge.cs), its scripts run by the test and held as long as it likes, as
 // WebView2 may take its time: the scripts run one after the other in the order sent, each once the one before was run,
-// also when that one failed; the pointer goes as the latest one once the one before was run, the ones between left out,
-// and one given after a hello reaches the page after it; what waits when the Pi trusted changes (a sign-in, also to the
-// same Pi) goes nowhere; the numbers grow with each hello and change, none before values or while signed out, and never
-// start again in this web view, also not across a sign-in; a change is sent only while a Pi is trusted; every script is
-// observed. Continuations run on the test's own thread (TestThread), as on the window's dispatcher.
+// also when that one failed; a pointer goes in its place among them unless a newer one was given before its turn (the
+// ones between left out), so one given after a hello reaches the page after it, and one given before a change before
+// it; what waits when the Pi trusted changes (a sign-in, also to the same Pi) goes nowhere; the numbers grow with each
+// hello and change, none before values or while signed out, and never start again in this web view, also not across a
+// sign-in; a change is sent only while a Pi is trusted; every script is observed. Continuations run on the test's own
+// thread (TestThread), as on the window's dispatcher.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -29,8 +30,7 @@ public sealed class WebViewBridgeTests
 			runs.Add((Scripts.Sent(script), done));
 			return done.Task;
 		},
-		observed.Add,
-		error => Assert.Fail($"the bridge failed: {error}"));
+		observed.Add);
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
 
@@ -86,6 +86,23 @@ public sealed class WebViewBridgeTests
 		bridge.Pointer(5, new CssPoint(13, 10));
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 1", "pointer 4", "pointer 5" }, Ran);
+	});
+
+	[TestMethod]
+	public void APointerKeepsItsPlaceAmongTheMessages() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 3: a pointer given while one was on its way went out after a change sent
+		// after it.
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Pointer(2, new CssPoint(11, 10));
+		bridge.Update(Wider);
+		runs[0].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1", "pointer 2" }, Ran);
+		runs[1].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1", "pointer 2", "values 1" }, Ran);
 	});
 
 	[TestMethod]

@@ -301,6 +301,25 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void AReplacedNavigationsDocumentThatSaidReadyIsShownWhenTheLatestEndsWithoutADocumentFailedOrNot()
+	{
+		// Astra, review of the migration, round 3: its ready was dropped; the latest navigation failing then signed in
+		// again and navigated away from a ready page, and its cancel asked the page once more.
+		foreach (bool unreachable in new[] { true, false })
+		{
+			Make();
+			SignInAndLoad();
+			model.NavigationStarting(2, Link.ToString(), ByPage);
+			model.ContentLoading(1, errorPage: false);
+			model.Message(Pi.ToString(), Ready(view.Sequence));
+			model.NavigationCompleted(2, unreachable);
+			Assert.AreEqual(new WindowState.Shown(Pi, false), model.State, $"unreachable: {unreachable}");
+			Assert.AreEqual(1, view.Hellos.Count, $"asked once (unreachable: {unreachable})");
+			Assert.AreEqual(1, channel.Asked, $"no sign-in (unreachable: {unreachable})");
+		}
+	}
+
+	[TestMethod]
 	public void AnErrorPageIsNotAskedAgainButADocumentAnEarlierSignInsNavigationCommitsIsShown()
 	{
 		SignInAndLoad();

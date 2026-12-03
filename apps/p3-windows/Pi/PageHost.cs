@@ -123,7 +123,7 @@ sealed class PageHost : IPageView
 		started.Settings.IsPinchZoomEnabled = false;
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(source => started.ExecuteScriptAsync(source).AsTask(), ObserveScript, App.End);
+		bridge = new WebViewBridge(source => started.ExecuteScriptAsync(source).AsTask(), ObserveScript);
 		if (areas is not null) bridge.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;

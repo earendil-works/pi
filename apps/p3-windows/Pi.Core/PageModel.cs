@@ -118,8 +118,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	int hellosSent;
 
 	/// <summary>
-	/// How many documents became the window's in this web view: committed by the latest navigation (no error page), or
-	/// adopted when a replaced navigation's document stayed after the latest one ended without one (Adopt).
+	/// How many documents became the window's in this web view (<see cref="Handle"/>): at a commit that counts, at an
+	/// adoption, or by their own <c>ready</c> to the latest <c>hello</c>.
 	/// </summary>
 	int documentsCounted;
 
@@ -202,19 +202,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// or one another navigation (a replaced one, or one an earlier sign-in started) committed after the latest ended
 		// without a document of its own (a download, a cancel), with no navigation under way: nothing else would ever
 		// show it. Asked once, by the commit's own `hello`.
-		bool counts = (navigations.IsLatest(id) && !errorPage) || (!Navigating && navigations.DocumentAskable);
-		if (counts) documentsCounted++;
-		Handle(new WindowEvent.Committed(counts));
-	}
-
-	/// <summary>
-	/// The document a replaced navigation left there when the latest ended is the window's now, asked anew: it counts as
-	/// a document committed by the latest navigation would.
-	/// </summary>
-	void Adopt()
-	{
-		documentsCounted++;
-		Handle(new WindowEvent.Adopted());
+		Handle(new WindowEvent.Committed(!errorPage && (navigations.IsLatest(id) || !Navigating)));
 	}
 
 	/// <summary>
@@ -241,7 +229,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// A replaced navigation's document stays: nothing else would ever ask it.
 		if (WindowStates.AsksAgain(State, navigations))
 		{
-			Adopt();
+			Handle(new WindowEvent.Adopted());
 		}
 		// The document a script missed while the navigation was under way stays too: it gets a fresh `hello`, which
 		// spends nothing (the navigation aborted the script, nothing failed); only that `hello` failing counts.
@@ -283,7 +271,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			case PageReading.Report report:
 				view.Report(report.Why);
 				break;
+			default:
 				// A route (a capability the app does not speak), or a message ignored quietly.
+				break;
 		}
 	}
 
@@ -441,6 +431,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	void Handle(WindowEvent @event)
 	{
 		var (next, effects) = WindowStates.Next(State, @event);
+		if (@event is WindowEvent.Committed { Counts: true } ||
+			(State is WindowState.Loading { Counts: false } &&
+				next is WindowState.Loading { Counts: true } or WindowState.Shown))
+			documentsCounted++;
 		// An event that leaves a page shown is no new page, and a recovery pending still runs.
 		if (next is WindowState.Shown && State is not WindowState.Shown) budget.PageShown();
 		State = next;

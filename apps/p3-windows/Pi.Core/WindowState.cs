@@ -30,11 +30,14 @@
 // - The page is given the pointer again after each `hello` the app sends and at each `bye` (`WindowEffect.GiveAgain`),
 //   its answers before forgotten.
 //
-// Trust: a `ready` counts only for a document the window takes as its own (`Loading.Counts`): one the latest navigation
-// started in this sign-in committed, no error page (WebView2's never says ready), or one another navigation (a replaced
-// one, or one an earlier sign-in started) committed where the latest ended without a document of its own: at its
-// commit, or at that end (`WindowEvent.Adopted`); a navigation another replaced is not the one whose end counts
-// (`NavigationIds`), except that its failure cuts off the document it committed (`LostThePi`). A Pi that went away, or
+// Trust: the document there is the window's (`Loading.Counts`) when the latest navigation started in this sign-in
+// committed it and it is no error page (WebView2's never says ready), when another navigation (a replaced one, or one
+// an earlier sign-in started) committed it where the latest ended without a document of its own (at its commit, or at
+// that end: `WindowEvent.Adopted`), or once it answered the latest `hello` with `ready`, kept while the latest
+// navigation is under way (no error page answers, nor a document gone: ERNDL-1474, section 4). Only a document not the
+// window's is given up when the latest navigation failed as if the Pi were gone; a navigation another replaced is not
+// the one whose end counts (`NavigationIds`), except that its failure cuts off the document it committed
+// (`LostThePi`). A Pi that went away, or
 // a web view whose process ended, starts over at SigningIn: the document it showed is trusted no more.
 namespace Pi.Core;
 
@@ -58,7 +61,8 @@ public abstract record WindowState
 
 	/// <summary>
 	/// A document of the Pi at <paramref name="Origin"/> loads, covered. <paramref name="Counts"/>: the document there
-	/// is the window's (its <c>ready</c> can show it); <paramref name="Asked"/>: the number of the latest <c>hello</c>
+	/// is the window's (else it is given up when the latest navigation failed as if the Pi were gone, and adopted at the
+	/// latest navigation's end); <paramref name="Asked"/>: the number of the latest <c>hello</c>
 	/// the app sent, while its <c>ready</c> is awaited (none: no <c>ready</c> counts).
 	/// </summary>
 	public sealed record Loading(Uri Origin, bool Counts, long? Asked, NavigationState Navigation) : WindowState;
@@ -136,8 +140,8 @@ public abstract record WindowEvent
 
 	/// <summary>
 	/// A new document committed. <paramref name="Counts"/>: it is the window's (the latest navigation of this sign-in
-	/// committed it and it is no error page, or a replaced navigation did once the latest ended: PageModel); nothing of
-	/// another counts.
+	/// committed it and it is no error page, or another navigation did once the latest ended: PageModel); another
+	/// becomes the window's only by its <c>ready</c> to the latest <c>hello</c>.
 	/// </summary>
 	public sealed record Committed(bool Counts) : WindowEvent;
 
@@ -331,14 +335,16 @@ public static class WindowStates
 	};
 
 	/// <summary>
-	/// A ready for the values numbered <paramref name="sequence"/>: shows the window's document if it is the latest
-	/// <c>hello</c>'s number or a later one, or keeps it while a navigation away is under way.
+	/// A ready for the values numbered <paramref name="sequence"/>: if it is the latest <c>hello</c>'s number or a later
+	/// one, shows the document there, or keeps it while a navigation away is under way. The document is the window's
+	/// from then on, also one another navigation committed while the latest was under way (it answered the latest
+	/// <c>hello</c>: no error page, no document gone).
 	/// </summary>
 	static WindowState Ready(WindowState state, long sequence) => state switch
 	{
-		WindowState.Loading { Counts: true, Asked: { } asked } loading when sequence >= asked =>
+		WindowState.Loading { Asked: { } asked } loading when sequence >= asked =>
 			loading.Navigation is NavigationState.UnderWay
-				? loading with { Navigation = new NavigationState.UnderWay(true) }
+				? loading with { Counts = true, Navigation = new NavigationState.UnderWay(true) }
 				: new WindowState.Shown(loading.Origin, false),
 		_ => state,
 	};

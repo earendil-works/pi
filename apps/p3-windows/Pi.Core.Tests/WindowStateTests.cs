@@ -2,18 +2,18 @@
 // for a Pi and measuring before the first load; a commit covers the new document and has the app say hello, the
 // window's document only for the latest navigation (a replaced navigation's or an error page's is not, and a ready kept
 // is dropped); the hello's number is what a ready must reach, and the pointer is given again; a ready with that number
-// or a later one shows the window's document, an older one, one with nothing asked or one for a document not the
-// window's shows nothing; a ready during a navigation away is kept and shows the document when the latest navigation
-// ends without a commit, also when another replaced the first; a page hello covers and has the app say hello again, a
-// hello in another version and a bye cover and ask nothing (both drop what was asked and a ready kept); a document a
-// replaced navigation left there becomes the window's, asked anew, once no navigation is under way; the window lost its
-// Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if the Pi were gone and
-// left no document of the window's, or when the document there was cut off before it was shown; a download does not
-// itself sign in; each reachable state's debug string and progress indicator, in the macOS app's words; the owner link
-// is in no state's or event's text; and which navigation counts (NavigationIds.cs): the latest of this sign-in, none of
-// an earlier one, whether the navigation that committed the document there failed before it was shown, and whether that
-// document can be asked again (committed since the sign-in, no error page). The shared traces: ConformanceTests; the
-// events in the order WebView2 raises them, through the production glue: PageModelTests.
+// or a later one shows the document there and makes it the window's (also another navigation's), an older one or one
+// with nothing asked shows nothing; a ready during a navigation away is kept and shows the document when the latest
+// navigation ends without a commit, also when another replaced the first; a page hello covers and has the app say hello
+// again, a hello in another version and a bye cover and ask nothing (both drop what was asked and a ready kept); a
+// document a replaced navigation left there becomes the window's, asked anew, once no navigation is under way; the
+// window lost its Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if the
+// Pi were gone and left no document of the window's, or when the document there was cut off before it was shown; a
+// download does not itself sign in; each reachable state's debug string and progress indicator, in the macOS app's
+// words; the owner link is in no state's or event's text; and which navigation counts (NavigationIds.cs): the latest of
+// this sign-in, none of an earlier one, whether the navigation that committed the document there failed before it was
+// shown, and whether that document can be asked again (committed since the sign-in, no error page). The shared traces:
+// ConformanceTests; the events in the order WebView2 raises them, through the production glue: PageModelTests.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -151,16 +151,22 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void AReadyWithTheLatestHellosNumberOrALaterOneShowsTheWindowsDocument()
+	public void AReadyWithTheLatestHellosNumberOrALaterOneShowsTheDocumentThereAsTheWindows()
 	{
 		AssertNext(Loading(true, 4), Ready(4), Shown(), Nothing);
 		AssertNext(Loading(true, 4), Ready(9), Shown(), Nothing, "later values of the same document");
 		AssertNext(Loading(true, 4), Ready(3), Loading(true, 4), Nothing, "a hello before's (the document before's)");
 		AssertNext(Loading(true, null), Ready(9), Loading(true, null), Nothing, "nothing asked (a bye)");
-		AssertNext(Loading(false, 4), Ready(4), Loading(false, 4), Nothing, "not the window's document");
 		AssertNext(
 			Loading(true, 4, navigating: true), Ready(4), Loading(true, 4, navigating: true, readyMeanwhile: true),
 			Nothing);
+		// Another navigation's document that answered the latest hello is the window's: shown, or kept while the latest
+		// is under way (Astra, review of the migration, round 3: dropped, then given up when the latest failed).
+		AssertNext(Loading(false, 4), Ready(4), Shown(), Nothing);
+		AssertNext(
+			Loading(false, 4, navigating: true), Ready(4), Loading(true, 4, navigating: true, readyMeanwhile: true),
+			Nothing);
+		AssertNext(Loading(false, 4, navigating: true), Ready(3), Loading(false, 4, navigating: true), Nothing);
 		AssertNext(Shown(), Ready(9), Shown(), Nothing);
 		AssertNext(Shown(navigating: true), Ready(5), Shown(navigating: true), Nothing);
 		foreach (var state in BeforeADocument) AssertNext(state, Ready(9), state, Nothing);
