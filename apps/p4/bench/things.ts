@@ -1066,9 +1066,9 @@ async function implementingHolds(
  * with its fixed board and one without fixed things, each to its commit; a team with 400 sessions below archived and
  * restored, to the commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of
  * anyone's) or let in again (restored), with the objects built meanwhile (the holders' again at each restore);
- * `Things.archivedOf` over the 2,000 sessions, cold and warm; the own answer (with `info.app`'s walk up) per call at
- * each depth; a workspace kind installed and removed with those 100 holders offered it: to the last holder's `makes`,
- * the views asked and the objects built.
+ * `Things.archivedOf` over the 2,000 sessions, cold and warm; the own answer per call at each depth; a workspace kind
+ * installed and removed with those 100 holders offered it: to the last holder's `makes`, the views asked and the objects
+ * built.
  */
 async function workspaceRows(
 	side: BenchSide,
@@ -1143,7 +1143,7 @@ async function workspaceRows(
 		warm.push(performance.now() - w0);
 	}
 	things.release();
-	// The own answer at each depth (Org 1 to a session 4), warm: `info.app` walks up the loaded path.
+	// The own answer at each depth (Org 1 to a session 4), warm: the access walk up the loaded path.
 	const perDepth: Samples = {};
 	for (const [depth, workspace] of [org, team, project, sessions[0]!.id].entries()) {
 		await store.answerOf({ workspace, thing: workspace, caller: "server" }, context);

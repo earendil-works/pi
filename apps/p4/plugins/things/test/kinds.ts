@@ -1,8 +1,8 @@
 // The things plugin's tests' kinds: a board with the prototype's four ticks (read, write, draw, moderate: for everyone,
 // so any grant the random tests write is accepted), a tick only for agents (`bash`) and one only for people (`look`),
 // served with `thingServer` (the members as the ticks give them; hooks that record what they were called with); and
-// the workspace tests' kinds: a leaf workspace kind (a session's shape), one with an app view, a kind only people make
-// (a login), and one that stacks `nearest` (session defaults).
+// the workspace tests' kinds: a leaf workspace kind (a session's shape), one made only in a plain workspace, a kind
+// only people make (a login), and one that stacks `nearest` (session defaults).
 
 import {
 	bool,
@@ -127,16 +127,12 @@ export const TestLeaf = defineWorkspace("test.leaf", {
 	input: obj({}),
 });
 
-/**
- * A workspace kind with an app view (an app's own workspace, the coding app's shape): made only in a plain workspace
- * (`madeIn`), by anyone; the workspaces below inherit its app.
- */
+/** A workspace kind made only in a plain workspace (`madeIn`), by anyone. */
 export const TestArea = defineWorkspace("test.area", {
 	leaf: false,
 	makers: "anyone",
 	madeIn: ["things.plain"],
 	input: obj({}),
-	app: "test.app",
 });
 
 /** What the session-shaped workspace kind's and the seeded kind's hooks were called with, and what they are told to do. */

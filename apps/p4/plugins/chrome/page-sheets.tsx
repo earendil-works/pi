@@ -1,46 +1,49 @@
-// The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is, and the switcher: Home and
-// the person's topmost workspaces; from the corner button also the View menu's choices and the account's entries) and
-// the View sheet ("This tab", what the top view put into `TopBarSlot`; "This workspace", the View menu's choices, at
-// home "Home" with the home views and an owner's "Use as home for everyone") and the account sheet (the phone's account
-// button: the person's own page and Sign out). Each opens through `useSheet`, so Back closes it first; a pick
-// navigates, the new page taking the sheet's entry. Lists are Elanor's side navigation, each entry a link to its
-// address.
+// The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is: its path rows, the inert
+// ones as text; the app switcher: Home and every app the reader can reach, grouped as on the desktop, at home an
+// owner's "Use as home for everyone"; from the corner button also the View menu's choices and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`; "This
+// workspace", the View menu's choices) and the account sheet (the phone's account button: the person's own page and
+// Sign out). Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the sheet's
+// entry. Lists are Elanor's side navigation, each entry a link to its address.
 
 import { Button, Separator, SideNavigation } from "@earendil-works/elanor-react";
 import {
 	type Action,
+	followLink,
 	homePath,
 	LogoutIcon,
-	navigate,
+	type PageShown,
 	type Sheet,
 	SheetFrame,
-	targetPath,
 	useAction,
 	useMe,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
 import type { MouseEvent, ReactNode } from "react";
-import type { Crumbs } from "./breadcrumb.tsx";
+import { type Crumbs, crumbPath } from "./breadcrumb.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { signingOut } from "./sign-out.ts";
-import { choiceKey, choicePath, choose, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
-import { Places } from "./workspace-switcher.tsx";
+import { useSwitcher } from "./switcher.ts";
+import { choiceKey, choicePath, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
+import { useSwitcherTexts } from "./workspace-switcher.tsx";
 
 /**
- * The places sheet: where the page is, then Home and the person's topmost workspaces; with `menu`, the View menu's
- * choices, and with `account`, the person's own page and Sign out (the corner button's, on a phone).
+ * The places sheet: where the page is, then the app switcher's Home and apps; with `menu`, the View menu's choices, and
+ * with `account`, the person's own page and Sign out (the corner button's, on a phone).
  */
 export function PlacesSheet(props: {
 	readonly sheet: Sheet;
 	readonly title: string;
+	readonly page: PageShown;
 	readonly crumbs: Crumbs | undefined;
 	readonly menu?: ViewMenuChoices | undefined;
 	readonly account?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const { sheet, crumbs, menu } = props;
+	const switcher = useSwitcher(props.page);
+	const texts = useSwitcherTexts();
 	const action = useAction();
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
@@ -49,37 +52,63 @@ export function PlacesSheet(props: {
 					<SideNavigation.Group>
 						<SideNavigation.GroupLabel>{t("breadcrumb")}</SideNavigation.GroupLabel>
 						<SideNavigation.List>
-							{crumbs.path.map((row) => (
-								<Entry
-									data={{ "data-crumb": row.id }}
-									key={row.id}
-									path={targetPath({ kind: "workspace", workspace: row.id })}
-								>
-									{row.name}
-								</Entry>
-							))}
+							{crumbs.path.map((row, index) => {
+								const path = crumbPath(crumbs, index);
+								return path === undefined ? (
+									<SideNavigation.Item key={row.id}>
+										<span className={styles.inert} data-crumb-inert={row.id}>
+											{row.name}
+										</span>
+									</SideNavigation.Item>
+								) : (
+									<Entry data={{ "data-crumb": row.id }} key={row.id} path={path}>
+										{row.name}
+									</Entry>
+								);
+							})}
 						</SideNavigation.List>
 						<Separator />
 					</SideNavigation.Group>
 				)}
 				<SideNavigation.Group>
-					<SideNavigation.GroupLabel>{t("workspaces")}</SideNavigation.GroupLabel>
 					<SideNavigation.List>
 						<Entry data={{ "data-switcher-home": "" }} path={homePath([])}>
 							{t("home")}
 						</Entry>
-						<Places
-							place={(row) => (
-								<Entry
-									data={{ "data-switcher-root": row.id }}
-									path={targetPath({ kind: "workspace", workspace: row.id })}
-								>
-									{row.name}
-								</Entry>
-							)}
-						/>
 					</SideNavigation.List>
 				</SideNavigation.Group>
+				{switcher.groups.map((group) => (
+					<SideNavigation.Group data-switcher-group={group.key} key={group.key}>
+						<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>
+						<SideNavigation.List>
+							{group.entries.map((entry) => (
+								<Entry
+									data={{
+										"data-switcher-app": entry.app.app,
+										...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
+									}}
+									key={entry.key}
+									path={entry.path}
+								>
+									{texts.entry(entry)}
+								</Entry>
+							))}
+						</SideNavigation.List>
+					</SideNavigation.Group>
+				))}
+				{switcher.setHome === undefined ? null : (
+					<SideNavigation.Group>
+						<Button
+							className={styles.action}
+							data-switcher-set-home=""
+							disabled={action.pending}
+							hierarchy="tertiary"
+							onClick={() => action.run(switcher.setHome!)}
+						>
+							{t("useAsHome")}
+						</Button>
+					</SideNavigation.Group>
+				)}
 				{menu === undefined ? null : (
 					<>
 						<Separator />
@@ -174,61 +203,32 @@ export function ViewSheet(props: {
 	);
 }
 
-/**
- * "This workspace" ("Home" at home): the View menu's choices as links, the shown one active; a pick navigates, leaving
- * the sheet. At home an owner's "Use as home for everyone" follows.
- */
+/** "This workspace": the View menu's choices as links, the shown one active; a pick navigates, leaving the sheet. */
 function Choices({ menu }: { readonly menu: ViewMenuChoices }) {
 	const { t } = useMessages(messages);
 	const title = useChoiceTitle();
 	return (
 		<SideNavigation.Group>
-			<SideNavigation.GroupLabel>
-				{menu.owner.kind === "home" ? t("home") : t("thisWorkspace")}
-			</SideNavigation.GroupLabel>
+			<SideNavigation.GroupLabel>{t("thisWorkspace")}</SideNavigation.GroupLabel>
 			<SideNavigation.List>
 				{menu.choices.map((choice) => (
 					<SideNavigation.Item key={choiceKey(choice)}>
 						<SideNavigation.Link
 							active={choice === menu.shown}
 							data-view-choice={choiceKey(choice)}
-							href={choicePath(menu.owner, choice)}
-							onClick={(event) => {
-								event.preventDefault();
-								choose(menu.owner, choice);
-							}}
+							href={choicePath(menu, choice)}
+							onClick={(event: MouseEvent) => followLink(event, choicePath(menu, choice))}
 						>
 							{title(choice)}
 						</SideNavigation.Link>
 					</SideNavigation.Item>
 				))}
 			</SideNavigation.List>
-			{menu.setHome === undefined ? null : <SetHomeButton setHome={menu.setHome} />}
 		</SideNavigation.Group>
 	);
 }
 
-/** "Use as home for everyone" in a sheet: the sheet stays open, its failure under it; once it succeeded it goes. */
-function SetHomeButton({ setHome }: { readonly setHome: NonNullable<ViewMenuChoices["setHome"]> }) {
-	const { t } = useMessages(messages);
-	const action = useAction();
-	return (
-		<>
-			<Button
-				className={styles.action}
-				data-view-set-home=""
-				disabled={action.pending}
-				hierarchy="tertiary"
-				onClick={() => action.run(setHome)}
-			>
-				{t("useAsHome")}
-			</Button>
-			<ErrorLine text={action.error} />
-		</>
-	);
-}
-
-/** One entry of a sheet's list: a link to `path`, which a pick follows (`navigate`: the sheet left first). */
+/** One entry of a sheet's list: a link to `path`, which a plain pick follows on the page (`followLink`). */
 function Entry(props: {
 	readonly path: string;
 	readonly data: Readonly<Record<string, string>>;
@@ -239,10 +239,7 @@ function Entry(props: {
 			<SideNavigation.Link
 				{...props.data}
 				href={props.path}
-				onClick={(event: MouseEvent) => {
-					event.preventDefault();
-					navigate(props.path);
-				}}
+				onClick={(event: MouseEvent) => followLink(event, props.path)}
 			>
 				{props.children}
 			</SideNavigation.Link>

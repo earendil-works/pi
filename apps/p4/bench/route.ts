@@ -1,11 +1,12 @@
-// The address's numbers (ERNDL-1254, target §21): a navigation as the page makes it, the address parsed into a route
-// (`routeOf`) and its target's address formatted back (`targetPath`), over the addresses of target §21's table (home,
-// `/me`, a workspace, a thing, a person and a group, each in a view with and without a piece, a Settings face, an app
-// link three levels deep, a Super Admin tab key, an escaped id, an unknown path). Measured: navigations per second
-// (each sample 100,000 navigations, the first sample apart as cold) and the JS heap allocated per navigation. p3's side
-// (`--app p3`, `support/route-p3-side.ts`: p3's own `routeOf` and `targetPath`, copied) records the same names, so
-// `bench:compare -- --against p3 route` pairs them; the budget is "no slower than p3". Pure functions in one process:
-// no server, nothing launched. Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`):
+// The address's numbers (ERNDL-1254, ERNDL-1409, target §21): a navigation as the page makes it, the address parsed
+// into a route (`routeOf`) and its target's address formatted back (`targetPath`), over the addresses of target §21's
+// table (home, `/me`, a workspace, a thing, a person and a group at their full paths, each with an app or a view, with
+// and without a piece, a Settings face, an app's piece two levels deep, a Super Admin tab key, an escaped id, an
+// unknown path). Measured: navigations per second (each sample 100,000 navigations, the first sample apart as cold) and
+// the JS heap allocated per navigation. p3's side (`--app p3`, `support/route-p3-side.ts`: p3's own `routeOf` and
+// `targetPath`, copied) records the same names, so `bench:compare -- --against p3 route` pairs them; the budget is "no
+// slower than p3". Pure functions in one process: no server, nothing launched. Run from apps/p4 with Node 26, through
+// heavy.sh bench (or `bench:compare`):
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/route.ts [--app p3]
 
 import { performance } from "node:perf_hooks";
@@ -18,24 +19,24 @@ import { navigation as p3Navigation } from "./support/route-p3-side.ts";
 const ADDRESSES: readonly string[] = [
 	"/",
 	"/me",
-	"/w/ws-7b1c",
-	"/w/ws-7b1c?view=things.admin",
-	"/w/ws-7b1c/settings",
-	"/w/ws-7b1c/t/th-3f2a?view=notes.notes",
-	"/w/ws-7b1c/t/th-3f2a/settings",
-	"/w/ws-7b1c/p/anna?view=people.person",
-	"/w/ws-7b1c/g/ops?view=people.group",
-	"/w/coding/deploy-fix?view=coding.app",
-	"/w/coding/deploy-fix/checklist/item-4?view=coding.app",
-	"/w/ws-7b1c/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?view=things.admin",
-	"/w/ws%207b1c/t/th%2F3f2a?view=notes.notes",
+	"/w/pi-0a1e/ws-7b1c",
+	"/w/pi-0a1e/ws-7b1c?app=things.admin",
+	"/w/pi-0a1e/ws-7b1c/settings",
+	"/w/pi-0a1e/ws-7b1c/t/th-3f2a?view=notes.notes",
+	"/w/pi-0a1e/ws-7b1c/t/th-3f2a/settings",
+	"/w/pi-0a1e/ws-7b1c/p/anna?view=people.person",
+	"/w/pi-0a1e/ws-7b1c/g/ops?view=people.group",
+	"/w/pi-0a1e/coding/p3/deploy-fix?app=coding.app",
+	"/w/pi-0a1e/coding/p3/deploy-fix/-/checklist/item-4?app=coding.app",
+	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=things.admin",
+	"/w/pi-0a1e/ws%207b1c/t/th%2F3f2a?view=notes.notes",
 	"/elsewhere/entirely",
 ];
 
 /** One navigation as p4's page makes it: the address parsed, then its target's address formatted back. */
 function p4Navigation(at: string): string {
 	const route = routeOf(at);
-	return route.kind === "target" ? targetPath(route.target, route.face, route.piece) : at;
+	return route.kind === "target" ? targetPath(route.path, route.target, route.face, route.piece) : at;
 }
 
 const { values } = parseArgs({ options: { app: { type: "string" } } });

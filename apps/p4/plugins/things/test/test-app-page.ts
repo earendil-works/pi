@@ -1,9 +1,9 @@
 // The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`, the chrome's `chrome-page.ts`): a test
-// server with the test app (`test/plugins/test-app/`), a tree below Pi of the app A, its child C, a child it doesn't
-// show O, a nested app N with a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in
-// C) and Lea (only in O), made in the things store before the page signs in as one of them. What a case adds (things,
-// people, ticks, a rename) it writes through the real store (`StoreWrites`), which the World serves to the page's
-// lists and `Locate` as in a Pi.
+// server with the test app (`test/plugins/test-app/`), a tree below Pi of A (the root kind of the anchored app
+// `test-app.app`), its children C (with a view of its own) and O (none), N below A (the nested app's root kind) with a
+// child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O), made in
+// the things store before the page signs in as one of them. What a case adds (things, people, ticks, a rename) it
+// writes through the real store (`StoreWrites`), which the World serves to the page's lists and `Locate` as in a Pi.
 
 import assert from "node:assert/strict";
 import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, type Source } from "@earendil-works/p4/v1";
@@ -128,6 +128,11 @@ async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise
 	const kim = await person("kim", C);
 	const lea = await person("lea", O);
 	return { pi, A, C, O, N, M, secret, person: { anna, kim, lea } };
+}
+
+/** A target's address at the workspace path `ids` (every id from Pi down), with `rest` after it (`/t/x`, `?app=a`). */
+export function pathTo(ids: readonly string[], rest = ""): string {
+	return `/w/${ids.join("/")}${rest}`;
 }
 
 /** Waits until the page's address is `path`. */

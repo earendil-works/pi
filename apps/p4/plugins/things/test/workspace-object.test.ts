@@ -13,8 +13,7 @@
 // thing), its defaults but `without`, atomic; `unlinkThing`'s `expect` is compared in the commit; `archiveWorkspace`
 // (the parent's Link) archives a workspace right below or restores one through the nearest live workspace above, races
 // and repeats included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders
-// denied, let in again); `Things.archivedOf` by key; `info` shows the switches and the inherited app (following its
-// member); `makes` is computed again only when its rows, the caller's parties or the catalog changed, and a member's
+// denied, let in again); `Things.archivedOf` by key; `info` shows the switches; `makes` is computed again only when its rows, the caller's parties or the catalog changed, and a member's
 // registration asks the views only when it changes what they read.
 
 import assert from "node:assert/strict";
@@ -52,7 +51,6 @@ import {
 	SPACES_PLUGIN,
 	spacesFacet,
 	spacesFacetOf,
-	TestArea,
 	TestLeaf,
 	TestSession,
 } from "./kinds.ts";
@@ -76,18 +74,9 @@ afterEach(() => w.close(context));
 /** A workspace kind a plugin of its own registers: nothing else (no thing kind). */
 const Extra = defineWorkspace("test.extra", { leaf: false, makers: "anyone", input: obj({}) });
 
-/** A workspace kind with an app view, registered by `Extra`'s plugin too. */
-const ExtraApp = defineWorkspace("test.extra-app", {
-	leaf: false,
-	makers: "anyone",
-	input: obj({}),
-	app: "test.extra-view",
-});
-
 /**
- * The plugin that installs `Extra` and `ExtraApp` (or, `installed: false`, nothing: as after its removal);
- * `withMaking` gives `Extra` a `making` hook (a new registration whose data, what the make catalog reads, stays the
- * same).
+ * The plugin that installs `Extra` (or, `installed: false`, nothing: as after its removal); `withMaking` gives `Extra` a
+ * `making` hook (a new registration whose data, what the make catalog reads, stays the same).
  */
 const EXTRA_PLUGIN = "p4-test-extra";
 
@@ -96,7 +85,6 @@ const extraFacetOf = (installed: boolean, withMaking = false) =>
 	defineFacet((host) => {
 		if (!installed) return;
 		workspaceServer(host, Extra, withMaking ? { making: async () => {} } : {});
-		workspaceServer(host, ExtraApp, {});
 	});
 
 /** A plain workspace under `parent`. */
@@ -152,7 +140,6 @@ describe("who is let in", () => {
 				name: "Team",
 				kind: "things.plain",
 				parent: pi,
-				app: null,
 				view: null,
 				showsThings: true,
 				showsPeople: true,
@@ -1020,7 +1007,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 	});
 });
 
-describe("`info`'s defaults and app", () => {
+describe("`info`'s defaults", () => {
 	it("shows whether things and people from above show here, live as they are set", async () => {
 		const team = await plain(pi, "Team");
 		const ada = await person("Ada", team);
@@ -1040,74 +1027,6 @@ describe("`info`'s defaults and app", () => {
 		// A workspace kind's `making` (here the session's) sets where things from above start.
 		await store.putParty({ workspace: session, party: ada.party, source: BY }, context);
 		await holding(ada.principal, session, async (ref) => assert.equal(shown(ref.info.value).showsThings, false));
-	});
-
-	it("names the nearest app at or above, the highest workspace the caller is present in below it, the kinds between", async () => {
-		const team = await plain(pi, "Team");
-		const app = await store.makeWorkspace(
-			{ kind: TestArea.name, name: "App", workspace: team, input: {}, by: BY },
-			context,
-		);
-		const middle = await plain(app, "Middle");
-		const nested = await store.makeWorkspace(
-			{ kind: TestArea.name, name: "Nested", workspace: middle, input: {}, by: BY },
-			context,
-		);
-		const below = await plain(nested, "Below");
-		const leaf = await store.makeWorkspace(
-			{ kind: TestLeaf.name, name: "Leaf", workspace: middle, input: {}, by: BY },
-			context,
-		);
-		const owner = { kind: "person", id: (await store.machineOwner({}, context)).person, name: "Ann" } as const;
-		const member = await person("Mia", app);
-		const guest = await person("Gus", leaf);
-		const between = await person("Ben", middle);
-		const info = (principal: P4Principal, workspace: string) =>
-			holding(principal, workspace, async (ref) => shown(ref.info.value).app);
-		const atApp = { view: "test.app", kind: TestArea.name, workspace: app };
-		assert.equal(await info(owner, team), null);
-		assert.deepEqual(await info(owner, app), { ...atApp, highest: app, between: [] });
-		assert.deepEqual(await info(owner, leaf), { ...atApp, highest: app, between: ["things.plain"] });
-		assert.deepEqual(await info(member.principal, leaf), { ...atApp, highest: app, between: ["things.plain"] });
-		// Present below the app's workspace only: the highest they are present in.
-		assert.deepEqual(await info(between.principal, leaf), { ...atApp, highest: middle, between: ["things.plain"] });
-		// A guest of the leaf only: the app's id (ids above aren't secret), the leaf as the highest.
-		assert.deepEqual(await info(guest.principal, leaf), { ...atApp, highest: leaf, between: ["things.plain"] });
-		// An app nested inside stops the outer one for itself and below.
-		assert.deepEqual(await info(owner, below), {
-			view: "test.app",
-			kind: TestArea.name,
-			workspace: nested,
-			highest: nested,
-			between: [],
-		});
-	});
-	it("`info.app` follows the app's workspace kind going and coming back", async () => {
-		await w.close(context);
-		w = await world(context, [{ name: EXTRA_PLUGIN, facet: extraFacetOf(true) }]);
-		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-		const app = await store.makeWorkspace(
-			{ kind: ExtraApp.name, name: "App", workspace: pi, input: {}, by: BY },
-			context,
-		);
-		const inner = await plain(app, "Inner");
-		const ada = await person("Ada", inner);
-		await holding(ada.principal, inner, async (ref, ctx) => {
-			const named = {
-				view: "test.extra-view",
-				kind: ExtraApp.name,
-				workspace: app,
-				highest: inner,
-				between: [],
-			};
-			assert.deepEqual(shown(ref.info.value).app, named);
-			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
-			await until(ref.info, (info) => shown(info).app === null, within("gone", ctx));
-			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
-			await until(ref.info, (info) => shown(info).app?.workspace === app, within("back", ctx));
-			assert.deepEqual(shown(ref.info.value).app, named);
-		});
 	});
 });
 

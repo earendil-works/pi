@@ -1,7 +1,7 @@
 // Workspaces (target §8): every workspace is held through one contract, `Workspace` (params `{ workspace }`), served by
 // the things layer with one admission (everyone present, with zero workspace ticks); a session, a project and the
 // coding app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`,
-// `defaultTicks`, `showsPeople`, `showsThings`, `app`, `views`), its hooks (`workspaceServer`) and its look
+// `defaultTicks`, `showsPeople`, `showsThings`, `views`), its hooks (`workspaceServer`) and its look
 // (`workspacePage`). A workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside
 // its place in the tree. Everyone present sees `info`, `makes` and `children`; the workspace ticks give only management
 // methods (Link, Hide, Rename; Manage people's calls and `invite`; Manage ticks' `setTick`, the contract changing in
@@ -55,27 +55,10 @@ export const Without = obj({
 export type Without = Static<typeof Without>;
 
 /**
- * The app a workspace inherits (target §8, "The inherited app"): the nearest workspace at or above it (itself included)
- * whose workspace kind declares an app view (`workspace`, its id: ids above aren't secret), that view and workspace
- * kind, the highest workspace from it down to this one the caller is present in, and the workspace kinds strictly
- * between it and this one.
- */
-export const AppInfo = obj({
-	view: str(),
-	kind: str(),
-	workspace: str(),
-	highest: str(),
-	between: arr(str()),
-});
-
-/** The app a workspace inherits (see `AppInfo`). */
-export type AppInfo = Static<typeof AppInfo>;
-
-/**
  * A workspace as its holder sees it, by how they stand there. Present: its id, name and workspace kind; its parent's id
- * (`null` for Pi; its name comes from its own hold or row); the app it inherits; the view it opens with ("Opens with",
- * `setView` on its parent; `null`: none); whether things and people from above show here by default; and its row's
- * facts (when it was last touched, what it asks of its viewers, its summary). Inert (on a path to where they are
+ * (`null` for Pi; its name comes from its own hold or row); the view it opens with ("Opens with", `setView` on its
+ * parent; `null`: none); whether things and people from above show here by default; and its row's facts (when it was
+ * last touched, what it asks of its viewers, its summary). Inert (on a path to where they are
  * present, not present here): its id, name, kind and parent only.
  */
 export const WorkspaceInfo = union([
@@ -85,7 +68,6 @@ export const WorkspaceInfo = union([
 		name: str(),
 		kind: str(),
 		parent: union([str(), nul()]),
-		app: union([AppInfo, nul()]),
 		view: union([str(), nul()]),
 		showsThings: bool(),
 		showsPeople: bool(),
@@ -98,11 +80,6 @@ export const WorkspaceInfo = union([
 
 /** A workspace as its holder sees it (see `WorkspaceInfo`). */
 export type WorkspaceInfo = Static<typeof WorkspaceInfo>;
-
-/** The app a workspace inherits as its holder sees it: a present holder's `info.app`; none for an inert one. */
-export function appOf(info: WorkspaceInfo): AppInfo | null {
-	return info.present ? info.app : null;
-}
 
 /** A minute, in ms: the shortest an invite is valid (a link is sent before it is used). */
 const MINUTE = 60_000;
@@ -294,8 +271,6 @@ export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly s
 	/** Whether people and things from above show at first (`true` when left out). */
 	readonly showsPeople?: boolean;
 	readonly showsThings?: boolean;
-	/** The id of its app view: the workspaces below inherit it (target §8, "The inherited app"). */
-	readonly app?: string;
 	/**
 	 * The ids of its own views, in order (the first is its default; an all-workspace view named by id counts as one):
 	 * what its `workspacePage` registers, exactly (target §8). None when left out.
@@ -324,8 +299,8 @@ export type WorkspaceKind<I = unknown, W extends readonly string[] = readonly st
 /**
  * Declares workspace kind `name` (`<plugin>.<name>`, target §8): whether it is a leaf (a session), has a session's
  * agents, who makes it and where (`madeIn`), its make input, its default ticks (the workspace's ticks and Make ticks),
- * whether people and things from above show at first, its app view and its own views' ids. Data only; its hooks come
- * with `workspaceServer`, its look with `workspacePage`.
+ * whether people and things from above show at first and its own views' ids. Data only; its hooks come with
+ * `workspaceServer`, its look with `workspacePage`.
  */
 export function defineWorkspace<const I extends Schema, const W extends readonly string[] = readonly []>(
 	name: string,

@@ -21,6 +21,9 @@ import {
 	bool,
 	Column,
 	constant,
+	type DescendantRow,
+	DescendantRowOrder,
+	DescendantsList,
 	deny,
 	type FacetHost,
 	type FollowAttachment,
@@ -34,6 +37,7 @@ import {
 	ManagedRowOrder,
 	ManagedThingsList,
 	type OrderedRows,
+	type OrderedValueObserver,
 	obj,
 	oneOf,
 	type P4Principal,
@@ -53,10 +57,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
+import type { WorkspaceLine } from "./caches.ts";
 import { askerOfKey, callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
+import type { Ref } from "./world-view.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
 const PAGE = 50;
@@ -106,11 +112,19 @@ const ArchivedRows = local("things.archived-rows", {
 	members: { rows: ArchivedRowOrder },
 });
 
+/** The live workspaces below one, at any depth, one person is present in, of some kinds (`DescendantsList`). */
+const DescendantRows = local("things.descendant-rows", {
+	version: 1,
+	params: { workspace: str(), caller: str(), kinds: str() },
+	members: { rows: DescendantRowOrder },
+});
+
 /** Serves the computed lists' sources and list objects, `Locate` and `WhoMay`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	serveWhoMay(host);
 	serveArchived(host);
+	serveDescendants(host);
 	host.serve(ThingRows, ({ workspace, caller, of, from }, self) => ({
 		rows: rowsOf(self, { list: "things", workspace, asker: askerOfKey(caller), of, from }),
 	}));
@@ -219,6 +233,51 @@ function serveArchived(host: FacetHost<P4Principal>): void {
 				principal.kind === "person" ? admitStanding(params, principal, self) : constant(NOT_A_PERSON),
 		},
 	);
+}
+
+/**
+ * Serves `DescendantsList` over its source object: the World view of the workspaces of its kinds below its workspace
+ * (`World.attachDescendants`), read whole, for a person present in its workspace.
+ */
+function serveDescendants(host: FacetHost<P4Principal>): void {
+	host.serve(DescendantRows, ({ workspace, caller, kinds }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const of = callerOfKey(caller);
+		// The admission lets in persons only.
+		const person = of.kind === "person" ? of.person : "";
+		const source = { workspace, person, kinds: kinds === "" ? [] : kinds.split("/") };
+		return {
+			rows: self.ordered(
+				(observer: OrderedValueObserver<Ref>, ctx) =>
+					attachToWorld(handles, (handle) => handle.descendants(source, observer, ctx), ctx),
+				// A descendants view selects workspace kinds only (`World.attachDescendants`): its rows are lines.
+				{ project: (ref: Ref) => descendantRowOf(ref as WorkspaceLine) },
+			),
+		};
+	});
+	host.serve(
+		DescendantsList,
+		({ workspace, kinds }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(DescendantRows, { workspace, caller: callerKey(principal), kinds }).rows)
+				.value,
+		}),
+		{
+			admit: (params, principal, self) =>
+				principal.kind === "person" ? admitPresent(params, principal, self) : constant(NO_DESCENDANTS),
+		},
+	);
+}
+
+const NO_DESCENDANTS: Admission<never> = deny(
+	"things: the descendants list is a person's",
+	messages.message("notGiven"),
+);
+
+/** A workspace's line as `DescendantsList` shows it: its id, kind and name, and its ids from Pi (`pathText`: `<id>/` each). */
+function descendantRowOf(line: WorkspaceLine): DescendantRow {
+	return { id: line.workspace, kind: line.kind, name: line.name, path: line.pathText.split("/").slice(0, -1) };
 }
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */

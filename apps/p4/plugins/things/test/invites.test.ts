@@ -201,7 +201,12 @@ describe("redeeming a link", () => {
 			ref.invite!({ name: "Leo", role: "member", group: kids }, ctx),
 		);
 		const link = linkOf(url);
-		assert.deepEqual(await store.redeemInvite({ link, person: leo.id }, context), { kind: "joined", workspace: ws });
+		// Where the page opens it: the workspace's ids from Pi down.
+		assert.deepEqual(await store.redeemInvite({ link, person: leo.id }, context), {
+			kind: "joined",
+			workspace: ws,
+			path: [pi, ws],
+		});
 		assert.ok(putIn(ws).includes(`person/${leo.id}<manual`));
 		assert.deepEqual(memberships(leo.id), [`${kids}<manual`]);
 		assert.equal(w.rows("invites").length, 0);

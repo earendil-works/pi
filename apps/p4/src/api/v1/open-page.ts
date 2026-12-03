@@ -34,7 +34,7 @@ export type OpenedPage = {
 	readonly browser: Browser;
 	/** Where the server serves the page: `http://127.0.0.1:<port>`. */
 	readonly origin: string;
-	/** Opens `path` (`/w/<workspace>/settings`) of the server's page and waits for its document. */
+	/** Opens `path` (`/w/<pi>/<workspace>/settings`) of the server's page and waits for its document. */
 	open(path: string): Promise<void>;
 	/** Whom the page is signed in as. */
 	readonly as: PagePerson;

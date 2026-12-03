@@ -1,16 +1,17 @@
-// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the workspace
-// switcher, the top bar's slot), its texts, and the page's holds it brings: `Me`, the person's roots (Pi's children,
-// the switcher's for the page) and the owner's `control.plugins` (the Plugins chip), held from the page's start for its
-// life.
+// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the app switcher,
+// the top bar's slot), its texts, and the page's holds it brings: `Me`, what the app switcher reaches (the person's
+// roots, each one's path and the roots of anchored apps below it) and the owner's `control.plugins` (the Plugins
+// chip), held from the page's start for its life.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, PageRoot, pageHold, useMe } from "@earendil-works/p4/v1/web";
+import { AppReach } from "./app-reach.tsx";
 import { TopBarSlot, WorkspaceSwitcher } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { TopBarSlotPart } from "./top-bar-slot.tsx";
-import { PlacesHold, WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
+import { WorkspaceSwitcherPart } from "./workspace-switcher.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, Frame);
@@ -20,7 +21,7 @@ export default defineFacet((_host, self) => {
 	]);
 	self.contribute(Translations, messages.translations);
 	pageHold(self, MeHold);
-	pageHold(self, PlacesHold);
+	pageHold(self, AppReach);
 	pageHold(self, OwnerPluginsHold);
 });
 

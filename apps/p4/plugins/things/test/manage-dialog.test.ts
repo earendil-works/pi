@@ -42,7 +42,7 @@ describe("ManageDialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.settled("[data-sheet-frame]");
 			const before = await w.page.browser.history();
 			await w.page.browser.click(`[data-things-open="${plan}"]`);
-			await w.page.browser.wait(`location.pathname === "/w/${w.team}/t/${plan}"`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/t/${plan}"`);
 			const after = await w.page.browser.history();
 			assert.equal(after.urls.length, before.urls.length, "the sheet's entry is replaced, not stepped over");
 			assert.equal(new URL(after.urls[after.index - 1]!).pathname, `/w/${w.team}`);

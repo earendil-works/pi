@@ -84,7 +84,7 @@ describe("the plans of the things store's queries", () => {
 			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
-			await things.setHomeView({ view: "test.home" }, context);
+			await things.setDefaultApp({ app: "test.home" }, context);
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
 				["things.one", first(things.things.one, { thing: ids[0]! }), undefined],

@@ -60,8 +60,8 @@ export type StoreWrites = {
 	person(name: string, workspace?: string): Promise<string>;
 	/** Makes a group named `name` that owners manage, put into `workspace`; answers its id. */
 	group(name: string, workspace?: string): Promise<string>;
-	/** Makes a plain workspace named `name` right below `parent`; answers its id. */
-	workspace(name: string, parent: string): Promise<string>;
+	/** Makes a workspace of `kind` (a plain one by default) named `name` right below `parent`; answers its id. */
+	workspace(name: string, parent: string, kind?: string): Promise<string>;
 	/** Puts `party` into `workspace`. */
 	putIn(party: Party, workspace: string): Promise<void>;
 	/** Takes `party` out of `workspace`. */
@@ -102,8 +102,8 @@ export function storeWrites(
 				await s.putParty({ workspace, party: { kind: "group", group }, source: BY }, ctx);
 				return group;
 			}),
-		workspace: (name, parent) =>
-			store((s, ctx) => s.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, ctx)),
+		workspace: (name, parent, kind = "things.plain") =>
+			store((s, ctx) => s.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx)),
 		putIn: async (who, workspace) => {
 			await store((s, ctx) => s.putParty({ workspace, party: who, source: BY }, ctx));
 		},

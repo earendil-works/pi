@@ -1,26 +1,26 @@
-// The test app's page (ERNDL-1254's proof of the route API; test code, plain elements with `data-` hooks; the page's
-// one slot is `test-frame`'s, or the chrome's in the chrome's tests): the app view `test-app.app` with its registry of
-// the workspace kinds it shows (`test-app.child`, whose pane keeps a tab name and hosts the all-workspace view
-// `test-app.items`, a nested pane layout of two panes: three levels in one address); a nested app `test-app.nested`;
-// the child's own view; the all-workspace views `test-app.wide` and `test-app.tabs` (a host of tabs by target: the
-// focused tab's piece from the address, the others' from the stored grid); `test-app.solo`, which never nests;
-// `test-app.sheets`, two nested sheets and a pick that finishes them (`useSheet`); `test-app.whole`, which takes the
-// whole page, and `test-app.throws`, which throws while it renders (the chrome's tests); a home view, `test-app.home`
-// (`test-home` brings a second); a person and a group view. The home view and the tabs host put a marker into the top
-// bar's slot (`TopBarSlot`).
+// The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
+// `test-frame`'s, or the chrome's in the chrome's tests): the anchored app `test-app.app` (root kind `test-app.app`),
+// the anchored app `test-app.nested` (root kind `test-app.nested`) and the global app `test-app.global` (home's first
+// by plugin name; `test-home` brings a second), each printing its `AppProps` and hosting the all-workspace view
+// `test-app.items` (a nested pane layout of two panes) for a workspace focus: the app's tab, then the items' focused
+// pane, in one address; each with an opening probe (`openTarget` and `useOpenWorkspace` of an id typed in). The child's
+// own view (with the opening probe too); the
+// all-workspace views `test-app.wide`, `test-app.tabs` (a host of tabs by target: the focused tab's piece from the
+// address, the others' from the stored grid), `test-app.solo` (never nests), `test-app.sheets` (two nested sheets and
+// a pick that finishes them, `useSheet`), `test-app.whole` (the whole page), `test-app.throws` (it throws while it
+// renders), and `test-app.kids`, offered on `test-app.child` workspaces only (`kinds`); a person and a group view. The
+// global app and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
 
-import { defineFacet, defineMessages, defineRegistry, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
 import {
-	type AppEntry,
-	type AppRegistry,
+	type AppProps,
 	activatePane,
+	appView,
 	closePanes,
-	composeAppEntries,
 	FolderIcon,
 	groupOf,
 	groupView,
 	HostedView,
-	homeView,
 	type OnPiece,
 	PaneLayout,
 	type PaneNode,
@@ -29,43 +29,27 @@ import {
 	personView,
 	type RouteShape,
 	startPaneDrag,
+	type Target,
 	TopBarSlot,
-	useHostedRoute,
-	useRegistry,
+	useOpenWorkspace,
 	useSheet,
 	useStoredGrid,
-	useWatch,
-	useWorkspace,
+	useViewHost,
 	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import type { ComponentType } from "react";
 import { TestApp, TestChild, TestNested, TestOther } from "./contract.ts";
-
-/** What the test app's registry holds per workspace kind it shows: the pane its main area draws for it. */
-type TestEntry = AppEntry & {
-	readonly Pane: ComponentType<{
-		readonly workspace: string;
-		readonly piece: readonly string[];
-		readonly onPiece: OnPiece;
-	}>;
-};
-
-/** The workspace kinds the test app shows. */
-const TestAppWorkspaces: AppRegistry<TestEntry> = defineRegistry("test-app.workspaces", { version: 1 });
-
-/** The workspace kinds the nested app shows. */
-const NestedWorkspaces: AppRegistry<TestEntry> = defineRegistry("test-app.nested-workspaces", { version: 1 });
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
 const messages = defineMessages("test-app", {
 	en: {
 		app: "App",
 		child: "Child",
+		global: "Global",
 		group: "Group",
-		home: "Home view",
 		items: "Items",
+		kids: "Kids",
 		nested: "Nested",
 		other: "Other",
 		person: "Person",
@@ -81,22 +65,27 @@ const messages = defineMessages("test-app", {
 /** A title of the test app (the tests read `data-` hooks). */
 const title = (key: Parameters<typeof messages.message>[0]) => messages.message(key);
 
-export default defineFacet((host, self) => {
+export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	host.serve(TestAppWorkspaces, { compose: composeAppEntries });
-	host.serve(NestedWorkspaces, { compose: composeAppEntries });
-	self.contribute(TestAppWorkspaces, [{ kind: TestChild.name, Pane: ChildPane }]);
-	self.contribute(NestedWorkspaces, [{ kind: TestChild.name, Pane: ChildPane }]);
-	workspacePage(self, TestApp, {
+	appView(self, {
+		app: "test-app.app",
 		title: title("app"),
 		Icon: FolderIcon,
-		views: [{ view: "test-app.app", title: title("app"), View: TestAppView, shows: TestAppWorkspaces }],
+		root: TestApp,
+		View: AnchoredApp,
+		route: ONE,
 	});
-	workspacePage(self, TestNested, {
+	appView(self, {
+		app: "test-app.nested",
 		title: title("nested"),
 		Icon: FolderIcon,
-		views: [{ view: "test-app.nested", title: title("nested"), View: NestedAppView, shows: NestedWorkspaces }],
+		root: TestNested,
+		View: NestedApp,
+		route: ONE,
 	});
+	appView(self, { app: "test-app.global", title: title("global"), Icon: FolderIcon, View: GlobalApp, route: ONE });
+	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
+	workspacePage(self, TestNested, { title: title("nested"), Icon: FolderIcon });
 	workspacePage(self, TestChild, {
 		title: title("child"),
 		Icon: FolderIcon,
@@ -110,7 +99,7 @@ export default defineFacet((host, self) => {
 	workspaceView(self, { view: "test-app.sheets", title: title("sheets"), View: Sheets, route: ONE });
 	workspaceView(self, { view: "test-app.whole", title: title("whole"), View: Whole, area: "page" });
 	workspaceView(self, { view: "test-app.throws", title: title("throws"), View: Throws });
-	homeView(self, { view: "test-app.home", title: title("home"), View: Home, route: ONE });
+	workspaceView(self, { view: "test-app.kids", title: title("kids"), View: Kids, kinds: [TestChild] });
 	personView(self, {
 		view: "test-app.person",
 		title: title("person"),
@@ -134,83 +123,122 @@ const ONE: RouteShape<string | undefined> = {
 	format: (value) => (value === undefined ? [] : [value]),
 };
 
-/** The test app's view. */
-function TestAppView(props: WorkspaceViewProps<string | undefined>) {
-	return <AppView {...props} registry={TestAppWorkspaces} />;
+/** The anchored app. */
+function AnchoredApp(props: AppProps<string | undefined>) {
+	return <AppProbe {...props} app="test-app.app" />;
 }
 
-/** The nested app's view. */
-function NestedAppView(props: WorkspaceViewProps<string | undefined>) {
-	return <AppView {...props} registry={NestedWorkspaces} />;
+/** The nested anchored app. */
+function NestedApp(props: AppProps<string | undefined>) {
+	return <AppProbe {...props} app="test-app.nested" />;
 }
 
-/** An app view over `registry`: its opened workspace's pane from the registry, or its start. */
-function AppView({
-	workspace,
-	route,
-	registry,
-}: WorkspaceViewProps<string | undefined> & { readonly registry: AppRegistry<TestEntry> }) {
-	const entries = useRegistry(registry);
-	const opened = useWorkspace(route.value ?? workspace);
-	const info = useWatch(opened.kind === "ready" ? opened.ref.info : undefined);
-	const entry = info === undefined ? undefined : entries?.get(info.kind);
-	const open = route.value;
+/** The global app, with a marker in the top bar's slot. */
+function GlobalApp(props: AppProps<string | undefined>) {
 	return (
-		<section data-app={workspace} data-open={open ?? ""}>
-			<input data-open-id="" />
-			<button
-				data-go=""
-				type="button"
-				onClick={(event) => route.go((event.currentTarget.previousElementSibling as HTMLInputElement).value)}
-			>
-				open
-			</button>
-			{open === undefined || entry === undefined ? (
-				<p data-start="" />
-			) : (
-				<entry.Pane
-					workspace={open}
-					piece={route.inner}
-					onPiece={(piece, how) => (how === "push" ? route.go(open, piece) : route.replace(open, piece))}
-				/>
-			)}
-		</section>
+		<>
+			<AppProbe {...props} app="test-app.global" />
+			<TopBarSlot>
+				<p data-slot="global" />
+			</TopBarSlot>
+		</>
 	);
 }
 
-/** The child's pane in the app: a tab name of its own, then the items view hosted with the rest. */
-function ChildPane({
-	workspace,
-	piece,
-	onPiece,
-}: {
-	readonly workspace: string;
-	readonly piece: readonly string[];
-	readonly onPiece: OnPiece;
-}) {
-	const route = useHostedRoute(ONE, piece, onPiece);
+/**
+ * An app as the tests read it: its id, root, path (inert rows in parentheses), focus and tab as `data-`; the opening
+ * probe; two tabs; for a workspace focus, the items view hosted with the rest of the piece.
+ */
+function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
 	const tab = route.value;
+	const onItems: OnPiece = (inner, how) => (how === "push" ? route.go(tab, inner) : route.replace(tab, inner));
 	return (
-		<div data-child-pane={workspace} data-tab={tab ?? ""}>
+		<section
+			data-app={app}
+			data-focus={focus === null ? "" : keyOf(focus)}
+			data-path={path.map(({ id, present }) => (present ? id : `(${id})`)).join("/")}
+			data-root={root ?? ""}
+			data-tab={tab ?? ""}
+		>
+			<OpenProbe />
 			<button data-tab-go="t1" type="button" onClick={() => route.go("t1")}>
 				t1
 			</button>
 			<button data-tab-go="t2" type="button" onClick={() => route.go("t2")}>
 				t2
 			</button>
-			<HostedView
-				target={{ kind: "workspace", workspace }}
-				view="test-app.items"
-				piece={route.inner}
-				onPiece={(inner, how) => (how === "push" ? route.go(tab, inner) : route.replace(tab, inner))}
-			/>
-		</div>
+			{focus?.kind === "workspace" ? (
+				<HostedView target={focus} view="test-app.items" piece={route.inner} onPiece={onItems} />
+			) : null}
+		</section>
 	);
 }
 
-/** The child's own view. */
+/**
+ * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`data-open-target`), left
+ * for (`data-go-to`, `useOpenWorkspace`), or opened in its Settings face (`data-open-settings`), or that of the person
+ * typed in beside it (`data-open-person`) as seen there.
+ */
+function OpenProbe() {
+	const host = useViewHost();
+	const goTo = useOpenWorkspace();
+	const typed = (button: HTMLElement) =>
+		(button.parentElement!.querySelector("[data-open-id]") as HTMLInputElement).value;
+	return (
+		<span>
+			<input data-open-id="" />
+			<button
+				data-open-target=""
+				type="button"
+				onClick={(event) => host.openTarget({ kind: "workspace", workspace: typed(event.currentTarget) })}
+			>
+				open
+			</button>
+			<button data-go-to="" type="button" onClick={(event) => goTo(typed(event.currentTarget))}>
+				go to
+			</button>
+			<input data-open-person="" />
+			<button
+				data-open-settings=""
+				type="button"
+				onClick={(event) => {
+					const workspace = typed(event.currentTarget);
+					const person = (
+						event.currentTarget.parentElement!.querySelector("[data-open-person]") as HTMLInputElement
+					).value;
+					host.openTarget(
+						person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person },
+						"settings",
+					);
+				}}
+			>
+				settings
+			</button>
+		</span>
+	);
+}
+
+/** A target as a `data-` key: `w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`. */
+function keyOf(target: Target): string {
+	switch (target.kind) {
+		case "workspace":
+			return `w.${target.workspace}`;
+		case "thing":
+			return `t.${target.workspace}.${target.thing}`;
+		case "person":
+			return `p.${target.workspace}.${target.person}`;
+		case "group":
+			return `g.${target.workspace}.${target.group}`;
+	}
+}
+
+/** The child's own view, with the opening probe. */
 function ChildOwn({ workspace }: WorkspaceViewProps) {
-	return <p data-child-own={workspace} />;
+	return (
+		<div data-child-own={workspace}>
+			<OpenProbe />
+		</div>
+	);
 }
 
 /** An all-workspace view. */
@@ -247,16 +275,9 @@ function Sheets({ route }: WorkspaceViewProps<string | undefined>) {
 	);
 }
 
-/** The home view, its one segment shown. */
-function Home({ route }: { readonly route: { readonly value: string | undefined } }) {
-	return (
-		<>
-			<p data-home={route.value ?? ""} />
-			<TopBarSlot>
-				<p data-slot="home" />
-			</TopBarSlot>
-		</>
-	);
+/** A view offered on child workspaces only (`kinds`). */
+function Kids({ workspace }: WorkspaceViewProps) {
+	return <p data-kids={workspace} />;
 }
 
 /** A view that takes the whole page: the chrome keeps only its corner button around it. */

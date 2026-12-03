@@ -42,7 +42,6 @@ import { AccessHandles, attachToWorld, Gives, INVITE_PATH, OnPath, ThingsStore }
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
-import type { Answer } from "./rules.ts";
 import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
@@ -88,7 +87,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			return {
 				// Inert (no `present` granted: Chord exposes no `makes` and no method), the line's id, name, kind and parent.
 				info: granted.has("present")
-					? self.derive([line, own], ([info, answer]) => presentInfo(workspace, info, answer ?? undefined))
+					? self.derive([line], ([info]) => presentInfo(workspace, info))
 					: self.derive([line], ([info]) => inertInfo(workspace, info)),
 				children,
 				// Given by `present`: built only for a present holder.
@@ -217,18 +216,14 @@ function admitWorkspace(
 /** No line to show (a workspace gone meanwhile: its holders are denied in the same commit). */
 const NO_LINE = { name: "", kind: "", parent: null } as const;
 
-/**
- * A workspace's info as a present holder sees it: its line (its parent's id, its Opens with, its two defaults, its
- * facts) and the app it inherits (from the answer).
- */
-function presentInfo(workspace: string, line: LineInfo | null, answer: Answer | undefined): WorkspaceInfo {
+/** A workspace's info as a present holder sees it: its line (its parent's id, its Opens with, its two defaults, its facts). */
+function presentInfo(workspace: string, line: LineInfo | null): WorkspaceInfo {
 	return {
 		present: true,
 		id: workspace,
 		name: line?.name ?? "",
 		kind: line?.kind ?? "",
 		parent: line?.parent ?? null,
-		app: answer?.app ?? null,
 		view: line?.view ?? null,
 		showsThings: line?.showsThings ?? true,
 		showsPeople: line?.showsPeople ?? true,

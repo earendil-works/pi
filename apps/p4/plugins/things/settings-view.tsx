@@ -269,7 +269,8 @@ function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: strin
 
 /**
  * General as shown; Opens with offers the views the page offers for `target` (its View menu's, Settings aside): a
- * workspace's all-workspace views, its kind's own and its inherited app; a thing's kind's and interface's.
+ * workspace's kind's own views, the all-workspace views offered on its kind and those on every kind; a thing's kind's
+ * and interface's.
  */
 function GeneralView({
 	name,

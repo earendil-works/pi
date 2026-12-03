@@ -36,7 +36,6 @@ import {
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
-import type { AppInfo } from "./workspace.ts";
 
 /**
  * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
@@ -379,7 +378,7 @@ export class AccessRules implements Asks {
 	 * The answer `who` gets on workspace `workspace`'s own thing (its `access`'s), `counted` there: an owner's and the
 	 * server's every workspace tick (less the owner's withheld ones but Manage ticks), anyone else's as their parties
 	 * give it, present or not let in; with the workspaces above it they are present in (item 96), what they may make
-	 * there (reused from `memo` while its basis stands), and the app it inherits.
+	 * there (reused from `memo` while its basis stands).
 	 */
 	ownAnswer(
 		workspace: string,
@@ -402,20 +401,16 @@ export class AccessRules implements Asks {
 				)
 			: this.#makes(own, who, counted, line.kind, catalog, guests, memo);
 		const above: string[] = [];
-		const path: PathStep[] = [{ id: workspace, kind: line.kind, present: true }];
 		for (let at = line.parent; at !== ""; ) {
-			const up = this.reads.workspaces.get({ workspace: at })!;
-			const present = who.everything || this.counted(this.accessOf(at), who).parties.length > 0;
-			if (present) above.push(at);
-			path.push({ id: at, kind: up.kind, present });
-			at = up.parent;
+			if (who.everything || this.counted(this.accessOf(at), who).parties.length > 0) above.push(at);
+			at = this.reads.workspaces.get({ workspace: at })!.parent;
 		}
-		return { ...answer, above, makes, app: appOf(path, catalog) };
+		return { ...answer, above, makes };
 	}
 
 	/**
 	 * The ticks `who` (counted as `counted`) holds on a workspace's own thing `own` (its line `line`), with nothing
-	 * around them (no workspaces above, no makes, no app): an owner's and the server's every workspace tick but
+	 * around them (no workspaces above, no makes): an owner's and the server's every workspace tick but
 	 * their withheld ones (Manage ticks always), anyone else's as their parties give them (`guests` the workspace
 	 * kind's guests defaults), the Agents party's with what they give.
 	 */
@@ -534,34 +529,6 @@ export function stepAccess(
 		return access;
 	};
 	return accessOf;
-}
-
-/** One workspace on the way up from a workspace's own answer: its id, workspace kind, whether the caller is present. */
-type PathStep = { readonly id: string; readonly kind: string; readonly present: boolean };
-
-/**
- * The app a workspace inherits (target §8), from `path`, the workspace then each ancestor up to the root: the nearest
- * whose workspace kind declares an app view (itself included), the highest from there down the caller is present in,
- * the workspace kinds strictly between; `null` for none.
- */
-function appOf(path: readonly PathStep[], catalog: MakeCatalog): AppInfo | null {
-	for (let at = 0; at < path.length; at++) {
-		const step = path[at]!;
-		const view = catalog.workspaceKind(step.kind)?.app;
-		if (view === undefined) continue;
-		// The workspace itself is present (its answer exists), so one is found.
-		let highest = 0;
-		for (let i = at; i >= 0; i--) {
-			if (path[i]!.present) {
-				highest = i;
-				break;
-			}
-		}
-		const between: string[] = [];
-		for (let i = at - 1; i > 0; i--) between.push(path[i]!.kind);
-		return { view, kind: step.kind, workspace: step.id, highest: path[highest]!.id, between };
-	}
-	return null;
 }
 
 /**

@@ -10,8 +10,8 @@ describe("a page hold's boundary", { skip: BROWSER_SKIP }, () => {
 	it("keeps the frame and the other holds when one throws, and reports it", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
-				await page.open(`/w/${A}?view=test-app.wide`);
+			async (page, { pi, A }) => {
+				await page.open(`/w/${pi}/${A}?view=test-app.wide`);
 				await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
 				await page.browser.wait(`document.querySelector("[data-held]") !== null`);
 				const errors = page.browser.errors.splice(0);

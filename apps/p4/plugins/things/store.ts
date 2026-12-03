@@ -108,7 +108,7 @@ import { linkRefusal, liveBelowRefusal, moveRefusal, putPartyRefusal, type TreeK
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
-/** The key of the install's default home view's one row (`things.home`). */
+/** The key of the install's default app's one row (`things.home`). */
 const HOME = "home";
 
 /** Serves `ThingsStore` on `host`. */
@@ -274,6 +274,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			value: async (source, observer) => world?.attachValue(source, observer),
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
+			descendants: async (source, observer) => world?.attachDescendants(source, observer),
 			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
 			line: async (workspace, observer) => world?.attachLine(workspace, observer),
 			// Asked only once the handle is open: the World exists then.
@@ -488,9 +489,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			setSwitch: (args, ctx) => write((tx) => tree.setSwitch(tx, args), ctx),
 			setDefaults: (args, ctx) => write((tx) => tree.setDefaults(tx, args), ctx),
-			setHomeView: ({ view }, ctx) =>
+			setDefaultApp: ({ app }, ctx) =>
 				write(async (tx) => {
-					tx.put(t.home, { mark: HOME, view });
+					tx.put(t.home, { mark: HOME, app });
 					return null;
 				}, ctx),
 			setTicks: ({ source, ticks: rows }, ctx) => write((tx) => grants.setTicks(tx, source, rows), ctx),
@@ -884,7 +885,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		),
 		home: self.queries(
 			t.home,
-			{ map: ({ view }) => ({ view }), reads: ["view"] },
+			{ map: ({ app }) => ({ app }), reads: ["app"] },
 			{
 				// The key: the one row.
 				one: (_args: Record<never, never>) => query(HomeMark).where((h) => eq(h.mark, HOME)),

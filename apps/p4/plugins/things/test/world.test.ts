@@ -68,7 +68,7 @@ const MAKE_KINDS: MakeKinds = [
 		name: TestArea.name,
 		makers: "anyone",
 		agents: true,
-		workspace: { leaf: false, madeIn: ["things.plain"], app: "test.app" },
+		workspace: { leaf: false, madeIn: ["things.plain"] },
 	},
 	{ name: TestSession.name, makers: "anyone", agents: true, workspace: { leaf: true } },
 ];

@@ -1,10 +1,13 @@
 // The page's address (target §21, "The address"): the base owns the front, `/`, `/me`,
-// `/w/<workspace>[/t/<thing> | /p/<person> | /g/<group>][/settings]` and `?view=`; everything after it is the piece of
-// the view shown there. A view never writes the address: its host hands it a `ViewRoute` over its piece and receives
-// each change (`OnPiece`), and the view declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the
-// one formatter (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's
-// history owner, `page-history.ts`), the page's start of its history (`startPageHistory`: one owner per page) and the
-// screen's id (`useScreenId`: the history entry's key). Browser only, but `routeOf` and the formatters are pure.
+// `/w/<id>/<id>/…[/t/<thing> | /p/<person> | /g/<group>][/settings]` (the full path of workspace ids from Pi down to
+// the target's workspace; a Settings face only for a workspace or a thing), `?app=` and `?view=` (which app or view
+// draws the main area); everything after a `-` segment is the piece of what draws it (at home too: `/-/<piece>`). A
+// view or an app never writes the address: its host hands it a `ViewRoute` over its piece and receives each change
+// (`OnPiece`), and it declares its piece's shape (`RouteShape`). Here: the address as a `Route`, the one formatter
+// (`targetPath`, `homePath`), the history steps hosts make (`navigate`, `redirect`, through the page's history owner,
+// `page-history.ts`; `followLink`, a link's plain pick as a `navigate`, any other click the browser's), the page's
+// start of its history (`startPageHistory`: one owner per page) and the screen's id (`useScreenId`: the history entry's
+// key). Browser only, but `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
 import { VIEW_ID_PATTERN } from "./index.ts";
@@ -13,7 +16,8 @@ import { sheetsOf } from "./sheet.ts";
 
 /**
  * What is displayed (decision 70): a workspace, or a thing, a person or a group as seen from a workspace (a thing's
- * ticks are per place, so a thing is always named with one).
+ * ticks are per place, so a thing is always named with one). Ids only: the address carries the workspace's path beside
+ * it.
  */
 export type Target =
 	| { readonly kind: "workspace"; readonly workspace: string }
@@ -22,25 +26,38 @@ export type Target =
 	| { readonly kind: "group"; readonly workspace: string; readonly group: string };
 
 /**
- * How a target shows: in a view (its id, `undefined` while the address names none: the view order resolves it), or as
- * its Settings face (`/settings`, which carries no view id).
+ * How a target shows: its Settings face (`/settings`: the base's, no app draws it), or what the address names to draw
+ * the main area: an app (`?app=`), a view (`?view=`: no app), or nothing yet (the page host resolves it, in place).
  */
-export type Face = { readonly kind: "view"; readonly view: string | undefined } | { readonly kind: "settings" };
+export type Face =
+	| { readonly kind: "settings" }
+	| { readonly kind: "app"; readonly app: string }
+	| { readonly kind: "view"; readonly view: string }
+	| { readonly kind: "none" };
 
 /**
- * Where the page is: home (`/`, the home view `?view=` names, `undefined` while it names none: the view order resolves
- * it, and the home view's piece), the person's own page (`/me`), a target in a face with its view's piece, or a path
- * that is none of these.
+ * Where the page is: home (`/`, the app `?app=` names, `undefined` while it names none, and the app's piece), the
+ * person's own page (`/me`), a target at its path (every workspace id from Pi down to `target.workspace`, the last) in
+ * a face with its piece, or an address that is none of these (both `?app=` and `?view=` anywhere among them, and a
+ * Settings face of a person or a group, which have none). `stray`: the Settings face carries a choice anyway (`?app=`
+ * or `?view=`), which the page host replaces away.
  */
 export type Route =
-	| { readonly kind: "home"; readonly view: string | undefined; readonly piece: readonly string[] }
+	| { readonly kind: "home"; readonly app: string | undefined; readonly piece: readonly string[] }
 	| { readonly kind: "me" }
-	| { readonly kind: "target"; readonly target: Target; readonly face: Face; readonly piece: readonly string[] }
+	| {
+			readonly kind: "target";
+			readonly path: readonly string[];
+			readonly target: Target;
+			readonly face: Face;
+			readonly piece: readonly string[];
+			readonly stray: boolean;
+	  }
 	| { readonly kind: "unknown" };
 
 /**
- * What a view gets from its host: its own segments parsed (`value`), what follows them (`inner`: the piece of a view it
- * hosts), and the two ways to change them: a history entry, or in place. `inner` left out is `[]`.
+ * What a view or an app gets from its host: its own segments parsed (`value`), what follows them (`inner`: the piece of
+ * a view it hosts), and the two ways to change them: a history entry, or in place. `inner` left out is `[]`.
  */
 export type ViewRoute<R> = {
 	readonly value: R;
@@ -50,24 +67,26 @@ export type ViewRoute<R> = {
 };
 
 /**
- * The shape of a view's piece: `parse` reads its own segments from the front (`[]` is the view's start; `undefined`:
- * malformed, a trust boundary: anything may be typed into an address) and leaves the rest as `inner`; `format` writes
- * them; `opens`, the target a value opens, if any (an app's opened workspace): the View menu's and breadcrumb's owner.
+ * The shape of a view's or an app's piece: `parse` reads its own segments from the front (`[]` is the start;
+ * `undefined`: malformed, a trust boundary: anything may be typed into an address) and leaves the rest as `inner`;
+ * `format` writes them.
  */
 export type RouteShape<R> = {
 	parse(segments: readonly string[]): { readonly value: R; readonly inner: readonly string[] } | undefined;
 	format(value: R): readonly string[];
-	opens?(value: R): Target | undefined;
 };
 
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
 export type OnPiece = (piece: readonly string[], how: "push" | "replace") => void;
 
-/** A view id's characters (it appears in `?view=` and in a Super Admin tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
+/** A view's or an app's id's characters (in `?view=`, `?app=`, a tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
 export const VIEW_ID = new RegExp(VIEW_ID_PATTERN);
 
-/** The first segments after `/w/<workspace>` the base reads; a view's piece never starts with one. */
-export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(["t", "p", "g", "settings"]);
+/** The segment after which the piece of what draws the main area starts. */
+export const PIECE = "-";
+
+/** The segments the base reads after a path's ids; no id is one of them. */
+export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(["t", "p", "g", "settings", PIECE]);
 
 /** The page's route, following the browser's history. */
 export function useRoute(): Route {
@@ -80,29 +99,61 @@ export function routeOf(at: string): Route {
 	const url = new URL(at, "http://page");
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
-	const [first, workspace, ...after] = segments;
+	const app = url.searchParams.get("app") ?? undefined;
 	const view = url.searchParams.get("view") ?? undefined;
+	if (app !== undefined && view !== undefined) return UNKNOWN;
+	const [first, ...after] = segments;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
-	if (first !== "w") return { kind: "home", view, piece: segments };
+	if (first === undefined) return { kind: "home", app, piece: [] };
+	if (first === PIECE) return { kind: "home", app, piece: after };
+	if (first !== "w") return UNKNOWN;
+	const ids = after.findIndex((segment) => RESERVED_SEGMENTS.has(segment));
+	const path = ids === -1 ? after : after.slice(0, ids);
+	const workspace = path.at(-1);
 	if (workspace === undefined) return UNKNOWN;
-	const [inner, id] = after;
-	const named = id !== undefined && (inner === "t" || inner === "p" || inner === "g");
-	const target = named ? innerTarget(workspace, inner, id) : { kind: "workspace" as const, workspace };
-	const tail = named ? after.slice(2) : after;
-	if (tail[0] === "settings") return { kind: "target", target, face: SETTINGS, piece: tail.slice(1) };
-	return { kind: "target", target, face: { kind: "view", view }, piece: tail };
+	let rest = after.slice(path.length);
+	let target: Target = { kind: "workspace", workspace };
+	const [inner, id] = rest;
+	if (inner === "t" || inner === "p" || inner === "g") {
+		if (id === undefined || RESERVED_SEGMENTS.has(id)) return UNKNOWN;
+		target = innerTarget(workspace, inner, id);
+		rest = rest.slice(2);
+	}
+	const settings = rest[0] === "settings";
+	if (settings && (target.kind === "person" || target.kind === "group")) return UNKNOWN;
+	if (settings) rest = rest.slice(1);
+	if (rest.length > 0 && rest[0] !== PIECE) return UNKNOWN;
+	const named = app !== undefined || view !== undefined;
+	const face: Face = settings
+		? SETTINGS
+		: app !== undefined
+			? { kind: "app", app }
+			: view !== undefined
+				? { kind: "view", view }
+				: NONE;
+	return { kind: "target", path, target, face, piece: rest.slice(1), stray: settings && named };
 }
 
-/** The address of `target` in `face` (its view, `?view=`; or Settings) with the view's `piece` after it. */
-export function targetPath(target: Target, face: Face = NO_VIEW, piece: readonly string[] = []): string {
-	const segments = ["w", target.workspace, ...targetSegments(target)];
+/**
+ * The address of `target` at `path` (every workspace id from Pi down to `target.workspace`) in `face` (its Settings
+ * face, an app, a view, or nothing named) with `piece` after it.
+ */
+export function targetPath(
+	path: readonly string[],
+	target: Target,
+	face: Face = NONE,
+	piece: readonly string[] = [],
+): string {
+	const segments = ["w", ...path, ...targetSegments(target)];
 	if (face.kind === "settings") segments.push("settings");
-	return withView(pathOf([...segments, ...piece]), face.kind === "view" ? face.view : undefined);
+	if (piece.length > 0) segments.push(PIECE, ...piece);
+	return withChoice(pathOf(segments), face);
 }
 
-/** The address of home in home view `view` (none: the view order resolves it) with that view's `piece`. */
-export function homePath(piece: readonly string[], view?: string): string {
-	return withView(pathOf(piece), view);
+/** The address of home drawn by app `app` (none: the page host resolves it) with that app's `piece`. */
+export function homePath(piece: readonly string[], app?: string): string {
+	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
+	return withChoice(path, app === undefined ? NONE : { kind: "app", app });
 }
 
 /**
@@ -113,9 +164,30 @@ export function navigate(path: string): void {
 	historyOf(window).push(path, () => ({ [ENTRY]: crypto.randomUUID() }));
 }
 
+/** A link's click, as React or the DOM gives it: which button, which modifier keys, and its default to prevent. */
+export type LinkClick = {
+	readonly button: number;
+	readonly ctrlKey: boolean;
+	readonly metaKey: boolean;
+	readonly shiftKey: boolean;
+	readonly altKey: boolean;
+	preventDefault(): void;
+};
+
+/**
+ * Follows a click on a link to `path` (its `href`) on the page: a plain pick (the primary button, no modifier key) is a
+ * `navigate`, the browser's own following prevented; any other click (Ctrl or Cmd for a new tab, Shift for a window,
+ * Alt for a download, the middle button) stays the browser's, the page left as it is.
+ */
+export function followLink(event: LinkClick, path: string): void {
+	if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+	event.preventDefault();
+	navigate(path);
+}
+
 /**
  * Goes to `path` in place of where the page is: going back skips the path it left. For an address resolved or
- * corrected in place (a view id written in, an app link canonicalized, a malformed piece replaced by the start), so no
+ * corrected in place (the app or view the page resolved written in, a malformed piece replaced by the start), so no
  * Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
  * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
  */
@@ -162,7 +234,7 @@ const ME = { kind: "me" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 
-const NO_VIEW = { kind: "view", view: undefined } as const;
+const NONE = { kind: "none" } as const;
 
 /** A path's segments, decoded (`undefined`: a malformed escape, a trust boundary: anything may be typed). */
 function segmentsOf(pathname: string): string[] | undefined {
@@ -176,7 +248,7 @@ function segmentsOf(pathname: string): string[] | undefined {
 	}
 }
 
-/** The target `/w/<workspace>/<inner>/<id>` names. */
+/** The target `<path>/<inner>/<id>` names, `workspace` the path's last. */
 function innerTarget(workspace: string, inner: "t" | "p" | "g", id: string): Target {
 	switch (inner) {
 		case "t":
@@ -188,7 +260,7 @@ function innerTarget(workspace: string, inner: "t" | "p" | "g", id: string): Tar
 	}
 }
 
-/** The segments after `/w/<workspace>` that name `target` inside its workspace. */
+/** The segments after a path that name `target` inside its workspace. */
 function targetSegments(target: Target): string[] {
 	switch (target.kind) {
 		case "workspace":
@@ -202,9 +274,17 @@ function targetSegments(target: Target): string[] {
 	}
 }
 
-/** `path` with `?view=` naming `view`, if any. */
-function withView(path: string, view: string | undefined): string {
-	return view === undefined ? path : `${path}?view=${encodeURIComponent(view)}`;
+/** `path` with the query `face` names: `?app=`, `?view=`, or none (nothing named, or the Settings face). */
+function withChoice(path: string, face: Face): string {
+	switch (face.kind) {
+		case "app":
+			return `${path}?app=${encodeURIComponent(face.app)}`;
+		case "view":
+			return `${path}?view=${encodeURIComponent(face.view)}`;
+		case "settings":
+		case "none":
+			return path;
+	}
 }
 
 /** `segments` as a path, each encoded. */

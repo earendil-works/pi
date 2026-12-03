@@ -180,6 +180,16 @@ export type ChildrenSource = { readonly workspace: string; readonly viewer: Chil
 /** Whose eyes a children list sees with (see `ChildrenSource`). */
 export type ChildrenViewer = PathAsker | { readonly kind: "server" };
 
+/**
+ * Which descendants list one screen asks for (`DescendantsList`): below which workspace, as which person, of which
+ * workspace kinds.
+ */
+export type DescendantsSource = {
+	readonly workspace: string;
+	readonly person: string;
+	readonly kinds: readonly string[];
+};
+
 /** An attached archived list: what it reads, whom it tells, whether it is still held. */
 type ArchivedList = {
 	readonly source: ArchivedSource;
@@ -351,7 +361,7 @@ export class World {
 
 	/**
 	 * The registered workspace kinds changed (and with them the summaries of `summaries`, the kinds whose summary in use
-	 * changed): the make catalog is built again; only when what `makes`, `info.app` and a view's selection read of it
+	 * changed): the make catalog is built again; only when what `makes` and a view's selection read of it
 	 * differs (field by field) does it replace the one in use, every view asked and every Selection's view resolved
 	 * again with it; else only the views selecting one of `summaries` are.
 	 */
@@ -390,6 +400,23 @@ export class World {
 		if (!this.open) return undefined;
 		const frame = { viewer: source.viewer, under: this.#resolved(source.workspace), since: 0 };
 		return this.views.attachBuilt("things.children", CHILDREN, frame, observer, this.#context);
+	}
+
+	/**
+	 * Attaches a descendants list's `observer` to the workspaces at any depth below `source`'s workspace (outside
+	 * sessions' leaves) its person is present in, of its kinds, by key (`DescendantsList`): a view the World builds
+	 * itself, keyed by its kinds, shared by equal sources.
+	 */
+	async attachDescendants(
+		source: DescendantsSource,
+		observer: OrderedValueObserver<Ref>,
+	): Promise<ViewHold | undefined> {
+		if (!this.open) return undefined;
+		const { workspace, person, kinds } = source;
+		const frame = { viewer: { kind: "person", person } as const, under: workspace, since: 0 };
+		const shape: ViewShape = { of: { kind: "kinds", kinds: [...kinds] }, depth: "below", sort: [] };
+		// Its name keys the view with its kinds (no kind's name holds a "/").
+		return this.views.attachBuilt(`things.descendants/${kinds.join("/")}`, shape, frame, observer, this.#context);
 	}
 
 	/**

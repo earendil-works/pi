@@ -1,29 +1,38 @@
-// The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is and the person's
-// topmost workspaces, a pick taking the sheet's entry for the new page (no sheet entry left behind), Back closing it
-// first; once its close resolves (the history back on its base entry), nothing of it is shown or hit-testable, light
-// and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top view's slot. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is (the inert crumbs as
+// text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's), a pick taking the
+// sheet's entry for the new page (no sheet entry left behind), Back closing it first; once its close resolves (the
+// history back on its base entry), nothing of it is shown or hit-testable, light and dark; the View sheet's "This
+// workspace" choices, and its "This tab" filled by the top view's slot (home's app's too, home having no View menu).
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { at, chromePage } from "./chrome-page.ts";
+import { eventually } from "../../../test/until.ts";
+import { at, chromePage, clickElsewhere, openPages, pathTo } from "./chrome-page.ts";
 
 describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 	it("the places sheet: a pick pops it before it goes; Back closes it first", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A, C }) => {
-				await page.open(`/w/${A}/${C}?view=test-app.app`);
+			async (page, { pi, A, C }) => {
+				await page.open(`/w/${pi}/${A}/${C}?app=test-app.app`);
 				await page.browser.click("[data-place]");
 				await page.browser.wait(`document.querySelector("[data-places-sheet] [data-crumb]") !== null`);
+				// Pi, above Anna's presence, is named as text, never a link.
+				assert.equal(
+					await page.browser.evaluate(
+						`document.querySelector('[data-places-sheet] [data-crumb-inert="${pi}"]')?.closest("a") === null`,
+					),
+					true,
+				);
 				await page.browser.back();
 				await page.browser.wait(`document.querySelector("[data-places-sheet]") === null`);
-				await at(page, `/w/${A}/${C}?view=test-app.app`);
+				await at(page, `/w/${pi}/${A}/${C}?app=test-app.app`);
 				const before = (await page.browser.history()).index;
 				await page.browser.click("[data-place]");
 				await page.browser.click(`[data-places-sheet] [data-crumb="${A}"]`);
-				await at(page, `/w/${A}?view=test-app.app`);
+				await at(page, `/w/${pi}/${A}?app=test-app.app`);
 				const after = await page.browser.history();
 				// The sheet's entry is gone: the navigation is one step, and the last entry.
 				assert.equal(after.index, before + 1);
@@ -33,7 +42,8 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Mario on his phone, ERNDL-1271: the sheet's "Workspaces" label seemed to stay over home after its close.
+	// Mario on his phone, ERNDL-1271: the sheet's label ("Workspaces" then, "Apps" now) seemed to stay over home after
+	// its close.
 	for (const colorScheme of ["light", "dark"] as const) {
 		it(`the places sheet leaves nothing shown or hit-testable once its close resolves (${colorScheme})`, async () => {
 			await chromePage(
@@ -46,7 +56,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
 					const label = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
 						const box = [...document.querySelectorAll("[data-places-sheet] *")]
-							.find((e) => e.childElementCount === 0 && e.textContent === "Workspaces")
+							.find((e) => e.childElementCount === 0 && e.textContent === "Apps")
 							.getBoundingClientRect();
 						return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 					})()`);
@@ -57,7 +67,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 						await page.browser.evaluate(`(() => ({
 							frames: document.querySelectorAll("[data-sheet-frame]").length,
 							shown: [...document.querySelectorAll("body *")].some(
-								(e) => e.childElementCount === 0 && e.textContent === "Workspaces" && e.checkVisibility({ opacityProperty: true }),
+								(e) => e.childElementCount === 0 && e.textContent === "Apps" && e.checkVisibility({ opacityProperty: true }),
 							),
 							hit: document.elementFromPoint(${label.x}, ${label.y})?.closest("[data-frame]") !== null,
 						}))()`),
@@ -69,18 +79,67 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	// Astra, round 1, should 7: the app entries' links held `#`, so a copied link was the current page.
+	it("the places sheet's app entries are links to their destinations, a tap going there", async () => {
+		await chromePage(
+			"kim",
+			async (page, { pi, A, C }) => {
+				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.click("[data-place]");
+				const href = (selector: string) =>
+					page.browser.evaluate(`document.querySelector('[data-places-sheet] ${selector}')?.getAttribute("href")`);
+				await page.browser.wait(
+					`document.querySelector('[data-places-sheet] [data-switcher-app="test-app.global"]') !== null`,
+				);
+				assert.equal(
+					await href(`[data-switcher-app="test-app.global"]`),
+					pathTo([pi, A, C], "?app=test-app.global"),
+				);
+				assert.equal(await href(`[data-switcher-root="${A}"]`), pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.click(`[data-places-sheet] [data-switcher-app="test-app.global"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-app.global"));
+			},
+			{ viewport: PHONE },
+		);
+	});
+
+	// Astra, round 3: the same for the phone's links (a Ctrl+click from a keyboard-and-mouse tablet).
+	it("the places sheet leaves a Ctrl+click on an entry to the browser: another tab, this screen unmoved", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const start = pathTo([pi, A, C], "?app=test-app.app");
+				await page.open(start);
+				await page.browser.click("[data-place]");
+				const entry = `[data-places-sheet] [data-switcher-app="test-app.global"]`;
+				await page.browser.wait(`document.querySelector('${entry}') !== null`);
+				const pages = await openPages(page);
+				await clickElsewhere(page, entry, "ctrl");
+				await eventually(
+					() => openPages(page),
+					(now) => now === pages + 1,
+				).catch(() => {
+					throw new Error("a Ctrl+click opened no other tab");
+				});
+				assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
+				assert.equal(await page.browser.evaluate(`document.querySelector("[data-places-sheet]") !== null`), true);
+			},
+			{ viewport: PHONE },
+		);
+	});
+
 	it("the View sheet: This workspace's choices, and This tab from the top view's slot", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
-				await page.open(`/w/${A}?view=test-app.tabs`);
+			async (page, { pi, A }) => {
+				await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
 				await page.browser.click("[data-view-button]");
 				await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-slot='tabs']") !== null`);
 				await page.browser.click(`[data-view-sheet-workspace] [data-view-choice="view:test-app.wide"]`);
-				await at(page, `/w/${A}?view=test-app.wide`);
+				await at(page, `/w/${pi}/${A}?view=test-app.wide`);
 				await page.open("/");
 				await page.browser.click("[data-view-button]");
-				await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-slot='home']") !== null`);
+				await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-slot='global']") !== null`);
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector("[data-view-sheet-workspace]") === null`),
 					true,

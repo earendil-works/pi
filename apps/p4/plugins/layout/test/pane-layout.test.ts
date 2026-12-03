@@ -23,7 +23,9 @@ import { at, historyMoves, paging, recordHistory } from "../../things/test/test-
 const BY: Source = { kind: "plugin", plugin: "test" };
 
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
-async function nested(fn: (page: OpenedPage, ids: { readonly A: string; readonly D: string }) => Promise<void>) {
+async function nested(
+	fn: (page: OpenedPage, ids: { readonly pi: string; readonly A: string; readonly D: string }) => Promise<void>,
+) {
 	const page = await openPage(
 		{
 			plugins: ["test/plugins/test-app", "test/plugins/test-frame"],
@@ -43,10 +45,10 @@ async function nested(fn: (page: OpenedPage, ids: { readonly A: string; readonly
 			const C = await make("test-app.child", A, "C");
 			const D = await make("test-app.child", A, "D");
 			await store.putParty({ workspace: A, party: { kind: "person", person: "anna" }, source: BY }, ctx);
-			return { A, C, D };
+			return { pi, A, C, D };
 		}, context);
 		await recordHistory(page);
-		await page.open(`/w/${ids.A}/${ids.C}~test-app.items?view=test-app.tabs`);
+		await page.open(`/w/${ids.pi}/${ids.A}/-/${ids.C}~test-app.items?view=test-app.tabs`);
 		await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") !== null`);
 		await fn(page, ids);
 		assert.deepEqual(page.browser.errors, []);
@@ -89,23 +91,23 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("take a drag from outside where the host accepts it", async () => {
-		await nested(async (page, { A, D }) => {
+		await nested(async (page, { pi, A, D }) => {
 			await page.browser.type("[data-tab-target]", D);
 			const body = await page.browser.box("[data-tabs] > [data-pane-layout] [data-pane-body]");
 			await page.browser.drag("[data-drag-source]", body.x + body.width / 2, body.y + body.height / 2);
-			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${D}~test-app.items`)}`);
+			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${D}~test-app.items`)}`);
 		});
 	});
 
 	it(`list an overflowing bar's hidden tabs under "+n", and show one picked there`, async () => {
-		await nested(async (page, { A }) => {
+		await nested(async (page, { pi, A }) => {
 			// A tab per target (they show "Not available": none of them exists).
 			const keys = Array.from({ length: 12 }, (_, i) => `missing-workspace-${i}~test-app.wide`);
 			for (const key of keys) {
 				await page.browser.evaluate(`document.querySelector("[data-tab-target]").value = ""`);
 				await page.browser.type("[data-tab-target]", key);
 				await page.browser.click("[data-tab-open]");
-				await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${key}`)}`);
+				await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${key}`)}`);
 			}
 			await page.browser.click("[data-tabs] > [data-pane-layout] [data-pane-more]");
 			await page.browser.wait(`document.querySelector("[data-pane-hidden]") !== null`);
@@ -114,7 +116,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			);
 			const before = (await historyMoves(page)).length;
 			await page.browser.click(`[data-pane-hidden="${hidden}"]`);
-			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${A}/${hidden}~test-app.wide`)}`);
+			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${hidden}~test-app.wide`)}`);
 			await page.browser.wait(`document.querySelector('[data-pane-tab="${hidden}"][data-active]') !== null`);
 			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"]);
 		});
@@ -163,9 +165,9 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 	// Astra's round-1 probe.
 	it("dragging the focused tab or another one to a group's edge adds no entry and keeps the focus", async () => {
-		await paging("anna", async (page, { C }) => {
+		await paging("anna", async (page, { pi, A, C }) => {
 			for (const pane of ["p1", "p2"]) {
-				const path = `/w/${C}/p1?view=test-app.items`;
+				const path = `/w/${pi}/${A}/${C}/-/p1?view=test-app.items`;
 				// Each case from the one group the view starts with: the grid the last one stored goes.
 				await page.browser.evaluate(
 					`Object.keys(localStorage).filter((key) => key.startsWith("p4.grid.")).forEach((key) => localStorage.removeItem(key))`,
@@ -199,9 +201,9 @@ describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
 		it(`is only ever ${form} on a ${look}, from its first render`, async () => {
 			await paging(
 				"anna",
-				async (page, { C }) => {
+				async (page, { pi, A, C }) => {
 					await recordAttribute(page, "data-form");
-					await page.open(`/w/${C}/p1?view=test-app.items`);
+					await page.open(`/w/${pi}/${A}/${C}/-/p1?view=test-app.items`);
 					const shown = viewport.phone ? `[data-pane-chip="p1"]` : `[data-pane-tab="p1"]`;
 					await page.browser.wait(`document.querySelector('[data-items] ${shown}') !== null`);
 					assert.deepEqual(await attributeValues(page, "data-form"), [form], "every form the layout took");
@@ -213,8 +215,8 @@ describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("follows the viewport across 48rem: a desktop's splits turn to chips on a phone's width, and back", async () => {
-		await paging("anna", async (page, { C }) => {
-			await page.open(`/w/${C}/p1?view=test-app.items`);
+		await paging("anna", async (page, { pi, A, C }) => {
+			await page.open(`/w/${pi}/${A}/${C}/-/p1?view=test-app.items`);
 			await page.browser.wait(`document.querySelector('[data-items] [data-form="split"]') !== null`);
 			await page.browser.size(PHONE);
 			await page.browser.wait(
@@ -234,8 +236,8 @@ describe("a pane as the query container of its view", { skip: BROWSER_SKIP }, ()
 		it(`a view's container query follows its pane's width, not the grid's (${viewport.phone ? "chips" : "splits"})`, async () => {
 			await paging(
 				"anna",
-				async (page, { C }) => {
-					await page.open(`/w/${C}/p1?view=test-app.items`);
+				async (page, { pi, A, C }) => {
+					await page.open(`/w/${pi}/${A}/${C}/-/p1?view=test-app.items`);
 					await page.browser.wait(`document.querySelector("[data-items] [data-pane-body] [data-item]") !== null`);
 					const seen = await page.browser.evaluate(`(() => {
 						const sheet = new CSSStyleSheet();
@@ -265,7 +267,7 @@ const COUNT_READS = `window.paneReads = 0; {
 describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1271 polish round 1: each tab's close lists were built for every tab at every render (n² reads).
 	it("reads each pane a bounded number of times, not once per other tab: its close lists are made at the click", async () => {
-		await paging("anna", async (page, { A, person }) => {
+		await paging("anna", async (page, { pi, A, person }) => {
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: COUNT_READS });
 			const reads = async (n: number): Promise<number> => {
 				const keys = Array.from({ length: n }, (_, i) => `cost-${i}`);
@@ -279,7 +281,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 					`localStorage.setItem(${JSON.stringify(`p4.grid.${person.anna}.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
-				await page.open(`/w/${A}?view=test-app.tabs`);
+				await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
 				await page.browser.reload();
 				await page.browser.wait(`document.querySelectorAll("[data-pane-tabs] [data-pane-tab]").length === ${n}`);
 				return page.browser.evaluate<number>("window.paneReads");

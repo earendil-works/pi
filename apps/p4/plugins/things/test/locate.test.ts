@@ -1,9 +1,11 @@
 // `Locate` (`locate.ts`, served by the World: `located.ts`'s `locatedOf`; target §14): its answer is tagged by
 // `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own child row
-// (a row of another form refused); the path is the unbroken chain of workspaces the caller is present in (a presence
-// gap starts it), from `under` when given; a hidden thing shows to a Hide holder, a bare row to a Link holder; a person
-// or group as Who is here shows them; one identical `denied` for not present, not let in, hidden, gone, not under
-// `under`; it follows live (a rename, a revoke) and reads by key, O(depth); a fixed thing's row is marked `fixed`.
+// (a row of another form refused); the path is every workspace from Pi down, each named and marked present or not
+// (inert ancestors above a presence gap and between gaps), `under` only checked (a present row of the path); a hidden
+// thing shows to a Hide holder, a bare row to a Link holder; a person or group as Who is here shows them; one identical
+// `denied` for not present, not let in, hidden, gone, `under` off the path or inert; it follows live (a rename of the
+// target or of an inert ancestor, a presence change above, a revoke) and reads by key, O(depth); a fixed thing's row is
+// marked `fixed`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -40,6 +42,7 @@ const managed = {
 	fixed: false,
 	onlyHere: true,
 };
+const step = { id: "w", kind: "things.plain", name: "W", present: true };
 const party = {
 	id: "person/leo",
 	party: { kind: "person", person: "leo" },
@@ -53,9 +56,9 @@ describe("Locate's answer", () => {
 	it("is tagged by placement, each with its row", () => {
 		for (const answer of [
 			{ kind: "denied" },
-			{ kind: "ready", placement: "here", path: [child], row: managed },
-			{ kind: "ready", placement: "people", path: [child], row: party },
-			{ kind: "ready", placement: "workspace", path: [child], row: child },
+			{ kind: "ready", placement: "here", path: [step], row: managed },
+			{ kind: "ready", placement: "people", path: [step], row: party },
+			{ kind: "ready", placement: "workspace", path: [step], row: child },
 		])
 			assert.equal(checkValue(LocateAnswer, answer), undefined, JSON.stringify(answer));
 		assert.notEqual(
@@ -136,11 +139,13 @@ describe("Locate, served by the World", () => {
 	const rowOf = (answer: LocateAnswer | typeof REFUSED): Readonly<Record<string, unknown>> | undefined =>
 		answer.kind === "ready" ? answer.row : undefined;
 
-	/** The workspace ids of `answer`'s path. */
+	/** `answer`'s path as `id:name` for a present row, `(id:name)` for an inert one. */
 	const pathOf = (answer: LocateAnswer | typeof REFUSED) =>
-		answer.kind === "ready" ? answer.path.map(({ id }) => id) : [];
+		answer.kind === "ready"
+			? answer.path.map(({ id, name, present }) => (present ? `${id}:${name}` : `(${id}:${name})`))
+			: [];
 
-	it("places a thing here or above, its row the management row, on the chain of workspaces the caller is in", async () => {
+	it("places a thing here or above, its row the management row, on the path from Pi with inert ancestors named", async () => {
 		const org = await plain(pi, "Org");
 		const team = await plain(org, "Team");
 		const deploy = await plain(team, "Deploy");
@@ -149,27 +154,37 @@ describe("Locate, served by the World", () => {
 		const here = await board(deploy, "Here");
 		const fromOrg = await located(ann.principal, { workspace: deploy, thing: above });
 		assert.equal(fromOrg.kind === "ready" && fromOrg.placement, "above");
-		// Ann is present from Team down: Org and Pi are no part of her chain.
-		assert.deepEqual(pathOf(fromOrg), [team, deploy]);
+		// Ann is present from Team down: Pi and Org are inert rows of her path, named.
+		assert.deepEqual(pathOf(fromOrg), [`(${pi}:Pi)`, `(${org}:Org)`, `${team}:Team`, `${deploy}:Deploy`]);
 		const linked = await located(ann.principal, { workspace: deploy, thing: here });
 		assert.deepEqual(linked.kind === "ready" && [linked.placement, linked.row], [
 			"here",
 			{ ...(linked.kind === "ready" ? linked.row : {}), id: here, letIn: true, hidden: false },
 		]);
-		assert.deepEqual(pathOf(await located(ann.principal, { workspace: deploy, thing: here, under: deploy })), [
-			deploy,
+		// `under` only checks: a present row of the path; the rows still start at Pi.
+		assert.deepEqual(pathOf(await located(ann.principal, { workspace: deploy, thing: here, under: team })), [
+			`(${pi}:Pi)`,
+			`(${org}:Org)`,
+			`${team}:Team`,
+			`${deploy}:Deploy`,
 		]);
+		assert.deepEqual(await located(ann.principal, { workspace: deploy, under: org }), REFUSED);
 		const self = await located(ann.principal, { workspace: deploy });
 		assert.deepEqual(self.kind === "ready" && [self.placement, rowOf(self)?.id], ["workspace", deploy]);
 	});
 
-	it("starts the chain below a presence gap, never inventing a parent", async () => {
+	it("marks a workspace inside a presence gap inert, present ones above and below it present", async () => {
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const fix = await plain(deploy, "Fix");
 		const ann = await person("Ann", team, fix);
 		await store.setSwitch({ workspace: deploy, item: { kind: "party", party: ann.party }, shown: false }, context);
-		assert.deepEqual(pathOf(await located(ann.principal, { workspace: fix })), [fix]);
+		assert.deepEqual(pathOf(await located(ann.principal, { workspace: fix })), [
+			`(${pi}:Pi)`,
+			`${team}:Team`,
+			`(${deploy}:Deploy)`,
+			`${fix}:Fix`,
+		]);
 	});
 
 	it("shows a hidden thing to a Hide holder, a bare row to a Link holder, and one denied for every other case", async () => {
@@ -246,6 +261,19 @@ describe("Locate, served by the World", () => {
 		});
 	});
 
+	it("follows an inert ancestor live: its rename and a presence change there reach the path", async () => {
+		const org = await plain(pi, "Org");
+		const team = await plain(org, "Team");
+		const ann = await person("Ann", team);
+		await locating(ann.principal, { workspace: team }, async (ref, ctx) => {
+			assert.deepEqual(pathOf(ref.located.value), [`(${pi}:Pi)`, `(${org}:Org)`, `${team}:Team`]);
+			await store.renameWorkspace({ parent: pi, workspace: org, name: "Acme" }, context);
+			await until(ref.located, (answer) => pathOf(answer)[1] === `(${org}:Acme)`, within("the rename", ctx));
+			await store.putParty({ workspace: org, party: ann.party, source: BY }, context);
+			await until(ref.located, (answer) => pathOf(answer)[1] === `${org}:Acme`, within("present at Org", ctx));
+		});
+	});
+
 	it("reads by key, O(depth): a target among 30 siblings computes no sibling's entries", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
@@ -254,7 +282,7 @@ describe("Locate, served by the World", () => {
 		const thing = await board(sessions[7]!, "deep");
 		const before = w.count("things.world.computes");
 		const answer = await located(ann.principal, { workspace: sessions[7]!, thing });
-		assert.deepEqual(pathOf(answer), [team, sessions[7]]);
+		assert.deepEqual(pathOf(answer), [`(${pi}:Pi)`, `${team}:Team`, `${sessions[7]}:s7`]);
 		// Pi's, Team's and the session's own results, each once (then kept while followed): none of its siblings'.
 		assert.equal(w.count("things.world.computes") - before, 3);
 	});

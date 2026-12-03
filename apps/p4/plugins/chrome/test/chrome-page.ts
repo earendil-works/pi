@@ -1,7 +1,8 @@
 // The chrome's page tests' world (`plugins/chrome/test/*.test.ts`): the test app's tree and people (the things
-// plugin's `test-app-page.ts`: the app A, its child C, a child it doesn't show O, a nested app N with a child M; Anna
-// in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves its lists: `Locate` (where
-// each workspace sits for the reader) and a person's roots (Anna's A, Kim's C, Lea's O). Also a page signed in as the
+// plugin's `test-app-page.ts`: A, the anchored app's root, its children C and O, N below A, the nested app's root, with
+// a child M; Anna in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves its lists:
+// `Locate` (where each workspace sits for the reader, its path from Pi) and a person's roots (Anna's A, Kim's C, Lea's
+// O). Also a page signed in as the
 // machine's owner with the plugins a test names (`ownerPage`), and the frame helpers the chrome's tests share
 // (`holdFrames`, `PAINTED`, `press`).
 
@@ -14,13 +15,14 @@ import {
 	at,
 	historyMoves,
 	paging,
+	pathTo,
 	personOf,
 	recordHistory,
 	type Tree,
 	type Who,
 } from "../../things/test/test-app-page.ts";
 
-export { at, historyMoves, personOf, recordHistory, type StoreWrites, type Tree, type Who };
+export { at, historyMoves, pathTo, personOf, recordHistory, type StoreWrites, type Tree, type Who };
 
 /** A page signed in as `who`, its root the chrome; closed however `fn` ends. */
 export function chromePage(
@@ -134,4 +136,33 @@ export async function statusNames(page: OpenedPage): Promise<readonly (string | 
 		}[];
 	};
 	return tree.nodes.filter((node) => node.role?.value === "status").map((node) => node.name?.value);
+}
+
+/**
+ * Clicks the first element `selector` matches at its centre with the browser's own input, as a person opening a link
+ * elsewhere would: Ctrl and the primary button (`ctrl`), or the middle button (`middle`).
+ */
+export async function clickElsewhere(page: OpenedPage, selector: string, how: "ctrl" | "middle"): Promise<void> {
+	const box = await page.browser.box(selector);
+	const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+	const button =
+		how === "ctrl" ? { modifiers: 2, button: "left", buttons: 1 } : { modifiers: 0, button: "middle", buttons: 4 };
+	for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+		await page.browser.call("Input.dispatchMouseEvent", {
+			type,
+			...at,
+			modifiers: button.modifiers,
+			button: type === "mouseMoved" ? "none" : button.button,
+			buttons: type === "mousePressed" ? button.buttons : 0,
+			clickCount: 1,
+		});
+	}
+}
+
+/** How many pages (tabs) the browser has open. */
+export async function openPages(page: OpenedPage): Promise<number> {
+	const { targetInfos } = (await page.browser.call("Target.getTargets")) as {
+		readonly targetInfos: readonly { readonly type: string }[];
+	};
+	return targetInfos.filter(({ type }) => type === "page").length;
 }

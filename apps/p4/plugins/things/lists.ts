@@ -112,6 +112,15 @@ export const ChildRow = obj({ id: str(), kind: str(), name: str(), presence: Chi
 export type ChildRow = Static<typeof ChildRow>;
 
 /**
+ * A workspace below, at any depth, as `DescendantsList` shows it: its id, workspace kind and name, and its `path`, the
+ * workspace ids from Pi down to it (ids aren't secret: an address names them), so opening it needs no lookup.
+ */
+export const DescendantRow = obj({ id: str(), kind: str(), name: str(), path: arr(str()) });
+
+/** A workspace below (see `DescendantRow`). */
+export type DescendantRow = Static<typeof DescendantRow>;
+
+/**
  * A party present in a workspace, as Who is here shows it: its key (`partyKey`) as its id, the party, its name under
  * the hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"), where it was
  * put in (`null`: here; else the workspace above, nearest at or above, on the caller's own path) and whether it is
@@ -160,6 +169,7 @@ export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"], order: ["level
 export const ChildRowOrder = ordered(ChildRow, { key: ["id"] });
 export const PartyRowOrder = ordered(PartyRow, { key: ["id"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["id"] });
+export const DescendantRowOrder = ordered(DescendantRow, { key: ["id"] });
 
 /** The archived fold's order, paged: by the folded name, the id breaking ties. */
 export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["id"], order: ["sort", "id"] });
@@ -203,6 +213,19 @@ export const LinkableList = remote("things.linkable-list", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ThingListRow) },
+});
+
+/**
+ * The live workspaces below `workspace`, at any depth outside sessions' leaves, the caller is present in, of `kinds`
+ * (`/`-joined names), by key (the page sorts them by name: `useDescendants`, the roots of an app's kind in the app
+ * switcher). Whole: a reader's roots of an app's kind are a handful.
+ */
+export const DescendantsList = remote("things.descendants-list", {
+	version: 1,
+	params: { workspace: str(), kinds: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(DescendantRow) },
 });
 
 /** The parties present in `workspace` (persons, groups, named agents), under the people rules (`usePeople`). */

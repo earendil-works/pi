@@ -1,14 +1,14 @@
-// `HomeDefault` (`home-default-object.ts`): every person reads the install's default home view (none until an owner
-// sets it) and sees it change live; only an owner's reference has `setView`; a session's agent and the server are
-// refused; an id of other characters than a view id's is refused; it is kept, and still read, across a reload of the
-// things plugin while held.
+// `DefaultApp` (`default-app-object.ts`): every person reads the install's default app (none until an owner sets it)
+// and sees it change live; only an owner's reference has `setApp`; a session's agent and the server are refused; an id
+// of other characters than an app id's is refused; it is kept, and still read, across a reload of the things plugin
+// while held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	HomeDefault,
+	DefaultApp,
 	isChordError,
 	type P4Principal,
 	type Reference,
@@ -33,32 +33,32 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-/** `fn` with `principal`'s reference to `HomeDefault`, in a scope of theirs. */
+/** `fn` with `principal`'s reference to `DefaultApp`, in a scope of theirs. */
 function holding<T>(
 	principal: P4Principal,
-	fn: (ref: Reference<typeof HomeDefault>, ctx: Context) => Promise<T>,
+	fn: (ref: Reference<typeof DefaultApp>, ctx: Context) => Promise<T>,
 ): Promise<T> {
-	return w.host.root(async (ctx) => fn(await ctx.get(HomeDefault, {}), ctx), context, { principal });
+	return w.host.root(async (ctx) => fn(await ctx.get(DefaultApp, {}), ctx), context, { principal });
 }
 
-/** Sets the install's default to `view` as the owner. */
+/** Sets the install's default app to `view` as the owner. */
 function setAsOwner(view: string): Promise<null> {
-	return holding(owner, (ref, ctx) => withTicks(ref, "set")!.setView({ view }, ctx));
+	return holding(owner, (ref, ctx) => withTicks(ref, "set")!.setApp({ app: view }, ctx));
 }
 
-describe("the install's default home view", () => {
+describe("the install's default app", () => {
 	it("is none until an owner sets it, and every person sees it set live", async () => {
 		await holding(leo, async (ref, ctx) => {
-			assert.equal(ref.view.value, null);
+			assert.equal(ref.app.value, null);
 			await setAsOwner("test.launcher");
-			assert.equal(await until(ref.view, (view) => view === "test.launcher", ctx), "test.launcher");
+			assert.equal(await until(ref.app, (view) => view === "test.launcher", ctx), "test.launcher");
 		});
 	});
 
-	it("gives `setView` to an owner only", async () => {
+	it("gives `setApp` to an owner only", async () => {
 		assert.equal(await holding(owner, async (ref) => withTicks(ref, "set") !== undefined), true);
 		assert.equal(
-			await holding(leo, async (ref) => withTicks(ref, "set") === undefined && ref.setView === undefined),
+			await holding(leo, async (ref) => withTicks(ref, "set") === undefined && ref.setApp === undefined),
 			true,
 		);
 	});
@@ -66,15 +66,15 @@ describe("the install's default home view", () => {
 	it("refuses a session's agent and the server", async () => {
 		const forbidden = (error: unknown) => isChordError(error) && error.code === "forbidden";
 		await assert.rejects(
-			w.host.root((ctx) => ctx.get(HomeDefault, {}, { readyTimeout: 500 }), context, {
+			w.host.root((ctx) => ctx.get(DefaultApp, {}, { readyTimeout: 500 }), context, {
 				principal: { kind: "worker", session: "s1" },
 			}),
 			forbidden,
 		);
-		await assert.rejects(w.host.get(HomeDefault, {}, context, { readyTimeout: 500 }), forbidden);
+		await assert.rejects(w.host.get(DefaultApp, {}, context, { readyTimeout: 500 }), forbidden);
 	});
 
-	it("takes a view id's characters only", async () => {
+	it("takes an app id's characters only", async () => {
 		const taken = ["things.admin", "a", "x".repeat(64), "test-home.launcher", "a_b-c.d"];
 		const refused = ["Not a view", "", "a/b", "-a", ".a", "x".repeat(65), "Things.admin"];
 		for (const view of [...taken, ...refused]) {
@@ -94,7 +94,7 @@ describe("the install's default home view", () => {
 		await holding(leo, async (ref, ctx) => {
 			await w.reload(THINGS.name, context);
 			await setAsOwner("things.admin");
-			assert.equal(await until(ref.view, (view) => view === "things.admin", ctx), "things.admin");
+			assert.equal(await until(ref.app, (view) => view === "things.admin", ctx), "things.admin");
 		});
 		assert.deepEqual(w.errors, []);
 	});

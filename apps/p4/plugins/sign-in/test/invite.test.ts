@@ -1,8 +1,9 @@
 // The invite provider (`invite.ts`, target §10; ERNDL-1272 part 2): its page posts the fragment's token with the
 // browser's own sign-in as a bearer token when it keeps one; an anonymous browser gets a new person, put in as the link
 // says and signed in (a token the page keeps, no cookie), the link spent; a browser signed in as a person who exists is
-// put in as that person and keeps its sign-in (no token answered, no new sign-in); a one-use link whose new person's
-// sign-in was not issued yet signs that same person in on the next post; a refused link answers 403 and writes nothing.
+// put in as that person and keeps its sign-in (no token answered, no new sign-in); either opens the workspace at its
+// full path from Pi; a one-use link whose new person's sign-in was not issued yet signs that same person in on the next
+// post; a refused link answers 403 and writes nothing.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -18,12 +19,13 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 let w: SignInWorld;
 let store: Reference<typeof ThingsStore>;
 let family: string;
+let pi: string;
 let anna: string;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 	family = await store.makeWorkspace(
 		{ kind: "things.plain", workspace: pi, name: "Family", input: {}, by: BY },
 		context,
@@ -80,7 +82,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(answer.status, 200);
 		assert.equal(answer.headers.get("set-cookie"), null);
 		const body = (await answer.json()) as { token: string; open: string };
-		assert.equal(body.open, `/w/${family}`);
+		assert.equal(body.open, `/w/${pi}/${family}`);
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
 		assert.equal(principal?.kind, "person");
 		const person = principal?.kind === "person" ? principal.id : "";
@@ -98,7 +100,7 @@ describe("redeeming through the provider", () => {
 		);
 		const answer = await post(await link(), kept.token);
 		assert.equal(answer.status, 200);
-		assert.deepEqual(await answer.json(), { open: `/w/${family}` });
+		assert.deepEqual(await answer.json(), { open: `/w/${pi}/${family}` });
 		assert.ok(putIn().includes(`person/${leo}`));
 		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person: leo }, 10, context)).items.length, 1);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1, "no second Leo");

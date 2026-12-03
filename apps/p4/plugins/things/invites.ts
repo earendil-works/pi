@@ -123,10 +123,12 @@ export class InviteWrites {
 			tx.delete(this.#t.invites, { invite: row.invite });
 			return REFUSED;
 		}
+		// The workspace's ids from Pi down (its line's `pathText`: `<id>/` each), where the page opens it.
+		const path = this.#c.workspaces.get({ workspace: row.workspace })!.pathText.split("/").slice(0, -1);
 		// Marked with its new person until spent: that person again, while its maker may still bring people in.
 		if (row.redeemedBy !== "") {
 			check({ permission: makerMay(row) });
-			return person === undefined ? made(row, row.redeemedBy) : REFUSED;
+			return person === undefined ? made(row, row.redeemedBy, path) : REFUSED;
 		}
 		check(redeemable(row, person));
 		const who = person ?? (await this.#people.createPerson(tx, { name: row.name, madeBy: row.by }));
@@ -137,7 +139,7 @@ export class InviteWrites {
 			if (person === undefined) tx.put(this.#t.invites, { ...row, redeemedBy: who });
 			else tx.delete(this.#t.invites, { invite: row.invite });
 		}
-		return person === undefined ? made(row, who) : { kind: "joined", workspace: row.workspace };
+		return person === undefined ? made(row, who, path) : { kind: "joined", workspace: row.workspace, path };
 	}
 
 	/**
@@ -204,9 +206,9 @@ export class InviteWrites {
 	}
 }
 
-/** A new person's redemption of `row` (a first one, or again while a one-use link waits to be spent). */
-function made(row: InviteRow, person: string): Redeemed {
-	return { kind: "made", person, name: row.name, workspace: row.workspace, several: row.several };
+/** A newcomer's redemption of `row` into the workspace at `path` (a first one, or again while a one-use link waits). */
+function made(row: InviteRow, person: string, path: string[]): Redeemed {
+	return { kind: "made", person, name: row.name, workspace: row.workspace, path, several: row.several };
 }
 
 /** A stored invite link. */

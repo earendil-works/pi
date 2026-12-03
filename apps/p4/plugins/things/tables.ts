@@ -278,10 +278,10 @@ export const TickRows = defineTable("things.ticks", {
 	},
 });
 
-/** The install's default home view (row `home`; `HomeDefault`): its view id, set by an owner. No row: none set. */
+/** The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. */
 export const HomeMark = defineTable("things.home", {
 	version: 1,
-	columns: { mark: str(), view: str() },
+	columns: { mark: str(), app: str() },
 	key: ["mark"],
 });
 

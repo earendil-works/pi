@@ -1,7 +1,8 @@
 // The views of workspaces, persons and groups (target §8, §19, §21): all-workspace views (`workspaceView`, on every
-// workspace of every workspace kind, Super Admin among them), home views (`homeView`, of which `/` shows one by the
-// view order: Super Admin, an app switcher), and the views of persons and groups (`personView`, `groupView`). A
-// workspace kind's own views come with its `workspacePage` (`thing-page.ts`), a thing kind's with its `thingPage`.
+// workspace of every workspace kind, kinds installed later too, or with `kinds` on those workspace kinds only: a view
+// on other plugins' workspace kinds), and the views of persons and groups (`personView`, `groupView`). A workspace
+// kind's own views come with its `workspacePage` (`thing-page.ts`), a thing kind's with its `thingPage`; apps, which
+// draw the whole main area for a path, with `appView` (`apps.ts`).
 // Every view gets its piece of the address through its host as a `ViewRoute` over the `RouteShape` it registered (none:
 // no segments of its own). An entry is kept with its route erased (`HostedEntry`): the host parses the piece with the
 // entry's own shape and hands the view that shape's value. Tokens and data: the base bundle carries this file through
@@ -17,8 +18,8 @@ import {
 } from "@earendil-works/p4/v1";
 import type { RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import type { AppShows } from "./app-entries.ts";
 import { collect, collectedByKey } from "./collect.ts";
+import type { WorkspaceKind } from "./workspace.ts";
 
 /** What a workspace's view gets: the workspace it shows and its piece of the address. */
 export type WorkspaceViewProps<R = undefined> = { readonly workspace: string; readonly route: ViewRoute<R> };
@@ -37,9 +38,6 @@ export type GroupViewProps<R = undefined> = {
 	readonly route: ViewRoute<R>;
 };
 
-/** What the home view gets: its piece of the address (home shows no one workspace). */
-export type HomeViewProps<R = undefined> = { readonly route: ViewRoute<R> };
-
 /**
  * One view as a plugin registers it, of props `P` and piece `R`: its id (`^[a-z0-9][a-z0-9._-]{0,63}$`, the plugin's
  * short name first, unique among one target's views), its title in the View menu, its component, the shape of its
@@ -55,8 +53,13 @@ export type ViewOf<P, R> = {
 	readonly nests?: boolean;
 };
 
-/** An all-workspace view (see `ViewOf`). */
-export type WorkspaceView<R = undefined> = ViewOf<WorkspaceViewProps<R>, R>;
+/**
+ * An all-workspace view (see `ViewOf`): on every workspace, or with `kinds` only on workspaces of those workspace kinds
+ * (a view on other plugins' workspace kinds), where it comes after the kind's own views in the view order.
+ */
+export type WorkspaceView<R = undefined> = ViewOf<WorkspaceViewProps<R>, R> & {
+	readonly kinds?: readonly Pick<WorkspaceKind, "name">[];
+};
 
 /** A view as its host keeps it, its piece's type erased: what the view order picks and `HostedView` renders. */
 export type HostedEntry<P> = {
@@ -66,12 +69,15 @@ export type HostedEntry<P> = {
 	readonly route: RouteShape<unknown> | undefined;
 	readonly area: "main" | "page";
 	readonly nests: boolean;
-	/** An app view's registry of the workspace kinds it shows (target §20); none for any other view. */
-	readonly shows: AppShows | undefined;
 };
 
-/** A workspace view as hosts keep it: it gets the workspace and its route (its value of its own shape). */
-export type WorkspaceEntry = HostedEntry<WorkspaceViewProps<unknown>>;
+/**
+ * A workspace view as hosts keep it: it gets the workspace and its route (its value of its own shape); `kinds`, the
+ * workspace kinds an all-workspace view is offered on (`undefined`: every one; a workspace kind's own view has none).
+ */
+export type WorkspaceEntry = HostedEntry<WorkspaceViewProps<unknown>> & {
+	readonly kinds: readonly string[] | undefined;
+};
 
 /** A person view as hosts keep it. */
 export type PersonEntry = HostedEntry<PersonViewProps<unknown>>;
@@ -79,26 +85,20 @@ export type PersonEntry = HostedEntry<PersonViewProps<unknown>>;
 /** A group view as hosts keep it. */
 export type GroupEntry = HostedEntry<GroupViewProps<unknown>>;
 
-/** A home view as plugins register it: a view (`ViewOf`) without `area` or `nests` (home is no host's, main only). */
-export type HomeView<R = undefined> = Omit<ViewOf<HomeViewProps<R>, R>, "area" | "nests">;
-
-/** A home view as the page keeps it: its id, its title, its component and the shape of its piece. */
-export type HomeEntry = {
-	readonly view: string;
-	readonly title: MessageData;
-	readonly View: ComponentType<HomeViewProps<unknown>>;
-	readonly route: RouteShape<unknown> | undefined;
+/**
+ * The all-workspace views as hosts read them: by id (the first by plugin name wins an id; a second is reported), and,
+ * in plugin order, those offered on each workspace kind (`kinds`) and those offered on every kind, so the view order
+ * reads a workspace's by its kind instead of filtering every view.
+ */
+export type RegisteredWorkspaceViews = {
+	readonly byId: ReadonlyMap<string, TableItem<WorkspaceEntry>>;
+	readonly byKind: ReadonlyMap<string, readonly WorkspaceEntry[]>;
+	readonly every: readonly WorkspaceEntry[];
 };
 
-/** Every all-workspace view by id (the first by plugin name wins an id; a second is reported). */
-export const WorkspaceViews = defineRegistry<readonly WorkspaceEntry[], ReadonlyMap<string, TableItem<WorkspaceEntry>>>(
+/** Every all-workspace view (see `RegisteredWorkspaceViews`). */
+export const WorkspaceViews = defineRegistry<readonly WorkspaceEntry[], RegisteredWorkspaceViews>(
 	"things.workspace-views",
-	{ version: 1 },
-);
-
-/** Every home view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
-export const HomeViews = defineRegistry<readonly HomeEntry[], ReadonlyMap<string, TableItem<HomeEntry>>>(
-	"things.home-views",
 	{ version: 1 },
 );
 
@@ -114,41 +114,27 @@ export const GroupViews = defineRegistry<readonly GroupEntry[], ReadonlyMap<stri
 	{ version: 1 },
 );
 
-/** Registers an all-workspace view: offered on every workspace of every workspace kind, kinds installed later too. */
+/**
+ * Registers an all-workspace view: offered on every workspace of every workspace kind, kinds installed later too; with
+ * `kinds`, on workspaces of those workspace kinds only.
+ */
 export function workspaceView<R = undefined>(self: FacetSelf, view: WorkspaceView<R>): void {
-	collect(self, WorkspaceViews, [hostedEntry(view, undefined)]);
-}
-
-/** Registers a home view: one of the views `/` shows over the person's topmost workspaces, by the view order. */
-export function homeView<R = undefined>(self: FacetSelf, home: HomeView<R>): void {
-	collect(self, HomeViews, [
-		{
-			view: home.view,
-			title: home.title,
-			// The host hands the view only values of its own shape's parse.
-			View: home.View as HomeEntry["View"],
-			route: home.route as RouteShape<unknown> | undefined,
-		},
-	]);
+	collect(self, WorkspaceViews, [{ ...hostedEntry(view), kinds: view.kinds?.map(({ name }) => name) }]);
 }
 
 /** Registers a view of persons (the first is a person's default view). */
 export function personView<R = undefined>(self: FacetSelf, view: ViewOf<PersonViewProps<R>, R>): void {
-	collect(self, PersonViews, [hostedEntry(view, undefined)]);
+	collect(self, PersonViews, [hostedEntry(view)]);
 }
 
 /** Registers a view of groups (the first is a group's default view). */
 export function groupView<R = undefined>(self: FacetSelf, view: ViewOf<GroupViewProps<R>, R>): void {
-	collect(self, GroupViews, [hostedEntry(view, undefined)]);
+	collect(self, GroupViews, [hostedEntry(view)]);
 }
 
-/**
- * `view` as hosts keep it: its route's type erased, its defaults filled (`main`, nesting allowed), with the app
- * registry `shows` of an app view.
- */
+/** `view` as hosts keep it: its route's type erased, its defaults filled (`main`, nesting allowed). */
 export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 	view: ViewOf<P, R>,
-	shows: AppShows | undefined,
 ): HostedEntry<WithRoute<P>> {
 	return {
 		view: view.view,
@@ -158,7 +144,6 @@ export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 		route: view.route as RouteShape<unknown> | undefined,
 		area: view.area ?? "main",
 		nests: view.nests ?? true,
-		shows,
 	};
 }
 
@@ -167,8 +152,27 @@ export type WithRoute<P> = Omit<P, "route"> & { readonly route: ViewRoute<unknow
 
 /** Serves the view registries of this file on the page (the things plugin's web facet). */
 export function serveViewRegistries(host: FacetHost<P4Principal>): void {
-	host.serve(WorkspaceViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
+	host.serve(WorkspaceViews, {
+		compose: (table, { report }) => registeredWorkspaceViews(collectedByKey(table, (entry) => entry.view, report)),
+	});
 	host.serve(PersonViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
 	host.serve(GroupViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
-	host.serve(HomeViews, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.view, report) });
+}
+
+/** The all-workspace views `byId` (in plugin order) with their lists by kind and for every kind. */
+export function registeredWorkspaceViews(
+	byId: ReadonlyMap<string, TableItem<WorkspaceEntry>>,
+): RegisteredWorkspaceViews {
+	const byKind = new Map<string, WorkspaceEntry[]>();
+	const every: WorkspaceEntry[] = [];
+	for (const { value } of byId.values()) {
+		if (value.kinds === undefined) every.push(value);
+		else
+			for (const kind of value.kinds) {
+				const listed = byKind.get(kind);
+				if (listed === undefined) byKind.set(kind, [value]);
+				else listed.push(value);
+			}
+	}
+	return { byId, byKind, every };
 }

@@ -1,26 +1,31 @@
 // Where one target sits, by id (target §14, "Locating a target by id"), shared through `/v1`: `Locate`, a keyed live
-// read as the caller, for a deep-linked or restored tab that knows only ids. It answers the unbroken chain of
-// workspaces the caller is present in ending at `workspace` and the target's row, tagged by where a list would show
-// it; or one identical `denied` for every case no list would show (not present, not let in without a management tick,
-// hidden from a non-holder, gone, not under `under`), so it is no existence oracle. Served by the things layer's World
+// read as the caller, for an address or a tab that knows only ids. It answers the path rows of every workspace from Pi
+// down to `workspace` (named, each saying whether the caller is present there: an address names this whole path) and
+// the target's row, tagged by where a list would show it; or one identical `denied` for every case no list would show
+// (not present, not let in without a management tick, hidden from a non-holder, gone, not under `under`), so it is no
+// existence oracle. Served by the things layer's World
 // (ERNDL-1379); the page's hook is `useLocate` (`lists-page.ts`).
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
-import { arr, lit, obj, oneOf, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
+import { arr, bool, lit, obj, oneOf, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
 import { ManagedRow, PartyRow } from "./lists.ts";
 
-/** A workspace of a located target's path: its id, workspace kind and name. */
-export const PathRow = obj({ id: str(), kind: str(), name: str() });
+/**
+ * A workspace on the path from Pi down to a target's workspace, as the reader sees it: its id, workspace kind and name
+ * (shown also where the reader isn't present: workspace names on a reader's own path, target §8), and whether the
+ * reader is present there (`false`: an inert ancestor, which the page names but never opens).
+ */
+export const PathRow = obj({ id: str(), kind: str(), name: str(), present: bool() });
 
-/** A workspace of a located target's path (see `PathRow`). */
+/** A workspace on a target's path (see `PathRow`). */
 export type PathRow = Static<typeof PathRow>;
 
 /**
- * Where a target sits: `path`, the rows of the chain of workspaces the caller is present in ending at
- * `workspace` (from the highest such, or from `under`); then, tagged by `placement`, a thing's row as the management
- * listing has it (`here`, `above`, `hidden`), a person's or group's row as Who is here has it (`people`), or the
- * workspace's own path row (`workspace`: no thing, person or group asked).
+ * Where a target sits: `path`, the path rows from Pi down to `workspace` (the caller present at least there, and at
+ * `under` when it is given); then, tagged by `placement`, a thing's row as the management listing has it (`here`,
+ * `above`, `hidden`), a person's or group's row as Who is here has it (`people`), or the workspace's own path row, the
+ * path's last (`workspace`: no thing, person or group asked).
  */
 export const LocateAnswer = union([
 	obj({ kind: lit("denied") }),

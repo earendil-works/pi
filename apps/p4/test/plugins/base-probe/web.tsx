@@ -1,13 +1,12 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useViewHost` with the page host's
-// default and with a provider), `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted
-// again), `hosts` (one reader moved from one Chord host to another: each render's host and value kept in
-// `window.heldReads`), `refused` (two readers of one hold the host refuses, its params outside the schema; hidden and
-// one shown again), `open` (`useOpenWorkspace` leaving for workspace `w2`'s own address), `viewport` (a reader of
-// `useNarrowViewport`, rendering again on a click, and unmounted). Test code: plain elements where Elanor's would add
-// nothing to what is tested.
+// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useViewHost` under a provider),
+// `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
+// moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
+// readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
+// reader of `useNarrowViewport`, rendering again on a click, and unmounted). Test code: plain elements where Elanor's
+// would add nothing to what is tested.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -32,7 +31,6 @@ import {
 	useHeld,
 	useHeldOutcome,
 	useNarrowViewport,
-	useOpenWorkspace,
 	useRefState,
 	useRoute,
 	useSheet,
@@ -67,7 +65,6 @@ function BaseProbe() {
 			{probe === "held" && <HeldProbe />}
 			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
-			{probe === "open" && <OpenProbe />}
 			{probe === "viewport" && <ViewportProbe />}
 		</main>
 	);
@@ -158,28 +155,17 @@ function SheetOwner({ name }: { readonly name: string }) {
 	);
 }
 
-/** The page host's default, and a provider that records. */
+/** A provider that records what its parts ask. */
 function HostProbe() {
 	const [recorded, setRecorded] = useState("");
 	const recording: ViewHost = { openTarget: (target, face) => setRecorded(`${target.workspace}:${face ?? "view"}`) };
 	return (
 		<>
-			<OpenButton name="page" />
 			<ViewHostProvider value={recording}>
 				<OpenButton name="provided" />
 			</ViewHostProvider>
 			<p data-recorded>{recorded}</p>
 		</>
-	);
-}
-
-/** A button leaving for workspace `w2`'s own address through `useOpenWorkspace`. */
-function OpenProbe() {
-	const open = useOpenWorkspace();
-	return (
-		<button type="button" data-open-workspace onClick={() => open("w2")}>
-			w2
-		</button>
 	);
 }
 

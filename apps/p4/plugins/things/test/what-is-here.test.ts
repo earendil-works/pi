@@ -103,7 +103,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.back();
 			await w.page.browser.wait(`document.querySelector("[data-things-manage]") === null`);
 			await w.page.browser.click(`[data-things-open="${notes[0]}"]`);
-			await w.page.browser.wait(`location.pathname === "/w/${w.team}/t/${notes[0]}"`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/t/${notes[0]}"`);
 		} finally {
 			await w.close();
 		}

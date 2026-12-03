@@ -54,8 +54,8 @@ import type { Mark } from "./marks.ts";
 import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { Selection } from "./selection-spec.ts";
-import { AppInfo, Without, type WorkspaceKindInfo } from "./workspace.ts";
-import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
+import { Without, type WorkspaceKindInfo } from "./workspace.ts";
+import type { Attachment, ChildrenSource, DescendantsSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
@@ -66,8 +66,8 @@ import type { ViewHold } from "./world-views.ts";
  */
 export const Redeemed = union([
 	obj({ kind: lit("refused") }),
-	obj({ kind: lit("joined"), workspace: str() }),
-	obj({ kind: lit("made"), person: str(), name: str(), workspace: str(), several: bool() }),
+	obj({ kind: lit("joined"), workspace: str(), path: arr(str()) }),
+	obj({ kind: lit("made"), person: str(), name: str(), workspace: str(), path: arr(str()), several: bool() }),
 ]);
 
 /** What redeeming an invite link did (see `Redeemed`). */
@@ -188,8 +188,8 @@ export const GroupMemberRow = obj({ group: str(), person: str(), source: Source,
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
  * own: none, its kind is `things.workspace`'s contract, target §7, §8); on a workspace's own thing also the workspaces
- * above it the caller is present in (item 96), what they may make there (`makes`) and the app it inherits (target
- * §8). An archived workspace gives nobody anything: it is no workspace of the World's until restored.
+ * above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An archived workspace
+ * gives nobody anything: it is no workspace of the World's until restored.
  */
 export const Answer = obj({
 	kind: str(),
@@ -200,7 +200,6 @@ export const Answer = obj({
 	implements: str(),
 	above: opt(arr(str())),
 	makes: opt(Makes),
-	app: opt(union([AppInfo, nul()])),
 });
 
 /** The fields of a make (`MakeArgs`; the store's make adds its caller): a thing's, or a workspace's. */
@@ -219,8 +218,8 @@ export const MakeArgs = obj(MAKE_FIELDS);
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()) });
 
-/** The install's default home view, its one row (`HomeDefault`). */
-export const HomeRow = obj({ view: str() });
+/** The install's default app, its one row (`DefaultApp`). */
+export const HomeRow = obj({ app: str() });
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
 export const ArchivedOf = obj({ workspace: str(), archived: bool() });
@@ -272,7 +271,7 @@ export const ThingsStore = local("things.store", {
 		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }), all: obj({}) }),
 		/** A group's members with their names, one row per source (`Group.members`). */
 		groupMembersNamed: queries(GroupMemberNamed, { ofGroup: obj({ group: str() }) }),
-		/** The install's default home view: its row, none while no owner set one. */
+		/** The install's default app: its row, none while no owner set one. */
 		home: queries(HomeRow, { one: obj({}) }),
 		groupMembers: queries(GroupMemberRow, {
 			ofPerson: obj({ person: str() }),
@@ -303,8 +302,8 @@ export const ThingsStore = local("things.store", {
 		 */
 		link: method(obj({ workspace: str(), thing: str(), without: opt(Without), caller: opt(Caller) })),
 		/**
-		 * Unlinks a thing and what the workspace wrote for it (R15); with its last link the thing goes. `expect` is what a
-		 * person confirmed, compared in the commit (target §8: `remove` on its last link refused, `lastLink`). Answers
+		 * Unlinks a thing and what the workspace wrote for it (R15); with its last link the thing goes. `expect` is what
+		 * a person confirmed, compared in the commit (target §8: `remove` on its last link refused, `lastLink`). Answers
 		 * which happened.
 		 */
 		unlink: method(
@@ -342,8 +341,9 @@ export const ThingsStore = local("things.store", {
 		/** Sets the view a thing (server code: a workspace too) opens with (`""`: its kind's first). */
 		setView: method(obj({ thing: str(), view: str({ max: 200 }) })),
 		/**
-		 * Renames `workspace`, a live workspace right below `parent` (`Workspace.renameWorkspace`), checked at the write's
-		 * turn over the live lines: an archived one is refused as for none (archived is unreadable until restored).
+		 * Renames `workspace`, a live workspace right below `parent` (`Workspace.renameWorkspace`), checked at the
+		 * write's turn over the live lines: an archived one is refused as for none (archived is unreadable until
+		 * restored).
 		 */
 		renameWorkspace: method(obj({ parent: str(), workspace: str(), name: str({ min: 1, max: 200 }) })),
 		/** Sets the view `workspace`, a live workspace right below `parent`, opens with (`Workspace.setWorkspaceView`). */
@@ -357,8 +357,8 @@ export const ThingsStore = local("things.store", {
 		/** Shows or hides a thing or party from above; `shown` left out removes the switch (the default decides). */
 		setSwitch: method(obj({ workspace: str(), item: Item, shown: opt(bool()) })),
 		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),
-		/** Sets the install's default home view (`HomeDefault.setView`: an owner's, the id's characters checked there). */
-		setHomeView: method(obj({ view: str() })),
+		/** Sets the install's default app (`DefaultApp.setApp`: an owner's, the id's characters checked there). */
+		setDefaultApp: method(obj({ app: str() })),
 		/**
 		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
 		 * is linked, a tick only to whom it is for; each at the kind's current version.
@@ -623,6 +623,16 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<ViewHold | undefined>;
 	/**
+	 * Attaches a descendants list (`DescendantsList`) to the workspaces of some kinds below `source`'s workspace its
+	 * person is present in: the World view the World builds for it, its rows the workspaces' cached lines; `undefined`
+	 * once ended.
+	 */
+	descendants(
+		source: DescendantsSource,
+		observer: OrderedValueObserver<Ref>,
+		context: Context,
+	): Promise<ViewHold | undefined>;
+	/**
 	 * Attaches to whether `workspace` is on a path to where `asker` is present (`Workspace`'s inert admission);
 	 * `undefined` once ended.
 	 */
@@ -682,8 +692,8 @@ export async function attachToWorld<A>(
 }
 
 /**
- * A version of a kind the server binds (target §7): its contract's version and fingerprint, and the interface version it
- * implemented (none for a kind implementing none). A holder through an interface binds one of these (`thing-as.ts`).
+ * A version of a kind the server binds (target §7): its contract's version and fingerprint, and the interface version
+ * it implemented (none for a kind implementing none). A holder through an interface binds one of these (`thing-as.ts`).
  */
 export type BindingIdentity = {
 	readonly version: number;

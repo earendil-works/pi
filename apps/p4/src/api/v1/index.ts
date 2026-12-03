@@ -78,8 +78,8 @@ export {
 	sourceKey,
 	VIEW_ID_PATTERN,
 } from "../../../plugins/things/contract.ts";
+export { DefaultApp } from "../../../plugins/things/default-app.ts";
 export { Group } from "../../../plugins/things/group.ts";
-export { HomeDefault } from "../../../plugins/things/home-default.ts";
 export {
 	defineInterface,
 	evolveInterface,
@@ -97,6 +97,9 @@ export {
 	ChildPresence,
 	ChildRow,
 	ChildRowOrder,
+	DescendantRow,
+	DescendantRowOrder,
+	DescendantsList,
 	LinkableList,
 	ManagedRow,
 	ManagedRowOrder,

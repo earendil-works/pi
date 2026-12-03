@@ -11,7 +11,7 @@
 
 import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
@@ -19,6 +19,8 @@ import {
 	AgentsPicker,
 	ArchivedList,
 	type ArchivedRow,
+	type DescendantRow,
+	DescendantsList,
 	LinkableList,
 	type ManagedRow,
 	ManagedThingsList,
@@ -112,6 +114,26 @@ export function useLinkable(workspace: string, filter: { readonly of?: ListOf } 
 /** The parties present in `workspace`, under the people rules (`PeopleList`), whole. */
 export function usePeople(workspace: string): WholeHold<PartyRow> {
 	return useWhole<PartyRow, typeof PeopleList>(PeopleList, { workspace });
+}
+
+/**
+ * The live workspaces below `workspace`, at any depth outside sessions' leaves, of `kinds`, the caller is present in
+ * (`DescendantsList`), whole, by key (a page sorts them by name).
+ */
+export function useDescendants(
+	workspace: string,
+	filter: { readonly kinds: readonly Pick<WorkspaceKind, "name">[] },
+): WholeHold<DescendantRow> {
+	// One text for the set, made again only when the set changes (a source's identity, never a comparison).
+	const kinds = useMemo(
+		() =>
+			filter.kinds
+				.map(({ name }) => name)
+				.sort()
+				.join("/"),
+		[filter.kinds],
+	);
+	return useWhole<DescendantRow, typeof DescendantsList>(DescendantsList, { workspace, kinds });
 }
 
 /**
@@ -232,6 +254,7 @@ type WholeContract =
 	| typeof ThingsList
 	| typeof ManagedThingsList
 	| typeof LinkableList
+	| typeof DescendantsList
 	| typeof PeopleList
 	| typeof PickerList;
 

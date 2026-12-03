@@ -5,9 +5,10 @@
 // workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
 // takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
 // too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
-// owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view registries (`views.ts`):
-// home views are kept by id in plugin order, and a second home, all-workspace, person or group view of one id is
-// reported, the first by plugin name keeping it. In a browser, on the hooks probe
+// owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app registries
+// (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first anchored app of each root kind and the
+// first global app, and a second app, all-workspace, person or group view of one id is reported, the first by plugin
+// name keeping it. In a browser, on the hooks probe
 // (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the denial's message
 // when it is denied, the view with the live reference when ready, and stays up (never remounted) while the thing loads
 // again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and
@@ -32,6 +33,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { Apps, appView } from "../apps.ts";
 import { messages as thingsMessages } from "../messages.ts";
 import { servePageRegistries } from "../page-registries.ts";
 import {
@@ -48,19 +50,10 @@ import {
 	WorkspacePages,
 	workspacePage,
 } from "../thing-page.ts";
-import {
-	GroupViews,
-	groupView,
-	HomeViews,
-	homeView,
-	PersonViews,
-	personView,
-	WorkspaceViews,
-	workspaceView,
-} from "../views.ts";
+import { GroupViews, groupView, PersonViews, personView, WorkspaceViews, workspaceView } from "../views.ts";
 import { Device, Remote } from "./devices.ts";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
-import { Board, Defaults } from "./kinds.ts";
+import { Board, Defaults, TestLeaf } from "./kinds.ts";
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -180,36 +173,46 @@ describe("a kind's page entry", () => {
 	});
 });
 
-describe("the view registries", () => {
-	it("keep every view by id in plugin order, the first by plugin name for an id and a second of it reported", async () => {
+describe("the view and app registries", () => {
+	it("keep every view and app by id in plugin order, the first by plugin name for an id and a second of it reported", async () => {
 		const Home = () => null;
 		const Other = () => null;
 		const views = (View: () => null) =>
 			defineFacet((_host, self) => {
-				homeView(self, { view: "test.home", title: title("home"), View });
+				appView(self, { app: "test.home", title: title("home"), Icon: View, View });
 				workspaceView(self, { view: "test.wide", title: title("wide"), View });
 				personView(self, { view: "test.person", title: title("person"), View });
 				groupView(self, { view: "test.group", title: title("group"), View });
 			});
 		const launcher = defineFacet((_host, self) => {
-			homeView(self, { view: "test.launcher", title: title("launcher"), View: Other });
+			appView(self, { app: "test.launcher", title: title("launcher"), Icon: Other, View: Other });
+			appView(self, { app: "test.anchored", title: title("anchored"), Icon: Other, View: Other, root: TestLeaf });
+			appView(self, { app: "test.second", title: title("second"), Icon: Other, View: Other, root: TestLeaf });
 		});
 		const page = await pageHost([
 			{ name: "test-c", facet: launcher },
 			{ name: "test-b", facet: views(Other) },
 			{ name: "test-a", facet: views(Home) },
 		]);
-		const homes = (await page.registry(HomeViews, context)).value;
+		const apps = (await page.registry(Apps, context)).value;
 		assert.deepEqual(
-			[...homes].map(([id, { plugin }]) => [id, plugin]),
+			[...apps.byId].map(([id, { plugin }]) => [id, plugin]),
 			[
 				["test.home", "test-a"],
 				["test.launcher", "test-c"],
+				["test.anchored", "test-c"],
+				["test.second", "test-c"],
 			],
 		);
-		assert.equal(homes.get("test.home")?.value.View, Home);
+		assert.equal(apps.byId.get("test.home")?.value.View, Home);
+		// The first global app by plugin name, and the first anchored app of each root kind.
+		assert.equal(apps.firstGlobal?.app, "test.home");
+		assert.deepEqual(
+			[...apps.byRoot].map(([kind, app]) => [kind, app.app]),
+			[[TestLeaf.name, "test.anchored"]],
+		);
 		const firsts = [
-			(await page.registry(WorkspaceViews, context)).value,
+			(await page.registry(WorkspaceViews, context)).value.byId,
 			(await page.registry(PersonViews, context)).value,
 			(await page.registry(GroupViews, context)).value,
 		].map((byId) => [...byId.values()].map(({ plugin }) => plugin));

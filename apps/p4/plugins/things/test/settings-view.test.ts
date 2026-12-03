@@ -70,12 +70,12 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a workspace's Opens with offers its kind's views, the all-workspace views and its inherited app; a choice sets it on the parent", async () => {
-		await paging("anna", async (page, { A, C }, writes) => {
+	it("a workspace's Opens with offers its kind's views, those offered on its kind and the all-workspace views; a choice sets it on the parent", async () => {
+		await paging("anna", async (page, { pi, A, C }, writes) => {
 			await writes.tick(A, "rename");
-			await page.open(`/w/${C}/settings`);
+			await page.open(`/w/${pi}/${A}/${C}/settings`);
 			await page.browser.click("[data-things-opens-with]");
-			for (const view of ["test-app.child", "test-app.wide", "test-app.app"])
+			for (const view of ["test-app.child", "test-app.kids", "test-app.wide"])
 				await page.browser.wait(`document.querySelector('[data-things-view="${view}"]') !== null`);
 			await page.browser.click(`[data-things-view="test-app.child"]`);
 			const chosen = async () =>
@@ -98,7 +98,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await w.shows("[data-things-opens-with]");
 			await w.page.browser.click(`[data-things-unlink="delete"]`);
 			await w.page.browser.click("[data-things-confirm-yes]");
-			await w.page.browser.wait(`location.pathname === "/w/${w.team}/settings"`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
 			const gone = await w.store(
 				async (store, ctx) => (await store.things.one.page({ thing: plan }, 1, ctx)).items.length,
 			);

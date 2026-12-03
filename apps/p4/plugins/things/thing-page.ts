@@ -25,7 +25,6 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement } from "react";
-import type { AppShows } from "./app-entries.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -149,7 +148,7 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 		title,
 		Icon,
 		views: (views as readonly ThingView<K, unknown>[]).map((view) =>
-			hostedEntry({ ...view, View: holding(Kind, view.View) }, undefined),
+			hostedEntry({ ...view, View: holding(Kind, view.View) }),
 		),
 		...(Settings === undefined ? {} : { Settings: holdingSettings(Kind, Settings) }),
 		// The page hands a kind's make step only input of the kind's own schema.
@@ -296,12 +295,11 @@ function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf
 }
 
 /**
- * One of a workspace kind's own views, of id `Id`: as an all-workspace view registers (`ViewOf`), an app view naming
- * the registry of the workspace kinds it shows (`shows`); or an all-workspace view named by id as this kind's own (`{
- * view: "things.admin" }`: that is how Super Admin is Pi's view).
+ * One of a workspace kind's own views, of id `Id`: as an all-workspace view registers (`ViewOf`); or an all-workspace
+ * view named by id as this kind's own (`{ view: "things.admin" }`: that is how Super Admin is Pi's view).
  */
 export type WorkspaceKindView<R = undefined, Id extends string = string> =
-	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly view: Id; readonly shows?: AppShows })
+	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly view: Id })
 	| { readonly view: Id; readonly View?: undefined };
 
 /**
@@ -314,8 +312,8 @@ type WorkspaceKindViews<W extends WorkspaceKind, Rs extends readonly unknown[]> 
 
 /**
  * What `workspacePage` takes: the workspace kind's title and icon, its make step (typed by its input) and its own
- * views (exactly the ids the kind declares, in its order: the first is its default; its `app` view among them,
- * declaring no route: an app view's piece is the base's). A kind declaring no views may leave `views` out.
+ * views (exactly the ids the kind declares, in its order: the first is its default). A kind declaring no views may
+ * leave `views` out.
  */
 export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unknown[] = readonly unknown[]> = {
 	readonly title: MessageData;
@@ -336,7 +334,7 @@ export type OwnView =
 	| { readonly kind: "own"; readonly entry: WorkspaceEntry }
 	| { readonly kind: "named"; readonly view: string };
 
-/** A workspace kind's page entry as `things.workspace-pages` holds it: with its app view's id, if it declares one. */
+/** A workspace kind's page entry as `things.workspace-pages` holds it. */
 export type WorkspacePage = {
 	readonly kind: string;
 	readonly title: MessageData;
@@ -344,7 +342,6 @@ export type WorkspacePage = {
 	readonly Make?: ComponentType<MakeProps<unknown>>;
 	readonly fixedLine?: MessageData;
 	readonly views: readonly OwnView[];
-	readonly app: string | undefined;
 };
 
 /** Every workspace kind's page entry, by kind name (the first by plugin name wins a kind; a second is reported). */
@@ -355,8 +352,7 @@ export const WorkspacePages = defineRegistry<readonly WorkspacePage[], ReadonlyM
 
 /**
  * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), and how its fixed things'
- * Settings word why they stay (`fixedLine`). A kind declaring an app view must register it here, without a route of its
- * own (an author's error otherwise: it fails the facet's load).
+ * Settings word why they stay (`fixedLine`).
  */
 export function workspacePage<W extends WorkspaceKind, const Rs extends readonly unknown[]>(
 	self: FacetSelf,
@@ -367,8 +363,6 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 	const given = (parts.views ?? []) as readonly WorkspaceKindView<unknown>[];
 	checkViews(Kind.name, "workspacePage", Kind.info.views ?? [], given);
 	const views = given.map(ownView);
-	const app = Kind.info.app;
-	if (app !== undefined) checkAppView(Kind.name, app, views);
 	// The page hands a workspace kind's make step only input of the kind's own schema.
 	const entry: WorkspacePage = {
 		kind: Kind.name,
@@ -377,7 +371,6 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 		...(Make === undefined ? {} : { Make: Make as ComponentType<MakeProps<unknown>> }),
 		...(fixedLine === undefined ? {} : { fixedLine }),
 		views,
-		app,
 	};
 	collect(self, WorkspacePages, [entry]);
 }
@@ -385,18 +378,7 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 /** A workspace kind's view as its page entry keeps it. */
 function ownView(view: WorkspaceKindView<unknown>): OwnView {
 	if (view.View === undefined) return { kind: "named", view: view.view };
-	return { kind: "own", entry: hostedEntry(view, view.shows) };
-}
-
-/** Refuses a workspace kind whose declared app view `app` isn't among its own views, or declares a route. */
-function checkAppView(kind: string, app: string, views: readonly OwnView[]): void {
-	const own = views.find((view) => view.kind === "own" && view.entry.view === app);
-	// Declaration policy the types can't state: the app view's id is data on the kind, its component on the page part.
-	if (own === undefined)
-		throw new Error(`things: ${kind} declares app "${app}", which its workspacePage doesn't register`);
-	if (own.kind === "own" && own.entry.route !== undefined) {
-		throw new Error(`things: ${kind}'s app view "${app}" declares a route: an app view's piece is the base's`);
-	}
+	return { kind: "own", entry: { ...hostedEntry(view), kinds: undefined } };
 }
 
 /**
@@ -492,7 +474,7 @@ export function interfaceViews<I extends ThingInterface, const Rs extends readon
 	views: InterfaceViewList<I, Rs>,
 ): void {
 	const held = (views as readonly InterfaceView<I, unknown>[]).map((view) =>
-		hostedEntry({ ...view, View: holdingAs(Interface, view.View) }, undefined),
+		hostedEntry({ ...view, View: holdingAs(Interface, view.View) }),
 	);
 	collect(self, InterfaceViews, [{ interface: Interface.identity, views: held }]);
 }

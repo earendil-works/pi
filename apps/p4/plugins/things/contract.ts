@@ -28,8 +28,8 @@ import {
 export const WORKSPACE_KIND = "things.workspace";
 
 /**
- * A view id's characters, as a pattern (view ids appear in addresses: `?view=`, a Super Admin tab's `~v.<view>`): the
- * one rule the page's `VIEW_ID` and `HomeDefault.setView` check.
+ * A view's or an app's id's characters, as a pattern (they appear in addresses: `?view=`, `?app=`, a Super Admin tab's
+ * `~v.<view>`): the one rule the page's `VIEW_ID` and `DefaultApp.setApp` check.
  */
 export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
 

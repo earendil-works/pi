@@ -1,8 +1,9 @@
-// The desktop's bar (`top-bar.tsx`) in a browser: the wordmark, the switcher, at home no breadcrumb and no View menu;
-// the connection and the account's name; one row whatever the names' length (a long one truncates, the page never
-// scrolls sideways); a long account name beside long or short crumbs leaves the navigation its share: every crumb, the
-// switcher and the View menu visible and clickable, at 768 and 1280 px; the actions (the connection, the account) end
-// at the bar's own end, on `/me` and on a workspace. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The desktop's bar (`top-bar.tsx`) in a browser: the wordmark, the app switcher (at home naming home's app), at home
+// no breadcrumb and no View menu; the connection and the account's name; one row whatever the names' length (a long one
+// truncates, the page never scrolls sideways); a long account name beside long or short crumbs leaves the navigation
+// its share: every crumb, the switcher and the View menu visible and clickable, at 768 and 1280 px; the actions (the
+// connection, the account) end at the bar's own end, on `/me` and on a workspace. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,10 +11,10 @@ import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { chromePage } from "./chrome-page.ts";
 
 describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
-	it("at home: the wordmark, the switcher on Home, no breadcrumb, no View menu, the account's name", async () => {
+	it("at home: the wordmark, the switcher on home's app, no breadcrumb, no View menu, the account's name", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Home"`);
+			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Global"`);
 			assert.ok((await page.browser.text("[data-top-bar]")).startsWith("Pi"));
 			assert.equal(
 				await page.browser.evaluate(`document.querySelector("[data-crumbs], [data-view-menu]") === null`),
@@ -26,10 +27,10 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 
 	// Found with Astra's round-1 must 5 (the phone's): the same name widened the desktop's bar too.
 	it("keeps one row with a long name, the page never scrolling sideways", async () => {
-		await chromePage("anna", async (page, { A }, writes) => {
+		await chromePage("anna", async (page, { pi, A }, writes) => {
 			const name = "Work".repeat(46);
 			await writes.rename(A, name);
-			await page.open(`/w/${A}?view=test-app.wide`);
+			await page.open(`/w/${pi}/${A}?view=test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === ${JSON.stringify(name)}`);
 			const sizes = await page.browser.evaluate<{
 				switcherEnd: number;
@@ -60,13 +61,13 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			it(`leaves the navigation its share beside a long account name (${crumbs} crumbs, ${width} px)`, async () => {
 				await chromePage(
 					"anna",
-					async (page, { A, N, M }, writes) => {
+					async (page, { pi, A, N, M }, writes) => {
 						const name = (word: string) =>
 							crumbs === "long" ? word.repeat(Math.ceil(151 / word.length)).slice(0, 151) : word;
 						await writes.rename(A, name("App"));
 						await writes.rename(N, name("Nested"));
 						await writes.rename(M, name("Inner"));
-						await page.open(`/w/${M}?view=test-app.wide`);
+						await page.open(`/w/${pi}/${A}/${N}/${M}?view=test-app.wide`);
 						await page.browser.wait(`document.querySelectorAll("[data-crumbs] [data-crumb]").length === 3`);
 						await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);
 						const parts = await page.browser.evaluate<Record<string, number>>(`(() => {
@@ -106,7 +107,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 							115,
 						);
 						await page.browser.click(`[data-crumbs] [data-crumb="${N}"]`);
-						await page.browser.wait(`location.pathname === "/w/${N}"`);
+						await page.browser.wait(`location.pathname === "/w/${pi}/${A}/${N}"`);
 					},
 					{ viewport: { ...DESKTOP, width }, name: "W".repeat(115) },
 				);
@@ -119,8 +120,8 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 		it(`ends the actions at the bar's end (${width} px)`, async () => {
 			await chromePage(
 				"anna",
-				async (page, { A }) => {
-					for (const path of ["/me", `/w/${A}?view=test-app.app`]) {
+				async (page, { pi, A }) => {
+					for (const path of ["/me", `/w/${pi}/${A}?app=test-app.app`]) {
 						await page.open(path);
 						await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 						const gap = await page.browser.evaluate<number>(`(() => {

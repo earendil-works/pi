@@ -2,7 +2,7 @@
 // asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
 // it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
 // corner button no view can hide. The view keeps one place in the tree whatever the frame shows around it, so it keeps
-// its state. `/me` and an unknown path are the chrome's own; home without a home view says there is nothing yet. The
+// its state. `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet. The
 // page's holds (`pageHold`) render here, outside every view, for the page's life.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
@@ -18,7 +18,7 @@ import {
 	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { useCrumbs } from "./breadcrumb.tsx";
+import { crumbsOf } from "./breadcrumb.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
 import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
@@ -50,14 +50,14 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const { t } = useMessages(messages);
 	const page = usePageView();
 	const narrow = useNarrowViewport();
-	const crumbs = useCrumbs(page.kind === "target" ? page.owner : undefined);
+	const crumbs = crumbsOf(page);
 	const menu = useViewMenu(page);
 	const chip = usePluginsChip();
 	const slot = useSlotFilled();
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const whole = page.kind === "target" && page.area === "page";
-	const home = page.kind === "home";
+	const home = page.kind === "nothing" || (page.kind === "app" && page.target === undefined);
 	const bar = narrow ? (
 		<PhoneBar
 			chip={chip}
@@ -65,11 +65,12 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			home={home}
 			menu={menu}
 			onSlot={onSlot}
+			page={page}
 			slot={slot}
 			view={shownView(page)}
 		/>
 	) : (
-		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} />
+		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} page={page} />
 	);
 	return (
 		<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
@@ -81,9 +82,9 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			</Layout.Main>
 			{whole ? (
 				narrow ? (
-					<PhoneCorner crumbs={crumbs} menu={menu} />
+					<PhoneCorner crumbs={crumbs} menu={menu} page={page} />
 				) : (
-					<DesktopCorner crumbs={crumbs} menu={menu} />
+					<DesktopCorner crumbs={crumbs} menu={menu} page={page} />
 				)
 			) : null}
 		</Layout.Root>
@@ -97,34 +98,34 @@ function Shown({ page }: { readonly page: PageShown }) {
 			return <MePage />;
 		case "unknown":
 			return <Note text="notFound" />;
-		case "home":
-			return page.home.kind === "none" ? <Note text="nothingToShow" /> : <PageView page={page} />;
+		case "nothing":
+			return <Note text="nothingToShow" />;
 		default:
 			return <PageView page={page} />;
 	}
 }
 
-/** The view `page` shows by id; none while it shows none (a target's Settings face, loading, denied). */
+/** The view or app `page` shows by id (an app's tagged apart); none while it shows none (Settings, loading, denied). */
 function shownView(page: PageShown): string | undefined {
 	switch (page.kind) {
-		case "home":
-			return page.home.kind === "shown" ? page.home.entry.view : undefined;
+		case "app":
+			return `app:${page.app.app}`;
 		case "target":
 			return page.face.kind === "view" ? page.face.view : undefined;
 		case "me":
 		case "unknown":
 		case "loading":
 		case "denied":
+		case "nothing":
 			return undefined;
 	}
 }
 
 /** What renders `page`'s view: a registry entry, new with an apply that changed it. */
 function codeOf(page: PageShown): unknown {
-	if (page.kind === "home") return page.home.kind === "shown" ? page.home.entry : undefined;
+	if (page.kind === "app") return page.app;
 	if (page.kind !== "target") return undefined;
-	const { content } = page;
-	return content.of === "view" ? content.shown.entry : content.of === "app" ? content.entry : undefined;
+	return page.content.of === "view" ? page.content.shown.entry : undefined;
 }
 
 /** A sentence the chrome says in the main area. */

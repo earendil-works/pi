@@ -64,7 +64,7 @@ export const KindView = obj({
 /** A kind's data as workers and pages read it (see `KindView`). */
 export type KindView = Static<typeof KindView>;
 
-/** A workspace kind's data as workers and pages read it: what the add dialog and the app views need. */
+/** A workspace kind's data as workers and pages read it: what the add dialog needs. */
 export const WorkspaceKindView = obj({
 	name: str(),
 	/** The plugin that registered it (its package name). */
@@ -76,7 +76,6 @@ export const WorkspaceKindView = obj({
 	defaultTicks: DefaultTicksValue,
 	showsPeople: bool(),
 	showsThings: bool(),
-	app: opt(str()),
 });
 
 /** A workspace kind's data as workers and pages read it (see `WorkspaceKindView`). */
@@ -144,6 +143,5 @@ export function workspaceKindView(info: WorkspaceKindInfo, plugin: string): Work
 		defaultTicks: info.defaultTicks ?? {},
 		showsPeople: info.showsPeople ?? true,
 		showsThings: info.showsThings ?? true,
-		...(info.app === undefined ? {} : { app: info.app }),
 	} as WorkspaceKindView;
 }

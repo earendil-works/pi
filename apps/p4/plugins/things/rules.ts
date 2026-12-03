@@ -17,7 +17,6 @@ import type { TickFor } from "./contract.ts";
 import { AGENTS, EVERYONE, type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
 import type { Stacking } from "./kind.ts";
 import { isMakeTick, type MakeRows, sameMakes } from "./makes.ts";
-import type { AppInfo } from "./workspace.ts";
 
 /** A party's key (`partyKey`), as the maps in memory are keyed. */
 export type PartyKey = string;
@@ -610,19 +609,10 @@ export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolea
 	if (a === undefined || b === undefined || a.kind !== b.kind || a.version !== b.version) return false;
 	if (a.depth !== b.depth || a.name !== b.name) return false;
 	if (a.implements !== b.implements) return false;
-	if (!sameApp(a.app, b.app)) return false;
 	if (a.makes !== b.makes && (a.makes === undefined || b.makes === undefined || !sameMakes(a.makes, b.makes))) {
 		return false;
 	}
 	return sameNames(a.ticks, b.ticks) && sameNames(a.above ?? NO_NAMES, b.above ?? NO_NAMES);
-}
-
-/** Whether two answers' inherited apps say the same: field by field. */
-function sameApp(a: AppInfo | null | undefined, b: AppInfo | null | undefined): boolean {
-	if (a === b) return true;
-	if (a === undefined || b === undefined || a === null || b === null) return false;
-	if (a.view !== b.view || a.kind !== b.kind || a.workspace !== b.workspace) return false;
-	return a.highest === b.highest && sameNames(a.between, b.between);
 }
 
 const NO_NAMES: readonly string[] = [];

@@ -49,7 +49,7 @@ async function answer(page: OpenedPage): Promise<{
 	rows?: Shown[];
 	moreAfter?: boolean;
 	placement?: string;
-	path?: Shown[];
+	path?: { readonly id: string }[];
 	row?: Shown;
 	children?: Shown[];
 	info?: Readonly<Record<string, unknown>>;
@@ -237,7 +237,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const located = await answer(w.page);
 			assert.deepEqual(
 				located.path!.map(({ id }) => id),
-				[w.team],
+				[w.pi, w.team],
 			);
 			assert.equal(located.row!.id, ledger);
 		});

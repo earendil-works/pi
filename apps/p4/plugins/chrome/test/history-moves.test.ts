@@ -31,10 +31,10 @@ const ACCOUNT_ME = ":is([data-account-popup], [data-account-sheet]) [data-accoun
 
 describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 	it("a menu's pick is one push on a wide viewport: the account menu, the View menu, the switcher, the corner", async () => {
-		await chromePage("anna", async (page, { A, C }) => {
+		await chromePage("anna", async (page, { pi, A, C }) => {
 			const { browser } = page;
 			await recordHistory(page);
-			await page.open(`/w/${A}/${C}?view=test-app.app`);
+			await page.open(`/w/${pi}/${A}/${C}?app=test-app.app`);
 			await browser.wait(`document.querySelector("[data-view-menu]") !== null`);
 			let seen = (await historyMoves(page)).length;
 			await browser.click("[data-account-menu]");
@@ -42,31 +42,32 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 			await at(page, "/me");
 			seen = await moved(page, seen, ["pushState"], "the account menu's own page");
 			await browser.back();
-			await at(page, `/w/${A}/${C}?view=test-app.app`);
+			await at(page, `/w/${pi}/${A}/${C}?app=test-app.app`);
 			await browser.click("[data-view-menu]");
 			await browser.click(`[data-view-popup] [data-view-choice="view:test-app.wide"]`);
-			await at(page, `/w/${C}?view=test-app.wide`);
+			await at(page, `/w/${pi}/${A}/${C}?view=test-app.wide`);
 			seen = await moved(page, seen, ["pushState"], "a View choice");
 			await browser.click("[data-switcher]");
+			// The app at its root on the path: the path kept, the app named, nothing resolved after.
 			await browser.click(`[data-switcher-root="${A}"]`);
-			await at(page, `/w/${A}?view=test-app.app`);
-			seen = await moved(page, seen, ["pushState", "replaceState"], "the switcher's root");
+			await at(page, `/w/${pi}/${A}/${C}?app=test-app.app`);
+			seen = await moved(page, seen, ["pushState"], "the switcher's root");
 			await browser.click("[data-switcher]");
 			await browser.click("[data-switcher-home]");
-			await at(page, "/?view=test-app.home");
+			await at(page, "/?app=test-app.global");
 			seen = await moved(page, seen, ["pushState", "replaceState"], "the switcher's Home");
-			await page.open(`/w/${A}?view=test-app.whole`);
+			await page.open(`/w/${pi}/${A}?view=test-app.whole`);
 			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 			seen = (await historyMoves(page)).length;
 			await browser.click("[data-corner-button]");
 			await browser.click(`[data-corner-popup] [data-view-choice="view:test-app.wide"]`);
-			await at(page, `/w/${A}?view=test-app.wide`);
+			await at(page, `/w/${pi}/${A}?view=test-app.wide`);
 			seen = await moved(page, seen, ["pushState"], "the corner's View choice");
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 			await browser.click("[data-corner-button]");
 			await browser.click(`[data-corner-popup] [data-crumb="${A}"]`);
-			await at(page, `/w/${A}?view=test-app.app`);
+			await at(page, `/w/${pi}/${A}?app=test-app.app`);
 			seen = await moved(page, seen, ["pushState", "replaceState"], "the corner's crumb");
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
@@ -80,10 +81,10 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 	it("a sheet's open is a push, its close a traversal, a pick from it a replace, on a phone", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A, C }) => {
+			async (page, { pi, A, C }) => {
 				const { browser } = page;
 				await recordHistory(page);
-				await page.open(`/w/${A}/${C}?view=test-app.app`);
+				await page.open(`/w/${pi}/${A}/${C}?app=test-app.app`);
 				await browser.wait(`document.querySelector("[data-place]") !== null`);
 				let seen = (await historyMoves(page)).length;
 				await browser.click("[data-place]");
@@ -94,22 +95,18 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 				seen = await moved(page, seen, ["traverseTo"], "the places sheet closed");
 				await browser.click("[data-place]");
 				await browser.click(`[data-places-sheet] [data-crumb="${A}"]`);
-				await at(page, `/w/${A}?view=test-app.app`);
-				seen = await moved(
-					page,
-					seen,
-					["pushState", "replaceState", "replaceState"],
-					"a crumb from the places sheet",
-				);
+				await at(page, `/w/${pi}/${A}?app=test-app.app`);
+				// The crumb keeps the app (at its root): nothing is resolved after the navigation.
+				seen = await moved(page, seen, ["pushState", "replaceState"], "a crumb from the places sheet");
 				await browser.click("[data-view-button]");
 				await browser.click(`[data-view-sheet-workspace] [data-view-choice="view:test-app.wide"]`);
-				await at(page, `/w/${A}?view=test-app.wide`);
+				await at(page, `/w/${pi}/${A}?view=test-app.wide`);
 				seen = await moved(page, seen, ["pushState", "replaceState"], "a choice from the View sheet");
 				await browser.click("[data-account-menu]");
 				await browser.click(ACCOUNT_ME);
 				await at(page, "/me");
 				seen = await moved(page, seen, ["pushState", "replaceState"], "the account sheet's own page");
-				await page.open(`/w/${A}?view=test-app.whole`);
+				await page.open(`/w/${pi}/${A}?view=test-app.whole`);
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				seen = (await historyMoves(page)).length;
 				await browser.click("[data-corner-button]");
@@ -171,7 +168,7 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				(page) =>
 					roundTrip(page, {
-						start: "/?view=test-app.home",
+						start: "/?app=test-app.global",
 						ready: "[data-account-menu]",
 						open: "[data-account-menu]",
 						pick: ACCOUNT_ME,
@@ -184,15 +181,15 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 		it(`Home, a workspace from the ${viewport.phone ? "places sheet" : "switcher"}, Back, Back leaves the page on ${width}`, async () => {
 			await chromePage(
 				"anna",
-				(page, { A }) =>
+				(page, { pi, A }) =>
 					roundTrip(page, {
-						start: "/?view=test-app.home",
+						start: "/?app=test-app.global",
 						ready: viewport.phone ? "[data-place]" : "[data-switcher]",
 						open: viewport.phone ? "[data-place]" : "[data-switcher]",
 						pick: viewport.phone
 							? `[data-places-sheet] [data-switcher-root="${A}"]`
 							: `[data-switcher-root="${A}"]`,
-						to: `/w/${A}?view=test-app.app`,
+						to: `/w/${pi}/${A}?app=test-app.app`,
 					}),
 				{ viewport },
 			);
@@ -201,13 +198,13 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 		it(`a workspace, a choice from the ${viewport.phone ? "View sheet" : "View menu"}, Back, Back leaves the page on ${width}`, async () => {
 			await chromePage(
 				"anna",
-				(page, { A, C }) =>
+				(page, { pi, A, C }) =>
 					roundTrip(page, {
-						start: `/w/${A}/${C}?view=test-app.app`,
+						start: `/w/${pi}/${A}/${C}?app=test-app.app`,
 						ready: viewport.phone ? "[data-view-button]" : "[data-view-menu]",
 						open: viewport.phone ? "[data-view-button]" : "[data-view-menu]",
 						pick: `${viewport.phone ? "[data-view-sheet-workspace]" : "[data-view-popup]"} [data-view-choice="view:test-app.wide"]`,
-						to: `/w/${C}?view=test-app.wide`,
+						to: `/w/${pi}/${A}/${C}?view=test-app.wide`,
 					}),
 				{ viewport },
 			);
@@ -255,7 +252,7 @@ describe("the chrome's history, an address typed", { skip: BROWSER_SKIP }, () =>
 				"anna",
 				async (page) => {
 					const { browser } = page;
-					await page.open("/?view=test-app.home");
+					await page.open("/?app=test-app.global");
 					await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 					const base = await browser.evaluate<string>("navigation.currentEntry.key");
 					if (sheet) {
@@ -286,7 +283,7 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 	it("a menu's pick navigates in the task of its click, with no frame painted", async () => {
 		await chromePage("anna", async (page) => {
 			const { browser } = page;
-			await page.open("/?view=test-app.home");
+			await page.open("/?app=test-app.global");
 			await browser.click("[data-account-menu]");
 			await browser.settled("[data-account-popup]");
 			await holdFrames(browser);
@@ -304,7 +301,7 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 			"anna",
 			async (page) => {
 				const { browser } = page;
-				await page.open("/?view=test-app.home");
+				await page.open("/?app=test-app.global");
 				await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 				await holdFrames(browser);
 				assert.equal(
@@ -329,16 +326,16 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 
 	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
 	it("an open menu closes when the person goes Back", async () => {
-		await chromePage("anna", async (page, { A }) => {
+		await chromePage("anna", async (page, { pi, A }) => {
 			const { browser } = page;
-			await page.open("/?view=test-app.home");
+			await page.open("/?app=test-app.global");
 			await browser.click("[data-switcher]");
 			await browser.click(`[data-switcher-root="${A}"]`);
-			await at(page, `/w/${A}?view=test-app.app`);
+			await at(page, `/w/${pi}/${A}?app=test-app.app`);
 			await browser.click("[data-account-menu]");
 			await browser.settled("[data-account-popup]");
 			await browser.back();
-			await at(page, "/?view=test-app.home");
+			await at(page, "/?app=test-app.global");
 			await browser.wait(`document.querySelector("[data-account-popup]") === null`);
 		});
 	});

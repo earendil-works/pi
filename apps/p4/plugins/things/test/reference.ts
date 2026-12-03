@@ -15,7 +15,7 @@ export type Caller =
 
 /**
  * What a caller gets for one thing: its kind, version, ticks (sorted), depth and name, or nothing; on a workspace's own
- * thing also the workspaces above it the caller is present in, what they may make there, and the app it inherits.
+ * thing also the workspaces above it the caller is present in, and what they may make there.
  */
 export type Answer =
 	| {
@@ -27,13 +27,6 @@ export type Answer =
 			readonly implements: string;
 			readonly above?: string[];
 			readonly makes?: string[];
-			readonly app?: {
-				view: string;
-				kind: string;
-				workspace: string;
-				highest: string;
-				between: string[];
-			} | null;
 	  }
 	| undefined;
 
@@ -42,8 +35,8 @@ type Makers = "anyone" | "people" | "plugin";
 
 /**
  * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's (thing kind's or
- * workspace kind's) makers, whether it gives agents a tick, the interface it implements, and a workspace kind's `leaf`,
- * `madeIn` and `app`.
+ * workspace kind's) makers, whether it gives agents a tick, the interface it implements, and a workspace kind's `leaf`
+ * and `madeIn`.
  */
 export type MakeKinds = readonly {
 	readonly name: string;
@@ -53,7 +46,6 @@ export type MakeKinds = readonly {
 	readonly workspace?: {
 		readonly leaf: boolean;
 		readonly madeIn?: readonly string[];
-		readonly app?: string;
 		/** Its guests defaults: the workspace ticks and Make ticks a Guests group gets where Everyone has them. */
 		readonly guests?: readonly string[];
 	};
@@ -270,7 +262,7 @@ function wayTo(all: Everything, workspace: string): Everything["workspaces"] | u
 /**
  * The rules on workspace `workspace`'s own thing (item 88): its grants written at itself; anyone counted there is let
  * in, with zero ticks too (decision 146: presence lets into a workspace); the workspaces above the caller is present
- * in (item 96). The owner gets every workspace tick. Also what they may make there and the app it inherits (target §8).
+ * in (item 96). The owner gets every workspace tick. Also what they may make there (target §8).
  */
 export function ownFrom(
 	all: Everything,
@@ -288,14 +280,10 @@ export function ownFrom(
 	const here = workspaceKindOf(all, workspace);
 	const owner = isOwner(all, caller);
 	const above: string[] = [];
-	const present = new Map<string, boolean>([[workspace, true]]);
 	for (const step of way.slice(0, -1).reverse()) {
 		const state = walk(all, kinds, step.id, step.id);
-		const here = owner || counted(all, caller, state).length > 0;
-		present.set(step.id, here);
-		if (here) above.push(step.id);
+		if (owner || counted(all, caller, state).length > 0) above.push(step.id);
 	}
-	const extra = { app: appFrom(all, way, present, makeKinds) };
 	const named = namedOf(caller);
 	const grants = all.grants.filter((g) => g.workspace === workspace && g.thing === workspace);
 	// A Make tick covers a kind when it names every kind, the kind, or its interface.
@@ -312,7 +300,7 @@ export function ownFrom(
 			)
 			.map(([tick]) => tick);
 		const makes = makesFrom(makeKinds, here, "person", (k) => !takenFromNamed.some((tick) => covers(tick, k)));
-		return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes, ...extra };
+		return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes };
 	}
 	const state = walk(all, kinds, workspace, workspace);
 	const parties = counted(all, caller, state);
@@ -357,7 +345,7 @@ export function ownFrom(
 			return given && !rows.some((g) => !g.gives && covers(g.tick, k));
 		});
 	});
-	return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes, ...extra };
+	return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes };
 }
 
 /**
@@ -379,30 +367,6 @@ function makesFrom(
 		.filter((kind) => kind.workspace === undefined || (holds && (kind.workspace.madeIn ?? [here]).includes(here)))
 		.filter((kind) => offered(kind))
 		.map((kind) => kind.name);
-}
-
-/**
- * The app the last workspace of `way` inherits: the nearest at or above whose workspace kind declares one, the highest
- * from there down where the caller is present (`present`), the workspace kinds strictly between.
- */
-function appFrom(
-	all: Everything,
-	way: Everything["workspaces"],
-	present: ReadonlyMap<string, boolean>,
-	makeKinds: MakeKinds,
-): NonNullable<Answer>["app"] {
-	const appOf = (id: string) => makeKinds.find((k) => k.name === workspaceKindOf(all, id))?.workspace?.app;
-	const up = [...way].reverse();
-	const at = up.findIndex((w) => appOf(w.id) !== undefined);
-	if (at < 0) return null;
-	const down = up.slice(0, at + 1).reverse();
-	return {
-		view: appOf(down[0]!.id)!,
-		kind: workspaceKindOf(all, down[0]!.id),
-		workspace: down[0]!.id,
-		highest: down.find((w) => present.get(w.id) === true)!.id,
-		between: down.slice(1, -1).map((w) => workspaceKindOf(all, w.id)),
-	};
 }
 
 /** The rules for one thing: an answer only with at least one tick (decision 146). */
