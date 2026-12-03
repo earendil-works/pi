@@ -17,7 +17,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [an interface](#i-want-many-kinds-behind-one-contract-an-interface)
 - Workspaces: [a workspace kind](#i-want-a-workspace-kind) · [an app](#i-want-an-app) ·
   [an app's sidebar that stays loaded](#i-want-my-apps-sidebar-to-stay-loaded) ·
-  [another transcript or a header item in the coding app](#i-want-another-transcript-or-a-header-item-in-the-coding-app) ·
+  [another transcript or a header item in the coding
+  app](#i-want-another-transcript-or-a-header-item-in-the-coding-app) ·
   [a settings screen per level in my app](#i-want-a-settings-screen-per-level-in-my-app)
 - Making things: [from server code](#i-want-to-make-a-thing-from-server-code) ·
   [from the page](#i-want-to-make-a-thing-from-the-page)
@@ -889,8 +890,8 @@ const above = useManagedThings(level, { from: "above" });
   and the lists shouldn't re-render with it.
 - A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, "settings")`.
 
-See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens), [§18](target-api.md#18-reusing-built-ins)
-(`ThingPart`'s `readOnly`); tutorial [ch12](tutorial/12-an-app.md).
+See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
+[§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`); tutorial [ch12](tutorial/12-an-app.md).
 
 ---
 

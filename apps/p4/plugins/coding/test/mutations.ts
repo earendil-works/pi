@@ -1,15 +1,15 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the coding app's rules (ERNDL-1275, 1277, 1278): the
-// project's fixed Defaults from its make input and the nearest defaults, the machine rule at its make, the main area
-// by focus, the first-login condition, the rail's levels and sessions and their orders, inert rows as text, a level on
-// the path opened and then kept, the rows' full-path address with the app kept, a level's own sort, the rail kept while
-// the page loads, an archived focus shown in the app, the sheets' one make and their late makes, an open dropped at its
+// project's fixed Defaults from its make input and the nearest defaults, the machine rule at its make, the main area by
+// focus, the first-login condition, the rail's levels and sessions and their orders, inert rows as text, a level on the
+// path opened and then kept, the rows' full-path address with the app kept, a level's own sort, the rail kept while the
+// page loads, an archived focus shown in the app, the sheets' one make and their late makes, an open dropped at its
 // entry's first departure, an app kept only at the address it drew, what counts as a Coding for the starter, the drawer
 // closed on widening, the registry's slot rule and header order, the read mark written by the frame with the rise
 // refusal taken as done, the chip's Configure gate and its refusal, code mode's card with its result, and the flat
-// settings screens (ERNDL-1279: the gears in the app's piece, the phone start's, a hosted thing's its own Settings face,
-// All settings, `~settings` on a thing, the effective thing, read-only from above and its drafts, Override here where
-// none applies and its prefill, Use inherited's ticks, From above's Hide switches, the Adds, hidden providers, the
-// picker with no models left).
+// settings screens (ERNDL-1279: the gears in the app's piece, the phone start's, a hosted thing's its own Settings
+// face, All settings, `~settings` on a thing, the effective thing, read-only from above and its drafts, Override here
+// where none applies and its prefill, Use inherited's ticks, From above's Hide switches, the Adds, hidden providers,
+// the picker with no models left).
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 

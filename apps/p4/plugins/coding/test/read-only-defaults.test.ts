@@ -1,7 +1,8 @@
 // The session defaults shown read-only on the coding app's settings screens (ERNDL-1279; target §20 rule 2; §18's
-// ModelPicker): a form turned read-only (Use inherited of a thing linked here and above, Edit revoked) drops the unsaved
-// edit and shows the stored value; the chosen model still shows when its last provider is hidden; the picker's sheet
-// lost while open gives its history entry back, also when a provider stays but its account offers no model any more.
+// ModelPicker): a form turned read-only (Use inherited of a thing linked here and above, Edit revoked) drops the
+// unsaved edit and shows the stored value; the chosen model still shows when its last provider is hidden; the picker's
+// sheet lost while open gives its history entry back, also when a provider stays but its account offers no model any
+// more.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

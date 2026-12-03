@@ -1596,9 +1596,9 @@ builds it.
        pending input. Thing kinds keep their hooks, a fixed thing's kind's `made` included. Rejected: keeping an
        after-commit path, retried until done, that no workspace kind uses. Starter things that aren't fixed, and work
        after a workspace's make, come back as their own design ([ERNDL-1408 p4: starter things an app's workspace comes
-       with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)). Where the coding
-       app asks for its first login, and what reads a project's start folder (its make input), both of which `made` did:
-       answered by 210.
+       with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)). Where the
+       coding app asks for its first login, and what reads a project's start folder (its make input), both of which
+       `made` did: answered by 210.
      - Private creation and `requires` stay: the workspace, its switches, its maker's rows and its fixed things in one
        commit, the requirements rechecked in it.
 196. DECIDED (Mario, 2026-12-02: "stuff on agent seems fine"; the main session's answers on the plan; built with
@@ -2143,9 +2143,10 @@ builds it.
 ## The coding app built (ERNDL-1275, ERNDL-1277, ERNDL-1278, 2026-12-03)
 
 210. DECIDED (the main session on the plans of [ERNDL-1275 The coding and project workspace kinds and the app
-     view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 The rail](https://linear.app/earendil/issue/ERNDL-1277)
-     and [ERNDL-1278 The session pane and tool cards](https://linear.app/earendil/issue/ERNDL-1278); Mario for the app
-     holding its chrome and the Active section): **what the coding app promises.** Answers 195's open point.
+     view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 The
+     rail](https://linear.app/earendil/issue/ERNDL-1277) and [ERNDL-1278 The session pane and tool
+     cards](https://linear.app/earendil/issue/ERNDL-1278); Mario for the app holding its chrome and the Active section):
+     **what the coding app promises.** Answers 195's open point.
      - **A project's start folder is its fixed Defaults:** the project's make input (a full path, the machine, the
        model) becomes one `sessions.defaults` thing, fixed in the project, made in its own commit; fields left out come
        from the nearest defaults above, read as the server; the maker must be able to use the machine at the make and
@@ -2178,12 +2179,12 @@ builds it.
        and a Coding removed or archived once the record is written never comes back. A failed record write after the
        make makes no second while that Coding stands, archived or not; one removed before the next pass leaves no Coding
        and no record, so it is made again. Rejected: ERNDL-1408's starter things (they ride a workspace's own make, and
-       Pi is never made); a kind's `one` (made again whenever deleted); "no workspace below Pi" as the test of a fresh Pi
-       (it would depend on what other plugins made first); a receipt of the make that outlives a removal (machinery for
-       a removal racing the record's write).
-     - **The page keeps the app it showed while the next address loads**, and an app's target that turns unreadable at the
-       address the app drew it at (target, path, app and piece) stays in the app, which shows it unavailable itself: an
-       app's frame (its rail) survives every move inside it. A pending open of the view host is dropped at the first
+       Pi is never made); a kind's `one` (made again whenever deleted); "no workspace below Pi" as the test of a fresh
+       Pi (it would depend on what other plugins made first); a receipt of the make that outlives a removal (machinery
+       for a removal racing the record's write).
+     - **The page keeps the app it showed while the next address loads**, and an app's target that turns unreadable at
+       the address the app drew it at (target, path, app and piece) stays in the app, which shows it unavailable itself:
+       an app's frame (its rail) survives every move inside it. A pending open of the view host is dropped at the first
        departure from the entry it was asked from (Back from a sheet included; a return doesn't revive it).
 
 ## The flat settings screens built (ERNDL-1279, 2026-12-03)
@@ -2195,10 +2196,11 @@ builds it.
        level the main area shows, at `-/~settings` (a history entry; Back returns), also above the phone's rail at the
        app's start; "All settings" opens the level's base Settings face. A thing the app hosts has no level screen: its
        gear opens its own Settings face. `~settings` on a thing's address falls back to the main area in place.
-     - **Generic:** the screen imports no kind. What applies is, per kind that stacks `nearest` (`ThingKindsView`, now in
-       `/v1`), the last row of `useThings(level)` not hidden there; a kind the reader may make there with none applying
-       is listed too, with Override here. Here lists the other things linked there with their Settings parts; Model
-       providers the providers reaching it; From above the management listing with Hide switches; People `WhoIsHere`.
+     - **Generic:** the screen imports no kind. What applies is, per kind that stacks `nearest` (`ThingKindsView`, now
+       in `/v1`), the last row of `useThings(level)` not hidden there; a kind the reader may make there with none
+       applying is listed too, with Override here. Here lists the other things linked there with their Settings parts;
+       Model providers the providers reaching it; From above the management listing with Hide switches; People
+       `WhoIsHere`.
      - **Writing only at the level:** a thing from above shows its values read-only (`ThingPart`'s `readOnly`, handed to
        the kind's Settings part as `ThingSettingsProps`); rejected: its part as is (an Edit holder would change Coding's
        defaults from a session's screen). Override here is `AddThing` narrowed to the kind, its own make step, which

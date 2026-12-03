@@ -1,12 +1,12 @@
-// The session defaults' form (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field set
-// (`null` a value of each): the model new sessions start with (the model picker over the models a new session's agents
-// there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine the
-// person may use there), and whether people from above see them; the view they open with is kept as it is (a new
+// The session defaults' form (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field
+// set (`null` a value of each): the model new sessions start with (the model picker over the models a new session's
+// agents there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine
+// the person may use there), and whether people from above see them; the view they open with is kept as it is (a new
 // one's from the nearest above). It shows the live value and keeps only what the person changed, so a save writes their
 // changes over the value as it is then (another editor's change to a field they left alone stays). The kind's make step
 // (`DefaultsMake`: prefilled from the nearest defaults above, Next hands the input on) and its Settings part
-// (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and phone
-// alike.
+// (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and
+// phone alike.
 
 import {
 	Button,
@@ -34,7 +34,7 @@ import type { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
-/** What a defaults thing starts with where none is above: no model, a folder of its own, shared, the kind's own view. */
+/** What a defaults thing starts with where none is above: no model, a folder of its own, shared, its kind's view. */
 const NEW_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
 /**

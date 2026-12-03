@@ -1,7 +1,7 @@
 // The coding app's page tests' world: a test server with the built-in plugins (the coding plugin among them) and the
 // test model provider, a page signed in as the machine's owner (Anna), a guest of Deploy fix (Kim) or a member of p3
-// (Leo), and Pi > Coding (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus a
-// session right in Coding; the ids and the paths the cases open.
+// (Leo), and Pi > Coding (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus
+// a session right in Coding; the ids and the paths the cases open.
 
 import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
 import { type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";

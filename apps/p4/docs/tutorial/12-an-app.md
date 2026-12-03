@@ -9,8 +9,8 @@ level's `children` and a Selection, held by the app's frame, with the read mark 
 sessions in lists: read marks, unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276);
 the session frame with the app's own registry of session parts. Coding's fixed coding tools and subagents come with
 their kinds ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268),
-[ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned); the flat settings screens come with [ERNDL-1279 p4:
-Coding app: flat settings screens](https://linear.app/earendil/issue/ERNDL-1279); kinds that declare no
+[ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned); the flat settings screens come with
+[ERNDL-1279 p4: Coding app: flat settings screens](https://linear.app/earendil/issue/ERNDL-1279); kinds that declare no
 view ids [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404) (planned).
 
 ## The use case
@@ -61,12 +61,14 @@ that session only.
       <div class="h">Settings of Coding <span class="btn">All settings</span></div>
       <div class="h">Applies here · Session defaults</div>
       <div class="row">Defaults <span class="muted">from Pi</span></div>
-      <div class="row">Model <span class="chip">none</span> Where <span class="chip">a folder of its own</span> Shared <span class="switch on"></span></div>
+      <div class="row">Model <span class="chip">none</span> Where <span class="chip">a folder of its own</span>
+        Shared <span class="switch on"></span></div>
       <div class="row"><span class="btn">Override here</span></div>
       <div class="h">Here</div>
       <div class="row"><span class="badge k-notes">I</span> Base instructions</div>
       <div class="h">Model providers</div>
-      <div class="row">OpenAI (anna@…) <span class="muted">set here</span> <span class="btn">Add a model provider</span></div>
+      <div class="row">OpenAI (anna@…) <span class="muted">set here</span>
+        <span class="btn">Add a model provider</span></div>
       <div class="note">From above and People follow; a session's screen is the same, at its level (next mock).</div>
     </div>
   </div>
@@ -77,7 +79,8 @@ that session only.
 
 ```mock
 <div class="win">
-  <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b></span><span class="who">Anna · Coding ▾</span></div>
+  <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b></span>
+    <span class="who">Anna · Coding ▾</span></div>
   <div class="body">
     <div class="h">From above</div>
     <div class="row"><span class="switch on"></span> Coding tools <span class="muted">· from Coding</span></div>
@@ -194,7 +197,8 @@ the app's frame, the rail drawing from them.*
 ```mermaid
 flowchart TB
   subgraph PAGE["Page · Leo"]
-    FRAME["the app's frame<br/><small>useWorkspace(level).children, useSelection(ActiveSessions, { under: coding })</small>"]
+    FRAME["the app's frame<br/><small>useWorkspace(level).children,
+      useSelection(ActiveSessions, { under: coding })</small>"]
     RAIL["the rail<br/><small>sidebar or drawer: renders what the frame holds</small>"]
   end
   subgraph SERVER["Server"]
@@ -288,7 +292,9 @@ frame, and the settings screen. The transcript and its composer are the transcri
 // coding/contract.ts: the coding plugin's workspace kinds: Coding (shared things, projects and sessions below) and a
 // project with a start folder.
 
-import { defineWorkspace, makeTick, ModelChoiceOrNull, NotesKind, obj, opt, SessionWorkspace, type Static, str } from "@earendil-works/p4/v1";
+import {
+  defineWorkspace, makeTick, ModelChoiceOrNull, NotesKind, obj, opt, SessionWorkspace, type Static, str,
+} from "@earendil-works/p4/v1";
 
 /** Coding: projects and sessions below it; everyone present may make a project or a session right here. */
 export const Coding = defineWorkspace("coding.coding", {
@@ -388,14 +394,15 @@ export default defineFacet((host) => {
 // excerpt: coding/project.ts: the project's making turns its make input into its fixed Defaults
 workspaceServer(host, Project, {
   making: async ({ parent, input, by }, ctx) => {
-    const above = await nearestDefaults(parent, ctx);             // the sessions plugin's: the nearest above, as the server
+    const above = await nearestDefaults(parent, ctx);             // the sessions plugin's nearest above, the server's
     const machine = input.machine ?? (await thisDevice(ctx));       // This device's, refused when there is none
     const caller = callerOf(by);
     if (caller.kind !== "server")                                    // the machine rule, now and at the commit
       checkMachine(machine, caller, await machineAnswer(await ctx.get(Things, {}), parent, machine, caller, ctx));
     const tick = machineTick(caller);
     const model = input.model !== undefined ? input.model : above.model;
-    const defaults = { model, location: { machine, folder: input.folder }, shared: above.shared, opensWith: above.opensWith };
+    const location = { machine, folder: input.folder };
+    const defaults = { model, location, shared: above.shared, opensWith: above.opensWith };
     return {
       requires: [
         ...(tick === undefined ? [] : [{ kind: "answer", workspace: parent, thing: machine, caller, tick } as const]),
@@ -410,7 +417,9 @@ workspaceServer(host, Project, {
 ```ts
 // coding/views.ts: the rail's Selection, shared by the server (which registers it) and the page (which names it).
 
-import { anyOf, attention, defineSelection, ReadAt, SessionSummary, SessionWorkspace, unread } from "@earendil-works/p4/v1";
+import {
+  anyOf, attention, defineSelection, ReadAt, SessionSummary, SessionWorkspace, unread,
+} from "@earendil-works/p4/v1";
 
 /** The sessions below Coding that are working, failed or unread for the reader, newest activity first. */
 export const ActiveSessions = defineSelection("coding.active-sessions", {
@@ -441,7 +450,9 @@ export const ActiveSessions = defineSelection("coding.active-sessions", {
 // to Coding, and the app's own registry of a session's parts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { appView, CodeIcon, CodingSessionParts, FolderIcon, pluginTitle, workspacePage } from "@earendil-works/p4/v1/web";
+import {
+  appView, CodeIcon, CodingSessionParts, FolderIcon, pluginTitle, workspacePage,
+} from "@earendil-works/p4/v1/web";
 import { CodingApp } from "./coding-app.tsx";
 import { Coding, Project } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -540,21 +551,31 @@ project's screen, anything else's own view hosted, or the start.
 
 ```tsx
 // excerpt: coding/coding-app.tsx
-export function CodingApp({ root, path, focus, route }: AppProps) {
+export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
   const { t } = useMessages(messages);
-  if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;   // ?app=coding.app with no Coding on the path
+  if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;   // ?app= with no Coding on the path
   const rootPath = path.slice(0, path.findIndex((row) => row.id === root) + 1);
   return (
-    <RailTreeProvider focus={focus} path={path} rootPath={rootPath}>
-      <AppFrame rail={<Rail />} start={focus === null}>
-        <Main focus={focus} path={path} root={root} route={route} />
-      </AppFrame>
+    // One rail per root: another Coding's starts afresh.
+    <RailTreeProvider focus={focus} key={root} path={path} rootPath={rootPath}>
+      <SettingsOpener.Provider value={() => route.go("settings")}>   {/* every gear: the level's screen, ~settings */}
+        <AppFrame rail={<Rail />} start={focus === null && route.value === "main"}
+          startActions={<StartGear root={root} />}>
+          <Main focus={focus} path={path} root={root} route={route} />
+        </AppFrame>
+      </SettingsOpener.Provider>
     </RailTreeProvider>
   );
 }
 
 /** The main area by the focus; the focus's own path row (the path ends at it) tells its kind. */
-function Main({ root, path, focus, route }: { root: string; path: readonly PathRow[]; focus: Target | null; route: ViewRoute<undefined> }) {
+function Main({ root, path, focus, route }: {
+  root: string; path: readonly PathRow[]; focus: Target | null; route: ViewRoute<CodingRoute>;
+}) {
+  if (route.value === "settings" && (focus === null || focus.kind === "workspace")) {
+    const level = focus === null ? root : focus.workspace;
+    return <SettingsScreen key={level} level={level} />;
+  }
   if (focus === null) return <Start path={path} root={root} />;
   if (focus.kind === "workspace") {
     const kind = path.at(-1)!.kind;
@@ -576,7 +597,7 @@ const LevelHolder = memo(function LevelHolder({ id, open, expanded, publish }: L
   useEffect(() => () => publish(id, undefined), [id, publish]);
   return children?.filter((row) => row.kind !== SessionWorkspace.name).map((row) => (
     <LevelHolder key={row.id} id={row.id} expanded={expanded} publish={publish}
-      open={row.presence.kind === "inert" || expanded(row.id)} />    // an inert level is the way to the reader's presence
+      open={row.presence.kind === "inert" || expanded(row.id)} />    // an inert level leads to the reader's presence
   ));
 });
 // in RailTreeProvider: the Active Selection on the app's own screen, one list for the app's whole life
@@ -599,7 +620,9 @@ export function RailLevel({ id, ids }: { id: string; ids: readonly string[] }) {
           <LevelRow key={row.id} ids={ids} level={levels.get(row.id)} row={row} selected={row.id === selected}
             open={row.presence.kind === "inert" || expanded(row.id)} toggle={toggle} />
         ))}
-        {sessions.map((row) => <SessionRow key={row.id} ids={ids} Mark={Mark} row={row} selected={row.id === selected} />)}
+        {sessions.map((row) => (
+          <SessionRow key={row.id} ids={ids} Mark={Mark} row={row} selected={row.id === selected} />
+        ))}
       </SideNavigation.List>
     </SideNavigation.Root>
   );
@@ -607,7 +630,9 @@ export function RailLevel({ id, ids }: { id: string; ids: readonly string[] }) {
 
 // excerpt: coding/rail-row.tsx: a row is a link to its full path, the app kept: one push, no Locate
 const path = targetPath([...ids, row.id], { kind: "workspace", workspace: row.id }, { kind: "app", app: "coding.app" });
-<SideNavigation.Link active={selected} href={path} onClick={(event) => followLink(event, path)}>{row.name}</SideNavigation.Link>
+<SideNavigation.Link active={selected} href={path} onClick={(event) => followLink(event, path)}>
+  {row.name}
+</SideNavigation.Link>
 ```
 
 - **The rail renders only what the frame holds:** a level is its workspace's `children`, whole and live (`ChildRow {
@@ -660,7 +685,7 @@ export function SessionFrame({ session }: { session: string }) {
   const { Transcript, Composer, header } = frameParts(entries);     // the coding app's rule
   return (
     <div className={styles.frame}>
-      <SessionHeader items={header} session={session} workspace={held} />   // ☰ on a phone, mark, name, chip, gear, items
+      <SessionHeader items={header} session={session} workspace={held} />   // ☰ (phone), mark, name, chip, gear, items
       <Transcript conversation={MAIN_CONVERSATION} onShown={onShown} session={session} />
       <Composer conversation={MAIN_CONVERSATION} session={session} />
     </div>
@@ -726,10 +751,12 @@ export function SettingsScreen({ level }: { level: string }) {
   const of = { level, rows, kinds, makes, ws };
   return (
     <>
-      <Button onClick={() => host.openTarget({ kind: "workspace", workspace: level }, "settings")}>{t("allSettings")}</Button>
+      <Button onClick={() => host.openTarget({ kind: "workspace", workspace: level }, "settings")}>
+        {t("allSettings")}
+      </Button>
       <AppliesHere {...of} />      {/* the effective thing of each kind that stacks nearest */}
       <HereThings {...of} />       {/* the other things linked here, each with its Settings part; Add */}
-      <ModelProviders {...of} />   {/* the rows implementing ModelProviderV1, with FromLabel; AddThing over the interface */}
+      <ModelProviders {...of} />   {/* the rows implementing ModelProviderV1, FromLabel; AddThing over it */}
       <ContextList level={level} ws={ws} />   {/* From above: the management listing, a Hide switch each */}
       <WhoIsHere workspace={level} />
     </>
@@ -742,7 +769,8 @@ export function SettingsScreen({ level }: { level: string }) {
 // the reader may make here with none applying is listed too (row undefined), so Override here stays offered
 const nearest = new Map<string, ThingListRow | undefined>();
 for (const row of rows) if (!row.hidden && kinds[row.kind]?.stacking === "nearest") nearest.set(row.kind, row);
-for (const kind of makes ?? []) if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);
+for (const kind of makes ?? [])
+  if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);
 
 // one kind's entry: row undefined says "None applies here."
 const here = row !== undefined && row.from === null;
@@ -750,7 +778,9 @@ const link = here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : un
 {row && <FromLabel from={row.from} />}
 {row && <ThingPart workspace={level} thing={row.id} part="Settings" readOnly={!here} />}  // from above: values only
 {!here && mayMake(makes, { name: kind }) && <Button onClick={() => setOverriding(true)}>{t("overrideHere")}</Button>}
-{link && <Button onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.id }, ctx))}>{t("useInherited")}</Button>}
+{link && (
+  <Button onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.id }, ctx))}>{t("useInherited")}</Button>
+)}
 {overriding && <AddThing workspace={level} of={{ of: "thing", name: kind }} onAdded={close} onClose={close} />}
 ```
 
@@ -759,7 +789,8 @@ const link = here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : un
 export function DefaultsMake({ workspace, onReady }: MakeProps<{ readonly defaults: SessionDefaults }>) {
   const { defaults, known } = useNearestDefaults(workspace);         // useThings' last row not hidden, read with Read
   if (!known) return null;
-  return <DefaultsForm value={defaults ?? NEW_DEFAULTS} done={t("next")} onDone={(chosen) => onReady({ defaults: chosen })} workspace={workspace} />;
+  const onDone = (chosen: SessionDefaults) => onReady({ defaults: chosen });
+  return <DefaultsForm value={defaults ?? NEW_DEFAULTS} done={t("next")} onDone={onDone} workspace={workspace} />;
 }
 // its Settings part gets readOnly with the other ThingSettingsProps: no Save then
 export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
