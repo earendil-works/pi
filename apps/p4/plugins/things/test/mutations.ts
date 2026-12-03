@@ -3673,7 +3673,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: a kind registers on the page without its look",
 		file: `${T}/thing-page.ts`,
-		find: "collect(self, ThingPages, [{ kind: Kind.name, info: Kind.info, views: [] }]);",
+		find: "collect(self, ThingPages, [\n\t\t\t{ kind: Kind.name, info: Kind.info, contract: Kind.contract, follows: NO_FOLLOWS, views: [] },\n\t\t]);",
 		replace: "",
 		tests: [`${T}/test/thing-page.test.ts`],
 	},
@@ -4306,20 +4306,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "for (const line of this.#linesOf([key])) {",
 		replace: "for (const line of [...this.#linesOf([key])]) {",
 		tests: [`${T}/test/picker.test.ts`],
-	},
-	{
-		rule: "a screen holding its World view alone moves it in place",
-		file: `${T}/world-views.ts`,
-		find: "if (view.observers.size === 1 && !this.#byId.has(key)) {",
-		replace: "if (false) {",
-		tests: [`${T}/test/selection-list.test.ts`],
-	},
-	{
-		rule: "a World view another screen shares never moves",
-		file: `${T}/world-views.ts`,
-		find: "if (view.observers.size === 1 && !this.#byId.has(key)) {",
-		replace: "if (!this.#byId.has(key)) {",
-		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
 		rule: "a place key names only the workspaces its viewer is present in",

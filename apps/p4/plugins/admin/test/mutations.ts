@@ -43,8 +43,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: the Plugins tab holds control.plugins for an owner only",
 		file: `${A}/plugins-tab.tsx`,
-		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
-		replace: "useHeld(ControlPlugins, {})",
+		find: "useHeld(ControlPlugins, owner ? {} : undefined,",
+		replace: "useHeld(ControlPlugins, {},",
 		tests: [`${A}/test/plugins-tab.test.ts`],
 		fails: "a non-owner never holds control.plugins",
 	},
