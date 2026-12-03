@@ -624,6 +624,117 @@ describe("the session's work ended", () => {
 		}
 	});
 
+	// Astra, ERNDL-1250 close delta: a restore while the close waited for a tool's cleanup made the settings follower
+	// commit to the closed Durable.
+	for (const replay of ["safe", "unsafe"] as const) {
+		it(`stays ended for this Durable's life: a restore during the close writes nothing to it (${replay} tool)`, async () => {
+			let calls = 0;
+			const entered = Promise.withResolvers<void>();
+			const cancelled = Promise.withResolvers<void>();
+			const cleanup = Promise.withResolvers<void>();
+			const Echo = defineThing("test.echo", { version: 1, ticks: {}, input: obj({}) });
+			const echo = defineTool({
+				name: "echo_call",
+				description: "Records a call.",
+				direct: true,
+				replay,
+				parameters: obj({}),
+				execute: async (_args, _api, ctx) => {
+					const call = ++calls;
+					if (call === 1) {
+						entered.resolve();
+						await untilAborted(ctx);
+						cancelled.resolve();
+						await cleanup.promise;
+					}
+					return { output: [{ type: "text", text: `call ${call}` }] };
+				},
+			});
+			const worldAt = (at?: string) =>
+				harnessWorld(context, {
+					settings: SETTINGS,
+					holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Echo.name]: [] }),
+					facets: [partFacet("test.echo", Echo, () => ({ tools: [echo] }))],
+					...(at === undefined ? {} : { at }),
+				});
+			const first = await worldAt();
+			world = first;
+			try {
+				const harness = await first.harness(context);
+				FAUX.setResponses([fauxAssistantMessage([fauxToolCall("echo_call", {})], { stopReason: "toolUse" })]);
+				const running = await harness.submit(undefined, { text: "call", requestId: "r-call" }, context);
+				await entered.promise;
+				const queued = await harness.submit(undefined, { text: "after it", requestId: "r-after" }, context);
+				first.settle({ ...SETTINGS, ended: true });
+				await cancelled.promise;
+				// Restored while the close waits for the tool: new settings, which this harness must not write.
+				first.settle({ ...SETTINGS, model: { ...CHOICE, thinking: "high" } });
+				await assert.rejects(
+					harness.submit(undefined, { text: "late", requestId: "r-late" }, context),
+					(error) => isChordError(error, "forbidden") && /work ended/.test(error.message),
+				);
+				cleanup.resolve();
+				await eventually(
+					() => first.closes(),
+					(count) => count === 1,
+				);
+				assert.deepEqual(
+					first.errors.filter((error) => error.kind === "routine_failed"),
+					[],
+				);
+				await first.stop(context);
+				FAUX.setResponses([fauxAssistantMessage("resumed"), fauxAssistantMessage("after")]);
+				world = await worldAt(first.path);
+				const resumed = await world.harness(context);
+				assert.equal(await settled(resumed, running), "done");
+				assert.equal(await settled(resumed, queued), "done");
+				assert.equal(calls, replay === "safe" ? 2 : 1);
+			} finally {
+				cleanup.resolve();
+				if (world !== first) await first.close(context);
+			}
+		});
+	}
+
+	it("closes Durable and stops the worker when the work has ended before the harness opened", async () => {
+		world = await harnessWorld(context, { settings: { ...SETTINGS, ended: true }, holding: holdingOf({}) });
+		await world.harness(context);
+		await eventually(
+			() => world!.closes(),
+			(count) => count === 1,
+		);
+	});
+
+	// Astra, ERNDL-1250 close delta: a send whose lookup returned after the end and a restore fell through to Durable's
+	// plain "Session is closed".
+	it("refuses, typed, a send whose conversation lookup returns after the end and a restore", async (t) => {
+		world = await harnessWorld(context, { settings: SETTINGS, holding: holdingOf({}) });
+		const harness = await world.harness(context);
+		const looked = Promise.withResolvers<void>();
+		const unblock = Promise.withResolvers<void>();
+		const root = harness.durable.root.bind(harness.durable);
+		t.mock.method(harness.durable, "root", async (...args: Parameters<typeof root>) => {
+			const target = await root(...args);
+			looked.resolve();
+			await unblock.promise;
+			return target;
+		});
+		try {
+			const pending = harness.submit(undefined, { text: "across the end", requestId: "r-across" }, context);
+			await looked.promise;
+			world.settle({ ...SETTINGS, ended: true });
+			await eventually(
+				() => world!.closes(),
+				(count) => count === 1,
+			);
+			world.settle(SETTINGS);
+			unblock.resolve();
+			await assert.rejects(pending, (error) => isChordError(error, "forbidden") && /work ended/.test(error.message));
+		} finally {
+			unblock.resolve();
+		}
+	});
+
 	// Astra, ERNDL-1250 non-core round: a send whose conversation lookup returned after the end was submitted and ran.
 	it("refuses a send whose conversation lookup returns after the work ended", async (t) => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });

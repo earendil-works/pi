@@ -319,6 +319,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RUNTIME,
 	},
 	{
+		rule: "the end stays for this Durable's life: no settings follow after a restore",
+		file: `${H}/runtime.ts`,
+		find: "(over() ? undefined : opened.value.settings.follow(ctx))",
+		replace: "(ended.value ? undefined : opened.value.settings.follow(ctx))",
+		tests: RUNTIME,
+	},
+	{
+		rule: "the end stays for this Durable's life: a send refused, typed, after a restore",
+		file: `${H}/runtime.ts`,
+		find: 'if (over()) throw forbidden("harness: this session\'s work ended"',
+		replace: 'if (ended.value) throw forbidden("harness: this session\'s work ended"',
+		tests: RUNTIME,
+	},
+	{
 		rule: "§1.4: busy while a sleep is armed",
 		file: `${H}/runtime.ts`,
 		find: "now || at !== undefined",

@@ -266,6 +266,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "findLast(() => true)",
 		tests: SESSION,
 	},
+	{
+		rule: "the reporter reads nothing of a harness closing at the session's end",
+		file: `${S}/reporter.ts`,
+		find: "if (now === undefined || now.harness.closing) return;",
+		replace: "if (now === undefined) return;",
+		tests: [`${S}/test/worker.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

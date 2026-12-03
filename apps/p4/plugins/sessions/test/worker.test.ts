@@ -21,6 +21,7 @@ import {
 	type P4Principal,
 	type RefState,
 	until,
+	untilAborted,
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
@@ -114,6 +115,30 @@ const Counted = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
 	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
 });
 
+/** `Holder`'s gates: its phase entered, its abort seen, and the release of its cleanup. */
+let holding = {
+	entered: Promise.withResolvers<void>(),
+	cancelled: Promise.withResolvers<void>(),
+	release: Promise.withResolvers<void>(),
+};
+
+/** A task whose phase runs until its invocation is stopped, then holds its cleanup until released (a close joins it). */
+const Holder = defineTask<null, { phase: "run" }, null>({
+	name: "test.holder",
+	version: 1,
+	initial: () => ({ phase: "run" }),
+	phases: {
+		run: async (_task, runtime, ctx) => {
+			holding.entered.resolve();
+			await untilAborted(ctx);
+			holding.cancelled.resolve();
+			await holding.release.promise;
+			return runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result: null } }), ctx);
+		},
+	},
+	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
+});
+
 /** The test's worker facet: the device kind registered, a part over the interface, the sleeper. */
 const parts = defineFacet((_host, self) => {
 	thingHarness(self, Local);
@@ -121,7 +146,9 @@ const parts = defineFacet((_host, self) => {
 		called.devices = things.map(({ thing }) => thing);
 		return {};
 	});
-	self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper, Counted] })]);
+	self.contribute(HarnessPlugins, [
+		defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper, Counted, Holder] }),
+	]);
 	contribute(_host, "test.subagents", (object) => {
 		named = object.writable<SessionAgentsMap>(new Map());
 		object.contribute(SessionAgents, named);
@@ -318,6 +345,72 @@ describe("an archive freezes the session's work", () => {
 			gate.release();
 		}
 	});
+
+	// Astra, ERNDL-1250 close delta: the reporter's location read of a reported subagent outlived the close and rejected
+	// unhandled ("Session is closed"), which ends a real worker before Durable joined what it stopped.
+	for (const end of ["archive", "removal", "restore during the close"] as const) {
+		it(`reads nothing of a closing Durable once the work ended, and nothing goes unhandled (${end})`, async (t) => {
+			holding = {
+				entered: Promise.withResolvers(),
+				cancelled: Promise.withResolvers(),
+				release: Promise.withResolvers(),
+			};
+			const unhandled: unknown[] = [];
+			const listener = (error: unknown) => void unhandled.push(error);
+			process.on("unhandledRejection", listener);
+			const session = await s.session("Robot");
+			const agent = await s.agentOf(session);
+			const worker = await workerOf(session);
+			const harness = await worker.harness(context);
+			const settings = await worker.host.registry(SessionSettings, context);
+			// The reporter's location reads made once this harness began closing.
+			let late = 0;
+			const location = harness.location.bind(harness);
+			t.mock.method(harness, "location", (...args: Parameters<typeof location>) => {
+				if (harness.closing) late++;
+				return location(...args);
+			});
+			try {
+				// A subagent the reporter follows, owned by a task that holds the close until released.
+				const child = await harness.durable.commit(async (tx) => {
+					const owner = await tx.createTask(Holder, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					});
+					return (await tx.createConversation({ ownership: { kind: "task", taskId: owner } })).id;
+				}, context);
+				const key = conversationKey(child);
+				named!.set(new Map([[key, { name: "helper" }]]));
+				await holding.entered.promise;
+				await eventually(
+					async () => (await s.store.conversations.of.page({ agent }, 5, context)).items,
+					(items) => items.some((row) => row.conversation === key),
+				);
+				if (end === "removal") await s.n.things.removeWorkspace({ workspace: session }, context);
+				else await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await holding.cancelled.promise;
+				await until(settings, (value) => value?.ended === true, within("the end", context));
+				if (end === "restore during the close") {
+					await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+					await s.store.moveLocation({ agent, location: { machine: "box", folder: "/restored" } }, context);
+					await until(
+						settings,
+						(value) => value?.location?.folder === "/restored",
+						within("the restored settings", context),
+					);
+				}
+				holding.release.resolve();
+				await eventually(
+					() => worker.closes(),
+					(count) => count === 1,
+				);
+				assert.deepEqual([unhandled, late], [[], 0]);
+			} finally {
+				holding.release.resolve();
+				process.off("unhandledRejection", listener);
+			}
+		});
+	}
 
 	it("closes Durable and stops the worker once the session is removed", async () => {
 		const session = await s.session("Robot");

@@ -81,8 +81,8 @@ export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step:
 
 /**
  * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
- * run is set; failed or stopped (an abort: Stop) by the newest run's failure, its reason
- * Durable's code (`runFailure.reason`) and its detail the text that came with it; idle otherwise.
+ * run is set; failed or stopped (an abort: Stop) by the newest run's failure, its reason Durable's code
+ * (`runFailure.reason`) and its detail the text that came with it; idle otherwise.
  */
 export const RunState = union([
 	obj({ kind: lit("busy"), work: opt(Work) }),

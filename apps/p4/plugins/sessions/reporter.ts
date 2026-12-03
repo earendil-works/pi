@@ -150,7 +150,8 @@ class Reporter {
 	/** Follows the main conversation and every subagent named now; stops following the others (ended). */
 	sync(): void {
 		const harness = this.#harness;
-		if (harness === undefined) return;
+		// A harness closing at the session's end is followed no further (its Durable refuses reads).
+		if (harness === undefined || harness.closing) return;
 		const named = this.#agents.value;
 		for (const [key, followed] of this.#followed) {
 			if (key !== MAIN_CONVERSATION && !named.has(key)) {
@@ -239,7 +240,9 @@ class Reporter {
 			// Detached while attaching: let go of what the attachments gave.
 			if (detached) detach();
 		};
-		observe().catch((error: unknown) => this.#failed(`conversation ${key}`, error));
+		observe().catch((error: unknown) => {
+			if (!harness.closing) this.#failed(`conversation ${key}`, error);
+		});
 	}
 
 	/** Detaches every conversation's observers and the deadline's watch. */
@@ -285,8 +288,16 @@ class Reporter {
 			while (this.#dirty && !this.#gone) {
 				this.#dirty = false;
 				const now = this.#now();
-				if (now === undefined) return;
-				const located = await this.#located(now);
+				// Nothing more from a harness closing at the session's end: the worker stops, and the next one reports.
+				if (now === undefined || now.harness.closing) return;
+				let located: Now;
+				try {
+					located = await this.#located(now);
+				} catch (error) {
+					// A read the close refused (it began meanwhile) is its expected outcome.
+					if (!now.harness.closing) this.#failed("a conversation's location", error);
+					return;
+				}
 				const report = this.#reportOf(located);
 				if (report === undefined) continue;
 				let answer: Awaited<ReturnType<Reference<typeof OwnAgent>["report"]>>;

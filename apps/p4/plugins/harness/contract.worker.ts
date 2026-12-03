@@ -101,6 +101,11 @@ export type Deadline = { readonly at: number | undefined };
 export type OpenHarness = {
 	/** Durable's harness, for following conversations and the task graph. */
 	readonly durable: Harness;
+	/**
+	 * Whether this harness began closing its Durable (the session's work ended: archived or removed), for good: a read of
+	 * its Durable refused from then on is the close's expected outcome, no failure.
+	 */
+	readonly closing: boolean;
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
 	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
