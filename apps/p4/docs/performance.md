@@ -329,7 +329,7 @@ the harness, the coding tools and a subagent tool: never compare the two.
   bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
   `bench/support/route-p3-side.ts`, as p3 keeps `routeOf` to its module) under the same names. The budget: no slower than
   p3 (`bench:compare -- --against p3 route`). No numbers yet: the daily run on main records them.
-- **The transcript** (`bench/transcript.ts`, ERNDL-1267; the rules are things-decisions 209): a session of 2,000 entries
+- **The transcript** (`bench/transcript.ts`, ERNDL-1267; the rules are things-decisions 210): a session of 2,000 entries
   (30 % person messages, 30 % answers with Markdown and code, 40 % tool calls with outputs up to 200 lines) on the
   probe's page, at `PHONE` with the CPU slowed 4 times and at `DESKTOP` unslowed. Targets: opening (the page opened to
   the newest rows painted) at most 150 ms on the desktop and 400 ms on the phone; streaming one growing answer at 50
