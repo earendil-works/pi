@@ -106,13 +106,31 @@ export async function counted(work: (context: Context) => void): Promise<Counts>
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
-/** Expects every referent to be collected once nothing else holds it. */
+/**
+ * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate and a full
+ * collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds) only to say which
+ * failure it is: collected later (pending work the case did not wait for) or still retained (a real retainer).
+ */
 export async function expectCollected(...refs: WeakRef<object>[]): Promise<void> {
-	for (let round = 0; round < 10 && refs.some((ref) => ref.deref() !== undefined); round++) {
+	const collected = await collectedWithin(refs, 10);
+	if (collected.every(Boolean)) return;
+	const later = await collectedWithin(refs, 200);
+	const which = later.every(Boolean)
+		? "collected later: pending async work the case did not wait for"
+		: "still retained: a real retainer";
+	// A failure with the reason; the verdict never turns a miss into a pass.
+	expect(collected, `not collected within 10 rounds, ${which} (collected later: ${JSON.stringify(later)})`).toEqual(
+		refs.map(() => true),
+	);
+}
+
+/** Which of `refs` are collected after up to `rounds` rounds of an immediate and a full collection. */
+async function collectedWithin(refs: readonly WeakRef<object>[], rounds: number): Promise<boolean[]> {
+	for (let round = 0; round < rounds && refs.some((ref) => ref.deref() !== undefined); round++) {
 		await new Promise((resolve) => setImmediate(resolve));
 		gc();
 	}
-	expect(refs.map((ref) => ref.deref() === undefined)).toEqual(refs.map(() => true));
+	return refs.map((ref) => ref.deref() === undefined);
 }
 
 /** The heap in use once pending work ran and garbage was collected, repeatedly. */
