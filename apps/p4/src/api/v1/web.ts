@@ -237,10 +237,10 @@ export {
 } from "../../../plugins/things/contract.web.ts";
 export {
 	type Follow,
+	type FollowOptions,
 	HELD_LINGER_CAP,
 	HELD_LINGER_MS,
 	type HeldOutcome,
-	type HoldOptions,
 	useHeld,
 	useHeldAll,
 	useHeldOutcome,

@@ -457,7 +457,7 @@ function Confirm({
 									}
 									throw failure;
 								}
-								host.openTarget({ kind: "workspace", workspace }, "settings");
+								host.openTarget({ kind: "workspace", workspace }, SETTINGS);
 							})
 						}
 						semantic="negative"
@@ -477,3 +477,6 @@ function Confirm({
 function isLastLink(failure: unknown): boolean {
 	return messageOf(failure)?.key === "lastLink";
 }
+
+/** The Settings face, as a view host takes it. */
+const SETTINGS = { kind: "settings" } as const;

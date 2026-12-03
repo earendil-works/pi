@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type Follow,
-	type HoldOptions,
+	type FollowOptions,
 	type LiveRef,
 	type RouteShape,
 	useHeldOutcome,
@@ -104,12 +104,15 @@ export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown
 
 /**
  * A kind's page entry as `things.pages` holds it: the kind's data with its version chain (what a holder through an
- * interface selects a binding from) and, where it gives a look, its title, icon, views and Settings (holding the thing
- * themselves) and make step.
+ * interface selects a binding from), its contract and, where it gives a look, its title, icon, views and Settings
+ * (holding the thing themselves) with what each view's hold follows (`follows`, by view id), and its make step.
  */
 export type ThingPage = {
 	readonly kind: string;
 	readonly info: KindInfo;
+	readonly contract: Contract;
+	/** Each view's declared follow set, by view id (a view declaring none has no entry). */
+	readonly follows: ReadonlyMap<string, Follow<Contract>>;
 	readonly title?: MessageData;
 	readonly Icon?: ComponentType;
 	readonly views: readonly HostedEntry<HostedThingProps>[];
@@ -142,16 +145,22 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 	parts?: ThingPageParts<K, Rs>,
 ): void {
 	if (parts === undefined) {
-		collect(self, ThingPages, [{ kind: Kind.name, info: Kind.info, views: [] }]);
+		collect(self, ThingPages, [
+			{ kind: Kind.name, info: Kind.info, contract: Kind.contract, follows: NO_FOLLOWS, views: [] },
+		]);
 		return;
 	}
 	const { title, Icon, Settings, Make } = parts;
 	// The tuple type is the declaration's ids, one view each.
 	const views = parts.views as readonly ThingView<K>[];
 	checkViews(Kind.name, "thingPage", Kind.info.views, views);
+	const follows = new Map<string, Follow<Contract>>();
+	for (const view of views) if (view.follow !== undefined) follows.set(view.view, view.follow);
 	const entry: ThingPage = {
 		kind: Kind.name,
 		info: Kind.info,
+		contract: Kind.contract,
+		follows,
 		title,
 		Icon,
 		views: (views as readonly ThingView<K, unknown>[]).map((view) =>
@@ -163,6 +172,9 @@ export function thingPage<K extends AnyKind, const Rs extends readonly unknown[]
 	};
 	collect(self, ThingPages, [entry]);
 }
+
+/** No view declaring a follow set. */
+const NO_FOLLOWS: ReadonlyMap<string, Follow<Contract>> = new Map();
 
 /**
  * Declaration policy the types check too (a JavaScript caller, a cast): a kind's page (`call`: `thingPage` or
@@ -201,7 +213,7 @@ export function useThing<K extends AnyKind>(
 	Kind: K,
 	workspace: string,
 	thing: string,
-	options: HoldOptions<K["contract"]> = {},
+	options: FollowOptions<K["contract"]> = {},
 ): ThingHold<K["contract"]> {
 	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), options));
 }
@@ -212,7 +224,7 @@ export function useThing<K extends AnyKind>(
  */
 export function useWorkspace(
 	workspace?: string,
-	options: HoldOptions<typeof Workspace> = {},
+	options: FollowOptions<typeof Workspace> = {},
 ): ThingHold<typeof Workspace> {
 	// No id: Pi, resolved on the server (`""`), so a reader's tree starts without naming it.
 	return thingHoldOf(useThingHold(Workspace, { workspace: workspace ?? "" }, options));
@@ -246,7 +258,7 @@ const DENIED = { kind: "denied" } as const;
 export function useThingHold<C extends Contract>(
 	Type: C,
 	params: ParamsOf<C> | undefined,
-	options: HoldOptions<C> = {},
+	options: FollowOptions<C> = {},
 ): HoldAnswer<C> {
 	const outcome = useHeldOutcome(Type, params, options);
 	const ref = outcome.kind === "held" ? outcome.ref : undefined;

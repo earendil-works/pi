@@ -25,7 +25,16 @@ export default defineFacet((_host, self) => {
 		title: label("card"),
 		Icon: DescriptionIcon,
 		views: [
-			{ view: "chrome-kinds.front", title: label("front"), area: "main", View: () => <p data-card="front" /> },
+			{
+				view: "chrome-kinds.front",
+				title: label("front"),
+				area: "main",
+				route: {
+					parse: (piece: readonly string[]) => ({ value: piece[0] ?? "", inner: piece.slice(1) }),
+					format: (value: string) => (value === "" ? [] : [value]),
+				},
+				View: () => <p data-card="front" />,
+			},
 			{ view: "chrome-kinds.poster", title: label("poster"), area: "page", View: () => <p data-card="poster" /> },
 		],
 	});

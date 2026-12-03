@@ -1,13 +1,13 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
 // (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (denied while not
 // admitted, ready with every row at once, a live change, denied after a revoke), one object for every screen asking it;
-// each list's hold names its list (its `follow` right behind its hold, before any answer: the rows come with the first
-// one); a workspace's hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each
-// hook sends (`of` a kind's name, `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live;
-// `useSelection` holding its `since` as a param, its rows in the first answer; a page-wide paged list (`screen`) kept
-// across navigations with no new hold; the screen id the same on Back to an entry and apart across entries, the first
-// entry's its own, kept by a replace and a reload, so two cold pages of one person page their lists apart. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// each list's hold names its list (the rows come with its first answer, no follow of its own); a workspace's hold with
+// its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook sends (`of` a kind's name,
+// `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live; `useSelection` holding its `since` as a
+// param, its rows in the first answer; a page-wide paged list (`screen`) kept across navigations with no new hold; the
+// screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by a replace and a
+// reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -131,7 +131,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("each list's hold names its list: its follow leaves right behind the hold, before any answer, the rows with it", async () => {
+	it("each list's hold names its list: the rows come with its first answer, no follow of its own", async () => {
 		await probing(async (w) => {
 			await w.thing("A note");
 			// The picker's people answer a Manage people holder.
@@ -154,12 +154,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				const held = await heldFrames(w.page);
 				const hold = held.find((frame) => frame.kind === "hold" && frame.contract === contract);
 				assert.ok(hold?.kind === "hold", probe);
-				assert.ok(
-					held.some((frame) => frame.kind === "follow" && frame.id === hold.id),
-					`${probe}: its follow went with its hold`,
-				);
 				await releaseFrames(w.page);
 				await shows(w.page, `a.kind === "ready"`);
+				// Its rows came with no `follow` sent for it: the hold named its list.
+				const follows = (await sentFrames(w.page)).filter(
+					(frame) => frame.kind === "follow" && frame.id === hold.id,
+				);
+				assert.deepEqual(follows, [], `${probe}: its list travelled in its hold`);
 			}
 		});
 	});
@@ -297,7 +298,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const frames = await sentFrames(w.page);
 			const hold = frames.find((frame) => frame.kind === "hold" && frame.contract === "things.selection-list");
 			assert.ok(hold?.kind === "hold" && JSON.parse(hold.params).since === 1029);
-			assert.ok(frames.some((frame) => frame.kind === "follow" && frame.id === hold.id));
+			assert.ok(!frames.some((frame) => frame.kind === "follow" && frame.id === hold.id), "its list in its hold");
 			assert.ok(!frames.some((frame) => frame.kind === "call"), "no call: `since` came with the hold");
 			// Without `since` every one (a page of 50), the rest by `more`.
 			await w.probe("selection");

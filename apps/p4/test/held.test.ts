@@ -280,11 +280,25 @@ async function linked(t: { after(fn: () => unknown): void }) {
 	return { page, sent };
 }
 
+/** A member's value now, or none where a read throws (a followed member nothing follows). */
+function valueOf(read: () => unknown): unknown {
+	try {
+		return read();
+	} catch {
+		return undefined;
+	}
+}
+
 /** What a followed member nothing follows throws on a read. */
 const NOT_FOLLOWED = /a followed member has a value only while something follows it/;
 
-/** Lets the memory link's messages and the microtasks behind them run. */
-const transported = () => new Promise((resolve) => setTimeout(resolve, 10));
+/**
+ * Lets the memory link's messages and the microtasks behind them run: a few tasks (a memory link delivers each message
+ * in a task of its own; a hop there and back, and a follow told a microtask later, take fewer).
+ */
+async function transported(): Promise<void> {
+	for (let hop = 0; hop < 6; hop++) await new Promise((resolve) => setImmediate(resolve));
+}
 
 /** Takes `Shown { id: "x" }` from `store` following `follow`. */
 function takeShown(store: HeldStore, follow?: readonly ("shown" | "other")[]) {
@@ -294,14 +308,18 @@ function takeShown(store: HeldStore, follow?: readonly ("shown" | "other")[]) {
 }
 
 describe("a hold's follow", () => {
-	it("leaves with its hold: the reference goes live with the member, one wave", async (t) => {
+	it("travels in the hold: the reference goes live with the member, no follow of its own", async (t) => {
 		const { page, sent } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
 		const before = sent.length;
 		const taken = takeShown(store, ["shown"]);
 		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
-		assert.deepEqual(sent.slice(before, before + 2), ["hold", "follow"], "the follow left with the hold");
-		assert.equal(taken.ref.shown.value, 1, "the first answer carried the member");
+		assert.deepEqual(
+			sent.slice(before).filter((kind) => kind === "hold" || kind === "follow"),
+			["hold"],
+			"the follow set travelled in the hold",
+		);
+		assert.equal(taken.ref.shown.value, 1, "the first live state carried the member");
 		assert.throws(() => taken.ref.other.value, NOT_FOLLOWED);
 		taken.give();
 	});
@@ -325,6 +343,24 @@ describe("a hold's follow", () => {
 		b.give();
 	});
 
+	it("names added by later takers, one at a time, stay followed together (the lease is taken anew over the union)", async (t) => {
+		const { page } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const plain = takeShown(store);
+		await until(plain.ref.state, (state) => state.kind === "live", within("x live", context));
+		const shown = takeShown(store, ["shown"]);
+		const other = takeShown(store, ["other"]);
+		await until(plain.ref.other, (value) => value === 7, within("other followed", context));
+		assert.equal(
+			valueOf(() => plain.ref.shown.value),
+			1,
+			"the first added name stays with the second",
+		);
+		other.give();
+		shown.give();
+		plain.give();
+	});
+
 	it("lingering, keeps following: no message, writes still reach it", async (t) => {
 		const { page, sent } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
@@ -334,8 +370,8 @@ describe("a hold's follow", () => {
 		await transported();
 		assert.deepEqual(
 			sent.filter((kind) => kind === "follow"),
-			["follow"],
-			"followed once, never let go",
+			[],
+			"followed by its hold, never let go",
 		);
 		await taken.ref.set(2, context);
 		await transported();
@@ -345,9 +381,12 @@ describe("a hold's follow", () => {
 	it("taken within the linger by a holder naming nothing (another face): reads at once, sends nothing, lets go of nothing", async (t) => {
 		const { page, sent } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
-		const first = takeShown(store, ["shown", "other"]);
-		await until(first.ref.state, (state) => state.kind === "live", within("x live", context));
+		// Held naming nothing, then named by a later taker: the names a lease follows, not the hold's own.
+		const first = takeShown(store);
+		const named = takeShown(store, ["shown", "other"]);
+		await until(named.ref.other, (value) => value === 7, within("x followed", context));
 		first.give();
+		named.give();
 		await transported();
 		const before = sent.length;
 		const face = takeShown(store);
@@ -358,6 +397,35 @@ describe("a hold's follow", () => {
 		await transported();
 		assert.deepEqual(sent.slice(before), [], "Back sends nothing");
 		back.give();
+	});
+
+	// Astra, round 1, must 3: a refused follow left an unowned entry filed, outside the linger cap.
+	it("a follow naming no followed member is refused for its taker alone: nothing filed, another holder untouched", async (t) => {
+		const { page } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 0, cap: 0 });
+		// An untyped caller (a JavaScript plugin) naming a plain member.
+		const refused = store.take(Shown, { id: "x" }, "x", ["label" as never]);
+		assert.equal(refused.kind, "refused");
+		assert.ok(refused.kind === "refused" && refused.fresh);
+		assert.equal(store.peek(Shown, "x"), undefined, "nothing filed");
+		assert.equal(store.lingering, 0);
+		// Not shared: a valid reader of the same object, while the refused one still reads its refusal, holds it.
+		const meanwhile = store.take(Shown, { id: "x" }, "x", ["shown"]);
+		assert.equal(meanwhile.kind, "held", "the refusal was its taker's alone");
+		meanwhile.give();
+		refused.give();
+		// A valid holder, then the bad name: refused alone, the valid one keeps its reference and its member.
+		const held = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const valid = held.take(Shown, { id: "y" }, "y", ["shown"]);
+		assert.equal(valid.kind, "held");
+		const bad = held.take(Shown, { id: "y" }, "y", ["label" as never]);
+		assert.equal(bad.kind, "refused");
+		if (valid.kind !== "held") return;
+		await until(valid.ref.state, (state) => state.kind === "live", within("y live", context));
+		assert.equal(valid.ref.shown.value, 1);
+		assert.equal(held.peek(Shown, "y"), valid.ref);
+		bad.give();
+		valid.give();
 	});
 
 	it("a member a reader watched without naming it goes with its screen", async (t) => {

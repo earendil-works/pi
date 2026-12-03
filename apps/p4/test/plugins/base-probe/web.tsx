@@ -158,7 +158,9 @@ function SheetOwner({ name }: { readonly name: string }) {
 /** A provider that records what its parts ask. */
 function HostProbe() {
 	const [recorded, setRecorded] = useState("");
-	const recording: ViewHost = { openTarget: (target, face) => setRecorded(`${target.workspace}:${face ?? "view"}`) };
+	const recording: ViewHost = {
+		openTarget: (target, face) => setRecorded(`${target.workspace}:${face?.kind ?? "view"}`),
+	};
 	return (
 		<>
 			<ViewHostProvider value={recording}>
@@ -208,7 +210,7 @@ function OpenButton({ name }: { readonly name: string }) {
 		<button
 			type="button"
 			data-open-target={name}
-			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" }, "settings")}
+			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" }, { kind: "settings" })}
 		>
 			{name}
 		</button>

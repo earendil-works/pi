@@ -195,7 +195,7 @@ function OpenProbe() {
 					).value;
 					host.openTarget(
 						person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person },
-						"settings",
+						{ kind: "settings" },
 					);
 				}}
 			>

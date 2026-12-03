@@ -16,6 +16,7 @@ import {
 	type FollowedName,
 	followMembers,
 	type Host,
+	isChordError,
 	type ParamsOf,
 	type Reference,
 	reportError,
@@ -32,7 +33,7 @@ export const HELD_LINGER_CAP = 32;
  * What a holder of `C` follows: the names of followed members it reads (`listOf`, `whileFollowed`; plain members always
  * come), or all of them. None: it follows nothing by its hold (a watch then follows only after the first answer).
  */
-export type HoldOptions<C extends Contract> = { readonly follow?: Follow<C> };
+export type FollowOptions<C extends Contract> = { readonly follow?: Follow<C> };
 
 /** Followed members of `C` by name, or `"all"`. */
 export type Follow<C extends Contract> = readonly FollowedName<C>[] | "all";
@@ -45,7 +46,7 @@ export type Follow<C extends Contract> = readonly FollowedName<C>[] | "all";
 export function useHeld<C extends Contract>(
 	Type: C,
 	params: ParamsOf<C> | undefined,
-	options: HoldOptions<C> = {},
+	options: FollowOptions<C> = {},
 ): Reference<C> | undefined {
 	const outcome = useHeldOutcome(Type, params, options);
 	return outcome.kind === "held" ? outcome.ref : undefined;
@@ -65,7 +66,7 @@ export type HeldOutcome<C extends Contract> =
 export function useHeldOutcome<C extends Contract>(
 	Type: C,
 	params: ParamsOf<C> | undefined,
-	options: HoldOptions<C> = {},
+	options: FollowOptions<C> = {},
 ): HeldOutcome<C> {
 	const store = heldStoreOf(useHost());
 	const key = params === undefined ? undefined : paramsKey(params);
@@ -105,7 +106,7 @@ const NONE = { kind: "none" } as const;
 export function useHeldAll<C extends Contract>(
 	Type: C,
 	params: readonly ParamsOf<C>[],
-	options: HoldOptions<C> = {},
+	options: FollowOptions<C> = {},
 ): readonly (Reference<C> | undefined)[] {
 	const store = heldStoreOf(useHost());
 	const keys = params.map(paramsKey);
@@ -198,8 +199,11 @@ export class HeldStore {
 		if (entry === undefined) {
 			let ref: Reference<C>;
 			try {
-				ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT);
+				// The follow set travels in the hold: the reference is live only with those members.
+				ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT, follow === undefined ? undefined : { follow });
 			} catch (error) {
+				// A follow set naming no followed member is this taker's own mistake, not the object's: refused for it alone.
+				if (namesNoFollowedMember(error)) return refusedAlone(error);
 				const refusal: Refusal = { Type, key, error, readers: 0 };
 				const byKey = this.#refusals.get(Type) ?? new Map<string, Refusal>();
 				byKey.set(key, refusal);
@@ -212,7 +216,7 @@ export class HeldStore {
 				ref,
 				users: 0,
 				timer: undefined,
-				followed: undefined,
+				followed: follow === undefined || follow === "all" ? follow : new Set(follow),
 				lease: undefined,
 				stop: new AbortController(),
 			};
@@ -220,8 +224,14 @@ export class HeldStore {
 			byKey.set(key, entry);
 			this.#entries.set(Type, byKey);
 			this.#follow(entry);
+		} else if (follow !== undefined) {
+			try {
+				this.#followAlso(entry, follow);
+			} catch (error) {
+				// Only a name that is no followed member refuses (the entry is live): this taker alone, the entry untouched.
+				return refusedAlone(error);
+			}
 		}
-		if (follow !== undefined) this.#followAlso(entry, follow);
 		this.#use(entry);
 		const used = entry;
 		let given = false;
@@ -263,8 +273,9 @@ export class HeldStore {
 	}
 
 	/**
-	 * `entry` follows `follow` too: when it names a member the entry doesn't follow yet, one lease over the union is taken,
-	 * then the one before it ends (in that order: nothing is let go in between).
+	 * `entry` follows `follow` too, its reference held with a smaller set: when it names a member the entry doesn't follow
+	 * yet, one lease over the union is taken, then the one before it ends (in that order: nothing is let go in between).
+	 * A name that is no followed member throws, nothing changed.
 	 */
 	#followAlso(entry: Entry, follow: Follow<Contract>): void {
 		const followed = entry.followed;
@@ -361,6 +372,18 @@ export class HeldStore {
 		byKey.delete(entry.key);
 		if (byKey.size === 0) this.#entries.delete(entry.Type);
 	}
+}
+
+/** A refusal for one taker alone (its follow set's): shared with no other reader, nothing to give back. */
+function refusedAlone(error: unknown): Extract<Taken<Contract>, { kind: "refused" }> {
+	return { kind: "refused", error, fresh: true, give: NOTHING_TO_GIVE };
+}
+
+const NOTHING_TO_GIVE = (): void => {};
+
+/** Whether `error` is the host's refusal of a follow set naming no followed member (Chord's `invalid/member`). */
+function namesNoFollowedMember(error: unknown): boolean {
+	return isChordError(error) && error.code === "invalid" && error.reason === "member";
 }
 
 /** What the store needs of a host: holding a reference. */
