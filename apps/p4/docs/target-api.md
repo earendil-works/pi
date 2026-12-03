@@ -1600,7 +1600,9 @@ What the session does with it:
   stops the worker. Durable's close starts nothing (an abort would enable scheduling first, so a harness not resumed
   yet would start work at the end): once it resolved, no invocation runs; the tasks it stopped are written back as
   pending, with no outcome, and queued inputs stay queued. Background work (ERNDL-1266's subagents) freezes the same
-  way. A send is refused from the end on, also one whose conversation lookup returns after it.
+  way. A send is refused from the end on, also one whose conversation lookup returns after it. The end holds for that
+  worker's Durable: a restore while it closes writes nothing to it, and nothing reads it any more (a restore is a new
+  worker).
 - **Nobody reaches an archived session:** no hold reaches it and no route starts its worker; its transcript is read
   again once it is restored. A's rows stay in A's store; its World rows leave with S and come back on Restore.
 - **A restored session** gets a worker at its next send, when it is opened, or at the next start pass (below); it
