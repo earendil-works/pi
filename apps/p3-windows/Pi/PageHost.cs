@@ -313,7 +313,9 @@ sealed class PageHost : IPageView
 	}
 
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args) =>
-		// The new document's address: WebView2 raises SourceChanged before ContentLoading.
+		// The new document's address: WebView2 raises SourceChanged before ContentLoading. With two commits queued back
+		// to back, the first may be told the second's address: only a document replaced already is mislabelled, and the
+		// second's own ContentLoading follows.
 		model.ContentLoading(args.NavigationId, args.IsErrorPage, sender.Source);
 
 	void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args) =>
