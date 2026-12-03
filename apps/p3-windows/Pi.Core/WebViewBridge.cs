@@ -4,9 +4,9 @@
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, which
 // it returns (PageLink tells the pointer, the model the state machine). A change goes to the document there now as
-// `values`. Each script with values is stamped (PageModel's `Stamp`) when its turn comes, right
-// before WebView2 is called, and again when it failed, as soon as this thread can know: a navigation that started only
-// while it waited behind another script, or only after it failed, did not abort it.
+// `values`. Each script with values is stamped (PageModel's `Stamp`) when its turn comes, right before WebView2 is
+// called, and again when it failed, as soon as this thread can know: a navigation that started only while it waited
+// behind another script, or only after it failed, did not abort it.
 //
 // The pointer in the titlebar area goes as `pointer`, in its place among the messages:
 //
