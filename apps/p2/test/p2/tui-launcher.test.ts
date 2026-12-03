@@ -386,6 +386,63 @@ test(
 	},
 );
 
+// ERNDL-1412 (ERNDL-1301's second question): a reload candidate whose worker dies at its start is dropped, the running
+// worker kept, and the poll goes on: the next good bundle is adopted.
+test(
+	"a reload candidate that dies at its start leaves the client polling; the next bundle is adopted",
+	{ skip: !supported },
+	async (t) => {
+		const directory = mkdtempSync(join(tmpdir(), "p2-tui-dying-"));
+		t.after(() => rmSync(directory, { recursive: true, force: true }));
+		mkdirSync(join(directory, "sessions"));
+		const file = join(directory, "sessions/tui.ts");
+		const module = fileURLToPath(new URL("../../src/runtime/tui.ts", import.meta.url));
+		const source = (label: string, start = "") =>
+			`${start}import {tuiFacet} from ${JSON.stringify(module)};export default tuiFacet("sessions",()=>({render:()=>[${JSON.stringify(label)}],invalidate(){},dispose(){}}));`;
+		writeFileSync(file, source("First"));
+		const fixture = await startFixture({ tuiDirectory: directory });
+		t.after(() => fixture.close());
+		const terminal = new VirtualTerminal();
+		const failures: string[] = [];
+		const requested: string[] = [];
+		const direct = cookieTransport(new URL(`http://127.0.0.1:${fixture.server.port}`), {
+			cookie: fixture.owner.cookie,
+		});
+		const transport: TuiTransport = {
+			request: (path, init) => {
+				requested.push(path);
+				return direct.request(path, init);
+			},
+			socket: (path, events) => direct.socket(path, events),
+		};
+		const client = await startTuiClient({
+			terminal,
+			url: new URL(`http://127.0.0.1:${fixture.server.port}`),
+			transport,
+			pollMs: 25,
+			// Beside this file's other servers: the watchdog's default counts them too.
+			rssLimit: process.memoryUsage().rss + 1024 * 1024 * 1024,
+			onFailure: (message) => failures.push(message),
+		});
+		t.after(() => client.close());
+		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
+		await poll(async () => (await screen()).includes("First"));
+		const first = client.version;
+		// It builds, but its worker exits as it starts.
+		writeFileSync(file, source("Dies", "process.exit(3);"));
+		await fixture.server.reload(["sessions"]);
+		const dying = JSON.parse(
+			(await http(fixture.server.port, "/__p2_tui", { headers: { Cookie: fixture.owner.cookie } })).body,
+		).bundle as string;
+		await poll(() => requested.includes(dying), "the dying bundle fetched");
+		writeFileSync(file, source("Second"));
+		await fixture.server.reload(["sessions"]);
+		await poll(async () => (await screen()).includes("Second"), "the next bundle adopted");
+		assert.notEqual(client.version, first);
+		assert.deepEqual(failures, []);
+	},
+);
+
 test(
 	"launcher denies unknown capabilities, hides cookies and closes a preparing worker",
 	{ skip: !supported },
