@@ -32,6 +32,7 @@ export const messages = defineMessages("things", {
 		tickSetHome: "Set the home for everyone",
 		tickChange: "Change members",
 		notOffered: "This person can't be added here: put them in a workspace you share first, or invite them.",
+		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		mayNotLink: "To link this here you need Link here and where it comes from above.",
 		notLinkedHere: "This is not linked here.",

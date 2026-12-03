@@ -58,7 +58,8 @@ export function defineMark<S extends Schema<MarkValue>>(
  * thing's or a workspace's id) as the person sees it in `workspace` (a workspace's own row: itself), checked against
  * the mark's schema; its fallback deletes the stored one. Refused for a mark nobody declares, a value its schema
  * refuses, and a row the person isn't let in on there (the same refusal for a row that doesn't exist: no existence
- * oracle), and for a rising mark a value below the one stored (one equal to it writes nothing).
+ * oracle), and for a rising mark a value below the one stored (`invalid` with the message key `markBelow`; one equal
+ * to it writes nothing).
  */
 export const MyMarks = remote("things.my-marks", {
 	version: 1,

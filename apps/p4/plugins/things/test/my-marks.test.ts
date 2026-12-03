@@ -249,18 +249,23 @@ describe("a mark set at its turn", () => {
 
 describe("a rising mark", () => {
 	const seen = () => stored().find((row) => row.mark === Seen.name)?.value;
+	/** The refusal of a value below the stored one: `invalid`, told apart by its message key, not its text. */
+	const markBelow = (error: unknown) =>
+		isChordError(error, "invalid") &&
+		(error.details as { message?: { key?: string } } | undefined)?.message?.key === "markBelow";
 
 	it("refuses a value below the stored one, the stored kept; stores a higher one", async () => {
 		const ada = await person("Ada", pi);
 		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
-		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 }), (error) =>
-			isChordError(error, "invalid"),
-		);
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 }), markBelow);
 		// Its fallback is below too: a rising mark is never set back to none.
-		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 0 }), (error) =>
-			isChordError(error, "invalid"),
-		);
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 0 }), markBelow);
 		assert.equal(seen(), 1200);
+		// A value its schema refuses is another refusal: no `markBelow`.
+		await assert.rejects(
+			set(ada, { workspace: pi, row: pi, mark: Seen.name, value: -1 }),
+			(error) => isChordError(error, "invalid") && !markBelow(error),
+		);
 		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1300 });
 		assert.equal(seen(), 1300);
 	});
@@ -302,7 +307,7 @@ describe("a rising mark", () => {
 			]);
 			assert.equal(up!.status, "fulfilled");
 			assert.equal(seen(), high);
-			assert.ok(stale!.status === "fulfilled" || isChordError(stale!.reason, "invalid"));
+			assert.ok(stale!.status === "fulfilled" || markBelow(stale!.reason));
 		}
 	});
 

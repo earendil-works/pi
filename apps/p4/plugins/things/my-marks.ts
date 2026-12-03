@@ -109,7 +109,9 @@ export class MarkWrites {
 		if (now.rises) {
 			// A rising mark's schema is a number's (`defineMark`) and the value passed it; so is what was stored.
 			const stored = (reads.marks.get({ person, row, mark })?.value ?? now.fallback) as number;
-			if ((value as number) < stored) throw invalid("args", `things: mark ${mark} only rises`);
+			// Its own message key, so a caller tells it from a refused value without matching text.
+			if ((value as number) < stored)
+				throw invalid("args", `things: mark ${mark} only rises`, { message: messages.message("markBelow") });
 		}
 	}
 }

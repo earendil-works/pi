@@ -2337,6 +2337,11 @@ const marks = useHeld(MyMarks, {});   // marks?.set({ workspace, row, mark: Pinn
   marks)` registers them while the plugin is installed (a fallback that is no value of the schema fails the plugin's
   load). One table keeps every set mark; a row at its fallback has none stored. A mark has no versions: a new shape is
   a new name. An uninstalled plugin's marks stay stored, and no list can name a mark nobody declares now.
+- **A number mark may only rise:** `defineMark(name, int(...), fallback, { rises: true })` (a read-at: the sessions
+  plugin's `ReadAt`), so a stale device can't move it back. A set below the stored value (its fallback when none is
+  stored) is refused at the write's turn as `invalid` with the message key `markBelow` in its details
+  (`error.details.message.key`), which tells it from a value the schema refuses without matching text; a set of the
+  stored value writes nothing. `rises` on any other schema throws at the declaration.
 - **Marks are private to their person.** Only the person sets their own, through `MyMarks` (a person's object; anyone
   else is refused): `set({ workspace, row, mark, value })` stores a value its schema accepts on a row the person is let
   in on in `workspace` (a workspace's own row: itself); the fallback deletes the stored one; a mark nobody declares, a
