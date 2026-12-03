@@ -2,10 +2,12 @@
 // live; a click pushes the row's full path with the app kept and Back steps back; the new-session sheet is one history
 // entry (Back closes it) and making the session opens it with the sheet's entry taken (Back returns where the person
 // was); on a phone ☰ opens the drawer as one entry, Back closes it, a pick navigates leaving no drawer entry; a guest
-// of one session sees the levels above it as text.
+// of one session sees the levels above it as text; a failed session's mark shows its reason on a tap, opening nothing.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
+import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
@@ -128,6 +130,39 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector("[data-coding-rail-new-project]") === null`),
 				true,
 			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("a failed session's mark in the rail", { skip: BROWSER_SKIP }, () => {
+	it("shows its reason on a tap without opening the session (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.server.host.root(async (ctx) => {
+				await setRowFacts(
+					await ctx.get(Things, {}),
+					SessionWorkspace,
+					{
+						row: w.loose,
+						touchedAt: 1000,
+						attention: "failed",
+						summary: { run: "failed", reason: "quota", busy: 0, answeredAt: 0 },
+					},
+					ctx,
+				);
+			}, context);
+			const start = w.at([w.pi, w.coding]);
+			await w.page.open(start);
+			const dot = `[data-coding-session-row='${w.loose}'] [data-session-mark='failed']`;
+			await browser.wait(`document.querySelector(${JSON.stringify(dot)}) !== null`);
+			await browser.click(dot);
+			await browser.wait(`document.querySelector("[data-session-mark-reason]")?.textContent.includes("quota")`);
+			assert.equal(await browser.evaluate(HERE), start);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
