@@ -1355,7 +1355,7 @@ device's). Server code finds it with `OneThing { kind }` (`/v1/server`): its `th
 |---|---|---|---|
 | `things.pi` (the root, never made) | no | none (kinds make their `one` things) | none: by the view order (its Settings), like any workspace; Super Admin is a global app (section 21) |
 | `things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills). A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a removed Coding never comes back | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
+| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills). A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
 | `coding.project` | no | its Defaults, from its make input (the start folder); people make its project rules | none: below Coding, the coding app draws it |
 | `sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app |
 
@@ -2838,8 +2838,10 @@ session frame.
 - **A Pi comes with a Coding:** the coding plugin's server makes one in Pi, once (its starter pass: no record of having
   decided and no Coding anywhere, live or archived, not removed, `Things.hasWorkspaceOfKind`; then the record written
   in every case), made by the plugin with Coding's default ticks, so a fresh Pi's owner finds the coding app in the
-  switcher; a Pi that has a Coding gets none, one removed never comes back, and a failed record write after the make
-  makes no second (the next pass finds that Coding, archived or not).
+  switcher; a Pi that has a Coding gets none, and a Coding removed or archived once the record is written never comes
+  back. A failed record write after the make makes no second while that Coding stands, archived or not (the next pass
+  finds it); one removed before the next pass leaves a Pi with no Coding and no record, which gets a new one. Rejected:
+  a receipt of the make that outlives a removal, for a removal racing the record's write.
 - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** whatever stays on screen
   across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's drawer) is held by
   the app's frame, not by the component that draws it, so a drawer closed and reopened, or a sidebar re-rendered by a

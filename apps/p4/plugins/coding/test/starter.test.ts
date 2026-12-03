@@ -1,8 +1,10 @@
 // A fresh Pi's one Coding (`starter.ts`): a fresh Pi gets exactly one, made by the coding plugin, with Coding's default
-// ticks and the record written; another start makes no second; one removed doesn't come back at the next start; a Pi
-// that already has a Coding when the plugin first starts gets none (the record written); one with only other
-// workspaces gets one; a Coding below a removed workspace (its sweep pending) doesn't count, one archived does, and a
-// failed record write after the make makes no second once that Coding is archived; on a fresh Pi's page the owner's switcher lists it and opens the coding app.
+// ticks and the record written; another start makes no second; one removed once the record is written doesn't come
+// back at the next start; a Pi that already has a Coding when the plugin first starts gets none (the record written);
+// one with only other workspaces gets one; a Coding below a removed workspace (its sweep pending) doesn't count, one
+// archived does; a failed record write after the make makes no second once that Coding is archived, and a new one once
+// it is removed (the promise holds from the record on); on a fresh Pi's page the owner's switcher lists it and opens
+// the coding app.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -151,6 +153,20 @@ describe("a fresh Pi's Coding and the Codings already there", () => {
 			.filter((row) => row.kind === Coding.name)
 			.map((row) => (row.archivedAt === 0 ? "live" : "archived"));
 		assert.deepEqual(codings, ["archived"]);
+	});
+
+	it("is made again when its record's write failed and the person removed it before the next pass", async () => {
+		// Astra's second recheck: the state that failure leaves, then a removal, is a Pi with no Coding and no record.
+		const server = await serverWith(KINDS_ONLY);
+		const made = await server.n.things.makeWorkspace(
+			{ kind: Coding.name, workspace: server.n.pi, name: "Coding", input: {}, by: { kind: "plugin", plugin: NAME } },
+			context,
+		);
+		await server.n.things.removeWorkspace({ workspace: made }, context);
+		await startCoding(server);
+		const codings = await codingsIn(server.n.things, server.n.pi, context);
+		assert.equal(codings.length, 1);
+		assert.notEqual(codings[0], made);
 	});
 });
 

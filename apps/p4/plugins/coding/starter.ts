@@ -2,9 +2,10 @@
 // plugin. At its server facet's start (and again after a failed pass, with backoff) one pass reads its own record;
 // with none, it asks whether a Coding exists anywhere below Pi, live or archived, not removed
 // (`Things.hasWorkspaceOfKind`), and makes one in Pi, as the plugin, when none does; then it writes the record, in
-// every case. So a Pi that has a Coding gets nothing, one without gets exactly one, and a Coding removed later never
-// comes back (the record stays). A crash or a failed write between the make and the record is harmless: the next pass
-// finds that Coding, also once archived, and only writes the record.
+// every case. So a Pi that has a Coding gets nothing, one without gets exactly one, and a Coding removed or archived
+// once the record is written never comes back (the record stays). A crash or a failed write between the make and the
+// record makes no second while that Coding stands: the next pass finds it, also once archived, and only writes the
+// record. One removed before that pass leaves a Pi with no Coding and no record, like a fresh one: it gets a new one.
 
 import {
 	type Ctx,

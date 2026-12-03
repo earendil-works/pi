@@ -2175,9 +2175,12 @@ builds it.
        default ticks), when its starter pass finds no record of having decided and no Coding anywhere, live or archived,
        not removed (one below a removed workspace counts as removed: `Things.hasWorkspaceOfKind`, the kind's lines by
        its index and their ancestors by key); the record is written in every case, so a Pi that has a Coding gets none,
-       a removed one never comes back, and a failed record write after the make makes no second. Rejected: ERNDL-1408's starter things (they ride a
-       workspace's own make, and Pi is never made); a kind's `one` (made again whenever deleted); "no workspace below Pi"
-       as the test of a fresh Pi (it would depend on what other plugins made first).
+       and a Coding removed or archived once the record is written never comes back. A failed record write after the
+       make makes no second while that Coding stands, archived or not; one removed before the next pass leaves no Coding
+       and no record, so it is made again. Rejected: ERNDL-1408's starter things (they ride a workspace's own make, and
+       Pi is never made); a kind's `one` (made again whenever deleted); "no workspace below Pi" as the test of a fresh Pi
+       (it would depend on what other plugins made first); a receipt of the make that outlives a removal (machinery for
+       a removal racing the record's write).
      - **The page keeps the app it showed while the next address loads**, and an app's target that turns unreadable at the
        address the app drew it at (target, path, app and piece) stays in the app, which shows it unavailable itself: an
        app's frame (its rail) survives every move inside it. A pending open of the view host is dropped at the first
