@@ -23,21 +23,12 @@ import { mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	type Context,
-	BACKGROUND_CONTEXT as context,
-	createHost,
-	type Link,
-	type P4Principal,
-	Server as ServerHost,
-	Session,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context, type Link, Session, withCancel } from "@earendil-works/p4/v1";
 import type { PluginScript, WorkerIncarnation } from "@earendil-works/p4/v1/server";
 import { workerScripts } from "@earendil-works/p4/v1/testing";
-import { callerKey, SERVER, workerPrincipal } from "../../../src/app.ts";
 import { WORKER } from "../../../src/install.ts";
 import { FORCED_EXIT_MS } from "../../../src/worker.ts";
 import { collected, eventually } from "../../../test/until.ts";
@@ -77,11 +68,8 @@ function only(all: readonly PluginScript[], name: string): readonly PluginScript
 /** A session's address, as the route's stand-in reads it. */
 type Addressed = { readonly params: { readonly id: string } };
 
-/** A host's native close deadline (Chord's `closeTimeout` default, the worker host's). */
-const NATIVE_CLOSE_MS = 30_000;
-
-/** How long the fork cases hold a task's join: past the native close deadline and the 34 s idle time. */
-const HOLD_MS = NATIVE_CLOSE_MS + 8_000;
+/** The idle time of the worker whose end the fork case holds (shorter than the join it holds). */
+const IDLE_MS = 1_000;
 
 /** A runner on a data directory of its own, its stand-ins' gate, what its route was asked. */
 type Rig = {
@@ -1156,74 +1144,66 @@ describe("the local runner with the real worker", () => {
 		assert.equal(await storeClosed(t), true, "its store was closed");
 	});
 
-	// Astra, ERNDL-1250 worker-end registration recheck: a reload's close of Durable took the end's step back before its
-	// join, so an end then stopped the worker; the join outlasted the forced exit and the worker exited 1, its log left.
-	// Astra, end-join recheck: the shared close ran under the reload's teardown context, which the worker host's native
-	// close deadline (30 s) aborts, and the end then stopped the worker with the task still in its cleanup.
-	// Astra, worker-end recheck: the runner's idle stop saw the ending worker idle and stopped it before the join (idle
-	// 1 s: exit 1 at the forced exit, the log left; idle 34 s: past the native close deadline, the task still running).
-	for (const idleMs of [1_000, 34_000, 90_000]) {
-		it(`an end while a harness reload's Durable close joins a task waits for the join past the native close deadline, the idle time ${idleMs / 1000} s`, async () => {
-			const own = await rig(WORKER, idleMs);
-			// The server's side of the worker's link, so its heartbeats keep the link over the long join.
-			const server = createHost<P4Principal>({
-				address: ServerHost(),
-				principal: SERVER,
-				principalKey: callerKey,
-				onError: () => {},
-			});
-			try {
-				const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);
-				const fixtures = await workerScripts(WORKERS, context);
-				const plugins = [
-					...only(built, "@earendil-works/p4-runner"),
-					...only(built, "@earendil-works/p4-things"),
-					...only(built, "@earendil-works/p4-harness"),
-					...only(fixtures, "p4-runner-test-joining"),
-					...only(fixtures, "p4-runner-test-ending"),
-				];
-				own.scripts = async () => plugins;
-				await server.load([], context);
-				const started = await own.runner.start(Session({ id: "a" }), context);
-				server.accept(started.link, { principal: workerPrincipal("a"), trusted: true }, context);
-				await stateOf(own.runner, "a", (status) => status === "running");
-				const gates = new Map<string, StandIn>();
-				for (let i = 0; i < 2; i++) {
-					const gate = await own.standIn();
-					gates.set((await gate.next()).event, gate);
-				}
-				const task = gates.get("active") ?? assert.fail("the task's gate");
-				const control = gates.get("started") ?? assert.fail("the ending plugin's gate");
-				// The harness plugin's code changed (its bytes): the rollout reloads it, and its old object's close of
-				// Durable joins the task, which holds its cleanup.
-				own.scripts = async () =>
-					plugins.map((script) => {
-						if (script.plugin.name !== "@earendil-works/p4-harness" || script.built.kind !== "script")
-							return script;
-						const source = `${script.built.source}\n// a revision\n`;
-						const digest = createHash("sha256").update(source).digest("hex");
-						return { ...script, built: { ...script.built, source, digest } };
-					});
-				const shipping = rollout(own);
-				assert.equal((await task.next()).event, "cleanup");
-				control.say("end");
-				assert.equal((await control.next()).event, "ending");
-				control.say("go");
-				// The join outlasts the reload's native close deadline (30 s, the worker host's), the forced exit (3 s)
-				// and the shorter idle times: a stop before the join would end the worker with the task still in its
-				// cleanup. Its end waits for the join instead, so the worker still runs.
-				await new Promise((resolve) => setTimeout(resolve, HOLD_MS));
-				assert.equal(own.runner.state().a?.status, "running");
-				task.say("go");
-				await shipping;
-				await stateOf(own.runner, "a", (status) => status === undefined);
-				assert.equal(await storeClosed(own), true, "a clean exit: its store was closed");
-			} finally {
-				await server.close(context);
-				await own.close();
+	// Astra, ERNDL-1250 worker-end rechecks: a reload's close of Durable took the end's step back before its join, then
+	// ran under the reload's teardown context, and the runner's idle stop saw the ending worker idle: each stopped the
+	// worker before the join, which then exited 1 at the forced exit, its log left. (The native close deadline cutting a
+	// caller's wait short is the sessions worker test's linked case, with a short deadline.)
+	it("an end while a harness reload's Durable close joins a task waits for the join past the forced exit and the idle time", async () => {
+		const own = await rig(WORKER, IDLE_MS);
+		try {
+			const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);
+			const fixtures = await workerScripts(WORKERS, context);
+			const plugins = [
+				...only(built, "@earendil-works/p4-runner"),
+				...only(built, "@earendil-works/p4-things"),
+				...only(built, "@earendil-works/p4-harness"),
+				...only(fixtures, "p4-runner-test-joining"),
+				...only(fixtures, "p4-runner-test-ending"),
+			];
+			own.scripts = async () => plugins;
+			await own.runner.start(Session({ id: "a" }), context);
+			await stateOf(own.runner, "a", (status) => status === "running");
+			const gates = new Map<string, StandIn>();
+			for (let i = 0; i < 2; i++) {
+				const gate = await own.standIn();
+				gates.set((await gate.next()).event, gate);
 			}
-		});
-	}
+			const task = gates.get("active") ?? assert.fail("the task's gate");
+			const control = gates.get("started") ?? assert.fail("the ending plugin's gate");
+			// The harness plugin's code changed (its bytes): the rollout reloads it, and its old object's close of Durable
+			// joins the task, which holds its cleanup.
+			own.scripts = async () =>
+				plugins.map((script) => {
+					if (script.plugin.name !== "@earendil-works/p4-harness" || script.built.kind !== "script") return script;
+					const source = `${script.built.source}\n// a revision\n`;
+					const digest = createHash("sha256").update(source).digest("hex");
+					return { ...script, built: { ...script.built, source, digest } };
+				});
+			const shipping = rollout(own);
+			assert.equal((await task.next()).event, "cleanup");
+			control.say("end");
+			assert.equal((await control.next()).event, "ending");
+			control.say("go");
+			// The join outlasts the worker's forced exit (3 s) and its idle time (1 s): a stop before the join would exit
+			// 1 at the forced exit, its log left. Its end waits for the join instead, so the worker still runs.
+			await new Promise((resolve) => setTimeout(resolve, FORCED_EXIT_MS + 1500));
+			assert.equal(own.runner.state().a?.status, "running");
+			task.say("go");
+			await shipping;
+			await stateOf(own.runner, "a", (status) => status === undefined);
+			assert.equal(await storeClosed(own), true, "a clean exit: its store was closed");
+			// Frozen, not ended: the close wrote the task back as pending for the session's next worker.
+			const db = new DatabaseSync(join(own.runtime.dataDir, "workers", "a", "store.sqlite"), { readOnly: true });
+			try {
+				const row = db.prepare(`SELECT status FROM "harness:tasks" WHERE kind = ?`).get("runner-test.joining");
+				assert.deepEqual({ ...row }, { status: "pending" });
+			} finally {
+				db.close();
+			}
+		} finally {
+			await own.close();
+		}
+	});
 });
 
 /**
