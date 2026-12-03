@@ -8,6 +8,7 @@
 - **[mcp.json schema](docs/mcp.md#configure-servers):** Add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` to `mcp.json` for editor validation and completion.
 - **[Unloaded llama.cpp models in `/model`](docs/llama-cpp.md):** When the router autoloads models, `/model` lists models from the Hugging Face cache and `--models-dir`, not only presets.
 - **[OpenRouter `/images` models](docs/codemode.md#generate-images):** Codemode image generation supports OpenRouter image models that are served only on `POST /images`.
+- **[`pi.appendUsage()`](docs/extensions.md#piappendusagerecord):** Extensions can record model usage that the session's messages do not carry, such as a subagent's; the footer's cost and session stats count it.
 
 ### Breaking Changes
 
