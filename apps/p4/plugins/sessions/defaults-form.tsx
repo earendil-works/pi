@@ -28,7 +28,7 @@ import {
 	useNewSessionModels,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -77,24 +77,27 @@ export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof Sessi
 /** The location choice's value for a folder of its own (no machine has this id). */
 const OWN = "";
 
+/** One edit of a field: its value, and its number (each edit of the form gets the next one). */
+type Edit<T> = { readonly value: T; readonly n: number };
+
 /** What the person changed: each field absent while untouched (the live value shows); a model `null` is chosen. */
 type Edits = {
-	readonly model?: ModelChoice | null;
-	readonly machine?: string;
-	readonly folder?: string;
-	readonly shared?: boolean;
+	readonly model?: Edit<ModelChoice | null>;
+	readonly machine?: Edit<string>;
+	readonly folder?: Edit<string>;
+	readonly shared?: Edit<boolean>;
 };
 
 /**
- * What of `now` a save of `sent` didn't carry: each field the person changed again since (its edit no longer the one
- * sent, compared field by field), so an edit typed while the save was under way stays.
+ * What of `now` a save of `sent` didn't carry: each field edited again since (its edit's number not the one sent), so
+ * an edit made while the save was under way stays, also one back to the value that save sent.
  */
 function unsent(now: Edits, sent: Edits): Edits {
 	return {
-		...(now.model === sent.model ? {} : { model: now.model }),
-		...(now.machine === sent.machine ? {} : { machine: now.machine }),
-		...(now.folder === sent.folder ? {} : { folder: now.folder }),
-		...(now.shared === sent.shared ? {} : { shared: now.shared }),
+		...(now.model?.n === sent.model?.n ? {} : { model: now.model }),
+		...(now.machine?.n === sent.machine?.n ? {} : { machine: now.machine }),
+		...(now.folder?.n === sent.folder?.n ? {} : { folder: now.folder }),
+		...(now.shared?.n === sent.shared?.n ? {} : { shared: now.shared }),
 	};
 }
 
@@ -118,11 +121,14 @@ function DefaultsForm({
 	const models = useNewSessionModels(workspace);
 	const machines = useMachines(workspace);
 	const [edits, setEdits] = useState<Edits>({});
-	const edit = (changed: Edits) => setEdits((before) => ({ ...before, ...changed }));
-	const model = edits.model === undefined ? value.model : edits.model;
-	const machine = edits.machine ?? value.location?.machine ?? OWN;
-	const folder = edits.folder ?? value.location?.folder ?? "";
-	const shared = edits.shared ?? value.shared;
+	/** The number of the form's last edit. */
+	const counted = useRef(0);
+	const edit = <K extends keyof Edits>(field: K, changed: NonNullable<Edits[K]>["value"]) =>
+		setEdits((before) => ({ ...before, [field]: { value: changed, n: ++counted.current } }));
+	const model = edits.model === undefined ? value.model : edits.model.value;
+	const machine = edits.machine?.value ?? value.location?.machine ?? OWN;
+	const folder = edits.folder?.value ?? value.location?.folder ?? "";
+	const shared = edits.shared?.value ?? value.shared;
 	const readOnly = done === undefined;
 	// The machines the person may use here (the one chosen kept, so a saved choice still shows).
 	const usable = (machines ?? []).filter(({ id, usable }) => usable || id === machine);
@@ -148,14 +154,14 @@ function DefaultsForm({
 					<Stack align="center" direction="row" gap="xSmall" wrap="wrap">
 						<ModelPicker
 							models={models}
-							onChange={readOnly ? undefined : (choice) => edit({ model: choice })}
+							onChange={readOnly ? undefined : (choice) => edit("model", choice)}
 							value={model}
 						/>
 						{readOnly || model === null ? null : (
 							<Button
 								data-sessions-no-model
 								hierarchy="tertiary"
-								onClick={() => edit({ model: null })}
+								onClick={() => edit("model", null)}
 								type="button"
 							>
 								{t("noModel")}
@@ -166,7 +172,7 @@ function DefaultsForm({
 				<Dropdown.Root
 					disabled={readOnly}
 					items={items}
-					onValueChange={(next: string | null) => edit({ machine: next ?? OWN })}
+					onValueChange={(next: string | null) => edit("machine", next ?? OWN)}
 					value={machine}
 				>
 					<Dropdown.Label>{t("location")}</Dropdown.Label>
@@ -197,7 +203,7 @@ function DefaultsForm({
 						<Field.Label>{t("folder")}</Field.Label>
 						<Input
 							data-sessions-folder
-							onChange={(event) => edit({ folder: event.currentTarget.value })}
+							onChange={(event) => edit("folder", event.currentTarget.value)}
 							placeholder={t("folderPlaceholder")}
 							readOnly={readOnly}
 							value={folder}
@@ -211,7 +217,7 @@ function DefaultsForm({
 							checked={shared}
 							data-sessions-shared
 							disabled={readOnly}
-							onCheckedChange={(checked) => edit({ shared: checked })}
+							onCheckedChange={(checked) => edit("shared", checked)}
 						>
 							<Switch.Thumb />
 						</Switch.Root>
