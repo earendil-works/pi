@@ -12,19 +12,24 @@ import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 import { UserMessage } from "./user-row.tsx";
 
-/** Queued input `id`, while it is queued. */
+/**
+ * Queued input `id`, while it is queued: faded, no time; the last of a run queued the same way carries the run's note
+ * (steer or follow-up; Ramiz's 0aadb2233, without the sender, which comes with ERNDL-1485).
+ */
 export function QueuedRow({ id }: { readonly id: number }) {
 	const { t } = useMessages(messages);
-	const queued = useLiveSlice("queued").find((input) => input.id === id);
+	const inputs = useLiveSlice("queued").filter((input) => input.mode !== "write");
+	const at = inputs.findIndex((input) => input.id === id);
+	const queued = inputs[at];
 	if (queued === undefined) return null;
 	const content = queued.content as Parameters<typeof textOf>[0];
+	const shared = inputs[at + 1]?.mode === queued.mode;
 	return (
 		<UserMessage
-			label={t("personMessage")}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			pending
-			footer={t("queuedNote")}
+			footer={shared ? undefined : queued.mode === "steer" ? t("queuedSteer") : t("queuedFollowUp")}
 		/>
 	);
 }

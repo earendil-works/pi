@@ -172,10 +172,21 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return null;
 				},
-				say: async ({ text }, ctx) => {
+				say: async ({ text, images }, ctx) => {
+					const shot = images === undefined ? "" : png(2_000);
+					const content =
+						images === undefined
+							? text
+							: [
+									...Array.from({ length: images }, () => ({
+										type: "image" as const,
+										data: shot,
+										mimeType: "image/png",
+									})),
+									{ type: "text" as const, text },
+								];
 					await (await open(ctx)).durable.commit(
-						(tx) =>
-							tx.appendEntry(UserEntry, MAIN, { model: [{ role: "user", content: text, timestamp: now() }] }),
+						(tx) => tx.appendEntry(UserEntry, MAIN, { model: [{ role: "user", content, timestamp: now() }] }),
 						ctx,
 					);
 					return null;

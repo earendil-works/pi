@@ -216,6 +216,51 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.ok(labels.length > 0 && labels.every((label) => label === "Message"), JSON.stringify(labels));
 			});
 
+			// Ramiz's 0aadb2233 (p3): a person's message on Elanor's Message, its pictures on ImageGrid.
+			it("draws a person's message as Ramiz's: pictures above the text, Show more, its time; a lone picture at its shape", async () => {
+				const pictures = await w.session("Pictures");
+				const long = Array.from({ length: 40 }, (_, i) => `line ${i} of a long message`).join("\n");
+				await w.writer(pictures, async (probe) => {
+					await probe.say({ text: "one picture", images: 1 }, context);
+					await probe.say({ text: "five pictures", images: 5 }, context);
+					await probe.say({ text: long }, context);
+				});
+				await w.show(pictures);
+				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 3`);
+				const shown = await read<
+					{
+						text: string;
+						order: string[];
+						images: { alt: string; loading: string; width: string | null }[];
+						more: string;
+						time: string;
+						showMore: boolean;
+					}[]
+				>(
+					w,
+					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
+						text: row.textContent,
+						order: [...row.querySelectorAll("[data-transcript-images], p")].map((e) => e.tagName),
+						images: [...row.querySelectorAll("img")].map((img) => ({ alt: img.alt, loading: img.loading, width: img.getAttribute("width") })),
+						more: row.querySelector("[data-transcript-images]")?.textContent ?? "",
+						time: row.querySelector("time")?.textContent ?? "",
+						showMore: [...row.querySelectorAll("button")].some((b) => b.textContent.includes("Show more")),
+					}))`,
+				);
+				const [one, five, longOne] = shown;
+				assert.deepEqual(one!.images, [{ alt: "Image 1 of 1", loading: "lazy", width: "1280" }]);
+				assert.deepEqual(one!.order, ["DIV", "P"], "the pictures above the text");
+				assert.equal(five!.images.length, 4, "at most four cells");
+				assert.deepEqual(
+					five!.images.map((image) => [image.alt, image.width]),
+					[1, 2, 3, 4].map((n) => [`Image ${n} of 5`, null]),
+					"several pictures are squares the grid sizes",
+				);
+				assert.match(five!.more, /\+1/);
+				assert.match(one!.time, /^\d{2}:\d{2}$/, "sent today: its time of day");
+				assert.equal(longOne!.showMore, true, "a long message folds under Show more");
+			});
+
 			// Astra, round 1 (must 10): the bench's empty session shows its start and no answer.
 			it("an empty conversation shows its start and no answer", async () => {
 				const empty = await w.session("Empty");

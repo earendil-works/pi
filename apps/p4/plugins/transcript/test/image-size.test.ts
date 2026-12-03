@@ -47,6 +47,35 @@ describe("an image's size from its header", () => {
 		);
 	});
 
+	// Ramiz's 0aadb2233 (p3): a phone's upright photo is stored turned, with an EXIF orientation saying so.
+	it("swaps a JPEG's width and height for an EXIF orientation that turns it, in either byte order", () => {
+		const jpeg = (orientation: number, little: boolean) => {
+			const exif = Buffer.alloc(6 + 8 + 2 + 12);
+			exif.write("Exif\0\0");
+			const tiff = 6;
+			exif.write(little ? "II" : "MM", tiff);
+			const u16 = (value: number, at: number) =>
+				little ? exif.writeUInt16LE(value, at) : exif.writeUInt16BE(value, at);
+			const u32 = (value: number, at: number) =>
+				little ? exif.writeUInt32LE(value, at) : exif.writeUInt32BE(value, at);
+			u16(42, tiff + 2);
+			u32(8, tiff + 4);
+			u16(1, tiff + 8);
+			u16(0x0112, tiff + 10);
+			u16(3, tiff + 12);
+			u32(1, tiff + 14);
+			u16(orientation, tiff + 18);
+			const app1 = Buffer.alloc(4);
+			app1.writeUInt16BE(0xffe1, 0);
+			app1.writeUInt16BE(exif.length + 2, 2);
+			const frame = Buffer.from([0xff, 0xc0, 0, 17, 8, 0x02, 0xd0, 0x05, 0x00, 3]);
+			return b64(Buffer.concat([Buffer.from([0xff, 0xd8]), app1, exif, frame, Buffer.alloc(20)]));
+		};
+		assert.deepEqual(imageSize(jpeg(6, true), "image/jpeg"), { width: 720, height: 1280 });
+		assert.deepEqual(imageSize(jpeg(8, false), "image/jpeg"), { width: 720, height: 1280 });
+		assert.deepEqual(imageSize(jpeg(1, true), "image/jpeg"), { width: 1280, height: 720 });
+	});
+
 	it("finds a JPEG's frame header after 100 KB of metadata", () => {
 		const metadata = Buffer.alloc(100_004);
 		metadata.writeUInt16BE(0xffe1, 0);

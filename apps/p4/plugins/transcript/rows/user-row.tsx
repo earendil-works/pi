@@ -1,54 +1,61 @@
-// A person's message: Elanor's `Message`, at the end side (the people's side of the conversation), its text with its
-// line breaks, its images in a grid, its time.
+// A person's message (Max's Message spec; Ramiz's 0aadb2233 in p3, `person-message.tsx`, without the sender line):
+// Elanor's `Message` at the end side, its pictures above its text (which folds under Show more when long, keeping its
+// line breaks), its time, and room for the status. Who sent it comes with ERNDL-1485 (the input's author), so every
+// person's message is named neutrally ("Message") and none is the reader's own yet.
 
 import { Message } from "@earendil-works/elanor-react";
 import { type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import { contentOf, imagesOf, textOf } from "../content.ts";
+import { useMessageLabels } from "../message-labels.ts";
+import { useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
 import { Images } from "./images.tsx";
+import styles from "./rows.module.css";
 
 /** A user entry's message. */
 export function UserRow({ entry }: { readonly entry: EntryRecord }) {
-	const { t } = useMessages(messages);
 	const content = contentOf(entry);
 	const at = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
-	return (
-		<UserMessage
-			label={t("personMessage")}
-			text={textOf(content)}
-			images={<Images images={imagesOf(content)} />}
-			time={at === undefined ? undefined : t("time", at, Date.now())}
-			at={at}
-		/>
-	);
+	return <UserMessage text={textOf(content)} images={<Images images={imagesOf(content)} />} at={at} />;
 }
 
-/** A message bubble at the end side: its text, images, time and an optional footer (a queued one's note). */
+/**
+ * A message bubble at the end side: its pictures, its text, its time (`at`; none for a queued one, which is faded) and
+ * an optional footer (a queued one's note).
+ */
 export function UserMessage(props: {
-	readonly label: string;
 	readonly text: string;
 	readonly images?: ReactNode;
-	readonly time?: string | undefined;
 	readonly at?: number | undefined;
 	readonly pending?: boolean;
-	readonly footer?: string;
+	readonly footer?: string | undefined;
 }) {
+	const { t } = useMessages(messages);
+	const labels = useMessageLabels();
+	const time = useMessageTime();
+	const sent = props.at === undefined ? undefined : time(props.at);
 	return (
 		<Message.Root
 			align="end"
-			aria-label={props.label}
-			time={props.time}
+			aria-label={t("personMessage")}
+			aria-roledescription={labels.role}
+			time={sent?.label}
 			pending={props.pending}
 			data-transcript-user=""
 		>
-			<Message.Bubble>
-				<Message.Text style={{ whiteSpace: "pre-wrap" }}>{props.text}</Message.Text>
+			<Message.Bubble className={styles.bubble}>
 				{props.images}
-				<Message.Info>
-					<Message.Status />
-					{props.time === undefined ? null : <Message.Time dateTime={new Date(props.at!).toISOString()} />}
-				</Message.Info>
+				<Message.Text showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
+					<p className={styles.said}>{props.text}</p>
+				</Message.Text>
+				{sent === undefined ? null : (
+					<Message.Info>
+						{/* Room for the "Not sent yet" clock, so the time does not shift when it goes. */}
+						<Message.Status />
+						<Message.Time dateTime={sent.dateTime} />
+					</Message.Info>
+				)}
 			</Message.Bubble>
 			{props.footer === undefined ? null : <Message.Footer>{props.footer}</Message.Footer>}
 		</Message.Root>

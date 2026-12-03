@@ -1,7 +1,8 @@
 // An image's size in pixels from the header of its base64 data (PNG, GIF, WebP, JPEG), so the page lays out an image
 // reference before its bytes load (the list's estimate for an image is exact). Decodes the base64 a chunk at a time and
 // stops at the size: a PNG's, GIF's and WebP's are in their first bytes; a JPEG's frame header follows its metadata
-// segments, which are skipped by their lengths.
+// segments, which are skipped by their lengths, its width and height swapped for an EXIF orientation that turns it (a
+// phone's upright photo; Ramiz's 0aadb2233 in p3, `image-size.ts`).
 
 /** Bytes decoded at first. */
 const CHUNK = 16_384;
@@ -41,19 +42,50 @@ function webpSize(bytes: Prefix): { width: number; height: number } | undefined 
 	}
 }
 
-/** A JPEG's size: its first start-of-frame segment's, the segments before it skipped by their lengths. */
+/**
+ * A JPEG's size: its first start-of-frame segment's, the segments before it skipped by their lengths; width and height
+ * swapped when an EXIF orientation of 5 to 8 turns it.
+ */
 function jpegSize(bytes: Prefix): { width: number; height: number } | undefined {
 	if (bytes.at(0) !== 0xff || bytes.at(1) !== 0xd8) return undefined;
 	let offset = 2;
+	let turned = false;
 	for (;;) {
 		if (bytes.at(offset + 8) === undefined || bytes.at(offset) !== 0xff) return undefined;
 		const marker = bytes.at(offset + 1)!;
+		const length = bytes.u16(offset + 2);
+		// APP1 is EXIF or XMP, often both with EXIF first: `!turned` keeps a later XMP segment from resetting the turn.
+		if (marker === 0xe1 && !turned) turned = exifTurned(bytes, offset + 4, offset + 2 + length);
 		// SOF0 to SOF15, without DHT (C4), JPG (C8) and DAC (CC), which share the range.
 		if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-			return { width: bytes.u16(offset + 7), height: bytes.u16(offset + 5) };
+			const width = bytes.u16(offset + 7);
+			const height = bytes.u16(offset + 5);
+			return turned ? { width: height, height: width } : { width, height };
 		}
-		offset += 2 + bytes.u16(offset + 2);
+		offset += 2 + length;
 	}
+}
+
+/** Whether the APP1 segment from `start` to `end` is EXIF whose orientation (tag 0x112) turns the picture. */
+function exifTurned(bytes: Prefix, start: number, end: number): boolean {
+	// "Exif\0\0", then a TIFF header: its byte order, 42, and the first directory's offset.
+	if (end - start < 14 || bytes.at(start + 13) === undefined || bytes.u32(start) !== 0x45786966) return false;
+	const tiff = start + 6;
+	const little = bytes.u16(tiff) === 0x4949;
+	const u16 = (index: number) => (little ? bytes.u16le(index) : bytes.u16(index));
+	const u32 = (index: number) => (little ? bytes.u32le(index) : bytes.u32(index));
+	const directory = tiff + u32(tiff + 4);
+	if (directory + 2 > end || bytes.at(directory + 1) === undefined) return false;
+	const count = u16(directory);
+	for (let index = 0; index < count; index++) {
+		const entry = directory + 2 + index * 12;
+		if (entry + 12 > end || bytes.at(entry + 11) === undefined) return false;
+		if (u16(entry) === 0x0112) {
+			const orientation = u16(entry + 8);
+			return orientation >= 5 && orientation <= 8;
+		}
+	}
+	return false;
 }
 
 /** The bytes of base64 `data`, decoded as far as they are read. */
@@ -94,6 +126,10 @@ class Prefix {
 
 	u24le(index: number): number {
 		return this.at(index)! | (this.at(index + 1)! << 8) | (this.at(index + 2)! << 16);
+	}
+
+	u32le(index: number): number {
+		return this.u16le(index) + this.u16le(index + 2) * 0x10000;
 	}
 
 	u32(index: number): number {

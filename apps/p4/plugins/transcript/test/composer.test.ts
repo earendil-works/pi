@@ -348,6 +348,23 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.click("[data-composer-send]");
 				await w.world.shows("[data-composer-stop]");
+				// Ramiz's 0aadb2233 (p3): messages sent while the agent works are queued, faded, with no time; the last of a
+				// run queued the same way carries the run's note.
+				for (const text of ["queued one", "queued two"]) {
+					await w.world.page.browser.type("[data-message]", text);
+					await w.world.page.browser.click("[data-composer-send]");
+					await w.world.page.browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
+				}
+				const queued = await w.world.page.browser.evaluate<{ text: string; time: boolean }[]>(
+					`[...document.querySelectorAll("[data-transcript-user]")].filter((row) => row.textContent.includes("queued")).map((row) => ({ text: row.textContent, time: row.querySelector("time") !== null }))`,
+				);
+				assert.equal(queued.length, 2);
+				assert.ok(
+					queued.every((row) => !row.time),
+					"no time on a queued message",
+				);
+				assert.doesNotMatch(queued[0]!.text, /Queued \(/, "the run's note only on its last");
+				assert.match(queued[1]!.text, /Queued \((steer|follow-up)\)/);
 				// Astra, round 2 (must 4): Escape cancelling an input method's composition stopped the run.
 				await w.world.page.browser.click("[data-message]");
 				await w.world.page.browser.call("Input.imeSetComposition", {

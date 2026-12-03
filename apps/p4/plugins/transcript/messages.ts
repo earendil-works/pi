@@ -2,17 +2,14 @@
 // rows' words (markers, notices, the activity's summary and the generic card), the composer's texts, and when a message
 // was written, in the reader's language.
 
-import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+import { defineMessages, formatNumber, formatTime } from "@earendil-works/p4/v1";
 
-/** A time today: hours and minutes. */
-const TODAY: Intl.DateTimeFormatOptions = { timeStyle: "short" };
-/** A time on another day: its date and its time. */
-const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
-
-/** Whether `at` is on the same day as `now`, in the reader's time zone. */
-function sameDay(at: number, now: number): boolean {
-	return new Date(at).toDateString() === new Date(now).toDateString();
-}
+// Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
+/** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
+const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
+const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 
 /** The transcript plugin's texts, by key. */
 export const messages = defineMessages("transcript", {
@@ -36,8 +33,6 @@ export const messages = defineMessages("transcript", {
 		reset: "New context",
 		compacting: "Compacting context…",
 		stopped: "Stopped",
-		queued: "Queued",
-		queuedNote: "Sends when the agent is ready",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
 		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
@@ -86,7 +81,19 @@ export const messages = defineMessages("transcript", {
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
-		/** When a message was written: its time today, its date and time on another day. */
-		time: (at: number, now: number) => formatTime(at, sameDay(at, now) ? TODAY : DAY),
+		/** When a message was sent (`message-time.ts`): the time today, Yesterday, the weekday, the day, each with the time. */
+		sentToday: (at: number) => formatTime(at, CLOCK),
+		sentYesterday: (at: number) => `Yesterday ${formatTime(at, CLOCK)}`,
+		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
+		sentThisYear: (at: number) => `${formatTime(at, DAY)}, ${formatTime(at, CLOCK)}`,
+		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)}, ${formatTime(at, CLOCK)}`,
+		you: "You",
+		messageRole: "message",
+		showMore: "Show more",
+		showLess: "Show less",
+		imageOf: (index: number, count: number) => `Image ${index} of ${count}`,
+		morePictures: (count: number) => `+${formatNumber(count)}`,
+		queuedSteer: "Queued (steer)",
+		queuedFollowUp: "Queued (follow-up)",
 	},
 });

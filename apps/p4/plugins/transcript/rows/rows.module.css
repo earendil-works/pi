@@ -75,3 +75,14 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
+
+/* No press travel on a message's bubble while a press opens nothing (Ramiz's, p3: the message menu is a later step). */
+.bubble {
+	--semantic-dimension-travel-press: 0;
+}
+
+/* Keeps the message's line breaks; the bubble sets the font and wraps long words. */
+.said {
+	margin: 0;
+	white-space: pre-wrap;
+}

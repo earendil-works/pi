@@ -223,6 +223,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/model-list.test.ts`],
 	},
 	{
+		rule: "only a lone picture is drawn at its own shape",
+		file: `${T}/rows/images.tsx`,
+		find: "const lone = images.length === 1;",
+		replace: "const lone = true;",
+		tests: PAGE,
+		fails: "several pictures are squares the grid sizes",
+	},
+	{
+		rule: "a run queued the same way shares one note, on its last",
+		file: `${T}/rows/live-rows.tsx`,
+		find: "const shared = inputs[at + 1]?.mode === queued.mode;",
+		replace: "const shared = false;",
+		tests: [`${T}/test/composer.test.ts`],
+		fails: "the run's note only on its last",
+	},
+	{
 		rule: "an input method's Escape is its own",
 		file: `${T}/composer.tsx`,
 		find: "|| event.nativeEvent.isComposing || event.defaultPrevented",

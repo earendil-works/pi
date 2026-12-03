@@ -9,6 +9,7 @@ import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from 
 import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
 import { answerOf } from "../content.ts";
+import { useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
 import { answerKey } from "../rows.ts";
 import type { ShownTracker } from "../shown.ts";
@@ -70,11 +71,11 @@ function Answer(props: {
 	const { tracker, at } = props;
 	const root = useRef<HTMLElement | null>(null);
 	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at)), [tracker, at]);
-	const time = t("time", props.at, Date.now());
+	const time = useMessageTime()(props.at);
 	return (
 		<Message.Root
 			ref={root}
-			time={props.final ? time : undefined}
+			time={props.final ? time.label : undefined}
 			data-transcript-answer={props.final ? "final" : "note"}
 		>
 			{props.thinking === "" ? null : (
@@ -96,7 +97,7 @@ function Answer(props: {
 							</IconButton>
 						)}
 					</Message.Actions>
-					<Message.Time dateTime={new Date(props.at).toISOString()} />
+					<Message.Time dateTime={time.dateTime} />
 				</Message.Footer>
 			) : null}
 		</Message.Root>
