@@ -2,7 +2,7 @@
 // is loaded, over the page's transport (`transport.ts`). In a browser tab (no app, no cross-origin parent) it does
 // nothing and the page stays as it is. With a host it says `hello` at once, with its light or dark preference, and
 // then waits for the host's `hello`; the page renders meanwhile as in a browser, under the host's cover. Each host
-// `hello` brings the values and the capabilities: the page emulates the browser's overlay and applies the values
+// `hello` brings the values and the capabilities (a change before the first is ignored): the page emulates the browser's overlay and applies the values
 // (`safe-areas.ts`), follows the capabilities (the pointer's answers, `controls.ts`; the route, `route.ts`), opens its
 // own links under the link base (`links.ts`), and owes `ready`: once its first frame with content is on screen and the
 // frame with the latest values is, it answers once, with the latest values' number. A change of the values is applied
@@ -131,6 +131,9 @@ class PageBridge {
 				this.#hello(checked.values, checked.sequence, new Set(checked.capabilities), origin);
 				return checked;
 			case "values":
+				// Before the host's first `hello` the page is laid out as in a browser (ERNDL-1474, section 4): a change
+				// on its way into a new document is not this document's to apply, and its `hello` brings the values.
+				if (this.#started === undefined) return undefined;
 				if (checked.sequence > this.#sequence) this.#apply(checked.values, checked.sequence, origin);
 				return checked;
 			case "pointer":

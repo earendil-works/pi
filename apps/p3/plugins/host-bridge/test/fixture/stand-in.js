@@ -2795,7 +2795,7 @@
 						departure?.close();
 						departure = event2.ports[0];
 					}
-					if (origin !== void 0) return;
+					if (origin !== void 0 || taken.kind !== "hello") return;
 					origin = event2.origin;
 					for (const waited of waiting.values()) post(waited, origin);
 					waiting.clear();
@@ -2894,6 +2894,7 @@
 					this.#hello(checked2.values, checked2.sequence, new Set(checked2.capabilities), origin);
 					return checked2;
 				case "values":
+					if (this.#started === void 0) return void 0;
 					if (checked2.sequence > this.#sequence) this.#apply(checked2.values, checked2.sequence, origin);
 					return checked2;
 				case "pointer":

@@ -16,7 +16,7 @@
 // it; of `hello`s close together only the latest is answered. A page restored from the back-forward cache says `hello`
 // again. A change updates the properties and the overlay, which fires one `geometrychange`, reading no declaration
 // block to tell a value is there. Malformed values, in the app's `hello` or a change, are ignored and reported, the
-// values before them kept, and nothing but `hello` comes without values; a pointer before the app's `hello` is not
+// values before them kept, and nothing but `hello` comes without values; a change before a valid `hello` is not applied; a pointer before the app's `hello` is not
 // answered. An app's `hello` in another version is ignored quietly: the page stays as it is, with the browser's own
 // overlay and its own safe-area properties, says only `hello`, and answers no pointer. An overlay the page does not let
 // be replaced is reported, the rest works.
@@ -560,7 +560,7 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("malformed values", () => {
-		it("are ignored and reported, in the app's hello and a change, and the values before them kept", async () => {
+		it("are ignored and reported, in the app's hello and a change, and the values before them kept; a change before a valid hello is not applied", async () => {
 			await open({ ...areas(DESKTOP.width), insets: { top: -1, right: 0, bottom: 0, left: 0 } });
 			await browser.wait("window.__frames > window.__contentfulAt + 3 && window.__sequence === 1");
 			await settled();
@@ -572,7 +572,13 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await set(), expected(undefined));
 			assert.equal(await listeners("pi-host"), 1);
 			const good = areas(DESKTOP.width, 40);
+			// Astra, review of ERNDL-1084's migration: a change before the host's hello (one on its way into a new
+			// document) gave the page a layout §4 says it has only after the hello.
 			await browser.evaluate(change(good));
+			await frames(2);
+			assert.deepEqual(await set(), expected(undefined), "a change before a valid hello is not applied");
+			await browser.evaluate(show(good));
+			await ready();
 			assert.deepEqual(await set(), expected(good));
 			await browser.evaluate(change({ ...good, insets: { ...good.insets, top: -1 } }));
 			assert.deepEqual(await set(), expected(good));

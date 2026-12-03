@@ -3,7 +3,7 @@
 // the browser does with them is `framed.test.ts`'s; these are the rules a page cannot show apart.
 //
 // Before the shell's origin is known: `hello` goes for any origin, other messages wait (the latest of each kind) and go
-// once a valid message fixed the origin; a `bye` goes nowhere and clears what waits; a `hello` starts over, clearing it
+// once the shell's valid `hello` fixed the origin (no other message fixes it); a `bye` goes nowhere and clears what waits; a `hello` starts over, clearing it
 // too; a document hidden and restored never says the first visit's `bye` after its next `hello`. The departure
 // port: the one a valid host `hello` transferred, the latest only (the one before closed), never one of another message
 // or of an invalid one; `depart` says `bye` there and only there, nothing without one; the transport's stop closes it.
@@ -107,6 +107,18 @@ describe("the framed transport", () => {
 		assert.deepEqual(sent, [
 			{ kind: "hello", to: "*" },
 			{ kind: "appearance", to: SHELL },
+			{ kind: "route", to: SHELL },
+		]);
+	});
+
+	it("lets only the shell's hello fix its origin: messages wait through a change before it", () => {
+		// Astra, review of ERNDL-1084's migration: the first valid message of any kind fixed the origin.
+		for (const kind of ["hello", "route"] as const) transport.send(message(kind));
+		receive({ kind: "values", version: VERSION, sequence: 1, values: VALUES });
+		assert.deepEqual(sent, [{ kind: "hello", to: "*" }]);
+		receive(HELLO);
+		assert.deepEqual(sent, [
+			{ kind: "hello", to: "*" },
 			{ kind: "route", to: SHELL },
 		]);
 	});

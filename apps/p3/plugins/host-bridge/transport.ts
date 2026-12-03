@@ -7,7 +7,7 @@
 //
 // Framed, the transport does not know its parent's origin: nothing is put into the page's HTML. It posts `hello` for
 // any origin (it carries only the version and the preference) and takes the parent's messages from any origin until
-// one is valid (the bridge says so); from then on it posts to that origin only and takes only its messages. Messages
+// a valid host `hello` came (the bridge says so); from then on it posts to that origin only and takes only its messages. Messages
 // sent before that wait, the latest of each kind, and go once the origin is known; a `hello` starts over (it clears
 // what waits), and a `bye` never waits: one sent then clears what waits and goes nowhere, so a document hidden before
 // the shell answered and restored from the back-forward cache never says a `bye` after its next `hello`. Each valid
@@ -116,7 +116,8 @@ function framedTransport(parent: Window): Transport {
 					departure?.close();
 					departure = event.ports[0];
 				}
-				if (origin !== undefined) return;
+				// Only the host's `hello` fixes its origin (ERNDL-1474, section 7).
+				if (origin !== undefined || taken.kind !== "hello") return;
 				origin = event.origin;
 				for (const waited of waiting.values()) post(waited, origin);
 				waiting.clear();
