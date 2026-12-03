@@ -78,3 +78,24 @@ describe("a message's own code and quoted code", () => {
 		assert.equal(plainText(messageParts("> outer\n> > inner\n> > > deepest")[0]!.text), "outer inner deepest");
 	});
 });
+
+// Astra, the c6fedb0e8 recheck: a link whose label is a code span showed its Markdown once code spans were kept.
+describe("a link in quoted Markdown", () => {
+	it("shows its label, a code span in it verbatim", () => {
+		assert.equal(plainText("See [`readFile`](https://example.org/api)."), "See readFile.");
+		assert.equal(plainText("Call [`__init__` first](https://example.org)."), "Call __init__ first.");
+	});
+
+	it("keeps emphasis around a link or a code span from showing", () => {
+		assert.equal(plainText("**[the docs](https://example.org)** and _see `x_y` here_"), "the docs and see x_y here");
+	});
+
+	it("keeps a link written inside a code span as code", () => {
+		assert.equal(plainText("Write `[a](b)` for a link."), "Write [a](b) for a link.");
+	});
+
+	it("brings every span back in its place, past thirty of them", () => {
+		const words = Array.from({ length: 40 }, (_, i) => `w_${i}_`);
+		assert.equal(plainText(words.map((word) => `\`${word}\``).join(" ")), words.join(" "));
+	});
+});

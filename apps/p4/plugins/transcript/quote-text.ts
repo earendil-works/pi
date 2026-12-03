@@ -51,9 +51,9 @@ function closes(marker: string, opener: string, line: string): boolean {
 const CODE_SPAN = /(`+)([\s\S]*?)\1/g;
 
 /**
- * Markdown as plain text on one line, as a reference shows it: no markers of emphasis, links, headings, lists, quotes
- * (nested ones too) or fences, its lines joined by spaces. A code span keeps its words verbatim, only its backticks
- * dropped (`__init__` stays `__init__`).
+ * Markdown as plain text on one line, as a reference shows it: no markers of emphasis, links (a link shows its
+ * label), headings, lists, quotes (nested ones too) or fences, its lines joined by spaces. A code span keeps its words
+ * verbatim, only its backticks dropped (`__init__` stays `__init__`), also in a link's label.
  */
 export function plainText(markdown: string): string {
 	const joined = markdown
@@ -66,14 +66,14 @@ export function plainText(markdown: string): string {
 				.replace(/^\s*(?:>\s?)+/, ""),
 		)
 		.join(" ");
-	// Prose and code spans in turn: only the prose loses its markup.
-	let plain = "";
-	let at = 0;
-	for (const span of joined.matchAll(CODE_SPAN)) {
-		plain += prose(joined.slice(at, span.index)) + span[2];
-		at = span.index + span[0].length;
-	}
-	return (plain + prose(joined.slice(at))).replace(/\s+/g, " ").trim();
+	// The code spans stand aside as marks while the prose loses its markup (a link around a span and emphasis across one
+	// still match), then come back verbatim.
+	const spans: string[] = [];
+	const masked = joined.replace(CODE_SPAN, (_span, _ticks, words: string) => mark(spans.push(words) - 1));
+	return prose(masked)
+		.replace(MARK, (_mark, digits: string) => spans[markIndex(digits)]!)
+		.replace(/\s+/g, " ")
+		.trim();
 }
 
 /** Prose without the markers of links, images and emphasis. */
@@ -82,4 +82,26 @@ function prose(text: string): string {
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
 		.replace(/(^|[^\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?=[^\w*]|$)/g, "$1$2");
+}
+
+// A code span's mark: U+FDD0, then its index in base 31 written with U+FDD1 to U+FDEF. These are noncharacters, which
+// Unicode keeps for a program's internal use: no message text holds them, and none of prose's patterns touch them.
+const MARK = /\uFDD0([\uFDD1-\uFDEF]+)/g;
+const DIGITS = 31;
+
+/** The mark of code span `index`. */
+function mark(index: number): string {
+	let digits = "";
+	do {
+		digits = String.fromCharCode(0xfdd1 + (index % DIGITS)) + digits;
+		index = Math.floor(index / DIGITS);
+	} while (index > 0);
+	return `\uFDD0${digits}`;
+}
+
+/** The index a mark's digits write. */
+function markIndex(digits: string): number {
+	let index = 0;
+	for (const digit of digits) index = index * DIGITS + (digit.charCodeAt(0) - 0xfdd1);
+	return index;
 }

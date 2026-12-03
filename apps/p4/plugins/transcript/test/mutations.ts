@@ -360,8 +360,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a code span keeps its words verbatim",
 		file: `${T}/quote-text.ts`,
-		find: "plain += prose(joined.slice(at, span.index)) + span[2];",
-		replace: "plain += prose(joined.slice(at, span.index)) + prose(span[2]);",
+		find: "const masked = joined.replace(CODE_SPAN, (_span, _ticks, words: string) => mark(spans.push(words) - 1));",
+		replace: 'const masked = joined.replace(CODE_SPAN, "$2");',
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
+		rule: "a link around a code span shows its label",
+		file: `${T}/quote-text.ts`,
+		find: '.replace(/!?\\[([^\\]]*)\\]\\([^)]*\\)/g, "$1")',
+		replace: '.replace(/!?\\[([^\\]\\uFDD0]*)\\]\\([^)]*\\)/g, "$1")',
 		tests: [`${T}/test/quote-text.test.ts`],
 	},
 	{

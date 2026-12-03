@@ -146,13 +146,17 @@ function outsideBand(state: Scrolled): readonly string[] {
 }
 
 /**
- * A page script answering once the newest finished answer's row intersects the scroller, as an observer made now sees
- * it: intersection observers are told in the order they were made, so the transcript's own was told first.
+ * A page script answering once an observer made now was told about the finished answer row with `text`: its first
+ * report, or (`onScreen`) the one where the row intersects the scroller. Intersection observers are told in the order
+ * they were made, so the transcript's own was told first. Without that row in the DOM it answers at once (nothing
+ * observes it).
  */
-const NEWEST_ANSWER_SEEN = `new Promise((resolve) => {
-	const row = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
+const observed = (text: string, onScreen: boolean) => `new Promise((resolve) => {
+	const row = [...document.querySelectorAll('[data-transcript-answer="final"]')]
+		.find((answer) => answer.textContent.includes(${JSON.stringify(text)}));
+	if (row === undefined) return resolve(true);
 	const seen = new IntersectionObserver((entries) => {
-		if (entries.some((entry) => entry.isIntersecting)) { seen.disconnect(); resolve(true); }
+		if (${onScreen ? "entries.some((entry) => entry.isIntersecting)" : "true"}) { seen.disconnect(); resolve(true); }
 	}, { root: document.querySelector("[data-transcript-scroller]") });
 	seen.observe(row);
 })`;
@@ -314,7 +318,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// Ramiz's c6fedb0e8 (p3): the shared sender line, placed by any transcript (the rows place it with ERNDL-1485).
 			it("the sender line names a person, a subagent after its robot, another agent", async () => {
 				await w.page.open("/probe?senders=1");
-				await w.page.browser.wait(`document.querySelectorAll("[data-probe-sender]").length === 6`);
+				// Each bubble once its sender line drew (the token's component, then its words).
+				await w.page.browser.wait(
+					`(() => { const rows = [...document.querySelectorAll("[data-probe-sender]")];
+						return rows.length === 6 && rows.every((row) => row.textContent.replace("said", "") !== ""); })()`,
+				);
 				const lines = await read<{ text: string; robot: string | null }[]>(
 					w,
 					`[...document.querySelectorAll("[data-probe-sender]")].map((row) => {
@@ -761,6 +769,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const shown = await w.session("Shown");
 				await w.writer(shown, (probe) => probe.seed({ count: 80 }, context));
 				await w.show(shown);
+				// The page settled before the reader acts: the composer shown (the viewport shrinks as it comes) and no
+				// earlier page loading (it moves the list under the wheel).
+				await w.shows("[data-composer]");
+				await settled(w);
 				// The newest answer may be reported after an older one as the rows settle (seen under load): wait for its
 				// report (its time is its row's `datetime`).
 				await w.page.browser.wait(
@@ -782,8 +794,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				const height = await read<number>(w, `document.querySelector("[data-transcript-scroller]").scrollHeight`);
 				await w.writer(shown, (probe) => probe.stream({ text: "A newer answer.", deltas: 2 }, context));
-				// The page has the newer answer (the list grew below): off screen, it reports nothing.
-				await w.page.browser.wait(`document.querySelector("[data-transcript-scroller]").scrollHeight > ${height}`);
+				// The page has the newer answer (the list grew below), committed if its row is drawn; a drawn row off screen
+				// was reported to the transcript's observer by the time an observer made now hears of it.
+				await w.page.browser.wait(
+					`document.querySelector("[data-transcript-scroller]").scrollHeight > ${height}
+						&& [...document.querySelectorAll("[data-transcript-answer]")]
+							.every((answer) => !answer.textContent.includes("A newer answer.") || answer.dataset.transcriptAnswer === "final")`,
+				);
+				await read(w, observed("A newer answer.", false));
 				assert.deepEqual(await reported(), first, "nothing new while scrolled up");
 				await w.page.browser.click("[data-transcript-jump]");
 				await w.page.browser.wait(`window.transcriptShown.length === ${first.length + 1}`);
@@ -791,7 +809,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(shown, (probe) => probe.stream({ text: "The newest answer.", deltas: 2 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("The newest answer.")`);
 				// Its row on screen, as the transcript's observer saw it: an observer made now is told after that one.
-				await read(w, NEWEST_ANSWER_SEEN);
+				await read(w, observed("The newest answer.", true));
 				assert.equal((await reported()).length, first.length + 1, "nothing while the page is hidden");
 				await read(w, `window.setVisibility("visible")`);
 				await w.page.browser.wait(`window.transcriptShown.length === ${first.length + 2}`);
