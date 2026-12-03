@@ -51,7 +51,13 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			async (page, world) => {
 				await page.open(`/w/${world.pi}/${world.coding}`);
 				await press(page, "[data-switcher]");
-				await press(page, "[data-switcher-popup] [data-switcher-app='admin.app']");
+				// The entry links to its destination once the switcher knows the page's path (its page hold).
+				const entry = "[data-switcher-popup] [data-switcher-app='admin.app']";
+				await page.browser.wait(
+					`document.querySelector(${JSON.stringify(entry)})?.getAttribute("href")
+						?.startsWith("/w/${world.pi}/${world.coding}") === true`,
+				);
+				await press(page, entry);
 				await page.browser.wait(
 					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=admin.app"`,
 				);
