@@ -452,50 +452,60 @@ host.route(Session, {
   reconnects).
 - **Flow control: an ack-clocked window per origin** (owner, 2026-10-23; per origin 2026-10-24; a hold's first `bound`
   past it, decision "Answers go past the window", 2026-12-03). Per (link, origin), at most **K = 2** of the provider's
-  own `bound` and `state` messages are unacknowledged; past it go only a hold's first `bound` and the waiting state a
-  call's answer sends first (below). Only these two kinds count (everything else is control, a consumer's `follow`
-  included, never queued behind them; `event` messages have a window of their own, below). The consumer sends `ack`
-  (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in flight is ignored.
+  own `bound` and `state` messages are unacknowledged; past it go only a hold's first `bound`, a call's answer, and the
+  one waiting-state message each of them sends first (below). Only these two kinds count (everything else is control,
+  a consumer's `follow` included, never queued behind them; `event` messages have a window of their own, below). The
+  consumer sends `ack` (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in
+  flight is ignored.
   - **A hold's first `bound` is its answer.** It answers a `hold` message the consumer sent, and goes at once, past the
-    window: at the end of the turn in which the hold's object went live for it (a microtask, no timer), in one message
-    with every hold of the origin that binds for the first time in that turn (a page's holds of objects live already
-    arrive in one turn, a publication wakes several, an object going live binds all its holds of the origin), after
-    the origin's waiting state (one `state` message first, as before a call's answer); counted and acknowledged like any
-    other message (once, in order, its binding fence the same), so the window opens again only when fewer than K are in
-    flight. With ERNDL-1476's follow sets in the `hold`, an open's rows ride in that `bound`. Whether a binding is a
-    hold's first is decided where its `hold` arrives and holds for the hold's life; a `hold` a relay marks `rebind`
-    ("Relays") had its answer downstream, so its binding is a rebinding.
-  - **Everything else is main's window, unchanged:** commits' `state`, rebindings (a `bound` after the first: a reload's
-    restart, a failure, an admission's change, a relay's `rebind` re-hold) and the first values of members followed
-    later (fresh starts, §22) wait for a slot; waiting ops fold in the pending queues, waiting rebindings share one
-    `bound`, and rebindings and waiting state take turns when both wait.
+    window: at the end of the turn in which the hold's object went live for it (one microtask per turn, no timer), in
+    one message with every hold of the origin that binds for the first time in that turn (a page's holds of objects
+    live already arrive in one turn, a publication wakes several, an object going live binds all its holds of the
+    origin), after the origin's waiting state (one `state` message first, as before a call's answer); counted and
+    acknowledged like any other message (once, in order, its binding fence the same), so the window opens again only
+    when fewer than K are in flight. A hold that names its follows (`hold.follows`, ERNDL-1242) gets those members'
+    values in its first `bound`. Whether a binding is a hold's first is decided where its `hold` arrives and holds for
+    the hold's life; a `hold` a relay marks `rebind` ("Relays") had its answer downstream, so its binding is a
+    rebinding. A relay forwards a first `bound` after its own waiting state for the origin, as it forwards a call's
+    answer ("Relays").
+  - **Everything else waits for a slot:** commits' `state`, rebindings (a `bound` after the first: a reload's restart,
+    a failure, an admission's change, a relay's `rebind` re-hold) and the first values of members followed later (fresh
+    starts, §22); waiting ops fold in the pending queues, waiting rebindings share one `bound`, and rebindings and
+    waiting state take turns when both wait.
   - **Invariants**, each pinned by a test (`test/remote/provider.test.ts` unless named):
-    1. **Order.** Per (link, origin) the consumer applies the provider's commits in commit order and never sees one
-       commit torn across two holds: a first `bound` and a call's answer go after the waiting state. Tests: "sends a
-       first bound after the waiting state of the commit it shows: no commit torn across two holds", "answers a hold
-       that binds while the window is full at once, after the waiting state", the call's-answer tests ("an answer after
-       its state").
-    2. **Bound.** Past the window go at most one `bound` per `hold` message the consumer sent and did not mark `rebind`,
-       and at most one waiting-state message per call answer (calls are at most N); every other `bound` and `state` is
-       under K. A hold's wire input (params, follow set, the `rebind` flag) is read as on main, before any work for
-       it; the answer adds no state per member and none past the turn (one set entry per hold until its turn's end). A
-       relay marks every upstream re-hold of a hold whose downstream had a `bound` (a readmission and the path's next
-       link), so one `hold` of a client buys one answer. Tests: "answers holds that bind in five turns without an ack:
-       every bound in one round trip, the window counting them", "binds a hold a relay marked a rebinding as a push",
-       "keeps rebindings under the window: a reload's restarted objects wait for a slot", route-admission.test.ts
-       "marks the re-hold of an answered hold a rebinding, and holds one never answered again as a first hold" and
-       "keeps a second readmission of the same tab hold under the window".
-    3. **Fairness.** The pushes keep main's window and turn-taking: K = 2, folding, waiting rebindings sharing one
-       `bound`, rebindings and state taking turns; an answer only counts as in flight, it never takes a waiting push's
-       turn and holds no push back beyond its own unacknowledged message. Tests: main's window tests ("holds at most two
+    1. **Order.** Nothing that goes past the window overtakes the waiting state: a first `bound` and a call's answer go
+       after the origin's waiting state, at the provider and at each relay that forwards them, so an answer never shows
+       a commit whose ops for another hold of the consumer still wait. Messages under the window keep their turns (a
+       rebinding that has the turn may show a commit before an older hold's waiting state does). Tests: "sends a first
+       bound after the waiting state of the commit it shows: no commit torn across two holds", "answers a hold that
+       binds while the window is full at once, after the waiting state", the call's-answer tests ("an answer after its
+       state"), relay.test.ts "forwards a worker's first bound after the relay's own waiting state" and "forwards a
+       rebinding's bound without the relay's waiting state".
+    2. **Bound.** Per hop (the provider, and each relay that forwards), past the window go at most one first-binding
+       `bound` and one waiting-state message per turn's group of first bindings, and one waiting-state message per call
+       answer: at most two messages per `hold` the consumer sent and did not mark `rebind`, each in one group; calls are
+       at most N. Every other `bound` and `state` is under K. A hold's wire input (params, follow set, the `rebind`
+       flag) is checked before any work for it; the answer adds no state per member and none past the turn (one set
+       entry per hold until its turn's end). A relay marks every upstream re-hold of a hold whose downstream had a
+       `bound` (a readmission and the path's next link), so one `hold` of a client buys one answer. Tests: "answers
+       holds that bind in five turns without an ack: every bound in one round trip, the window counting them", "binds a
+       hold a relay marked a rebinding as a push", "keeps rebindings under the window: a reload's restarted objects wait
+       for a slot", route-admission.test.ts "marks the re-hold of an answered hold a rebinding, and holds one never
+       answered again as a first hold" and "keeps a second readmission of the same tab hold under the window".
+    3. **Fairness.** The pushes keep the window and its turns: K = 2, folding, waiting rebindings sharing one `bound`,
+       rebindings and state taking turns; an answer only counts as in flight, it never takes a waiting push's turn and
+       holds no push back beyond its own unacknowledged messages. Tests: the window's tests ("holds at most two
        unacknowledged bound and state messages…", "ignores acks that cross nothing", the overflow), "lets a rebinding
        that waits take turns with waiting state", "lets a follow's first rows wait under the window like any state",
-       "never starves a waiting rebinding while acks arrive…" (round 5).
-    4. **Linear cost.** Per message the provider's work is linear in the message and the holds it names: no step walks
-       wire input against earlier input, an `ack` takes one entry off the senders FIFO, a turn's answers cost one set
-       entry per hold and one microtask per turn. Tests: hold.test.ts "inspects O(N) for two follows of N members on a
-       hold not yet bound" and "reads none of the previous set when a follow adds a member on a hold waiting to rebind"
-       (round 5), route-admission.test.ts "walks nothing on an ack after a readmission".
+       "never starves a waiting rebinding while acks arrive…".
+    4. **Linear cost.** Per message the provider's work is linear in the message, the holds it names and the origin's
+       pending calls: no step walks wire input against earlier input; an `ack` takes one entry off the senders FIFO and,
+       for a relayed `bound`, passes once over the pending calls whatever the number of holds it bound; a turn's answers
+       cost one set entry per hold and one microtask. Tests: "schedules one answer microtask per turn, however often
+       holds come and go in it", hold.test.ts "inspects O(N) for two follows of N members on a hold not yet bound" and
+       "reads none of the previous set when a follow adds a member on a hold waiting to rebind", relay.test.ts "rejects
+       the waiting calls of a group's holds in one pass when its bound is acknowledged", route-admission.test.ts "walks
+       nothing on an ack after a readmission".
 
     Why: the window keeps what a slow consumer has not read out of transport buffers, where it would go stale, and
     folds the commits that wait; holding back a hold's first `bound` folds nothing (the consumer waits for it) and cost
@@ -631,10 +641,11 @@ drops, folds or resets.
   `result` and `error` by its call is checked against the relay's table; an answer for a hold or call not relayed over
   the link it came from is dropped (Q1: also one crossing a release). A `bound` or `state` left with some entries is
   forwarded with those; left with none, it is acknowledged to that link at once. A message for an origin from a link
-  the origin relayed nothing to is ignored whole. A `result` or `error` forwarded goes after the relay's own waiting
-  state for that origin (the rule above: a worker's answer whose effect the worker pushed to the server arrives after
-  that server state); the upstream host sent its own waiting state before its answer, and the relay forwarded that at
-  once.
+  the origin relayed nothing to is ignored whole. A `result` or `error` forwarded, and a `bound` that carries its
+  downstream hold's first binding, go after the relay's own waiting state for that origin (the rule above: a worker's
+  answer whose effect the worker pushed to the server arrives after that server state); the upstream host sent its own
+  waiting state before its answer, and the relay forwarded that at once. A `bound` of rebindings only (holds whose
+  downstream had a `bound`, or marked `rebind`) is forwarded as it comes.
 - **Events** (decision "Events: fire-and-forget members"): a relay forwards an upstream `event` message at once, never
   dropping it for congestion. A link answers only for what was relayed over it: entries of holds not relayed over the
   link they came from (released, rebound, from an old upstream link) are filtered out and the message is forwarded with

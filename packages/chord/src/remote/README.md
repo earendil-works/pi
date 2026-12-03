@@ -68,12 +68,13 @@ within each link's limits, compression at the origin, activation chains and revo
   compressed, and clients never send compressed parts. Holds of a principal being revoked that hold nothing (before the
   publication, refused, relayed and waiting for their link) end with `gone` (`revokeUnbound`).
 - **The window** (K = 2, `ProviderSide`; decision "Answers go past the window", design §3's invariants): at most two of
-  this host's own `bound` and `state` messages unacknowledged per origin; past it only a hold's first `bound` and the
-  waiting state a call's answer sends first, counted. Every other message is control and never waits. The consumer
-  sends `ack` with the origin after applying each. The side keeps the sender of every message in flight in order
-  (`local`, or the upstream link a relayed one came from); each `ack` answers the oldest: its own frees a slot, a
-  relayed one goes to that upstream link as `ack` with the origin's number there. One with nothing in flight is
-  ignored.
+  this host's own `bound` and `state` messages unacknowledged per origin; past it only a turn's first bindings and a
+  call's answer, each with the one waiting-state message it sends first (at most two messages per `hold` the consumer
+  sent), counted; a relay forwards a downstream hold's first `bound` after its own waiting state, as a call's answer.
+  Every other message is control and never waits. The consumer sends `ack` with the origin after applying each. The side
+  keeps the sender of every message in flight in order (`local`, or the upstream link a relayed one came from); each
+  `ack` answers the oldest: its own frees a slot, a relayed one goes to that upstream link as `ack` with the origin's
+  number there. One with nothing in flight is ignored.
   - At the end of a batch, with a slot free and nothing waiting, one `state` message carries an entry per hold the
     batch touched. Otherwise each touched hold's ops join its members' pending queues (`PendingOps` from `delta/`: raw
     ops, folded by the leaf index, past 10,000 only "replace with the current value") and the hold waits.

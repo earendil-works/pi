@@ -4803,16 +4803,19 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Taken: a hold's first `bound` goes past the window; everything else is the window as it was.** The first `bound`
   answers a `hold` the consumer sent: it goes at the end of the turn its object went live for it, with every hold of
   the origin binding for the first time in that turn, after the origin's waiting state (as a call's answer does),
-  counted and acknowledged like any other message. Whether a binding is the first is decided where the `hold` arrives. With
-  ERNDL-1476's follow sets in the `hold`, an open's rows ride in that `bound`. Commits, rebindings and the first values
-  of members followed later keep the window, its folding and its turns unchanged.
+  counted and acknowledged like any other message; a relay forwards it after its own waiting state, as a call's answer.
+  Whether a binding is the first is decided where the `hold` arrives. A `hold` that names its follows (`hold.follows`,
+  ERNDL-1242; p4's pages send them from ERNDL-1476 on) gets those members' values in that `bound`. Commits, rebindings
+  and the first values of members followed later keep the window, its folding and its turns unchanged.
 - **A relay's re-hold carries `rebind`** (protocol 5): once a `bound` for a relayed hold reached its downstream, every
   later upstream `hold` of it (a route admitting it again, the path's next link after a drop) is marked, and the
   provider binds it as a rebinding under its window: one client `hold`, one answer. The relay decides nothing about any
   window; it records only that it forwarded a `bound`.
-- **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state), bound (one answer per
-  client `hold`, input read as on main before any work, no state per member or past the turn), fairness (pushes keep
-  main's window and turns), linear cost.
+- **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state, at the provider and at
+  each relay), bound (per hop at most two messages past the window per client `hold`: its group's waiting state and
+  `bound`; input checked before any work; no state per member or past the turn), fairness (pushes keep the window and
+  its turns), linear cost (an ack of a relayed `bound` passes once over the pending calls; one answer microtask per
+  turn).
 - **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns: still the stall);
   a larger K (a number with no reason, more stale state buffered for a slow consumer); every `bound` outside the window
   (reload rebinding storms and admission flaps without backpressure); a byte window or credit messages (decision "Flow

@@ -816,6 +816,46 @@ forEachCodec(() => {
 			expect(windowed(peer)).toEqual([]);
 		});
 
+		it("schedules one answer microtask per turn, however often holds come and go in it (Astra's round-6 case)", async () => {
+			const { peer } = await slowConsumer();
+			hold(peer, 0, Notes, { session: "S1" });
+			await peer.next("bound");
+			const answer = ProviderSide.prototype.answer;
+			const enqueue = globalThis.queueMicrotask;
+			let queued = 0;
+			let inside = false;
+			ProviderSide.prototype.answer = function (this: ProviderSide, held: Hold) {
+				inside = true;
+				try {
+					return answer.call(this, held);
+				} finally {
+					inside = false;
+				}
+			};
+			globalThis.queueMicrotask = (callback) => {
+				if (inside) queued++;
+				enqueue(callback);
+			};
+			try {
+				// On a live object, in one turn: three holds each released at once, then a fourth.
+				for (const id of [1, 2, 3]) {
+					peer.send(notesHold(id));
+					peer.send({ kind: "release", hold: id });
+				}
+				peer.send(notesHold(4));
+				await transported();
+				expect(
+					peer.received
+						.filter((message) => message.kind === "bound")
+						.map(({ holds }) => holds.map(({ hold }) => hold)),
+				).toEqual([[4]]);
+				expect(queued).toBe(1);
+			} finally {
+				ProviderSide.prototype.answer = answer;
+				globalThis.queueMicrotask = enqueue;
+			}
+		});
+
 		it("answers a hold that binds while the window is full at once, after the waiting state; the window counts both", async () => {
 			const { server, peer } = await slowConsumer();
 			hold(peer, 0, Notes, { session: "S1" });

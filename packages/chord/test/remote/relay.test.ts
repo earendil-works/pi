@@ -6,7 +6,7 @@ import { type Compression, type Link, memoryLinkPair } from "../../src/link/inde
 import { binaryCodec, jsonPart, type Message, textCodec } from "../../src/link/internal.ts";
 import type * as Values from "../../src/link/values.ts";
 import { nodeCompression } from "../../src/node/compression.ts";
-import { RelayedHold } from "../../src/remote/relay.ts";
+import { RelayedCall, RelayedHold } from "../../src/remote/relay.ts";
 import { constant } from "../../src/state/index.ts";
 import {
 	addNote,
@@ -455,6 +455,137 @@ forEachCodec(() => {
 			await transported();
 			expect(tab.kinds()).toEqual(["hello"]);
 			expect(relay.errors).toEqual({ tab: [], server: [], worker: [] });
+		});
+
+		it("forwards a worker's first bound after the relay's own waiting state: no commit of the relay torn across a tab's holds (Astra's round-6 case)", async () => {
+			// A view on the worker that shows the server's notes count: one commit of the server, seen through two holds.
+			const View = remote("test.worker-view", {
+				version: 1,
+				params: {},
+				hostAddress: () => Session({ id: "S1" }),
+				state: { count: int() },
+			});
+			const relay = await relayed({
+				server: (h) => void serveNotes(h),
+				worker: (h) =>
+					h.serve(View, (_params, _principal, self) => ({ count: self.get(Notes, { session: "S1" }).count })),
+			});
+			const tab = rawTab(relay.server, undefined, false, false);
+			holdNotes(tab, 0, "S1");
+			await tab.next("bound");
+			await addNote(relay.server, "S1", "a");
+			// The relay's own window for the tab: its bound and this state.
+			await tab.next("state");
+			// The worker's window for the tab's origin full too: the view's bound can only come as a first answer.
+			for (const id of [8, 9]) {
+				holdPlaced(tab, id);
+				await tab.next("bound");
+			}
+			await addNote(relay.server, "S1", "b");
+			await transported();
+			expect(tab.kinds()).not.toContain("state");
+			tab.send({
+				kind: "hold",
+				hold: 1,
+				type: View.name,
+				version: View.version,
+				fingerprint: View.fingerprint,
+				params: jsonPart({}),
+				address: { kind: "session", params: { id: "S1" } },
+			});
+			await transported();
+			// The relay's waiting count of 2 first, then the view's snapshot of 2.
+			const trace = tab.received.flatMap((message) =>
+				message.kind === "state"
+					? [["state", EDITOR.named(message.holds[0]!.members).count]]
+					: message.kind === "bound"
+						? [["bound", wireNames(View).named(message.holds[0]!.members).count]]
+						: [],
+			);
+			expect(trace).toEqual([
+				["state", [["r", 2]]],
+				["bound", 2],
+			]);
+			await relay.server.close(context);
+		});
+
+		it("forwards a rebinding's bound without the relay's waiting state: only a downstream's first answer flushes it", async () => {
+			const workers: RawPeer[] = [];
+			const relay = await relayed({
+				server: (h) => void serveNotes(h),
+				resolve: rawWorkers(workers, { ack: false }),
+			});
+			const tab = rawTab(relay.server, undefined, false, false);
+			holdNotes(tab, 0, "S1");
+			await tab.next("bound");
+			await addNote(relay.server, "S1", "a");
+			await tab.next("state");
+			// The relay's window full, its next commit waits.
+			await addNote(relay.server, "S1", "b");
+			await transported();
+			tab.received.splice(0);
+			// A hold a relay behind the tab marked a rebinding (its downstream had its answer), then a first one.
+			tab.send({
+				kind: "hold",
+				hold: 1,
+				type: PlacedNotes.name,
+				version: PlacedNotes.version,
+				fingerprint: PlacedNotes.fingerprint,
+				params: jsonPart({ session: "S1" }),
+				address: { kind: "session", params: { id: "S1" } },
+				rebind: true,
+			});
+			const worker = await workerAt(workers);
+			const rebound = await worker.next("hold");
+			expect(rebound.rebind).toBe(true);
+			bindPlaced(worker, rebound);
+			await transported();
+			expect(tab.kinds()).toEqual(["bound"]);
+			tab.received.splice(0);
+			holdPlaced(tab, 2);
+			const first = await worker.next("hold");
+			expect(first.rebind).toBeUndefined();
+			bindPlaced(worker, first);
+			await transported();
+			expect(tab.kinds()).toEqual(["state", "bound"]);
+			await relay.server.close(context);
+		});
+
+		it("rejects the waiting calls of a group's holds in one pass when its bound is acknowledged (Astra's round-6 case)", async () => {
+			const relay = await relayed();
+			const tab = rawTab(relay.server, undefined, false, false);
+			holdPlaced(tab, 0);
+			await tab.next("bound");
+			tab.ack();
+			for (const call of [0, 1, 2, 3]) tab.send({ kind: "call", hold: 0, call, method: wait });
+			await transported();
+			for (const id of [1, 2, 3, 4]) holdPlaced(tab, id);
+			expect((await tab.next("bound")).holds.map(({ hold }) => hold)).toEqual([1, 2, 3, 4]);
+			// Counts the entries of every map of relayed calls iterated while the ack is handled.
+			const iterate = Map.prototype[Symbol.iterator];
+			const values = Map.prototype.values;
+			let visits = 0;
+			const counting = function (this: Map<unknown, unknown>) {
+				if (values.call(this).next().value instanceof RelayedCall) visits += this.size;
+			};
+			Map.prototype[Symbol.iterator] = function (this: Map<unknown, unknown>) {
+				counting.call(this);
+				return iterate.call(this);
+			};
+			Map.prototype.values = function (this: Map<unknown, unknown>) {
+				counting.call(this);
+				return values.call(this);
+			};
+			try {
+				tab.ack();
+				await transported();
+			} finally {
+				Map.prototype[Symbol.iterator] = iterate;
+				Map.prototype.values = values;
+			}
+			// One pass over the four outstanding calls, not one per hold of the group.
+			expect(visits).toBeLessThanOrEqual(4);
+			await relay.server.close(context);
 		});
 	});
 

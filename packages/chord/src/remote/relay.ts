@@ -135,11 +135,11 @@ export class RelayedHold {
 	/** What its downstream was told holds it back (`withheld`), until it is told that it is admitted again. */
 	#heldBack: FailureCause | undefined;
 	/**
-	 * Whether a `bound` reached its downstream for it: every later upstream hold of it (a route admitting it again, the
-	 * path's next link) is marked a rebinding, a push the provider keeps under its window (decision "Answers go past the
-	 * window").
+	 * Whether its downstream had its answer: a `bound` for it was forwarded, or its own `hold` came marked `rebind` (a
+	 * relay behind this one forwarded one). Every later upstream hold of it (a route admitting it again, the path's next
+	 * link) is marked a rebinding, which the provider binds under its window (decision "Answers go past the window").
 	 */
-	#answered = false;
+	#answered: boolean;
 	/**
 	 * The follow set its downstream sent last (ERNDL-1242), as its latest `hold` or `follow` named it: a hold upstream
 	 * on a later link carries it, with its consumer's number.
@@ -153,6 +153,7 @@ export class RelayedHold {
 		// Params are never deflated: the provider side refused deflated ones.
 		const owned = typeof params === "string" ? params : (params as Uint8Array).slice();
 		this.#request = { ...fields, params: owned };
+		this.#answered = fields.rebind === true;
 		this.#follows = fields.follows;
 		this.#trace = trace;
 		const adapter = downstream.link.host.telemetry;
@@ -203,9 +204,14 @@ export class RelayedHold {
 		this.#relayed("ok");
 	}
 
-	/** A `bound` for it was forwarded downstream: its next upstream holds are rebindings. */
-	answered(): void {
+	/**
+	 * A `bound` for it is forwarded downstream: its next upstream holds are rebindings. Whether this one is its
+	 * downstream's first (an answer, which goes after the relay's own waiting state).
+	 */
+	answered(): boolean {
+		const first = !this.#answered;
 		this.#answered = true;
+		return first;
 	}
 
 	/**
