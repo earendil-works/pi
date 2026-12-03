@@ -23,7 +23,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [a caller's ticks from server code](#i-want-to-check-a-callers-ticks-from-server-code)
 - Lists: [things in a view](#i-want-a-list-of-things-in-a-view) ·
   [workspaces below, and home's roots](#i-want-the-workspaces-below-or-the-readers-topmost-ones) ·
-  [one thing by id](#i-want-one-thing-by-id)
+  [one thing by id](#i-want-one-thing-by-id) · [a mark that only rises](#i-want-a-mark-that-only-rises-a-read-at) ·
+  [a list showing a mark it doesn't filter by](#i-want-a-list-that-shows-a-mark-it-doesnt-filter-by)
 - The agent: [a tool for a kind](#i-want-an-agent-tool-for-my-kind) ·
   [a prompt section](#i-want-to-put-text-in-the-agents-prompt) ·
   [a hook while held](#i-want-a-hook-while-my-kind-is-held-a-gate)
@@ -39,8 +40,6 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
 - [ERNDL-1379 p4: the World: the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379):
   archive and restore; the picker (people or agents); a row's facts and summary; a sidebar list across a subtree
   (Selections); per-person marks; a view tested in a browser on real data.
-- [ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276):
-  marks that only rise, and a view reading marks it doesn't filter by.
 - [ERNDL-1427 thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427): a caller's things from server code
   (`thingsSourceOf`).
 - [ERNDL-1249 p4: fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249): a private
@@ -1230,6 +1229,61 @@ one identical `denied` for everything no list would show.
 - `denied` names nothing: a page shows it the same for gone, hidden and never let in.
 
 See: target [§5](target-api.md#5-a-things-page-side-thingpage), [§14 "Locating a target by id"](target-api.md#14-lists-finding-things).
+
+---
+
+### I want a mark that only rises (a read-at)
+
+A person's "read up to" on a row is a number mark declared rising: a set below the stored value is refused at the
+write's turn, so a stale tab or device can't move it back, and setting the stored value again writes nothing. The
+sessions plugin's `ReadAt` is one; a plugin of yours declares its own the same way.
+
+```ts
+// tally/contract.ts: the last count a person has seen on a tally, per person and tally
+export const SeenAt = defineMark("tally.seen-at", int({ min: 0 }), 0, { rises: true });
+// tally/server.ts
+serveMarks(host, [SeenAt]);
+// the page, whatever shows the tally: the newest value shown
+const marks = useHeld(MyMarks, {});
+action.run((ctx) => marks!.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx));
+// a lower value is refused: invalid, with the message key "markBelow" in its details (no text to match)
+const below = (error: unknown) =>
+  isChordError(error, "invalid") &&
+  (error.details as { message?: { key?: string } } | undefined)?.message?.key === "markBelow";
+```
+
+- `rises` is for number schemas only (`int()`, `num()`); on any other the declaration throws.
+- A row with no mark stored is at the fallback; a rising mark can't be set back to it (that is below too).
+- Only what shows the row sets the mark, with the value it showed (the server's, never the page's clock).
+
+See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summaries-and-marks), §20 "Sessions in
+lists" (`ReadAt`).
+
+### I want a list that shows a mark it doesn't filter by
+
+Every row of a Selection, and every present child of a level, carries every mark its viewer has stored on it
+(`row.marks`, by name). So a list that draws unread dots needs no filter on the read mark: it reads the mark from the
+row. `markOf` and `SessionMark` from `/v1/web` do it for sessions.
+
+```tsx
+// a sidebar: the sessions right in a project, each with its status mark (unread among them), newest first
+export const ProjectSessions = defineSelection("acme.project-sessions", {
+  kinds: [SessionWorkspace], depth: "here", sort: [{ by: "touchedAt", dir: "desc" }],
+});
+const rows = useSelection(ProjectSessions, { under: project });
+rows.kind === "ready" && rows.rows.map((row) => (
+  <button key={row.id} className={markOf(row) === "unread" ? styles.bold : undefined}>
+    <SessionMark row={row} /> {row.name}
+  </button>
+));
+// a level's children: the same, from each present child's presence
+children?.rows.map((child) => child.presence.kind === "present" && <SessionMark row={child.presence} />);
+```
+
+- A row never marked is never unread: no mark is written when a session is made.
+- To list only the unread ones, filter on the server: `where: unread(ReadAt, SessionSummary.field("answeredAt"))`.
+
+See: target §14 "Selections", §20 "Sessions in lists".
 
 ---
 

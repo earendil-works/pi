@@ -253,7 +253,7 @@ export const Theme = definePreference("chrome.theme", {
 | `chrome.theme` | chrome | system, light or dark |
 | language | chrome | the language messages show in |
 | Start in | chrome | where a page load at `/` goes instead of home; inside the page `/` stays home; one the person is no longer present in is ignored |
-| `coding.sidebar` | coding | the rail's arrangement: section order, collapsed groups, time windows; fixed defaults until step 5 (its pins are the coding app's mark `coding.pinned`, not a preference: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
+| `coding.sidebar` | coding | the rail's arrangement: section order, collapsed groups, time windows; fixed defaults until step 5 (its pins are the coding app's mark `coding.pinned`, not a preference: [ERNDL-1277](https://linear.app/earendil/issue/ERNDL-1277), planned) |
 | `views` | things | per workspace, the view the person chose in the View menu, and at home the home view (chapter 13) |
 
 ### What happens when Leo picks dark

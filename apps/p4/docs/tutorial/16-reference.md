@@ -108,7 +108,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `SIGN_IN_STORAGE`\*, `LINK_PROTOCOL`\*, `TOKEN_PROTOCOL`\*, `SIGN_OUT_PATH`\*, `MySignIns`\* | where a page keeps its sign-in's token, the subprotocols its link offers, where it signs out, and a person's own sign-ins (§10) | [15](15-under-the-hood.md) |
 | types `Caller`, `Source`, `Party`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | promised kinds `Workspace`, `ThisDevice`, the workspace kinds `Pi`, `Plain`, `SessionWorkspace`, `AgentKind` (`sessions.agent`, with `SessionSummary`, `RunState`: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)), the interfaces `ModelProviderV1`, `MachineV1`, `VaultV1`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `NotesKind` | every built-in kind and interface, promised for other plugins (a later built-in kind joins with its plugin) | [5](05-workspaces.md)–[12](12-an-app.md) |
-| contracts `SessionModels`, `NewSessionModels`, `ModelProviderModels`, `Machines` (with `MachineRow`, `MachineStatus`); `ReadAt`, `unread` | pickers (a model provider's rows shared by every holder); a session's read mark and the unread condition (`ReadAt` and `unread` not built yet: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
+| contracts `SessionModels`, `NewSessionModels`, `ModelProviderModels`, `Machines` (with `MachineRow`, `MachineStatus`); `ReadAt`, `unread` | pickers (a model provider's rows shared by every holder); a session's read mark (rising) and the unread condition, `unread(ReadAt, SessionSummary.field("answeredAt"))` | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `DefaultApp`\*, `VIEW_ID_PATTERN`\*, `PathRow`\* | the install's default app (every person reads it, an owner sets it), a view's or an app's id's characters, a workspace on a target's path from Pi (`Locate`) | [13](13-super-admin.md) |
 
 ## Server (`/v1/server`)
@@ -148,10 +148,10 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useAgentName`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
 | `useWorkspace` (no id: Pi; its `children` the level below), `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useArchived`, `useDescendants`, `usePeople`, `usePicker`, `useAgentsPicker`, `useLocate`, `usePathRows`, `useThingAs`, `useMakeIn`, `compareNames`, `matchesWords`, `FromLabel`, `useHeld`\* (the page's one reference per params, lingering), `useHeldAll`\* (the same for a list of params that changes) | references and lists (whole lists sorted and filtered on the page; a paged one takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`, `useGroup`, `useMe`\*, `usePreference` | Who may, people (a person as themself and the owners hold them, a group), preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
-| `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them drawn with `markOf` and `SessionMark`), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `KindMake`\*, `AddThing`, `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`), `PersonDetails` | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
-| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript`, `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`\*, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript`, `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `PaneLayout` | the pane grid every view uses, nested | [13](13-super-admin.md) |
 | `defineComponent`\*, `Components`\* | replaceable components | |
 
@@ -234,7 +234,7 @@ What the tables leave out, with the target API's section:
   `skills_read` calls it; §18, decision 170).
 - **`scope: "main"`** on a tool holds for nested calls too: a script in a subagent can't call a main-only tool (§6).
 - **The rail's bounds:** a Selection pages (a level may hold thousands of sessions); a session's row carries its facts
-  and summary, never its subagents (§20; ERNDL-1276, planned).
+  and summary, never its subagents (§20).
 
 ## What changes from main
 
@@ -252,7 +252,7 @@ What the tables leave out, with the target API's section:
 | `Workspace.make({ kind, private, defaults })`, `makes: string[]` | `make(Kind, { name, input, without? })` (the wire methods `Workspace.makeThing` and `makeWorkspace`), `makes: string[]` of thing and workspace kinds, `making`'s `requires`, `without`, `showsPeople` and `things` |
 | `Made.workspace` (the parent) | `making({ workspace, parent })` naming the things the workspace is made with (`things`, fixed or starter); `made({ workspace, parent, by })` after the commit, no stored input; no seeds |
 | `thingsOfKind`, `WorkspaceChildren`, `Roots`, `UsableMachines`, unpaged | the lists of chapters 5 and 12, paged through the index |
-| `SessionRow` per session; pins in the sessions store | Selections over session rows; read marks and pins are marks; presence shows activity ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) |
+| `SessionRow` per session; pins in the sessions store | Selections over session rows; read marks and pins are marks; presence shows activity ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276)) |
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to managers | the management listing |
 | the kinds' gone tables | deletion reruns the `deleted` hook (chapter 15) |

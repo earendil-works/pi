@@ -3,11 +3,12 @@
 This chapter teaches the coding app as decided: no seeds, Coding's coding tools and subagents fixed things made in its
 own commit (target §8, "Things a workspace is made with"), everything else people make ([ERNDL-1275 p4: Coding app: the
 coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail
-over Selections, with read marks and pins as marks and no shell rows ([ERNDL-1276 p4: sessions in lists: read marks,
-unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276) and [ERNDL-1277 p4: Coding app:
-the rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4:
+over Selections, with read marks and pins as marks and no shell rows (the read mark and the status mark built by
+[ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over World
+views](https://linear.app/earendil/issue/ERNDL-1276); the rail [ERNDL-1277 p4: Coding app: the
+rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4:
 kinds declare no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404),
-planned). None of the coding app, its rail or the sessions plugin is built yet; target §8 and §20 hold the design.
+planned). Neither the coding app nor its rail is built yet; target §8 and §20 hold the design.
 
 ## The use case
 
@@ -149,8 +150,8 @@ fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERN
 
 ### The rail: who sees which session
 
-**Problem.** A rail lists the sessions of the projects a person is present in, with their activity: working, needs
-you, unread, last activity. Must a reader be let in on a session's agent thing to see that much? Example: Anna's
+**Problem.** A rail lists the sessions of the projects a person is present in, with their activity: working, failed,
+unread, last activity. Must a reader be let in on a session's agent thing to see that much? Example: Anna's
 session "Billing audit" in p3 is shared, so Leo is present in it from above, but Anna withheld Read and Send from
 Everyone on its agent thing, and Leo has no other route to it.
 
@@ -649,9 +650,11 @@ entry goes with it; the frame never closes itself.
 - **Pins and Archive are left out to stay short:** the coding app keeps pins as its own mark (`coding.pinned`, set
   per person and session) and shows them in a Selection whose `where` reads it, paged whatever their age. Its Archive
   group lists the archived children of a level (`useArchived(level)`, keeping the sessions).
-- **`SessionMark { row }`** draws a row's status mark in priority: failed (red), unread (bold: the reader's
-  `sessions.read-at` mark before the summary's newest answer), working, idle. Marks are for real sessions only: a
-  contributed workspace's row has none.
+- **`SessionMark { row }`** draws a row's status mark, `markOf(row)`'s answer, in priority: failed (red, its reason as
+  the tooltip), unread (blue: the reader's `sessions.read-at` mark before the summary's newest answer; the row may
+  draw the name bold with `markOf(row) === "unread"`), working, idle. It takes a Selection's row as it is, a level's
+  child by `child.presence` when present, and holds nothing interactive, so it sits inside the row's button. Marks
+  are for real sessions only: a contributed workspace's row has none.
 
 ### `coding/settings-screens.tsx`: one screen per level
 
@@ -872,9 +875,9 @@ export default defineFacet((_host, self) => {
 ```tsx
 // acme-active/active-sessions.tsx: the sessions below a workspace that are working or failed, beside the
 // transcript of the one selected.
-import { MAIN_CONVERSATION } from "@earendil-works/p4/v1";
+import { MAIN_CONVERSATION, MyMarks, ReadAt } from "@earendil-works/p4/v1";
 import {
-  type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useMessages, useSelection,
+  type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useHeld, useMessages, useSelection,
 } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { ActiveSessionsView } from "./views.ts";
@@ -892,6 +895,10 @@ export function ActiveSessions({ workspace, route }: WorkspaceViewProps<string |
   const rows = useSelection(ActiveSessionsView, { under: workspace });
   const selected = route.value;
   const action = useAction();
+  const marks = useHeld(MyMarks, {});
+  // What shows a session marks it read: the newest answer the transcript reports shown (a transcript sets no mark).
+  const markRead = (session: string) => (answeredAt: number) =>
+    action.run((ctx) => marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx));
   if (rows.kind !== "ready") return null;
   return (
     <div className="active">
@@ -906,7 +913,11 @@ export function ActiveSessions({ workspace, route }: WorkspaceViewProps<string |
         </ul>
         {rows.moreAfter && <button onClick={() => action.run((ctx) => rows.more(ctx))}>{t("more")}</button>}
       </nav>
-      <main>{selected !== undefined && <Transcript session={selected} conversation={MAIN_CONVERSATION} />}</main>
+      <main>
+        {selected !== undefined && (
+          <Transcript session={selected} conversation={MAIN_CONVERSATION} onShown={markRead(selected)} />
+        )}
+      </main>
     </div>
   );
 }
@@ -924,9 +935,10 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
   session the reader isn't present in has no row.
 - **The filter runs on the server:** the view's `where` keeps only working and failed sessions, and a report
   that changes a session's attention moves it in or out of the list, live; "More" loads the next page. No counts.
-- **Read marks:** the built-in `Transcript` sets the reader's `sessions.read-at` mark with the newest answer it shows,
-  so opening a session here clears its unread mark everywhere. A sidebar that opens sessions without a transcript sets
-  the mark itself (`MyMarks.set`), with the same checks.
+- **Read marks:** what shows a session marks it read, never the transcript: the view passes `onShown`, and writes the
+  reader's `sessions.read-at` mark (`ReadAt`) with the newest answer the transcript reports shown, so opening a session
+  here clears its unread mark everywhere, on every device. The mark only rises: a stale tab's lower value is refused
+  (`markBelow` in its details) and the stored one kept; the coding app's session frame does the same.
 - **Nothing private:** the plugin reads only `/v1`, `/v1/server` and `/v1/web`, as the coding app does, and starts no
   worker. Its arrangement is its own; pins, if it wants them, are a mark of its own plugin read by a view of its own.
 - **The View menu offers it** on every workspace, like Super Admin (chapter 13); Anna's choice is remembered per

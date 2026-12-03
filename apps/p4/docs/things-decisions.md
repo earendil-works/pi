@@ -1532,9 +1532,9 @@ builds it.
      - **No session list of the sessions plugin's own:** `SessionRows`, `SessionRowsOf`, `SessionRow`, `ShellRow`,
        `useSessionRows` and `useSessionRowsOf` go, with no replacement hook. A session is a workspace row of the World
        with its row facts (`touchedAt`, `attention`) and its kind's summary (`SessionSummary`), which its agent thing
-       publishes after its own commits (196); a sidebar registers World views by name on the server and reads them with
-       the one generic list hook (`useWorldView`), as every list does. No new per-feature helper hook where a generic
-       list or hold serves.
+       publishes after its own commits (196); a sidebar registers Selections by name on the server and reads them with
+       the one generic list hook (`useSelection`), and a level's sessions with `Workspace.children`, as every list does.
+       No new per-feature helper hook where a generic list or hold serves.
      - **Presence shows a session's activity:** a person present in a session sees its row with its activity (working,
        failed, its last activity, unread), whether or not they are let in on its agent thing; the classification by
        admission on the agent thing before any filter, order or count, and the shell rows listed apart, go. What the
@@ -1543,11 +1543,20 @@ builds it.
        people from above hidden), which takes its row away from them entirely. Rejected: a workspace kind gating its row
        facts behind a tick on its fixed thing, a viewer without it getting the row with default facts (a second
        admission rule on every view's path, for a case the private session covers).
-     - **Read marks and pins are marks:** unread is the person's `sessions.read-at` mark (the newest answer's time they
-       saw, per session; it only rises) before the summary's `answeredAt`, and a session never marked is not unread; the
-       transcript sets it with the newest answer it shows. Pins stay each app's own, now a mark of the app's plugin
-       (`coding.pinned`), read by the app's own views, instead of a `pinned: string[]` preference read through
-       `SessionRowsOf`.
+     - **Read marks and pins are marks:** unread is the person's `sessions.read-at` mark (`ReadAt`: the newest answer's
+       time they saw, per session) before the summary's `answeredAt`, written in a Selection with the things layer's
+       helper, `unread(ReadAt, SessionSummary.field("answeredAt"))` (no ready-made condition of the sessions plugin's),
+       and a session never marked is not unread. It only rises (`defineMark`'s `rises`: a set below the stored value is
+       refused at the write's turn, with the message key `markBelow`), so a stale device can't unread a session. No mark
+       is written when a session is made; only what shows a session marks it read, as it shows it (in the coding app
+       its session frame, from the transcript's `onShown`, whichever transcript renders). Pins stay each app's own, now
+       a mark of the app's plugin (`coding.pinned`), read by the app's own Selections, instead of a `pinned: string[]`
+       preference read through `SessionRowsOf`.
+     - **One status rule for every sidebar:** `markOf(row)` (failed, then unread, then working, else idle) and
+       `<SessionMark row />`, page functions of the sessions plugin's web contract over any row's facts, summary and
+       marks (a Selection's row, or a level's child's presence); every row carries every mark its viewer has stored, so
+       drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
+       part).
 195. DECIDED (Mario, 2026-12-02: "drop seeds", then "drop" for what only seeds used; the main session for Coding's fixed
      coding tools and subagents and for leaving the first-login ask and a project's start folder open; built with
      [ERNDL-1249 p4: fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249)): **no
