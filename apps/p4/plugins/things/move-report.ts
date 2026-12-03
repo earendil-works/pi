@@ -1,6 +1,7 @@
 // What moving a workspace takes from it (target §8, "Moving a workspace"; `moves.ts`'s `MoveReport`), as the World has
 // it at the report's turn: the things its sessions' agents get from above at its parent now and would not get at its
-// new parent (the lost set: usually a handful, a Coding's logins, machines, tools and Defaults), and the parties
+// new parent (the lost set: usually a handful, a Coding's logins, machines, tools and Defaults; a thing of a kind that
+// stacks `nearest` is replaced, not lost, where the agents get another of its kind at the new parent), and the parties
 // present at its parent that are not at the new one and have no entry of their own at it (they lose it). Two answers
 // of the World over its caches, memoized at containers: O(things and parties available at the two parents), never the
 // subtree. Under the hidden-names rule a lost thing is named only where the caller is let in on it at the parent, a
@@ -20,15 +21,23 @@ const AGENTS: Asker = { kind: "agents" };
 
 /** What moving `workspace` (live, right below `parent`) to right below `to` takes from it, as the World has it now. */
 export function moveLosses(
-	r: Pick<ListReads, "rules" | "c">,
+	r: Pick<ListReads, "rules" | "c" | "kinds">,
 	{ parent, workspace, to }: { readonly parent: string; readonly workspace: string; readonly to: string },
 ): MoveLosses {
 	const { rules, c } = r;
 	const before = rules.accessOf(parent);
 	const after = rules.accessOf(to);
+	const kinds = r.kinds();
+	// The kinds stacking `nearest` the agents get a thing of at `to`: a thing of one of them from the parent is replaced.
+	const replaced = new Set<string>();
+	for (const [thing, given] of after.things) {
+		if (kinds.stackingOf(given.kind) === "nearest" && rules.answer(to, thing, AGENTS) !== undefined) {
+			replaced.add(given.kind);
+		}
+	}
 	const things: string[] = [];
-	for (const thing of before.things.keys()) {
-		if (rules.answer(parent, thing, AGENTS) === undefined) continue;
+	for (const [thing, given] of before.things) {
+		if (replaced.has(given.kind) || rules.answer(parent, thing, AGENTS) === undefined) continue;
 		if (rules.answer(to, thing, AGENTS) === undefined) things.push(thing);
 	}
 	const parties: string[] = [];

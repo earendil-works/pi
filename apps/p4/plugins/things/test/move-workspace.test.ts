@@ -5,8 +5,8 @@
 // present only through the old parent loses it in the commit; a restore after it finds the archived lines at the new
 // place; a removal under way below it still sweeps everything (by parent); a racing archive and move end in one of
 // the two orders, never in between. Its report, read under the same check, names what is lost where the caller may see
-// it, counts the rest, counts the group uses and every contribution's stored choices, and says when archived sessions
-// are left out.
+// it, counts the rest (a thing of a kind stacking nearest the destination replaces with its own is no loss), counts
+// the group uses and every contribution's stored choices, and says when archived sessions are left out.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -22,7 +22,7 @@ import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v
 import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { Board, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
+import { Board, Defaults, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -372,6 +372,22 @@ describe("the pre-move report", () => {
 		assert.ok(
 			w.rows("workspace-members").some((row) => row.workspace === w1 && String(row.partyKey).includes(group)),
 		);
+	});
+
+	it("leaves out a thing of a kind stacking nearest that the destination replaces with another of its kind", async () => {
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const c = await make(pi, "C");
+		const w1 = await make(a, "W");
+		const defaults = { kind: Defaults.name, input: {}, by: BY };
+		const ofA = await store.make({ ...defaults, workspace: a, name: "A's defaults" }, context);
+		await store.make({ ...defaults, workspace: b, name: "B's defaults" }, context);
+		// B gives its own: W's sessions still get one, so A's isn't lost.
+		assert.deepEqual((await store.moveReport({ parent: a, workspace: w1, to: b }, context)).things, []);
+		// C gives none: A's stops coming.
+		assert.deepEqual((await store.moveReport({ parent: a, workspace: w1, to: c }, context)).things, [
+			{ id: ofA, kind: Defaults.name, name: "A's defaults" },
+		]);
 	});
 
 	it("is refused exactly as the move, and says when archived sessions are left out", async () => {

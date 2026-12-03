@@ -1159,8 +1159,9 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
   unlinks that machine today. A running turn finishes its request; its next one meets what the session holds then.
 - **The pre-move report** (`moveReport`, refused exactly as the move would be, so it reveals nothing the move wouldn't):
   `MoveReport { things, unseenThings, parties, unseenParties, groupUses, choices, archivedLeftOut }`. `things`: what the
-  workspace's agents get from above at the parent and wouldn't at `to` (the Agents party's answers at both), named where
-  the caller is let in on them there, else counted; `parties`: who is present at the parent and not at `to`, with no
+  workspace's agents get from above at the parent and wouldn't at `to` (the Agents party's answers at both; a thing of a
+  kind stacking `nearest` is left out where they get another of its kind at `to`: replaced, not lost), named where the
+  caller is let in on them there, else counted; `parties`: who is present at the parent and not at `to`, with no
   entry of their own in the workspace, named where the caller's people list there shows them, else counted;
   `groupUses`: what the move would remove; `choices`: each plugin's stored choices naming a lost thing in the live
   sessions below and in the things linked there (the sessions plugin's: each session's location and model and its
