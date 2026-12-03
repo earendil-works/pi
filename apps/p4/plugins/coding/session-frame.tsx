@@ -1,11 +1,20 @@
 // The session frame (ERNDL-1278, target §20): the main area for a session inside the coding app: its header (name,
-// status mark, model chip, gear, the contributed header items), then the transcript and the composer the coding app's
-// registry picks (`frameParts`), the transcript's `onShown` marking the session read. Archived or gone for the reader,
-// it is "Not available" in place, the address kept.
+// status mark, gear, the contributed header items), then the transcript and the composer the coding app's registry
+// picks (`frameParts`; the composer's pickers set the model), the transcript's `onShown` marking the session read. A
+// reader who may write (Send) quotes an answer into the composer (`onQuote` to the composer's handle); one who may not
+// gets no Quote. Archived or gone for the reader, it is "Not available" in place, the address kept.
 
 import { Skeleton } from "@earendil-works/elanor-react";
-import { MAIN_CONVERSATION } from "@earendil-works/p4/v1";
-import { useMessages, useRegistry, useWorkspace } from "@earendil-works/p4/v1/web";
+import { MAIN_CONVERSATION, TranscriptFeed, withTicks } from "@earendil-works/p4/v1";
+import {
+	type ComposerHandle,
+	useHeld,
+	useLive,
+	useMessages,
+	useRegistry,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { useRef } from "react";
 import styles from "./coding.module.css";
 import { CodingSessionParts } from "./contract.web.ts";
 import { Empty } from "./empty.tsx";
@@ -20,14 +29,23 @@ export function SessionFrame({ session }: { readonly session: string }) {
 	const held = useWorkspace(session);
 	const entries = useRegistry(CodingSessionParts);
 	const onShown = useMarkRead(session);
+	const composer = useRef<ComposerHandle>(null);
+	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
+	const feed = useLive(useHeld(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }));
+	const writes = withTicks(feed, "send") !== undefined;
 	if (held.kind === "denied") return <Empty data="not-available" text={t("notAvailable")} />;
 	if (entries === undefined) return <Skeleton data-coding-frame-loading="" />;
 	const { Transcript, Composer, header } = frameParts(entries);
 	return (
 		<div className={styles.frame} data-coding-session={session}>
 			<SessionHeader items={header} session={session} workspace={held} />
-			<Transcript conversation={MAIN_CONVERSATION} onShown={onShown} session={session} />
-			<Composer conversation={MAIN_CONVERSATION} session={session} />
+			<Transcript
+				conversation={MAIN_CONVERSATION}
+				onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined}
+				onShown={onShown}
+				session={session}
+			/>
+			<Composer conversation={MAIN_CONVERSATION} ref={composer} session={session} />
 		</div>
 	);
 }

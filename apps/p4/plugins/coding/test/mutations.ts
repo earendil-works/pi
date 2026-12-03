@@ -5,11 +5,11 @@
 // page loads, an archived focus shown in the app, the sheets' one make and their late makes, an open dropped at its
 // entry's first departure, an app kept only at the address it drew, what counts as a Coding for the starter, the drawer
 // closed on widening, the registry's slot rule and header order, the read mark written by the frame with the rise
-// refusal taken as done, the chip's Configure gate and its refusal, code mode's card with its result, and the flat
-// settings screens (ERNDL-1279: the gears in the app's piece, the phone start's, a hosted thing's its own Settings
-// face, All settings, `~settings` on a thing, the effective thing, read-only from above and its drafts, Override here
-// where none applies and its prefill, Use inherited's ticks, From above's Hide switches, the Adds, hidden providers,
-// the picker with no models left).
+// refusal taken as done, the frame's Quote into its composer and none without Send, code mode's card with its result,
+// and the flat settings screens (ERNDL-1279: the gears in the app's piece, the phone start's, a hosted thing's its own
+// Settings face, All settings, `~settings` on a thing, the effective thing, read-only from above and its drafts,
+// Override here where none applies and its prefill, Use inherited's ticks, From above's Hide switches, the Adds, hidden
+// providers, the picker with no models left).
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -190,13 +190,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/rail-cost.test.ts`],
 	},
 	{
-		rule: "a refused model choice is said beside the chip",
-		file: `${C}/model-chip.tsx`,
-		find: "{action.error === undefined ? null : (",
-		replace: "{true ? null : (",
-		tests: FRAME,
-	},
-	{
 		rule: "code mode's card shows the script's result",
 		file: "plugins/transcript/script-detail.tsx",
 		find: "<CallResult call={call} />",
@@ -225,6 +218,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/session-parts.test.ts`, ...FRAME],
 	},
 	{
+		rule: "the frame quotes an answer into its composer",
+		file: `${C}/session-frame.tsx`,
+		find: "(quote) => composer.current?.quote(quote)",
+		replace: "() => undefined",
+		tests: FRAME,
+	},
+	{
+		rule: "no Quote for a reader who may not write",
+		file: `${C}/session-frame.tsx`,
+		find: "onQuote={writes ?",
+		replace: "onQuote={true ?",
+		tests: FRAME,
+	},
+	{
 		rule: "the frame writes the read mark from what the transcript showed",
 		file: `${C}/session-frame.tsx`,
 		find: "onShown={onShown}",
@@ -236,13 +243,6 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/mark-read.ts`,
 		find: 'messageOf(failure)?.key === "markBelow") return;',
 		replace: 'messageOf(failure)?.key === "nothing") return;',
-		tests: FRAME,
-	},
-	{
-		rule: "the chip changes the model only with Configure",
-		file: `${C}/model-chip.tsx`,
-		find: 'withTicks(agent, "configure")',
-		replace: 'withTicks(agent, "read")',
 		tests: FRAME,
 	},
 	{

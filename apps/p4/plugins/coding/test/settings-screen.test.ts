@@ -24,8 +24,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 				const { browser } = w.page;
 				const session = w.at([w.pi, w.coding, w.p3, w.deployFix]);
 				await w.page.open(session);
-				// The model chip's answer in first: on a phone it wraps the header and moves the gear.
-				await browser.wait(shown(`[data-coding-session-header] [data-providers-picker="none"]`));
+				await browser.wait(shown("[data-coding-session-header] [data-coding-settings-gear]"));
 				await browser.click("[data-coding-session-header] [data-coding-settings-gear]");
 				await browser.wait(shown(held(w.deployFix)));
 				assert.equal(

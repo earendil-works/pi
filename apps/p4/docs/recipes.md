@@ -826,7 +826,7 @@ export default defineFacet((_host, self) => {
 ```
 
 - `transcript` and `composer` take the first entry by plugin name, else the transcript plugin's; `header` takes every
-  entry in plugin order, after the model chip.
+  entry in plugin order, after the gear.
 - A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
   the session read.
 - With a preference of your own, contribute a watchable holding your entry only while it is on.

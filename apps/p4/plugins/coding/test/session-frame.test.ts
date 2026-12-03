@@ -1,8 +1,9 @@
-// The session frame (ERNDL-1278 tests 1-4): the header (status mark, name, model chip, gear) above the transcript and
-// composer; the registry's rule drawn: a contributed transcript replaces the default, a second plugin's is unused,
-// header items from both in plugin order; marking read: the frame writes the reader's ReadAt with the answer time the
-// transcript reports, the rail's row turning read, a lower one refused by the mark's rise rule taken as done (no
-// error); the chip read-only for a guest without Configure; a refused model choice said beside the chip.
+// The session frame (ERNDL-1278 tests 1-4): the header (status mark, name, gear; no model chip: the composer's pickers
+// are the one source) above the transcript and composer; the registry's rule drawn: a contributed transcript replaces
+// the default, a second plugin's is unused, header items from both in plugin order; marking read: the frame writes the
+// reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a lower one refused by the
+// mark's rise rule taken as done (no error); an answer's Quote goes into the frame's composer for a reader who may
+// write, and there is none for one who may not.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,13 +16,15 @@ import {
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
-import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
 import { codingWorld } from "./world.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
+/** A test plugin that writes a finished answer into a session's main conversation. */
+const ANSWER = "test/plugins/transcript-answer";
 
 describe("the session frame", { skip: BROWSER_SKIP }, () => {
 	it("draws the header, and the registry's parts by its rule (desktop)", async () => {
@@ -39,7 +42,14 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 			// The default composer: the registry has none.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			await browser.wait(`document.querySelector("[data-coding-model-chip]") !== null`);
+			// The model is the composer's: its pickers, no chip in the header.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-model]") !== null`);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-coding-session-header] [data-providers-picker]") === null`,
+				),
+				true,
+			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -119,19 +129,21 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a guest the chip read-only (desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "guest");
+	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
 			const { browser } = w.page;
-			const owner = await w.store(async (store, ctx) => (await store.machineOwner({}, ctx)).person);
-			await testModelProvider(
-				w.page.server,
-				{ workspace: w.coding, by: { kind: "person", id: owner, name: "Anna" } },
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
 				context,
 			);
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-quote]") !== null`);
+			await browser.click("[data-coding-session] [data-transcript-quote]");
 			await browser.wait(
-				`document.querySelector("[data-coding-model-chip] [data-providers-picker='read']") !== null`,
+				`document.querySelector("[data-coding-session] [data-message]")?.textContent.includes("> A finished answer.")`,
 			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -139,34 +151,29 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
-});
 
-describe("the model chip's refusal", { skip: BROWSER_SKIP }, () => {
-	it("says why beside the chip when a chosen model is refused (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
+	it("gives a reader who may not write no composer and no Quote (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "guest", [ANSWER]);
 		try {
 			const { browser } = w.page;
-			const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
-			const provider = await testModelProvider(w.page.server, { workspace: w.coding, by: person }, context);
-			await recordFrames(w.page);
 			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
-			const chip = `[data-coding-model-chip] [data-providers-picker="chip"]`;
-			await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
-			await browser.click(chip);
-			const model = `[data-providers-model="faux-1"]`;
-			await browser.wait(`document.querySelector(${JSON.stringify(model)}) !== null`);
-			// The choice goes out, the provider is taken away meanwhile, then the choice arrives: refused.
-			await gateFrames(w.page, "");
-			await browser.click(model);
-			await gatedFrames(w.page);
-			await w.store((store, ctx) => store.unlink({ workspace: w.coding, thing: provider }, ctx));
-			await browser.wait(
-				`document.querySelector('[data-coding-model-chip] [data-providers-picker="none"]') !== null`,
+			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
+				context,
 			);
-			await releaseFrames(w.page);
-			await browser.wait(
-				`document.querySelector("[data-coding-model-error][role=alert]")?.textContent.includes("This model is not offered to this session.")`,
+			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-answer]") !== null`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-session] [data-composer]") === null`),
+				true,
 			);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-session] [data-transcript-quote]") === null`),
+				true,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
 		}

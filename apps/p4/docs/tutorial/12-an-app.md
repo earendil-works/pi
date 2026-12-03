@@ -670,9 +670,10 @@ const path = targetPath([...ids, row.id], { kind: "workspace", workspace: row.id
 **Problem.** A plugin wants another transcript for coding sessions, or a chip in the session's header (a git branch),
 without the coding app knowing it. **Rule.** The coding app declares its own registry, `CodingSessionParts`, entries
 tagged by slot, and decides how it uses them: `transcript` and `composer` take the first entry by plugin name, else the
-transcript plugin's `Transcript` and `SessionComposer`; `header` takes every entry, in plugin order, after the model
-chip. The frame passes the transcript `onShown` and writes the reader's read mark itself, so a swapped transcript can't
-leave a session unread.
+transcript plugin's `Transcript` and `SessionComposer`; `header` takes every entry, in plugin order, after the gear. The
+frame passes the transcript `onShown` and writes the reader's read mark itself, so a swapped transcript can't leave a
+session unread; it passes `onQuote` to the composer's handle, so an answer's Quote lands in whichever composer it
+uses.
 
 ```tsx
 // excerpt: coding/session-frame.tsx
@@ -680,14 +681,18 @@ export function SessionFrame({ session }: { session: string }) {
   const held = useWorkspace(session);
   const entries = useRegistry(CodingSessionParts);
   const onShown = useMarkRead(session);                            // writes ReadAt; a lower value (markBelow) is done
+  const composer = useRef<ComposerHandle>(null);
+  const feed = useLive(useHeld(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }));   // the transcript's own
+  const writes = withTicks(feed, "send") !== undefined;            // Send: a composer, so a Quote
   if (held.kind === "denied") return <Empty data="not-available" text={t("notAvailable")} />;   // archived: in place
   if (entries === undefined) return <Skeleton />;
   const { Transcript, Composer, header } = frameParts(entries);     // the coding app's rule
   return (
     <div className={styles.frame}>
-      <SessionHeader items={header} session={session} workspace={held} />   // ☰ (phone), mark, name, chip, gear, items
-      <Transcript conversation={MAIN_CONVERSATION} onShown={onShown} session={session} />
-      <Composer conversation={MAIN_CONVERSATION} session={session} />
+      <SessionHeader items={header} session={session} workspace={held} />   // ☰ (phone), mark, name, gear, items
+      <Transcript conversation={MAIN_CONVERSATION} onShown={onShown} session={session}
+        onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined} />
+      <Composer conversation={MAIN_CONVERSATION} ref={composer} session={session} />   // its footer: the model pickers
     </div>
   );
 }
@@ -704,9 +709,8 @@ export default defineFacet((_host, self) => {
 });
 ```
 
-- **The model chip** shows what was chosen for the main conversation, not what last ran: the agent thing is the last
-  row of `useThings(session, { of: AgentKind })` with `from === null` (chapter 11), held with `useLive(useHeld(...))`
-  so a grant arriving later redraws it; Configure makes it a picker, anyone else gets a plain chip.
+- **The model is the composer's:** its pickers (chapter 11) show what was chosen and set it with Configure; the header
+  has no model chip, so there is one place to see and change it.
 - **A plugin with a preference for its part** contributes a watchable that holds its entry only while on; the coding
   app keeps no per-person choice.
 - **What renders inside the transcript** (tool cards, entry renderers) is the transcript's own extension points
