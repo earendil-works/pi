@@ -19,8 +19,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: a tab key names its target (a thing with the workspace it is seen from), its face after `~`",
 		file: `${A}/admin-route.ts`,
-		find: "return `t.${tab.workspace}.${tab.thing}`;",
-		replace: "return `t.${tab.thing}`;",
+		find: 'return { kind: "thing", workspace, thing: other };',
+		replace: 'return { kind: "thing", workspace: other, thing: workspace };',
 		tests: [`${A}/test/admin-route.test.ts`],
 		fails: "round-trips every tab key",
 	},
