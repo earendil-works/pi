@@ -706,6 +706,46 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void AnAbortSpendsNoRetryAndAnOwedHandshakeOutlivesALaterChange()
+	{
+		// Astra, the review of the explicit machine: the hello sent in place of an aborted one was taken for the retry,
+		// and its first failure for the document stopped the asking.
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false, PiPage);
+		model.NavigationCompleted(1, unreachable: false);
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ScriptFailed(view.Asked[^1]);
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.AreEqual(2, view.Hellos.Count, "in place of the aborted one");
+		model.ScriptFailed(view.Asked[^1]);
+		Assert.AreEqual(3, view.Hellos.Count, "the first failure for the document: the retry");
+		model.ScriptFailed(view.Asked[^1]);
+		Assert.AreEqual(3, view.Hellos.Count, "the retry failed: stopped");
+		// The page's hello and a download aborting its answer and a change, while a later change goes out: the page still
+		// gets a hello (Astra, the same review: the later change superseded both).
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+		var hello = view.Asked[^1];
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		var change = Change();
+		model.ScriptFailed(hello);
+		model.ScriptFailed(change);
+		Change();
+		int hellos = view.Hellos.Count;
+		model.NavigationCompleted(3, unreachable: false);
+		Assert.AreEqual(hellos + 1, view.Hellos.Count);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		// A change sent while a download is under way, aborted by it, is no failure for the document either: the hello in
+		// its place is plain, and its own failure still gets the retry.
+		model.NavigationStarting(4, Link.ToString(), ByPage);
+		model.ScriptFailed(Change());
+		model.NavigationCompleted(4, unreachable: false);
+		model.ScriptFailed(view.Asked[^1]);
+		Assert.AreEqual(hellos + 3, view.Hellos.Count, "in its place, then the retry");
+		Assert.AreEqual(1, channel.Asked);
+	}
+
+	[TestMethod]
 	public void WhatTheRetryLeftOwedIsGivenOnceThePageAnswersItAndASupersededFailureNever()
 	{
 		// Astra, the re-review of round 7's fixes: a change that failed while the retry was on its way was dropped, and

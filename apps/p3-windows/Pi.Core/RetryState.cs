@@ -1,47 +1,83 @@
 // What the window gives the page again after a script failed, as one explicit state machine beside the window's own
 // (WindowState.cs): a pure function from the state, an event and what the page is now (`PageNow`) to the next state
-// and whether to ask the page with a fresh `hello` (PageModel sends it and tells the machine its number).
+// and what to send the page (`RetryAsk`: nothing, a fresh `hello` in place of scripts a navigation aborted, or the
+// retry for a failure; PageModel sends it and tells the machine).
 //
-//   Clear     nothing owed, no `hello` for a failure out
-//   Owed      a failed script the page is owed, asked once no navigation is under way
-//   Asking    a `hello` sent for a failure awaits its `ready`; a later failure waits for that answer
-//   Stopped   that `hello` failed for the document too: nothing more until the page answers or a `hello` is sent
+//   Clear     nothing owed, no retry out
+//   Owed      the page is owed its handshake, a change, or both (`Debt`), given once no navigation is under way
+//   Asking    the retry awaits its `ready`; what fails meanwhile waits for that answer
+//   Stopped   the retry failed for the document too: nothing more is sent until the page answers or a `hello` is sent
 //
 // A failed script can only leave the document there without the values or the `hello` it was sent, and a fresh `hello`
 // carries both (and has the pointer given again): so a failure never signs in again (the owner, review of the
-// migration, round 7). Only the latest `hello`'s failure counts, or the latest change's: a later `hello` carries what
-// either carried, a later change what a change carried (`PageNow.Supersedes`); and only while a handshake with the
-// document there stands. What is owed is given once no navigation is under way (WebView2 aborts scripts then; a
-// commit's own `hello` carries it) and no `hello` sent for a failure is unanswered: one at a time. The page's `ready`
-// to the values owed, or later ones, pays them. A navigation's abort of the `hello` sent for a failure owes it again;
-// its own failure stops the asking, and the page is left as it is: shown, or covered until the cover's fallback offers
-// Reload (ERNDL-1474, section 5; built with ERNDL-1214). Each `hello` sent for a failure needs the page's answer, a
-// navigation's abort or another `hello` before the next: no loop.
+// migration, round 7). What the page is owed has two parts, each with whether it failed for the document or a
+// navigation aborted it: its handshake (the latest `hello` failed: only a `hello` gives it) and the latest failed
+// change (a later change gives it too, `PageNow.Supersedes`). Only while a handshake with the document there stands.
+// It is given once no navigation is under way (WebView2 aborts scripts then; a commit's own `hello` carries it), one
+// `hello` at a time: in place of what navigations aborted, a plain `hello` (nothing failed for the document; its own
+// failure is the first that does); for a failure for the document, the retry. The page's `ready` pays what it covers.
+// A navigation's abort of the retry owes it again; its own failure stops the asking, and the page is left as it is:
+// shown, or covered until the cover's fallback offers Reload (ERNDL-1474, section 5; built with ERNDL-1214). No loop:
+// each plain `hello` needs a navigation's abort, and a retry the page's answer, an abort or another `hello` before the
+// next.
 namespace Pi.Core;
 
 /// <summary>Where the window is in giving the page again what failed scripts did not.</summary>
 public abstract record RetryState
 {
-	/// <summary>Nothing owed, no <c>hello</c> for a failure out.</summary>
+	/// <summary>Nothing owed, no retry out.</summary>
 	public sealed record Clear : RetryState;
 
-	/// <summary>
-	/// The script with the values numbered <paramref name="Number"/> failed and is owed: the page is asked once no
-	/// navigation is under way.
-	/// </summary>
-	public sealed record Owed(long Number) : RetryState;
+	/// <summary>The page is owed <paramref name="Debt"/>, given once no navigation is under way.</summary>
+	public sealed record Owed(Debt Debt) : RetryState;
 
 	/// <summary>
-	/// The <c>hello</c> numbered <paramref name="Hello"/> was sent for a failure and awaits its <c>ready</c>;
-	/// <paramref name="Later"/>: a later change that failed meanwhile, owed once that <c>hello</c> is answered.
+	/// The retry numbered <paramref name="Hello"/> awaits its <c>ready</c>; <paramref name="Later"/>: a change that
+	/// failed meanwhile, owed once the page answers.
 	/// </summary>
-	public sealed record Asking(long Hello, long? Later) : RetryState;
+	public sealed record Asking(long Hello, Debt Later) : RetryState;
 
 	/// <summary>
-	/// The <c>hello</c> numbered <paramref name="Hello"/>, sent for a failure, failed for the document too: nothing more
-	/// is asked until the page answers it or later values, or another <c>hello</c> is sent.
+	/// The retry numbered <paramref name="Hello"/> failed for the document too: nothing more is sent until the page
+	/// answers it or later values, or another <c>hello</c> is sent. <paramref name="Later"/>: a change that failed
+	/// meanwhile, owed once the page answers.
 	/// </summary>
-	public sealed record Stopped(long Hello) : RetryState;
+	public sealed record Stopped(long Hello, Debt Later) : RetryState;
+}
+
+/// <summary>
+/// A failed script the page is owed: the values numbered <paramref name="Number"/>; <paramref name="Failed"/>: it
+/// failed for the document (else a navigation aborted it).
+/// </summary>
+public readonly record struct Missed(long Number, bool Failed);
+
+/// <summary>
+/// What the page is owed: its handshake (<paramref name="Hello"/>: the latest <c>hello</c> failed, which only a
+/// <c>hello</c> gives) and the latest failed change (<paramref name="Change"/>), each if any.
+/// </summary>
+public readonly record struct Debt(Missed? Hello, Missed? Change)
+{
+	/// <summary>Nothing owed.</summary>
+	public static readonly Debt None = new(null, null);
+
+	/// <summary>Whether nothing is owed.</summary>
+	public bool Paid => Hello is null && Change is null;
+
+	/// <summary>Whether any of it failed for the document: then the <c>hello</c> that gives it is the retry.</summary>
+	public bool Failed => Hello is { Failed: true } || Change is { Failed: true };
+
+	/// <summary>
+	/// With <paramref name="missed"/> owed too: the latest <c>hello</c>'s if <paramref name="hello"/>, else a change,
+	/// which takes the place of the change before (a later change carries what it carried).
+	/// </summary>
+	public Debt With(Missed missed, bool hello) => hello ? this with { Hello = missed } : this with { Change = missed };
+
+	/// <summary>
+	/// What is left once the page said <c>ready</c> to the values numbered <paramref name="sequence"/>.
+	/// </summary>
+	public Debt After(long sequence) => new(
+		Hello is { } hello && hello.Number > sequence ? hello : null,
+		Change is { } change && change.Number > sequence ? change : null);
 }
 
 /// <summary>
@@ -54,9 +90,8 @@ public readonly record struct PageNow(bool Handshaking, bool Navigating, long La
 {
 	/// <summary>
 	/// Whether the script with the values numbered <paramref name="number"/> was superseded: a later <c>hello</c>
-	/// carried what it carried (also the one a new document or a sign-in's got), and so did a later change, unless it is
-	/// a
-	/// <c>hello</c> (a change asks for no <c>ready</c>). The later one's own failure counts.
+	/// carried what it carried (also the one a new document or a sign-in's got), and so did a later change, unless it
+	/// is a <c>hello</c> (a change asks for no <c>ready</c>). The later one's own failure counts.
 	/// </summary>
 	public bool Supersedes(long number) => number != LastHello && number < LatestNumber;
 }
@@ -66,8 +101,7 @@ public abstract record RetryEvent
 {
 	/// <summary>
 	/// The script with the values numbered <paramref name="Number"/> failed; <paramref name="Aborted"/>: a navigation
-	/// started since it was sent (WebView2 aborts it: nothing failed for the document). A <c>hello</c> sent for a
-	/// failure, the one script whose abort matters here, is never sent while a navigation is under way.
+	/// was under way when it was sent or started since (WebView2 aborts it: nothing failed for the document).
 	/// </summary>
 	public sealed record Failed(long Number, bool Aborted) : RetryEvent;
 
@@ -78,14 +112,28 @@ public abstract record RetryEvent
 	public sealed record NavigationEnded : RetryEvent;
 
 	/// <summary>
-	/// A <c>hello</c> was sent, not for a failure (a commit's, an answer to the page's): it carries all.
+	/// A <c>hello</c> was sent, not the retry (a commit's, an answer to the page's, one in place of aborted scripts): it
+	/// carries all.
 	/// </summary>
 	public sealed record HelloSent : RetryEvent;
 
-	/// <summary>
-	/// The <c>hello</c> numbered <paramref name="Number"/> was sent for a failure (the machine asked).
-	/// </summary>
+	/// <summary>The retry was sent, numbered <paramref name="Number"/> (the machine asked for it).</summary>
 	public sealed record RetrySent(long Number) : RetryEvent;
+}
+
+/// <summary>What the window sends the page after a transition.</summary>
+public abstract record RetryAsk
+{
+	/// <summary>Nothing.</summary>
+	public sealed record Nothing : RetryAsk;
+
+	/// <summary>
+	/// A plain <c>hello</c>, in place of scripts navigations aborted (then <see cref="RetryEvent.HelloSent"/>).
+	/// </summary>
+	public sealed record Replace : RetryAsk;
+
+	/// <summary>The retry, for a failure for the document (then <see cref="RetryEvent.RetrySent"/>).</summary>
+	public sealed record Retry : RetryAsk;
 }
 
 /// <summary>The retries' state machine.</summary>
@@ -93,57 +141,71 @@ public static class RetryStates
 {
 	/// <summary>
 	/// The state after <paramref name="event"/> in <paramref name="state"/>, with the page as <paramref name="now"/>
-	/// says, and whether the window asks the page now with a fresh <c>hello</c> (then
-	/// <see cref="RetryEvent.RetrySent"/>).
+	/// says, and what the window sends the page now.
 	/// </summary>
-	public static (RetryState State, bool Ask) Next(RetryState state, RetryEvent @event, PageNow now) => @event switch
-	{
-		RetryEvent.HelloSent => (new RetryState.Clear(), false),
-		RetryEvent.RetrySent sent => (new RetryState.Asking(sent.Number, null), false),
-		// The page ended the handshake (a `bye`, another version) or none began; or a later script carried it.
-		RetryEvent.Failed failed when !now.Handshaking || now.Supersedes(failed.Number) => (state, false),
-		RetryEvent.Failed failed => Deliver(Fail(state, failed), now),
-		RetryEvent.Ready ready => Deliver(Answer(state, ready.Sequence), now),
-		RetryEvent.NavigationEnded => Deliver(state, now),
-		_ => (state, false),
-	};
+	public static (RetryState State, RetryAsk Ask) Next(RetryState state, RetryEvent @event, PageNow now) =>
+		@event switch
+		{
+			RetryEvent.HelloSent => (new RetryState.Clear(), Nothing),
+			RetryEvent.RetrySent sent => (new RetryState.Asking(sent.Number, Debt.None), Nothing),
+			// The page ended the handshake (a `bye`, another version) or none began; or a later script carried it.
+			RetryEvent.Failed failed when !now.Handshaking || now.Supersedes(failed.Number) => (state, Nothing),
+			RetryEvent.Failed failed => Deliver(Fail(state, failed, now), now),
+			RetryEvent.Ready ready => Deliver(Answer(state, ready.Sequence), now),
+			RetryEvent.NavigationEnded => Deliver(state, now),
+			_ => (state, Nothing),
+		};
+
+	static readonly RetryAsk Nothing = new RetryAsk.Nothing();
 
 	/// <summary>A failure that counts, taken in: owed, or the asking stopped.</summary>
-	static RetryState Fail(RetryState state, RetryEvent.Failed failed) => state switch
+	static RetryState Fail(RetryState state, RetryEvent.Failed failed, PageNow now)
 	{
-		// The `hello` sent for a failure: a navigation's abort owes it again (with what failed after it); a failure of
-		// its own, with the page there, stops the asking.
-		RetryState.Asking asking when failed.Number == asking.Hello => failed.Aborted
-			? new RetryState.Owed(Math.Max(failed.Number, asking.Later ?? 0))
-			: new RetryState.Stopped(asking.Hello),
-		RetryState.Asking asking => asking with { Later = Math.Max(asking.Later ?? 0, failed.Number) },
-		RetryState.Owed owed => new RetryState.Owed(Math.Max(owed.Number, failed.Number)),
-		RetryState.Stopped => state,
-		_ => new RetryState.Owed(failed.Number),
-	};
+		var missed = new Missed(failed.Number, !failed.Aborted);
+		bool hello = failed.Number == now.LastHello;
+		return state switch
+		{
+			// The retry (the latest `hello`): a navigation's abort owes it again, still for a failure for the document; a
+			// failure of its own stops the asking.
+			RetryState.Asking asking when hello => failed.Aborted
+				? Owe(asking.Later with { Hello = missed with { Failed = true } })
+				: new RetryState.Stopped(asking.Hello, asking.Later),
+			RetryState.Asking asking => asking with { Later = asking.Later.With(missed, hello: false) },
+			RetryState.Stopped stopped => stopped with { Later = stopped.Later.With(missed, hello: false) },
+			RetryState.Owed owed => Owe(owed.Debt.With(missed, hello)),
+			_ => Owe(Debt.None.With(missed, hello)),
+		};
+	}
+
+	/// <summary>Owing <paramref name="debt"/>: clear once it is paid.</summary>
+	static RetryState Owe(Debt debt) => debt.Paid ? new RetryState.Clear() : new RetryState.Owed(debt);
 
 	/// <summary>
-	/// The page said <c>ready</c> to the values numbered <paramref name="sequence"/>: what is owed up to them is paid,
-	/// the <c>hello</c> sent for a failure answered (a change after it still owed), a stop ended.
+	/// The page said <c>ready</c> to the values numbered <paramref name="sequence"/>: what it covers is paid, the retry
+	/// answered (what failed meanwhile still owed), a stop ended.
 	/// </summary>
 	static RetryState Answer(RetryState state, long sequence) => state switch
 	{
-		RetryState.Owed owed when sequence >= owed.Number => new RetryState.Clear(),
-		RetryState.Asking asking when sequence >= asking.Hello =>
-			asking.Later is { } later && later > sequence ? new RetryState.Owed(later) : new RetryState.Clear(),
-		RetryState.Stopped stopped when sequence >= stopped.Hello => new RetryState.Clear(),
+		RetryState.Owed owed => Owe(owed.Debt.After(sequence)),
+		RetryState.Asking asking when sequence >= asking.Hello => Owe(asking.Later.After(sequence)),
+		RetryState.Stopped stopped when sequence >= stopped.Hello => Owe(stopped.Later.After(sequence)),
 		_ => state,
 	};
 
 	/// <summary>
-	/// Asks the page for what is owed once it can: dropped once superseded or without a handshake, kept while a
-	/// navigation is under way.
+	/// Sends the page what it is owed once it can: nothing without a handshake, a change a later one superseded dropped,
+	/// kept while a navigation is under way; a plain <c>hello</c> in place of what navigations aborted, the retry for a
+	/// failure for the document.
 	/// </summary>
-	static (RetryState, bool) Deliver(RetryState state, PageNow now) => state switch
+	static (RetryState, RetryAsk) Deliver(RetryState state, PageNow now)
 	{
-		RetryState.Owed owed when !now.Handshaking || now.Supersedes(owed.Number) => (new RetryState.Clear(), false),
-		RetryState.Owed when now.Navigating => (state, false),
-		RetryState.Owed => (state, true),
-		_ => (state, false),
-	};
+		if (state is not RetryState.Owed owed) return (state, Nothing);
+		if (!now.Handshaking) return (new RetryState.Clear(), Nothing);
+		var debt = owed.Debt.Change is { } change && now.Supersedes(change.Number)
+			? owed.Debt with { Change = null }
+			: owed.Debt;
+		var next = Owe(debt);
+		if (debt.Paid || now.Navigating) return (next, Nothing);
+		return (next, debt.Failed ? new RetryAsk.Retry() : new RetryAsk.Replace());
+	}
 }

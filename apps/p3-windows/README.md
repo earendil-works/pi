@@ -6,7 +6,7 @@ app: skeleton"); it parallels the macOS app (`apps/p3-mac`, ERNDL-1084). C# with
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
 
 **For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
-`stand-in.js` from `apps/p3/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
+`stand-in.js` from `apps/p4/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
 folder by the build), answered by `Pi/StandInChannel.cs`. The page is p3's real page bridge in a small page: a top bar
 marked for dragging with a control in it, and the values it applied. Remote Pis come first (owner, 2026-12-01): the
 channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its Windows part ERNDL-1227;
@@ -34,7 +34,7 @@ tools/vm input hittest 400,24 70,24   # by hand: what Windows answers there (cap
 ```
 
 `tools/vm sync` also copies the fixture's files the projects take (the stand-in, `conformance.json`) to
-`C:\dev\p3\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
+`C:\dev\p4\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
 everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both do). SSH commands run in Windows'
 service session, where windows are invisible, so the app and the UI tests start in the signed-in user's session through
 a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened by WebView2's own environment
@@ -100,7 +100,7 @@ check` does not cover C#.
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
 - **The page's side** of the bridge is p3's own, in the shared stand-in, exercised by the UI tests; p3's tests
-  (`apps/p3/plugins/host-bridge/test/`) cover it.
+  (`apps/p4/plugins/host-bridge/test/`) cover it.
 - **Not tested:** which failed loads mean the Pi is gone (`PageHost.Unreachable`, over WebView2's own error status,
   which Pi.Core cannot name): the stand-in is never unreachable. A real channel comes with ERNDL-1088.
 
@@ -139,7 +139,7 @@ check` does not cover C#.
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
-  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p3/plugins/host-bridge/bridge.ts`),
+  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/p4/plugins/host-bridge/bridge.ts`),
   its calls into one web view through the web view's script runner (`WebViewBridge.cs`: the numbers, the scripts in
   order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), the window's titlebar as
   measured and its caption (`TitlebarLayout.cs`), what the window shows, as one state machine (`WindowState.cs`, with

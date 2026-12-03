@@ -19,9 +19,9 @@
 // WebView2 may report the failure before or after `ProcessFailed`, and either order retires it once). Any other
 // script's failure goes to the retries' state machine (RetryState.cs), which gives the page again what it missed with a
 // fresh `hello` and never signs in. A load WebView2 refuses signs in again, unless a document of the Pi loaded
-// meanwhile. Each recovery that signs in or replaces the web view is made once until a page
-// is on screen again, in this web view and the ones that replace it (RecoveryBudget); needed again, the app ends
-// (`IPageView.EndApp`): no loop of sign-ins or web views.
+// meanwhile. Each recovery that signs in or replaces the web view is made once until a page is on screen again, in this
+// web view and the ones that replace it (RecoveryBudget); needed again, the app ends (`IPageView.EndApp`): no loop of
+// sign-ins or web views.
 namespace Pi.Core;
 
 /// <summary>What the window's model asks of its web view (WebView2 in the app, a stand-in in the tests).</summary>
@@ -87,10 +87,11 @@ public interface IPageView
 
 /// <summary>
 /// A script the bridge sent: the number of the values it carries (<paramref name="Number"/>, a <c>hello</c>'s or a
-/// change's) and how many navigations had started (<paramref name="Navigations"/>), so its failure tells a script a
-/// later one superseded, and one a navigation aborted, from one that failed for the document there (RetryState).
+/// change's), how many navigations had started (<paramref name="Navigations"/>) and whether one was under way
+/// (<paramref name="Navigating"/>), so its failure tells a script a later one superseded, and one a navigation aborted,
+/// from one that failed for the document there (RetryState).
 /// </summary>
-public readonly record struct ScriptSent(long Number, int Navigations);
+public readonly record struct ScriptSent(long Number, int Navigations, bool Navigating);
 
 /// <summary>The window's model of the page in one web view.</summary>
 /// <param name="channel">The channel to the Pi.</param>
@@ -134,7 +135,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// The script with the values numbered <paramref name="number"/>, sent now (PageHost hands it back with the script's
 	/// failure).
 	/// </summary>
-	public ScriptSent Sending(long number) => new(number, navigationsStarted);
+	public ScriptSent Sending(long number) => new(number, navigationsStarted, Navigating);
 
 	/// <summary>
 	/// Whether a handshake with the document there stands: shown, or a document of the Pi asked with a <c>hello</c>
@@ -280,7 +281,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// The script <paramref name="sent"/> failed: a browser gone retires the model; anything else goes to the retries
-	/// (RetryState), aborted if a navigation started since it was sent.
+	/// (RetryState), aborted if a navigation was under way when it was sent or started since.
 	/// </summary>
 	public void ScriptFailed(ScriptSent sent)
 	{
@@ -290,19 +291,26 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			Retire();
 			return;
 		}
-		Take(new RetryEvent.Failed(sent.Number, sent.Navigations != navigationsStarted));
+		Take(new RetryEvent.Failed(sent.Number, sent.Navigating || sent.Navigations != navigationsStarted));
 	}
 
 	/// <summary>
-	/// Takes <paramref name="event"/> through the retries' state machine; asked to, sends the page a fresh <c>hello</c>
-	/// for a failure and tells the machine its number.
+	/// Takes <paramref name="event"/> through the retries' state machine and sends the page what it asks for: a plain
+	/// <c>hello</c>, or the retry, whose number it is told.
 	/// </summary>
 	void Take(RetryEvent @event)
 	{
-		(retry, bool ask) = RetryStates.Next(retry, @event, Now);
-		if (!ask || view.TakeNumber() is not { } number) return;
-		Say(number);
-		retry = RetryStates.Next(retry, new RetryEvent.RetrySent(number), Now).State;
+		(retry, var ask) = RetryStates.Next(retry, @event, Now);
+		switch (ask)
+		{
+			case RetryAsk.Replace:
+				SendHello();
+				break;
+			case RetryAsk.Retry when view.TakeNumber() is { } number:
+				Say(number);
+				retry = RetryStates.Next(retry, new RetryEvent.RetrySent(number), Now).State;
+				break;
+		}
 	}
 
 	/// <summary>What the page is now, as the retries need it.</summary>

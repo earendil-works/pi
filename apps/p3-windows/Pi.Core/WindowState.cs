@@ -10,7 +10,7 @@
 //   Shown          the page is on screen; a navigation away from it may be under way
 //
 // The cover follows the bridge's rules (ERNDL-1474, section 4, "The host"; the shared traces in
-// `apps/p3/plugins/host-bridge/test/fixture/conformance.json` run against this machine and the bridge's numbers):
+// `apps/p4/plugins/host-bridge/test/fixture/conformance.json` run against this machine and the bridge's numbers):
 //
 // - The window covers the page at each commit, at each page `hello` in any version and at each `bye`. A commit and a
 //   page `hello` in the app's version have the app send its `hello` (`WindowEffect.Hello`), whose number the state
