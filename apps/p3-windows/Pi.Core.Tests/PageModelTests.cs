@@ -723,6 +723,16 @@ public sealed class PageModelTests
 		// A later change's failure still counts.
 		model.ScriptFailed(Change());
 		Assert.AreEqual(3, view.Hellos.Count);
+		// A ready above anything sent covers no later document's hello (Astra, the re-review of the explicit machine:
+		// document A said ready 6 when 4 was the last number; document B's hello 6 failed and was dropped).
+		model.Message(Pi.ToString(), Ready(view.LatestNumber + 5));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false, PiPage);
+		model.NavigationCompleted(2, unreachable: false);
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+		int hellos = view.Hellos.Count;
+		model.ScriptFailed(view.Asked[^1]);
+		Assert.AreEqual(hellos + 1, view.Hellos.Count, "document B's failed hello gets the retry");
 	}
 
 	[TestMethod]

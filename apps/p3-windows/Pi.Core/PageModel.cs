@@ -117,9 +117,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	long lastHello;
 
 	/// <summary>
-	/// The highest number the page said <c>ready</c> to: it has those values, and a script's failure heard later for
-	/// those or older ones is moot. Numbers only grow, so a new <c>hello</c> is above it, and a document before (its
-	/// numbers older than the next one's <c>hello</c>) never covers a script of the document there.
+	/// The highest number the page said <c>ready</c> to, never above the number taken last then: it has those values,
+	/// and a script's failure heard later for those or older ones is moot. Numbers only grow, so a new <c>hello</c> is
+	/// above it, and a document before (its numbers older than the next one's <c>hello</c>) never covers a script of the
+	/// document there.
 	/// </summary>
 	long answered;
 
@@ -244,9 +245,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 				Handle(new WindowEvent.Hello());
 				break;
 			case PageReading.Take { Message: PageMessage.Ready ready }:
-				answered = Math.Max(answered, ready.Sequence);
+				// Never above what was sent: a page's number for values it never got would cover a later document's.
+				answered = Math.Max(answered, Math.Min(ready.Sequence, view.LatestNumber));
 				Handle(new WindowEvent.Ready(ready.Sequence));
-				Take(new RetryEvent.Ready(ready.Sequence));
+				Take(new RetryEvent.Ready());
 				break;
 			case PageReading.Take { Message: PageMessage.AppearanceChanged changed }:
 				view.Follow(changed.Preference);

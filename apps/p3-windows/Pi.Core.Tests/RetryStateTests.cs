@@ -59,7 +59,7 @@ public sealed class RetryStateTests
 
 	static RetryEvent Failed(long number, bool aborted = false) => new RetryEvent.Failed(number, aborted);
 
-	static RetryEvent Ready(long sequence) => new RetryEvent.Ready(sequence);
+	static readonly RetryEvent Ready = new RetryEvent.Ready();
 
 	[TestMethod]
 	public void AHelloSentClearsEveryStateAndTheRetryAwaitsItsAnswer()
@@ -142,22 +142,26 @@ public sealed class RetryStateTests
 	[TestMethod]
 	public void AReadyPaysWhatItCoversAnswersTheRetryAndEndsAStop()
 	{
-		AssertNext(Owed(Change(8)), Ready(8), Now(navigating: true), Clear, Nothing);
-		AssertNext(Owed(Change(8)), Ready(7), Now(navigating: true), Owed(Change(8)), Nothing);
-		AssertNext(Owed(Both(Hello(6), Change(8))), Ready(6), Now(navigating: true), Owed(Change(8)), Nothing);
-		AssertNext(Owed(Hello(6)), Ready(5), Now(navigating: true), Owed(Hello(6)), Nothing, "a ready to a hello before");
-		AssertNext(new RetryState.Asking(6, Debt.None), Ready(6), Now(), Clear, Nothing);
-		AssertNext(new RetryState.Asking(6, Debt.None), Ready(5), Now(), new RetryState.Asking(6, Debt.None), Nothing);
+		// PageModel raises Answered before the machine hears of the ready: Now gives it as it is then.
+		var during = Now(navigating: true);
+		AssertNext(Owed(Change(8)), Ready, during with { Answered = 8 }, Clear, Nothing);
+		AssertNext(Owed(Change(8)), Ready, during with { Answered = 7 }, Owed(Change(8)), Nothing);
+		AssertNext(Owed(Both(Hello(6), Change(8))), Ready, during with { Answered = 6 }, Owed(Change(8)), Nothing);
+		AssertNext(Owed(Hello(6)), Ready, during, Owed(Hello(6)), Nothing, "a ready to a hello before");
+		var asking = new RetryState.Asking(6, Debt.None);
+		AssertNext(asking, Ready, Now(answered: 6), Clear, Nothing);
+		AssertNext(asking, Ready, Now(), asking, Nothing);
 		// What failed after it is sent now (Astra, the re-review of round 7's fixes: the page kept the values before).
-		AssertNext(new RetryState.Asking(6, Change(8)), Ready(6), Now(), Owed(Change(8)), Retry);
-		AssertNext(new RetryState.Asking(6, Change(8, failed: false)), Ready(6), Now(), Owed(Change(8, false)), Replace);
-		AssertNext(new RetryState.Asking(6, Change(8)), Ready(8), Now(), Clear, Nothing, "the page has it");
+		AssertNext(new RetryState.Asking(6, Change(8)), Ready, Now(answered: 6), Owed(Change(8)), Retry);
 		AssertNext(
-			new RetryState.Stopped(6, Debt.None), Ready(6), Now(), Clear, Nothing, "its scripts reach it after all");
-		AssertNext(new RetryState.Stopped(6, Change(8)), Ready(6), Now(), Owed(Change(8)), Retry);
-		AssertNext(new RetryState.Stopped(6, Change(8)), Ready(8), Now(), Clear, Nothing);
-		AssertNext(new RetryState.Stopped(6, Change(8)), Ready(5), Now(), new RetryState.Stopped(6, Change(8)), Nothing);
-		AssertNext(Clear, Ready(9), Now(), Clear, Nothing);
+			new RetryState.Asking(6, Change(8, failed: false)), Ready, Now(answered: 6), Owed(Change(8, false)), Replace);
+		AssertNext(new RetryState.Asking(6, Change(8)), Ready, Now(answered: 8), Clear, Nothing, "the page has it");
+		var stopped = new RetryState.Stopped(6, Change(8));
+		AssertNext(new RetryState.Stopped(6, Debt.None), Ready, Now(answered: 6), Clear, Nothing, "its scripts reach it");
+		AssertNext(stopped, Ready, Now(answered: 6), Owed(Change(8)), Retry);
+		AssertNext(stopped, Ready, Now(answered: 8), Clear, Nothing);
+		AssertNext(stopped, Ready, Now(), stopped, Nothing);
+		AssertNext(Clear, Ready, Now(answered: 8), Clear, Nothing);
 	}
 
 	[TestMethod]

@@ -79,13 +79,6 @@ public readonly record struct Debt(Missed? Hello, Missed? Change)
 	public Debt Current(PageNow now) => new(
 		Hello is { } hello && !now.Supersedes(hello.Number) ? hello : null,
 		Change is { } change && !now.Supersedes(change.Number) ? change : null);
-
-	/// <summary>
-	/// What is left once the page said <c>ready</c> to the values numbered <paramref name="sequence"/>.
-	/// </summary>
-	public Debt After(long sequence) => new(
-		Hello is { } hello && hello.Number > sequence ? hello : null,
-		Change is { } change && change.Number > sequence ? change : null);
 }
 
 /// <summary>
@@ -116,8 +109,8 @@ public abstract record RetryEvent
 	/// </summary>
 	public sealed record Failed(long Number, bool Aborted) : RetryEvent;
 
-	/// <summary>The page said the values numbered <paramref name="Sequence"/> (or newer) are on screen.</summary>
-	public sealed record Ready(long Sequence) : RetryEvent;
+	/// <summary>The page said <c>ready</c>: <see cref="PageNow.Answered"/> holds what it answered.</summary>
+	public sealed record Ready : RetryEvent;
 
 	/// <summary>A navigation ended.</summary>
 	public sealed record NavigationEnded : RetryEvent;
@@ -162,7 +155,7 @@ public static class RetryStates
 			// The page ended the handshake (a `bye`, another version) or none began; or a later script carried it.
 			RetryEvent.Failed failed when !now.Handshaking || now.Supersedes(failed.Number) => (state, Nothing),
 			RetryEvent.Failed failed => Deliver(Fail(state, failed, now), now),
-			RetryEvent.Ready ready => Deliver(Answer(state, ready.Sequence), now),
+			RetryEvent.Ready => Deliver(Answer(state, now.Answered), now),
 			RetryEvent.NavigationEnded => Deliver(state, now),
 			_ => (state, Nothing),
 		};
@@ -192,14 +185,14 @@ public static class RetryStates
 	static RetryState Owe(Debt debt) => debt.Paid ? new RetryState.Clear() : new RetryState.Owed(debt);
 
 	/// <summary>
-	/// The page said <c>ready</c> to the values numbered <paramref name="sequence"/>: what it covers is paid, the retry
-	/// answered (what failed meanwhile still owed), a stop ended.
+	/// The page has said <c>ready</c> to the values numbered <paramref name="answered"/>: the retry, if covered, is
+	/// answered and a stop ended, what failed meanwhile owed (what the answer covers is dropped in
+	/// <see cref="Deliver"/>, with all that is owed).
 	/// </summary>
-	static RetryState Answer(RetryState state, long sequence) => state switch
+	static RetryState Answer(RetryState state, long answered) => state switch
 	{
-		RetryState.Owed owed => Owe(owed.Debt.After(sequence)),
-		RetryState.Asking asking when sequence >= asking.Hello => Owe(asking.Later.After(sequence)),
-		RetryState.Stopped stopped when sequence >= stopped.Hello => Owe(stopped.Later.After(sequence)),
+		RetryState.Asking asking when answered >= asking.Hello => Owe(asking.Later),
+		RetryState.Stopped stopped when answered >= stopped.Hello => Owe(stopped.Later),
 		_ => state,
 	};
 
