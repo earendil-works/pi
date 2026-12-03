@@ -13,8 +13,12 @@ export type LiveSlot = NonNullable<LiveState["tools"]>[number];
 /** A nested call's slot (a script's call), as cards read it. */
 export type LiveNestedSlot = NonNullable<LiveState["nestedTools"]>[number];
 
-/** A queued input of `pi.inbox`, as the transcript shows it. */
-export type QueuedInput = { readonly id: number; readonly mode: string; readonly content?: unknown };
+/** A queued input of `pi.inbox`, as the transcript shows it (its mode as Durable's inbox has it). */
+export type QueuedInput = {
+	readonly id: number;
+	readonly mode: "steer" | "followUp" | "write";
+	readonly content?: unknown;
+};
 
 /** The slices a component subscribes to, by key. */
 export type LiveSlices = {

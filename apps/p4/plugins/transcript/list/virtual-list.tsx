@@ -181,9 +181,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			let changed = false;
 			for (const entry of entries) {
 				const row = entry.target as HTMLElement;
-				// The viewport itself changed size (a pane resized, a phone's keyboard, the composer growing): place the rows
-				// again, and follow the end if the reader was there. The end is pinned here, before this frame paints: the
-				// redraw renders in a later task, and its layout effect's pin would come a frame late (Opus, round 2).
+				// The viewport itself changed size (a pane resized, a phone's keyboard, the composer growing): place the
+				// rows again, and follow the end if the reader was there. The end is pinned here, before this frame paints:
+				// the redraw renders in a later task, and its layout effect's pin would come a frame late (Opus, round 2).
 				if (row === element) {
 					if (s.following) pin();
 					changed = true;

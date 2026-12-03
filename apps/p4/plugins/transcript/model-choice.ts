@@ -34,7 +34,9 @@ export type ShownModelChoice = {
 	readonly notice: ComposerProps["notice"];
 	/** Picks a model, or a thinking level for the shown model. */
 	readonly choose: (choice: Choice) => void;
-	/** Who made this placement's picks: a send refused for a pick of its own is told by its notice (`PickRefused.by`). */
+	/**
+	 * Who made this placement's picks: a send refused for a pick of its own is told by its notice (`PickRefused.by`).
+	 */
 	readonly by: object;
 };
 

@@ -105,9 +105,9 @@ export type ComposerProps = {
 /** What a placing view can do with the composer it placed. */
 export type ComposerHandle = {
 	/**
-	 * Inserts `quote` at the caret (at the end if the text never had one) and focuses the text after it, also on a touch
-	 * screen, as the person asked to reply. Call it in the press's handler: iOS raises the keyboard only for a focus made
-	 * there.
+	 * Inserts `quote` at the caret (at the end if the text never had one) and focuses the text after it, also on a
+	 * touch screen, as the person asked to reply. Call it in the press's handler: iOS raises the keyboard only for a
+	 * focus made there.
 	 */
 	readonly quote: (quote: Quote) => void;
 };
@@ -133,6 +133,31 @@ export const REFUSED_WITH_NOTICE = "transcript.composer.refused-with-notice";
  * in one field.
  */
 export const Composer = defineComponent<ComposerProps>("transcript.composer");
+
+/**
+ * Who sent a message that is not the reader's: a person (`name` `undefined` while the page does not know it), a
+ * subagent with what its message is, or another agent (another session by its title once the page knows it; the
+ * session's own conversations, the server, an input that names no one). Ramiz's, p3 c6fedb0e8.
+ */
+export type MessageSender =
+	| { readonly kind: "person"; readonly name: string | undefined }
+	| {
+			readonly kind: "subagent";
+			readonly name: string;
+			/** Its report, the report of its failure, or (only in sessions p2 wrote) a question or a note. */
+			readonly intent: "answered" | "failed" | "question" | "note";
+	  }
+	| { readonly kind: "agent"; readonly title: string | undefined };
+
+/** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
+export type SenderLineProps = { readonly sender: MessageSender };
+
+/**
+ * Who sent a message that is not the reader's (`Message.Sender`): a person's name; a robot as tall as the letters, then
+ * an agent's name. The transcript's own rows place it once entries record who sent an input (ERNDL-1485); offered now
+ * so every transcript draws senders alike.
+ */
+export const SenderLine = defineComponent<SenderLineProps>("transcript.sender-line");
 
 /** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */
 export type EntryRendererProps<D extends JsonValue> = {

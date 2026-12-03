@@ -68,7 +68,8 @@ export function ModelPickers({
 		<>
 			<SearchableDropdown.Root
 				items={all}
-				// Base UI's filter decides only whether an item matches, not the order: the search passes its ranked results.
+				// Base UI's filter decides only whether an item matches, not the order: the search passes its ranked
+				// results.
 				filteredItems={searching ? foundIds : all}
 				// Enter takes the first result while typing, until another is highlighted (spec row).
 				autoHighlight

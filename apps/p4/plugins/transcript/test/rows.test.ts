@@ -147,7 +147,7 @@ describe("the live tail", () => {
 			busy: true,
 			failure: undefined,
 			compactions: undefined,
-			queued: [{ id: 3, mode: "followUp" }],
+			queued: [{ id: 3, mode: "followUp" as const }],
 		};
 		const first = tailRows(slices, new Set(), []);
 		assert.deepEqual(

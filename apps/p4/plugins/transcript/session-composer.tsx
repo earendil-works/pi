@@ -59,7 +59,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	const conversations = useWatch(read?.conversations);
 	const configure = withTicks(agent, "configure");
 	// This conversation's own choice, else what it follows: the session's model for the main conversation, a
-	// subagent's own reported model for another (D830); the agent thing is the one source the session header reads too.
+	// subagent's own reported model for another; the agent thing is the one source the session header reads too.
 	const saved = savedChoice(conversation, settings?.rows, sessionModel, conversations?.rows);
 	const setter = useMemo<ModelSetter | undefined>(
 		() =>

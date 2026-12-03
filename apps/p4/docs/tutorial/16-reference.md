@@ -36,11 +36,14 @@ way).
       <div class="note">useSelection over the app's registered Selections, SessionMark; "+" is useMakeIn when mayMake</div>
     </div>
     <div class="main">
-      <span class="input">claude-sonnet-4-5 ▾</span> <span class="chip">/home/anna/p3-things</span>
-      <div class="note">ModelPicker over useSessionModels; setModel behind Configure on the agent thing (its one row in useThings)</div>
+      <span class="chip">/home/anna/p3-things</span>
+      <div class="note">the location chip: moveLocation behind Configure on the agent thing</div>
       <div class="row"><span class="badge">$</span> bash · npm run check</div>
       <div class="row"><span class="badge k-notes">N</span> Changed · Deploy notes</div>
       <div class="note">Transcript; each tool call's card from toolCard (the generic card otherwise)</div>
+      <div class="row"><span class="input">Message the agent…</span> <span class="btn primary">Send</span></div>
+      <div class="row"><span class="input">claude-sonnet-4-5 (Anthropic) ▾</span> <span class="input">medium ▾</span></div>
+      <div class="note">SessionComposer; its footer's pickers over useSessionModels, setModel for its conversation behind Configure on the agent thing</div>
       <span class="btn">Settings</span> <span class="btn">Share</span>
       <div class="note">SettingsButton → Settings; Share → ManageDialog part "share" → ShareAndTicks</div>
     </div>
@@ -156,7 +159,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them drawn with `markOf` and `SessionMark`), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `KindMake`\*, `AddThing` (`part`: the side it opens on; `onAdded(made, what)`), `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`), `PersonDetails` | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
-| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript` (`onShown`, `onQuote`), `SessionComposer` (`ref`), `Composer` (`ComposerProps`, `ComposerHandle`, `Quote`, `REFUSED_WITH_NOTICE`), `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript` (`onShown`, `onQuote`), `SessionComposer` (`ref`), `Composer` (`ComposerProps`, `ComposerHandle`, `Quote`, `REFUSED_WITH_NOTICE`), `SenderLine` (`MessageSender`), `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `PaneLayout` | the pane grid every view uses, nested | [13](13-super-admin.md) |
 | `defineComponent`\*, `Components`\* | replaceable components | |
 

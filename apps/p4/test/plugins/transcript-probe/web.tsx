@@ -1,14 +1,17 @@
 // The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
 // transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`), an answer's Quote
 // quoting into the composer; a card for the probe's tool and a renderer for its entry kind. With `controlled`, the
-// composer alone with a send the test answers (`window.answerSend[text](refused)`).
+// composer alone with a send the test answers (`window.answerSend[text](refused)`); with `senders`, the sender line
+// (`SenderLine`) of each kind of sender in a message bubble.
 
+import { Message } from "@earendil-works/elanor-react";
 import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
 import {
 	Composer,
 	type ComposerHandle,
 	entryRenderer,
 	PageRoot,
+	SenderLine,
 	SessionComposer,
 	Transcript,
 	toolCard,
@@ -62,6 +65,7 @@ function ProbePage() {
 	const composer = useRef<ComposerHandle>(null);
 	window.transcriptShown ??= [];
 	if (params.has("controlled")) return <ControlledComposer session={session} />;
+	if (params.has("senders")) return <Senders />;
 	return (
 		<main data-probe-page="" style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
 			<div style={{ display: "flex" }}>
@@ -110,5 +114,32 @@ function ControlledComposer({ session }: { readonly session: string }) {
 				})
 			}
 		/>
+	);
+}
+
+/** A message bubble per kind of sender, each under its sender line. */
+function Senders() {
+	const senders = [
+		{ kind: "person", name: "Leo" },
+		{ kind: "person", name: undefined },
+		{ kind: "subagent", name: "reviewer", intent: "answered" },
+		{ kind: "subagent", name: "scout", intent: "failed" },
+		{ kind: "agent", title: "Deploy fix" },
+		{ kind: "agent", title: undefined },
+	] as const;
+	return (
+		<main data-probe-senders="">
+			{senders.map((sender, index) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: a fixed list.
+				<Message.Root key={index} align="start" data-probe-sender="">
+					<Message.Bubble>
+						<SenderLine sender={sender} />
+						<Message.Text>
+							<p>said</p>
+						</Message.Text>
+					</Message.Bubble>
+				</Message.Root>
+			))}
+		</main>
 	);
 }

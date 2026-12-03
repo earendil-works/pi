@@ -170,7 +170,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-transcript-answer]");
 				await w.shows("[data-transcript-user]");
 				await w.page.browser.wait(
-					`(() => { const s = document.querySelector("[data-transcript-scroller]"); return s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })()`,
+					`(() => { const s = document.querySelector("[data-transcript-scroller]");
+						return s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })()`,
 				);
 				await w.page.browser.screenshot(`${SHOTS}/transcript-${look.name}-${look.scheme}.png`);
 			});
@@ -261,8 +262,52 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(longOne!.showMore, true, "a long message folds under Show more");
 			});
 
-			// Opus, round 2 recheck (R1): a failed answer's row was an alert, announced every time it scrolled into the drawn
-			// band.
+			// Ramiz's c6fedb0e8 (p3): a message's quotes as `Message.Quote` references, its own words as they were
+			// written.
+			it("shows a message's quote as a short reference in plain text, its own words below it", async () => {
+				const quoting = await w.session("Quoting");
+				await w.writer(quoting, (probe) =>
+					probe.say({ text: "> The **build** failed on `main`.\n> See the log.\n\nWhy did it fail?" }, context),
+				);
+				await w.show(quoting);
+				await w.page.browser.wait(`document.querySelector("[data-transcript-user]") !== null`);
+				const row = await read<{ quotes: string[]; said: string[] }>(
+					w,
+					`(() => { const row = document.querySelector("[data-transcript-user]"); return {
+						quotes: [...row.querySelectorAll("[data-transcript-quoted]")].map((e) => e.textContent),
+						said: [...row.querySelectorAll("p")].map((e) => e.textContent),
+					}; })()`,
+				);
+				assert.deepEqual(row.quotes, ["The build failed on main. See the log."], "the quote in plain text");
+				assert.deepEqual(row.said, ["Why did it fail?"], "the message's own words");
+			});
+
+			// Ramiz's c6fedb0e8 (p3): the shared sender line, placed by any transcript (the rows place it with ERNDL-1485).
+			it("the sender line names a person, a subagent after its robot, another agent", async () => {
+				await w.page.open("/probe?senders=1");
+				await w.page.browser.wait(`document.querySelectorAll("[data-probe-sender]").length === 6`);
+				const lines = await read<{ text: string; robot: string | null }[]>(
+					w,
+					`[...document.querySelectorAll("[data-probe-sender]")].map((row) => {
+						const robot = row.querySelector("svg");
+						return {
+							text: row.textContent.replace("said", ""),
+							robot: robot === null ? "none" : robot.getAttribute("aria-label"),
+						};
+					})`,
+				);
+				assert.deepEqual(lines, [
+					{ text: "Leo", robot: "none" },
+					{ text: "Someone", robot: "none" },
+					{ text: "reviewer", robot: "Agent" },
+					{ text: "scout · failed", robot: "Agent" },
+					{ text: "Deploy fix", robot: "Agent" },
+					{ text: "Agent", robot: null },
+				]);
+			});
+
+			// Opus, round 2 recheck (R1): a failed answer's row was an alert, announced every time it scrolled into the
+			// drawn band.
 			it("shows a failed answer as a notice with its reason, never an alert", async () => {
 				const failing = await w.session("Failing");
 				await w.writer(failing, (probe) => probe.failed({ error: "the provider said no" }, context));
@@ -337,9 +382,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-			// Mario, D817: the list jumped and redrew when an entry came. Each painted frame is sampled (after its paint:
-			// a task posted from its animation frame) once the composer shows: at the end on opening, as an entry arrives,
-			// while an answer streams; and the new entry renders its own row and those newly drawn, no other.
+			// Mario, on the p3 port: the list jumped and redrew when an entry came. Each painted frame is sampled (after
+			// its paint: a task posted from its animation frame) once the composer shows: at the end on opening, as an
+			// entry arrives, while an answer streams; and the new entry renders its own row and those newly drawn, no
+			// other.
 			it("stays at the end on every painted frame (opening, a new entry, streaming); a new entry renders only its row", async () => {
 				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
 				await w.show(deploy);
@@ -358,8 +404,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					[],
 					`rows drawn before rendered again: ${JSON.stringify(rendered)}`,
 				);
-				// Opus, round 2 (must 1): the composer growing (lines typed, a notice, the phone's keyboard) left the list a
-				// frame short of the end: the viewport's shrink is pinned before the frame paints.
+				// Opus, round 2 (must 1): the composer growing (lines typed, a notice, the phone's keyboard) left the list
+				// a frame short of the end: the viewport's shrink is pinned before the frame paints.
 				await read(w, "window.paintedGaps = []");
 				await w.page.browser.click("[data-message]");
 				await w.page.browser.call("Input.insertText", { text: "a\nb\nc\nd\ne" });
@@ -393,10 +439,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					w,
 					"({ renders: window.rowRenders, drawn: window.frameCount })",
 				);
-				// The streamed answer is the last row, and none drawn before renders again. Rows may mount: the streaming row
-				// is laid out first at an answer's estimate and then measured at its first, short text, so the end comes up
-				// and the band takes in rows above (seen at the desktop's viewport: the answer and the activity row above
-				// the drawn ones). Mounting them is the list's work; rendering one drawn before would be a leak.
+				// The streamed answer is the last row, and none drawn before renders again. Rows may mount: the streaming
+				// row is laid out first at an answer's estimate and then measured at its first, short text, so the end
+				// comes up and the band takes in rows above (seen at the desktop's viewport: the answer and the activity
+				// row above the drawn ones). Mounting them is the list's work; rendering one drawn before would be a leak.
 				const streamed = (await scrolled(w.page.browser)).rows.at(-1)!.key;
 				assert.ok(streamed.startsWith("a:") && !before.has(streamed), `the streamed answer last: ${streamed}`);
 				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
@@ -532,7 +578,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				await read(
 					w,
-					`(() => { const s = document.querySelector("[data-transcript-scroller]"); s.dispatchEvent(new Event("touchend")); s.dispatchEvent(new Event("scrollend")); })()`,
+					`(() => { const s = document.querySelector("[data-transcript-scroller]");
+						s.dispatchEvent(new Event("touchend")); s.dispatchEvent(new Event("scrollend")); })()`,
 				);
 				await frames(w.page.browser, 3);
 				const lifted = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
@@ -554,7 +601,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.show(scrolledOut);
 					await read(
 						w,
-						`(() => { window.rowRefs = []; new MutationObserver(() => { for (const e of document.querySelectorAll("[data-transcript-user]")) if (!e.dataset.held) { e.dataset.held = ""; window.rowRefs.push(new WeakRef(e)); } }).observe(document.body, { subtree: true, childList: true }); })()`,
+						`(() => { window.rowRefs = []; new MutationObserver(() => {
+							for (const e of document.querySelectorAll("[data-transcript-user]")) if (!e.dataset.held) {
+							e.dataset.held = ""; window.rowRefs.push(new WeakRef(e)); } }).observe(document.body, {
+							subtree: true, childList: true }); })()`,
 					);
 					await loadAll(w.page.browser);
 					await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = 1e9`);

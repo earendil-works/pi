@@ -285,8 +285,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.writer((probe) => probe.stream({ text: "Short answer.", deltas: 1 }, context));
 				await w.show();
 				await w.world.shows("[data-transcript-quote]");
-				// The composer comes once the reader (`Me`) and its feed's Send are known, which on a fresh page can be after the
-				// rows: a Quote pressed before it has no handle to quote into (b-coding saw it under load).
+				// The composer comes once the reader (`Me`) and its feed's Send are known, which on a fresh page can be
+				// after the rows: a Quote pressed before it has no handle to quote into (b-coding saw it under load).
 				await w.world.shows("[data-composer] [data-message]");
 				await w.world.page.browser.click("[data-transcript-quote]");
 				await w.world.page.browser.wait(
@@ -355,15 +355,16 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.click("[data-composer-send]");
 				await w.world.shows("[data-composer-stop]");
-				// Ramiz's 0aadb2233 (p3): messages sent while the agent works are queued, faded, with no time; the last of a
-				// run queued the same way carries the run's note.
+				// Ramiz's 0aadb2233 (p3): messages sent while the agent works are queued, faded, with no time; the last of
+				// a run queued the same way carries the run's note.
 				for (const text of ["queued one", "queued two"]) {
 					await w.world.page.browser.type("[data-message]", text);
 					await w.world.page.browser.click("[data-composer-send]");
 					await w.world.page.browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
 				}
 				const queued = await w.world.page.browser.evaluate<{ text: string; time: boolean }[]>(
-					`[...document.querySelectorAll("[data-transcript-user]")].filter((row) => row.textContent.includes("queued")).map((row) => ({ text: row.textContent, time: row.querySelector("time") !== null }))`,
+					`[...document.querySelectorAll("[data-transcript-user]")].filter((row) => row.textContent.includes("queued")).map((row) => ({
+						text: row.textContent, time: row.querySelector("time") !== null }))`,
 				);
 				assert.equal(queued.length, 2);
 				assert.ok(
@@ -476,8 +477,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						);
 					},
 					/**
-					 * Unlinks the provider (once: the server refuses its models from now), then lets any held frames go (a case
-					 * that failed may have left some).
+					 * Unlinks the provider (once: the server refuses its models from now), then lets any held frames go (a
+					 * case that failed may have left some).
 					 */
 					drop: async () => {
 						if (!dropped) {
@@ -514,8 +515,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			});
 
 			/**
-			 * Sends `first` and TWO through the controlled composer, types THREE, refuses `first`, types `typed` at the caret
-			 * `caret` (a page script) puts, refuses TWO: the field's text then.
+			 * Sends `first` and TWO through the controlled composer, types THREE, refuses `first`, types `typed` at the
+			 * caret `caret` (a page script) puts, refuses TWO: the field's text then.
 			 */
 			const refusalsAroundEdit = async (
 				first: string,
@@ -543,7 +544,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			};
 
 			/** A page script putting the caret at the end of the field. */
-			const atEnd = `(() => { const field = document.querySelector("[data-message]"); field.focus(); const end = document.createRange(); end.selectNodeContents(field); end.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(end); })()`;
+			const atEnd = `(() => { const field = document.querySelector("[data-message]"); field.focus();
+				const end = document.createRange(); end.selectNodeContents(field); end.collapse(false);
+				getSelection().removeAllRanges(); getSelection().addRange(end); })()`;
 
 			// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first.
 			it("an edit between refusals keeps them in the order sent", async () => {
@@ -554,7 +557,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16 units).
+			// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16
+			// units).
 			it("a refused send with an emoji keeps its place across an edit", async () => {
 				assert.equal(
 					await refusalsAroundEdit("ONE🚀", atEnd, "!", "THREE!"),
@@ -563,9 +567,14 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes before.
+			// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes
+			// before.
 			it("an edit of a refused send makes it the person's text: the next refusal goes before it, nothing twice", async () => {
-				const afterOne = `(() => { const field = document.querySelector("[data-message]"); field.focus(); const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode()) && !node.data.includes("ONE")); const at = document.createRange(); at.setStart(node, node.data.indexOf("ONE") + 3); at.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(at); })()`;
+				const afterOne = `(() => { const field = document.querySelector("[data-message]"); field.focus();
+					const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT); let node;
+					while ((node = walker.nextNode()) && !node.data.includes("ONE")); const at = document.createRange();
+					at.setStart(node, node.data.indexOf("ONE") + 3); at.collapse(true); getSelection().removeAllRanges();
+					getSelection().addRange(at); })()`;
 				assert.equal(
 					await refusalsAroundEdit("ONE", afterOne, "x", "ONEx"),
 					"TWO\nONEx\nTHREE",
@@ -593,7 +602,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-			// Astra, round 2 (must 1, two placements): a send in a second composer of the draft went past the first's pick.
+			// Astra, round 2 (must 1, two placements): a send in a second composer of the draft went past the first's
+			// pick.
 			it("two placements of one conversation share its order: a send waits for the other's pick, refused with it", async () => {
 				const { b, pick, send, drop } = await pickers("&twins=1");
 				try {
@@ -673,7 +683,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				const { b, pick, drop } = await pickers();
 				try {
 					await pick("faux-1");
-					// Ramiz's 5923e8a88: the focus goes back to the text, not on a touch screen (the keyboard would come up).
+					// Ramiz's 5923e8a88: the focus goes back to the text, not on a touch screen (the keyboard would come
+					// up).
 					const focused = await b.evaluate<boolean>(
 						`document.querySelector("[data-message]").contains(document.activeElement)`,
 					);

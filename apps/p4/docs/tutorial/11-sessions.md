@@ -29,20 +29,21 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 
 ## What Anna sees
 
-*Deploy fix in Anna's browser: the header's chip and the composer's model pickers are the agent thing's settings, the
-transcript shows tool calls as cards.*
+*Deploy fix in Anna's browser: the header's location chip and the composer's model and thinking pickers are the agent
+thing's settings, the transcript shows tool calls as cards.*
 
 ```mock
 <div class="win">
   <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b></span><span class="who">Anna</span></div>
   <div class="body">
-    <div class="row"><span class="input">gpt-5.5 ▾</span> <span class="chip">This device: /home/anna/p3-release</span> <span class="btn">Settings</span></div>
+    <div class="row"><span class="chip">This device: /home/anna/p3-release</span> <span class="btn">Settings</span></div>
     <div class="row"><b>Anna</b> Run the release build in ~/p3-release and tell me what fails.</div>
     <div class="row"><span class="badge k-machine">→</span> Moved to /home/anna/p3-release <span class="muted">· location_move</span></div>
     <div class="row"><span class="badge k-machine">$</span> npm run build <span class="muted">· bash · exit 1</span></div>
     <div class="row"><span class="badge k-notes">S</span> Ran a script <span class="muted">· 3 calls</span></div>
     <div class="row"><b>Agent</b> <span class="muted">The build fails in packages/ai: a missing export …</span></div>
-    <div class="row"><span class="input">Write to the agent…</span> <span class="btn primary">Send</span> <span class="btn">Stop</span></div>
+    <div class="row"><span class="input">Message the agent…</span> <span class="btn primary">Send</span></div>
+    <div class="row"><span class="input">gpt-5.5 (OpenAI) ▾</span> <span class="input">medium ▾</span></div>
   </div>
 </div>
 ```

@@ -5,6 +5,7 @@
 import { Text } from "@earendil-works/elanor-react";
 import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
 import { answerOf, imagesOf, textOf } from "../content.ts";
+import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { Notice } from "../stand-ins/notice.tsx";
 import { useLiveSlice } from "../transcript-context.ts";
@@ -14,10 +15,11 @@ import { UserMessage } from "./user-row.tsx";
 
 /**
  * Queued input `id`, while it is queued: faded, no time; the last of a run queued the same way carries the run's note
- * (steer or follow-up; Ramiz's 0aadb2233, without the sender, which comes with ERNDL-1485).
+ * (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8, without the sender, which comes with ERNDL-1485: his run is
+ * one sender's, p4's every message's until then; nor his Edit beside the reader's own, moved to ERNDL-981).
  */
 export function QueuedRow({ id }: { readonly id: number }) {
-	const { t } = useMessages(messages);
+	const labels = useMessageLabels();
 	const inputs = useLiveSlice("queued").filter((input) => input.mode !== "write");
 	const at = inputs.findIndex((input) => input.id === id);
 	const queued = inputs[at];
@@ -29,7 +31,7 @@ export function QueuedRow({ id }: { readonly id: number }) {
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			pending
-			footer={shared ? undefined : queued.mode === "steer" ? t("queuedSteer") : t("queuedFollowUp")}
+			footer={shared || queued.mode === "write" ? undefined : labels.queued(queued.mode)}
 		/>
 	);
 }

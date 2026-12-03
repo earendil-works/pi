@@ -351,6 +351,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no alert inside the transcript",
 	},
 	{
+		rule: "a message's quotes show as short references",
+		file: `${T}/rows/user-row.tsx`,
+		find: 'if (!parts.some((part) => part.kind === "quote")) return',
+		replace: "if (true) return",
+		tests: PAGE,
+		fails: "the quote in plain text",
+	},
+	{
 		rule: "a skeleton until the first view arrives",
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',
