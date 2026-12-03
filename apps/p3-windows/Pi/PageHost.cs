@@ -288,10 +288,7 @@ sealed class PageHost : IPageView
 	{
 		var to = model.Sending;
 		Unawaited.Run(
-			ScriptFailure.ObserveAsync(sent, error =>
-			{
-				if (counts()) model.ScriptFailed(error, to);
-			}),
+			ScriptFailure.ObserveAsync(sent, counts, error => model.ScriptFailed(error, to)),
 			App.End);
 	}
 
