@@ -85,6 +85,11 @@ Radius still titles both with p3, their names from before the move to p4.
 - [Harness work in p4](https://radius.earendil.com/artifact/01m8q44s9dekvb9htjaqbwwxwe), the companion for harness
   work: where the harness runs, a kind's part, tools and code mode, environments, models and settings, always-installed
   extensions, and how to test a part's tools in a real worker.
+- [Apps and UI in p4](https://radius.earendil.com/artifact/01m8xpw6chedyas10zz6xytktr), the companion for page
+  work, built as one growing example (a garden app): Pi's screens, page facets and component tokens, views and the
+  page host, which view opens, the address and a view's piece, Back and sheets, apps (anchored and global) with a
+  registry of their own, whole and paged lists, reusing the built-in parts, Elanor with the desktop and phone forms,
+  and testing a page.
 - [Moving to p4 by Friday](https://radius.earendil.com/artifact/01m8q486defy8s0fxhzdn1bc6f): what must work for daily
   use in p4, each with its issue, state, what it waits on and a proposed owner; what can wait; the critical path.
 - [The p4 page API](https://radius.earendil.com/artifact/01m8ryxhfme99tvwdatyybdg6n), Mario: the browser side of a
