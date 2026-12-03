@@ -1,0 +1,190 @@
+// Super Admin's actions (admin-actions.tsx): each shows exactly when its member is granted and its row allows it, and
+// calls its method: Rename, Archive and Restore (the row moving live), Delete with its confirm, Remove from here with a
+// `last_link` refusal asking again with Delete and the answer shown; right click on a desktop, a long press's sheet on
+// a phone.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { adminPage, gone, press, shows } from "./admin-page.ts";
+
+/** The ids of the actions the open menu offers. */
+const OFFERED = `[...document.querySelectorAll("[data-admin-menu] [data-admin-action], [data-admin-context-menu] [data-admin-action], [data-admin-sheet] [data-admin-action]")].map((item) => item.dataset.adminAction)`;
+
+/** Opens the ⋯ menu of the row holding `selector`. */
+async function menuOf(page: OpenedPage, selector: string): Promise<void> {
+	await shows(page, selector);
+	await page.browser.evaluate(
+		`document.querySelector(${JSON.stringify(selector)}).parentElement.querySelector("[data-admin-more]").click()`,
+	);
+	await page.browser.wait(`${OFFERED}.length > 0`);
+}
+
+/** Picks action `id` in the open menu or sheet. */
+function pick(page: OpenedPage, id: string): Promise<void> {
+	return press(page, `[data-admin-menu] [data-admin-action='${id}'], [data-admin-sheet] [data-admin-action='${id}']`);
+}
+
+/** Types `text` into the name dialog and saves. */
+async function saveName(page: OpenedPage, text: string): Promise<void> {
+	await shows(page, "[data-admin-name]");
+	// The name selected, then typed over, as a person replaces it.
+	await page.browser.evaluate(
+		`(() => { const input = document.querySelector("[data-admin-name]"); input.focus(); input.select(); })()`,
+	);
+	await page.browser.call("Input.insertText", { text });
+	await press(page, "[data-admin-save]");
+}
+
+describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
+	it("offers the owner every workspace action, and Pi none of its parent's (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.coding}']`);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), [
+				"open",
+				"new",
+				"add",
+				"rename",
+				"archive",
+				"delete",
+				"whoMay",
+				"invite",
+				"makeGroup",
+			]);
+			await page.browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+			await page.browser.wait(`${OFFERED}.length === 0`);
+			await menuOf(page, `[data-admin-node='${world.pi}']`);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), [
+				"open",
+				"new",
+				"add",
+				"whoMay",
+				"invite",
+				"makeGroup",
+			]);
+		});
+	});
+
+	it("makes a thing with New, its tab opened once its row shows; Add existing opens on Link (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "new");
+			await press(page, `[data-things-add-thing][data-things-held] [data-things-make="notes.notes"]`);
+			await press(page, "[data-things-make-go]");
+			await page.browser.wait(`location.pathname.startsWith("/-/t.${world.family}.")`);
+			await shows(page, "[data-admin-tab-view='notes.notes']");
+			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "add");
+			await shows(page, "[data-things-link-choices]");
+		});
+	});
+
+	it("offers a member without ticks only what his presence gives (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.coding}']`);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "whoMay"]);
+		});
+	});
+
+	it("renames, archives and restores a workspace, the row moving live (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "rename");
+			await saveName(page, "Home");
+			await page.browser.wait(
+				`document.querySelector("[data-admin-node='${world.family}']")?.textContent === "Home"`,
+			);
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "archive");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${world.family}']") === null`);
+			await press(page, `[data-admin-fold='archived.${world.pi}']`);
+			await shows(page, `[data-admin-archived-row='${world.family}']`);
+			await menuOf(page, `[data-admin-archived-row='${world.family}']`);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), ["restore", "delete"]);
+			await pick(page, "restore");
+			await shows(page, `[data-admin-node='${world.family}']`);
+		});
+	});
+
+	it("deletes a workspace after its confirm, which names no counts (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "delete");
+			await shows(page, "[data-admin-confirm]");
+			const text = await page.browser.evaluate<string>(`document.querySelector("[data-admin-confirm]").innerText`);
+			assert.match(text, /Delete “Family”\? It goes with everything in it/);
+			await press(page, "[data-admin-confirm-yes]");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${world.family}']") === null`);
+		});
+	});
+
+	it("asks again with Delete when a Remove met the last link, and says what happened (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
+			await writes.store((store, ctx) => store.link({ workspace: world.coding, thing: world.recipes }, ctx));
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${world.coding}']`);
+			const row = `[data-admin-things='${world.coding}'] [data-admin-thing='${world.recipes}']`;
+			await menuOf(page, row);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "remove", "whoMay"]);
+			await pick(page, "remove");
+			await shows(page, "[data-admin-confirm]");
+			await writes.store((store, ctx) => store.unlink({ workspace: world.pi, thing: world.recipes }, ctx));
+			await press(page, "[data-admin-confirm-yes]");
+			await page.browser.wait(
+				`document.querySelector("[data-admin-confirm]")?.innerText.includes("This was its last place") === true`,
+			);
+			await press(page, "[data-admin-confirm-yes]");
+			await page.browser.wait(
+				`document.querySelector("[data-admin-notice]")?.textContent === "“Recipes” was deleted."`,
+			);
+			assert.ok(await gone(page, row));
+		});
+	});
+
+	it("opens the actions on a right click (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await shows(page, `[data-admin-node='${world.coding}']`);
+			await page.browser.evaluate(`(() => {
+				const node = document.querySelector("[data-admin-node='${world.coding}']");
+				const { x, y } = node.getBoundingClientRect();
+				node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x + 4, clientY: y + 4, button: 2 }));
+			})()`);
+			await page.browser.wait(
+				`document.querySelectorAll("[data-admin-context-menu] [data-admin-action]").length > 0`,
+			);
+		});
+	});
+
+	it("opens the actions as a sheet on a long press, Back closing it first (phone)", async () => {
+		await adminPage(
+			"anna",
+			{ viewport: PHONE },
+			async (page, world) => {
+				await page.open("/?app=admin.app");
+				await shows(page, `[data-admin-node='${world.coding}']`);
+				const before = await page.browser.evaluate<string>("location.href");
+				const { x, y } = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
+					const { x, y, width, height } = document.querySelector("[data-admin-node='${world.coding}']").getBoundingClientRect();
+					return { x: x + width / 2, y: y + height / 2 };
+				})()`);
+				await page.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+				await shows(page, "[data-admin-sheet]");
+				await page.browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				// The press opened the sheet only: no level was entered.
+				assert.equal(await page.browser.evaluate<string>("location.href"), before);
+				assert.ok((await page.browser.evaluate<string[]>(OFFERED)).includes("rename"));
+				await page.browser.back();
+				await page.browser.wait(`document.querySelector("[data-admin-sheet]") === null`);
+				assert.equal(await page.browser.evaluate<string>("location.href"), before);
+			},
+			"sheet-phone",
+		);
+	});
+});
