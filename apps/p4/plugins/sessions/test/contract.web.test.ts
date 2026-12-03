@@ -1,25 +1,15 @@
 // A session row's status (`contract.web.ts`, `markOf`; target §20): failed, then unread, then working, else idle, over
 // every combination of attention and read state, for a Selection's row and a level's child (its presence); a row
 // without the read mark stored is never unread, nor one whose summary has no answer yet. Its source is run alone
-// (`/v1/web` loads the page's modules, which this tier can't): the function and `ReadAt`'s name. `SessionMark` in a
-// browser: `session-mark.test.ts`.
+// (`mark-of.ts`: `/v1/web` loads the page's modules, which this tier can't). `SessionMark` in a browser:
+// `session-mark.test.ts`.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import { describe, it } from "node:test";
-import { runInNewContext } from "node:vm";
 import type { ChildPresence, SelectionRow } from "@earendil-works/p4/v1";
 import { ReadAt } from "../contract.ts";
-import type { RowStatus, SessionStatus } from "../contract.web.ts";
-
-/** `markOf` from `contract.web.ts`, run with `ReadAt`. */
-function loadMarkOf(): (row: RowStatus) => SessionStatus {
-	const file = readFileSync(new URL("../contract.web.ts", import.meta.url), "utf8");
-	const from = file.indexOf("export function markOf");
-	const code = stripTypeScriptTypes(file.slice(from, file.indexOf("\n}\n", from) + 3)).replace("export ", "");
-	return runInNewContext(`${code}; markOf`, { ReadAt: { name: ReadAt.name } });
-}
+import type { SessionStatus } from "../contract.web.ts";
+import { loadMarkOf } from "./mark-of.ts";
 
 const markOf = loadMarkOf();
 

@@ -5,7 +5,8 @@
 // two screens, never for a session never marked, never from another person's mark; the read mark only rises; a person
 // present sees a session's row and activity without a tick on its agent thing, a private session has no row for them,
 // and no longer present (people from above hidden) its rows leave live; a mark on a session they aren't present in is
-// refused as one that doesn't exist; archived sessions leave every list and come back restored with their facts and marks.
+// refused as one that doesn't exist; archived sessions leave every list and come back restored with their facts and
+// marks.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
