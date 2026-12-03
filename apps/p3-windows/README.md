@@ -86,9 +86,9 @@ check` does not cover C#.
   - a reloaded document stays covered until it said ready to its own `hello` (its answers held back and given through
     DevTools, also with the number before and 0); a reload on a route of the page's own shows the page there again (the
     stand-in serves its page for any path, as a Pi does); a covered page gets no key, and gets the keyboard back once
-    shown;
-    the window and its cover follow the page's appearance; after the page's or WebView2's browser process ended, the
-    window signs in again (a new owner link) and shows a new document (after the page's, its numbers going on);
+    shown; the window and its cover follow the page's appearance; after the page's or WebView2's browser process
+    ended, the window signs in again (a new owner link) and shows a new document (after the page's, its numbers going
+    on);
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the

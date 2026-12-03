@@ -2,12 +2,11 @@
 // decisions on ERNDL-1085): it answers the stand-in page the app carries (`StandIn/`: the host bridge's shared
 // stand-in, `stand-in.html` with `stand-in.js`, ERNDL-1474, section 8) as the Pi, served from the app's folder through
 // WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), as a Pi
-// serves its page: a file of the folder by its name, the page for any other path (a route of the page's own, such as
-// the stand-in's `/stand-in/next`, which a reload loads; Astra, review of the migration, round 11: a folder mapping
-// served nothing there: measured, the window signed in again and lost the route), and that page as the owner link, a
-// new one at each sign-in as p3's are (`?sign-in=`, which the UI tests read). Its key is that folder's real path in
-// upper case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is the only Pi the skeleton
-// has.
+// serves its page: its script by that name, the page for any other path (a route of the page's own, such as the
+// stand-in's `/stand-in/next`, which a reload loads; Astra, review of the migration, round 11: a folder mapping served
+// nothing there: measured, the window signed in again and lost the route), and that page as the owner link, a new one
+// at each sign-in as p3's are (`?sign-in=`, which the UI tests read). Its key is that folder's real path in upper case,
+// as a Pi on this PC's would be its data directory's. It is not a test mode: it is the only Pi the skeleton has.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
@@ -46,17 +45,21 @@ sealed class StandInChannel : IPiChannel
 	const string Page = "stand-in.html";
 
 	/// <summary>
-	/// The stand-in's answer to <paramref name="request"/>: the folder's file named as its last segment, else the page.
-	/// Only names in the folder are served (a segment is no path).
+	/// The stand-in's answer to <paramref name="request"/>: its script for a last segment <c>stand-in.js</c> (also
+	/// relative to a route), its page for anything else. One of the two packaged files, chosen by a constant: nothing of
+	/// the request reaches a path (Astra, the fix review of round 11: a segment such as <c>C:x</c> is a rooted path on
+	/// Windows, and <c>Path.Combine</c> drops the folder before it).
 	/// </summary>
 	static CoreWebView2WebResourceResponse Serve(CoreWebView2Environment environment, Uri request)
 	{
-		string file = Path.Combine(Folder, Path.GetFileName(request.AbsolutePath));
-		if (!File.Exists(file)) file = Path.Combine(Folder, Page);
-		string type = Path.GetExtension(file) == ".js" ? "text/javascript" : "text/html";
+		bool script = request.Segments[^1] == Script;
 		return environment.CreateWebResourceResponse(
-			File.OpenRead(file).AsRandomAccessStream(), 200, "OK", $"Content-Type: {type}; charset=utf-8");
+			File.OpenRead(Path.Combine(Folder, script ? Script : Page)).AsRandomAccessStream(), 200, "OK",
+			$"Content-Type: {(script ? "text/javascript" : "text/html")}; charset=utf-8");
 	}
+
+	/// <summary>The stand-in's script, which its page loads relative to where it is.</summary>
+	const string Script = "stand-in.js";
 
 	/// <inheritdoc/>
 	public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
