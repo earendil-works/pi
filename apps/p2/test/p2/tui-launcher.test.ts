@@ -350,6 +350,9 @@ test(
 			url: new URL(`http://127.0.0.1:${fixture.server.port}`),
 			credentials: { cookie: fixture.owner.cookie },
 			pollMs: 25,
+			// The client shares this process with the earlier cases' servers: the watchdog's default of 512 MiB counts
+			// them too, and ended the next worker at once (ERNDL-1301, ERNDL-1412).
+			rssLimit: process.memoryUsage().rss + 96 * 1024 * 1024,
 			onFailure: (message) => failures.push(message),
 		});
 		t.after(() => client.close());
