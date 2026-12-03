@@ -1713,7 +1713,8 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
   sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into
   a workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no
   other members of a workspace and no group's members; a group's members show to its managers and to members present
-  where it is put in.
+  where it is put in, and to those its members' pages are located for there (section 14, `Locate`'s `through`;
+  ERNDL-1273, planned).
 - **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
   them directly, through the things layer's tools `people_manage` and `ticks_set` (footgun in
   section 11).
@@ -2132,7 +2133,14 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     21: a path that isn't it is not available) and what the breadcrumb and an app get (`usePathRows`);
   - `placement` `"here" | "above" | "hidden"` with `row` the thing's management row (`ManagedRow`, with `onlyHere`;
     hidden only for Hide holders, a bare row only in the management listing's terms); `"people"` with the person's or
-    group's `usePeople` row as seen from `workspace`; `"workspace"` (no thing, person or group asked) with the
+    group's `usePeople` row as seen from `workspace`, and `through` (ERNDL-1273, planned): `null` for a party present
+    there by its own row, else the id of the group it is present through. A person with no row of their own there who
+    is a member of a group present there (not hidden, the person not switched off there) is located for a reader who
+    sees that group's row there and may see its members (section 10's rule, the one judgement `Group`'s admission
+    uses: a present agent only where it manages the group): their row with `through` the group's id and `from` where
+    that group was put in (of several such groups, the one put in nearest, then by key), so a group's page opens its
+    members' pages; it follows live (leaving the group, the group taken out or hidden, turns it `denied`). A guest gets
+    `denied`, as for every other member; O(groups × depth); `"workspace"` (no thing, person or group asked) with the
     workspace's own `PathRow` (the path's last).
   It follows live: a revoke turns it `denied`; a rename of any workspace on the path, inert ones too, or a presence
   change at one, reaches the answer.
