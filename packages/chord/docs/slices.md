@@ -263,13 +263,16 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
 - **Answers past the window** (built 2026-12-03, no slice of its own; decision "Answers go past the window",
   ERNDL-1477): a hold's first `bound` goes past the flow-control window after the origin's waiting state, the first
   bindings of an origin in one turn in one `bound`; everything else keeps the window; a relay's re-hold of a hold whose
-  downstream had a `bound` carries `hold.rebind` (protocol 5), bound as a rebinding (`ProviderSide.answer`, `rebind`,
-  `#sendAnswers` in `remote/provider.ts`; a hold's first binding and `hold.rebind` in `remote/hold.ts`;
-  `RelayedHold.answered` and `attach` in `remote/relay.ts`; the field in `link/message.ts`, `binary.ts`, `text.ts`);
-  tests pinning design §3's four invariants in `test/remote/provider.test.ts` (the describe "a hold's first bound past
-  the window"), `hold.test.ts` ("fresh starts and the window", "the cost of follows", "keeps rebindings under the
-  window"), `relay.test.ts` ("answers through a relay"), `test/host/route-admission.test.ts` ("a readmission is a
-  rebinding"), `test/link/message.test.ts` (the field in both codecs); example 14 (steps 5 and 6).
+  first `bound` it forwarded, even empty, carries `hold.rebind` (protocol 5), bound as a rebinding; a relay forwards a
+  `bound` or `state` it filtered to no entry empty, its sender kept in the FIFO (`ProviderSide.answer`, `rebind`,
+  `#sendAnswers`, `forward` in `remote/provider.ts`; a hold's first binding and `hold.rebind` in `remote/hold.ts`;
+  `RelayedHold.answeredOver` and `attach` in `remote/relay.ts`; `Path.releasedOn` in `remote/path.ts`; the field in
+  `link/message.ts`, `binary.ts`, `text.ts`); tests pinning design §3's four invariants in
+  `test/remote/provider.test.ts` (the describe "a hold's first bound past the window"), `hold.test.ts` ("fresh starts
+  and the window", "the cost of follows", "keeps rebindings under the window"), `relay.test.ts` ("answers through a
+  relay"), `path.test.ts` ("tells that a denial released a holder on the current link…"),
+  `test/host/route-admission.test.ts` ("a readmission is a rebinding", "a first bound filtered at the relay"),
+  `test/link/message.test.ts` (the field in both codecs); example 14 (steps 5 and 6).
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index

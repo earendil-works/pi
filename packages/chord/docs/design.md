@@ -656,8 +656,8 @@ drops, folds or resets.
   or `error` forwarded, and a `bound` that carries its downstream hold's first binding, go after the relay's own waiting
   state for that origin (the rule above: a worker's answer whose effect the worker pushed to the server arrives after
   that server state); the upstream host sent its own waiting state before its answer, and the relay forwarded that at
-  once. A `bound` of rebindings only (holds whose downstream had a `bound`, or marked `rebind`) is forwarded as it
-  comes.
+  once. A `bound` of rebindings only (holds answered already, or whose `hold` came marked `rebind`) is forwarded as
+  it comes.
 - **Events** (decision "Events: fire-and-forget members"): a relay forwards an upstream `event` message at once, never
   dropping it for congestion. A link answers only for what was relayed over it: entries of holds not relayed over the
   link they came from (released, rebound, from an old upstream link) are filtered out and the message is forwarded with
@@ -3967,13 +3967,12 @@ validation, no clone of snapshots or ops.
   `error` of that origin, past the window (section 3, "a call's answer follows its state"; a relay sends its own before
   each answer it forwards). A hold's first `bound` goes at the end of the turn it bound in, past the window after the
   origin's waiting state, with the origin's other first bindings of that turn; a rebinding's when a slot is free
-  (section 3, "A hold's first `bound` is its answer").
-  Events go at the event flush (section 11), within the origin's event window (section 3); a consumer consumes an
-  `event` message once its parts are inflated and parsed and its entries delivered or deliberately dropped (no listener,
-  an unknown or released hold, a part over the limit) and acknowledges it then (`ack { events }`); an index outside the
-  bound version is a protocol error. A value nothing listens to (an unknown hold, one not live, a member without
-  subscriptions) is dropped unopened: neither inflated (the consumer resolves the index and the interest before it
-  schedules an asynchronous inflate) nor parsed.
+  (section 3, "A hold's first `bound` is its answer"). Events go at the event flush (section 11), within the origin's
+  event window (section 3); a consumer consumes an `event` message once its parts are inflated and parsed and its
+  entries delivered or deliberately dropped (no listener, an unknown or released hold, a part over the limit) and
+  acknowledges it then (`ack { events }`); an index outside the bound version is a protocol error. A value nothing
+  listens to (an unknown hold, one not live, a member without subscriptions) is dropped unopened: neither inflated (the
+  consumer resolves the index and the interest before it schedules an asynchronous inflate) nor parsed.
 - **Relays** read and rewrite only envelopes (section 3, "Relays").
 - **Followed members on the wire** (ERNDL-1242): a hold subscribes a followed member of its version only while its
   consumer follows it (its `hold.follows`, then each `follow`), a plain one always (a version where the member is plain
@@ -4021,23 +4020,22 @@ validation, no clone of snapshots or ops.
   reference. The
   WebSocket's `maxPayload` stays only the transport's hard cap (e.g. 64 MiB; code 1009 closes the connection).
   Defaults for client WebSockets: 16 MiB on the wire and 64 MiB decoded per part; none on IPC.
-- **Compression at the origin** (owner, 2026-10-19; slice 4b): a JSON part above a threshold (e.g. 16 KiB) is
-  compressed once by a host with a synchronous compressor when it encodes it (`createHost({ compression })`, Node's
-  zlib adapter in a Node-only subpath), whatever the link (IPC included), only if it shrinks (an event's value too,
-  encoded once per representation for every hold and link); hold params are never
-  compressed; byte segments stay raw; the codec is in the part's envelope (the text codec tags every part, so no JSON
-  value is reserved); relays forward it compressed; the end that owns it inflates it. Option (b) (owner, 2026-10-24):
-  hosts without a compressor (browsers) send uncompressed and inflate asynchronously (`DecompressionStream`), holding
-  later messages of that link in order (bounded by the window, N and the first `bound`s of the host's own holds; acks go
-  out after apply). **Child links refuse
-  compressed parts** (protocol error): honest clients never send them, and a 65 KB part could inflate to 64 MiB on the
-  server; so asynchronous inflate happens only on a host receiving from its parent or a route. Because a host cannot
-  tell whether its parent sees it as a child (a tab) or over a route (a worker), call arguments sent up a parent link
-  are never compressed; results and state going up are. Compressed hold params are a protocol error on every link.
-  The asynchronous inflate runs one part at a time; the queue behind it is bounded by the sending peer's window, N and
-  the first `bound`s of this host's own holds,
-  so only a misbehaving parent or route peer could grow it (accepted: those are the app's own hosts). The adapter reports "too large"
-  and "corrupt" as a tagged result. Limits and the threshold count bytes. No per-link compression.
+- **Compression at the origin** (owner, 2026-10-19; slice 4b): a JSON part above a threshold (e.g. 16 KiB) is compressed
+  once by a host with a synchronous compressor when it encodes it (`createHost({ compression })`, Node's zlib adapter in
+  a Node-only subpath), whatever the link (IPC included), only if it shrinks (an event's value too, encoded once per
+  representation for every hold and link); hold params are never compressed; byte segments stay raw; the codec is in the
+  part's envelope (the text codec tags every part, so no JSON value is reserved); relays forward it compressed; the end
+  that owns it inflates it. Option (b) (owner, 2026-10-24): hosts without a compressor (browsers) send uncompressed and
+  inflate asynchronously (`DecompressionStream`), holding later messages of that link in order (bounded by the window, N
+  and the first `bound`s of the host's own holds; acks go out after apply). **Child links refuse compressed parts**
+  (protocol error): honest clients never send them, and a 65 KB part could inflate to 64 MiB on the server; so
+  asynchronous inflate happens only on a host receiving from its parent or a route. Because a host cannot tell whether
+  its parent sees it as a child (a tab) or over a route (a worker), call arguments sent up a parent link are never
+  compressed; results and state going up are. Compressed hold params are a protocol error on every link. The
+  asynchronous inflate runs one part at a time; the queue behind it is bounded by the sending peer's window, N and the
+  first `bound`s of this host's own holds, so only a misbehaving parent or route peer could grow it (accepted: those are
+  the app's own hosts). The adapter reports "too large" and "corrupt" as a tagged result. Limits and the threshold count
+  bytes. No per-link compression.
 - **Trace carriers (R5; slice 9)** are an optional field `trace` of `call` and `hold`: an adapter's string record of at
   most 8 keys, keys and values of at most 256 characters of printable ASCII (keys without spaces; W3C's headers and
   Chord's adapters fit); past the bounds, with a control character or not a string record, the message fails `MESSAGE`

@@ -202,14 +202,16 @@ within each link's limits, compression at the origin, activation chains and revo
   `result` or `error`, its `abort` (when sent), its hold's `release` or `gone`, or the link's close. A call still
   waiting when its hold gets `loading` is rejected `unavailable` (it may name a method of the old binding); one sent
   already waits for its reply.
-- `Path` (the parent, or one route address): its current link and its holders (`RemoteObject`s and `RelayedHold`s),
-  held on that link and again on every next one; when the link drops, every holder is told (`dropped`). `changed`
-  tells its owner (a route) what happened without a link: a holder `attached`, the link `dropped`, the last holder
-  `released`. `unreachable(error)` fails every holder `failed { waiting }` (a route's `resolve` failed, a suspension):
-  a `RemoteObject` moves there, a `RelayedHold` sends `failed` downstream; the next link binds them again.
-  `requested(holder)`: a reference joined a holder it has already; without a link that counts as an `attached` (a
-  route whose resolve failed resolves again). `suspended` tells whether its route suspended it (never for the parent's
-  or the unplaced path): a new reference then holds on its own.
+- `Path` (the parent, or one route address): its current link and its holders (`RemoteObject`s and `RelayedHold`s), held
+  on that link and again on every next one; when the link drops, every holder is told (`dropped`). `changed` tells its
+  owner (a route) what happened without a link: a holder `attached`, the link `dropped`, the last holder `released`.
+  `unreachable(error)` fails every holder `failed { waiting }` (a route's `resolve` failed, a suspension): a
+  `RemoteObject` moves there, a `RelayedHold` sends `failed` downstream; the next link binds them again.
+  `requested(holder)`: a reference joined a holder it has already; without a link that counts as an `attached` (a route
+  whose resolve failed resolves again). `releasedOn(holder, link)`: whether a denial released the holder on `link`, the
+  current link, and its fence has not held it there again (what still comes from that link answers its released hold: a
+  relayed hold's first `bound`). `suspended` tells whether its route suspended it (never for the parent's or the
+  unplaced path): a new reference then holds on its own.
 - `RemoteObject` (one per sharing key, owned by its host across the links of its path; decision "References share one
   wire hold"): the host's table per path (`ChordHost.#shared`, a `WeakMap` from the path) maps the key (type, version,
   fingerprint, params key, placed address, the caller's principal JSON and incarnation) to it; it is stored and its

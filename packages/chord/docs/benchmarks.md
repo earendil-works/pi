@@ -2372,7 +2372,8 @@ a deep link; on mobile data (50 to 100 ms or more) proportionally more.
 bindings of that turn, after the origin's waiting state (a message more only while state waits), not synchronously in
 the turn it bound in: `links.ts`, `relay.ts`, `shared-holds.ts` and `state-binding.ts` time holds to live and may show
 that microtask; a burst of holds of live objects is one `bound` and one `ack` instead of one each. A served hold keeps
-one field more (whether its first `bound` went: about 8 B, `hold-heap.ts`); a provider side two (the turn's first
-bindings and the function that sends them); a relayed hold one (whether a `bound` reached its downstream). A re-hold's
+one field more (whether its first `bound` went: about 8 B, `hold-heap.ts`); a provider side three (the turn's first
+bindings, whether their microtask is scheduled, and the function it runs); a relayed hold one (whether a `bound` that
+answers it was forwarded downstream). A re-hold's
 `rebind` is a bit of the hold's flags byte: no byte more. Pushes are as before: the throttled tab of `relay.ts` folds
 its commits exactly as it did. Their numbers come from the first daily run on main.
