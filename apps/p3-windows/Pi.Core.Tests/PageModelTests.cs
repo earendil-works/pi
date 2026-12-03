@@ -749,6 +749,37 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void ARecoveryOfAScriptWhoseHandshakeThePageEndedIsDropped() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 5: the page's bridge removed (a bye) or of another version, and the
+		// recovery queued before still signed in; the page stays covered until the person reloads (ERNDL-1474, 5).
+		foreach (string ending in new[] { Message("bye"), "{\"kind\":\"hello\",\"version\":2}" })
+		{
+			Make();
+			SignInAndShow();
+			FailTwice(new InvalidOperationException("the document's"));
+			model.Message(Pi.ToString(), ending);
+			thread.Drain();
+			Assert.AreEqual(1, channel.Asked, $"no sign-in: {ending}");
+			Assert.IsInstanceOfType<WindowState.Loading>(model.State, ending);
+		}
+	});
+
+	[TestMethod]
+	public void ARefusedLoadSignsInAgainWhateverThePageThereSays() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 5: a load's failure is no handshake's: the old page there saying hello
+		// does not drop its recovery.
+		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
+		model.Start();
+		model.Measured();
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked);
+		CollectionAssert.AreEqual(new[] { LinkOf(2) }, view.Navigated);
+	});
+
+	[TestMethod]
 	public void ANewDocumentsFailureReplacesTheRecoveryStillPendingForTheOneBefore() => TestThread.Run(thread =>
 	{
 		// Astra, the fixes' re-review of round 7: document A fails twice, B commits and fails twice before A's recovery

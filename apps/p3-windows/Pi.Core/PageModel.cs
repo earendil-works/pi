@@ -401,9 +401,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// the sign-in under way met (its owner link's load) leaves it, and a sign-in under way would not start another. A
 	/// sign-in that started meanwhile (the page's process ended) is the recovery: no second one; so is a new document
 	/// that counted meanwhile, or, for a script, a handshake the page started again meanwhile (its bridge restarted and
-	/// got the current values), and a later failure's recovery replaces this
-	/// one. Only a recovery that signs in spends the window's budget (RecoveryBudget): needed
-	/// again before a page was shown, the app ends instead.
+	/// got the current values) or ended (its bridge removed), and a later failure's recovery replaces this one. Only a
+	/// recovery that signs in spends the window's budget (RecoveryBudget): needed again before a page was shown, the app
+	/// ends instead.
 	/// </summary>
 	async Task RecoverAsync(FailureCause cause, Exception error)
 	{
@@ -412,7 +412,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		if (Closed || recoveryPending != cause) return;
 		recoveryPending = null;
 		if (cause.SignIns != signIns || cause.Documents != documentsCounted) return;
-		if (cause.Handshakes is { } then && then != handshakes) return;
+		// A script's failure, once the page started a handshake again or ended its own (a `bye`, another version: its
+		// bridge removed, covered until the person reloads, ERNDL-1474, section 5).
+		if (cause.Handshakes is { } then && (then != handshakes || !Handshaking)) return;
 		if (!budget.Spend(new Recovery.SignInAgain()))
 		{
 			End(error);
