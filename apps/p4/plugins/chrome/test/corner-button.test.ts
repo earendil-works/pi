@@ -69,7 +69,8 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const viewport of [DESKTOP, PHONE]) {
-		it(`keeps to an app's titlebar area, its top and end (${viewport.phone ? "phone" : "desktop"}; ERNDL-1209)`, async () => {
+		const size = viewport.phone ? "phone" : "desktop";
+		it(`keeps to an app's titlebar area, its top and end (${size}; ERNDL-1209)`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {

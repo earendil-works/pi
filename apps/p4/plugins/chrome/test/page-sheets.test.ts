@@ -82,7 +82,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("the places sheet keeps out of an app's top inset and titlebar area, to the viewport's bottom (ERNDL-1209)", async () => {
+	it("the places sheet keeps out of an app's top inset and titlebar area (ERNDL-1209)", async () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }) => {
@@ -93,8 +93,8 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
 				const drawer = '[data-sheet-frame="drawer"]';
 				await browser.settled(drawer);
-				// The apps' areas, the top inset their bottom; then the two apart, each order (Opus and Astra, round 1 of the
-				// port: equal, either operand of the rule could go).
+				// The apps' areas, the top inset their bottom; then the two apart, each order (Opus and Astra, round 1
+				// of the port: equal, either operand of the rule could go).
 				const cases = [
 					...[undefined, ...titlebarAreas(PHONE.width)].map((area) => ({ area, inset: undefined })),
 					{ area: { x: 0, y: 0, width: PHONE.width, height: 30 }, inset: 70 },

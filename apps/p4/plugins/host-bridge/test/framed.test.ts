@@ -431,7 +431,8 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			assert.deepEqual(routes, ["/me replace", "/me?tab=1 push", "/ push", "/me?tab=1 replace", "/me?tab=2 push"]);
 		});
 		it("reports a title of 256 code points whole, its last a surrogate pair", async () => {
-			// Astra, round 1 of the port: a 256-code-point title ending in an emoji reached the shell ending in a lone half.
+			// Astra, round 1 of the port: a 256-code-point title ending in an emoji reached the shell ending in a lone
+			// half.
 			const title = `${"x".repeat(255)}\u{1f642}`;
 			await frameWait(`document.getElementById("root")?.firstElementChild != null`);
 			await inFrame(`document.title = ${JSON.stringify(title)}`);
@@ -510,7 +511,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			assert.equal(await opened(LINK, { ctrlKey: true }), "");
 		});
 
-		it("gives the switcher's links their href under the link base: Copy Link copies what a Ctrl click opens", async () => {
+		it("gives the switcher's links their href under the link base: Copy Link copies what Ctrl opens", async () => {
 			// Astra, round 1 of the port (decided in the item): the switcher's Home copied the bare frame URL while a Ctrl
 			// click opened the shell's page.
 			const base = `${shellOrigin}/pi/acme/p1`;
@@ -522,10 +523,11 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			const ctrl = await inFrame<{ href: string; prevented: boolean; opened: string }>(`(() => {
 				delete document.documentElement.dataset.opened;
 				const a = document.querySelector("[data-switcher-home]");
-				// Last on the way up, after the page's handlers (React's root, the bridge's): whether they left the click to
-				// the browser; then the test keeps the browser from opening the tab.
+				// Last on the way up, after the page's handlers (React's root, the bridge's): whether they left the click
+				// to the browser; then the test keeps the browser from opening the tab.
 				let prevented = true;
-				addEventListener("click", (event) => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+				const last = (event) => { prevented = event.defaultPrevented; event.preventDefault(); };
+				addEventListener("click", last, { once: true });
 				a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
 				return { href: a.href, prevented, opened: document.documentElement.dataset.opened ?? "" };
 			})()`);
@@ -548,7 +550,11 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 		});
 
 		/** A link to `/me` in the page (a frame expression), made once. */
-		const LINK = `(document.querySelector("[data-test-link]") ?? (() => { const a = Object.assign(document.createElement("a"), { href: "/me", textContent: "me" }); a.setAttribute("data-test-link", ""); return document.body.appendChild(a); })())`;
+		const LINK = `(document.querySelector("[data-test-link]") ?? (() => {
+			const a = Object.assign(document.createElement("a"), { href: "/me", textContent: "me" });
+			a.setAttribute("data-test-link", "");
+			return document.body.appendChild(a);
+		})())`;
 
 		/** Clicks the link `link` (a frame expression) with `modifiers`; what the page opened (`""`: nothing). */
 		async function opened(link: string, modifiers: { readonly ctrlKey?: true }): Promise<string> {
@@ -601,8 +607,8 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 		});
 
 		it("says only hello when restored after the handshake, its route and ready once the shell answers", async () => {
-			// Astra, round 1 of the port: the visit the hidden document ended still reported its route between the restored
-			// document's hello and the shell's answer (ERNDL-1474 §4: only hello until answered).
+			// Astra, round 1 of the port: the visit the hidden document ended still reported its route between the
+			// restored document's hello and the shell's answer (ERNDL-1474 §4: only hello until answered).
 			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			await inFrame(`(() => {
@@ -614,12 +620,16 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			await browser.wait(`__got.some(({ data }) => data.message.kind === "marker")`);
 			// A change before the shell's answer is not this visit's.
 			await browser.evaluate(
-				`__post({ kind: "values", version: 1, sequence: __next(), values: { ...${JSON.stringify(AREAS)}, titlebarArea: { x: 300, y: 0, width: 800, height: 48 } } })`,
+				`__post({ kind: "values", version: 1, sequence: __next(), values: {
+					...${JSON.stringify(AREAS)},
+					titlebarArea: { x: 300, y: 0, width: 800, height: 48 },
+				} })`,
 			);
 			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready" && m.sequence === 3`);
 			const framed = await browser.evaluate<string[]>(
-				`__got.filter(({ from }) => from === "frame").map(({ data: { message } }) => message.kind === "route" ? "route " + message.key : message.kind)`,
+				`__got.filter(({ from }) => from === "frame")
+					.map(({ data: { message } }) => message.kind === "route" ? "route " + message.key : message.kind)`,
 			);
 			assert.deepEqual(framed, ["hello", "route /me", "ready", "hello", "marker", "route /me?restore=1", "ready"]);
 			assert.equal(await property("--titlebar-area-x"), "180px");

@@ -550,7 +550,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 		});
 	});
 
-	it("refuses its sign-in route to a request not relayed: direct, or forwarded on loopback without the secret", async () => {
+	it("refuses its sign-in route to a request not relayed: direct, or forwarded without the secret", async () => {
 		const forwarded = {
 			"x-forwarded-host": "pi-test.radius.localhost:8787",
 			"x-relay-stand-in-origin": PUBLIC_ORIGIN,

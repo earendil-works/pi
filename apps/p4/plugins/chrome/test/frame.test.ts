@@ -151,14 +151,19 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					assert.equal(await end("[data-top-bar] [data-account-menu]"), width - padding);
 					assert.equal(
 						await browser.evaluate(
-							`getComputedStyle(document.querySelector("[data-top-bar]")).getPropertyValue("--app-region").trim()`,
+							`getComputedStyle(document.querySelector("[data-top-bar]"))
+								.getPropertyValue("--app-region").trim()`,
 						),
 						"drag",
 						"the window drags from the bar's empty parts",
 					);
 					// A page taller than the window, so it scrolls under the bar.
 					await browser.evaluate(
-						`document.querySelector("[data-frame] > main").append(Object.assign(document.createElement("div"), { id: "tall", style: "block-size: 3000px" }))`,
+						`document.querySelector("[data-frame] > main")
+							.append(Object.assign(document.createElement("div"), {
+								id: "tall",
+								style: "block-size: 3000px",
+							}))`,
 					);
 					for (const area of titlebarAreas(width)) {
 						const where = `area ${JSON.stringify(area)}`;

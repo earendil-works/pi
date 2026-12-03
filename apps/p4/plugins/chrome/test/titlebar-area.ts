@@ -50,6 +50,13 @@ export async function setTitlebarArea(browser: Browser, area: Area | undefined, 
 /** A length design token's value in px, measured on a probe (tokens are in rem). */
 export function token(browser: Browser, name: string): Promise<number> {
 	return browser.evaluate<number>(
-		`(() => { const probe = document.createElement("div"); probe.style.blockSize = "var(${name})"; document.body.append(probe); const px = probe.getBoundingClientRect().height; probe.remove(); return px; })()`,
+		`(() => {
+			const probe = document.createElement("div");
+			probe.style.blockSize = "var(${name})";
+			document.body.append(probe);
+			const px = probe.getBoundingClientRect().height;
+			probe.remove();
+			return px;
+		})()`,
 	);
 }
