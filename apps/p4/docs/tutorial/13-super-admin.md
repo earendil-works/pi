@@ -113,17 +113,23 @@ is: it uses only public lists and parts, so your app's own admin pane is built t
 - **The focused tab** is marked in the tree and its path opened, the fold holding it too (People, From above).
 - **Actions** sit in each node's ⋯ menu and its right click (a sheet on a long press on a phone) and show only when the
   reference has the member their tick gives, so nothing is offered and then refused: Open, New, Add existing, Rename (a
-  workspace through `renameWorkspace` on its parent), Delete or Remove from here, Archive or Restore, Who may, Invite,
-  Make group. Open to the side, Go to (the target's own address, full page), Move to and Copy link come with
-  [ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433) (moving a workspace, with
-  [ERNDL-1343](https://linear.app/earendil/issue/ERNDL-1343)), planned; Hide here with
-  [ERNDL-1434](https://linear.app/earendil/issue/ERNDL-1434), planned. What New makes opens in its tab at once.
+  workspace through `renameWorkspace` on its parent), Move to (a workspace, by its parent's Link), Delete or Remove
+  from here, Archive or Restore, Who may, Invite, Make group. Open to the side, Go to (the target's own address, full
+  page), Move to for things and Copy link come with [ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433),
+  planned; Hide here with [ERNDL-1434](https://linear.app/earendil/issue/ERNDL-1434), planned. What New makes opens in
+  its tab at once.
   - **Delete or Remove:** the management row's `onlyHere` says whether this is the thing's only link. The confirm says
     "Delete" then, else "Remove from here", and the page passes what the person confirmed, `unlinkThing({ thing,
     expect })`: if the other link went meanwhile, a confirmed Remove is refused (`last_link`) and the Delete confirm
     asks again. A `fixed` row (a session's agent thing) offers neither, nor Move.
   - **Move to** (planned) is one commit, `moveThing({ thing, from })` on the destination, never an unlink then a link,
     so a failure leaves the thing where it was. A kind linked in many workspaces asks Move here or Link here.
+  - **Move to (a workspace)** opens `MoveDialog` on the node (chapter 5: the destination, what the move takes, the
+    kinds' options). On a desktop a workspace node is also dragged onto another: the tree calls `useWorkspaceDrag` and
+    `useMoveDrop` once at its root, so a node where the parent grants Link can be dragged, a node where it may not go
+    is dimmed, one hovered a while opens, and a drop that takes nothing moves at once with `MovedNotice` and its Undo
+    at the top of the tree, any other opens the dialog there. A phone drags nothing: Move to is in the long press's
+    sheet.
   - **Archive** a workspace right below is `archiveWorkspace` on its parent, behind the parent's Link, the tick that also
     deletes it: one commit takes it and everything in it out of everyone's reach; Restore in the Archived fold brings
     back exactly that, so there is no confirm.
@@ -609,6 +615,7 @@ gone straight through to `ticks_set`, and the warning in the Who may table would
 | `PaneLayout`, `HostedView`, `ViewHostProvider` | the pane grid; a tab hosting its view with its piece; a view host's `openTarget` |
 | `RouteShape { parse, format }` | a view's piece of the address (Super Admin's: the focused tab's key and view) |
 | `unlinkThing({ thing, expect })`, `removeWorkspace`, `archiveWorkspace` | Delete or Remove from here (a thing), Delete (a workspace), Archive, and Restore in the Archived fold (Move to, `moveThing`: planned) |
+| `MoveDialog`, `useWorkspaceDrag`, `useMoveDrop` | Move to (a workspace) and dragging a workspace node onto another; the drop's notice or dialog at the top of the tree |
 | `control.plugins`, `failingPlugins`, `pluginState` | the owner's Plugins tab and chip, and the one rule of a plugin's state |
 | `Settings`, `ShareAndTicks` | a target's Settings face, a thing's Who may table |
 | `people_manage`, `ticks_set` | the things layer's agent tools for an agent holding Manage people or Manage ticks |

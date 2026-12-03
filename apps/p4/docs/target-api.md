@@ -3791,17 +3791,17 @@ Super Admin's actions:
 | Hide here / Show | a thing, person or group from above | Hide; Manage people | `hideThing`; `hideParty` ([ERNDL-1434](https://linear.app/earendil/issue/ERNDL-1434), planned) |
 | Delete, or Remove from here | a thing linked here, not fixed | Link here | Delete when `onlyHere`, else Remove; `unlinkThing({ thing, expect })`, its answer (removed or deleted) shown at the top of the tree; a `last_link` refusal asks again with Delete |
 | Delete | a workspace right below, live or a row of an Archived fold | Link in its parent | `removeWorkspace({ workspace })` on the parent |
-| Move to (a workspace) | a live workspace right below | Link in its parent and at the destination | `MoveDialog`; by drag and drop onto a workspace node through `useWorkspaceDrag` and `useMoveDrop` (desktop; the phone through its sheet), `view` at the top of the tree (ERNDL-1343, planned) |
+| Move to (a workspace) | a live workspace right below | Link in its parent and at the destination | `MoveDialog`; by drag and drop onto a workspace node through `useWorkspaceDrag` and `useMoveDrop` (desktop; the phone through its sheet), `view` at the top of the tree |
 | Archive | a workspace right below | Link in its parent | `archiveWorkspace({ workspace, archived: true })` on the parent; no confirm |
 | Restore | a row of an Archived fold | Link in the fold's workspace | `archiveWorkspace({ workspace, archived: false })` there |
 | Who may | any thing, the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |
 | Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
 | Copy link | anything let in | let in | the tab's address in the home form with Super Admin (`/-/<tab key>…?app=admin.app`: another home default would draw another app; [ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433), planned) |
 
-Moving a workspace is its row above (ERNDL-1343, planned; main offers none). Confirms name no counts (a count walks
-things the caller may not see): "Delete “Kids' corner”? It goes with everything in it: the workspaces and sessions
-below, and every thing linked only there, including ones you can't see. Things also linked elsewhere stay there. This
-can't be undone." A refusal is shown as the server words it.
+Moving a workspace is its row above. Confirms name no counts (a count walks things the caller may not see): "Delete
+“Kids' corner”? It goes with everything in it: the workspaces and sessions below, and every thing linked only there,
+including ones you can't see. Things also linked elsewhere stay there. This can't be undone." A refusal is shown as the
+server words it.
 
 ### The chrome
 
