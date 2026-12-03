@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- An archive or a batch holding a table whose index has a `bool()` column (what `defineTable` declares since ERNDL-1317) was refused by `importStore`, `pullSession` and `applyBatch` ("not a non-opt str or int column"): the applier checks an index's columns as `defineTable` does, by the column-type sets `table.ts` defines once ([ERNDL-1269 p4: backup reimplemented](https://linear.app/earendil/issue/ERNDL-1269)).
 - A relay forwards a `bound` or `state` it filtered down to no entry (its holds released or not relayed over that link) empty, as it forwards a filtered `event`, instead of acknowledging it upstream at once: behind another relay that `ack` credited the oldest message of the origin there, another provider's, which then pushed past its window ([ERNDL-1477 Chord: a hold's first answer goes past the flow-control window](https://linear.app/earendil/issue/ERNDL-1477)).
 
 ## [1.8.0] - 2026-12-03
