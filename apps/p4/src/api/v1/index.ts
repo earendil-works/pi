@@ -69,15 +69,23 @@ export {
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-durable";
-// The harness's shared names: how a conversation is named outside Durable, where one works and which model it runs.
+// The harness's shared names: how a conversation is named outside Durable, where one works and which model it runs;
+// who sent an input (its entry, its author and the sender block the model reads first).
 export {
 	ConversationKey,
 	conversationId,
 	conversationKey,
+	INPUT_ENTRY,
+	InputAuthor,
+	type InputData,
+	inputAuthor,
+	inputDraft,
 	Location,
 	MAIN_CONVERSATION,
 	ModelChoice,
 	THINKING_LEVELS,
+	saidParts,
+	senderText,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";

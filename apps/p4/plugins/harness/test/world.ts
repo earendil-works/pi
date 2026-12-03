@@ -23,6 +23,7 @@ import {
 	type Facet,
 	type Host,
 	type HostError,
+	type InputAuthor,
 	memoryLinkPair,
 	obj,
 	openStore,
@@ -55,6 +56,9 @@ import harnessWorker from "../worker.ts";
 
 /** The test worker's session. */
 export const SESSION = "s1";
+
+/** Who the tests' inputs are from: a person. */
+export const SENDER = { kind: "person", id: "p1", name: "Ann" } as const satisfies InputAuthor;
 
 /** The harness plugin as a worker loads it. */
 export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };

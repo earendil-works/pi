@@ -54,6 +54,9 @@ function anthropic(): Promise<Provider> {
 	return Promise.resolve(anthropicProvider());
 }
 
+/** Who the bench's turns are from: a person. */
+const BENCHER = { kind: "person", id: "bench", name: "Bench" } as const;
+
 export default defineFacet((host, facet) => {
 	const stub = process.env.P4_HBENCH_STUB ?? "https://127.0.0.1:1";
 	let loaded = process.env.P4_HBENCH_PROVIDER === "eager" ? anthropic() : undefined;
@@ -156,7 +159,7 @@ export default defineFacet((host, facet) => {
 			},
 			turn: async (input, ctx) => {
 				const open = await until(harness, (value) => value !== undefined, ctx);
-				const id = await open!.submit(undefined, { text: input, requestId: randomUUID() }, ctx);
+				const id = await open!.submit(undefined, { text: input, requestId: randomUUID(), author: BENCHER }, ctx);
 				const submission = await open!.durable.submission(id, ctx);
 				return (await submission!.wait(ctx)).status;
 			},

@@ -81,6 +81,7 @@ import {
 	ModelProviderKind,
 	PROVIDER,
 	partFacet,
+	SENDER,
 	SETTINGS,
 	type WorldOptions,
 } from "./world.ts";
@@ -150,7 +151,7 @@ describe("a worker's first input", () => {
 			let submitting: Promise<SubmissionId> | undefined;
 			if (order === "settings after the submit") {
 				world.hold(held);
-				submitting = harness.submit(undefined, { text: "hi", requestId: "r-first" }, context);
+				submitting = harness.submit(undefined, { text: "hi", requestId: "r-first", author: SENDER }, context);
 				await settledFor(0);
 				world.settle(SETTINGS);
 			} else if (order === "settings first") {
@@ -161,7 +162,7 @@ describe("a worker's first input", () => {
 				if (order === "settings a turn later") await settledFor(0);
 				world.settle(SETTINGS);
 			}
-			submitting ??= harness.submit(undefined, { text: "hi", requestId: "r-first" }, context);
+			submitting ??= harness.submit(undefined, { text: "hi", requestId: "r-first", author: SENDER }, context);
 			assert.equal(await settled(harness, await submitting), "done");
 		});
 
@@ -188,7 +189,11 @@ describe("a worker's first input", () => {
 					return fauxAssistantMessage("ok");
 				},
 			]);
-			const submitting = harness.submit(undefined, { text: "after", requestId: "r-restart" }, context);
+			const submitting = harness.submit(
+				undefined,
+				{ text: "after", requestId: "r-restart", author: SENDER },
+				context,
+			);
 			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 			await settledFor(0);
 			world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
@@ -237,7 +242,7 @@ describe("a worker's first input", () => {
 				waiting.resolve();
 				return applied.call(this, ctx);
 			});
-			const submitting = harness.submit(undefined, { text: "first", requestId: "r-given" }, context);
+			const submitting = harness.submit(undefined, { text: "first", requestId: "r-given", author: SENDER }, context);
 			await waiting.promise;
 			mock.restoreAll();
 			world.hold(holdingOf({ [Late.name]: [PROVIDER] }));
@@ -277,7 +282,7 @@ describe("a worker's first input", () => {
 			}),
 		);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
-		const id = await harness.submit(undefined, { text: "hi", requestId: "r-joined" }, context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-joined", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 	});
 
@@ -340,10 +345,12 @@ describe("a submit", () => {
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		let submitted = false;
-		const submitting = harness.submit(undefined, { text: "hi", requestId: "r-settings" }, context).then((id) => {
-			submitted = true;
-			return id;
-		});
+		const submitting = harness
+			.submit(undefined, { text: "hi", requestId: "r-settings", author: SENDER }, context)
+			.then((id) => {
+				submitted = true;
+				return id;
+			});
 		await asked[0]!.promise;
 		// New settings while the part's readiness for the old ones runs: its readiness is asked again for them.
 		world.settle({ ...SETTINGS, conversations: new Map() });
@@ -363,7 +370,7 @@ describe("a submit", () => {
 		});
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
-		const id = await harness.submit(undefined, { text: "hi", requestId: "r1" }, context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r1", author: SENDER }, context);
 		const settled = await (await harness.durable.submission(id, context))!.wait(context);
 		assert.equal(settled.status, "done");
 	});
@@ -399,11 +406,11 @@ describe("the always-installed extensions", () => {
 			() => extensions(harness),
 			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
-		// Installed at open after code mode and before image fitting; one added later appends, image fitting moving back
-		// behind it.
+		// Installed at open after code mode and the senders section and before image fitting; one added later appends,
+		// image fitting moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "test.first", "test.later", "fit-images"],
+			["codemode", "harness.inputs", "test.first", "test.later", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(
@@ -513,14 +520,18 @@ describe("the session's work ended", () => {
 		const id = await submitRun(harness, "r-frozen");
 		await entered.promise;
 		// Queued behind the run (a follow-up): kept across the archive.
-		const queued = await harness.submit(undefined, { text: "and then", requestId: "r-queued" }, context);
+		const queued = await harness.submit(
+			undefined,
+			{ text: "and then", requestId: "r-queued", author: SENDER },
+			context,
+		);
 		first.settle({ ...SETTINGS, ended: true });
 		await eventually(
 			() => first.closes(),
 			(count) => count === 1,
 		);
 		await assert.rejects(
-			harness.submit(undefined, { text: "again", requestId: "r-again" }, context),
+			harness.submit(undefined, { text: "again", requestId: "r-again", author: SENDER }, context),
 			(error) => isChordError(error, "forbidden") && /work ended/.test(error.message),
 		);
 		// Closed: Durable takes no further work.
@@ -601,7 +612,11 @@ describe("the session's work ended", () => {
 			return close(...args);
 		});
 		try {
-			const pending = harness.submit(undefined, { text: "while waiting", requestId: "r-waiting" }, context);
+			const pending = harness.submit(
+				undefined,
+				{ text: "while waiting", requestId: "r-waiting", author: SENDER },
+				context,
+			);
 			world.settle({ ...SETTINGS, ended: true });
 			await closing.promise;
 			// The send's wait ended with the harness's own (both end at the end): the harness's went on before it.
@@ -616,7 +631,11 @@ describe("the session's work ended", () => {
 		// No holding: a send waits for it (up to the ready bound, 10 s).
 		world = await harnessWorld(context, { settings: SETTINGS });
 		const harness = await world.harness(context);
-		const pending = harness.submit(undefined, { text: "while waiting", requestId: "r-waiting" }, context);
+		const pending = harness.submit(
+			undefined,
+			{ text: "while waiting", requestId: "r-waiting", author: SENDER },
+			context,
+		);
 		world.settle({ ...SETTINGS, ended: true });
 		// A deadline for the refusal well inside the ready bound: past it, the end didn't end the wait.
 		const deadline = Promise.withResolvers<"still waiting">();
@@ -674,15 +693,23 @@ describe("the session's work ended", () => {
 			try {
 				const harness = await first.harness(context);
 				FAUX.setResponses([fauxAssistantMessage([fauxToolCall("echo_call", {})], { stopReason: "toolUse" })]);
-				const running = await harness.submit(undefined, { text: "call", requestId: "r-call" }, context);
+				const running = await harness.submit(
+					undefined,
+					{ text: "call", requestId: "r-call", author: SENDER },
+					context,
+				);
 				await entered.promise;
-				const queued = await harness.submit(undefined, { text: "after it", requestId: "r-after" }, context);
+				const queued = await harness.submit(
+					undefined,
+					{ text: "after it", requestId: "r-after", author: SENDER },
+					context,
+				);
 				first.settle({ ...SETTINGS, ended: true });
 				await cancelled.promise;
 				// Restored while the close waits for the tool: new settings, which this harness must not write.
 				first.settle({ ...SETTINGS, model: { ...CHOICE, thinking: "high" } });
 				await assert.rejects(
-					harness.submit(undefined, { text: "late", requestId: "r-late" }, context),
+					harness.submit(undefined, { text: "late", requestId: "r-late", author: SENDER }, context),
 					(error) => isChordError(error, "forbidden") && /work ended/.test(error.message),
 				);
 				cleanup.resolve();
@@ -793,7 +820,11 @@ describe("the session's work ended", () => {
 			return target;
 		});
 		try {
-			const pending = harness.submit(undefined, { text: "across the end", requestId: "r-across" }, context);
+			const pending = harness.submit(
+				undefined,
+				{ text: "across the end", requestId: "r-across", author: SENDER },
+				context,
+			);
 			await looked.promise;
 			world.settle({ ...SETTINGS, ended: true });
 			await eventually(
@@ -821,7 +852,11 @@ describe("the session's work ended", () => {
 			await unblock.promise;
 			return target;
 		});
-		const pending = harness.submit(undefined, { text: "across the end", requestId: "r-across" }, context);
+		const pending = harness.submit(
+			undefined,
+			{ text: "across the end", requestId: "r-across", author: SENDER },
+			context,
+		);
 		await looked.promise;
 		world.settle({ ...SETTINGS, ended: true });
 		await until(
@@ -861,7 +896,7 @@ describe("images", () => {
 			fauxAssistantMessage([fauxToolCall("screens_shot", {})], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxText("ok")]),
 		]);
-		const id = await harness.submit(undefined, { text: "shoot", requestId: "r2" }, context);
+		const id = await harness.submit(undefined, { text: "shoot", requestId: "r2", author: SENDER }, context);
 		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		const { messages } = await root.context(context);
@@ -938,11 +973,17 @@ describe("images", () => {
 		];
 		FAUX.setResponses([...calling("screens_nested"), ...calling("screens_plain")]);
 		assert.equal(
-			await settled(harness, await harness.submit(undefined, { text: "n", requestId: "r-n" }, context)),
+			await settled(
+				harness,
+				await harness.submit(undefined, { text: "n", requestId: "r-n", author: SENDER }, context),
+			),
 			"done",
 		);
 		assert.equal(
-			await settled(harness, await harness.submit(undefined, { text: "p", requestId: "r-p" }, context)),
+			await settled(
+				harness,
+				await harness.submit(undefined, { text: "p", requestId: "r-p", author: SENDER }, context),
+			),
 			"done",
 		);
 		const { results } = await transcript(harness);
@@ -1055,7 +1096,7 @@ async function submitCall(
 		fauxAssistantMessage([fauxToolCall(tool, args)], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText("answered")]),
 	]);
-	return await harness.submit(undefined, { text: "go", requestId }, context);
+	return await harness.submit(undefined, { text: "go", requestId, author: SENDER }, context);
 }
 
 /** The root conversation's tool slot once it sleeps (parked at its gates). */
@@ -1381,7 +1422,7 @@ async function submitRun(harness: OpenHarness, requestId: string) {
 		fauxAssistantMessage([fauxToolCall("tools_run", {})], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText("done")]),
 	]);
-	return await harness.submit(undefined, { text: "run", requestId }, context);
+	return await harness.submit(undefined, { text: "run", requestId, author: SENDER }, context);
 }
 
 /** The settled status of submission `id`. */
@@ -1465,7 +1506,7 @@ describe("a tool's Chord calls", () => {
 			fauxAssistantMessage([fauxToolCall("who_am_i", {})], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxText("ok")]),
 		]);
-		const id = await harness.submit(undefined, { text: "who", requestId: "r-who" }, context);
+		const id = await harness.submit(undefined, { text: "who", requestId: "r-who", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 		assert.deepEqual(
 			(await transcript(harness)).results.map((text) => JSON.parse(text)),
@@ -1575,7 +1616,7 @@ describe("the ready bound", () => {
 				const harness = await world.harness(context);
 				FAUX.setResponses([fauxAssistantMessage("late")]);
 				const started = performance.now();
-				const id = await harness.submit(undefined, { text: "hi", requestId: "r-late" }, context);
+				const id = await harness.submit(undefined, { text: "hi", requestId: "r-late", author: SENDER }, context);
 				assert.ok(performance.now() - started >= READY_MS - 100);
 				assert.equal(await scheduling(world), "running");
 				assert.equal(await settled(harness, id), "done");
@@ -1608,7 +1649,7 @@ describe("the ready bound", () => {
 			const { context: cancelled, cancel } = withCancel(context);
 			const started = performance.now();
 			const submitting = assert.rejects(
-				harness.submit(undefined, { text: "hi", requestId: "r-cancel" }, cancelled),
+				harness.submit(undefined, { text: "hi", requestId: "r-cancel", author: SENDER }, cancelled),
 				(error) => error === gone,
 			);
 			setTimeout(() => cancel(gone), 50);
@@ -1853,7 +1894,11 @@ describe("GC", () => {
 				const submitted = async (i: number) => {
 					const caller = { i };
 					const { context: own, cancel } = withCancel(withContextValue(CALLER, caller, context));
-					const submitting = harness.submit(undefined, { text: "hi", requestId: `r-gone-${i}` }, own);
+					const submitting = harness.submit(
+						undefined,
+						{ text: "hi", requestId: `r-gone-${i}`, author: SENDER },
+						own,
+					);
 					await settledFor(0);
 					// The reason carries the caller too: what a waiter left on the shared work would keep.
 					cancel(Object.assign(new Error("the caller went"), { caller }));
@@ -2109,7 +2154,7 @@ describe("the models", () => {
 			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 			FAUX.setResponses([fauxAssistantMessage([fauxToolCall("late_pause", {})], { stopReason: "toolUse" })]);
 			late.setResponses([fauxAssistantMessage("from m9")]);
-			const id = await harness.submit(undefined, { text: "go", requestId: "r-late" }, context);
+			const id = await harness.submit(undefined, { text: "go", requestId: "r-late", author: SENDER }, context);
 			await paused.promise;
 			world.settle({
 				...SETTINGS,
@@ -2202,7 +2247,11 @@ describe("the models", () => {
 						return fauxAssistantMessage("ok");
 					},
 				]);
-				const id = await harness.submit(undefined, { text: "trace", requestId: "r-withdrawn" }, context);
+				const id = await harness.submit(
+					undefined,
+					{ text: "trace", requestId: "r-withdrawn", author: SENDER },
+					context,
+				);
 				assert.equal(await settled(harness, id), "done");
 				assert.deepEqual(asked, ["m1"]);
 			} finally {
@@ -2229,7 +2278,7 @@ describe("the models", () => {
 				return fauxAssistantMessage("ok");
 			},
 		]);
-		const id = await harness.submit(undefined, { text: "hi", requestId: "r-root" }, context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-root", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 		assert.deepEqual(asked, ["m2"]);
 		// Another top-level conversation keeps the model it was made with.
@@ -2307,7 +2356,7 @@ describe("the models", () => {
 					return fauxAssistantMessage("ok");
 				},
 			]);
-			const id = await harness.submit(undefined, { text: "hi", requestId: "r-staged" }, context);
+			const id = await harness.submit(undefined, { text: "hi", requestId: "r-staged", author: SENDER }, context);
 			assert.equal(await settled(harness, id), "done");
 			assert.deepEqual(asked, ["m1"]);
 		} finally {
@@ -2353,7 +2402,7 @@ describe("the models", () => {
 			]);
 			world.settle({ ...SETTINGS, conversations: new Map(entries) });
 			await committing.promise;
-			const id = await harness.submit(undefined, { text: "trace", requestId: "r-during" }, context);
+			const id = await harness.submit(undefined, { text: "trace", requestId: "r-during", author: SENDER }, context);
 			assert.equal(await settled(harness, id), "done");
 			assert.deepEqual(asked, ["m2"]);
 		} finally {
@@ -2389,7 +2438,10 @@ describe("the models", () => {
 		FAUX.setResponses(Array.from({ length: 5 }, () => fauxAssistantMessage("ok")));
 		const run = async (i: number) =>
 			assert.equal(
-				await settled(harness, await harness.submit(undefined, { text: "hi", requestId: `r-${i}` }, context)),
+				await settled(
+					harness,
+					await harness.submit(undefined, { text: "hi", requestId: `r-${i}`, author: SENDER }, context),
+				),
 				"done",
 			);
 		await run(0);
@@ -2409,7 +2461,7 @@ describe("the models", () => {
 		);
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		FAUX.setResponses([fauxAssistantMessage("held")]);
-		const id = await harness.submit(undefined, { text: "hi", requestId: "r-join" }, context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-join", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 	});
 
@@ -2433,7 +2485,7 @@ describe("the models", () => {
 				return fauxAssistantMessage("first");
 			},
 		]);
-		const id = await harness.submit(undefined, { text: "hi", requestId: "r-mid" }, context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-mid", author: SENDER }, context);
 		await entered.promise;
 		world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
 		await eventually(
@@ -2445,7 +2497,10 @@ describe("the models", () => {
 		// A changed session model is for new top-level conversations: the root keeps its agent, also at a submit.
 		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m3" }, conversations: new Map() });
 		FAUX.setResponses([fauxAssistantMessage("second")]);
-		await settled(harness, await harness.submit(undefined, { text: "again", requestId: "r-kept" }, context));
+		await settled(
+			harness,
+			await harness.submit(undefined, { text: "again", requestId: "r-kept", author: SENDER }, context),
+		);
 		assert.equal((await root.agent(context)).model?.modelId, "m2");
 	});
 
@@ -2473,7 +2528,7 @@ describe("the models", () => {
 				return fauxAssistantMessage("kept");
 			},
 		]);
-		const id = await harness.submit(undefined, { text: "hi", requestId: "r-stream" }, context);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-stream", author: SENDER }, context);
 		await entered.promise;
 		world.hold(holdingOf({ [Probe.name]: [PROVIDER] }));
 		await eventually(
@@ -2508,13 +2563,19 @@ describe("Durable's run settings", () => {
 		};
 		FAUX.setResponses([answer]);
 		assert.equal(
-			await settled(harness, await harness.submit(undefined, { text: "1", requestId: "h1" }, context)),
+			await settled(
+				harness,
+				await harness.submit(undefined, { text: "1", requestId: "h1", author: SENDER }, context),
+			),
 			"done",
 		);
 		given!.set({ stream: { headers: { "x-test": "two" } } });
 		FAUX.setResponses([answer]);
 		assert.equal(
-			await settled(harness, await harness.submit(undefined, { text: "2", requestId: "h2" }, context)),
+			await settled(
+				harness,
+				await harness.submit(undefined, { text: "2", requestId: "h2", author: SENDER }, context),
+			),
 			"done",
 		);
 		assert.deepEqual(seen, ["one", "two"]);
@@ -2538,7 +2599,7 @@ describe("a tool's environment", () => {
 			fauxAssistantMessage([fauxToolCall("read", { path: "a.txt" })], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxText("ok")]),
 		]);
-		const id = await harness.submit(undefined, { text: "read", requestId: "r-env" }, context);
+		const id = await harness.submit(undefined, { text: "read", requestId: "r-env", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		const result = (await root.context(context)).messages.find((message) => message.role === "toolResult");

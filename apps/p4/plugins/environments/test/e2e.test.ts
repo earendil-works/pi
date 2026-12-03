@@ -30,6 +30,7 @@ import {
 	ModelProviderKind,
 	PROVIDER,
 	partFacet,
+	SENDER,
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import environmentsWorker from "../worker.ts";
@@ -99,7 +100,7 @@ async function bashTurn(harness: OpenHarness, command: string, requestId: string
 		},
 		fauxAssistantMessage([fauxText("ok")]),
 	]);
-	const id = await harness.submit(undefined, { text: "run", requestId }, context);
+	const id = await harness.submit(undefined, { text: "run", requestId, author: SENDER }, context);
 	assert.equal(await settled(harness, id), "done");
 	const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
