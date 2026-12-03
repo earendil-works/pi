@@ -87,8 +87,8 @@ const WINDOW = 2;
  * (their ops in their members' pending queues, their rebindings for the next slot). Past it go, counted like any other,
  * a hold's first `bound` (the holds that bind for the first time in one turn share one) and a call's answer, each after
  * the waiting state. A relay forwards upstream messages at once (each upstream host keeps its own window for the origin
- * it sees), so a slow consumer stalls only its origin; its upstream holds of a hold whose downstream had a `bound` are
- * marked `rebind`, which the upstream host binds under its window.
+ * it sees), so a slow consumer stalls only its origin; its upstream holds of a hold whose first `bound` it forwarded,
+ * even empty, are marked `rebind`, which the upstream host binds under its window.
  */
 export class ProviderSide implements EventSender {
 	readonly link: HostLink;

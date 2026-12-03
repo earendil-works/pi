@@ -486,12 +486,13 @@ host.route(Session, {
        answer: at most two messages per `hold` the consumer sent and did not mark `rebind`, each in one group; calls are
        at most N. Every other `bound` and `state` is under K. A hold's wire input (params, follow set, the `rebind`
        flag) is checked before any work for it; the answer adds no state per member and none past the turn (one set
-       entry per hold until its turn's end). A relay marks every upstream re-hold of a hold whose downstream had a
-       `bound` (a readmission and the path's next link), so one `hold` of a client buys one answer. Tests: "answers
-       holds that bind in five turns without an ack: every bound in one round trip, the window counting them", "binds a
-       hold a relay marked a rebinding as a push", "keeps rebindings under the window: a reload's restarted objects wait
-       for a slot", route-admission.test.ts "marks the re-hold of an answered hold a rebinding, and holds one never
-       answered again as a first hold" and "keeps a second readmission of the same tab hold under the window".
+       entry per hold until its turn's end). A relay marks every upstream re-hold of a hold whose first `bound` it
+       forwarded, even empty (a readmission and the path's next link), so one `hold` of a client buys one answer. Tests:
+       "answers holds that bind in five turns without an ack: every bound in one round trip, the window counting them",
+       "binds a hold a relay marked a rebinding as a push", "keeps rebindings under the window: a reload's restarted
+       objects wait for a slot", route-admission.test.ts "marks the re-hold of an answered hold a rebinding, and holds
+       one never answered again as a first hold", "keeps a second readmission of the same tab hold under the window" and
+       "spends a hold's first answer even when the relay forwards it empty: every readmission after is a rebinding".
     3. **Fairness.** The pushes keep the window and its turns: K = 2, folding, waiting rebindings sharing one `bound`,
        rebindings and state taking turns; an answer only counts as in flight, it never takes a waiting push's turn and
        holds no push back beyond its own unacknowledged messages. Tests: the window's tests ("holds at most two
@@ -605,9 +606,11 @@ drops, folds or resets.
   it, and a lost link forwards under the current decision on the next one. **The fence relies on `resolve`
   returning the link to the final provider that serves the address,** as the route contract requires: an
   intermediate relay would answer the `ping` before the final provider's old replies have drained through it.
-  **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold
-  reached its downstream, every later upstream `hold` of it (a route admitting it again, the path's next link) carries
-  `rebind`, and the provider binds it as a rebinding, under its window. The relay holds nothing back and keeps one
+  **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold was
+  forwarded downstream, even empty (its entry filtered: the hold was denied or rebound on another link while the
+  `bound` travelled, and its provider spent the answer all the same), every later upstream `hold` of it (a route
+  admitting it again, the path's next link) carries `rebind`, and the provider binds it as a rebinding, under its
+  window. The relay holds nothing back and keeps one
   boolean per relayed hold beside its fence; it forwards a `rebind` its own downstream sent.
 - **Nothing is parsed:** the relay routes by the hold's address and authorizes it; params, arguments, results,
   snapshots and ops travel as opaque parts. Cost per message: decode the envelope, swap the origin, encode the
@@ -616,7 +619,7 @@ drops, folds or resets.
   which routes `call`, `abort`, `retry` and `release` upstream at once and holds again on the next link; per
   downstream origin, the FIFO of the sender of each `bound`/`state` message in flight, its event tickets, the set of
   upstream links it relayed to, and per upstream link the queue of its relayed calls past that link's window; per
-  relayed hold also whether a `bound` reached its downstream (its re-holds are marked `rebind`).
+  relayed hold also whether a `bound` for it was forwarded downstream, even empty (its re-holds are marked `rebind`).
 - **Forwarding up:** `hold`, `call`, `abort`, `retry`, `release` with the origin's number; a hold waiting for its
   route is sent when the link exists; a `release` before that drops it. With no upstream link a call is answered
   `unavailable` (it crossed the `loading` notice). **Relays honour each upstream window** (decision "Call windows only
@@ -3890,7 +3893,7 @@ validation, no clone of snapshots or ops.
   | Kind | Direction | Fields |
   | --- | --- | --- |
   | `hello` | both, first | `protocol`, `incarnation`, `calls?` (the call window N; absent: none, a trusted link's; the binary codec writes 0) |
-  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose downstream had a `bound`, which the provider binds as a push under the window, section 3; ERNDL-1477; taken from any link: from a child it only makes that hold's own binding a push) |
+  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose first `bound` it forwarded downstream, even empty, which the provider binds as a push under the window, section 3; ERNDL-1477; taken from any link: from a child it only makes that hold's own binding a push) |
   | `follow` | to provider | `origin?`, `hold`, `members`: the whole set `follows` names, now, and `n`, its number (ERNDL-1242); control, outside the window; relays forward it and keep it for a re-hold |
   | `revoke` | parent to child (route link) | the revocation value (4b) |
   | `release` | to provider | `origin?`, `hold` |

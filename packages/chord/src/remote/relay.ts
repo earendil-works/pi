@@ -137,8 +137,9 @@ export class RelayedHold {
 	/**
 	 * Whether its downstream had its answer: a `bound` for it was forwarded, with its entry or filtered away (denied, or
 	 * rebound on another link, while it travelled: the provider spent the answer all the same), or its own `hold` came
-	 * marked `rebind` (a relay behind this one forwarded one). Every later upstream hold of it (a route admitting it again, the path's next
-	 * link) is marked a rebinding, which the provider binds under its window (decision "Answers go past the window").
+	 * marked `rebind` (a relay behind this one forwarded one). Every later upstream hold of it (a route admitting it
+	 * again, the path's next link) is marked a rebinding, which the provider binds under its window (decision "Answers
+	 * go past the window").
 	 */
 	#answered: boolean;
 	/**
@@ -185,7 +186,8 @@ export class RelayedHold {
 
 	/**
 	 * Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link, marked a
-	 * rebinding once its downstream had a `bound` (or when its own downstream marked it so: a relay behind this one).
+	 * rebinding once a `bound` for it was forwarded downstream, even empty (or when its own downstream marked it so: a
+	 * relay behind this one).
 	 */
 	attach(link: HostLink): void {
 		const origin = this.#downstream.relayTo(link);

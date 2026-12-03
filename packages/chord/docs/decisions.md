@@ -4807,15 +4807,18 @@ Everything else from earlier lists is decided (see the entries above and `packag
   Whether a binding is the first is decided where the `hold` arrives. A `hold` that names its follows (`hold.follows`,
   ERNDL-1242; p4's pages send them from ERNDL-1476 on) gets those members' values in that `bound`. Commits, rebindings
   and the first values of members followed later keep the window, its folding and its turns unchanged.
-- **A relay's re-hold carries `rebind`** (protocol 5): once a `bound` for a relayed hold reached its downstream, every
-  later upstream `hold` of it (a route admitting it again, the path's next link after a drop) is marked, and the
-  provider binds it as a rebinding under its window: one client `hold`, one answer. The relay decides nothing about any
-  window; it records only that it forwarded a `bound`.
+- **A relay's re-hold carries `rebind`** (protocol 5): once a `bound` for a relayed hold was forwarded downstream, even
+  empty, every later upstream `hold` of it (a route admitting it again, the path's next link after a drop) is marked,
+  and the provider binds it as a rebinding under its window: one client `hold`, one answer. The relay decides nothing
+  about any window; it records only that it forwarded a `bound`.
 - **A relay forwards a filtered `bound` or `state` empty** (round 7, Astra): a first `bound` whose downstream hold was
   released while it travelled left no entry, and the relay acknowledged it at once; behind a relay upstream that `ack`
   credited that relay's oldest message of the origin, another provider's, which then pushed a third message past its
   window. As for filtered events, the message is now forwarded with no entry and its sender kept in the FIFO, so the
-  downstream's acks, in order, stay the only credit (no new mechanism).
+  downstream's acks, in order, stay the only credit (no new mechanism). Such an empty first `bound` still spends the
+  hold's answer (round 8, Astra): its provider sent it past the window, so the relay marks every later re-hold
+  `rebind`; else a route that denies and admits the hold again while each answer travels would buy one more answer
+  per cycle, with no ack.
 - **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state, at the provider and at
   each relay), bound (per hop at most two messages past the window per client `hold`: its group's waiting state and
   `bound`; input checked before any work; no state per member or past the turn), fairness (pushes keep the window and

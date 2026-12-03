@@ -917,8 +917,16 @@ forEachCodec(() => {
 			expect(upstream[0]).toEqual([upstream[0]![0], false]);
 			expect(upstream.slice(1).every(([, rebind]) => rebind)).toBe(true);
 			// Two slots of the window plus one first answer past it, at most, for one client hold.
-			const bounds = tab.received.filter(({ kind }) => kind === "bound");
-			expect(bounds.length).toBeLessThanOrEqual(3);
+			expect(tab.received.filter(({ kind }) => kind === "bound").length).toBeLessThanOrEqual(3);
+			// The tab's acks open the worker's window: the rebinding that waited brings hold 17's value.
+			for (const message of tab.received) {
+				if (message.kind === "bound" || message.kind === "state") tab.ack(message.origin);
+			}
+			await transported();
+			held!();
+			await transported();
+			const last = tab.received.filter((message) => message.kind === "bound").at(-1);
+			expect(last?.kind === "bound" && last.holds.map(({ hold }) => hold)).toEqual([17]);
 			await relay.server.close(context);
 		});
 	});
