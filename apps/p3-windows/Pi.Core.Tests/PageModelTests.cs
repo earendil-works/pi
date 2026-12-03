@@ -891,15 +891,34 @@ public sealed class PageModelTests
 		model.NavigationStarting(3, Link.ToString(), ByPage);
 		thread.Drain();
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
-		// One an earlier sign-in's navigation committed, with no navigation of this sign-in's ever ending: nothing would
-		// show it, and the owner link is loaded anew.
+		// One an earlier sign-in's navigation committed: no navigation is under way (the refused one never started), so
+		// it is the page to show.
 		Make();
 		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
 		model.Start();
 		model.Measured();
 		model.ContentLoading(9, errorPage: false, PiPage);
 		thread.Drain();
-		Assert.AreEqual(2, channel.Asked);
+		Assert.AreEqual(1, channel.Asked);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		// An earlier navigation's document of the Pi commits while a later one is under way: decided at that one's end
+		// (Astra, review of the migration, round 8: the sign-in again navigated away from it meanwhile).
+		foreach (bool download in new[] { true, false })
+		{
+			Make();
+			view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
+			model.Start();
+			model.Measured();
+			model.NavigationStarting(2, Link.ToString(), ByPage);
+			if (download) model.ContentLoading(1, errorPage: false, PiPage);
+			thread.Drain();
+			Assert.AreEqual(1, channel.Asked, $"nothing while it is under way (download: {download})");
+			model.NavigationCompleted(2, unreachable: false);
+			thread.Drain();
+			// Left with no document of the Pi, the window signs in again.
+			Assert.AreEqual(download ? 1 : 2, channel.Asked, $"download: {download}");
+		}
 		// The document before merely saying hello cancels nothing either.
 		Make();
 		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
@@ -938,6 +957,11 @@ public sealed class PageModelTests
 		thread.Drain();
 		Assert.AreEqual(2, channel.Asked);
 		CollectionAssert.AreEqual(new[] { LinkOf(2) }, view.Navigated);
+		// That sign-in's own navigation ending without a document signs nothing in for the refusal before.
+		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
+		model.NavigationCompleted(2, unreachable: false);
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked);
 	});
 
 	[TestMethod]

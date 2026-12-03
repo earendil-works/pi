@@ -3,8 +3,9 @@
 // `ExecuteScriptAsync`). It numbers the values it sends: the number grows with each `hello` and `values` and never
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
-// first (`TakeNumber`) so the window's model knows the `hello`'s number before its script is sent and observed with it
-// (PageModel's `Sending`). A change goes to the document there now as `values`, observed with its number too.
+// first (`TakeNumber`) so the window's model knows the `hello`'s number before its script is sent. A change goes to the
+// document there now as `values`. Each script with values is stamped (PageModel's `Sending`) when its turn comes, right
+// before WebView2 is called: a navigation while it waited behind another script did not abort it.
 //
 // The pointer in the titlebar area goes as `pointer`, in its place among the messages:
 //
@@ -26,10 +27,17 @@ namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="scriptSent">Observes each script with values sent to the document there, with their number.</param>
+/// <param name="stamp">Stamps the script with the values numbered by its argument when WebView2 is called for
+/// it.</param>
+/// <param name="scriptSent">
+/// Observes each script with values sent to the document there, with its stamp (read once it failed: it ran).
+/// </param>
 /// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
 public sealed class WebViewBridge(
-	Func<string, Task> run, Action<Task, long> scriptSent, Action<Task, Func<bool>> pointerSent)
+	Func<string, Task> run,
+	Func<long, ScriptSent> stamp,
+	Action<Task, Func<ScriptSent>> scriptSent,
+	Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -117,9 +125,18 @@ public sealed class WebViewBridge(
 
 	/// <summary>
 	/// Sends <paramref name="source"/>, with the values numbered <paramref name="number"/>, to the document there once
-	/// the script before it was run; observed.
+	/// the script before it was run, stamped then; observed.
 	/// </summary>
-	void Send(string source, long number) => scriptSent(Send(() => source), number);
+	void Send(string source, long number)
+	{
+		ScriptSent stamped = default;
+		var sent = Send(() =>
+		{
+			stamped = stamp(number);
+			return source;
+		});
+		scriptSent(sent, () => stamped);
+	}
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once

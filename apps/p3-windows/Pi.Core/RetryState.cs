@@ -35,14 +35,14 @@ public abstract record RetryState
 	/// The retry numbered <paramref name="Hello"/> awaits its <c>ready</c>; <paramref name="Later"/>: a change that
 	/// failed meanwhile, owed once the page answers.
 	/// </summary>
-	public sealed record Asking(long Hello, Debt Later) : RetryState;
+	public sealed record Asking(long Hello, Missed? Later) : RetryState;
 
 	/// <summary>
 	/// The retry numbered <paramref name="Hello"/> failed for the document too: nothing more is sent until the page
 	/// answers it or later values, or another <c>hello</c> is sent. <paramref name="Later"/>: a change that failed
 	/// meanwhile, owed once the page answers.
 	/// </summary>
-	public sealed record Stopped(long Hello, Debt Later) : RetryState;
+	public sealed record Stopped(long Hello, Missed? Later) : RetryState;
 }
 
 /// <summary>
@@ -65,12 +65,6 @@ public readonly record struct Debt(Missed? Hello, Missed? Change)
 
 	/// <summary>Whether any of it failed for the document: then the <c>hello</c> that gives it is the retry.</summary>
 	public bool Failed => Hello is { Failed: true } || Change is { Failed: true };
-
-	/// <summary>
-	/// With <paramref name="missed"/> owed too: the latest <c>hello</c>'s if <paramref name="hello"/>, else a change,
-	/// which takes the place of the change before (a later change carries what it carried).
-	/// </summary>
-	public Debt With(Missed missed, bool hello) => hello ? this with { Hello = missed } : this with { Change = missed };
 
 	/// <summary>
 	/// What is still owed with the page as <paramref name="now"/> says: each part no later script or <c>ready</c>
@@ -151,7 +145,7 @@ public static class RetryStates
 		@event switch
 		{
 			RetryEvent.HelloSent => (new RetryState.Clear(), Nothing),
-			RetryEvent.RetrySent sent => (new RetryState.Asking(sent.Number, Debt.None), Nothing),
+			RetryEvent.RetrySent sent => (new RetryState.Asking(sent.Number, null), Nothing),
 			// The page ended the handshake (a `bye`, another version) or none began; or a later script carried it.
 			RetryEvent.Failed failed when !now.Handshaking || now.Supersedes(failed.Number) => (state, Nothing),
 			RetryEvent.Failed failed => Deliver(Fail(state, failed, now), now),
@@ -166,18 +160,20 @@ public static class RetryStates
 	static RetryState Fail(RetryState state, RetryEvent.Failed failed, PageNow now)
 	{
 		var missed = new Missed(failed.Number, !failed.Aborted);
+		// The latest `hello`'s, else the latest change's, which takes the place of a change before (it carried as much).
 		bool hello = failed.Number == now.LastHello;
+		var debt = state is RetryState.Owed owed ? owed.Debt : Debt.None;
 		return state switch
 		{
 			// The retry (the latest `hello`): a navigation's abort owes it again, still for a failure for the document; a
-			// failure of its own stops the asking.
+			// failure of its own stops the asking. Any other `hello` would have left this state: only a change follows.
 			RetryState.Asking asking when hello => failed.Aborted
-				? Owe(asking.Later with { Hello = missed with { Failed = true } })
+				? Owe(new Debt(missed with { Failed = true }, asking.Later))
 				: new RetryState.Stopped(asking.Hello, asking.Later),
-			RetryState.Asking asking => asking with { Later = asking.Later.With(missed, hello: false) },
-			RetryState.Stopped stopped => stopped with { Later = stopped.Later.With(missed, hello: false) },
-			RetryState.Owed owed => Owe(owed.Debt.With(missed, hello)),
-			_ => Owe(Debt.None.With(missed, hello)),
+			RetryState.Asking asking => asking with { Later = missed },
+			RetryState.Stopped stopped => stopped with { Later = missed },
+			_ when hello => Owe(debt with { Hello = missed }),
+			_ => Owe(debt with { Change = missed }),
 		};
 	}
 
@@ -191,8 +187,8 @@ public static class RetryStates
 	/// </summary>
 	static RetryState Answer(RetryState state, long answered) => state switch
 	{
-		RetryState.Asking asking when answered >= asking.Hello => Owe(asking.Later),
-		RetryState.Stopped stopped when answered >= stopped.Hello => Owe(stopped.Later),
+		RetryState.Asking asking when answered >= asking.Hello => Owe(new Debt(null, asking.Later)),
+		RetryState.Stopped stopped when answered >= stopped.Hello => Owe(new Debt(null, stopped.Later)),
 		_ => state,
 	};
 

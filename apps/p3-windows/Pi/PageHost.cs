@@ -123,7 +123,9 @@ sealed class PageHost : IPageView
 		started.Settings.IsPinchZoomEnabled = false;
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(source => started.ExecuteScriptAsync(source).AsTask(), ObserveScript, ObservePointer);
+		bridge = new WebViewBridge(
+			source => started.ExecuteScriptAsync(source).AsTask(), number => model.Sending(number), ObserveScript,
+			ObservePointer);
 		if (areas is not null) bridge.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;
@@ -282,15 +284,12 @@ sealed class PageHost : IPageView
 	public void EndApp(Exception error) => App.End(error);
 
 	/// <summary>
-	/// Tells the model if the script <paramref name="sent"/> with the values numbered <paramref name="number"/> fails,
-	/// with when it was sent (taken now), on a later turn of the dispatcher (ScriptFailure): never in the middle of the
-	/// event that sent it.
+	/// Tells the model if the script <paramref name="sent"/> fails, with its stamp (<paramref name="stamped"/>, taken
+	/// when WebView2 was called), on a later turn of the dispatcher (ScriptFailure): never in the middle of the event
+	/// that sent it.
 	/// </summary>
-	void ObserveScript(Task sent, long number)
-	{
-		var script = model.Sending(number);
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () => model.ScriptFailed(script)), App.End);
-	}
+	void ObserveScript(Task sent, Func<ScriptSent> stamped) =>
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () => model.ScriptFailed(stamped())), App.End);
 
 	/// <summary>
 	/// Tells the pointer if its script <paramref name="sent"/> fails while it is still the <paramref name="latest"/>

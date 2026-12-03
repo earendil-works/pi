@@ -107,8 +107,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	bool measured;
 	/// <summary>The sign-in under way, or the last one.</summary>
 	Task signingIn = Task.CompletedTask;
-	/// <summary>How many sign-ins started.</summary>
-	int signIns;
 
 	/// <summary>How many navigations of the top-level document started in this web view.</summary>
 	int navigationsStarted;
@@ -128,10 +126,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	RetryState retry = new RetryState.Clear();
 
 	/// <summary>
-	/// The sign-in whose owner link's load was refused, until a document of the Pi loaded or the sign-in again it queued
-	/// runs: none, nothing to sign in again for.
+	/// Why WebView2 refused this sign-in's owner link, while signing in again for it is pending: until a document of the
+	/// Pi loaded (Handle), the next sign-in started, or no navigation is under way and it signs in (Recover).
 	/// </summary>
-	int? refusedIn;
+	Exception? refused;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
@@ -229,6 +227,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// The document a navigation aborted a script of stays once none is under way: it is given what it is owed now (a
 		// commit's own `hello` would have carried it).
 		Take(new RetryEvent.NavigationEnded());
+		Recover();
 	}
 
 	/// <summary>
@@ -346,10 +345,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	}
 
 	/// <summary>
-	/// The owner link's load was refused (<paramref name="error"/>): a browser gone retires the model, anything else
-	/// signs in again from the next turn, once the sign-in under way (whose load it was) is done, unless another started
-	/// meanwhile (the page's process ended) or another navigation brought a document of the Pi. It spends the window's
-	/// budget (RecoveryBudget): needed again before a page was shown, the app ends instead.
+	/// The owner link's load was refused (<paramref name="error"/>): a browser gone retires the model; anything else
+	/// signs in again (Recover), from the next turn and once the sign-in under way (whose load it was) is done.
 	/// </summary>
 	void LoadRefused(Exception error)
 	{
@@ -358,18 +355,27 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			Retire();
 			return;
 		}
-		refusedIn = signIns;
-		Watch(SignInAgainAsync(signIns, error));
+		refused = error;
+		Handle(new WindowEvent.LoadRefused());
+		Watch(RecoverAsync());
 	}
 
-	async Task SignInAgainAsync(int refused, Exception error)
+	async Task RecoverAsync()
 	{
 		await Task.Yield();
 		await signingIn;
-		// Another sign-in started meanwhile (the page's process ended), or another navigation loaded a document of the Pi
-		// meanwhile (Handle): loading anew would navigate away from it, also once a later navigation is under way.
-		if (Closed || refused != signIns || refusedIn != refused) return;
-		refusedIn = null;
+		Recover();
+	}
+
+	/// <summary>
+	/// Signs in again for a refused load still pending, once the sign-in under way is done and no navigation is under
+	/// way: one that is decides at its end (its document of the Pi drops it: Handle). It spends the window's budget
+	/// (RecoveryBudget): needed again before a page was shown, the app ends instead.
+	/// </summary>
+	void Recover()
+	{
+		if (Closed || refused is not { } error || !signingIn.IsCompleted || Navigating) return;
+		refused = null;
 		if (!budget.Spend(new Recovery.LoadRefused()))
 		{
 			End(error);
@@ -422,7 +428,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// A document of the Pi loaded, its navigation over: the window has a page to show, and a refused load's sign-in
 		// again is not needed any more.
 		if (State is WindowState.Shown or WindowState.Loading { Document: true, Navigation: NavigationState.None })
-			refusedIn = null;
+			refused = null;
 		view.Show(State);
 		foreach (var effect in effects)
 		{
@@ -474,7 +480,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	async Task SignInAsync(TimeSpan first)
 	{
-		signIns++;
+		refused = null;
 		navigations.Forget();
 		view.Trust(null);
 		Handle(new WindowEvent.SignInStarted());

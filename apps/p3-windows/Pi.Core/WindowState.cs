@@ -134,6 +134,9 @@ public abstract record WindowEvent
 	/// <summary>The window has its first safe areas.</summary>
 	public sealed record Measured : WindowEvent;
 
+	/// <summary>WebView2 refused to load the owner link: no navigation started for it.</summary>
+	public sealed record LoadRefused : WindowEvent;
+
 	/// <summary>A navigation of the top-level document started.</summary>
 	public sealed record NavigationStarted : WindowEvent;
 
@@ -207,6 +210,10 @@ public static class WindowStates
 			WindowEvent.Measured => state is WindowState.Measuring measuring
 				? (Loads(measuring.Origin), [new WindowEffect.Load(measuring.OwnerLink)])
 				: (state, []),
+			// The owner link's navigation the state waited for never started: nothing is under way any more.
+			WindowEvent.LoadRefused => (state is WindowState.Loading loading
+				? loading with { Navigation = new NavigationState.None() }
+				: state, []),
 			WindowEvent.NavigationStarted => (state switch
 			{
 				// A navigation replacing one under way keeps what the document said meanwhile.

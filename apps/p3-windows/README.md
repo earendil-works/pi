@@ -7,7 +7,7 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 
 **For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
 `stand-in.js` from `apps/p4/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
-folder by the build), answered by `Pi/StandInChannel.cs`. The page is p3's real page bridge in a small page: a top bar
+folder by the build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page: a top bar
 marked for dragging with a control in it, and the values it applied. Remote Pis come first (owner, 2026-12-01): the
 channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its Windows part ERNDL-1227;
 `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command channel to be safe on
@@ -99,7 +99,7 @@ check` does not cover C#.
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
-- **The page's side** of the bridge is p3's own, in the shared stand-in, exercised by the UI tests; p3's tests
+- **The page's side** of the bridge is p4's own, in the shared stand-in, exercised by the UI tests; p4's tests
   (`apps/p4/plugins/host-bridge/test/`) cover it.
 - **Not tested:** which failed loads mean the Pi is gone (`PageHost.Unreachable`, over WebView2's own error status,
   which Pi.Core cannot name): the stand-in is never unreachable. A real channel comes with ERNDL-1088.
@@ -112,10 +112,10 @@ check` does not cover C#.
   script failed and whose one retry failed too). The fallback screen is ERNDL-1185 (on ERNDL-1474's section 5:
   ERNDL-1214).
 - The window learns where the pointer is by asking Windows (every frame while the cursor is in the titlebar area,
-  every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). At rest that costs the app 0.3 %
-  of a core (measured in the VM; every frame over the whole window cost 1 %). The window drags only from the pixel the
-  pointer rests on once the page answered it free, so a press while the pointer moves goes to the page (ERNDL-1474,
-  section 6), as does one within 100 ms of the cursor entering the bar.
+  every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). With the cursor resting over
+  the page that costs the app 0.26 % of a core (measured in the VM; every frame over the whole window cost 0.94 %).
+  The window drags only from the pixel the pointer rests on once the page answered it free, so a press while the
+  pointer moves goes to the page (ERNDL-1474, section 6), as does one within 100 ms of the cursor entering the bar.
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20

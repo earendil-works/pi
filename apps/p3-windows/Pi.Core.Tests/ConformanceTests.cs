@@ -3,8 +3,10 @@
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
 // version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
 // scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered
-// after each event, and which `hello` and `values` the app sends, by number. The cases' host messages are the page's to
-// read (the app reads none), and its route keys the host's that speaks `route` (the app drops a route once it fits).
+// after each event, and which `hello` and `values` the app sends, by number (the pointer wired as PageHost wires it,
+// given again at each hello, its scripts in the same chain; the traces read none of them). The cases' host messages are
+// the page's to read (the app reads none), and its route keys the host's that speaks `route` (the app drops a route
+// once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
 // model gets there as the app does: it signs in, is measured and loads the owner link, whose document commits; the
@@ -85,6 +87,10 @@ public sealed class ConformanceTests
 	{
 		readonly PageModel model;
 		readonly WebViewBridge bridge;
+		/// <summary>
+		/// The pointer as PageHost wires it: given again at each hello, its scripts in the bridge's chain.
+		/// </summary>
+		readonly PagePointer pointer;
 		/// <summary>The Pi the model trusts, which the bridge trusts from the trace's start.</summary>
 		Uri? trusted;
 		bool started;
@@ -102,9 +108,10 @@ public sealed class ConformanceTests
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			bridge = new WebViewBridge(Run, (sent, _) => scripts.Add(sent), (sent, _) => scripts.Add(sent));
-			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
+			bridge = new WebViewBridge(Run, model.Sending, (sent, _) => scripts.Add(sent), (sent, _) => scripts.Add(sent));
+			pointer = new PagePointer(bridge.Pointer, _ => { });
+			bridge.Update(Values());
 			model.Measured();
 			model.Start();
 			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
@@ -165,7 +172,11 @@ public sealed class ConformanceTests
 		public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
 			Task.FromResult(new PiConnection(Pi, new Uri(Pi, "stand-in.html")));
 
-		public void Show(WindowState state) => Covered = state is not WindowState.Shown;
+		public void Show(WindowState state)
+		{
+			Covered = state is not WindowState.Shown;
+			pointer.Cover(Covered);
+		}
 
 		public void Trust(Uri? origin)
 		{
@@ -177,15 +188,15 @@ public sealed class ConformanceTests
 
 		public long LatestNumber => bridge.LatestNumber;
 
-		public void SendHello(long number) => bridge.Hello(number);
-
-		public void GiveAgain()
+		public void SendHello(long number)
 		{
+			bridge.Hello(number);
+			pointer.Hello(number);
 		}
 
-		public void Answered(PageMessage.Pointer answer)
-		{
-		}
+		public void GiveAgain() => pointer.GiveAgain();
+
+		public void Answered(PageMessage.Pointer answer) => pointer.Take(answer);
 
 		public void Follow(Appearance preference)
 		{

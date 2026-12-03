@@ -121,6 +121,15 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
+	public void ARefusedLoadLeavesNoNavigationUnderWay()
+	{
+		// Astra, review of the migration, round 8: the owner link's navigation, never started, was waited for.
+		var refused = new WindowEvent.LoadRefused();
+		AssertNext(Loading(null, navigating: true, document: false), refused, Loading(null, document: false), Nothing);
+		foreach (var state in BeforeADocument) AssertNext(state, refused, state, Nothing);
+	}
+
+	[TestMethod]
 	public void ACommitOfTheLatestNavigationCoversTheNewDocumentAsksItAndEndsTheWait()
 	{
 		WindowState[] states =

@@ -5,7 +5,8 @@
 // it; what waits when the Pi trusted changes (a sign-in, also to the same Pi) goes nowhere; the numbers grow with each
 // hello and change, none before values or while signed out, and never start again in this web view, also not across a
 // sign-in; a change is sent only while a Pi is trusted; every script is observed, a pointer's apart with its check that
-// it is still the latest. Continuations run on the test's own thread (TestThread), as on the window's dispatcher.
+// it is still the latest, one with values with its stamp, taken when its turn comes, not when it was queued.
+// Continuations run on the test's own thread (TestThread), as on the window's dispatcher.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -22,10 +23,14 @@ public sealed class WebViewBridgeTests
 	/// </summary>
 	readonly List<(string Sent, string Script, TaskCompletionSource Done)> runs = [];
 	/// <summary>
-	/// Each script sent, as observed: its task and, for a pointer's (whose failure goes to the pointer, not the model),
-	/// whether it is still the latest pointer.
+	/// Each script sent, as observed: its task and, for one with values (whose failure goes to the model), its stamp,
+	/// for a pointer's (whose failure goes to the pointer), whether it is still the latest pointer.
 	/// </summary>
-	readonly List<(Task Sent, long? Number, Func<bool>? Latest)> observed = [];
+	readonly List<(Task Sent, Func<ScriptSent>? Stamped, Func<bool>? Latest)> observed = [];
+
+	/// <summary>How many navigations started, as the model would stamp them: the test moves it.</summary>
+	int navigations;
+
 	WebViewBridge bridge = null!;
 
 	[TestInitialize]
@@ -36,7 +41,8 @@ public sealed class WebViewBridgeTests
 			runs.Add((Scripts.Sent(script), script, done));
 			return done.Task;
 		},
-		(sent, number) => observed.Add((sent, number, null)),
+		number => new ScriptSent(number, navigations, Navigating: false),
+		(sent, stamped) => observed.Add((sent, stamped, null)),
 		(sent, latest) => observed.Add((sent, null, latest)));
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
@@ -73,9 +79,28 @@ public sealed class WebViewBridgeTests
 			new[] { "hello 1", "pointer 1", "values 2" }, Ran, "a failure holds up nothing after it");
 		Assert.AreEqual(3, observed.Count, "every script observed");
 		Assert.IsTrue(observed[1].Sent.IsFaulted);
-		// Each script with values observed with their number, for the model to tell a superseded failure.
-		CollectionAssert.AreEqual(new long?[] { 1, null, 2 }, observed.Select(script => script.Number).ToArray());
+		// Each script with values observed with its number, for the model to tell a superseded failure.
+		CollectionAssert.AreEqual(
+			new long?[] { 1, null, 2 }, observed.Select(script => script.Stamped?.Invoke().Number).ToArray());
 		Assert.AreEqual(2, bridge.LatestNumber);
+	});
+
+	[TestMethod]
+	public void AScriptIsStampedWhenItsTurnComesNotWhenItWasQueued() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 8: a retry queued behind a pointer held in flight was stamped before a
+		// download that started and ended while it waited, and its own failure was taken for an abort.
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran, "the hello waits behind the pointer");
+		navigations = 2;
+		runs[0].Done.SetResult();
+		thread.Drain();
+		runs[1].Done.SetException(new InvalidOperationException("refused"));
+		thread.Drain();
+		Assert.AreEqual(2, observed[1].Stamped!().Navigations, "stamped when WebView2 was called");
 	});
 
 	[TestMethod]

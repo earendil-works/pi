@@ -31,12 +31,21 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	CssPoint? drag;
 	/// <summary>Whether the cover is up: the page then has no titlebar area on screen, and no pointer.</summary>
 	bool covered = true;
-	/// <summary>Whether the pointer given last never reached the page (its script failed): given again next.</summary>
-	bool lost;
-	/// <summary>
-	/// Whether the point given last was given again once already after a failure: not again until it moves.
-	/// </summary>
-	bool retried;
+	/// <summary>Whether the pointer given last reached the page, as far as the app knows.</summary>
+	Delivery delivery;
+
+	/// <summary>Whether the pointer given last reached the page, as far as the app knows.</summary>
+	enum Delivery
+	{
+		/// <summary>Sent, no failure heard.</summary>
+		Sent,
+
+		/// <summary>Its script failed: given again at the next look at the cursor.</summary>
+		Lost,
+
+		/// <summary>Given again once after a failure: lost again, left the page's until it moves.</summary>
+		GivenAgain,
+	}
 
 	/// <summary>
 	/// Gives the page <paramref name="at"/> (in the area, or none) when it is not the point given last, or once more
@@ -47,13 +56,12 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 		if (covered) at = null;
 		if (at != given)
 		{
-			retried = false;
 			GiveAgain(at);
 		}
-		else if (lost)
+		else if (delivery is Delivery.Lost)
 		{
-			retried = true;
 			GiveAgain(at);
+			delivery = Delivery.GivenAgain;
 		}
 	}
 
@@ -63,7 +71,10 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	/// until the pointer moves or is given again, so a resting cursor makes no failing call each frame. Neither the
 	/// page nor the window is asked for more: a pointer missed is repaired by the next.
 	/// </summary>
-	public void Lost() => lost = !retried;
+	public void Lost()
+	{
+		if (delivery is Delivery.Sent) delivery = Delivery.Lost;
+	}
 
 	/// <summary>
 	/// The cover is up (<paramref name="up"/>) or down: covered, the page's pointer leaves at once (not at the next look
@@ -80,11 +91,7 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	/// Gives the page the point given last again with a new number, also when it did not move: after a <c>hello</c> the
 	/// page answers anew, and a bridge that ended answers no more.
 	/// </summary>
-	public void GiveAgain()
-	{
-		retried = false;
-		GiveAgain(given);
-	}
+	public void GiveAgain() => GiveAgain(given);
 
 	/// <summary>The app sent its <c>hello</c> numbered <paramref name="number"/>.</summary>
 	public void Hello(long number)
@@ -107,7 +114,7 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	void GiveAgain(CssPoint? at)
 	{
 		given = at;
-		lost = false;
+		delivery = Delivery.Sent;
 		answer = null;
 		send(++ask, at);
 		Decide();
