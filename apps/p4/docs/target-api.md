@@ -1177,8 +1177,10 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
   plugin adds a line of its own with `moveOption(self, { kinds, offer })`: `offer({ workspace, kind, to, host }, ctx)`
   answers `{ label, byDefault, run(ctx) }` or nothing; chosen lines run after the move. The sessions plugin's: a moved
   session works in its new project's folder (its nearest Defaults' location), through the agent thing's `moveLocation`
-  for the session and its main conversation, each checked as any move of a location. `MovedNotice` is built from
-  Elanor's Card, Text and Button until Elanor has a toast.
+  for the session and its main conversation, each checked as any move of a location; offered, on at first, only where
+  the session works elsewhere and the mover may make the choice (Configure on the agent thing, the machine usable at
+  the destination to them and to the agents). `MovedNotice` is built from Elanor's Card, Text and Button until Elanor
+  has a toast.
 - **Cost:** the commit is one statement over the subtree's lines (the proof's largest project, 10,188 sessions:
   about 0.4 s, against 3.4 s to archive it); the World's part asks only what the move reaches (section 14).
 
