@@ -2911,14 +2911,28 @@ session frame.
   sessions unread for good:
 
   ```ts
-  // coding/mark-read.ts: what the frame passes as the transcript's onShown (a report before the marks are held is
-  // written once they are)
-  marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, BACKGROUND_CONTEXT)
-    .catch((failure) => {
-      // another device read further: done
-      if (isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow") return;
-      reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT);
-    });
+  // coding/mark-read.ts: what the frame passes as the transcript's onShown; a report before the reader's marks are
+  // held is kept and written once they are; `markRead` (the transcript plugin's) takes `markBelow` as done
+  function useMarkRead(session: string): (answeredAt: number) => void {
+    const marks = useHeld(MyMarks, {});
+    const waiting = useRef<number | undefined>(undefined);
+    const report = (answeredAt: number) => {
+      if (marks === undefined) {
+        waiting.current = answeredAt;
+        return;
+      }
+      markRead(marks, session, answeredAt, BACKGROUND_CONTEXT).catch((failure: unknown) =>
+        reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT),
+      );
+    };
+    useEffect(() => {
+      const answeredAt = waiting.current;
+      if (marks === undefined || answeredAt === undefined) return;
+      waiting.current = undefined;
+      report(answeredAt);
+    }, [marks]);
+    return report;
+  }
   ```
 
   A value below the stored one (another device read further) is refused by the mark's rise rule, with the message key

@@ -1,10 +1,12 @@
 // The docs' read-mark samples run as written (Opus and Astra, round 1): target §20's `useMarkRead` (what the coding
-// app's frame passes as the transcript's `onShown`), tutorial ch12's active-sessions view's `markRead` and the recipe
+// app's frame passes as the transcript's `onShown`), tutorial ch12's active-sessions view's read mark and the recipe
 // "a mark that only rises", each cut from its document, its types stripped, and run against a real server's `MyMarks`
-// as a person whose read mark is already further: the refusal (`markBelow`) is taken as done, not as the action's
-// error; a newer answer is stored; any other refusal (a session the person isn't present in) stays the action's error.
-// The page's hooks are stand-ins with the same behaviour (`useAction` records a rejection as its error), and
-// `messageOf` reads a refusal's message as `/v1/web`'s does (Node can't load the page's modules).
+// as a person whose read mark is already further: the refusal (`markBelow`) is taken as done, not as an error; a newer
+// answer is stored; any other refusal (a session the person isn't present in) stays an error (the action's, or what the
+// frame reports). The page's hooks are stand-ins with the same behaviour (`useAction` records a rejection as its
+// error, `reportError` the failure it gets; the marks are held, so the effect writes nothing kept), the transcript
+// plugin's `markRead` is its code's, and `messageOf` reads a refusal's message as `/v1/web`'s does (Node can't load the
+// page's modules).
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,6 +20,7 @@ import {
 	MyMarks,
 	type P4Principal,
 	ReadAt,
+	type Reference,
 } from "@earendil-works/p4/v1";
 import { BY } from "../../things/test/kind-server.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -44,32 +47,57 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 	return (error as { details?: { message?: { key: string } } } | undefined)?.details?.message;
 }
 
-/** A sample's surroundings: the page's hooks as stand-ins, the action's last error recorded. */
-function surroundings(marks: unknown, ctx: Ctx<P4Principal>) {
+/** The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`. */
+async function markRead(
+	marks: Reference<typeof MyMarks>,
+	session: string,
+	answeredAt: number,
+	ctx: Ctx<P4Principal>,
+): Promise<void> {
+	try {
+		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
+	} catch (failure: unknown) {
+		if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
+	}
+}
+
+/**
+ * A sample's surroundings: the page's hooks as stand-ins; the last error recorded (the action's, or the one reported)
+ * and every write it started, to wait for.
+ */
+function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
+	const state = { error: undefined as unknown, writes: [] as Promise<unknown>[] };
 	const action = {
-		error: undefined as unknown,
-		done: Promise.resolve(),
 		run(fn: (ctx: Ctx<P4Principal>) => Promise<unknown>) {
-			action.error = undefined;
-			action.done = fn(ctx).then(
-				() => {},
-				(error: unknown) => {
-					action.error = error;
-				},
+			state.writes.push(
+				fn(ctx).catch((error: unknown) => {
+					state.error = error;
+				}),
 			);
 		},
 	};
 	const scope = {
 		useHeld: () => marks,
 		useAction: () => action,
+		useRef: <T>(current: T) => ({ current }),
+		useEffect: (effect: () => void) => effect(),
 		marks,
 		action,
 		MyMarks,
 		ReadAt,
+		BACKGROUND_CONTEXT: ctx,
 		isChordError,
 		messageOf,
+		markRead: (...args: Parameters<typeof markRead>) => {
+			const write = markRead(...args);
+			state.writes.push(write.catch(() => {}));
+			return write;
+		},
+		reportError: (_message: string, failure: unknown) => {
+			state.error = failure;
+		},
 	};
-	return { action, scope };
+	return { state, scope };
 }
 
 /** The samples, each as a function of the session and the value to mark read. */
@@ -85,7 +113,7 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	},
 	{
 		name: "tutorial ch12's markRead",
-		code: () => cut("tutorial/12-an-app.md", "const markRead = (session: string)", "    );"),
+		code: () => cut("tutorial/12-an-app.md", "const waiting = useRef<{ session", "  };"),
 		call: "(session, value) => markRead(session)(value)",
 	},
 	{
@@ -123,14 +151,16 @@ function run(sample: (typeof SAMPLES)[number], target: string, value: number): P
 	return s.n.host.root(
 		async (ctx) => {
 			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
-			const { action, scope } = surroundings(marks, ctx);
+			const { state, scope } = surroundings(marks, ctx);
 			const markRead = runInNewContext(`${stripTypeScriptTypes(sample.code())};\n(${sample.call})`, scope) as (
 				session: string,
 				value: number,
 			) => void;
 			markRead(target, value);
-			await action.done;
-			return action.error;
+			await Promise.all(state.writes);
+			// A rejection's handler (the sample's `catch`) runs a turn after the write settles.
+			await new Promise((resolve) => setImmediate(resolve));
+			return state.error;
 		},
 		context,
 		{ principal: leo },
@@ -145,7 +175,7 @@ async function stored(): Promise<unknown> {
 
 describe("the docs' read-mark samples", () => {
 	for (const sample of SAMPLES) {
-		it(`${sample.name}: read further elsewhere is done, newer stored, another refusal the action's`, async () => {
+		it(`${sample.name}: read further elsewhere is done, newer stored, another refusal an error`, async () => {
 			assert.equal(await run(sample, session, 900), undefined);
 			assert.equal(await stored(), 1200);
 			assert.equal(await run(sample, session, 1500), undefined);
