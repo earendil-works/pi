@@ -183,8 +183,8 @@ type TextSort = Extract<Sort, { readonly by: "name" | "kind" | "where" }>;
 
 /** One view, for one spec. */
 export class View {
-	/** Its key among the open views (its spec's, made once by its opener; a view moved in place takes a new one). */
-	id: string;
+	/** Its key among the open views (its spec's, made once by its opener). */
+	readonly id: string;
 	spec: ViewSpec;
 	readonly state: ViewerState;
 	/**

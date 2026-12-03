@@ -268,8 +268,7 @@ export class Views implements WorldReads {
 	}
 
 	#hold(named: Named, frame: ViewFrame, observer: OrderedValueObserver<Ref>, context: Context): ViewHold {
-		const hold = new ViewHold(this, observer, frame, context);
-		hold.view = this.#viewOf(named, frame);
+		const hold = new ViewHold(this, observer, this.#viewOf(named, frame), context);
 		hold.view.observers.add(hold.told);
 		this.#holds.add(hold);
 		return hold;
@@ -880,22 +879,20 @@ export type ViewFrame = { readonly viewer: ViewSpec["viewer"]; readonly under: s
 
 /**
  * One screen's attachment to a Selection's view (`Views.attach`): its source's observer, told the view's changes as the
- * owner's values (Chord's ordered source with `project`: each call applied at once), what it sees the view as, and the
- * view it reads: what its windows project through.
+ * owner's values (Chord's ordered source with `project`: each call applied at once), and the view it reads: what its
+ * windows project through.
  */
 export class ViewHold {
 	readonly #views: Views;
 	readonly observer: OrderedValueObserver<Ref>;
-	readonly frame: ViewFrame;
-	/** Set by `Views.attach` before it is told anything. */
-	view!: View;
+	readonly view: View;
 	/** Its view's observer: each change one call of its source's observer. */
 	readonly told: (op: ViewOp, rows: readonly Ref[]) => void;
 
-	constructor(views: Views, observer: OrderedValueObserver<Ref>, frame: ViewFrame, context: Context) {
+	constructor(views: Views, observer: OrderedValueObserver<Ref>, view: View, context: Context) {
 		this.#views = views;
 		this.observer = observer;
-		this.frame = frame;
+		this.view = view;
 		this.told = (op, rows) => observer.advance({ kind: "value", value: rows, ops: [op], retired: false }, context);
 	}
 
