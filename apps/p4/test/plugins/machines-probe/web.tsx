@@ -1,5 +1,6 @@
 // The machine picker's probe page (`plugins/environments/test/web.test.ts`; test code): the page's one slot showing
-// what `useMachines` answers for workspace `?w=`, as JSON on `[data-machines]` (`none` while it answers nothing).
+// what `useMachines` answers for workspace `?w=`, as JSON on `[data-machines]` (`none` while it answers nothing); its
+// box kind (`contract.ts`, `server.ts`) gives the machines more names.
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { PageRoot, useMachines } from "@earendil-works/p4/v1/web";

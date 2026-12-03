@@ -46,7 +46,7 @@ export const MachineRow = obj({ id: str(), name: str(), usable: bool(), agentsWo
 
 /**
  * The machines a caller is let in on in `workspace`, of every kind implementing `environments.machine`, whole and live,
- * in id order (the page sorts them by name). For a person or an agent present in `workspace`.
+ * in id order (`useMachines` sorts them by name). For a person or an agent present in `workspace`.
  */
 export const Machines = remote("environments.machines", {
 	version: 1,

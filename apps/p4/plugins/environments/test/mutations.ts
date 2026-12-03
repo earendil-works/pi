@@ -83,6 +83,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MACHINES,
 	},
 	{
+		rule: "useMachines answers the machines by name (in a browser)",
+		file: `${E}/contract.web.ts`,
+		find: "[...machines].sort(compareNames)",
+		replace: "machines",
+		tests: [`${E}/test/web.test.ts`],
+	},
+	{
 		rule: "a row's agentsWork is the Agents party's answer there",
 		file: `${E}/machines.ts`,
 		find: 'return answer?.ticks.includes("work") === true;',

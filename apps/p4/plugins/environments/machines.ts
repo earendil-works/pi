@@ -1,10 +1,10 @@
 // `Machines { workspace }` on the server (target §14): the machine picker's projection. One derive over what the
-// workspace gives the caller and what it gives the Agents party (`givesTo`, the World's per-(workspace, caller) answers,
-// shared with every admission there): every thing the caller is let in on there whose kind implements
+// workspace gives the caller and what it gives the Agents party (`givesTo`, the World's per-(workspace, caller)
+// answers, shared with every admission there): every thing the caller is let in on there whose kind implements
 // `environments.machine` (an uninstalled kind implements nothing, so its things drop out), with the machine rule's
 // answer for the caller and whether the agents may work there. Whole (a workspace has a few machines), in id order:
-// the page sorts by name. No query of its own: a pass per change of either answer map (Chord diffs the derive's value,
-// so a change no row shows, a tick on a notebook, sends nothing).
+// `useMachines` sorts by name. No query of its own: a pass per change of either answer map (Chord diffs the derive's
+// value, so a change no row shows, a tick on a notebook, sends nothing).
 
 import {
 	type Admission,

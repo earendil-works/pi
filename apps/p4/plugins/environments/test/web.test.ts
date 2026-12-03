@@ -1,7 +1,7 @@
 // The environments plugin's page side (`web.tsx`, `contract.web.ts`) in a browser on the real store, at the phone's and
 // the desktop's widths, light and dark: This device shows in What is here with its title and icon; its Settings view's
 // Who may labels the interface's ticks, Use and Work; `useMachines` answers the machines the person is let in on
-// where they are present, nothing where they are not. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// where they are present, by name, nothing where they are not. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ComputerIcon } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ProbeBox } from "../../../test/plugins/machines-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 
@@ -71,6 +72,15 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(JSON.parse(String(rows)), [
 				{ id: device, name: "This device", usable: true, agentsWork: true },
 			]);
+			// By name (`compareNames`: folded, the id breaking ties), whatever the ids' order: four boxes around This device.
+			for (const name of ["zulu box", "Alpha box", "Ärger box", "mango box"])
+				await w.thing(name, { kind: ProbeBox.name, workspace: w.pi });
+			await w.shows(`[data-machines*="zulu box"]`);
+			const named = await w.page.browser.evaluate(`document.querySelector("[data-machines]").dataset.machines`);
+			assert.deepEqual(
+				JSON.parse(String(named)).map(({ name }: { name: string }) => name),
+				["Alpha box", "Ärger box", "mango box", "This device", "zulu box"],
+			);
 			await w.probe("machines", { w: elsewhere });
 			await w.shows(`[data-machines="none"]`);
 			assert.deepEqual(w.page.browser.errors, []);
