@@ -26,7 +26,7 @@ import {
 	useRefState,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createElement } from "react";
+import { type ComponentType, createElement, type ReactNode } from "react";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -48,6 +48,12 @@ export type ThingViewProps<K extends AnyKind = AnyKind, R = undefined> = {
 	readonly ref: Reference<K["contract"]>;
 	readonly route: ViewRoute<R>;
 };
+
+/**
+ * What a kind's Settings part gets: a view's props, and whether to show the values only (`readOnly`: the screen showing
+ * it writes elsewhere, as a level's settings screen does for a thing from above, target §20 rule 2).
+ */
+export type ThingSettingsProps<K extends AnyKind = AnyKind> = ThingViewProps<K> & { readonly readOnly: boolean };
 
 /**
  * One way to look at things of a kind: its id, its title under "Open with", where it sits, its component, and the
@@ -86,7 +92,7 @@ export type ThingPageParts<K extends AnyKind, Rs extends readonly unknown[] = re
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly views: ThingViews<K, Rs>;
-	readonly Settings?: ComponentType<ThingViewProps<K>>;
+	readonly Settings?: ComponentType<ThingSettingsProps<K>>;
 	readonly Make?: ComponentType<MakeProps<InputOf<K>>>;
 };
 
@@ -98,6 +104,9 @@ type InputOf<K> = K extends { readonly "~input"?: infer I } ? I : never;
 
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
 export type ThingTarget = { readonly workspace: string; readonly thing: string };
+
+/** What an embedding hands a thing's Settings part: where the thing shows, and whether to show its values only. */
+export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
 
 /** What a host hands a thing's view: where the thing shows, and the view's route (its value of its own shape). */
 export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown> };
@@ -116,7 +125,7 @@ export type ThingPage = {
 	readonly title?: MessageData;
 	readonly Icon?: ComponentType;
 	readonly views: readonly HostedEntry<HostedThingProps>[];
-	readonly Settings?: ComponentType<ThingTarget>;
+	readonly Settings?: ComponentType<SettingsPartTarget>;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
 };
 
@@ -295,29 +304,47 @@ function holding<K extends AnyKind, R>(
 	follow?: Follow<K["contract"]>,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
-		const held = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), { follow });
-		const errorText = useErrorText();
-		switch (held.kind) {
-			case "loading":
-				return null;
-			case "denied":
-			case "refused":
-				return createElement("p", { role: "status" }, errorText(held.error));
-			case "ready":
-				return createElement(View, { workspace, thing, ref: held.ref, route });
-		}
+		return useHeldDraw(Kind, workspace, thing, follow, (ref) => createElement(View, { workspace, thing, ref, route }));
 	};
 }
 
-/** A kind's Settings part, holding the thing: it has no piece of its own, so it gets the route of no segments. */
+/**
+ * A kind's Settings part, holding the thing: it has no piece of its own, so it gets the route of no segments; and
+ * whether its embedding shows its values only.
+ */
 function holdingSettings<K extends AnyKind>(
 	Kind: K,
-	Settings: ComponentType<ThingViewProps<K>>,
-): ComponentType<ThingTarget> {
-	const Held = holding(Kind, Settings);
-	return function HeldSettings(target: ThingTarget) {
-		return createElement(Held, { ...target, route: NO_ROUTE });
+	Settings: ComponentType<ThingSettingsProps<K>>,
+): ComponentType<SettingsPartTarget> {
+	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
+		return useHeldDraw(Kind, workspace, thing, undefined, (ref) =>
+			createElement(Settings, { workspace, thing, ref, route: NO_ROUTE, readOnly }),
+		);
 	};
+}
+
+/**
+ * Thing `thing` of `Kind` held as the person with the followed members `follow` names: nothing while it loads, the
+ * denial's text when denied, else `draw`.
+ */
+function useHeldDraw<K extends AnyKind>(
+	Kind: K,
+	workspace: string,
+	thing: string,
+	follow: Follow<K["contract"]> | undefined,
+	draw: (ref: Reference<K["contract"]>) => ReactNode,
+): ReactNode {
+	const held = useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), { follow });
+	const errorText = useErrorText();
+	switch (held.kind) {
+		case "loading":
+			return null;
+		case "denied":
+		case "refused":
+			return createElement("p", { role: "status" }, errorText(held.error));
+		case "ready":
+			return draw(held.ref);
+	}
 }
 
 /** The route of a part with no piece of its own: no value, nothing follows, nothing to change. */

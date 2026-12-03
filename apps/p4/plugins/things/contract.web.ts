@@ -75,6 +75,7 @@ export {
 	type ThingPage,
 	type ThingPageParts,
 	ThingPages,
+	type ThingSettingsProps,
 	type ThingTarget,
 	type ThingView,
 	type ThingViewProps,

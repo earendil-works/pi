@@ -198,6 +198,7 @@ export {
 	type ThingHold,
 	ThingPart,
 	type ThingPartProps,
+	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
 	useAction,

@@ -1,8 +1,8 @@
-// A kind's parts embedded (`thing-part.ts`): `ThingPart` finds the thing's kind where it sits (`useLocate`, the
-// World's over the real store) and renders that kind's part as its plugin registered it (notes' Settings and its view,
-// holding the thing as the person); nothing for a part the kind doesn't have, a bare row, or a thing not located; `part`
-// typed by a given kind's declared views. `KindMake` renders a kind's make step and hands its input on. Browser cases skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// A kind's parts embedded (`thing-part.ts`): `ThingPart` finds the thing's kind where it sits (`useLocate`, the World's
+// over the real store) and renders that kind's part as its plugin registered it (notes' Settings and its view, holding
+// the thing as the person; the Settings part without its writes when `readOnly`); nothing for a part the kind doesn't
+// have, a bare row, or a thing not located; `part` typed by a given kind's declared views. `KindMake` renders a kind's
+// make step and hands its input on. Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,7 +25,7 @@ describe("ThingPart's part, typed", () => {
 });
 
 describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
-	it("ThingPart renders the located kind's part; nothing for an unknown part, a bare row or no answer; KindMake its step", async () => {
+	it("ThingPart renders the located kind's part (read-only when asked); nothing for an unknown part, a bare row or no answer; KindMake its step", async () => {
 		const w = await pageWorld({ plugins: PLUGINS });
 		const { browser } = w.page;
 		const shown = `document.querySelector("[data-part]").children.length > 0`;
@@ -40,6 +40,11 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			const plans = await w.thing("Plans");
 			await part(plans, "Settings");
 			await browser.wait(shown);
+			// Anna writes the notebook: its order is a dropdown; shown read-only, the order as text.
+			const writes = `document.querySelector("[data-part] button") !== null`;
+			await browser.wait(writes);
+			await w.probe("part", { t: plans, part: "Settings", readOnly: "" });
+			await browser.wait(`${shown} && !(${writes})`);
 			await part(plans, "notes.notes");
 			await browser.wait(shown);
 			await part(plans, "notes.other");

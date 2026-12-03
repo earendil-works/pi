@@ -22,20 +22,25 @@ export type ThingPartProps<K extends AnyKind = AnyKind> = {
 	readonly thing: string;
 	/** `"Settings"`, or one of the kind's view ids. */
 	readonly part: "Settings" | ViewIdsOf<K>[number];
+	/** The Settings part shows its values and offers no write (a level's settings screen showing a thing from above). */
+	readonly readOnly?: boolean;
 };
 
 /**
- * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person: nothing while it loads, for a thing
- * not let in (a bare row) or not available here, and for a part the kind doesn't have.
+ * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`):
+ * nothing while it loads, for a thing not let in (a bare row) or not available here, and for a part the kind doesn't
+ * have.
  */
-export function ThingPart<K extends AnyKind>({ workspace, thing, part }: ThingPartProps<K>): ReactNode {
+export function ThingPart<K extends AnyKind>({ workspace, thing, part, readOnly }: ThingPartProps<K>): ReactNode {
 	const located = useLocate({ workspace, thing });
 	const pages = useRegistry(ThingPages);
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
 	if (!located.row.letIn) return null;
 	const entry = pages?.get(located.row.kind)?.value;
 	if (part === "Settings")
-		return entry?.Settings === undefined ? null : createElement(entry.Settings, { workspace, thing });
+		return entry?.Settings === undefined
+			? null
+			: createElement(entry.Settings, { workspace, thing, readOnly: readOnly === true });
 	const view = entry?.views.find((candidate) => candidate.view === part);
 	return view === undefined ? null : createElement(EmbeddedView, { view, workspace, thing });
 }

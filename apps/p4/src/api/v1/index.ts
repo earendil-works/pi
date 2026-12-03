@@ -104,6 +104,7 @@ export {
 } from "../../../plugins/things/interface.ts";
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
+export { KindView, ThingKindsView } from "../../../plugins/things/kinds-view.ts";
 export {
 	AgentsPage,
 	AgentsPicker,

@@ -1,11 +1,11 @@
 // The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one hook
 // or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children` (the workspace's
 // hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
-// probe's Selection, `since=`; `part`: `ThingPart` of thing `t=` with `part=`; `make`: `KindMake` of `kind=`), on the
-// workspace `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`),
-// its answer as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate
-// away, replace the address in place, and go to a new entry showing the archived fold again (page-wide with
-// `screen=p4.page`), each keeping `w=`. Test code: plain elements.
+// probe's Selection, `since=`; `part`: `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`:
+// `KindMake` of `kind=`), on the workspace `w=`, with the filters the test sets in its params (`of=notes`,
+// `from=above`, `purpose=...`, `query=...`), its answer as JSON (and a button for a paged list's `more`); the screen's
+// id (`useScreenId`); buttons that navigate away, replace the address in place, and go to a new entry showing the
+// archived fold again (page-wide with `screen=p4.page`), each keeping `w=`. Test code: plain elements.
 
 import { defineFacet, defineThing, NotesKind, obj, str } from "@earendil-works/p4/v1";
 import {
@@ -129,7 +129,12 @@ function Probe({ probe, query, w }: { readonly probe: string; readonly query: UR
 		case "part":
 			return (
 				<div data-part>
-					<ThingPart workspace={w} thing={t} part={query.get("part") ?? "Settings"} />
+					<ThingPart
+						workspace={w}
+						thing={t}
+						part={query.get("part") ?? "Settings"}
+						readOnly={query.has("readOnly")}
+					/>
 				</div>
 			);
 		case "make":
