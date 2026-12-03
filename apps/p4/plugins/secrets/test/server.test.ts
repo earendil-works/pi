@@ -16,6 +16,7 @@ import { OneThing, type ServerRuntime as Runtime, ServerRuntime, VaultBackends }
 import { eventually, within } from "../../../test/until.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { FileVaultKind } from "../contract.ts";
+import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import secretsServer from "../server.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
@@ -52,6 +53,9 @@ describe("the secrets server facet", () => {
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
 		const running = await testWorld(t, () => dataDir);
+
+		// The production facet serves its private encrypted-value store before public Secrets operations begin using it.
+		await running.host.get(EncryptedValueStore, {}, context);
 
 		// Secrets maintains the built-in file vault as its one canonical thing.
 		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);

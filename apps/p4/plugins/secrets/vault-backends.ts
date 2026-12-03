@@ -46,9 +46,11 @@ export function serveVaultBackends(host: FacetHost<P4Principal>): void {
 }
 
 const ERRORS = {
+	item_missing: "Secret value is missing",
 	key_missing: "Secret vault key is missing",
 	access_denied: "Secret access denied",
 	vault_failed: "Secret vault failed",
+	changed: "Secret value changed",
 } as const;
 
 type SecretErrorCode = keyof typeof ERRORS;
@@ -58,7 +60,7 @@ export function secretError(code: SecretErrorCode): PluginError {
 	return new PluginError(`secrets.${code}`, ERRORS[code]);
 }
 
-/** Preserves a recognized Secrets error and replaces every other thrown value with `secrets.vault_failed`. */
+/** Preserves an allowed backend error and replaces every other thrown value with `secrets.vault_failed`. */
 export function sanitizeVaultError(error: unknown): PluginError {
 	try {
 		if (error instanceof PluginError) {
