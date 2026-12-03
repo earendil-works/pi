@@ -4,6 +4,7 @@
 // covered after each event, and which `hello` and `values` the app sends, by number. The traces start as a host does:
 // the page covered, the values measured, the numbers at 0 (`Host`).
 import Foundation
+import JavaScriptCore
 import Testing
 import WebKit
 @testable import PiKit
@@ -12,9 +13,14 @@ import WebKit
 	/// The fixture's cases, as JSON objects.
 	private let cases: [String: Any]
 
+	/// The cases read by JavaScriptCore and handed over as WebKit hands a page's message (`NSNumber`, `NSString`,
+	/// dictionaries and arrays): Foundation's JSON reader refuses the lone surrogates a JavaScript string may hold and
+	/// a page may post (the cases' titles of 256 lone surrogates).
 	init() throws {
-		let data = try Data(contentsOf: hostBridgeFixture.appending(path: "conformance.json"))
-		cases = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+		let json = try String(contentsOf: hostBridgeFixture.appending(path: "conformance.json"), encoding: .utf8)
+		let context = try #require(JSContext())
+		let parse = try #require(context.objectForKeyedSubscript("JSON")?.objectForKeyedSubscript("parse"))
+		cases = try #require(parse.call(withArguments: [json])?.toObject() as? [String: Any])
 	}
 
 	@Test func theAppReadsEachPageMessageAsTheCaseExpects() throws {
