@@ -72,10 +72,13 @@ session workers           one process per session: host at Session({ id }), its 
   wrap that adapts the link keeps the inner start's `refused`, called on its own object. The `runner` plugin forks
   one process per session, its directory `<data directory>/workers/<session id>` (ids are the sessions plugin's UUIDs). A worker
   stops itself once it was idle for its idle time (the runner's worker facet: no holds, calls, jobs or lingering
-  objects, and every `WorkerBusy` count 0; the harness contributes "a run is active"); its store's commits settle
-  first.
-  A crashed worker fails its session until `retry` or an apply. After a server restart the sessions plugin's waker
-  starts the workers of every `working` session. One worker per session store: a worker takes its session's lock
+  objects, and every `WorkerBusy` count 0; the harness contributes "a run is active or a Durable sleep armed"); its
+  store's commits settle first. A runner's `stored(context)` and `remove(id, context)` let their caller go at its
+  context's abort while their work goes on, and delete nothing after it, so a caller never waits on a replaced runner.
+  A crashed worker fails its session until `retry` or an apply. Whenever the runner the route uses changes (the
+  server's start, a reload of the runner plugin, a wrap's change), the sessions plugin's start pass sweeps the data of
+  sessions gone and starts every session whose agent thing's row says it had work or a sleep pending (target §9,
+  "Keeping a session's work going"). One worker per session store: a worker takes its session's lock
   (Chord's `processLock`, named `p4-session:<data directory>/workers/<id>` by the runner; the kernel owns it, so a
   killed worker leaves nothing behind) before it opens the store, so a successor (after a server's crash, or a reload
   of the runner) waits until the previous worker exited.
@@ -107,21 +110,26 @@ path out of its own folder is a build error. A built-in kind re-exported by `/v1
 Missing today (ask Mario, `process.md`): `withoutAbortSignal` and `pluginFile` are not exported; there is no
 `terminal` facet kind yet.
 
-## The shape of a plugin (p3's sessions plugin, `apps/p3/plugins/sessions/`, until p4's sessions item)
+## The shape of a plugin (p4's sessions plugin, `apps/p4/plugins/sessions/`)
 
 A feature people or the agent use is a kind of thing: it follows `kind-pattern.md`, file by file, with notes as the
 example to copy. This section shows the Chord side every plugin with a store has (contracts per audience, the store,
-views that forward, lists) on the sessions plugin, a workspace kind with objects of its own.
+the kind served from it, worker-only objects) on the sessions plugin: a workspace kind (the session) with a fixed
+thing (the agent thing) that owns the session's data in its own store.
 
 ```text
-package.json         { "name": "@earendil-works/p3-sessions", "private": true, "type": "module" }
-contract.ts          contracts every facet imports (one per audience): the kinds, the worker's objects
-contract.server.ts   the store's contract, for server facets only
-server.ts            the server facet: the store, the kinds (`session.ts`, `defaults.ts`), the waker, the facts
-worker.ts            the worker facet: the session's worker object, the holding of what the agent is given
-web.tsx              the web facet: the kind's icon and create step on the page
-test/session.test.ts the plugin tier test of the session kind (on the things plugin's world); end-to-end cases
-                     sit in the tests of the whole (`testServer`)
+package.json         { "name": "@earendil-works/p4-sessions", "private": true, "type": "module" }
+contract.ts          the shared names every facet imports: the kinds, the worker's objects on the server (`OwnAgent`)
+contract.worker.ts   a registry for worker facets only (`SessionAgents`)
+tables.ts            the store's tables
+store.ts             the store (`AgentStore`, a `local`: server code of this plugin only), every write in it
+agent-thing.ts       the agent kind served from the store (`thingServer`); session.ts, the session workspace kind
+own-agent.ts         the worker's object on the server: its settings, its fenced reports
+facts.ts, start-pass.ts, sweep.ts   objects of the host's life: the row facts' publisher, the start pass, its sweep
+server.ts            the server facet: one call per concept above
+holding.ts, settings.ts, reporter.ts, start.ts   the worker's side; worker.ts, the worker facet
+web.tsx              the web facet: the kinds' titles and icons, the defaults' form (defaults-form.tsx)
+test/                one test file per source file (plugin tier, `testPlugin`); route.test and walk.test end to end
 ```
 
 **One audience per contract.** The owner, a session's worker and the server never share a contract; what some callers
@@ -132,81 +140,115 @@ Chord's `plugin-authoring.md`, "What a plugin may import"; a tick is named unlik
 own session gets its own contract.
 
 ```ts
-// kind.ts: the session kind. A session is a session workspace (a kind of the things plugin): its ticks are its rights,
-// its row a state member for everyone let in, Manage gives the changes. contract.ts holds what it is as data.
-export const SessionKind = defineWorkspace("sessions.session", { version: 2, leaf: true, makers: "anyone",
-	state: { row: SessionRow, detail: SessionDetail },
-	methods: { archive: method(), restore: method(), setModel: …, moveLocation: … },   // its name: Configure in the parent
+// contract.ts: the agent thing. Its state is the session's data, read by whoever is let in on A; Configure gives the
+// choices' writes. One per session, made by the session's make (`makers: "plugin"`, `workspaces: "one"`).
+export const AgentKind = defineThing("sessions.agent", { version: 1, makers: "plugin", workspaces: "one",
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),     // what the session's `making` resolved
+	state: { conversations: listOf(ConversationInfo), model: ModelChoiceOrNull, location: LocationOrNull,
+		settings: arr(ConversationSetting) },
+	methods: { setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })), … },
 	// Send and Stop include Read: an editing tick gives the reading one (target §3).
-	ticks: { read: { label: messages.message("tickRead") }, send: { …, for: "people", gives: ["read"] },
-		stop: { …, for: "people", gives: ["read"] },
-		manage: { …, for: "people", gives: ["detail", "archive", "restore", "setModel", "moveLocation"] } },
-	defaultTicks: { agents: [MAKE_ANY], everyone: ["read", "send"], guests: ["read"] },
-	create: { input: obj({ location: opt(Location) }) } });
+	ticks: { read: { label: messages.message("tickRead"), for: "all" }, send: { …, for: "people", gives: ["read"] },
+		configure: { …, for: "all", gives: ["setModel", "moveLocation", "setCompaction"] }, … },
+	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] } });
 
-// contract.ts: what the plugin's facets and other plugins import (the worker's own facts among them)
-export const SessionFacts = remote("sessions.facts", { version: 2, params: {}, hostAddress: () => Server(),
-	state: { session: union([SessionRow, nul()]), detail: SessionDetail },
-	methods: { report: method(obj({ state: SessionState })), moveLocation: method(ConversationLocation) } });
+// contract.ts: the session's worker's object on the server, its own audience (admitted for that worker only)
+export const OwnAgent = remote("sessions.own-agent", { version: 1, params: { session: str() },
+	hostAddress: () => Server(), admission: obj({}),
+	state: { settings: union([FollowedSettings, nul()]) }, methods: { report: method(Report, ReportAnswer) } });
 
-// contract.server.ts: the store, for server facets only; other objects read its named queries
-export const SessionsStore = local("sessions.store", { version: 2, params: {}, members: {
-	sessions: queries(SessionRow, { one: obj({ id: str() }) }),
-	moved: keyed(SessionDetail, Session),                             // a document per session, read whole
-	insert: method(obj({ id: str(), location: opt(Location), model: … })), archive: …, report: …, working: … } });
+// store.ts: the store, for this plugin's server code only; every other object reads its named queries
+export const AgentStore = local("sessions.store", { version: 1, params: {}, members: {
+	agents: queries(AgentRow, { one: obj({ agent: str() }), ofSession: obj({ session: str() }), pending: obj({}), … }),
+	insert: method(obj({ agent: str(), session: str(), model: ModelChoiceOrNull, location: StartLocation })),
+	report: method(obj({ session: str(), incarnation: str(), report: Report }), ReportAnswer), … } });
 ```
 
 **The store owns the table; every write goes through it; reads are named queries.**
 
 ```ts
-const RowsV1 = defineTable("sessions.sessions", { version: 1, columns: { id: …, environment: str(), … }, key: ["id"],
-	indexes: { working: ["state", "archivedAt"] } });                     // one index per query's order
-// A changed definition is a new version: stored rows migrate (a lasting deploy's data survives updates), never edited.
-const Rows = evolveTable(RowsV1, (t) => t.rename("environment", "machine"));
+// tables.ts
+export const Agents = defineTable("sessions.agents", { version: 1, columns: AGENT_COLUMNS, key: ["agent"],
+	indexes: { by_session: ["session"], pending: ["pending", "agent"] } });   // one index per query's order
+// Once a Pi runs on it, a changed definition is a new version (`evolveTable`): stored rows migrate, never edited.
 
-host.serve(SessionsStore, (_params, self) => {
-	const rows = self.table(Rows);
-	const update = (id, change, ctx) => self.tx(async (tx) => {
-		const key = { id: Session({ id }) };
-		if ((await tx.get(rows, key)) === undefined) throw invalid("args", `sessions: no session ${id}`);
-		tx.update(rows, key, change);                                // an update names its columns: readers that need none skip
+// store.ts
+host.serve(AgentStore, (_params, self) => {
+	const agents = self.table(Agents);
+	/** Runs `change` while agent thing `agent`'s row is there (it went: nothing written). */
+	const onRow = (agent, change, ctx) => self.tx(async (tx) => {
+		if ((await tx.get(agents, { agent })) === undefined) return null;
+		await change(tx);                       // an update names its columns: readers that need none skip
 		return null;
 	}, ctx);
 	return {
-		sessions: self.queries(rows, { map: shown }, {
-			one: ({ id }) => query(Rows).where((s) => eq(s.id, Session({ id }))),   // the key
+		agents: self.queries(agents, { map: agentRowOf }, {
+			one: ({ agent }) => query(Agents).where((row) => eq(row.agent, agent)),                       // the key
+			pending: () => query(Agents).where((row) => eq(row.pending, 1)).orderBy((row) => row.agent),  // index `pending`
 		}),
-		archive: ({ session }, ctx) => update(session, { archivedAt: Date.now() }, ctx),
-		// insert, restore, report, working …
+		setModel: ({ agent, conversation, model }, ctx) => onRow(agent, async (tx) => { … }, ctx),
+		// insert, remove, moveLocation, setCompaction, report (through the fence) …
 	};
 });
 ```
 
-**A kind is `serveThing`: its object for one caller, its hooks; a worker follows its row with `self.liveQuery`.**
+**A kind is `thingServer`: its object for one caller over the store, and its hooks.** The things layer admits the
+caller; the object only reads and writes. A thing whose state no tick gives returns watchables (`self.liveQuery`,
+`self.derive`, `self.list`), not builders.
 
 ```ts
-serveThing(host, SessionKind, {
-	implement: ({ thing: session }, _admitted, self) => ({        // the things plugin admitted the caller
-		row: self.derive([sessionRow(session, self)], ([row]) => row ?? missing(session)),
-		archive: async (ctx) => { await store.archive({ session }, ctx); return null; },   // Manage only: Chord keeps it
-		// restore, setModel …                                                          // from the others
-	}),
-	// Before the workspace's commit: the row, and what the nearest session defaults say of the new workspace.
-	create: async ({ thing, input, by, workspace }, ctx) => { … return { defaultTicks, showsPeople, view }; },
-	delete: async (session, ctx) => (await ctx.get(SessionsStore, {})).remove({ session }, ctx),
-});
-
-host.serve(SessionFacts, (_params, principal, self) => {
-	if (principal.kind !== "worker") throw forbidden("sessions: a session's worker only");
-	return { session: sessionRow(principal.session, self), detail: store.moved.at(Session({ id: principal.session })), report: …,
-		moveLocation: … };                                                // live queries of the store; writes through it
+// agent-thing.ts
+thingServer(host, AgentKind, {
+	implement: ({ thing, workspace, caller, self }) => {
+		const store = self.get(AgentStore, {});
+		const runtime = self.registry(ServerRuntime);
+		const row = self.liveQuery(store.agents.one, { agent: thing }, { first: 1 });
+		return {
+			conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]], WHOLE).value,
+			model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
+			setModel: async (args, ctx) => {                    // the checks beyond the tick, before the store's write
+				if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);
+				return store.setModel({ agent: thing, ...args }, ctx);
+			},
+			// location, settings, moveLocation, setCompaction …
+		};
+	},
+	// Before the session's one commit: A's row and the session's own folder. A refused make runs `deleted`.
+	making: async ({ thing, workspace, input }, ctx) => {
+		await (await ctx.get(AgentStore, {})).insert({ agent: thing, session: workspace, ...input }, ctx);
+	},
+	// A went with its session: the worker stopped and its data deleted, then A's rows (a failure keeps them: retried).
+	deleted: async (thing, ctx) => {
+		await (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx);
+	},
 });
 ```
 
+**A worker's own object admits by who it is and by a live answer; its members are the store's live queries.**
+
+```ts
+// own-agent.ts
+host.serve(OwnAgent, ({ session }, _principal, _admitted, self) => {
+	const store = self.get(AgentStore, {});
+	const facts = self.get(FactsPublisher, {});
+	const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
+	const chosen = …;                                      // the conversations' choices of A's row, likewise
+	return {
+		settings: self.derive([row, chosen], ([{ rows }, { rows: conversations }]) => …),
+		report: async (report, ctx) => {                     // the worker's incarnation is Chord's, never the report's
+			const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);
+			if (answer.kind === "applied") await facts.publish({ session }, ctx);
+			return answer;
+		},
+	};
+}, { admit: admitOwnAgent });   // that session's worker, while the session is a workspace of the World (`Gives`)
+```
+
 **Helpers in the API:** `contribute(host, name, register)` makes an object that only contributes, when a contribution
-needs a reference or a native. p3's `forward(store, Remote, own?)` (a view's members filled from a store by the remote
-contract's names) is not in p4's API: `thingServer` replaces that pattern; never derive a public contract from a store
-(it would publish whatever internal member is added next).
+needs a reference or a native (the sessions plugin's start pass, its holding and settings follower on the worker). p3's
+`forward(store, Remote, own?)` (a view's members filled from a store by the remote contract's names) is not in p4's
+API: `thingServer` replaces that pattern; never derive a public contract from a store (it would publish whatever
+internal member is added next).
 
 ## Rules
 
@@ -423,3 +465,6 @@ are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarne
 | A write decided from the cached rows a refusal that must hold for archived rows too (unlinking a fixed thing): an archive takes its rows out of the caches, so the check saw nothing and the write went on | read the fact from the row the write itself reads (the persisted thing beside its link); the caches hold live rows only (ERNDL-1249) |
 | A World view's attachment handed Chord a class method as its `detach`: Chord's ordered source keeps `detach` and calls it alone, so `this` was undefined and every idle children list reported `follow_failed` | what Chord calls back alone is a property (an arrow function), never a method; a test calls it with no `this` (ERNDL-1409) |
 | The page's view host provider imported by path in the things plugin's facet: the facet's copy of the context was not the one `/v1/web` handed every view, so `useViewHost` never saw it | a context the page shares comes through `/v1/web` in every facet, never by path (as `InHostedView`) |
+| A contribution object declared the server object it reads (`self.get(OwnAgent, ...)`): an object contributes only once what it declares is live, so until the server answered the registry had no entry and the harness, reading none, went on without it | hold that object inside the object's routine (`self.onLive`: `host.hold`, released when the routine ends), so the contribution stands from the facet's load and says "not yet" itself (the sessions plugin's holding and settings follower, ERNDL-1250) |
+| A hand-made barrier between the start pass's starts and its sweep (a turn per runner, a cursor, a cancel per turn) for an order nothing required | state the invariant that makes the order needless (the sweep deletes only sessions with no agent thing's row; every start is of a session with one) and test it; build a barrier only for a rule that needs one (ERNDL-1250) |
+| A form's save, once answered, cleared each field whose value equalled what it sent: an edit made while the save was under way, back to that value, was lost | number each edit; an answer clears a field only while its edit is the one that save sent (the session defaults' form, ERNDL-1250) |

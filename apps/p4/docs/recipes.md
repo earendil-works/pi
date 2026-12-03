@@ -45,7 +45,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
 - [ERNDL-1249 p4: fixed things, private creation and requires](https://linear.app/earendil/issue/ERNDL-1249): a private
   workspace; a fixed thing in a workspace; a make that needs another thing.
 - [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250): the session's agent
-  thing as a fixed thing; making a thing from an agent.
+  thing as a fixed thing, owning a session's data in its kind's own store; a worker's fenced reports; the start pass;
+  an interface-wide part held at the binding of its version.
 - [ERNDL-1267 p4: transcript reimplemented](https://linear.app/earendil/issue/ERNDL-1267): a tool card.
 - [ERNDL-1280 p4: Requests: thing_request and the inbox](https://linear.app/earendil/issue/ERNDL-1280): asking a person
   for a thing.

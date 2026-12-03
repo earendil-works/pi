@@ -152,8 +152,10 @@ the harness, the coding tools and a subagent tool: never compare the two.
   the facet's start, 71.2, 73.6 and 71.0 MiB with none; V8's heap 40.5 to 40.6 MiB against 37.7 to 38.3.
   `bench/providers.ts` records a worker's heap with one provider's request code against all of them, and what the
   model lists cost per session.
-- **Many workers at once** (p3; p4's sessions item brings the start pass): the start pass starts the worker of every
-  working or sleeping session after a restart, a sleeping session keeps its worker up until its sleep is due, and
+- **Many workers at once** (the start pass, [ERNDL-1250 p4: The agent thing and
+  SessionAgent](https://linear.app/earendil/issue/ERNDL-1250)): whenever the runner changes (a restart, a reload of the
+  runner plugin), the start pass starts the worker of every working or sleeping session, at most four at once, so a Pi
+  with many sessions doesn't fork them in one moment; a sleeping session keeps its worker up until its sleep is due, and
   nothing caps live workers. On Android that meets the 32-child-process limit unless it is lifted (`testing.md`,
   Android).
 - **Telemetry:** a healthy turn should store no spans; at most 1 KB of metrics per process per 10 s; the store

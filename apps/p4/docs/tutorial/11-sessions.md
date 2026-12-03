@@ -1,9 +1,9 @@
 # 11 · Sessions: a workspace with agents in it
 
-This chapter teaches sessions as decided: the agent thing as [ERNDL-1250 p4: The agent thing and
-SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) builds it (planned), made as a fixed thing in the session's
-own make commit (target §8, "Things a workspace is made with"). None of the sessions part is built yet: main has no
-sessions plugin, agent kind or session workspace kind (target §9).
+This chapter teaches sessions as built: the agent thing as [ERNDL-1250 p4: The agent thing and
+SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) built it in the sessions plugin, made as a fixed thing in
+the session's own make commit (target §8, "Things a workspace is made with", §9). Archiving subagents comes with
+ERNDL-1266 (planned).
 
 ## The use case
 
@@ -104,12 +104,12 @@ Read without Send on A.
 | Send (`send`) | people | write to the agents; includes Read |
 | Stop (`stop`) | people | stop a run; includes Read |
 | Configure (`configure`) | people and agents | `setModel`, `moveLocation`, `setCompaction`; no Read |
-| Archive subagents (`archive`) | people and agents | `archiveAgent`: a subagent leaves the list and stops its work |
+| Archive subagents (`archive`, ERNDL-1266, planned) | people and agents | `archiveAgent`: a subagent leaves the list and stops its work |
 
-A's defaults: Everyone here Read and Send, a share's guests Read, the agents `configure` and `archive`. The maker gets
-every tick. Archiving the session itself is not a tick on A: it is the parent's, like any workspace's (chapter 13). A
-also keeps the session's data in its kind's own store: what people and agents chose, what the worker reported, and the
-session's own folder.
+A's defaults: Everyone here Read and Send, a share's guests Read, the agents `configure` (and `archive`, with
+ERNDL-1266). The maker gets every tick. Archiving the session itself is not a tick on A: it is the parent's, like any
+workspace's (chapter 13). A also keeps the session's data in its kind's own store: what people and agents chose, what
+the worker reported, and the session's own folder.
 
 **Send is every message.** A turn, a steering message while a run goes on and a queued follow-up all need Send, and
 Send includes Read, as an editing tick includes the reading one (chapter 3): nobody writes to agents whose transcripts
@@ -127,6 +127,12 @@ worker. Lists don't read A at all: they read the session's row in the things lay
 after its commits (chapter 12).
 The worker's own objects (the transcript, the conversations) stay on the worker and check their caller's ticks on A,
 method by method (Read, Send, Stop).
+
+**The worker keeps its work going.** The session's worker reports what its agents do through `OwnAgent`, one report at
+a time, fenced by the worker's incarnation and a `seq` the server keeps, and stays up while a run goes on or a Durable
+sleep is armed, its own timer waking the sleep. The server starts a worker only when it could have lost it: whenever the
+runner changes (the server's start, a reload of the runner plugin, a wrap over it), one pass starts every session whose
+row says it was working or sleeping, after a sweep deletes what workers of removed sessions left behind.
 
 *Who holds what: S and A on the server, the conversations on the worker, which checks every caller's ticks on A.*
 
@@ -254,14 +260,13 @@ export const AgentKind = defineThing("sessions.agent", {
   input: obj({ model: ModelChoiceOrNull, location: StartLocation }),   // S's resolved start values, from S's `making`
   state: {
     conversations: listOf(ConversationInfo),         // main and subagents' not archived: name, model, run state, ...
-    archivedConversations: listOf(ConversationInfo), // the archived subagents': a fold, read only while open
+    // archivedConversations: listOf(ConversationInfo), the archived subagents': a fold (ERNDL-1266, planned)
     model: ModelChoiceOrNull,          // new top-level conversations start with it
     location: LocationOrNull,          // and work there
     settings: arr(ConversationSetting),// chosen per conversation: model, location, compaction
   },
   methods: {
-    more: method(obj({ list: oneOf("agents", "archived") })),
-    archiveAgent: method(obj({ conversation: ConversationKey, archived: bool() })),
+    // archiveAgent: method(obj({ conversation: ConversationKey, archived: bool() })) (ERNDL-1266, planned)
     setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
     moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationOrNull })),
     setCompaction: method(obj({ conversation: ConversationKey, compaction: union([CompactionSettings, nul()]) })),
@@ -271,9 +276,9 @@ export const AgentKind = defineThing("sessions.agent", {
     send: { label: m("tickSend"), for: "people", gives: ["read"] },   // Send includes Read
     stop: { label: m("tickStop"), for: "people", gives: ["read"] },   // Stop includes Read
     configure: { label: m("tickConfigure"), for: "all", gives: ["setModel", "moveLocation", "setCompaction"] },
-    archive: { label: m("tickArchiveAgents"), for: "all", gives: ["archiveAgent"] },   // "Archive subagents"
+    // archive: { label: m("tickArchiveAgents"), for: "all", gives: ["archiveAgent"] } (ERNDL-1266, planned)
   },
-  defaultTicks: { everyone: ["read", "send"], agents: ["configure", "archive"], guests: ["read"] },
+  defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },   // "archive": ERNDL-1266
 });
 ```
 
@@ -291,33 +296,36 @@ export const AgentKind = defineThing("sessions.agent", {
   conversation keeps the one it has. Nothing is resolved at a send; a send waits until the worker has applied the
   current settings.
 
-### `sessions/server.ts`: resolving the input, naming A
+### `sessions/session.ts`, `sessions/agent-thing.ts`: resolving the input, naming A
 
-The sessions plugin's server part, in shape (the resolving follows the tables above):
+The sessions plugin's server part (the resolving follows the tables above):
 
 ```ts
-// excerpt: sessions/server.ts
-// the session workspace kind's hook, in shape: S writes no data of its own
+// excerpt: sessions/session.ts
+// the session workspace kind's hook: S writes no data of its own
 workspaceServer(host, SessionWorkspace, {
-  making: async ({ workspace, parent, input, by }, ctx) => {
-    const resolved = await resolveStart(parent, input, by, ctx);          // nearest defaults as the server, start table
+  making: async ({ parent, input, by }, ctx) => {
+    const defaults = await nearestDefaults(parent, ctx);                  // the nearest defaults, read as the server
+    const model = input.model === undefined ? defaults.model : input.model;   // shared and opensWith likewise
+    const start = await startLocation({ parent, asked: input.location, preset: defaults.location, by }, ctx);
     return {
       // rechecked after this await: the maker's Use (Work for an agent) on the start machine, the model still offered
-      requires: requirements(parent, resolved, by),
-      ...(resolved.shared ? {} : { showsPeople: false }),
-      ...(resolved.opensWith === null ? {} : { view: resolved.opensWith }),
-      things: [{ kind: AgentKind, name: "Agent", input: { model: resolved.model, location: resolved.location },
-        fixed: true, without: resolved.shared ? undefined : { everyone: ["read", "send"] } }],
+      requires: model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
+      ...(shared ? {} : { showsPeople: false }),
+      ...(opensWith === null ? {} : { view: opensWith }),
+      things: [{ kind: AgentKind, name: "Agent", input: { model, location: start.location }, fixed: true,
+        ...(shared ? {} : { without: { everyone: ["read", "send"] } }) }],
     };
   },
 });
 
+// excerpt: sessions/agent-thing.ts
 // the agent thing's hooks: A owns the session's data
 thingServer(host, AgentKind, {
   implement: agentThing,                                                 // A's members over its own store
   making: async ({ thing, workspace, input }, ctx) =>
     (await ctx.get(AgentStore, {})).insert({ agent: thing, session: workspace, ...input }, ctx),   // row and folder
-  deleted: async (thing, ctx) => (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx),   // rows, worker data
+  deleted: async (thing, ctx) => (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx),   // worker data, rows
 });
 ```
 

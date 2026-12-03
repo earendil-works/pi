@@ -312,9 +312,9 @@ function notesCreate(session: HarnessSession) {
   being the new `HeldThing`, once the thing is in the agent's published held list. `makes` offers an agent only kinds
   that give agents a tick, so there is no "made but not held" answer; a make is still refused for ordinary reasons
   (Make lost meanwhile, the session gone). The tool never waits for the held list itself, and a committed make is
-  never asked to repeat. `session.makes` and `session.make` come with the holding ([ERNDL-1250 p4: The agent thing and
-  SessionAgent](https://linear.app/earendil/issue/ERNDL-1250)), which wires `make` over `makeAsAgent` (`/v1/worker`),
-  and `notes_create` with them.
+  never asked to repeat. `session.makes` and `session.make` come after the holding, with [ERNDL-1419 Making as the
+  agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419) (planned), which
+  wires `make` over `makeAsAgent` (`/v1/worker`), and `notes_create` with them.
 - **No `replay: "safe"`:** a make is a write. If the worker restarts in the middle, the call is not run again.
 
 ## What happens when the agent makes "Picnic"
