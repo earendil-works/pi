@@ -1,4 +1,4 @@
-import type { AssistantMessage, ImageContent, ToolResultMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type {
 	AgentState,
 	CompactionFailure,
@@ -136,15 +136,21 @@ export type Transcript = {
 	 * Inputs waiting for the run's next boundary, with who they are from as their entries say (as a person's message
 	 * item has it): a person (`author`), another agent (`agent`, `peer`), or neither (a tool's plain input).
 	 */
-	queued: {
-		id: number;
-		mode: string;
-		text: string;
-		author?: MessageAuthor;
-		agent?: Pick<AgentMessage, "from" | "intent">;
-		peer?: Pick<ConversationPeer, "id" | "title">;
-	}[];
+	queued: readonly QueuedMessage[];
 	agent: AgentState;
+};
+
+/** A message waiting for the run's next boundary (`Transcript.queued`), shown as its user item will be. */
+export type QueuedMessage = {
+	id: number;
+	/** Steered in at the run's next step, or followed up after it (Durable's inbox). */
+	mode: "steer" | "followUp";
+	text: string;
+	author?: MessageAuthor;
+	agent?: Pick<AgentMessage, "from" | "intent">;
+	peer?: Pick<ConversationPeer, "id" | "title">;
+	images: ImageContent[];
+	files: string[];
 };
 
 /** The author of an input p3 placed before it recorded authors (`pi.user` without data): the reader's own. */
@@ -184,6 +190,10 @@ function text(content: string | readonly { type: string; text?: string }[]): str
 				.filter((part) => part.type === "text")
 				.map((part) => part.text ?? "")
 				.join("\n");
+}
+
+function imagesOf(content: UserMessage["content"]): ImageContent[] {
+	return typeof content === "string" ? [] : content.filter((part) => part.type === "image");
 }
 
 function resultTool(result: ToolResultMessage, name = result.toolName): ToolView {
@@ -288,6 +298,12 @@ const compactionFailureItems = new WeakMap<CompactionFailure, Item>();
 /** Null for a failure that shows nothing (`runFailureText`). */
 const runFailureItems = new WeakMap<RunFailure, Item | null>();
 const gapItems = new WeakMap<Gap, { loading: boolean; item: Item }>();
+/**
+ * The queued messages of each inbox: the same list while the inbox stays (Durable keeps an unchanged document), so the
+ * queued messages do not render again with each piece of a streaming answer.
+ */
+const queuedByInbox = new WeakMap<InboxState, readonly QueuedMessage[]>();
+const NO_QUEUED: readonly QueuedMessage[] = [];
 
 /**
  * A slot's status as the display shows it (ported: pi-durable 1.6.1 added `sleeping` and `waiting` for parked calls,
@@ -392,6 +408,42 @@ export type TranscriptData = {
 	readonly items: readonly TranscriptItem[];
 	readonly docs: Readonly<Record<string, unknown>>;
 };
+
+/**
+ * The inputs `inbox` holds for the run, with who they are from as their entries say (as a person's message item has
+ * it). The same list while the inbox stays (`queuedByInbox`).
+ */
+function queuedOf(inbox: InboxState): readonly QueuedMessage[] {
+	let queued = queuedByInbox.get(inbox);
+	if (queued === undefined) {
+		queued = inbox.items.flatMap((item): QueuedMessage[] => {
+			if (item.mode === "write") return [];
+			const { id, mode } = item;
+			const said = { id, mode, images: imagesOf(item.content), files: [] };
+			// With the sender it shows once placed (`inputItem`).
+			const author = item.entry ? inputAuthor(item.entry) : undefined;
+			if (author) return [{ ...said, ...inputItem(author, text(item.content)) }];
+			const person = messageData(item.entry?.data);
+			if (person)
+				return [
+					{
+						...said,
+						text: person.text,
+						author: person.author,
+						files: person.attachments.map((file) => file.name),
+					},
+				];
+			const fromAgent = item.entry ? agentMessage(item.entry.kind, item.entry.data) : undefined;
+			if (fromAgent)
+				return [{ ...said, text: fromAgent.text, agent: { from: fromAgent.from, intent: fromAgent.intent } }];
+			const peer = item.entry ? peerMessage(item.entry.kind, item.entry.data) : undefined;
+			if (peer) return [{ ...said, text: peer.text, peer: peer.from }];
+			return [{ ...said, text: text(item.content), author: EARLIER_INPUT }];
+		});
+		queuedByInbox.set(inbox, queued);
+	}
+	return queued;
+}
 
 export function buildTranscript(
 	view: TranscriptData,
@@ -509,8 +561,7 @@ export function buildTranscript(
 		} else if (message?.role === "user") {
 			items.push(
 				...cachedItems(entry, [display], () => {
-					const images =
-						typeof message.content === "string" ? [] : message.content.filter((part) => part.type === "image");
+					const images = imagesOf(message.content);
 					const at = message.timestamp;
 					// An input the harness placed (`harness.input`).
 					const author = inputAuthor(entry);
@@ -688,21 +739,7 @@ export function buildTranscript(
 			attempt: status.attempt,
 			...(status.retry ? { retry: status.retry } : {}),
 		})),
-		queued: (inbox?.items ?? []).flatMap((item) => {
-			if (item.mode === "write") return [];
-			const { id, mode } = item;
-			// With the sender it shows once placed (above).
-			const author = item.entry ? inputAuthor(item.entry) : undefined;
-			if (author) return [{ id, mode, ...inputItem(author, text(item.content)) }];
-			const person = messageData(item.entry?.data);
-			if (person) return [{ id, mode, text: person.text, author: person.author }];
-			const fromAgent = item.entry ? agentMessage(item.entry.kind, item.entry.data) : undefined;
-			if (fromAgent)
-				return [{ id, mode, text: fromAgent.text, agent: { from: fromAgent.from, intent: fromAgent.intent } }];
-			const peer = item.entry ? peerMessage(item.entry.kind, item.entry.data) : undefined;
-			if (peer) return [{ id, mode, text: peer.text, peer: peer.from }];
-			return [{ id, mode, text: text(item.content), author: EARLIER_INPUT }];
-		}),
+		queued: inbox === undefined ? NO_QUEUED : queuedOf(inbox),
 		agent: (view.docs["pi.agent"] ?? {}) as AgentState,
 	};
 }

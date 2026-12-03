@@ -6,13 +6,13 @@
 
 import { Message } from "@earendil-works/elanor-react";
 import { type InputAuthor, inputAuthor, reportBody } from "@earendil-works/p3/v1";
-import { type InboxItem, SmartToyIcon, type UserMessage, useMessages } from "@earendil-works/p3/v1/web";
+import type { InboxItem, UserMessage } from "@earendil-works/p3/v1/web";
 import { createContext, memo, use } from "react";
 import styles from "./entries.module.css";
 import { useMessageLabels } from "./message-labels.ts";
 import { type MessageImage, PictureGrid } from "./message-pictures.tsx";
+import { type MessageSender, MessageSenderLine } from "./message-sender.tsx";
 import { useMessageTime } from "./message-time.ts";
-import { messages } from "./messages.ts";
 import type { PersonNameOf } from "./person-names.ts";
 
 /** Who reads the transcript, and the names of the people who wrote in it, for the sender lines. */
@@ -70,12 +70,12 @@ export function PersonMessage(props: {
 }) {
 	const { author, content, said } = props;
 	const senders = use(SendersContext);
-	const { t } = useMessages(messages);
 	const labels = useMessageLabels();
 	const time = useMessageTime();
-	const sender = senderOf(author, senders.reader);
+	const sender = senderOf(author, senders);
 	const own = sender.kind === "reader";
-	const sent = said.kind === "sent" ? time(said.at) : undefined;
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
+	const sent = said.kind === "sent" && Number.isFinite(said.at) ? time(said.at) : undefined;
 	const { text, images } = partsOf(content, author);
 	return (
 		<Message.Root
@@ -86,7 +86,7 @@ export function PersonMessage(props: {
 			time={sent?.label}
 		>
 			<Message.Bubble className={styles.bubble}>
-				{own ? null : <SenderLine nameOf={senders.nameOf} sender={sender} />}
+				{sender.kind === "reader" ? null : <MessageSenderLine sender={sender} />}
 				{images.length === 0 ? null : <PictureGrid images={images} />}
 				<Message.Text showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
 					<p className={styles.said}>{text}</p>
@@ -100,62 +100,31 @@ export function PersonMessage(props: {
 				)}
 			</Message.Bubble>
 			{said.kind === "queued" && said.note !== undefined ? (
-				<Message.Footer>{said.note === "steer" ? t("queuedSteer") : t("queuedFollowUp")}</Message.Footer>
+				<Message.Footer>{labels.queued(said.note)}</Message.Footer>
 			) : null}
 		</Message.Root>
 	);
 }
 
-/** Who sent a message, as its reader sees it. */
-type Sender =
-	| { readonly kind: "reader" }
-	| { readonly kind: "person"; readonly person: string }
-	| { readonly kind: "subagent"; readonly name: string; readonly failed: boolean }
-	/** Another session's agent, the session's own (to its subagent), or the server: not named yet. */
-	| { readonly kind: "agent" };
+/** Who sent a message, as its reader sees it: the reader, or someone its sender line names. */
+type Sender = { readonly kind: "reader" } | MessageSender;
 
-/** The sender of a message by `author`, read by person `reader`. */
-function senderOf(author: InputAuthor | undefined, reader: string | undefined): Sender {
+/** The sender of a message by `author`, as read by `senders.reader`. */
+function senderOf(author: InputAuthor | undefined, senders: Senders): Sender {
 	switch (author?.kind) {
 		case undefined:
 			return { kind: "reader" };
 		case "person":
-			return reader === undefined || author.person === reader
+			return senders.reader === undefined || author.person === senders.reader
 				? { kind: "reader" }
-				: { kind: "person", person: author.person };
+				: { kind: "person", name: senders.nameOf(author.person) };
 		case "subagent":
-			return { kind: "subagent", name: author.name, failed: author.outcome === "failed" };
+			return { kind: "subagent", name: author.name, intent: author.outcome };
+		// Another session's agent, the session's own (to its subagent), or the server: not named yet.
 		case "agent":
 		case "conversation":
 		case "server":
-			return { kind: "agent" };
-	}
-}
-
-/** Who sent a message that is not the reader's, above its text: a person's name; a robot icon and an agent's name. */
-function SenderLine(props: {
-	readonly sender: Exclude<Sender, { kind: "reader" }>;
-	readonly nameOf: Senders["nameOf"];
-}) {
-	const { sender } = props;
-	const { t } = useMessages(messages);
-	switch (sender.kind) {
-		case "person":
-			return <Message.Sender>{props.nameOf(sender.person) ?? t("someone")}</Message.Sender>;
-		case "subagent":
-			return (
-				<Message.Sender>
-					<SmartToyIcon aria-label={t("anAgent")} />
-					{sender.failed ? t("subagentFailed", sender.name) : sender.name}
-				</Message.Sender>
-			);
-		case "agent":
-			return (
-				<Message.Sender>
-					<SmartToyIcon />
-					{t("anAgent")}
-				</Message.Sender>
-			);
+			return { kind: "agent", title: undefined };
 	}
 }
 

@@ -1,8 +1,8 @@
 // The transcript plugin's contract for web facets: `Composer`, p3's one field for writing to an agent, which other
 // plugins place (the transcript pane under a conversation, a new-session screen, another conversation view); and the
 // parts of a message every transcript shows alike: hooks for Elanor's `Message` labels, the sent time and the
-// senders' names, and `MessagePictures`. The hooks are copied into each importing plugin's bundle (with this
-// plugin's texts): a reload of this plugin reaches them there only with that plugin's own reload.
+// senders' names, `SenderLine` and `MessagePictures`. The hooks are copied into each importing plugin's bundle (with
+// this plugin's texts): a reload of this plugin reaches them there only with that plugin's own reload.
 //
 // Layout for the placing view:
 // - The field fills its place. Set `--transcript-composer-hang: 1` (inherited) on a place with room at its sides: the
@@ -15,6 +15,7 @@ import type { Context } from "@earendil-works/p3/v1";
 import { defineComponent } from "@earendil-works/p3/v1/web";
 import type { ReactNode, Ref } from "react";
 import type { MessagePicturesProps } from "./message-pictures.tsx";
+import type { SenderLineProps } from "./message-sender.tsx";
 
 /** What the composer is placed with. */
 export type ComposerProps = {
@@ -87,6 +88,7 @@ export const Composer = defineComponent<ComposerProps>("transcript.composer");
 
 export { useMessageLabels } from "./message-labels.ts";
 export type { MessageImage, MessagePicturesProps } from "./message-pictures.tsx";
+export type { MessageSender, SenderLineProps } from "./message-sender.tsx";
 export { useMessageTime } from "./message-time.ts";
 export { type PersonNameOf, usePersonNames } from "./person-names.ts";
 
@@ -95,3 +97,9 @@ export { type PersonNameOf, usePersonNames } from "./person-names.ts";
  * `Message.Bubble` before its `Message.Text`; offered by the transcript plugin's web facet.
  */
 export const MessagePictures = defineComponent<MessagePicturesProps>("transcript.message-pictures");
+
+/**
+ * Who sent a message that is not the reader's (`Message.Sender`), placed first in its `Message.Bubble`; offered by the
+ * transcript plugin's web facet.
+ */
+export const SenderLine = defineComponent<SenderLineProps>("transcript.sender-line");

@@ -1,6 +1,6 @@
 // A person's message's quotes, read from its text (a quote is written as a Markdown blockquote of its own
-// paragraph), quoted Markdown as the plain text a reference shows (quotes.tsx), and text selected in the agent's prose
-// as the Markdown to quote.
+// paragraph), quoted Markdown as the plain text a reference shows (`Message.Quote` in transcript.tsx), and text
+// selected in the agent's prose as the Markdown to quote.
 
 import type { SelectedPart } from "../ui/selection-menu/index.ts";
 
