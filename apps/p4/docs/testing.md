@@ -289,23 +289,25 @@ names here the test files that cover it:
 | Source (`apps/p4/`) | Covered by |
 |---|---|
 | `plugins/things/action-error.tsx` | the components that show a refusal: `add-thing.test.ts`, `who-is-here.test.ts`, `share-and-ticks.test.ts` (`data-things-error`) |
-| `plugins/things/app-reading.ts`, `app-route.tsx` | `page-view.test.ts`, `app-address.test.ts`, `page-hosting.test.ts` (an app view run by the base's app route) |
+| `plugins/things/apps.ts`, `path-rows.ts` | `thing-page.test.ts` (the `Apps` registry's compose), `page-view.test.ts` (an app's `AppProps`, a wrong path not available), `page-hosting.test.ts`, `plugins/chrome/test/workspace-switcher.test.ts`, `breadcrumb.test.ts` |
+| `plugins/things/view-host.ts` | `view-host.test.ts` (the page's host: on the path, off it through `Locate`, the app kept where it draws the target, a pending open dropped by a newer one and by Back, a denied target in place until the next move, `useOpenWorkspace` and its refusal), `test/view-host.test.ts` (a provider) |
+| `plugins/chrome/reach-store.ts` | `reach-store.test.ts` (each workspace once, a page of roots merged once: row visits counted) |
 | `plugins/things/binding.ts` | `thing-as.test.ts`, `thing-as-page.test.ts` (`pageBinding`) |
 | `plugins/things/debounced.ts` | the search fields: `add-thing.test.ts`, and the picker's in `share-and-ticks.test.ts` and `who-is-here.test.ts` |
 | `plugins/things/dialog.ts`, `sheet-frame.tsx` | every sheet: `add-thing.test.ts`, `manage-dialog.test.ts`, `who-is-here.test.ts` (Invite), `share-and-ticks.test.ts` (the Make grants), `page-hosting.test.ts` |
 | `plugins/things/folded-rows.tsx` | `what-is-here.test.ts`, `who-is-here.test.ts` (the Hidden fold, More) |
 | `plugins/things/hosted-view.tsx`, `not-available.tsx` | `page-hosting.test.ts`, `page-view.test.ts`, `thing-as-page.test.ts` |
 | `plugins/things/hosted-view-scope.ts` | `plugins/chrome/test/top-bar-slot.test.ts` (a slot inside a hosted view fills nothing) |
-| `plugins/things/inherited-app.ts` | `app-address.test.ts`, `page-view.test.ts` (`useInheritedAppEntry`, through the app route and the view order) |
 | `plugins/things/invite-dialog.tsx` | `who-is-here.test.ts` (Invite) |
 | `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add) |
-| `plugins/things/use-view-order.ts`, `views.ts` | `use-view-order.test.ts` (the hooks' signatures, a type test), `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `thing-page.test.ts` (the view registries), `plugins/chrome/test/view-menu.test.ts` |
-| `plugins/things/home-default.ts` | `home-default-object.test.ts` (who holds it, `set` for owners only, the view-id rule), `plugins/chrome/test/frame.test.ts` (the page hold) |
+| `plugins/things/use-view-order.ts`, `views.ts` | `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `thing-page.test.ts` (the view registries), `plugins/chrome/test/view-menu.test.ts` |
+| `plugins/things/default-app.ts` | `default-app-object.test.ts` (who holds it, `set` for owners only, the id rule), `plugins/chrome/test/frame.test.ts` (the page hold), `workspace-switcher.test.ts` (the owner's "Use as home for everyone") |
 | `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |
 | `plugins/things/page-messages.ts` | `page-messages.test.ts` (the catalog) and every component's test (its texts) |
 | `plugins/things/web.tsx` | every page test of the things plugin |
 | `plugins/layout/pane-chips.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-drag.ts`, `contract.web.ts`, `web.tsx` | `plugins/layout/test/pane-layout.test.ts` (outside drags included); `messages.ts`: `messages.test.ts` |
 | `plugins/chrome/error-line.tsx`, `sign-out.ts` | `account-menu.test.ts`, `corner-button.test.ts`, `me-page.test.ts`, `page-sheets.test.ts` |
+| `plugins/chrome/app-reach.tsx`, `switcher.ts` | `workspace-switcher.test.ts` (the entries grouped by app, the path's first, an inert root, two roots of one app, every place at once below an inert level, the page's holds), `page-sheets.test.ts` (the places sheet's switcher, its links' destinations), `history-moves.test.ts` |
 | `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
 | `plugins/environments/contract.worker.ts`, `worker.ts` | `plugins/environments/test/worker.test.ts` (`MachineEnvs` composed by kind, the machine part over real references) |
 | `plugins/environments/contract.web.ts`, `web.tsx` | `plugins/environments/test/web.test.ts` (This device's look, `useMachines` on the probe `test/plugins/machines-probe/`) |

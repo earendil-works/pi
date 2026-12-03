@@ -346,6 +346,11 @@ are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarne
 - A sheet's owner navigates while the sheet is open (`navigate` or `route.go` from inside it), not from `ended` after
   it closed: its page then takes the open sheets' history entry. A menu takes `usePopup()` on its root, so it closes
   when the page goes Back or Forward.
+- **An address names its target's full path** (target-api.md §21, "The address"): never build one from an id alone
+  (`/w/<id>` is "Not available"). Code holding only ids opens a target through `useViewHost().openTarget(target,
+  face?)`, which writes the path (`Locate`'s, looked up when the target is off the shown path) and keeps the app
+  drawing the page where it draws the target (`keepsApp`); server code answering a page with an address (an invite's
+  redemption) sends the workspace's path from its line.
 
 **Code** (the Chord v2 code style of the root `AGENTS.md`, for plugin code too)
 - One concept per file, named after it; the first line says what the file is for; the public entry first, helpers
@@ -416,3 +421,5 @@ are target-api §2 to §6, the kind in `contract.ts`, `thingServer`, `thingHarne
 | A component took its phone or desktop form from its own container's width, which needs measuring: until a `ResizeObserver` reported it guessed, so a phone's Settings view opened every section for a moment and their effects held their lists; every fix of the guess (measuring in the commit, a layout box, a hidden host, a reveal into a box of no size) found another edge | the form is the viewport's (`useNarrowViewport()` of `/v1/web`, `matchMedia`, known before the first render), as the chrome's; a narrow pane on a desktop shows the desktop form, and a look that should follow the pane reflows by a CSS container query (the pane's body is the query container; decision 188) |
 | A make read a kind's hooks (its registration) after an earlier part's `making` had awaited, while it had checked the input against the kind's data before: a reload in between passed as unchanged, so the new code's hooks ran on a make checked by the old | read a registration's data and hooks in one synchronous step with the check that uses them, before the first wait, and compare at every later step and in the commit (ERNDL-1249) |
 | A write decided from the cached rows a refusal that must hold for archived rows too (unlinking a fixed thing): an archive takes its rows out of the caches, so the check saw nothing and the write went on | read the fact from the row the write itself reads (the persisted thing beside its link); the caches hold live rows only (ERNDL-1249) |
+| A World view's attachment handed Chord a class method as its `detach`: Chord's ordered source keeps `detach` and calls it alone, so `this` was undefined and every idle children list reported `follow_failed` | what Chord calls back alone is a property (an arrow function), never a method; a test calls it with no `this` (ERNDL-1409) |
+| The page's view host provider imported by path in the things plugin's facet: the facet's copy of the context was not the one `/v1/web` handed every view, so `useViewHost` never saw it | a context the page shares comes through `/v1/web` in every facet, never by path (as `InHostedView`) |

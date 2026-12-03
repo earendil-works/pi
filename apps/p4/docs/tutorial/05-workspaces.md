@@ -42,15 +42,16 @@ off.*
 </div>
 ```
 
-*Weekly shop as Kim, a guest there: no workspace off her way here is named, not in a list and not on any row.*
+*Weekly shop as Kim, a guest there: no workspace off her way here is named, not in a list and not on any row; her
+crumbs name her own path, Pi and Family, as plain text she can't open.*
 
 ```mock
 <div class="win">
-  <div class="bar"><span class="crumbs"><b>Weekly shop</b></span><span class="who">Kim</span></div>
+  <div class="bar"><span class="crumbs"><span class="muted">Pi › Family ›</span> <b>Weekly shop</b></span><span class="who">Kim</span></div>
   <div class="body">
     <div class="h">What is here</div>
     <div class="row"><span class="muted">Only what she is let in on here (chapter 6).</span></div>
-    <div class="note">Kim's crumbs stop at Weekly shop, her topmost place; with ERNDL-1409 (planned) they show Pi › Family above it, levels on her way that open nothing.</div>
+    <div class="note">Kim's crumbs name the workspaces on her own path, Pi and Family, as text, never as links: levels on her way that open nothing. Anna's are links.</div>
   </div>
 </div>
 ```
@@ -222,10 +223,10 @@ its session's agent, would tell her a deal exists.
 
 **Example.** Kim is a guest in Weekly shop and in nothing above it. Family and Pi are on her way there, so she holds
 them **inert**: `useWorkspace(family)` answers with `info { present: false, id, name: "Family", kind, parent }` and
-`children` that lead toward Weekly shop only, and nothing else (no `makes`, no methods, no thing lists). With
-[ERNDL-1409](https://linear.app/earendil/issue/ERNDL-1409) (planned) her crumbs read Pi › Family › Weekly shop, Family a
-level that opens nothing. Acme acquisition never shows: it isn't on her way. Agent authors follow the same rule
-(`useAgentName`, chapter 1): a session's name only for people present in that session, else "an agent".
+`children` that lead toward Weekly shop only, and nothing else (no `makes`, no methods, no thing lists). Her crumbs
+and an app's path rows read Pi › Family › Weekly shop, Pi and Family as plain text: levels that open nothing. Acme
+acquisition never shows: it isn't on her way. Agent authors follow the same rule (`useAgentName`, chapter 1): a
+session's name only for people present in that session, else "an agent".
 
 **Rule.** A person sees the names of the workspaces on their own paths (present there, or inert on their way to
 where they are), and nothing else: the **hidden-names rule**. Rows say where they come from by an id (`from`: `null`
@@ -234,7 +235,7 @@ for here, else a workspace above on the reader's path), and the page names it th
 ```ts
 // excerpt: @earendil-works/p4/v1
 type WorkspaceInfo =
-  | { present: true; id: string; name: string; kind: string; parent: string | null; /* app, view, facts, ... */ }
+  | { present: true; id: string; name: string; kind: string; parent: string | null; /* view, facts, ... */ }
   | { present: false; id: string; name: string; kind: string; parent: string | null };   // inert
 ```
 
@@ -389,7 +390,7 @@ inert, so a header like the one above reads "from Family › Weekly shop". She s
 | API | What it does |
 |---|---|
 | `Workspace`, `things.plain`, `sessions.session` | every workspace's one contract; a workspace kind decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info`, `children` | a workspace's reference as the person (`loading`, `denied` or `ready`; inert on the way to where they are); `info` is tagged by `present` (`{ present: true, id, name, kind, parent, app, view, showsThings, showsPeople, ... }`, `app`: chapter 12, `view`: its Opens with; inert: `{ present: false, id, name, kind, parent }`); `children` the workspaces right below |
+| `useWorkspace(workspace)`, `info`, `children` | a workspace's reference as the person (`loading`, `denied` or `ready`; inert on the way to where they are); `info` is tagged by `present` (`{ present: true, id, name, kind, parent, view, showsThings, showsPeople, ... }`, `view`: its Opens with; inert: `{ present: false, id, name, kind, parent }`); `children` the workspaces right below |
 | `useThings(workspace, { from, of })` | things here and from above that the person is let in on, whole and live, nearest last |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |

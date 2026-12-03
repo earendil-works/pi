@@ -5,10 +5,12 @@
 You know the chapters and need one item fast: its host, its shape, and the chapter that teaches it. This chapter has the
 whole API in one place, by host, each item with the chapter that introduces it. Nothing here is new. Items marked \* no
 chapter teaches; they are listed so the tables are complete, and the target API describes them. The source of truth is
-the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi repository (`apps/p4/docs/`), with its decisions 1 to 206 in
-[`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section numbers below (§) are `target-api.md`'s. After the tables: what changes from
-main, the open points, the order the rework is built in, and a glossary. Rows marked "planned" name the item that
-builds them (the target API marks them the same way).
+the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi
+repository (`apps/p4/docs/`), with its decisions 1 to 206 in
+[`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section
+numbers below (§) are `target-api.md`'s. After the tables: what changes from main, the open points, the order the rework
+is built in, and a glossary. Rows marked "planned" name the item that builds them (the target API marks them the same
+way).
 
 ## What you'll learn
 
@@ -107,7 +109,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | types `Caller`, `Source`, `Party`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | promised kinds `Workspace`, `ThisDevice`, the workspace kinds `Pi`, `Plain`, `SessionWorkspace`, `AgentKind` (`sessions.agent`, with `SessionSummary`, `RunState`: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250), planned), the interfaces `ModelProviderV1`, `MachineV1`, `VaultV1`, `SessionDefaultsKind`, `InstructionsKind`, `SkillsKind`, `SubagentsKind`, `CodingToolsKind`, `NotesKind` | every built-in kind and interface, promised for other plugins (a later built-in kind joins with its plugin) | [5](05-workspaces.md)–[12](12-an-app.md) |
 | contracts `SessionModels`, `NewSessionModels`, `ModelProviderModels`, `Machines` (with `MachineRow`, `MachineStatus`); `ReadAt`, `unread` | pickers (a model provider's rows shared by every holder); a session's read mark and the unread condition (`ReadAt` and `unread` not built yet: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned) | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
-| `HomeDefault`\*, `VIEW_ID_PATTERN`\* | the install's default home view (every person reads it, an owner sets it), a view id's characters | [13](13-super-admin.md) |
+| `DefaultApp`\*, `VIEW_ID_PATTERN`\*, `PathRow`\* | the install's default app (every person reads it, an owner sets it), a view's or an app's id's characters, a workspace on a target's path from Pi (`Locate`) | [13](13-super-admin.md) |
 
 ## Server (`/v1/server`)
 
@@ -136,15 +138,15 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 |---|---|---|
 | `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
-| `workspacePage(self, WorkspaceKind, { title, Icon, Make?, fixedLine?, views? })`, `WorkspaceViewProps` (`{ workspace, route }`); `interfaceHeading(self, Interface, { title, Icon })`, `interfaceViews(self, Interface, views)` | a workspace kind's look, its fixed things' Settings line and its views (an app view's `shows` names the app's registry); an interface's group heading (the owner's) and views for every thing implementing it | [9](09-interfaces-machines.md), [12](12-an-app.md) |
-| `workspaceView(self, { view, title, View, route?, nests?, area? })`, `homeView(self, { view, title, View, route? })` | a view on every workspace; a view `/` shows, by home's order (Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
-| `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`, `opens?`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useHostedView`\*, `InHostedView`\*, `useViewHost` (`openTarget`), `ViewHostProvider`, `useInheritedApp`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
-| `useSheet`, `SheetFrame`, `usePopup`\*, `TopBarSlot`\*, `pageHold`\*, `signOut`\*, `pageSignIn`\*, `AppEntry`, `AppRegistry`, `composeAppEntries` | sheets in the history (the open stack one entry, Back closes it); a menu's open state, closed when the page traverses; a top view's own controls in the top bar; a hold for the page's life; signing the page out and the sign-in it started with; an app's registry of the workspaces it shows, and the compose its app serves it with | [12](12-an-app.md), [13](13-super-admin.md) |
+| `workspacePage(self, WorkspaceKind, { title, Icon, Make?, fixedLine?, views? })`, `WorkspaceViewProps` (`{ workspace, route }`); `interfaceHeading(self, Interface, { title, Icon })`, `interfaceViews(self, Interface, views)` | a workspace kind's look, its fixed things' Settings line and its views; an interface's group heading (the owner's) and views for every thing implementing it | [9](09-interfaces-machines.md), [12](12-an-app.md) |
+| `workspaceView(self, { view, title, View, kinds?, route?, nests?, area? })`, `appView(self, { app, title, Icon, View, root?, route? })`, `AppProps` | a view on every workspace (or on `kinds`); an app, anchored to a workspace kind or global, which the address picks (home's: Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
+| `ViewRoute` (`value`, `inner`, `go`, `replace`), `RouteShape` (`parse`, `format`), `OnPiece`, `HostedView { target, view, piece, onPiece }`, `useHostedRoute`, `useHostedView`\*, `InHostedView`\*, `useViewHost` (`openTarget`), `ViewHostProvider`, `followLink`\* | a view's piece of the address through its host; hosting a view; asking the host to show another target | [12](12-an-app.md), [13](13-super-admin.md) |
+| `useSheet`, `SheetFrame`, `usePopup`\*, `TopBarSlot`\*, `pageHold`\*, `signOut`\*, `pageSignIn`\* | sheets in the history (the open stack one entry, Back closes it); a menu's open state, closed when the page traverses; a top view's own controls in the top bar; a hold for the page's life; signing the page out and the sign-in it started with | [12](12-an-app.md), [13](13-super-admin.md) |
 | `useNarrowViewport`\* | whether the viewport is a phone's (below 48rem), following it: the page's phone and desktop forms (§18) | – |
 | `personView`\*, `groupView`\*, `preferenceView` | views of persons, groups; a part in `/me` | [13](13-super-admin.md), [14](14-approvals-and-more.md) |
 | `toolCard(self, tool, { describe, running, failure, summary, hasResult, Result, Detail, CallInput, CallDetail })` | a tool's transcript card; its call carries `session` | [11](11-sessions.md), [13b](13b-polls.md) |
 | `useWatch`, `useAction`, `useMessages`, `useErrorText`\*, `useNames`, `useAgentName`, `useEvents` | reading, calls, texts, authors' names, events | [1](01-hello-thing.md), [13b](13b-polls.md) (`useEvents`) |
-| `useWorkspace` (no id: Pi; its `children` the level below), `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useArchived`, `usePeople`, `usePicker`, `useAgentsPicker`, `useLocate`, `useThingAs`, `useMakeIn`, `compareNames`, `matchesWords`, `FromLabel`, `useHeld`\* (the page's one reference per params, lingering), `useHeldAll`\* (the same for a list of params that changes) | references and lists (whole lists sorted and filtered on the page; a paged one takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
+| `useWorkspace` (no id: Pi; its `children` the level below), `useThing` (loading, denied or ready), `useThings`, `useLinkable`, `useManagedThings`, `useArchived`, `useDescendants`, `usePeople`, `usePicker`, `useAgentsPicker`, `useLocate`, `usePathRows`, `useThingAs`, `useMakeIn`, `compareNames`, `matchesWords`, `FromLabel`, `useHeld`\* (the page's one reference per params, lingering), `useHeldAll`\* (the same for a list of params that changes) | references and lists (whole lists sorted and filtered on the page; a paged one takes `{ screen }`) | [5](05-workspaces.md), [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md), [13](13-super-admin.md), [13b](13b-polls.md) |
 | `useWhoMay`, `usePerson`\*, `useGroup`, `useMe`\*, `usePreference` | Who may, people, preferences | [6](06-people.md), [7](07-who-may.md), [14](14-approvals-and-more.md) |
 | `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them: [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276), planned), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
@@ -195,7 +197,7 @@ Registries a facet contributes to (one value per registry, an array for several 
 `MachineHosts` and `TerminalHosts` (with Files and Terminals: ERNDL-1262, ERNDL-1263, planned), the CLI and runner
 registries (server); `Translations` (server, page); `pluginTitle`, `Components` (page); `HarnessPlugins`, `MachineEnvs`
 (worker); an app's own `defineRegistry`. The helpers collect their calls into a facet's one contribution: `thingPage`,
-`workspacePage`, `interfaceHeading`, `interfaceViews`, `personView`, `groupView`, `workspaceView`, `homeView`,
+`workspacePage`, `interfaceHeading`, `interfaceViews`, `personView`, `groupView`, `workspaceView`, `appView`,
 `preferenceView`, `toolCard` (page), `thingHarness` (worker, a kind's or an interface's). `thingServer`,
 `workspaceServer` and `thingInterface` contribute each kind, workspace kind or interface from an object of its own
 (`<name>.kind`); a second plugin serving the same name fails to load.
@@ -257,8 +259,8 @@ What the tables leave out, with the target API's section:
 | queued subagent messages withdrawn on a withhold | delivered for now; losing Use only stops offering the tool |
 | relative imports into other plugins | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | no requests, vault, preferences | chapters 10 and 14 |
-| the navigator; `/` opening the first topmost workspace | home: a home view over the person's topmost workspaces by home's order (`?view=`, the remembered choice, the owner's default, the first by plugin name), Super Admin's tree and nested pane grid among them; Start in only on a page load at `/` |
-| a view reading the route's `rest` and calling `navigate` | each view's piece of the address through its host, every address naming its view; an app view declared as data (`app`, `info.app`, `shows`) |
+| the navigator; `/` opening the first topmost workspace | home: drawn by an app (`?app=`, the owner's default, the first global app by plugin name), Super Admin's tree and nested pane grid among them; Start in only on a page load at `/` |
+| a view reading the route's `rest` and calling `navigate` | each view's piece of the address through its host, every address naming its target's full path from Pi and its app or view (`?app=`, `?view=`); apps chosen by the address (`appView`, `AppProps`) |
 
 ## Open points
 
@@ -335,7 +337,9 @@ contracts in place at version 1; from then every change bumps its version.
 ## Recap
 
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
-decisions the target API cites ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1 to 206).
+decisions the target API cites
+([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1
+to 206).
 
 ## Glossary
 
@@ -348,7 +352,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | admission | the server's check that lets a caller in on a thing and fixes what their reference has | [5](05-workspaces.md), [15](15-under-the-hood.md) |
 | agent thing | the one thing in each session (`sessions.agent`) that holds its agents and the session's data; its ticks are the rights over them | [11](11-sessions.md) |
 | agents (the party), Agents row | the agents of every session here and below; a ✕ on its row vetoes every agent route | [2](02-agents-use-it.md), [7](07-who-may.md) |
-| app view | the view a workspace kind declares as its app (`app: "coding.app"`): it opens for the workspaces below that the app shows too | [12](12-an-app.md) |
+| app | a component drawing the whole main area for a path and a focus (`appView`): anchored to a workspace kind (`root`), it draws wherever one is on the address's path; global, anywhere `?app=` names it, and at home | [12](12-an-app.md) |
 | approval gate | a plugin's `beforeTool` hook that parks a tool call until a person says yes or no | [14](14-approvals-and-more.md) |
 | bare row | a row of the management listing for a thing the reader isn't let in on: name and place, no members | [12](12-an-app.md) |
 | cell | one party's one tick on one thing in one workspace: none, given or withheld | [7](07-who-may.md) |
@@ -367,8 +371,8 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | harness | the loop on the worker that prompts the model and runs its tools | [2](02-agents-use-it.md) |
 | harness part | a kind's function (`thingHarness`) that turns the held things of the kind into tools, prompt sections and more | [2](02-agents-use-it.md) |
 | held thing | a thing a session's agent is let in on where the session is, with its live reference | [2](02-agents-use-it.md) |
-| hidden-names rule | a person sees the names of the workspaces on their own paths only (inert ones included); a session's agent is named only for people in that session; ids aren't hidden | [5](05-workspaces.md) |
-| home | what `/` shows: a home view (Super Admin, or another one registered with `homeView`) over the person's topmost workspaces | [13](13-super-admin.md) |
+| hidden-names rule | a person sees the names of the workspaces on their own paths only (inert ones included: crumbs, path rows, `from`); a session's agent is named only for people in that session; ids aren't hidden | [5](05-workspaces.md) |
+| home | what `/` shows: an app with no path and no focus (Super Admin, or another global app), over the person's topmost workspaces | [13](13-super-admin.md) |
 | host | where code runs: the server, a page (one person's browser tab), a worker (one session); also, of a view: the page or view that shows it and keeps its piece (`HostedView`, `useViewHost`) | [1](01-hello-thing.md), [12](12-an-app.md) |
 | inert | a workspace on a reader's way to where they are present, where they aren't: held with its name and the level toward their presence only, opening nothing | [5](05-workspaces.md) |
 | hosted view | a view shown inside another (a Super Admin tab, an app's main area) with its piece of the address; the outer view is its host | [12](12-an-app.md), [13](13-super-admin.md) |
@@ -408,7 +412,7 @@ The app-design words of this tutorial, each with the chapter that introduces it.
 | stacking | whether every thing of a kind that reaches a workspace applies (`all`) or only the nearest (`nearest`) | [8](08-contributions.md) |
 | starter thing | a thing its workspace's `making` names with `fixed: false`, made in the workspace's own commit, an ordinary thing from then on | [12](12-an-app.md) |
 | store object | a plugin's own `local` that owns its tables and does its writes; server only | [1](01-hello-thing.md) |
-| Super Admin | a home view and Pi's view: the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
+| Super Admin | a global app (home's, and anywhere's with `?app=things.admin`): the tree of every workspace the reader is present in, and what they open in a pane grid | [13](13-super-admin.md) |
 | thing | anything people and agents use: a notebook, a login, a machine, a workspace | [1](01-hello-thing.md) |
 | tick | one thing a kind gives a party in a workspace: members and other ticks, or no member at all (a yes the kind checks with `granted.has`); a permission or a contribution | [1](01-hello-thing.md), [3](03-read-and-write.md) |
 | tool card | how a tool call shows in the transcript (`toolCard`) | [11](11-sessions.md) |

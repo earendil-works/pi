@@ -308,8 +308,9 @@ the harness, the coding tools and a subagent tool: never compare the two.
   picker, 100 open), and the machine part's `env` per call on a worker beside a direct `new NodeExecutionEnv`. Targets:
   a tick change in well under a millisecond; an open picker under 2 KiB beyond Chord's own; `env` within a microsecond
   of the direct call. No numbers yet: the daily run on main records them.
-- **The address** (`bench/route.ts`, ERNDL-1254): a navigation as the page makes it, the address parsed into a route
-  and its target's address formatted back, over target §21's table of addresses, in navigations per second and heap
+- **The address** (`bench/route.ts`, ERNDL-1254, its addresses the full paths of ERNDL-1409): a navigation as the page
+  makes it, the address parsed into a route and its target's address formatted back, over target §21's table of
+  addresses, in navigations per second and heap
   bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
   `bench/support/route-p3-side.ts`, as p3 keeps `routeOf` to its module) under the same names. The budget: no slower than
   p3 (`bench:compare -- --against p3 route`). No numbers yet: the daily run on main records them.

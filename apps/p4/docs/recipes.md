@@ -27,7 +27,7 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
 - The agent: [a tool for a kind](#i-want-an-agent-tool-for-my-kind) ·
   [a prompt section](#i-want-to-put-text-in-the-agents-prompt)
 - The page: [a thing's view and its piece of the address](#i-want-a-view-for-my-kind-and-its-piece-of-the-address) ·
-  [a workspace view](#i-want-a-view-for-a-workspace) · [a home view](#i-want-a-home-view) ·
+  [a workspace view](#i-want-a-view-for-a-workspace) · [a global app (home)](#i-want-a-global-app-home) ·
   [phone and desktop](#i-want-it-right-on-a-phone-and-a-desktop) · [a sheet and Back](#i-want-a-sheet-that-back-closes) ·
   [the built-in components](#i-want-the-built-in-settings-who-is-here-and-what-is-here) ·
   [texts](#i-want-texts-in-the-readers-language)
@@ -694,19 +694,17 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind); tutorial [
 
 ### I want an app
 
-An app is a workspace kind with an app view (`app`): the workspaces below inherit it, so a team inside the hub opens
-in the hub. The app decides which workspace kinds it shows through a registry of its own (`shows`); its view gets the
-opened workspace as its route's value, checked by the base, and hands the rest of the address to the opened pane.
+An app draws the whole main area for a path and a focus, its own way. Anchor it to a workspace kind (`root`): it
+draws wherever a workspace of that kind is on the address's path. It gets the path rows from Pi (inert ancestors
+named), the focus, and its own piece after `-`, and decides what the focus shows.
 
 ```ts
 // team/contract.ts
-/** The hub: an app's workspace. Every workspace below inherits its app view, `team.hub`, where the app shows it. */
+/** The hub: the team app's root kind. Its teams below draw in the team app. */
 export const Hub = defineWorkspace("team.hub", {
   leaf: false,
   makers: "people",
   input: obj({}),
-  app: "team.hub",
-  views: ["team.hub"],
   defaultTicks: { everyone: [makeTick(Team)] },
 });
 ```
@@ -715,63 +713,38 @@ export const Hub = defineWorkspace("team.hub", {
   workspaceServer(host, Hub, {});                            // no hooks: registered, so it can be made
 ```
 ```tsx
-// team/contract.web.tsx
-/** One workspace kind the hub shows: its pane, given the piece after the opened id. */
-export type HubWorkspace = AppEntry & {
-  readonly Pane: ComponentType<{ workspace: string; piece: readonly string[]; onPiece: OnPiece }>;
-};
-
-/** Contributed as arrays; composed into a map by workspace kind. */
-export const HubWorkspaces: AppRegistry<HubWorkspace> = defineRegistry("team.hub-workspaces", { version: 1 });
-```
-```tsx
 // team/web.tsx
-  host.serve(HubWorkspaces, { compose: composeAppEntries });   // the app serves its own registry
-  workspacePage(self, Hub, {
-    title: messages.message("hub"),
-    Icon: GroupIcon,
-    views: [{ view: "team.hub", title: messages.message("hub"), View: HubView, shows: HubWorkspaces }],
-  });
-  self.contribute(HubWorkspaces, [{ kind: Team.name, Pane: TeamPane }]);
+  workspacePage(self, Hub, { title: messages.message("hub"), Icon: GroupIcon });
+  appView(self, { app: "team.hub", title: messages.message("hub"), Icon: GroupIcon, root: Hub, View: HubApp });
 ```
 ```tsx
-// team/web.tsx
-/** A team inside the hub: the team's own view, hosted, given the rest of the piece. */
-function TeamPane({ workspace, piece, onPiece }: { workspace: string; piece: readonly string[]; onPiece: OnPiece }) {
-  return <HostedView target={{ kind: "workspace", workspace }} view="team.board" piece={piece} onPiece={onPiece} />;
-}
-```
-```tsx
-// team/hub-view.tsx
-export function HubView({ workspace, route }: WorkspaceViewProps<string | undefined>) {
-  const entries = useRegistry(HubWorkspaces);                  // undefined while the registry loads
-  const hub = useWorkspace(workspace);
+// team/hub-app.tsx
+export function HubApp({ root, focus, route }: AppProps) {
+  const host = useViewHost();
+  const { t } = useMessages(messages);
+  const hub = useWorkspace(root ?? undefined);                    // its root's level (none: Pi's, unused)
   const level = useWatch(hub.kind === "ready" ? hub.ref.children : undefined);   // whole, live
   const teams = (level?.rows ?? []).filter((row) => row.kind === Team.name).sort(compareNames);
-  const open = route.value;
-  const held = useWorkspace(open ?? workspace);
-  const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-  const { t } = useMessages(messages);
-  if (entries === undefined) return <Text>{t("loading")}</Text>;
-  const entry = open === undefined || info === undefined ? undefined : entries.get(info.kind);
+  if (root === null) return <Text>{t("noHub")}</Text>;           // named where no hub is on the path
   return (
     <Stack direction="row" gap="medium">
       <Stack gap="xSmall">
         {teams.map((row) => (
-          <Button key={row.id} hierarchy="tertiary" onClick={() => route.go(row.id)}>
+          <Button key={row.id} hierarchy="tertiary"
+            onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}>
             {row.name}
           </Button>
         ))}
       </Stack>
-      {open === undefined ? (
+      {focus === null ? (
         <Stack gap="small">
           <Text>{t("pickOne")}</Text>
-          <SettingsButton workspace={workspace} />
+          <SettingsButton workspace={root} />
         </Stack>
       ) : (
-        entry && (
-          <entry.Pane workspace={open} piece={route.inner}
-            onPiece={(piece, how) => (how === "push" ? route.go(open, piece) : route.replace(open, piece))} />
+        focus.kind === "workspace" && (
+          <HostedView target={focus} view="team.board" piece={route.inner}
+            onPiece={(piece, how) => (how === "push" ? route.go(undefined, piece) : route.replace(undefined, piece))} />
         )
       )}
     </Stack>
@@ -779,15 +752,17 @@ export function HubView({ workspace, route }: WorkspaceViewProps<string | undefi
 }
 ```
 
-- An app view declares no `route`: its first segment (the opened id) is the base's, which checks it before the app
-  renders; an id the app doesn't show is replaced, never handed to the app.
-- The app serves its registry with `composeAppEntries` (first entry per workspace kind wins); entries carry
-  components, so the token lives in `contract.web.tsx`.
-- Navigate inside the app with `route.go(id)` (a history step); the View menu is the way out.
-- A guest of one team gets that team as the app's `workspace`, never a name above it.
+- What draws: `?app=`, else `?view=` (no app), else the path's nearest anchored app, else the target's view by the
+  order; what was picked is written into the address in place.
+- Navigate inside the app with `useViewHost().openTarget(target)`: the full path, `?app=` kept, a history step. The
+  View menu (`?view=`) and the app switcher are the ways out.
+- The address names the full path from Pi; a guest of one team gets the app with the hub an inert path row, and the
+  app shows them only what they are present in. Never build an address from an id alone: `openTarget` looks the path
+  up.
+- A global app (no `root`) draws anywhere `?app=` names it, and home draws the install's default or the first one.
 - Every workspace kind is served with `workspaceServer`, hooks or not: one that isn't can't be made.
 
-See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "App addresses"](target-api.md#the-address-the-base-owns-the-front-each-view-its-piece);
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "Views and apps"](target-api.md#views-and-apps);
 tutorial [ch12](tutorial/12-an-app.md).
 
 ---
@@ -1012,7 +987,7 @@ export function serveTeamSettings(host: FacetHost<P4Principal>): void {
 ```
 
 - No check of who calls inside the factory: admission already decided.
-- An install-wide setting everyone reads but owners write is a tick instead (`HomeDefault`'s `set`).
+- An install-wide setting everyone reads but owners write is a tick instead (`DefaultApp`'s `set`).
 
 ```ts
 // team/test/server.test.ts
@@ -1172,9 +1147,9 @@ export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
   );
 }
 
-/** Home: the reader's topmost workspaces (Pi's children). */
-export function TeamsHome(_props: HomeViewProps) {
-  return <Workspaces />;
+/** Home (no path): the reader's topmost workspaces (Pi's children); elsewhere, the ones below the path's workspace. */
+export function TeamsHome({ path }: AppProps) {
+  return <Workspaces workspace={path.at(-1)?.id} />;
 }
 
 /** The workspaces right below `workspace` (Pi when left out), by name; a click opens one in its own view. */
@@ -1391,46 +1366,50 @@ it("parses and formats its two modes, and refuses any other piece", () => {
 });
 ```
 
-See: target [§5](target-api.md#5-a-things-page-side-thingpage), [§21](target-api.md#the-address-the-base-owns-the-front-each-view-its-piece);
-tutorial [ch12](tutorial/12-an-app.md).
+See: target [§5](target-api.md#5-a-things-page-side-thingpage),
+[§21](target-api.md#the-address-the-base-owns-the-front-each-view-and-app-its-piece); tutorial
+[ch12](tutorial/12-an-app.md).
 
 ### I want a view for a workspace
 
 A workspace kind's own views come with its `workspacePage` ([a workspace kind](#i-want-a-workspace-kind)); a view on
-every workspace of every kind is `workspaceView`. Each gets `{ workspace, route }`.
+every workspace of every kind is `workspaceView`, and with `kinds` a view on other plugins' workspace kinds only. Each
+gets `{ workspace, route }`.
 
 ```tsx
 // team/web.tsx
   workspaceView(self, { view: "team.overview", title: messages.message("overview"), View: Overview });
+  workspaceView(self, { view: "team.sessions", title: messages.message("sessions"), View: Sessions, kinds: [SessionWorkspace] });
 ```
 
-- Which view opens: the address's `?view=`, the person's remembered choice (with preferences, [ERNDL-1283 p4: Preferences](https://linear.app/earendil/issue/ERNDL-1283)), Opens with, the inherited app, the
-  workspace kind's own view, Settings.
-- `nests: false` keeps a view out of hosts (Super Admin's); `area: "page"` takes the whole page.
+- Which view opens when no app draws: the address's `?view=`, the person's remembered choice (with preferences,
+  [ERNDL-1283 p4: Preferences](https://linear.app/earendil/issue/ERNDL-1283)), Opens with, the workspace kind's own
+  views, the views offered on its kind (`kinds`), those on every kind, Settings.
+- `nests: false` keeps a view out of hosts; `area: "page"` takes the whole page.
 - View ids: the plugin's short name first, `^[a-z0-9][a-z0-9._-]{0,63}$`.
 
-See: target [§21 "Views", "Which view opens"](target-api.md#views).
+See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
-### I want a home view
+### I want a global app (home)
 
-`/` shows a home view over the person's topmost workspaces; any number register with `homeView`. Which one shows:
-`?view=`, the remembered choice (with preferences, [ERNDL-1283 p4: Preferences](https://linear.app/earendil/issue/ERNDL-1283)), the install's default (an owner's "Use as home for everyone"), the first by plugin
-name. Home addresses pin `?view=`.
+Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
+everyone" in the app switcher), the first global app by plugin name. A global app is an `appView` without `root`; it
+also draws anywhere `?app=` names it.
 
 ```tsx
 // team/web.tsx
-  homeView(self, { view: "team.home", title: messages.message("home"), View: TeamsHome });
+  appView(self, { app: "team.home", title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
 ```
 ```tsx
 // team/overview.tsx
-/** Home: the reader's topmost workspaces (Pi's children). */
-export function TeamsHome(_props: HomeViewProps) {
-  return <Workspaces />;
+/** Home (no path): the reader's topmost workspaces (Pi's children); elsewhere, the ones below the path's workspace. */
+export function TeamsHome({ path }: AppProps) {
+  return <Workspaces workspace={path.at(-1)?.id} />;
 }
 ```
 
-- A home view gets `{ route }`, no workspace.
-- Link to a home view with `homePath(piece, view)`.
+- At home it gets `{ root: null, path: [], focus: null }`.
+- Link to it with `homePath(piece, app)`.
 
 See: target [§21 "Home"](target-api.md#home).
 

@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 206, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 207, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -460,7 +460,8 @@ problem and recommendation.
 96. DECIDED (Mario, 2026-11-26): **a person never sees the name of a workspace they are not present in**: not in the
     navigator (its roots are the topmost workspaces they are present in, with no path above), not in paths, not in
     "from" labels ("↓ from above" instead of "↓ from Family"), the same for people from above. Cost: one presence
-    lookup per ancestor, already in the index's memory; no extra reads.
+    lookup per ancestor, already in the index's memory; no extra reads. Amended by 207: the workspaces on a reader's
+    own paths are named.
 
 97. DECIDED (Mario, 2026-11-26; supersedes 95's "flags declared on the kind"): **`defineThing` has no `flags`
     field.** A tick without `gives` is itself a right: it becomes a Chord flag of the same name in the generated
@@ -1877,3 +1878,33 @@ builds it.
        (`touchedSince`, `attention`, `unread`, `marked`, `anyOf`, `allOf`; a summary field through `Summary.field`);
        `keep` goes (a screen merges what it has open itself), and with it its 10,000-id bound. A row carries the marks
        its viewer has stored.
+
+## Apps chosen by the address (ERNDL-1409, 2026-12-02)
+
+207. DECIDED (Mario, 2026-12-02, with api-guide's write-up; supersedes 175's and 189's home views, the inherited app of
+     175 and its App addresses; amends 96): **apps are chosen by the address, and each app owns its presentation.**
+     - **Apps.** `appView(self, { app, title, Icon, View, root?, route? })` registers an app, a component drawing the
+       whole main area for a path and a focus; `root: Coding` anchors it to a workspace kind, without it it is global
+       (Super Admin). Which kind roots which app is the page's data: `app` leaves `defineWorkspace`, `info.app` goes,
+       and with them the app registry the base read (`AppRegistry`, `shows`, `Pane`, the `open` segment).
+     - **The address** names the full path of workspace ids from Pi: `/w/<pi>/<…>/<ws>[/t/<thing>][/settings][/-/
+       <piece>]` with `?app=` or `?view=`; the piece follows a `-` segment (Mario: "a"), home is `/[-/<piece>]`. A path
+       that isn't the target's real path for the reader is not available: no rewriting, no old links (Mario: "no old
+       link support, no backward compat"); code holding only ids resolves the path when it navigates.
+     - **What draws:** `?app=` ?? `?view=` (which means no app) ?? the path's nearest anchored app ?? the target's view
+       by the order (its inherited step gone everywhere); a Super Admin tab never applies an app. Home is an app with no
+       focus (Mario: yes): `?app=`, the install's default app (`DefaultApp`), the first global app.
+     - **What an app gets:** `{ root, path, focus, route }`, its path rows `{ id, kind, name, present }` from Pi.
+     - **Names on a reader's own path are shown** (Mario: yes, amending 96): the workspaces on the path from Pi to one
+       the reader is present in are named in `Locate`'s path, the breadcrumb and an app's path rows, inert ones too; a
+       thing's "from …" names a workspace on the reader's own paths too (206); an agent's name for a
+       session the reader isn't in keeps hiding.
+     - **The chrome:** the switcher lists every app the reader can reach, those on the current path first (Mario), an
+       anchored app once per root the reader reaches (on their own paths, inert ancestors included, or below their
+       roots where present); a pick sets `?app=` keeping the path. The breadcrumb is the path rows, inert ones not
+       clickable. A move inside an app keeps it where the app draws the target (a global app everywhere, an anchored one
+       at or below a workspace of its root kind): the same rule for a crumb, `openTarget` and a followed move; above
+       it the move names no choice. The View menu lists the target's views and Settings and writes `?view=`.
+     Rejected: the inherited app (a second order step, a registry the base read, canonicalized app links: a third of
+     the page host for one app); an app named by the workspace kind (the server read page data); rewriting stale or
+     id-only addresses (old-link support Mario ruled out).
