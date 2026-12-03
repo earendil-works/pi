@@ -12,7 +12,13 @@ import {
 	type PluginFacet,
 	until,
 } from "@earendil-works/p4/v1";
-import { OneThing, type ServerRuntime as Runtime, ServerRuntime, VaultBackends } from "@earendil-works/p4/v1/server";
+import {
+	OneThing,
+	type ServerRuntime as Runtime,
+	SecretVaultKinds,
+	ServerRuntime,
+	VaultBackends,
+} from "@earendil-works/p4/v1/server";
 import { eventually, within } from "../../../test/until.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { FileVaultKind } from "../contract.ts";
@@ -72,6 +78,8 @@ describe("the secrets server facet", () => {
 		const backends = await running.host.registry(VaultBackends, context);
 		const backend = backends.value.get(FileVaultKind.name)?.value;
 		assert.ok(backend);
+		const vaultKinds = await running.host.registry(SecretVaultKinds, context);
+		assert.deepEqual([...(vaultKinds.value?.() ?? [])], [FileVaultKind.name]);
 		// The committed vault's backend supplies the required encryption-key size in caller-owned memory.
 		const key = await backend.activeKey(vault, context);
 		try {

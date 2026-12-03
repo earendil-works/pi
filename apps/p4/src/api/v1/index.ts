@@ -291,7 +291,6 @@ export {
 	ThisDevice,
 } from "../../../plugins/environments/contract.ts";
 export { NotesKind } from "../../../plugins/notes/contract.ts";
-export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 // The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
 // and the model lists.
 export {
@@ -305,3 +304,4 @@ export {
 	ProviderRows,
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
+export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";

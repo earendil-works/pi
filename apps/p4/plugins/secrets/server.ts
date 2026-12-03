@@ -1,7 +1,8 @@
-// The secrets plugin's server facet: VaultV1's owner, encrypted-value storage and the built-in file vault's key custody.
+// The secrets plugin's server facet: VaultV1's owner, encrypted-value storage, live vault-kind contribution and the
+// built-in file vault's key custody.
 
-import { defineFacet, local, method, obj, str } from "@earendil-works/p4/v1";
-import { ServerRuntime, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
+import { contribute, defineFacet, local, method, obj, str } from "@earendil-works/p4/v1";
+import { SecretVaultKinds, ServerRuntime, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultBackend, provisionFileVaultKey } from "./file-vault.ts";
@@ -32,5 +33,9 @@ export default defineFacet((host) => {
 				return null;
 			},
 		};
+	});
+	contribute(host, "secrets.vault-kinds", (self) => {
+		const backends = self.registry(VaultBackends);
+		self.contribute(SecretVaultKinds, () => backends.value.keys());
 	});
 });

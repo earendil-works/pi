@@ -1,6 +1,7 @@
 // The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
-// workspace's own line: no workspace is a thing), links, who is put in where, switches, tick rows (item 112) and the
-// install's default home view, with the indexes their named queries and writes search; the people tables are
+// workspace's own line: no workspace is a thing), links, Things-owned secrets, who is put in where, switches, tick rows
+// (item 112) and the install's default home view, with the indexes their named queries and writes search; the
+// people tables are
 // `people.ts`'s. Version 1 in p4's own data directory; until p4's first deploy they change in place. What a write tells
 // besides the rows it changed (`Changes`).
 //
@@ -146,6 +147,17 @@ export const Links = defineTable("things.links", {
 	columns: { workspace: str(), thing: str(), of: str(), ...ARCHIVED_AT },
 	key: ["workspace", "thing"],
 	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"], live: ["archivedAt", "workspace", "thing"] },
+});
+
+/**
+ * Each secret associated with an ordinary Thing, including its selected vault and encrypted-value reference. Things
+ * holds neither encrypted values nor keys.
+ */
+export const Secrets = defineTable("things.secrets", {
+	version: 1,
+	columns: { tokenHash: str(), thing: str(), vault: str(), vaultKind: str(), reference: str() },
+	key: ["tokenHash"],
+	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });
 
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
@@ -326,6 +338,7 @@ export type Tables = PeopleTables & {
 	readonly things: TableOf<typeof Things>;
 	readonly workspaces: TableOf<typeof Workspaces>;
 	readonly links: TableOf<typeof Links>;
+	readonly secrets: TableOf<typeof Secrets>;
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
