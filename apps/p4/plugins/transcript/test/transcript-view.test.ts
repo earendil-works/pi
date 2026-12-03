@@ -255,6 +255,38 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.match(answer.time, /^\d{2}:\d{2}$/);
 			});
 
+			// Astra, the 4d05188c9 look: Copy on an answer took the focus from the draft; Ramiz's keeps the caret there.
+			it("Copy on an answer leaves the focus in the draft", async () => {
+				const copying = await w.session("Copying");
+				await w.writer(copying, (probe) => probe.stream({ text: "Copy **this** verbatim", deltas: 1 }, context));
+				await w.show(copying);
+				const b = w.page.browser;
+				const copy = '[data-transcript-answer="final"] [aria-label="Copy answer"]';
+				await w.shows(copy);
+				await w.shows("[data-composer] [data-message]");
+				await b.call("Browser.grantPermissions", {
+					origin: new URL(await b.evaluate<string>("location.href")).origin,
+					permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+				});
+				await b.type("[data-message]", "my draft");
+				if (look.viewport.phone) {
+					const [x, y] = await b.evaluate<[number, number]>(
+						`(() => { const r = document.querySelector(${JSON.stringify(copy)}).getBoundingClientRect();
+							return [r.x + r.width / 2, r.y + r.height / 2]; })()`,
+					);
+					await b.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+					await b.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+				} else await b.click(copy);
+				await w.shows('[data-transcript-answer="final"] [data-copy-state="copied"]');
+				assert.equal(await b.evaluate<string>("navigator.clipboard.readText()"), "Copy **this** verbatim");
+				assert.equal(
+					await b.evaluate<boolean>(`document.querySelector("[data-message]").contains(document.activeElement)`),
+					true,
+					"Copy kept the focus in the draft",
+				);
+				assert.equal(await b.evaluate<string>(`document.querySelector("[data-message]").innerText`), "my draft");
+			});
+
 			// Ramiz's 4d05188c9 (p3): while a conversation loads, a question's bubble and an answer's lines, three times,
 			// as a progress bar.
 			it("while a conversation loads, a progress bar of question bubbles and answer lines", async () => {

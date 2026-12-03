@@ -411,6 +411,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an answer is no Message",
 	},
 	{
+		rule: "Copy on an answer leaves the focus where it is",
+		file: `${T}/rows/answer-row.tsx`,
+		find: "const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();",
+		replace: "const keepFocus = (_event: { preventDefault(): void }): void => undefined;",
+		tests: PAGE,
+		fails: "Copy kept the focus in the draft",
+	},
+	{
 		rule: "a skeleton until the first view arrives",
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',

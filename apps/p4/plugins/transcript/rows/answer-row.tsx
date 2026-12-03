@@ -1,9 +1,10 @@
 // The agent's answer (Max's Answer spec; Ramiz's 4d05188c9 in p3): Markdown (the stand-in, by block, in `Prose`) in an
-// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a Message
-// is what was said to the model), its thinking folded under "Thought", and below a finished answer the answer's own
-// foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the start, its time at the end. A note between steps has no footer. The streaming answer is the
-// same row, keyed as its committed entry will be, its text from the live slice: only it re-renders per frame, and its
-// Markdown lexes only its open block.
+// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a
+// Message is what was said to the model), its thinking folded under "Thought", and below a finished answer the
+// answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the start, its time at
+// the end; a press on them leaves the focus where it is. A note between steps has no footer. The streaming answer is
+// the same row, keyed as its committed entry will be, its text from the live slice: only it re-renders per frame, and
+// its Markdown lexes only its open block.
 
 import { Collapsible, CopyButton, IconButton } from "@earendil-works/elanor-react";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
@@ -57,6 +58,14 @@ export function StreamingRow() {
 	);
 }
 
+/**
+ * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
+ * up, which a copy closed), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves the
+ * focus at the mouse event it makes after a tap, which a pointer's leaves alone (Ramiz's 4d05188c9). A key still
+ * presses the button when it has the focus.
+ */
+const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
+
 /** An answer's body and, when `final`, its footer; reports itself on screen to `tracker` when given one. */
 function Answer(props: {
 	readonly tracker?: ShownTracker;
@@ -90,9 +99,21 @@ function Answer(props: {
 			{props.final ? (
 				<div className={styles.answerFoot}>
 					<div className={styles.answerActions}>
-						<CopyButton value={props.text} aria-label={t("copyAnswer")} copiedLabel={t("copied")} />
+						<CopyButton
+							value={props.text}
+							aria-label={t("copyAnswer")}
+							copiedLabel={t("copied")}
+							onPointerDown={keepFocus}
+							onMouseDown={keepFocus}
+						/>
 						{props.onQuote === undefined ? null : (
-							<IconButton aria-label={t("quote")} data-transcript-quote="" onClick={props.onQuote}>
+							<IconButton
+								aria-label={t("quote")}
+								data-transcript-quote=""
+								onPointerDown={keepFocus}
+								onMouseDown={keepFocus}
+								onClick={props.onQuote}
+							>
 								<ReplyIcon />
 							</IconButton>
 						)}
