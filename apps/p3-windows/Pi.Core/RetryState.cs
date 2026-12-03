@@ -73,6 +73,14 @@ public readonly record struct Debt(Missed? Hello, Missed? Change)
 	public Debt With(Missed missed, bool hello) => hello ? this with { Hello = missed } : this with { Change = missed };
 
 	/// <summary>
+	/// What is still owed with the page as <paramref name="now"/> says: each part no later script or <c>ready</c>
+	/// superseded.
+	/// </summary>
+	public Debt Current(PageNow now) => new(
+		Hello is { } hello && !now.Supersedes(hello.Number) ? hello : null,
+		Change is { } change && !now.Supersedes(change.Number) ? change : null);
+
+	/// <summary>
 	/// What is left once the page said <c>ready</c> to the values numbered <paramref name="sequence"/>.
 	/// </summary>
 	public Debt After(long sequence) => new(
@@ -83,17 +91,20 @@ public readonly record struct Debt(Missed? Hello, Missed? Change)
 /// <summary>
 /// What the page is now, as the retries need it: whether a handshake with the document there stands
 /// (<paramref name="Handshaking"/>) and a navigation away from it is under way (<paramref name="Navigating"/>), the
-/// number of the latest <c>hello</c> sent (<paramref name="LastHello"/>) and the number taken last, for a
-/// <c>hello</c> or a change (<paramref name="LatestNumber"/>).
+/// number of the latest <c>hello</c> sent (<paramref name="LastHello"/>), the number taken last, for a <c>hello</c>
+/// or a change (<paramref name="LatestNumber"/>), and the highest number the page said <c>ready</c> to
+/// (<paramref name="Answered"/>).
 /// </summary>
-public readonly record struct PageNow(bool Handshaking, bool Navigating, long LastHello, long LatestNumber)
+public readonly record struct PageNow(
+	bool Handshaking, bool Navigating, long LastHello, long LatestNumber, long Answered)
 {
 	/// <summary>
-	/// Whether the script with the values numbered <paramref name="number"/> was superseded: a later <c>hello</c>
-	/// carried what it carried (also the one a new document or a sign-in's got), and so did a later change, unless it
-	/// is a <c>hello</c> (a change asks for no <c>ready</c>). The later one's own failure counts.
+	/// Whether the script with the values numbered <paramref name="number"/> was superseded: the page said
+	/// <c>ready</c> to it or later values, so it has them; or a later <c>hello</c> carried what it carried (also the one
+	/// a new document or a sign-in's got), and so did a later change, unless it is a <c>hello</c> (a change asks for no
+	/// <c>ready</c>). The later one's own failure counts.
 	/// </summary>
-	public bool Supersedes(long number) => number != LastHello && number < LatestNumber;
+	public bool Supersedes(long number) => number <= Answered || (number != LastHello && number < LatestNumber);
 }
 
 /// <summary>What happened, as the retries take it.</summary>
@@ -193,17 +204,15 @@ public static class RetryStates
 	};
 
 	/// <summary>
-	/// Sends the page what it is owed once it can: nothing without a handshake, a change a later one superseded dropped,
-	/// kept while a navigation is under way; a plain <c>hello</c> in place of what navigations aborted, the retry for a
-	/// failure for the document.
+	/// Sends the page what it is owed once it can: nothing without a handshake, what a later script or <c>ready</c>
+	/// superseded dropped, kept while a navigation is under way; a plain <c>hello</c> in place of what navigations
+	/// aborted, the retry for a failure for the document.
 	/// </summary>
 	static (RetryState, RetryAsk) Deliver(RetryState state, PageNow now)
 	{
 		if (state is not RetryState.Owed owed) return (state, Nothing);
 		if (!now.Handshaking) return (new RetryState.Clear(), Nothing);
-		var debt = owed.Debt.Change is { } change && now.Supersedes(change.Number)
-			? owed.Debt with { Change = null }
-			: owed.Debt;
+		var debt = owed.Debt.Current(now);
 		var next = Owe(debt);
 		if (debt.Paid || now.Navigating) return (next, Nothing);
 		return (next, debt.Failed ? new RetryAsk.Retry() : new RetryAsk.Replace());

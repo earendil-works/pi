@@ -116,6 +116,13 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>The number of the latest <c>hello</c> the model sent (0: none yet).</summary>
 	long lastHello;
 
+	/// <summary>
+	/// The highest number the page said <c>ready</c> to: it has those values, and a script's failure heard later for
+	/// those or older ones is moot. Numbers only grow, so a new <c>hello</c> is above it, and a document before (its
+	/// numbers older than the next one's <c>hello</c>) never covers a script of the document there.
+	/// </summary>
+	long answered;
+
 	/// <summary>Where the window is in giving the page again what failed scripts did not.</summary>
 	RetryState retry = new RetryState.Clear();
 
@@ -237,6 +244,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 				Handle(new WindowEvent.Hello());
 				break;
 			case PageReading.Take { Message: PageMessage.Ready ready }:
+				answered = Math.Max(answered, ready.Sequence);
 				Handle(new WindowEvent.Ready(ready.Sequence));
 				Take(new RetryEvent.Ready(ready.Sequence));
 				break;
@@ -314,7 +322,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	}
 
 	/// <summary>What the page is now, as the retries need it.</summary>
-	PageNow Now => new(Handshaking, Navigating, lastHello, view.LatestNumber);
+	PageNow Now => new(Handshaking, Navigating, lastHello, view.LatestNumber, answered);
 
 	/// <summary>
 	/// Sends the document there the app's <c>hello</c> with a new number; nothing without values or a Pi trusted. It

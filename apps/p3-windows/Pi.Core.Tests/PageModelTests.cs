@@ -706,6 +706,26 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void AFailureHeardAfterAReadyThatCoversItAsksNothing()
+	{
+		// Astra, the re-review of the explicit machine: the retry failed, a later change reached the page, and its ready
+		// came before the retry's failure was heard; that failure sent another hello.
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false, PiPage);
+		model.NavigationCompleted(1, unreachable: false);
+		model.ScriptFailed(Change());
+		var retry = view.Asked[^1];
+		var four = Change();
+		model.Message(Pi.ToString(), Ready(four.Number));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		model.ScriptFailed(retry);
+		Assert.AreEqual(2, view.Hellos.Count, "no hello since the retry");
+		// A later change's failure still counts.
+		model.ScriptFailed(Change());
+		Assert.AreEqual(3, view.Hellos.Count);
+	}
+
+	[TestMethod]
 	public void AnAbortSpendsNoRetryAndAnOwedHandshakeOutlivesALaterChange()
 	{
 		// Astra, the review of the explicit machine: the hello sent in place of an aborted one was taken for the retry,

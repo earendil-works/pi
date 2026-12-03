@@ -40,9 +40,11 @@ public sealed class RetryStateTests
 		new RetryState.Asking(6, Change(8)), new RetryState.Stopped(6, Debt.None), new RetryState.Stopped(6, Change(8)),
 	];
 
-	/// <summary>The page now: hello 6 the latest, change 8 the number taken last, unless told otherwise.</summary>
-	static PageNow Now(bool handshaking = true, bool navigating = false, long latest = 8) =>
-		new(handshaking, navigating, LastHello: 6, latest);
+	/// <summary>
+	/// The page now: hello 6 the latest, change 8 the number taken last, nothing answered since, unless told otherwise.
+	/// </summary>
+	static PageNow Now(bool handshaking = true, bool navigating = false, long latest = 8, long answered = 5) =>
+		new(handshaking, navigating, LastHello: 6, latest, answered);
 
 	/// <summary>
 	/// Asserts the state after <paramref name="event"/> in <paramref name="state"/> and what it sends.
@@ -74,6 +76,7 @@ public sealed class RetryStateTests
 	{
 		foreach (var state in States)
 		{
+			AssertNext(state, Failed(6), Now(answered: 7), state, Nothing, $"{state}: a ready covered it");
 			AssertNext(state, Failed(8), Now(handshaking: false), state, Nothing, $"{state}: no handshake");
 			AssertNext(state, Failed(5), Now(), state, Nothing, $"{state}: a script before the latest hello");
 			AssertNext(state, Failed(7), Now(), state, Nothing, $"{state}: a change change 8 superseded");
@@ -83,11 +86,16 @@ public sealed class RetryStateTests
 	[TestMethod]
 	public void WhichScriptSupersedesWhich()
 	{
-		var now = new PageNow(Handshaking: true, Navigating: false, LastHello: 6, LatestNumber: 9);
+		var now = new PageNow(Handshaking: true, Navigating: false, LastHello: 6, LatestNumber: 9, Answered: 2);
 		Assert.IsTrue(now.Supersedes(5), "a script before the latest hello");
 		Assert.IsFalse(now.Supersedes(6), "the latest hello: a change asks for no ready");
 		Assert.IsTrue(now.Supersedes(7), "a change a later change carried");
 		Assert.IsFalse(now.Supersedes(9), "the latest change");
+		// The page said ready to 6 or later: it has the latest hello's values, or the latest change's (Astra, the
+		// re-review of the explicit machine: a failure heard after the ready asked again).
+		Assert.IsTrue((now with { Answered = 6 }).Supersedes(6));
+		Assert.IsTrue((now with { Answered = 9 }).Supersedes(9));
+		Assert.IsFalse((now with { Answered = 8 }).Supersedes(9));
 	}
 
 	[TestMethod]
@@ -163,6 +171,7 @@ public sealed class RetryStateTests
 		// fixes: a hello then waited for its own ready).
 		AssertNext(owed, ended, Now(latest: 8), Clear, Nothing);
 		AssertNext(owed, ended, Now(handshaking: false, latest: 7), Clear, Nothing, "a bye meanwhile");
+		AssertNext(Owed(Hello(6)), ended, Now(answered: 6), Clear, Nothing, "answered meanwhile");
 		foreach (var state in States.Where(state => state is not RetryState.Owed))
 			AssertNext(state, ended, Now(), state, Nothing);
 	}
