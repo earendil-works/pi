@@ -106,6 +106,19 @@ public sealed class WebViewBridgeTests
 	});
 
 	[TestMethod]
+	public void APointerMovingWhileAScriptIsHeldTakesOnePlace() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 3: each move took a place of its own while a script was held.
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		for (int ask = 2; ask <= 100; ask++) bridge.Pointer(ask, new CssPoint(ask, 10));
+		Assert.AreEqual(2, observed.Count, "the pointer on its way and one place waiting");
+		runs[0].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1", "pointer 100" }, Ran);
+	});
+
+	[TestMethod]
 	public void WhatWaitsAtASignInGoesNowhere() => TestThread.Run(thread =>
 	{
 		// Astra, review of the migration, round 2: a queued hello ran in the document of a sign-in given up, and a
@@ -121,13 +134,13 @@ public sealed class WebViewBridgeTests
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran, "neither the hello nor the pointer waiting");
 		Assert.IsTrue(observed[1].IsCompletedSuccessfully, "the hello: nowhere to fail");
-		// What this sign-in sends goes, the next pointer too.
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		// What this sign-in sends goes, a pointer first: the place the one before held is no more.
 		bridge.Pointer(3, null);
+		bridge.Hello(bridge.TakeNumber()!.Value);
 		thread.Drain();
 		runs[1].Done.SetResult();
 		thread.Drain();
-		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 2", "pointer 3" }, Ran);
+		CollectionAssert.AreEqual(new[] { "pointer 1", "pointer 3", "hello 2" }, Ran);
 	});
 
 	[TestMethod]

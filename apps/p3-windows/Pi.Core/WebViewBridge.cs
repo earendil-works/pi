@@ -5,9 +5,10 @@
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
 // first (`TakeNumber`) so the window's model has counted the `hello` before its script is sent and observed (what a
 // script's failure was sent to: PageModel's `Sending`). A change goes to the document there now as `values`. The
-// pointer in the titlebar area goes as `pointer`, in its place among the messages, unless a newer pointer was given
-// before its turn: then only that one goes, in its own place (a pointer moves faster than the page needs to hear of it,
-// and the one before was run by then).
+// pointer in the titlebar area goes as `pointer`, in its place among the messages; one place waits at a time, which a
+// newer pointer takes over while nothing was sent behind it (else the newer one takes a place at the end and the one
+// before goes nowhere): the latest pointer once the one before was run, in order with the rest, and no more work
+// waiting than one place however fast the pointer moves.
 //
 // The scripts go out one after the other, in the order sent: each is run once the one before was (WebView2 promises
 // no order between scripts in flight), so a pointer given again after a `hello` reaches the page after it, and the page
@@ -31,8 +32,16 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 	long sequence;
 	/// <summary>The script sent last: the next one runs once it was run.</summary>
 	Task last = Task.CompletedTask;
-	/// <summary>The number of the pointer given last: one before it, still waiting, goes nowhere.</summary>
-	long latestAsk;
+	/// <summary>The pointer given last, which the pointer's place in the queue sends when its turn comes.</summary>
+	(long Ask, CssPoint? At) pointer;
+	/// <summary>
+	/// The pointer's place still waiting in the queue, by its number; none once it ran or went nowhere.
+	/// </summary>
+	long? waiting;
+	/// <summary>How many places the pointer took in the queue.</summary>
+	long places;
+	/// <summary>Whether the pointer's place waiting is the last in the queue: nothing was sent behind it.</summary>
+	bool waitingLast;
 
 	/// <summary>
 	/// The Pi whose page gets the messages: documents on other origins get none. None while signed out. A script still
@@ -43,6 +52,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 	{
 		origin = trusted;
 		connection++;
+		waiting = null;
 	}
 
 	/// <summary>
@@ -69,12 +79,24 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 
 	/// <summary>
 	/// Gives the page the pointer numbered <paramref name="ask"/> at <paramref name="at"/> (none: it left the area), in
-	/// its place among the messages, unless a newer pointer was given before its turn. Nothing while signed out.
+	/// its place among the messages. One place waits at a time: a newer pointer takes it over while nothing was sent
+	/// behind it, else it takes a place of its own at the end and the one before goes nowhere. Nothing while signed
+	/// out.
 	/// </summary>
 	public void Pointer(long ask, CssPoint? at)
 	{
-		latestAsk = ask;
-		if (origin is { } trusted) Send(() => ask == latestAsk ? HostBridge.Pointer(ask, at, trusted) : null);
+		if (origin is not { } trusted) return;
+		pointer = (ask, at);
+		if (waiting is not null && waitingLast) return;
+		long place = ++places;
+		waiting = place;
+		Send(() =>
+		{
+			if (waiting != place) return null;
+			waiting = null;
+			return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
+		});
+		waitingLast = true;
 	}
 
 	/// <summary>
@@ -90,6 +112,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 	{
 		var sent = RunAfterAsync(last, source, connection);
 		last = sent;
+		waitingLast = false;
 		script(sent);
 	}
 

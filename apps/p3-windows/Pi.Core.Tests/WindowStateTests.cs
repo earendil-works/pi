@@ -74,14 +74,15 @@ public sealed class WindowStateTests
 	static WindowEvent Ready(long sequence) => new WindowEvent.Ready(sequence);
 
 	/// <summary>
-	/// Navigation ids where navigation 1 committed the document there and 2 is the latest; navigation 2 failed as if the
-	/// Pi were gone if <paramref name="latestUnreachable"/>, navigation 1 if <paramref name="cutOff"/>.
+	/// Navigation ids where navigation 1 committed the document there (WebView2's error page unless
+	/// <paramref name="piDocument"/>) and 2 is the latest; navigation 2 failed as if the Pi were gone if
+	/// <paramref name="latestUnreachable"/>, navigation 1 if <paramref name="cutOff"/>.
 	/// </summary>
-	static NavigationIds Ids(bool latestUnreachable, bool cutOff)
+	static NavigationIds Ids(bool latestUnreachable, bool cutOff, bool piDocument = true)
 	{
 		var ids = new NavigationIds();
 		ids.Started(1);
-		ids.Committed(1, errorPage: false);
+		ids.Committed(1, errorPage: !piDocument);
 		ids.Started(2);
 		if (cutOff) ids.Failed(1);
 		if (latestUnreachable) ids.Failed(2);
@@ -232,10 +233,17 @@ public sealed class WindowStateTests
 		foreach (var @event in new[] { Started, new WindowEvent.Committed(false), Ended })
 			state = WindowStates.Next(state, @event).State;
 		Assert.AreEqual(Loading(false, null), state);
-		Assert.IsTrue(WindowStates.LostThePi(state, Ids(latestUnreachable: true, cutOff: false)));
-		// The owner link's load failed with no commit; also when the error page was asked (WebView2's never answers).
-		Assert.IsTrue(WindowStates.LostThePi(Loading(false, null), Ids(latestUnreachable: true, cutOff: false)));
-		Assert.IsTrue(WindowStates.LostThePi(Loading(false, 5), Ids(latestUnreachable: true, cutOff: false)));
+		var noPiDocument = Ids(latestUnreachable: true, cutOff: false, piDocument: false);
+		Assert.IsTrue(WindowStates.LostThePi(state, noPiDocument));
+		// The error page asked (WebView2's never answers); the owner link's load failed with no commit.
+		Assert.IsTrue(WindowStates.LostThePi(Loading(false, 5), noPiDocument));
+		var nothingCommitted = new NavigationIds();
+		nothingCommitted.Started(1);
+		nothingCommitted.Failed(1);
+		Assert.IsTrue(WindowStates.LostThePi(Loading(false, null), nothingCommitted));
+		// Another navigation's document of the Pi is there: adopted and asked, not given up for a sign-in (Astra, review
+		// of the migration, round 3).
+		Assert.IsFalse(WindowStates.LostThePi(Loading(false, 5), Ids(latestUnreachable: true, cutOff: false)));
 		// A navigation that ends in a download, also with a status as if the Pi were gone, commits nothing: the document
 		// stays, shown or covered.
 		state = Loading(true, 4);
@@ -254,8 +262,9 @@ public sealed class WindowStateTests
 			WindowStates.LostThePi(Loading(false, null, navigating: true), Ids(latestUnreachable: true, cutOff: false)));
 		// It said ready before: it is on screen and stays.
 		Assert.IsFalse(WindowStates.LostThePi(Shown(), Ids(latestUnreachable: false, cutOff: true)));
-		// A failure that is no sign of a Pi gone (cancelled) leaves a document not the window's covered, as before.
-		Assert.IsFalse(WindowStates.LostThePi(Loading(false, null), Ids(latestUnreachable: false, cutOff: false)));
+		// A failure that is no sign of a Pi gone (cancelled) leaves no document of the Pi covered, as before.
+		Assert.IsFalse(
+			WindowStates.LostThePi(Loading(false, null), Ids(latestUnreachable: false, cutOff: false, piDocument: false)));
 		foreach (var before in BeforeADocument)
 			Assert.IsFalse(WindowStates.LostThePi(before, Ids(latestUnreachable: true, cutOff: true)), before.ToString());
 	}

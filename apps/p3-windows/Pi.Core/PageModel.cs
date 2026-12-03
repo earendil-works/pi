@@ -253,7 +253,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 				view.Follow(hello.Appearance);
 				Handle(new WindowEvent.Hello());
 				break;
-			case PageReading.Take { Message: PageMessage.Ready ready }:
+			// Only from a document of the Pi committed since the sign-in: the one before it may still be there, after an
+			// owner link's load that ended without a document, and say hello and ready.
+			case PageReading.Take { Message: PageMessage.Ready ready } when navigations.DocumentAskable:
 				Handle(new WindowEvent.Ready(ready.Sequence));
 				break;
 			case PageReading.Take { Message: PageMessage.AppearanceChanged changed }:

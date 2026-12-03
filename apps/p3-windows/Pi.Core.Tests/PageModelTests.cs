@@ -320,6 +320,37 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
+	public void AReplacedNavigationsDocumentIsAskedAgainWhenTheLatestFailsBeforeItsReady()
+	{
+		// Astra, review of the migration, round 3: the latest navigation failing as if the Pi were gone signed in again
+		// and navigated away from it.
+		SignInAndLoad();
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(1, errorPage: false);
+		model.NavigationCompleted(2, unreachable: true);
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		Assert.AreEqual(2, view.Hellos.Count, "adopted and asked anew");
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
+	}
+
+	[TestMethod]
+	public void TheDocumentBeforeASignInIsNotShownByItsReady() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 3: the owner link's load ended without a document, and the document of
+		// the sign-in before, still there, said hello and ready.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("failed"));
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "signed in again");
+		model.NavigationStarting(2, LinkOf(2).ToString(), ByPage);
+		model.NavigationCompleted(2, unreachable: false);
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.IsInstanceOfType<WindowState.Loading>(model.State, "covered");
+	});
+
+	[TestMethod]
 	public void AnErrorPageIsNotAskedAgainButADocumentAnEarlierSignInsNavigationCommitsIsShown()
 	{
 		SignInAndLoad();

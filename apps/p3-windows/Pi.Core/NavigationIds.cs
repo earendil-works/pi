@@ -31,8 +31,9 @@ public sealed class NavigationIds
 	public bool LatestUnreachable { get; private set; }
 
 	/// <summary>
-	/// Whether the document there now can be asked for <c>ready</c>: it committed since the sign-in, and it is no error
-	/// page (which never answers).
+	/// Whether the document there now is one of the Pi that can be asked for <c>ready</c>: it committed since the
+	/// sign-in, and it is no error page (which never answers). Only its <c>ready</c> counts, and the window adopts it
+	/// rather than signing in again when the latest navigation failed.
 	/// </summary>
 	public bool DocumentAskable { get; private set; }
 

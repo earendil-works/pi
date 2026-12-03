@@ -34,11 +34,12 @@
 // committed it and it is no error page (WebView2's never says ready), when another navigation (a replaced one, or one
 // an earlier sign-in started) committed it where the latest ended without a document of its own (at its commit, or at
 // that end: `WindowEvent.Adopted`), or once it answered the latest `hello` with `ready`, kept while the latest
-// navigation is under way (no error page answers, nor a document gone: ERNDL-1474, section 4). Only a document not the
-// window's is given up when the latest navigation failed as if the Pi were gone; a navigation another replaced is not
-// the one whose end counts (`NavigationIds`), except that its failure cuts off the document it committed
-// (`LostThePi`). A Pi that went away, or
-// a web view whose process ended, starts over at SigningIn: the document it showed is trusted no more.
+// navigation is under way (ERNDL-1474, section 4; only a document of the Pi committed since the sign-in is heard: no
+// error page, nor the document before the sign-in, PageModel). The latest navigation failing as if the Pi were gone
+// signs in again only when no document of the Pi is there (the owner link's load failed, an error page); a navigation
+// another replaced is not the one whose end counts (`NavigationIds`), except that its failure cuts off the document it
+// committed (`LostThePi`). A Pi that went away, or a web view whose process ended, starts over at SigningIn: the
+// document it showed is trusted no more.
 namespace Pi.Core;
 
 /// <summary>What the window shows.</summary>
@@ -257,17 +258,18 @@ public static class WindowStates
 
 	/// <summary>
 	/// Whether the window lost its Pi after a navigation ended, in <paramref name="state"/>, and signs in again: covered
-	/// with no navigation under way, and either the document there is not the window's (the owner link's load failed,
-	/// WebView2's error page committed, or a replaced navigation's document is there) and the latest navigation failed
-	/// as if the Pi were gone (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before
-	/// it was shown (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a
-	/// navigation away from it came. A navigation that ends in a download commits nothing and leaves the window's
+	/// with no navigation under way, and either no document of the Pi is there (the owner link's load failed with no
+	/// commit, or WebView2's error page committed: not <see cref="NavigationIds.DocumentAskable"/>; another navigation's
+	/// document there is adopted and asked instead, <see cref="AsksAgain"/>) and the latest navigation failed as if the
+	/// Pi were gone (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before it was
+	/// shown (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a navigation
+	/// away from it came. A navigation that ends in a download commits nothing and leaves the window's
 	/// document there, shown or still covered. A load of the document cancelled by a newer navigation (WebView2's
 	/// <c>OperationCanceled</c>) cuts nothing off: no sign of a Pi gone, and not measured.
 	/// </summary>
 	public static bool LostThePi(WindowState state, NavigationIds navigations) =>
-		state is WindowState.Loading { Navigation: NavigationState.None } loading &&
-		((navigations.LatestUnreachable && !loading.Counts) || navigations.DocumentCutOff);
+		state is WindowState.Loading { Navigation: NavigationState.None } &&
+		((navigations.LatestUnreachable && !navigations.DocumentAskable) || navigations.DocumentCutOff);
 
 	/// <summary>
 	/// Whether the window adopts the document there (<see cref="WindowEvent.Adopted"/>), in <paramref name="state"/>
