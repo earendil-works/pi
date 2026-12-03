@@ -817,7 +817,7 @@ describe("the page", { skip: BROWSER_SKIP }, () => {
 		await scriptFaux(t.host, session, [{ when: "hello", reply: [reply] }], context);
 		await browser.type("[data-message]", "hello there");
 		await browser.enter();
-		await browser.wait(`document.querySelector('[data-entry="user"]')?.textContent === "hello there"`);
+		await browser.wait(`document.querySelector('[data-entry="user"] p')?.textContent === "hello there"`);
 		await browser.wait(
 			`[...document.querySelectorAll('[data-entry="assistant"]')].some((e) => e.textContent.includes("Hello from the faux model."))`,
 		);

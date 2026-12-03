@@ -32,6 +32,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { PersonNameOf } from "../../transcript/contract.web.tsx";
 import type { ChatItem, Item, ToolActivityTable } from "../model/index.ts";
 import {
 	IconButton,
@@ -144,9 +145,6 @@ export function sideOf(sender: Sender, reader: string | undefined): "user" | "ot
 	if (sender.author.kind !== "person") return "user";
 	return reader === undefined || sender.author.id === reader ? "user" : "other";
 }
-
-/** A person's name by their id, as the page knows it now; `undefined` while it is not known. */
-export type PersonNameOf = (person: string) => string | undefined;
 
 const NO_NAMES: PersonNameOf = () => undefined;
 

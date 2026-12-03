@@ -4,7 +4,7 @@
 // button with Stop, while a run is under way). Kept at the bottom while the reader is there.
 
 import { Button } from "@earendil-works/elanor-react";
-import { type MessagesOf, type RefState, Transcript, type Translator, withGranted } from "@earendil-works/p3/v1";
+import { Me, type MessagesOf, type RefState, Transcript, type Translator, withGranted } from "@earendil-works/p3/v1";
 import type { ConversationView, InboxState, LiveState } from "@earendil-works/p3/v1/web";
 import { useHold, useLive, useMessages, useRefState, useWatch } from "@earendil-works/p3/v1/web";
 import { useLayoutEffect, useMemo, useRef } from "react";
@@ -12,6 +12,8 @@ import { MessageComposer } from "./composer.tsx";
 import { type EntriesReader, useEarlier } from "./earlier.ts";
 import { Entries } from "./entries.tsx";
 import { messages } from "./messages.ts";
+import type { QueuedInput, Senders } from "./person-message.tsx";
+import { usePersonNames } from "./person-names.ts";
 import styles from "./transcript-pane.module.css";
 
 /** Session `session`'s conversation, as the caller's ticks on the session let them read it, send and stop. */
@@ -34,16 +36,20 @@ export function TranscriptPane(props: { readonly session: string }) {
 	// Same array while neither part changes, so a streamed piece of the answer re-renders no entry row (see `Entries`).
 	const windowed = view?.entries;
 	const entries = useMemo(() => [...earlier.entries, ...(windowed ?? [])], [earlier.entries, windowed]);
-	const scroller = useStickToBottom(view);
+	// The window's documents are Durable's built-in ones: `pi.live` is the live state, `pi.inbox` the inputs waiting for
+	// the run's next step or its end (absent until the first input). The inbox keeps its identity until it changes, so
+	// a streamed piece of the answer re-renders no queued message.
+	const inbox = view?.docs["pi.inbox"] as InboxState | undefined;
+	const queued = useMemo(
+		() => (inbox?.items ?? []).filter((item): item is QueuedInput => item.mode !== "write"),
+		[inbox],
+	);
+	const senders = useSenders(props.session);
+	const scroller = useStickToBottom(view, senders);
 	const { t } = useMessages(messages);
 	if (state?.kind === "failed" && state.cause.kind === "denied") return <p className={styles.note}>{t("denied")}</p>;
 	if (state?.kind === "ended") return <p className={styles.note}>{t("ended")}</p>;
-	// The window's documents are Durable's built-in ones: `pi.live` is the live state, `pi.inbox` the inputs waiting for
-	// the run's next step or its end (absent until the first input).
 	const liveState = (view?.docs["pi.live"] ?? {}) as LiveState;
-	const queued = ((view?.docs["pi.inbox"] as InboxState | undefined)?.items ?? []).filter(
-		(item) => item.mode !== "write",
-	);
 	return (
 		<div
 			className={styles.pane}
@@ -73,7 +79,7 @@ export function TranscriptPane(props: { readonly session: string }) {
 						{t("empty")}
 					</p>
 				) : (
-					<Entries entries={entries} live={liveState} queued={queued} />
+					<Entries entries={entries} live={liveState} queued={queued} senders={senders} />
 				)}
 			</div>
 			{sender === undefined ? null : (
@@ -106,20 +112,30 @@ function waiting(state: RefState | undefined, t: Translator<"transcript", Messag
 	return t("reconnecting");
 }
 
+/** The reader and the names of the people of session `session`, for the sender lines. */
+function useSenders(session: string): Senders {
+	const me = useWatch(useLive(useHold(Me, {}))?.me);
+	const reader = me?.kind === "person" ? me.id : undefined;
+	const nameOf = usePersonNames(session);
+	return useMemo(() => ({ reader, nameOf }), [reader, nameOf]);
+}
+
 /** How close to the end (in pixels) counts as at the end. */
 const NEAR_END = 48;
 
 /**
- * Keeps the scroller at its end while the reader is there: each new `view` scrolls down unless the reader scrolled
- * up. Read in a layout effect, before the browser paints the new entries. `toEnd` goes to the end and stays there.
+ * Keeps the scroller at its end while the reader is there: each new `view`, and new `senders` (sender lines that
+ * appear, the reader's own messages moving sides), scroll down unless the reader scrolled up. Read in a layout effect,
+ * before the browser paints the new rows. `toEnd` goes to the end and stays there.
  */
-function useStickToBottom(view: unknown) {
+function useStickToBottom(view: unknown, senders: Senders) {
 	const ref = useRef<HTMLDivElement>(null);
 	const atEnd = useRef(true);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `senders` is not read; it can change the rows' height.
 	useLayoutEffect(() => {
 		const element = ref.current;
 		if (element !== null && atEnd.current && view !== undefined) element.scrollTop = element.scrollHeight;
-	}, [view]);
+	}, [view, senders]);
 	return {
 		ref,
 		toEnd: () => {

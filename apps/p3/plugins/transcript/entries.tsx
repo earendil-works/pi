@@ -1,22 +1,15 @@
 // A transcript's entries as people read them: their messages, the agent's answers with their tool calls (each with
 // its output: the result once there, the running output from `pi.live` while it runs), markers where the context
 // was summarized or started over, the answer being streamed (`pi.live`'s partial message), and the messages queued
-// for the run (`pi.inbox`), marked queued.
+// for the run (`pi.inbox`). What people and agents said to the model is drawn by `person-message.tsx`.
 
-import { INPUT_ENTRY } from "@earendil-works/p3/v1";
-import type {
-	AssistantMessage,
-	EntryRecord,
-	InboxItem,
-	LiveState,
-	ToolCall,
-	ToolResultMessage,
-	UserMessage,
-} from "@earendil-works/p3/v1/web";
+import { INPUT_ENTRY, inputAuthor } from "@earendil-works/p3/v1";
+import type { AssistantMessage, EntryRecord, LiveState, ToolCall, ToolResultMessage } from "@earendil-works/p3/v1/web";
 import { useMessages } from "@earendil-works/p3/v1/web";
 import { memo, useMemo } from "react";
 import styles from "./entries.module.css";
 import { messages } from "./messages.ts";
+import { PersonMessage, type QueuedInput, QueuedMessages, type Senders, SendersContext } from "./person-message.tsx";
 
 /** A tool call's output: its result once it has one, else what it printed so far while it runs. */
 type CallOutput = { readonly result: ToolResultMessage | undefined; readonly running: string | undefined };
@@ -24,11 +17,16 @@ type CallOutput = { readonly result: ToolResultMessage | undefined; readonly run
 /** The outputs of an answer's tool calls, by call id. */
 type Outputs = ReadonlyMap<string, CallOutput>;
 
-/** The entries, oldest first, then what `live` shows of the running run, then the `queued` inputs in their order. */
+/**
+ * The entries, oldest first, then what `live` shows of the running run, then the `queued` inputs in their order, their
+ * senders named by `senders`. Keep `queued` and `senders` the same objects while unchanged: a new `queued` re-renders
+ * every queued message, a new `senders` every message.
+ */
 export function Entries(props: {
 	readonly entries: readonly EntryRecord[];
 	readonly live: LiveState;
-	readonly queued: readonly Extract<InboxItem, { mode: "steer" | "followUp" }>[];
+	readonly queued: readonly QueuedInput[];
+	readonly senders: Senders;
 }) {
 	const { t } = useMessages(messages);
 	// Durable replaces only what changed: while an answer streams, `props.entries` and `live.tools` keep their identity,
@@ -43,24 +41,20 @@ export function Entries(props: {
 	const partial = props.live.generation?.message as AssistantMessage | undefined;
 	return (
 		<ol className={styles.entries} data-entries="">
-			<EntryRows entries={props.entries} results={results} running={running} />
-			{partial === undefined ? null : (
-				<li className={styles.assistant} data-entry="partial">
-					<Answer message={partial} outputs={outputsOf(partial, results, running)} />
-				</li>
-			)}
-			{props.live.runFailure === undefined ? null : (
-				<li className={styles.failure} data-entry="failure">
-					The run ended without an answer ({props.live.runFailure.reason}
-					{props.live.runFailure.detail === undefined ? "" : `: ${props.live.runFailure.detail}`}).
-				</li>
-			)}
-			{props.queued.map((item) => (
-				<li className={styles.user} data-entry="queued" key={item.id}>
-					<p className={styles.text}>{inputText(item.content)}</p>
-					<span className={styles.queued}>{t("queued")}</span>
-				</li>
-			))}
+			<SendersContext value={props.senders}>
+				<EntryRows entries={props.entries} results={results} running={running} />
+				{partial === undefined ? null : (
+					<li className={styles.assistant} data-entry="partial">
+						<Answer message={partial} outputs={outputsOf(partial, results, running)} />
+					</li>
+				)}
+				{props.live.runFailure === undefined ? null : (
+					<li className={styles.failure} data-entry="failure">
+						{t("runFailed", props.live.runFailure.reason, props.live.runFailure.detail)}
+					</li>
+				)}
+				<QueuedMessages queued={props.queued} />
+			</SendersContext>
 		</ol>
 	);
 }
@@ -103,12 +97,15 @@ const EntryItem = memo(function EntryItem(props: EntryItemProps) {
 	const message = props.entry.model?.[0];
 	const { t } = useMessages(messages);
 	switch (props.entry.kind) {
-		// Who sent an input (`INPUT_ENTRY`'s author) is not shown here yet.
 		case INPUT_ENTRY:
 		case "pi.user":
 			return message?.role === "user" ? (
-				<li className={styles.user} data-entry="user">
-					<p className={styles.text}>{inputText(message.content)}</p>
+				<li data-entry="user">
+					<PersonMessage
+						author={inputAuthor(props.entry)}
+						content={message.content}
+						said={{ kind: "sent", at: message.timestamp }}
+					/>
 				</li>
 			) : null;
 		case "pi.assistant":
@@ -281,12 +278,6 @@ function callsOf(entry: EntryRecord): readonly ToolCall[] {
 	const message = entry.model?.[0];
 	if (entry.kind !== "pi.assistant" || message?.role !== "assistant") return [];
 	return message.content.filter((part): part is ToolCall => part.type === "toolCall");
-}
-
-/** A person's message's text, sent or queued (its images aside). */
-function inputText(content: UserMessage["content"]): string {
-	if (typeof content === "string") return content;
-	return content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
 /** A tool result's text (its images aside). */

@@ -1,13 +1,14 @@
 // The transcript plugin's web facet: the session kind's view (`Views`, decision 59: the transcript and the session's
-// things as panes), the composer other views place (`Components`), and its texts as `Translations` for whoever renders
-// its view's title.
+// things as panes), the composer and a message's pictures other views place (`Components`), and its texts as
+// `Translations` for whoever renders its view's title.
 
 import { defineFacet, Translations } from "@earendil-works/p3/v1";
 import { Components, componentOf } from "@earendil-works/p3/v1/web";
 // Other plugins' web contracts by path, never through `/v1/web` (see `session-view.tsx`).
 import { Views } from "../things/contract.web.tsx";
 import { MessageComposer } from "./composer.tsx";
-import { Composer } from "./contract.web.tsx";
+import { Composer, MessagePictures } from "./contract.web.tsx";
+import { PictureGrid } from "./message-pictures.tsx";
 import { messages } from "./messages.ts";
 import { SessionView } from "./session-view.tsx";
 
@@ -27,6 +28,6 @@ export default defineFacet((_host, self) => {
 			View: SessionView,
 		},
 	]);
-	self.contribute(Components, [componentOf(Composer, MessageComposer)]);
+	self.contribute(Components, [componentOf(Composer, MessageComposer), componentOf(MessagePictures, PictureGrid)]);
 	self.contribute(Translations, messages.translations);
 });

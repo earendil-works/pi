@@ -10,7 +10,6 @@ import {
 	SessionObject,
 	Transcript,
 	WorkspaceContents,
-	WorkspacePeople,
 	withGranted,
 } from "@earendil-works/p3/v1";
 import type { ConversationView } from "@earendil-works/p3/v1/web";
@@ -33,13 +32,13 @@ import {
 import type { TranscriptItem } from "@earendil-works/pi-durable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionModels } from "../providers/contract.ts";
-import type { ComposerHandle, ComposerProps } from "../transcript/contract.web.tsx";
+import { type ComposerHandle, type ComposerProps, usePersonNames } from "../transcript/contract.web.tsx";
 import { ConversationStatus, ModelPickers } from "./actions.tsx";
 import styles from "./chat/chat.module.css";
 import { ChatView } from "./chat/chat-view.tsx";
 import { selectedMarkdown } from "./chat/quote-text.ts";
 import { StepsView } from "./chat/steps.tsx";
-import { ConversationPane, type PersonNameOf, type Queued, type Quoting } from "./chat/transcript.tsx";
+import { ConversationPane, type Queued, type Quoting } from "./chat/transcript.tsx";
 import {
 	DEFAULT,
 	fromSaved,
@@ -112,23 +111,6 @@ function useSessionViews(session: string): readonly [Views, (change: (views: Vie
 		[session],
 	);
 	return [views, change];
-}
-
-/**
- * The names of the people of `session` by person id, for the sender lines; a new function only when the list changes.
- * `WorkspacePeople` is read whole (it has no further pages), with the same params as the composer's suggestions, so
- * both share one hold on the wire.
- */
-function usePersonNames(session: string): PersonNameOf {
-	const list = useWatch(useLive(useHold(WorkspacePeople, { workspace: session, view: useScreenId() }))?.list);
-	return useMemo(() => {
-		const names = new Map(
-			(list?.rows ?? []).flatMap(({ party, name }) =>
-				party.kind === "person" && name !== "" ? [[party.person, name] as const] : [],
-			),
-		);
-		return (person) => names.get(person);
-	}, [list]);
 }
 
 /** The first message of a session made on the new-session screen; `requestId` is made once, `sent` set once sent. */

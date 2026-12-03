@@ -1,6 +1,7 @@
 /*
- * The entries: a person's messages as filled bubbles at the end of the line, the agent's answers as text across
- * it, tool calls as folded rows (their state on the left edge), markers as small centered lines.
+ * The entries: what people and agents said to the model as Elanor's Message bubbles (person-message.tsx), the agent's
+ * answers as text across the line, tool calls as folded rows (their state on the left edge), markers as small centered
+ * lines.
  */
 
 .entries {
@@ -11,16 +12,6 @@
 	margin: 0 auto;
 	padding: 0;
 	list-style: none;
-}
-
-.user {
-	max-inline-size: 85%;
-	align-self: flex-end;
-	padding-block: var(--semantic-dimension-space-padding-x-small);
-	padding-inline: var(--semantic-dimension-space-padding-small);
-	border-radius: var(--semantic-dimension-radius-large);
-	background: var(--semantic-color-background-fill-secondary);
-	color: var(--semantic-color-text-on-secondary-fill);
 }
 
 .assistant {
@@ -34,6 +25,16 @@
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 	font: var(--semantic-typography-prose-primary);
+}
+
+/* No press travel while a press opens nothing (the message's context menu is a later step). */
+.bubble {
+	--semantic-dimension-travel-press: 0;
+}
+
+/* Keeps the message's line breaks; the bubble sets the font and wraps long words. */
+.said {
+	white-space: pre-wrap;
 }
 
 .thinking {
@@ -106,11 +107,4 @@
 	margin: 0;
 	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
-}
-
-/* A queued message looks like a sent one; only this label marks it. */
-.queued {
-	display: block;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
 }
