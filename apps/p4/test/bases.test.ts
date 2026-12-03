@@ -34,8 +34,8 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * the things layer's shared names, kinds, lists, marks, summaries and World views (what they import of the things plugin
  * with them; the install's default home view, ERNDL-1254), the harness's shared names, the control plugin's contract,
  * the sign-in plugin's page object (ERNDL-1271), the built-in kinds and interfaces (the machine interface and This
- * device, ERNDL-1261, whose machine rule, worker registry and picker hook the other bases read), and the providers
- * plugin's interface, kinds and model lists (ERNDL-1260).
+ * device, ERNDL-1261, whose machine rule, worker registry and picker hook the other bases read), the providers
+ * plugin's interface, kinds and model lists (ERNDL-1260), and the secrets plugin's vault interface.
  */
 const PROMISED = [
 	"plugins/control/contract.ts",
@@ -47,6 +47,7 @@ const PROMISED = [
 	"plugins/providers/contract.ts",
 	"plugins/providers/kinds.ts",
 	"plugins/providers/messages.ts",
+	"plugins/secrets/contract.ts",
 	"plugins/sign-in/contract.ts",
 	"plugins/things/contract.ts",
 	"plugins/things/declaration.ts",
