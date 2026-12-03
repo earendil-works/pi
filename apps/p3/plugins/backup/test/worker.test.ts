@@ -1,6 +1,7 @@
 // The backup plugin on a session's worker (plugin tier): the store's outbox is turned on once the session is backed up,
 // and stays on when backup is turned off (the session is only paused); the uploads follow the server: paused
-// `no_target` while none is chosen, uploading once one is (the worker kept busy meanwhile), a bookmark per target,
+// `no_target` while none is chosen, uploading once one is (the worker kept busy meanwhile, and while a report is on its
+// way to the server), a bookmark per target,
 // paused `off` when backup is turned off; a paused session's pending commits are dropped past 30 days;
 // what a person sent or an answer is urgent. A stand-in server serves `SessionBackup` with what the test sets.
 
@@ -66,6 +67,12 @@ const Value = local("backup-test.value", {
 /** While set, the stand-in's `begin` waits for it: an upload held in flight. */
 let held: Promise<void> | undefined;
 
+/** While set, the stand-in's `report` of a `synced` state waits for it: a report held on its way. */
+let heldSynced: Promise<void> | undefined;
+
+/** How many `synced` reports reached the stand-in, held or not. */
+let syncedArrived = 0;
+
 /**
  * A stand-in server: `SessionBackup` for any worker, its `enabled` and `target` set through `Switch`, its reports kept.
  * It takes every slot without its body (a target that has it already): the relay is `uploads.ts`'s, tested there.
@@ -107,7 +114,13 @@ const standIn = defineFacet((host) => {
 			enabled: value.enabled,
 			device: constant("dev-test"),
 			target: value.target,
-			report: ({ status }, ctx) => value.report(status, ctx),
+			report: async ({ status }, ctx) => {
+				if (status.state.kind === "synced") {
+					syncedArrived++;
+					await heldSynced;
+				}
+				return value.report(status, ctx);
+			},
 			begin: async () => {
 				await held;
 				return { kind: "result", result: { type: "created" } };
@@ -303,6 +316,34 @@ describe("the session's uploads", () => {
 				() => busy.value,
 				(n) => n === 0,
 			);
+		});
+	});
+
+	it("keep the worker busy while the upload's last report is on its way to the server", async () => {
+		await withWorkerFacet(async (t) => {
+			const busy = await t.host.registry(WorkerBusy, context);
+			const gate = Promise.withResolvers<void>();
+			heldSynced = gate.promise;
+			try {
+				const arrived = syncedArrived;
+				await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget("t1", ctx), context);
+				await setEnabled(t, true);
+				await commit(t, 1);
+				// The upload ended (its `uploading` over); its `synced` report waits at the server: still busy.
+				await eventually(
+					() => syncedArrived,
+					(n) => n > arrived,
+				);
+				assert.equal(busy.value, 1);
+			} finally {
+				heldSynced = undefined;
+				gate.resolve();
+			}
+			await eventually(
+				() => busy.value,
+				(n) => n === 0,
+			);
+			assert.ok((await reports(t)).some(({ state }) => state.kind === "synced"));
 		});
 	});
 

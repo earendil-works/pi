@@ -11,7 +11,7 @@
 // upload within seconds (`onCommitted`), one of what a person sent or a finished answer within about 200 ms (the
 // harness's commits, `isUrgentCommit`). As the worker stops, what is left goes once more. While nothing uploads
 // (paused, or stopped), a long pause or a large outbox drops its pending commits (`pause.ts`); resuming then uploads a
-// full copy.
+// full copy. An upload in flight and a state report on its way to the server keep the worker alive (`WorkerBusy`).
 
 import { BACKGROUND_CONTEXT, contribute, defineFacet, INPUT_ENTRY } from "@earendil-works/p3/v1";
 import {
@@ -45,9 +45,12 @@ export default defineFacet((host) => {
 		// An upload in flight keeps the worker alive: stopped in the middle, its link to the server closes and the slot is
 		// lost (its commits stay in the outbox until the worker runs again, maybe never for a session nobody opens).
 		const uploading = self.writable(false);
+		// A report on its way keeps it alive too: the last one (`synced`) ends the upload, and a worker stopping idle
+		// before the server stored it ended the call, so the session never showed synced (ERNDL-1412).
+		const reporting = self.writable(0);
 		self.contribute(
 			WorkerBusy,
-			self.derive([uploading], ([now]) => (now ? 1 : 0)),
+			self.derive([uploading, reporting], ([now, reports]) => (now ? 1 : 0) + reports),
 		);
 		self.onLive(async (ctx) => {
 			const { store, session, dir, host: worker } = runtime.value;
@@ -80,9 +83,16 @@ export default defineFacet((host) => {
 				// `synced` with the current one catches the session up.
 				report: (status, target) => {
 					uploading.set(status.state.kind === "uploading");
-					void backup
+					const call = backup
 						.report({ status, ...(target === undefined ? {} : { target }) }, BACKGROUND_CONTEXT)
 						.catch(() => {});
+					// Once this attempt ended (the worker stopping, a reload) its count went with its contribution.
+					const counted = () => ctx.abortSignal?.aborted !== true;
+					if (!counted()) return;
+					reporting.set(reporting.value + 1);
+					void call.then(() => {
+						if (counted()) reporting.set(reporting.value - 1);
+					});
 				},
 			});
 			let observation: { detach(): void } | undefined;
