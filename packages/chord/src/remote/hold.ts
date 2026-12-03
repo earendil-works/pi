@@ -140,13 +140,20 @@ const BINDING: HoldState = { kind: "binding" };
  * (indexes into its version's sorted state members, and the set's number, echoed with the fresh starts it makes and in
  * `bound`; kept across unbinds, rebinds and refusals); the followed members it names, checked against the hold's
  * version once its object is known (wire input: an index naming no followed member is a protocol error there; its
- * object counts them from its `hold` to its release); and its followed members waiting to be sent fresh, each with
- * the number of the set that started it (made by the first). One field per hold; most share `NOTHING_FOLLOWED`.
+ * object counts them from its `hold` to its release); and its followed members waiting to be sent fresh (made by the
+ * first). One field per hold; most share `NOTHING_FOLLOWED`.
  */
 type HoldFollows = FollowedNames & {
 	readonly set: FollowSet;
-	fresh: Map<Followed, number> | undefined;
+	fresh: Map<Followed, FreshStart> | undefined;
 };
+
+/**
+ * A followed member waiting to be sent fresh: the number of the follow set that started it, and whether its start
+ * answers its consumer (a `follow` newly naming it, or its hold's first binding: it goes past the window) or belongs
+ * to a rebinding (a push under the window, decision "Answers go past the window").
+ */
+type FreshStart = { readonly n: number; readonly answers: boolean };
 
 /** The followed members a follow set names, as a list (its object counts them) and as a set (each member asks it). */
 type FollowedNames = { readonly names: readonly string[]; readonly named: ReadonlySet<string> };
@@ -454,13 +461,14 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its
-	 * `bound` (for its turn's end or a slot), pending again. With `cause` (a failure, sent by `#pending`, which a
-	 * consumer applies to a bound hold as a rebinding too, model §5) its calls in flight are rejected with its error,
-	 * `forbidden/revoked` for a denial (slice 14 §2.2: access withdrawn under a running call). Without (`loading`, which tells the consumer it rebinds) they stay,
-	 * and calls by the names it was bound with keep arriving (sent before its consumer learnt of the `loading`): each gets
-	 * exactly one answer from what it waits on, the instance it already runs on (its result, or `released` at the seal)
-	 * or its object's gate (the new instance's result, its failure, `park_timeout`, its end), design §22.
+	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its `bound`
+	 * (for its turn's end or a slot), pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies
+	 * to a bound hold as a rebinding too, model §5) its calls in flight are rejected with its error, `forbidden/revoked`
+	 * for a denial (slice 14 §2.2: access withdrawn under a running call). Without (`loading`, which tells the consumer it
+	 * rebinds) they stay, and calls by the names it was bound with keep arriving (sent before its consumer learnt of the
+	 * `loading`): each gets exactly one answer from what it waits on, the instance it already runs on (its result, or
+	 * `released` at the seal) or its object's gate (the new instance's result, its failure, `park_timeout`, its end),
+	 * design §22.
 	 */
 	#unbind(cause: FailureCause | undefined, object: ChordObject): void {
 		const state = this.#state;
@@ -585,7 +593,8 @@ export class Hold implements Holder, UnboundRequest {
 				// failure goes as a fresh start.
 				const start = followed.source instanceof Source ? followed.source.start() : undefined;
 				if (start?.kind === "none") {
-					this.#markFresh(followed);
+					// Its first value answers the hold only at its first binding; a rebinding's is a push.
+					this.#markFresh(followed, !this.#answered);
 					continue;
 				}
 				if (start?.kind === "failed") {
@@ -742,7 +751,8 @@ export class Hold implements Holder, UnboundRequest {
 	 */
 	#startFollowing(state: Bound, index: number, source: DeriveSource): void {
 		const followed = this.#follow(state, index, source);
-		this.#markFresh(followed);
+		// Its consumer's `follow` newly names it: its first value answers that.
+		this.#markFresh(followed, true);
 		const start = startOf(source);
 		if (start.kind === "value") {
 			this.advanced(followed, { kind: "value", value: start.value, ops: [["r", start.value]], retired: false });
@@ -763,27 +773,27 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * `followed` starts fresh, for the follow set applied last: the next entry that carries it says so. Only a followed
-	 * member its consumer follows starts fresh, so the hold has follows of its own (never `NOTHING_FOLLOWED`).
+	 * `followed` starts fresh, for the follow set applied last, an answer or not (`FreshStart`): the next entry that
+	 * carries it says so. Only a followed member its consumer follows starts fresh, so the hold has follows of its own
+	 * (never `NOTHING_FOLLOWED`).
 	 */
-	#markFresh(followed: Followed): void {
+	#markFresh(followed: Followed, answers: boolean): void {
 		const follows = this.#follows;
 		follows.fresh ??= new Map();
-		follows.fresh.set(followed, follows.set.n);
+		follows.fresh.set(followed, { n: follows.set.n, answers });
 	}
 
 	/**
-	 * Whether this batch starts a followed member fresh, an answer to its consumer: the first value or failure of a
-	 * member it followed (by a `follow`, or naming it in its `hold` while the member had no value at the binding) is
-	 * among the batch's changes.
+	 * Whether this batch answers its consumer: the first value or failure of a followed member whose fresh start answers
+	 * (a `follow` newly naming it, or its hold's first binding) is among the batch's changes.
 	 */
-	get startsFresh(): boolean {
+	get answersFresh(): boolean {
 		const { fresh } = this.#follows;
 		if (fresh === undefined || fresh.size === 0) return false;
-		for (const [followed] of this.#changes) if (fresh.has(followed)) return true;
+		for (const [followed] of this.#changes) if (fresh.get(followed)?.answers === true) return true;
 		const failed = this.#failed;
 		if (failed === undefined) return false;
-		for (const followed of fresh.keys()) if (failed.has(followed.index)) return true;
+		for (const [followed, start] of fresh) if (start.answers && failed.has(followed.index)) return true;
 		return false;
 	}
 
@@ -1007,7 +1017,7 @@ export class Hold implements Holder, UnboundRequest {
 	 * it: listed, and fresh no more.
 	 */
 	#takeFresh(
-		waiting: Map<Followed, number>,
+		waiting: Map<Followed, FreshStart>,
 		members: StateEntry["members"],
 		failed: readonly FailedMember[],
 	): readonly FreshMember[] {
@@ -1016,7 +1026,7 @@ export class Hold implements Holder, UnboundRequest {
 		for (const { member } of members) carried.add(member);
 		for (const { member } of failed) carried.add(member);
 		const fresh: FreshMember[] = [];
-		for (const [followed, n] of waiting) {
+		for (const [followed, { n }] of waiting) {
 			if (!carried.has(followed.index)) continue;
 			fresh.push({ member: followed.index, n });
 			waiting.delete(followed);

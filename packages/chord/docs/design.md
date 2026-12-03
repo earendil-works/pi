@@ -458,10 +458,10 @@ host.route(Session, {
   (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in flight is ignored.
   - **Pushes and answers.** A push is what the provider sends on its own: a commit's `state`, and a rebinding's
     `bound` (a hold whose object is live again after a reload's restart, a failure or an admission's change; a hold a
-    relay holds again upstream after its downstream had a `bound`, marked `rebind`, "Relays"). An answer is what the
-    consumer asked for: a hold's
-    first `bound`, the fresh start of each member it newly followed (once per member, whether a `follow` or the `hold`
-    named it) and a call's `result` or `error` (below). **An answer goes at once, past the window, after the origin's
+    relay holds again upstream after its downstream had a `bound`, marked `rebind`, "Relays"), and a fresh start such a
+    rebinding produces. An answer is what the consumer asked for: a hold's first `bound`, the fresh start of a member
+    its consumer newly followed (once per member: a `follow` newly naming it, or the hold's first binding that named
+    it) and a call's `result` or `error` (below). **An answer goes at once, past the window, after the origin's
     waiting state** (one `state` message before it; a fresh start rides in that message): every commit made before
     the answer reaches the consumer first, so it never shows one commit torn across holds. An answer is counted and
     acknowledged like any other message (once, in order; a `bound`'s binding fence the same), so pushes wait until
@@ -483,21 +483,21 @@ host.route(Session, {
     first `bound` goes at the end of the turn in which its object went live for it (a microtask, no timer), after the
     origin's waiting state, in one message with every hold of the origin that bound for the first time in that turn:
     a page's holds of objects live already arrive in one turn, a publication wakes several, an object going live binds
-    all its holds of the origin.
-    A rebinding waits for a slot; waiting rebindings share one `bound`, and they and the waiting state take turns when
+    all its holds of the origin. The rebindings of one turn share one `bound` too, a push: at the turn's end when a
+    slot is free, else at the next slot with every rebinding waiting then; rebindings and waiting state take turns when
     both wait, so neither starves;
   - a hold whose object leaves `live` while its `bound` waits (for its turn's end or for a slot) goes back to pending
     (owner, 2026-10-24; built in slice 7b with the reload, which makes a live object leave `live`); so does a bound
     one, unbound (§7, §22);
-  - **a fresh start answers:** a followed member's first value or failure after its consumer followed it (the entry
-    that lists it in `fresh`, §22) goes at once in one `state` message with the origin's waiting state, past the
-    window if it is full; its later changes are pushes. One per newly followed member, when it is ready: a `follow`
-    naming two members whose first values come in two batches is answered by two messages, so a ready member never
-    waits for its sibling; the member leaves the fresh ones with the message that carries it. A fresh start comes from a
-    `follow`, or from a binding at which the member had no value yet (a hold naming it that joined an object whose
-    member was paused); a member its holders follow is read before its object goes live (a restart's successor opens
-    what its holders read, §11), so a first binding made by the hold's own activation and a rebinding carry it in
-    their `bound`;
+  - **fresh starts:** a followed member's first value or failure after a binding or a follow (the entry that lists it
+    in `fresh`, §22) answers its consumer when its consumer asked for it: a `follow` newly naming it, or the hold's
+    first binding at which it had no value yet (a hold naming it that joined an object whose member was paused). Such
+    a fresh start goes at once in one `state` message with the origin's waiting state, past the window if it is full;
+    one per newly followed member, when it is ready (a `follow` naming two members whose first values come in two
+    batches is answered by two messages, so a ready member never waits for its sibling). A fresh start a rebinding
+    produces (a reload's, a relay's re-hold marked `rebind` whose member lost its demand while released) is a push: it
+    waits with the waiting state and goes with it at the next slot. Either way the member leaves the fresh ones with
+    the message that carries it, and its later changes are pushes;
   - **a call's answer follows its state** (decision "A call's answer follows its state", owner, 2026-11-05): before
     the provider sends a call's `result` or `error` (its own, or one it forwards as a relay), it sends the origin's
     waiting state (every hold with pending ops, one `state` message), past the window if it is full. So when the call
@@ -3853,9 +3853,9 @@ validation, no clone of snapshots or ops.
 - **The protocol version** travels in `hello`; hosts of different versions refuse each other (a web page reloads for
   a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 5 since ERNDL-1477
   (`hold.rebind`: a relay's re-hold, bound as a push), 4 since a `bound`'s `granted` indexed a version's ticks and
-  given members, 3 since ERNDL-1242 (the `follow` message,
-  `hold.follows`, a `state` entry's `fresh`), 2 since slice 15 (owner, 2026-11-26: p2 is deployed, and a variant-era
-  host must be refused at its `hello`, not fail at its first `bound`). Every message or reason change, and a change of
+  given members, 3 since ERNDL-1242 (the `follow` message, `hold.follows`, a `state` entry's `fresh`), 2 since slice
+  15 (owner, 2026-11-26: p2 is deployed, and a variant-era host must be refused at its `hello`, not fail at its first
+  `bound`). Every message or reason change, and a change of
   what an index means, bumps it.
 - **One typed `Message`** (owner, 2026-10-22, "Wire protocol"): a pi-schema schema `MESSAGE`, a tagged union over
   `kind`, from which the protocol types derive; every decoded message is checked against it (compiled once) unless
@@ -3864,7 +3864,7 @@ validation, no clone of snapshots or ops.
   | Kind | Direction | Fields |
   | --- | --- | --- |
   | `hello` | both, first | `protocol`, `incarnation`, `calls?` (the call window N; absent: none, a trusted link's; the binary codec writes 0) |
-  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose downstream had a `bound`, which the provider binds as a push under the window, section 3; ERNDL-1477) |
+  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose downstream had a `bound`, which the provider binds as a push under the window, section 3; ERNDL-1477; taken from any link: from a child it only makes that hold's own binding a push) |
   | `follow` | to provider | `origin?`, `hold`, `members`: the whole set `follows` names, now, and `n`, its number (ERNDL-1242); control, outside the window; relays forward it and keep it for a re-hold |
   | `revoke` | parent to child (route link) | the revocation value (4b) |
   | `release` | to provider | `origin?`, `hold` |
@@ -3963,8 +3963,9 @@ validation, no clone of snapshots or ops.
   were. Why a fence and not "the next `r`": each member's encoder interns paths across messages, so a consumer that
   skipped ops would decode later ones wrongly, an older `r` still in flight would show a stale value, and the first
   answer of a cancelled follow could start a later one at the wrong value. The fresh value rides the member's pending
-  queue like any state, and is an answer: the batch that carries it sends the origin's waiting state at once, past the
-  window (section 3, "a fresh start answers"). Follow indexes are checked where they arrive, once the hold's object is
+  queue like any state; when it answers its consumer (a `follow` newly naming the member, the hold's first binding)
+  the batch that carries it sends the origin's waiting state at once, past the window, else it waits for a slot
+  (section 3, "fresh starts"). Follow indexes are checked where they arrive, once the hold's object is
   known (a `hold.follows`, a `follow` before or after the bind): one naming no followed member of the hold's version is
   a protocol error (reported, the link closes).
 - **Size limits per part (R2, Q2; slice 4b):** limits apply to each part (an event's value too: an oversized one is

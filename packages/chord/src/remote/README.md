@@ -76,12 +76,13 @@ within each link's limits, compression at the origin, activation chains and revo
   - At the end of a batch, with a slot free and nothing waiting, one `state` message carries an entry per hold the
     batch touched. Otherwise each touched hold's ops join its members' pending queues (`PendingOps` from `delta/`: raw
     ops, folded by the leaf index, past 10,000 only "replace with the current value") and the hold waits; a batch that
-    starts a followed member fresh (an answer) sends the waiting state at once, past the window.
+    starts a followed member fresh as an answer (a `follow` newly naming it, the hold's first binding: `answersFresh`)
+    sends the waiting state at once, past the window. A fresh start a rebinding produced waits with the rest.
   - A hold that goes live for the first time answers its `hold` (`answer`): every such hold of the origin in one turn
     goes in one `bound` at the turn's end (a microtask), after the waiting state, past the window. One that goes live
-    again, or arrived marked `rebind` by a relay, is a rebinding (`rebind`): now when a slot is free and nothing waits,
-    else it waits for a slot. Its snapshot and subscription are taken in one synchronous step when its `bound` is sent
-    (race 2).
+    again, or arrived marked `rebind` by a relay, is a rebinding (`rebind`): the rebindings of one turn share one
+    `bound` at the turn's end when a slot is free (`#slotFreed`), else at the next slot. Its snapshot and subscription
+    are taken in one synchronous step when its `bound` is sent (race 2).
   - When an `ack` frees a slot: waiting state goes out as one `state` message (each waiting member's pending ops encoded
     once, or `[["r", value]]` after an overflow), waiting rebindings as one `bound` with every waiting hold; when both
     wait they take turns, state first, so neither a hold that keeps changing nor a stream of rebindings starves the

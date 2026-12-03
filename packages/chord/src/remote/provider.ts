@@ -117,6 +117,8 @@ export class ProviderSide implements EventSender {
 	readonly #answering = new Set<Hold>();
 	/** The end of a turn that bound holds for the first time (`#sendAnswers`): one function, no closure per turn. */
 	readonly #answerTurn = (): void => this.#sendAnswers();
+	/** The end of a turn that rebound holds (`#slotFreed`): their one `bound` goes when a slot is free. */
+	readonly #rebindTurn = (): void => this.#slotFreed();
 	/** The waiting rebindings take the next slot: the last one went to waiting state while they waited. */
 	#bindingTurn = false;
 	/** Set once a hold of this origin is relayed. */
@@ -192,10 +194,12 @@ export class ProviderSide implements EventSender {
 			if (entry.kind === "served" && !closing) entry.release();
 			else entry.drop();
 		}
-		// A batch, an event flush or a turn's answers running later find nothing of this side.
+		// A batch, an event flush or a turn's answers or rebindings running later find nothing of this side.
 		this.#touched = NO_ITEMS;
 		this.#events = NO_ITEMS;
 		this.#answering.clear();
+		this.#binding.clear();
+		this.#waiting.clear();
 		const relay = this.#relay;
 		if (relay === undefined) return;
 		this.link.host.relays.delete(relay.origin);
@@ -262,7 +266,8 @@ export class ProviderSide implements EventSender {
 					return;
 				}
 				// A relayed hold that had a `bound` is held upstream as a rebinding from now on.
-				if (forwarded.kind === "bound") for (const { hold } of holds) this.#relayedHold(hold, from)?.answered();
+				// Every entry left was kept by `#relayedOver`: its hold is relayed over `from`.
+				if (forwarded.kind === "bound") for (const { hold } of holds) this.#relayedHold(hold, from)!.answered();
 				const sender: Sender =
 					forwarded.kind === "bound"
 						? { kind: "bound", from, holds: holds.map(({ hold }) => hold) }
@@ -464,15 +469,13 @@ export class ProviderSide implements EventSender {
 	}
 
 	/**
-	 * A hold's object is live again (after a reload's restart, a failure, an admission's change): a push, so its `bound`
-	 * goes now when a slot is free, else with the next free slot's bindings.
+	 * A hold's object is live again (after a reload's restart, a failure, an admission's change), or a relay marked its
+	 * hold a rebinding: a push. The rebindings of one turn share one `bound`, sent at the end of the turn when a slot is
+	 * free (taking turns with waiting state), else at the next slot with every rebinding waiting then.
 	 */
 	rebind(hold: Hold): void {
-		if (this.#free) {
-			this.#sendOwn({ kind: "bound", holds: [hold.boundEntry(this.link.context)] });
-		} else {
-			this.#binding.add(hold);
-		}
+		if (this.#binding.size === 0) queueMicrotask(this.#rebindTurn);
+		this.#binding.add(hold);
 	}
 
 	/** A hold stopped waiting for a slot or for its turn's answers: it was forgotten. */
@@ -816,14 +819,15 @@ export class ProviderSide implements EventSender {
 		for (const hold of holds) {
 			if (!hold.bound) continue;
 			// Asked before `queue` takes the batch's changes.
-			if (hold.startsFresh) answers = true;
+			if (hold.answersFresh) answers = true;
 			hold.queue();
 			this.#waiting.add(hold);
 			this.#waitingSince ??= performance.now();
 		}
-		// A followed member's first value or failure answers its consumer's `follow` (or the `hold` that named it): it
-		// goes now, past the window, with everything waiting, as a call's answer does. At most one per member started
-		// fresh: the member leaves the fresh ones with the message that carries it.
+		// A followed member's first value or failure that answers its consumer (its `follow` newly naming it, or the
+		// first binding of the `hold` that named it) goes now, past the window, with everything waiting, as a call's
+		// answer does; one a rebinding started is a push and waits with the rest. At most one per member: the member
+		// leaves the fresh ones with the message that carries it.
 		if (answers) this.#sendWaiting(context);
 	}
 

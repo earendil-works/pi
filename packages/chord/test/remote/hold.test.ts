@@ -2754,6 +2754,42 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		await world.close();
 	});
 
+	it("keeps a rebinding's fresh start under the window: a readmitted list's first rows wait for an ack (Astra's round-3 case)", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		await store.add({ board: "b", id: 1, author: "ann" }, context);
+		// A relay playing the parent: its origin 1 is a tab that follows the board's list and acknowledges nothing.
+		const [a, b] = memoryLinkPair();
+		world.server.connect(a, { principal: { kind: "server" }, codec: testCodec() }, context);
+		const parent = new RawPeer(b, { ack: false });
+		const caller = { principal: { kind: "guest", session: "x" } };
+		const tabHold = { ...boardHold(0, "b", LIST), origin: 1, ...caller } as Message;
+		parent.send(tabHold);
+		// The first binding read the list for the hold's follows: its rows are in the bound.
+		expect((await parent.next("bound")).holds[0]!.members.map(({ member }) => member)).toContain(0);
+		// Another consumer keeps the board live without its list.
+		const [c, d] = memoryLinkPair();
+		world.server.accept(c, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+		const other = new RawPeer(d);
+		other.send(boardHold(0, "b"));
+		await other.next("bound");
+		// The route denies the tab (the relay releases its hold: the list pauses), then admits it again: behind the
+		// fence, the relay's re-hold, marked a rebinding, with the same follow set.
+		parent.send({ kind: "release", origin: 1, hold: 0 });
+		parent.send({ kind: "ping" });
+		await parent.next("pong");
+		parent.send({ ...tabHold, rebind: true } as Message);
+		const again = await parent.next("bound");
+		// The list had no rows for it at the rebinding: they start fresh later.
+		expect(again.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
+		await transported();
+		// The first bound and the rebinding take both slots: the list's first rows belong to the rebinding, a push.
+		expect(parent.kinds()).not.toContain("state");
+		parent.ack(1);
+		expect((await parent.next("state")).holds[0]!.fresh).toEqual([{ member: 0, n: 1 }]);
+		await world.close();
+	});
+
 	it("answers a hold that joins a live board with its list paused: the bound, then the list's first rows, past the full window", async () => {
 		const world = await followedWorld();
 		const store = await world.server.get(Store, {}, context);

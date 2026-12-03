@@ -885,6 +885,15 @@ forEachCodec(() => {
 			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1]);
 		});
 
+		it("binds the rebindings of one turn in one bound, one slot (Opus's round-3 case)", async () => {
+			const { peer } = await slowConsumer();
+			// Four holds a relay marked rebindings, in one turn, on an idle window (as after an upstream drop).
+			for (const id of [1, 2, 3, 4]) peer.send({ ...notesHold(id), rebind: true });
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1, 2, 3, 4]);
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+		});
+
 		it("answers follows at once: four followed members' first values without an ack, each past the window", async () => {
 			const { peer } = await feedServer();
 			for (const id of [0, 1, 2, 3]) hold(peer, id, Feed, { id });

@@ -4794,7 +4794,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
   the bound is what keeps that cheap.
 
-## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, rounds 1 and 2's corrections included)
+## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, rounds 1 to 3's corrections included)
 
 - **The problem:** the window (decision "Flow control: an ack-clocked window", K = 2) held back every `bound` and
   `state` alike. A page opening a view sends several holds, then follows its lists; their answers filled the window
@@ -4831,16 +4831,21 @@ Everything else from earlier lists is decided (see the entries above and `packag
   in one turn, so one ack let two `bound`s through; it took "forwarded upstream" for "answered" and paced a hold whose
   first `bound` never came; it kept a closed link reachable from a denied hold; and its waiting map made acks walk the
   senders FIFO); holding back the provider's `bound` at the relay (a snapshot encoded and then delayed, folding
-  nothing). A re-hold on a new link after a drop is marked too: that link's provider has nothing in flight, so it binds
-  at once.
+  nothing). A re-hold on a new link after a drop is marked too: that link's provider has nothing in flight, so its
+  rebindings of one turn go at once, in one `bound`.
 - **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns, 16 ms apart: still
   three messages, still the stall, and the follows' first rows untouched); a larger K (a number with no reason, more
   stale state buffered for a slow consumer, and an open with more than K answers still stalls); every `bound` outside
   the window (a reload rebinding hundreds of holds, an admission flapping, would push snapshots with no backpressure);
   a byte window or credit messages (decision "Flow control: an ack-clocked window").
-- **A rebinding's fresh start:** a member that has no value when a hold binds starts fresh in a later `state`. Fresh
-  starts are answers whatever binding made them: a member its holders follow is read before its object goes live
-  (design §11, object-level demand), so in practice they come from a `follow` or from a hold that joined an object
-  whose member was paused, and a rebinding carries its members in its `bound` (tested: a reload's rebinding of a board
-  carried its list). Rejected: marking each fresh start with the binding that made it (a field per fresh member and a
-  branch for a case no test could produce).
+- **A rebinding's fresh start is a push** (round 3). A member that has no value when a hold binds starts fresh in a
+  later `state`. It answers the consumer only when the consumer asked for it: a `follow` newly naming the member, or
+  the hold's first binding. One a rebinding produces is a push, under K, coalesced into the waiting state at the next
+  slot. Round 0 took every fresh start as an answer, judging that a rebinding always carries its followed members in
+  its `bound` (a member its holders follow is read before its object goes live again after a reload); round 3 showed a
+  case: a route denies a tab's hold while another consumer keeps the object live, the relay's release pauses the list,
+  and the readmission's marked rebinding binds before the list has rows, whose fresh start then went past K
+  (Astra; tested). Each fresh start records whether it answers (`FreshStart`).
+- **Rebindings of one turn share one `bound`** (round 3, Opus): like first bindings, a turn's rebindings go as one
+  `bound` at the turn's end when a slot is free (taking turns with the waiting state), else at the next slot: a relay's
+  re-holds after an upstream drop, a reload's restarted objects, take one slot together instead of one each.
