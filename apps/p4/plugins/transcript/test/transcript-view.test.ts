@@ -145,6 +145,18 @@ function outsideBand(state: Scrolled): readonly string[] {
 		.map((row) => row.key);
 }
 
+/**
+ * A page script answering once the newest finished answer's row intersects the scroller, as an observer made now sees
+ * it: intersection observers are told in the order they were made, so the transcript's own was told first.
+ */
+const NEWEST_ANSWER_SEEN = `new Promise((resolve) => {
+	const row = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
+	const seen = new IntersectionObserver((entries) => {
+		if (entries.some((entry) => entry.isIntersecting)) { seen.disconnect(); resolve(true); }
+	}, { root: document.querySelector("[data-transcript-scroller]") });
+	seen.observe(row);
+})`;
+
 describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
@@ -749,9 +761,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const shown = await w.session("Shown");
 				await w.writer(shown, (probe) => probe.seed({ count: 80 }, context));
 				await w.show(shown);
-				await w.page.browser.wait("window.transcriptShown.length > 0");
-				// The newest answer may be reported a frame after an older one as the rows settle (seen under load).
-				await frames(w.page.browser, 3);
+				// The newest answer may be reported after an older one as the rows settle (seen under load): wait for its
+				// report (its time is its row's `datetime`).
+				await w.page.browser.wait(
+					`window.transcriptShown.at(-1) === Date.parse([...document.querySelectorAll('[data-transcript-answer="final"] time')].at(-1)?.getAttribute("datetime"))`,
+				);
 				const reported = async () => read<number[]>(w, "window.transcriptShown");
 				const first = await reported();
 				assert.deepEqual(
@@ -759,17 +773,25 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					first,
 					"only newer answers",
 				);
+				// Scrolled up: more than a viewport above the end, not following.
 				await wheel(w.page.browser, -3000);
-				await frames(w.page.browser, 3);
+				await w.page.browser.wait(
+					`(() => { const s = document.querySelector("[data-transcript-scroller]");
+						return document.querySelector("[data-transcript-jump]") !== null
+							&& s.scrollHeight - s.scrollTop - s.clientHeight > s.clientHeight; })()`,
+				);
+				const height = await read<number>(w, `document.querySelector("[data-transcript-scroller]").scrollHeight`);
 				await w.writer(shown, (probe) => probe.stream({ text: "A newer answer.", deltas: 2 }, context));
-				await frames(w.page.browser, 3);
+				// The page has the newer answer (the list grew below): off screen, it reports nothing.
+				await w.page.browser.wait(`document.querySelector("[data-transcript-scroller]").scrollHeight > ${height}`);
 				assert.deepEqual(await reported(), first, "nothing new while scrolled up");
 				await w.page.browser.click("[data-transcript-jump]");
 				await w.page.browser.wait(`window.transcriptShown.length === ${first.length + 1}`);
 				await read(w, `window.setVisibility("hidden")`);
 				await w.writer(shown, (probe) => probe.stream({ text: "The newest answer.", deltas: 2 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("The newest answer.")`);
-				await frames(w.page.browser, 3);
+				// Its row on screen, as the transcript's observer saw it: an observer made now is told after that one.
+				await read(w, NEWEST_ANSWER_SEEN);
 				assert.equal((await reported()).length, first.length + 1, "nothing while the page is hidden");
 				await read(w, `window.setVisibility("visible")`);
 				await w.page.browser.wait(`window.transcriptShown.length === ${first.length + 2}`);
