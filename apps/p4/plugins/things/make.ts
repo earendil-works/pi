@@ -235,7 +235,8 @@ async function prepare(
 ): Promise<WorkspaceMakingAnswer> {
 	const making = part.hooks?.making;
 	if (making === undefined) return undefined;
-	await store.pending.begin(part.make, ctx);
+	// Both sorts share `things.making`; only an ordinary Thing (no `parent` argument) may acquire secrets before commit.
+	await store.pending.begin({ ...part.make, of: args.parent === undefined ? "thing" : "workspace" }, ctx);
 	unchanged(store, part);
 	part.started = true;
 	return await making(args, ctx);

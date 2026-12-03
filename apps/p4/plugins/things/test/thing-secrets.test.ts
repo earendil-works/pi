@@ -1,4 +1,4 @@
-// Things-owned secrets: nearest eligible vault selection, exact final association and Thing-scoped removal.
+// Things-owned secrets: make-time eligibility, nearest vault selection, exact association and Thing-scoped removal.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -12,6 +12,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { SecretVaultKinds, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../contract.server.ts";
+import { PendingMakesRun } from "../pending-makes.ts";
 import { ThingSecretWrites } from "../thing-secrets.ts";
 import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
@@ -41,9 +42,9 @@ function vaultFacet(kinds: () => Iterable<string>): PluginFacet<P4Principal> {
 	};
 }
 
-async function setup(t: TestContext) {
+async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
 	const liveVaultKinds = new Set([TestVault.name, OtherVault.name]);
-	const running = await world(context, [vaultFacet(() => liveVaultKinds)]);
+	const running = await world(context, [vaultFacet(() => liveVaultKinds), ...more]);
 	t.after(() => running.close(context));
 	const things = await running.host.get(ThingsStore, {}, context);
 	const thingSecrets = await running.host.get(ThingSecrets, {}, context);
@@ -216,6 +217,78 @@ describe("Thing secrets", () => {
 			),
 			false,
 		);
+	});
+
+	it("refuses a staged add once its making Thing starts unwinding", async (t) => {
+		const Maker = defineThing("test.failing-secret-thing", { version: 1, makers: "plugin", ticks: {} });
+		const entered = Promise.withResolvers<string>();
+		const failMake = Promise.withResolvers<void>();
+		const maker: PluginFacet<P4Principal> = {
+			name: "p4-test-failing-secret-thing",
+			facet: defineFacet((host) =>
+				thingServer(host, Maker, {
+					implement: () => ({}),
+					making: async ({ thing }) => {
+						entered.resolve(thing);
+						await failMake.promise;
+						throw new Error("test make failed");
+					},
+				}),
+			),
+		};
+		const { things, thingSecrets, pi, request, vaultIn } = await setup(t, [maker]);
+		const vault = await vaultIn(pi);
+		const making = assert.rejects(
+			things.make(
+				{ workspace: request.workspace, kind: Maker.name, name: "Failing Thing", input: {}, by: BY },
+				context,
+			),
+			/test make failed/,
+		);
+		const undoing = Promise.withResolvers<void>();
+		const undo = PendingMakesRun.prototype.undo;
+		t.mock.method(
+			PendingMakesRun.prototype,
+			"undo",
+			function (this: PendingMakesRun, ...args: Parameters<typeof undo>) {
+				const retired = undo.apply(this, args);
+				undoing.resolve();
+				return retired;
+			},
+		);
+		const add = ThingSecretWrites.prototype.add;
+		t.mock.method(
+			ThingSecretWrites.prototype,
+			"add",
+			async function (this: ThingSecretWrites, ...args: Parameters<typeof add>) {
+				const staged = await add.apply(this, args);
+				assert.deepEqual(staged, { kind: "added" });
+				failMake.resolve();
+				await undoing.promise;
+				return staged;
+			},
+		);
+		const thing = await entered.promise;
+		const requestForMaking = { thing, workspace: request.workspace };
+		assert.deepEqual(await thingSecrets.selectVault(requestForMaking, context), {
+			kind: "selected",
+			vault,
+			vaultKind: TestVault.name,
+		});
+		const identity = {
+			thing,
+			reference: "encrypted-value",
+			tokenHash: "token-hash",
+			vault,
+			vaultKind: TestVault.name,
+		};
+		try {
+			assert.deepEqual(await thingSecrets.add({ ...requestForMaking, ...identity }, context), { kind: "changed" });
+		} finally {
+			failMake.resolve();
+			await making;
+		}
+		assert.equal(await thingSecrets.isBound(identity, context), false);
 	});
 
 	it("rejects workspaces as Things and does not add after the Thing disappears", async (t) => {

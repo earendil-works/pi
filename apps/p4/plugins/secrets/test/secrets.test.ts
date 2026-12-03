@@ -1,4 +1,4 @@
-// Public Secrets operations: encrypted round trips, revision races, sticky vaults and provisional-row cleanup.
+// Public Secrets operations: make-time ownership, encrypted round trips, revision races and provisional cleanup.
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
@@ -12,6 +12,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineThing,
+	defineWorkspace,
+	obj,
 	type P4Principal,
 	PluginError,
 	type PluginFacet,
@@ -26,6 +28,7 @@ import {
 	ThingSecrets,
 	thingServer,
 	type VaultBackend,
+	workspaceServer,
 	VaultBackends,
 } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
@@ -152,12 +155,16 @@ function custodian() {
 	};
 }
 
-async function setup(t: TestContext, vaultAt: "parent" | "workspace" = "workspace") {
+async function setup(
+	t: TestContext,
+	vaultAt: "parent" | "workspace" = "workspace",
+	more: readonly PluginFacet<P4Principal>[] = [],
+) {
 	const root = await mkdtemp(join(tmpdir(), "p4-secrets-operations-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const probe = custodian();
-	const plugins = [runtime(dataDir), SECRETS, probe.plugin];
+	const plugins = [runtime(dataDir), SECRETS, probe.plugin, ...more];
 	const running = await world(context, plugins);
 	const opened = [running];
 	t.after(async () => {
@@ -181,14 +188,15 @@ async function setup(t: TestContext, vaultAt: "parent" | "workspace" = "workspac
 	const makeVault = (at: string) =>
 		things.make({ kind: TestVault.name, workspace: at, name: "Vault", input: {}, by: BY }, context);
 	const vault = await makeVault(vaultAt === "parent" ? parent : workspace);
-	const reopen = async () => {
-		const next = await world(context, plugins, { at: running.path });
+	const openAt = async (at: string) => {
+		const next = await world(context, plugins, { at });
 		opened.push(next);
 		return next;
 	};
 	return {
 		running,
-		reopen,
+		reopen: () => openAt(running.path),
+		openAt,
 		probe,
 		things,
 		secrets,
@@ -245,7 +253,206 @@ function encryptedValueCount(running: World): number {
 	}
 }
 
+function secretMakingPlugin(
+	name: string,
+	afterPut: (thing: string, token: string) => Promise<void>,
+	deleted: ((thing: string) => Promise<void>) | undefined = undefined,
+) {
+	const kind = defineThing(name, { version: 1, makers: "plugin", ticks: {} });
+	const plugin: PluginFacet<P4Principal> = {
+		name: `p4-${name}`,
+		facet: defineFacet((host) =>
+			thingServer(host, kind, {
+				implement: () => ({}),
+				making: async ({ thing, workspace }, context) => {
+					const secrets = await context.get(Secrets, {});
+					const token = await secrets.put({ thing, workspace, value: FIRST }, context);
+					await afterPut(thing, token);
+				},
+				deleted,
+			}),
+		),
+	};
+	return { kind, plugin };
+}
+
 describe("Secrets operations", () => {
+	it("stores a secret during making and keeps it after the Thing commits", async (t) => {
+		const tokens = new Map<string, string>();
+		const owner = secretMakingPlugin("test.secret-making-success", async (thing, token) => {
+			tokens.set(thing, token);
+		});
+		const { things, secrets, thingSecrets, workspace, vault } = await setup(t, "workspace", [owner.plugin]);
+		const thing = await things.make(
+			{ kind: owner.kind.name, workspace, name: "Secret owner", input: {}, by: BY },
+			context,
+		);
+		const token = tokens.get(thing);
+		assert.ok(token !== undefined);
+		await readValue(secrets, thing, token, FIRST);
+		const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(token), thing }, 1, context)).items[0];
+		assert.ok(binding !== undefined);
+		assert.equal(binding.vault, vault);
+	});
+
+	it("runs the kind's deleted hook before cleaning a secret from a throwing make", async (t) => {
+		const events: string[] = [];
+		let pendingThing: string | undefined;
+		const owner = secretMakingPlugin(
+			"test.secret-making-throws",
+			async (thing) => {
+				pendingThing = thing;
+				events.push("put");
+				throw new Error("test making failed");
+			},
+			async () => void events.push("deleted"),
+		);
+		const { running, things, thingSecrets, workspace } = await setup(t, "workspace", [owner.plugin]);
+		const remove = ThingSecretWrites.prototype.remove;
+		t.mock.method(
+			ThingSecretWrites.prototype,
+			"remove",
+			async function (this: ThingSecretWrites, ...args: Parameters<typeof remove>) {
+				const result = await remove.apply(this, args);
+				if (args[2] === pendingThing) events.push("cleanup");
+				return result;
+			},
+		);
+
+		await assert.rejects(
+			things.make({ kind: owner.kind.name, workspace, name: "Secret owner", input: {}, by: BY }, context),
+			/test making failed/,
+		);
+		await eventually(
+			() => running.runs("things.retire"),
+			(count) => count === 0,
+		);
+		assert.ok(pendingThing !== undefined);
+		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
+		assert.equal((await thingSecrets.secrets.ofThing.page({ thing: pendingThing }, 1, context)).items.length, 0);
+		assert.equal(encryptedValueCount(running), 0);
+	});
+
+	it("cleans a making secret when the Thing's commit is refused", async (t) => {
+		const events: string[] = [];
+		const entered = Promise.withResolvers<string>();
+		const release = Promise.withResolvers<void>();
+		const owner = secretMakingPlugin(
+			"test.secret-making-refused",
+			async (thing) => {
+				events.push("put");
+				entered.resolve(thing);
+				await release.promise;
+			},
+			async () => void events.push("deleted"),
+		);
+		const { running, things, thingSecrets, parent, workspace } = await setup(t, "workspace", [owner.plugin]);
+		const remove = ThingSecretWrites.prototype.remove;
+		t.mock.method(
+			ThingSecretWrites.prototype,
+			"remove",
+			async function (this: ThingSecretWrites, ...args: Parameters<typeof remove>) {
+				const result = await remove.apply(this, args);
+				if (args[2] === (await entered.promise)) events.push("cleanup");
+				return result;
+			},
+		);
+		const making = things.make(
+			{ kind: owner.kind.name, workspace, name: "Secret owner", input: {}, by: BY },
+			context,
+		);
+		const thing = await entered.promise;
+		try {
+			await things.setArchived({ parent, thing: workspace, archived: true }, context);
+			release.resolve();
+			await assert.rejects(making);
+		} finally {
+			release.resolve();
+			await Promise.allSettled([making]);
+		}
+		await eventually(
+			() => running.runs("things.retire"),
+			(count) => count === 0,
+		);
+		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
+		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(encryptedValueCount(running), 0);
+	});
+
+	it("rejects a workspace's pending making phase as a secret Thing", async (t) => {
+		const kind = defineWorkspace("test.secret-making-workspace", {
+			leaf: false,
+			makers: "plugin",
+			input: obj({}),
+		});
+		const plugin: PluginFacet<P4Principal> = {
+			name: "p4-test-secret-making-workspace",
+			facet: defineFacet((host) =>
+				workspaceServer(host, kind, {
+					making: async ({ thing, parent }, context) => {
+						const secrets = await context.get(Secrets, {});
+						await secrets.put({ thing, workspace: parent, value: FIRST }, context);
+					},
+				}),
+			),
+		};
+		const { running, things, workspace } = await setup(t, "workspace", [plugin]);
+		await assert.rejects(
+			things.makeWorkspace({ kind: kind.name, workspace, name: "Not an owner", input: {}, by: BY }, context),
+			/no secret Thing/,
+		);
+		await eventually(
+			() => running.runs("things.retire"),
+			(count) => count === 0,
+		);
+		assert.equal(encryptedValueCount(running), 0);
+		assert.equal(running.rows("secrets").length, 0);
+	});
+
+	it("cleans a making secret after a crash abandons its pending Thing", async (t) => {
+		const entered = Promise.withResolvers<string>();
+		const release = Promise.withResolvers<void>();
+		const deleted: string[] = [];
+		const owner = secretMakingPlugin(
+			"test.secret-making-crash",
+			async (thing) => {
+				entered.resolve(thing);
+				await release.promise;
+			},
+			async (thing) => void deleted.push(thing),
+		);
+		const { running, openAt, things, workspace } = await setup(t, "workspace", [owner.plugin]);
+		const making = things.make(
+			{ kind: owner.kind.name, workspace, name: "Secret owner", input: {}, by: BY },
+			context,
+		);
+		const thing = await entered.promise;
+		const crashedRoot = await mkdtemp(join(tmpdir(), "p4-secrets-making-crash-"));
+		t.after(() => rm(crashedRoot, { recursive: true, force: true }));
+		const crashed = join(crashedRoot, "store.sqlite");
+		const database = new DatabaseSync(running.path, { readOnly: true });
+		try {
+			database.exec(`VACUUM INTO '${crashed.replaceAll("'", "''")}'`);
+		} finally {
+			database.close();
+		}
+		release.resolve();
+		await making;
+
+		const next = await openAt(crashed);
+		const nextThingSecrets = await next.host.get(ThingSecrets, {}, context);
+		await eventually(
+			() => nextThingSecrets.secrets.ofThing.page({ thing }, 1, context),
+			(page) => page.items.length === 0,
+		);
+		await eventually(
+			() => next.runs("things.retire"),
+			(count) => count === 0,
+		);
+		assert.ok(deleted.includes(thing));
+		assert.equal(encryptedValueCount(next), 0);
+	});
+
 	it("round trips bytes, revisions and removal without exposing another Thing's token", async (t) => {
 		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
 		const other = await things.make({ kind: Board.name, workspace, name: "Other", input: {}, by: BY }, context);

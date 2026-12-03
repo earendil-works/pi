@@ -31,6 +31,7 @@ type VaultSelection = Static<typeof SecretVaultSelection>;
 type SecretAdd = Static<typeof SecretAddArgs>;
 type AddResult = Static<typeof SecretAddResult>;
 type KindTable = ReadonlyMap<string, TableItem<KindInfo>>;
+type ThingSecretPhase = "live" | "making" | "none";
 type VaultPath = readonly { readonly workspace: string; readonly showsThings: boolean }[];
 type ThingSecretTables = Pick<Tables, "workspaces" | "things" | "links" | "switches" | "secrets">;
 
@@ -53,33 +54,42 @@ export class ThingSecretWrites {
 	readonly #tables: ThingSecretTables;
 	readonly #kinds: () => KindTable;
 	readonly #vaultKinds: () => Iterable<string>;
+	readonly #makingThingKind: (thing: string) => string | undefined;
 
-	constructor(tables: ThingSecretTables, kinds: () => KindTable, vaultKinds: () => Iterable<string>) {
+	constructor(
+		tables: ThingSecretTables,
+		kinds: () => KindTable,
+		vaultKinds: () => Iterable<string>,
+		makingThingKind: (thing: string) => string | undefined,
+	) {
 		this.#tables = tables;
 		this.#kinds = kinds;
 		this.#vaultKinds = vaultKinds;
+		this.#makingThingKind = makingThingKind;
 	}
 
 	/** Finds the nearest eligible vault without adding a secret. */
 	async selectVault(tx: Tx, { thing, workspace }: SecretVault): Promise<VaultSelection> {
-		if (!(await this.#thingExists(tx, thing))) throw invalid("args", "things: no secret Thing");
+		if ((await this.#thingPhase(tx, thing)) === "none") throw invalid("args", "things: no secret Thing");
 		const path = await this.#path(tx, workspace);
 		if (path === undefined) throw invalid("args", "things: no live workspace for secret");
 		return this.#nearest(tx, path, [...this.#eligibleKinds()]);
 	}
 
-	/** Adds only if the candidate is still the nearest eligible vault. */
+	/** Adds only while the Thing is eligible and the candidate remains the nearest eligible vault. */
 	async add(tx: Tx, { thing, workspace, tokenHash, reference, vault, vaultKind }: SecretAdd): Promise<AddResult> {
-		if (!(await this.#thingExists(tx, thing))) return CHANGED;
+		const thingPhase = await this.#thingPhase(tx, thing);
+		if (thingPhase === "none") return CHANGED;
 		const path = await this.#path(tx, workspace);
 		if (path === undefined) return CHANGED;
 		const eligible = this.#eligibleKinds();
 		const nearest = await this.#nearest(tx, path, [...eligible]);
 		if (nearest.kind === "none" || nearest.vault !== vault || nearest.vaultKind !== vaultKind) return CHANGED;
 		if ((await tx.get(this.#tables.secrets, { tokenHash })) !== undefined) return { kind: "collision" };
-		// Registry changes do not participate in the database transaction, so recheck them at its commit.
+		// Registry and pending-make changes do not share the database transaction, so recheck them at its commit.
 		tx.check(() => {
-			if (!sameKinds(eligible, this.#eligibleKinds())) throw new VaultSelectionChanged();
+			if (thingPhase === "making" && !this.#thingIsMaking(thing)) throw new SecretAddChanged();
+			if (!sameKinds(eligible, this.#eligibleKinds())) throw new SecretAddChanged();
 		});
 		tx.put(this.#tables.secrets, { tokenHash, thing, vault, vaultKind, reference });
 		return { kind: "added" };
@@ -107,9 +117,17 @@ export class ThingSecretWrites {
 		return null;
 	}
 
-	/** An archived Thing is not live, and a workspace never has an ordinary Thing's row. */
-	async #thingExists(tx: Tx, thing: string): Promise<boolean> {
-		return (await tx.get(this.#tables.things, { thing }))?.archivedAt === 0;
+	/** An archived Thing is not live, and a workspace has neither an ordinary Thing row nor making phase. */
+	async #thingPhase(tx: Tx, thing: string): Promise<ThingSecretPhase> {
+		const row = await tx.get(this.#tables.things, { thing });
+		if (row !== undefined) return row.archivedAt === 0 ? "live" : "none";
+		return this.#thingIsMaking(thing) ? "making" : "none";
+	}
+
+	/** An ordinary make accepts secrets only while its kind is still registered. */
+	#thingIsMaking(thing: string): boolean {
+		const kind = this.#makingThingKind(thing);
+		return kind !== undefined && this.#kinds().has(kind);
 	}
 
 	/** A remaining descendant line is not live once an ancestor has been cut or archived. */
@@ -168,12 +186,12 @@ export class ThingSecretWrites {
 
 const CHANGED: AddResult = { kind: "changed" };
 
-/** The add's commit check found that the candidate is no longer eligible. */
-class VaultSelectionChanged extends Error {}
+/** The add's commit check found that its pending Thing or selected vault is no longer eligible. */
+class SecretAddChanged extends Error {}
 
 /** Converts an eligibility race into `changed` and rethrows every other failure. */
 export function refusedSecretAdd(error: unknown): AddResult {
-	if (error instanceof VaultSelectionChanged) return CHANGED;
+	if (error instanceof SecretAddChanged) return CHANGED;
 	throw error;
 }
 

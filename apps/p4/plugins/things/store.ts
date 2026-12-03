@@ -180,6 +180,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			t,
 			() => kinds.value,
 			() => secretVaultKinds.value?.() ?? [],
+			(thing) => pendingRun.makingThingKind(thing),
 		);
 		const grants = new TickWrites(t, caches, kindItem, (name) =>
 			makeTargetOf(kindTable(), workspaceKinds.value, interfaces.value, name),

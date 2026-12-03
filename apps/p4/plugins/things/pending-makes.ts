@@ -148,8 +148,11 @@ export class PendingMakesRun {
 	readonly #made: JobHandle<Committed, Record<string, never>, Retries>;
 	/** The abort signal of each workspace's `made` hook running now, by workspace (what `cut` waits on). */
 	readonly #inHook = new Map<string, AbortSignal>();
-	/** The makes under way in this store object, by thing: their `making` job's run settles when they settle. */
-	readonly #underWay = new Map<string, PromiseWithResolvers<void>>();
+	/** The making job's promise and, while an ordinary Thing can acquire secrets, its kind. */
+	readonly #underWay = new Map<
+		string,
+		{ thingKind: string | undefined; readonly settling: PromiseWithResolvers<void> }
+	>();
 
 	/** The two jobs of the store object `self` (its factory's), over `store`. */
 	constructor(self: StoreSelf<P4Principal>, store: PendingMakesStore) {
@@ -159,7 +162,7 @@ export class PendingMakesRun {
 			// Settled by the make (committed or undone); a stop of the store cuts it off (its signal): then abandoned.
 			run: async ({ thing }, ctx) => {
 				try {
-					await Promise.race([this.#settling(thing).promise, untilAborted(ctx)]);
+					await Promise.race([this.#pending(thing).settling.promise, untilAborted(ctx)]);
 				} finally {
 					this.#underWay.delete(thing);
 				}
@@ -212,10 +215,14 @@ export class PendingMakesRun {
 	 * undone in this store object, a crash or a stop leaves its cleanup to the job's `finish`. A start refused leaves
 	 * nothing (no run will read the promise kept for it).
 	 */
-	async begin(make: PendingMake, ctx: Ctx<P4Principal>): Promise<void> {
-		this.#settling(make.thing);
+	async begin(
+		{ of, ...make }: PendingMake & { readonly of: "thing" | "workspace" },
+		ctx: Ctx<P4Principal>,
+	): Promise<void> {
+		const pending = this.#pending(make.thing);
 		try {
 			await this.#making.start(make, ctx, { key: make.thing });
+			if (of === "thing") pending.thingKind = make.kind;
 		} catch (error) {
 			this.#underWay.delete(make.thing);
 			throw error;
@@ -227,9 +234,17 @@ export class PendingMakesRun {
 		tx.start(this.#made, { ...make, made, by }, { key: make.thing });
 	}
 
+	/** The kind of an ordinary Thing whose persisted `making` can still acquire secrets. */
+	makingThingKind(thing: string): string | undefined {
+		return this.#underWay.get(thing)?.thingKind;
+	}
+
 	/** The make of `thing` committed or was undone: its `making` job (if it has one) settles; its run forgets it. */
 	settled(thing: string): void {
-		this.#underWay.get(thing)?.resolve();
+		const pending = this.#underWay.get(thing);
+		if (pending === undefined) return;
+		pending.thingKind = undefined;
+		pending.settling.resolve();
 	}
 
 	/**
@@ -237,6 +252,9 @@ export class PendingMakesRun {
 	 * one thing won): the kind's `deleted` is written down, then its `making` job settles.
 	 */
 	async undo(row: RetireArgs): Promise<void> {
+		// Keep the making job unsettled until retirement is durable, but refuse late secrets after cleanup starts.
+		const pending = this.#underWay.get(row.thing);
+		if (pending !== undefined) pending.thingKind = undefined;
 		await this.#store.retire(row);
 		this.settled(row.thing);
 	}
@@ -326,14 +344,14 @@ export class PendingMakesRun {
 		}
 	}
 
-	/** The promise make `thing` settles: made by `begin`, kept until its `making` run read it. */
-	#settling(thing: string): PromiseWithResolvers<void> {
-		let settling = this.#underWay.get(thing);
-		if (settling === undefined) {
-			settling = Promise.withResolvers<void>();
-			this.#underWay.set(thing, settling);
+	/** The entry a make's caller and its `making` job share until the job settles. */
+	#pending(thing: string) {
+		let entry = this.#underWay.get(thing);
+		if (entry === undefined) {
+			entry = { thingKind: undefined, settling: Promise.withResolvers<void>() };
+			this.#underWay.set(thing, entry);
 		}
-		return settling;
+		return entry;
 	}
 
 	/**
