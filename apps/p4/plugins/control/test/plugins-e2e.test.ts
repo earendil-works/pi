@@ -37,7 +37,7 @@ import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { letIn, PROBE } from "../../../test/support.ts";
-import { within } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The checkout's built-in plugins, which a case copies (no tests). */
@@ -621,7 +621,7 @@ export default defineFacet(() => {
 	// exit arrived, published the unchanged list once.
 	it("publishes nothing when a healthy worker's successor is ready before the worker's exit arrives", async () => {
 		const { t } = await serverWith({});
-		const view = await ownersView(t);
+		await ownersView(t);
 		const owner = await ownerOf(t);
 		await letIn(t.host, "s1", owner, context);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
@@ -636,21 +636,24 @@ export default defineFacet(() => {
 			else delivered(session, report);
 		};
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
-		await until(
-			view.failures,
-			(hosts) => hosts.some(({ host }) => isSession(host, "s1")),
-			within("the first worker's ready", context),
-		);
+		const runner = (await t.host.registry(WorkerRunners, context)).value!;
+		// A worker's `ready` is reported once the runner shows it running, which can be after its link is live (the
+		// probe answering) and after the owner's view showed an earlier worker's entry (ERNDL-1412).
+		const readyReported = (pid: number) =>
+			eventually(
+				() => runner.state().s1,
+				(state) => state?.status === "running" && state.pid === pid,
+			);
+		await readyReported(probe.pid.value);
 		const old = probe.pid.value;
 		const observer = recording<unknown>();
 		const attached = await runtime.plugins.failures(observer, context);
 		try {
-			const runner = (await t.host.registry(WorkerRunners, context)).value!;
 			holding = true;
 			await runner.stop("s1");
 			runner.retry("s1");
-			// The probe answers from the next worker once it is ready: its `ready` was delivered.
 			await until(probe.pid, (pid) => pid !== old, within("the next worker", context));
+			await readyReported(probe.pid.value);
 			assert.equal(held.length, 1);
 			delivered("s1", held[0]!);
 			assert.deepEqual(observer.values, []);
