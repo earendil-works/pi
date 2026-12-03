@@ -22,6 +22,7 @@
 - Added `pi.appendUsage()` so extensions can record model usage that the session's messages do not carry, such as a subagent's; the footer's cost and session stats count it ([#12654](https://github.com/earendil-works/pi/issues/12654), based on [introspection-org/pi#2](https://github.com/introspection-org/pi/pull/2) by [@brightsparc](https://github.com/brightsparc))
 - Published a JSON schema for `mcp.json`: add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` for editor validation and completion ([#12563](https://github.com/earendil-works/pi/issues/12563))
 - Added OpenRouter image models that are served only on `POST /images` to codemode image generation, through the new `openrouter-images` API
+- Added the decision models `jev-1.14`, `gemini-decision-1` and `gpt-6-luna-decision` from OpenCode Go (billed to the Go subscription) and OpenCode Zen for `models.classify()` in codemode and `ctx.modelRegistry.classify()` in extensions; Zen's `jev-1.13` and `jev-1.13-free` now also take images ([#12484](https://github.com/earendil-works/pi/issues/12484))
 
 ### Changed
 
