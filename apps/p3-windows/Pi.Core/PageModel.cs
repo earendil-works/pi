@@ -191,7 +191,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>
 	/// The navigation <paramref name="id"/> committed a new document (WebView2's error page if
 	/// <paramref name="errorPage"/>): it is covered and asked with the app's <c>hello</c>, and shown once it said ready
-	/// with that number or a later one, if it is the window's.
+	/// with that number or a later one (kept while the latest navigation is under way).
 	/// </summary>
 	public void ContentLoading(ulong id, bool errorPage)
 	{

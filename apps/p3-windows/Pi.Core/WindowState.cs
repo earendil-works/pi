@@ -39,7 +39,7 @@
 // signs in again only when no document of the Pi is there (the owner link's load failed, an error page); a navigation
 // another replaced is not the one whose end counts (`NavigationIds`), except that its failure cuts off the document it
 // committed (`LostThePi`). A Pi that went away, or a web view whose process ended, starts over at SigningIn: the
-// document it showed is trusted no more.
+// document it showed is trusted no more: its `ready` counts for nothing until a document commits since.
 namespace Pi.Core;
 
 /// <summary>What the window shows.</summary>
@@ -62,9 +62,9 @@ public abstract record WindowState
 
 	/// <summary>
 	/// A document of the Pi at <paramref name="Origin"/> loads, covered. <paramref name="Counts"/>: the document there
-	/// is the window's (else it is given up when the latest navigation failed as if the Pi were gone, and adopted at the
-	/// latest navigation's end); <paramref name="Asked"/>: the number of the latest <c>hello</c>
-	/// the app sent, while its <c>ready</c> is awaited (none: no <c>ready</c> counts).
+	/// is the window's (else, once the latest navigation ended without a document of its own, it is adopted and asked
+	/// anew); <paramref name="Asked"/>: the number of the latest <c>hello</c> the app sent, while its <c>ready</c> is
+	/// awaited (none: no <c>ready</c> counts).
 	/// </summary>
 	public sealed record Loading(Uri Origin, bool Counts, long? Asked, NavigationState Navigation) : WindowState;
 
@@ -142,7 +142,7 @@ public abstract record WindowEvent
 	/// <summary>
 	/// A new document committed. <paramref name="Counts"/>: it is the window's (the latest navigation of this sign-in
 	/// committed it and it is no error page, or another navigation did once the latest ended: PageModel); another
-	/// becomes the window's only by its <c>ready</c> to the latest <c>hello</c>.
+	/// becomes the window's by its adoption, or by its own <c>ready</c> to the latest <c>hello</c>.
 	/// </summary>
 	public sealed record Committed(bool Counts) : WindowEvent;
 

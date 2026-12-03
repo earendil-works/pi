@@ -666,6 +666,23 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void ARecoveryADocumentThatBecameTheWindowsByItsReadyOvertookIsDropped() => TestThread.Run(thread =>
+	{
+		// Opus, review of the migration, round 3: a replaced navigation's document said ready while the latest was under
+		// way, and the recovery queued for the document before still signed in and navigated away from it.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("the first document's"));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		model.NavigationCompleted(3, unreachable: false);
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
+	});
+
+	[TestMethod]
 	public void ANewDocumentsFailureReplacesTheRecoveryStillPendingForTheOneBefore() => TestThread.Run(thread =>
 	{
 		// Astra, the fixes' re-review of round 7: document A fails twice, B commits and fails twice before A's recovery
