@@ -339,7 +339,7 @@ contracts in place at version 1; from then every change bumps its version.
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
 decisions the target API cites
 ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1
-to 206).
+to 208).
 
 ## Glossary
 

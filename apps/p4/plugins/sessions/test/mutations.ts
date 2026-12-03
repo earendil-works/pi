@@ -259,6 +259,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "for (let spells = 0; spells < 1; spells++) {",
 		tests: [`${S}/test/worker.test.ts`],
 	},
+	{
+		rule: "the nearest defaults leave out a thing hidden where the session is made",
+		file: `${S}/session.ts`,
+		find: "findLast((row) => !row.hidden)",
+		replace: "findLast(() => true)",
+		tests: SESSION,
+	},
 ];
 
 await mutate(MUTATIONS);

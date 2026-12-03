@@ -1998,7 +1998,5 @@ builds it.
      - **The session defaults' form numbers each edit:** a save sends the person's changes over the live value, and its
        answer clears a field only while its edit is the one that save sent, so an edit made meanwhile stays, also one
        back to the sent value. Rejected: clearing by value.
-     - **The nearest defaults, until the World's lists reshape:** read from the server's `Gives` answers, the nearest
-       linked defaults thing (ties at one depth by id); replaced by the server's `ThingsList` of the kind, its last row
-       the nearest (201), with [ERNDL-1410 p4: the World's lists
-       reshaped](https://linear.app/earendil/issue/ERNDL-1410).
+     - **The nearest defaults from the things list:** the session's `making` reads the server's `ThingsList` of the
+       defaults kind at the parent, its last row not hidden there the nearest (201).

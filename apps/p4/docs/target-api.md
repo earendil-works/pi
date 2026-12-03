@@ -1450,8 +1450,8 @@ workspaceServer(host, SessionWorkspace, {
 ```
 
 How `making` resolves the input:
-- **Each field the form left out comes from the nearest session defaults,** read as the server (the nearest defaults
-  thing, at one depth the first by id; ERNDL-1410's server `ThingsList` of the kind, nearest last, replaces this read).
+- **Each field the form left out comes from the nearest session defaults,** read as the server (the last row of
+  the server's `ThingsList` of the kind, nearest last, that isn't hidden there).
   A form's prefill is never trusted, and an explicit `null` never becomes "inherit".
 - **A model** is a `model` requirement: a new session's agents in the parent must be offered it (`NewSessionModels`,
   through `listOffers`), checked just before the make's commit. The maker's Use (a person) or Work (an agent) on the

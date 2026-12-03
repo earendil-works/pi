@@ -58,14 +58,14 @@ describe("making a session", () => {
 		const agent = await s.agentOf(session);
 		const rows = await s.n.host.root(
 			async (ctx) => {
-				const list = await ctx.get(ThingsList, { view: "screen", workspace: session, of: "", from: "here" });
-				return (await until(list.list, (value) => value !== undefined, within("the first page", ctx))).rows;
+				const list = await ctx.get(ThingsList, { workspace: session, of: "", from: "here" });
+				return (await until(list.list, (value) => value !== undefined, within("the list", ctx))).rows;
 			},
 			context,
 			{ principal: ann },
 		);
 		assert.deepEqual(
-			rows.map(({ thing, fixed }) => [thing, fixed]),
+			rows.map(({ id, fixed }) => [id, fixed]),
 			[[agent, true]],
 		);
 	});
@@ -79,6 +79,28 @@ describe("making a session", () => {
 		assert.deepEqual((await rowOf(inherited))?.model, MODEL);
 		const none = await s.session("None", { model: null });
 		assert.equal((await rowOf(none))?.model, null);
+	});
+
+	it("takes the nearest defaults from the things list: a nearer one wins; hidden where the session is made, none", async () => {
+		const ann = await s.n.person("Ann");
+		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const far = { provider, model: "faux-1", thinking: "medium" } as const;
+		const near = { provider, model: "faux-thinking", thinking: "low" } as const;
+		await piDefaults({ model: far, location: null, shared: true, opensWith: null });
+		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
+		const plain = (parent: string, name: string) =>
+			s.n.things.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+		const project = await plain(s.n.pi, "Project");
+		const defaults = { model: near, location: null, shared: true, opensWith: null };
+		const nearer = await s.n.things.make(
+			{ kind: SessionDefaultsKind.name, workspace: project, name: "Defaults", input: { defaults }, by: BY },
+			context,
+		);
+		assert.deepEqual((await rowOf(await s.session("Near", {}, project)))?.model, near);
+		const below = await plain(project, "Below");
+		// Hidden there it doesn't come down, and Pi's stays dropped below the nearer one (a kind stacking `nearest`).
+		await s.n.things.setSwitch({ workspace: below, item: { kind: "thing", thing: nearer }, shown: false }, context);
+		assert.equal((await rowOf(await s.session("Hidden", {}, below)))?.model, null);
 	});
 
 	it("refuses a model the new session's agents aren't offered there, its agent thing's making undone", async () => {
