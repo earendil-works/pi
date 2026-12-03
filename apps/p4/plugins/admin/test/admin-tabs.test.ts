@@ -164,7 +164,8 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await at(page, `/w/${world.pi}/-/w.${world.pi}~settings?app=admin.app`);
 			await page.browser.back();
 			await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
-			await page.browser.wait(`${TABS}.length === 2`);
+			// The focused tab shown, its grid's record as written after that render (no wait on the outcome: asserted).
+			await shows(page, `[data-pane-tab='w.${world.coding}']`);
 			await page.browser.evaluate(PAINTED);
 			const record = `p4.grid.${world.person.anna}.admin.${world.family}`;
 			assert.deepEqual(
