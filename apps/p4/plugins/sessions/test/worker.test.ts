@@ -40,13 +40,13 @@ import { DEVICES, Device, Local } from "../../things/test/devices.ts";
 import { type Report, SessionStart } from "../contract.ts";
 import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
 import sessionsWorker from "../worker.ts";
-import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
+import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
 
 let s: SessionsServer;
 let w: HarnessWorld | undefined;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [DEVICES]);
+	s = await sessionsServer(context, [DEVICES, ...WITH_MACHINES]);
 });
 
 afterEach(async () => {
@@ -245,6 +245,31 @@ describe("the reporter", () => {
 	});
 });
 
+describe("the reporter's locations", () => {
+	// Astra, ERNDL-1250 non-core round: a move of an idle conversation reached the harness, but the agent thing's
+	// `agents` kept the old folder until something else was reported.
+	it("reports a move of an idle conversation, with nothing else happening", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const reported = async () => (await s.store.conversations.of.page({ agent }, 2, context)).items[0];
+		await eventually(reported, (row) => row?.conversation === MAIN_CONVERSATION);
+		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
+		const to = { machine: location!.machine, folder: "/work" };
+		const ann = await s.n.person("Ann");
+		await s.n.tick(session, agent, { kind: "person", person: ann.id }, "configure", true);
+		await s.n.holding(ann, session, agent, (ref, ctx) =>
+			ref.moveLocation!({ conversation: MAIN_CONVERSATION, location: to }, ctx),
+		);
+		await eventually(
+			() => harness.location(MAIN_CONVERSATION, context),
+			(at) => at?.folder === "/work",
+		);
+		await eventually(reported, (row) => row?.location?.folder === "/work");
+	});
+});
+
 describe("the reporter's conversations", () => {
 	it("reports a subagent the subagents plugin names, and its end once it leaves the map", async () => {
 		const session = await s.session("Robot");
@@ -288,6 +313,37 @@ describe("the holding", () => {
 		// Work withheld from the session's agent: the device leaves at once.
 		await s.n.tick(s.n.pi, device!.thing, { kind: "agent", session }, "work", false);
 		await until(held, (value) => value?.things.get(slot) === undefined, within("the withholding", context));
+	});
+
+	// Astra, ERNDL-1250 non-core round: a reference that went from live back to loading (its link lost) stayed listed
+	// with its old grant.
+	it("takes a thing away once its reference is no longer live (the worker's link lost)", async (t) => {
+		let link: Link | undefined;
+		const accept = s.n.host.accept.bind(s.n.host);
+		t.mock.method(
+			s.n.host,
+			"accept",
+			(to: Link, ...rest: Parameters<typeof accept> extends [Link, ...infer R] ? R : never) => {
+				link = to;
+				return accept(to, ...rest);
+			},
+		);
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const held = await worker.host.registry(HeldThings, context);
+		const slot = interfaceSlot(Device.name, "test.parts");
+		const holding = await until(
+			held,
+			(value) => (value?.things.get(slot)?.length ?? 0) > 0,
+			within("the holding", context),
+		);
+		const [device] = holding!.things.get(slot)!;
+		link!.close();
+		await eventually(
+			() => device!.ref.state.value.kind,
+			(kind) => kind !== "live",
+		);
+		await until(held, (value) => value?.things.get(slot) === undefined, within("the device taken away", context));
 	});
 });
 

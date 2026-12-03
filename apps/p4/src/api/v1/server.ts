@@ -62,11 +62,14 @@ export { createModels, ModelsError } from "@earendil-works/pi-ai";
 export {
 	checkMachine,
 	type MachineAnswer,
+	machineAnswer,
 	machineAvailable,
 	machineTick,
 } from "../../../plugins/environments/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
+// Whether a model provider list offers a model: the things layer's `model` requirement, the sessions plugin's choices.
+export { listOffers } from "../../../plugins/providers/list-offers.ts";
 export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
 export { type VaultBackend, VaultBackends } from "../../../plugins/secrets/vault-backends.ts";
 export {

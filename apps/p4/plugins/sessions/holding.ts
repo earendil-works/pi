@@ -298,11 +298,16 @@ class Holdings {
 		return entry;
 	}
 
-	/** Reference `ref` of entry `id` is in `state` now: listed while live (with its `granted`), else not. */
+	/**
+	 * Reference `ref` of entry `id` is in `state` now: listed while live (with its `granted`), else not. Loading before
+	 * it first settled holds its slots back (the first set and a new thing wait for it); loading again later (its link
+	 * lost, a reconnect) takes it away at once, until it is live again.
+	 */
 	#seen(id: string, ref: HeldThing["ref"], state: RefState): void {
 		// The entry now: a released reference is no entry's.
 		const entry = this.#entries.get(id);
-		if (entry?.held.ref !== ref || state.kind === "loading") return;
+		if (entry?.held.ref !== ref || (state.kind === "loading" && !entry.settled)) return;
+		// The grant's names are the contract's own; the holding lists them as text, as every part reads them.
 		const granted = state.kind === "live" ? (ref.granted as ReadonlySet<string>) : undefined;
 		entry.settled = true;
 		entry.ended = state.kind === "ended";

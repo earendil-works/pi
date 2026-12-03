@@ -46,14 +46,19 @@ export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 
 /**
  * The nearest session defaults at or above `workspace`, read as the server (which every thing there is given to): the
- * defaults thing linked nearest, its values from its store.
+ * defaults thing linked nearest (at one depth, the first by id), its values from its store. Read from the server's
+ * answers until the server's `ThingsList` of the kind (nearest last) comes with ERNDL-1410, which replaces this walk.
  */
 async function nearestDefaults(workspace: string, ctx: Ctx<P4Principal>): Promise<SessionDefaults> {
 	const answers = (await ctx.get(Gives, { workspace, caller: "server" })).answers.value;
 	let nearest: { readonly thing: string; readonly depth: number } | undefined;
 	for (const [thing, answer] of Object.entries(answers)) {
 		if (answer.kind !== SessionDefaultsKind.name) continue;
-		if (nearest === undefined || answer.depth < nearest.depth) nearest = { thing, depth: answer.depth };
+		const nearer =
+			nearest === undefined ||
+			answer.depth < nearest.depth ||
+			(answer.depth === nearest.depth && thing < nearest.thing);
+		if (nearer) nearest = { thing, depth: answer.depth };
 	}
 	if (nearest === undefined) return NO_DEFAULTS;
 	const store = await ctx.get(DefaultsStore, {});

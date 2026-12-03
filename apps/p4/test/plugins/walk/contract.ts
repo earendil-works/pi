@@ -3,7 +3,7 @@
 // through (`Walk`), and a gate on the server a script's `walk_wait` call waits at (`WalkGate`), so a test changes a tick
 // while the script waits.
 
-import { bool, defineThing, method, obj, remote, Server, Session, str } from "@earendil-works/p4/v1";
+import { arr, bool, defineThing, method, obj, remote, Server, Session, str } from "@earendil-works/p4/v1";
 
 /** A model provider for the walk: the agents use it. */
 export const WalkProvider = defineThing("walk.provider", {
@@ -22,6 +22,8 @@ export const Walk = remote("walk.walk", {
 	methods: {
 		/** Sends `text` to the main conversation; answers how its run settled and the last tool result's text. */
 		send: method(obj({ text: str(), notebook: str() }), obj({ status: str(), tool: str() })),
+		/** The notes tools the main conversation's agent has installed now (what its next request offers), sorted. */
+		notesTools: method(undefined, arr(str())),
 	},
 });
 

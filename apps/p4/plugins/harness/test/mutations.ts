@@ -284,6 +284,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RUNTIME,
 	},
 	{
+		rule: "a send is refused at its write once the work ended during its lookup",
+		file: `${H}/runtime.ts`,
+		find: "\t\t\trefuseEnded();\n\t\t\treturn (await target.submit(",
+		replace: "\t\t\treturn (await target.submit(",
+		tests: RUNTIME,
+	},
+	{
 		rule: "§1.4: busy while a sleep is armed",
 		file: `${H}/runtime.ts`,
 		find: "now || at !== undefined",

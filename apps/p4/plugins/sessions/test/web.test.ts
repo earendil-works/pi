@@ -1,7 +1,7 @@
 // The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store, at the phone's and
 // the desktop's widths, light and dark: Pi's session defaults in their Settings part, the form saving a whole thing (a
-// folder on This device, people from above not seeing new sessions). Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// folder on This device, people from above not seeing new sessions), and a save writing only what the person changed
+// over the live value. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -60,4 +60,35 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	// Astra, ERNDL-1250 non-core round: a save of the folder alone wrote back the shared switch as the form first read
+	// it, reversing another editor's change.
+	it("saves the person's changes over the live value: another editor's change to a field left alone stays", async () => {
+		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		try {
+			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await w.shows("[data-sessions-defaults]");
+			// Another editor, while the form is open and untouched.
+			const store = await w.page.server.host.get(DefaultsStore, {}, context);
+			const before = (await piDefaults(w, defaults))!;
+			await store.set(
+				{ thing: defaults, defaults: { ...before, shared: false, opensWith: "test.updated" } },
+				context,
+			);
+			await w.page.browser.click("[data-sessions-location]");
+			await w.shows(`[data-sessions-location-item="${device}"]`);
+			await w.page.browser.click(`[data-sessions-location-item="${device}"]`);
+			await w.shows("[data-sessions-folder]");
+			await w.page.browser.type("[data-sessions-folder]", "/changed");
+			await w.page.browser.click("[data-sessions-defaults-done]");
+			const saved = await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.location?.folder === "/changed",
+			);
+			assert.deepEqual([saved?.shared, saved?.opensWith], [false, "test.updated"]);
+		} finally {
+			await w.close();
+		}
+	});
 });

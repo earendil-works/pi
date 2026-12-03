@@ -2,16 +2,17 @@
 // session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with
 // synchronous observers that only record (`advance`), each reported conversation's `pi.live` (its run) and its
 // conversation view (its newest entry: the conversation's last activity, a top-level conversation's newest message and
-// answer, and the model its agent uses), and the open harness's deadline (its earliest sleep). The main conversation is
-// always reported, and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended
-// and its observers detached. It sends on a change of what a report carries (field by field: streamed partials and tool
-// output change none of it), one report at a time, the changes since the last applied one folded into the next; a
-// worker's first report, the next after `sendWhole` and the next after a report whose answer didn't arrive (applied or
-// not: unknown) are whole. The fence's `seq` is the server's: a reporter that starts again on the same worker (a reload
-// of this facet) counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report
-// (the rule at `fence`, `store.ts`). The next wake is reported for the server's start pass (a worker stays up while a
-// sleep is armed: the harness counts it busy); `stale` can't come from the worker the base records and is reported;
-// `gone` (the agent thing went) ends it.
+// answer, and the model its agent uses), the open harness's deadline (its earliest sleep), and the session's settings
+// (a move changes where a conversation works, read again at the next report). The main conversation is always reported,
+// and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended and its observers
+// detached. It sends on a change of what a report carries (field by field: streamed partials and tool output change
+// none of it), one report at a time, the changes since the last applied one folded into the next; a worker's first
+// report, the next after `sendWhole` and the next after a report whose answer didn't arrive (applied or not: unknown)
+// are whole. The fence's `seq` is the server's: a reporter that starts again on the same worker (a reload of this
+// facet) counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report (the rule
+// at `fence`, `store.ts`). The next wake is reported for the server's start pass (a worker stays up while a sleep is
+// armed: the harness counts it busy); `stale` can't come from the worker the base records and is reported; `gone` (the
+// agent thing went) ends it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -34,6 +35,7 @@ import {
 	type LiveState,
 	type OpenHarness,
 	SessionHarness,
+	SessionSettings,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { type AgentInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
@@ -45,15 +47,20 @@ export function serveReporter(host: FacetHost<P4Principal>): void {
 		const runtime = self.registry(WorkerRuntime);
 		const harnesses = self.registry(SessionHarness);
 		const agents = self.registry(SessionAgents);
+		// A move changes only the settings (a conversation's location, or the session's for those following it).
+		const settings = self.registry(SessionSettings);
 		const own = self.get(OwnAgent, { session: runtime.value.session });
 		self.onLive(async (ctx) => {
 			const reporter = new Reporter(own, agents, ctx);
 			const opened = await harnesses.watch(ctx);
 			const named = await agents.watch(ctx);
 			const admitted = await own.state.watch(ctx);
+			const moved = await settings.watch(ctx);
 			try {
 				opened.start(async () => reporter.attach(harnesses.value));
 				named.start(async () => reporter.sync());
+				// Each conversation's location is read again at the next report (`#located`).
+				moved.start(async () => reporter.changed());
 				// Admitted again (a restore, a reconnect): what waited is sent.
 				admitted.start(async (call) => {
 					if (call.kind === "value" && call.value.kind === "live") reporter.changed();
@@ -62,7 +69,7 @@ export function serveReporter(host: FacetHost<P4Principal>): void {
 				await untilAborted(ctx);
 			} finally {
 				reporter.close();
-				await Promise.all([opened.stop(), named.stop(), admitted.stop()]);
+				await Promise.all([opened.stop(), named.stop(), admitted.stop(), moved.stop()]);
 			}
 		});
 	});

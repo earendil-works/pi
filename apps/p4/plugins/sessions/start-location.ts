@@ -5,25 +5,17 @@
 // machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged in the parent, and the
 // make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing.
 
-import {
-	type Caller,
-	type Ctx,
-	type Location,
-	MachineV1,
-	type P4Principal,
-	type Source,
-	ThisDevice,
-} from "@earendil-works/p4/v1";
+import { type Caller, type Ctx, type Location, type P4Principal, type Source, ThisDevice } from "@earendil-works/p4/v1";
 import {
 	callerOf,
 	checkMachine,
+	machineAnswer,
 	machineAvailable,
 	machineTick,
 	OneThing,
 	type Requirement,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { callerKeyOf } from "../things/contract.ts";
 import type { LocationOrNull, StartLocation } from "./contract.ts";
 
 /** What a session's making asks: its parent, the location the form asked (absent: left out), the preset, its maker. */
@@ -44,27 +36,22 @@ export async function startLocation(
 ): Promise<Started> {
 	const caller = callerOf(by);
 	const things = await ctx.get(Things, {});
-	/** The maker's answer on `machine` in the parent, as the machine rule reads it: none when it is no machine there. */
-	const answerOn = async (machine: string) => {
-		const answer = await things.answerOf({ workspace: parent, thing: machine, caller: callerKeyOf(caller) }, ctx);
-		return answer !== null && answer.implements === MachineV1.name ? answer : undefined;
-	};
-	/** The maker's machine tick on `machine`, required at the commit (none for server code). */
-	const requires = (machine: string) => requirementsOn(parent, machine, caller);
+	const answerOn = (machine: string) => machineAnswer(things, parent, machine, caller, ctx);
 	if (asked !== undefined && asked !== null) {
 		// Server code's location is taken as it is; anyone else's must pass the machine rule there.
 		if (caller.kind !== "server") checkMachine(asked.machine, caller, await answerOn(asked.machine));
-		return at(asked, requires(asked.machine));
+		return at(asked, requirementsOn(parent, asked.machine, caller));
 	}
 	if (asked === undefined && preset !== null) {
 		const answer = await answerOn(preset.machine);
-		if (answer !== undefined && machineAvailable(caller, answer)) return at(preset, requires(preset.machine));
+		if (answer !== undefined && machineAvailable(caller, answer))
+			return at(preset, requirementsOn(parent, preset.machine, caller));
 	}
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	if (device !== "") {
 		const answer = await answerOn(device);
 		if (answer !== undefined && machineAvailable(caller, answer)) {
-			return { location: { kind: "ownFolder", machine: device }, requires: requires(device) };
+			return { location: { kind: "ownFolder", machine: device }, requires: requirementsOn(parent, device, caller) };
 		}
 	}
 	return { location: { kind: "nowhere" }, requires: [] };

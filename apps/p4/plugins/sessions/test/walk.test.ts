@@ -4,8 +4,9 @@
 // (the route's real paths: `SessionAgent`, the session's own agent thing), the model runs the script through code mode
 // on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
 // The session's Write on Groceries is taken back while the script waits between its two writes: the holding republishes
-// the notebook read-only and the notes part offers no write, so the second fails (the first note kept, the script
-// failing there), and the run still answers.
+// the notebook read-only and the notes part offers no write, so the next request's tools have no `notes_write` and the
+// script, holding the old tool list, is refused at its second write's call (the first note kept, the script failing
+// there), and the run still answers.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -73,6 +74,7 @@ describe("the end-to-end walk", () => {
 			const gate = await ctx.get(WalkGate, {});
 			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
 			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx, 60_000));
+			const before = await walk.notesTools(ctx);
 			await store.setTick(
 				{ workspace: home, thing: groceries, party: { kind: "agent", session }, tick: "write", gives: false },
 				ctx,
@@ -80,8 +82,17 @@ describe("the end-to-end walk", () => {
 			await gate.open(ctx);
 			const { status, tool } = await sent;
 			assert.equal(status, "done");
-			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the script's second
-			// write fails (its first stays done).
+			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the next turn's
+			// tools have no `notes_write`, and the script holding the old tool list is refused at its second write's call
+			// (its first stays done).
+			assert.deepEqual(
+				[before, await walk.notesTools(ctx)],
+				[
+					["notes_list", "notes_read", "notes_write"],
+					["notes_list", "notes_read"],
+				],
+			);
+			assert.match(tool, /Tool notes_write is not available/);
 			assert.match(tool, /notes_write \(ok\), walk_wait \(ok\), notes_write \(error\)/);
 			const notes = await (await ctx.get(NotesStore, {})).notes.of.page(
 				{ notebook: groceries, order: "newest" },

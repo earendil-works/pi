@@ -548,6 +548,43 @@ describe("the session's work ended", () => {
 		const back = await harness.submit(undefined, { text: "back", requestId: "r-back" }, context);
 		assert.equal((await (await harness.durable.submission(back, context))!.wait(context)).status, "done");
 	});
+
+	// Astra, ERNDL-1250 non-core round: a send whose conversation lookup returned after the end and its abort was
+	// submitted and ran.
+	it("refuses a send whose conversation lookup returns after the work ended and its abort ran", async (t) => {
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		const harness = await world.harness(context);
+		const looked = Promise.withResolvers<void>();
+		const unblock = Promise.withResolvers<void>();
+		const aborted = Promise.withResolvers<void>();
+		const root = harness.durable.root.bind(harness.durable);
+		t.mock.method(harness.durable, "root", async (...args: Parameters<typeof root>) => {
+			const target = await root(...args);
+			looked.resolve();
+			await unblock.promise;
+			return target;
+		});
+		// The end's abort of the top-level conversation, seen once it finished.
+		const conversation = harness.durable.conversation.bind(harness.durable);
+		t.mock.method(harness.durable, "conversation", async (...args: Parameters<typeof conversation>) => {
+			const target = await conversation(...args);
+			if (target !== undefined) {
+				const abort = target.abort.bind(target);
+				t.mock.method(target, "abort", async (...rest: Parameters<typeof abort>) => {
+					const done = await abort(...rest);
+					aborted.resolve();
+					return done;
+				});
+			}
+			return target;
+		});
+		const pending = harness.submit(undefined, { text: "across the end", requestId: "r-across" }, context);
+		await looked.promise;
+		world.settle({ ...SETTINGS, ended: true });
+		await aborted.promise;
+		unblock.resolve();
+		await assert.rejects(pending, (error) => isChordError(error, "forbidden") && /work ended/.test(error.message));
+	});
 });
 
 /** A tool that returns a 3000x2000 PNG (and a damaged one). */

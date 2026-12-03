@@ -2,8 +2,10 @@
 // (`null` a value of each): the model new sessions start with (the model picker over the models a new session's agents
 // there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine the
 // person may use there), and whether people from above see them; the view they open with is kept as it is (none in a
-// new one). The kind's make step (`DefaultsMake`: Next hands the input on) and its Settings part (`DefaultsSettings`:
-// shown to a reader, saved by an Edit holder). One column, desktop and phone alike.
+// new one). It shows the live value and keeps only what the person changed, so a save writes their changes over the
+// value as it is then (another editor's change to a field they left alone stays). The kind's make step (`DefaultsMake`:
+// Next hands the input on) and its Settings part (`DefaultsSettings`: shown to a reader, saved by an Edit holder). One
+// column, desktop and phone alike.
 
 import {
 	Button,
@@ -57,7 +59,13 @@ export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof Sessi
 		<Stack gap="xSmall">
 			<DefaultsForm
 				done={edit === undefined ? undefined : t("save")}
-				onDone={(defaults) => action.run((ctx) => edit!.set({ defaults }, ctx))}
+				onDone={(defaults, saved) =>
+					action.run(async (ctx) => {
+						// `done` is given only with Edit.
+						await edit!.set({ defaults }, ctx);
+						saved();
+					})
+				}
 				value={value}
 				workspace={workspace}
 			/>
@@ -69,9 +77,18 @@ export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof Sessi
 /** The location choice's value for a folder of its own (no machine has this id). */
 const OWN = "";
 
+/** What the person changed: each field absent while untouched (the live value shows); a model `null` is chosen. */
+type Edits = {
+	readonly model?: ModelChoice | null;
+	readonly machine?: string;
+	readonly folder?: string;
+	readonly shared?: boolean;
+};
+
 /**
- * The form over `value` in `workspace`: each field changed in place, `onDone` with the whole defaults once the location
- * is complete (a machine and a full path); read-only without `done`.
+ * The form over the live `value` in `workspace`: `onDone` with the person's changes over `value` as it is then, once
+ * the location is complete (a machine and a full path), and `saved` to call once they are stored (the form follows the
+ * value again); read-only without `done`.
  */
 function DefaultsForm({
 	workspace,
@@ -82,15 +99,17 @@ function DefaultsForm({
 	readonly workspace: string;
 	readonly value: SessionDefaults;
 	readonly done: string | undefined;
-	readonly onDone: (defaults: SessionDefaults) => void;
+	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
 }) {
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
 	const machines = useMachines(workspace);
-	const [model, setModel] = useState<ModelChoice | null>(value.model);
-	const [machine, setMachine] = useState(value.location?.machine ?? OWN);
-	const [folder, setFolder] = useState(value.location?.folder ?? "");
-	const [shared, setShared] = useState(value.shared);
+	const [edits, setEdits] = useState<Edits>({});
+	const edit = (changed: Edits) => setEdits((before) => ({ ...before, ...changed }));
+	const model = edits.model === undefined ? value.model : edits.model;
+	const machine = edits.machine ?? value.location?.machine ?? OWN;
+	const folder = edits.folder ?? value.location?.folder ?? "";
+	const shared = edits.shared ?? value.shared;
 	const readOnly = done === undefined;
 	// The machines the person may use here (the one chosen kept, so a saved choice still shows).
 	const usable = (machines ?? []).filter(({ id, usable }) => usable || id === machine);
@@ -102,17 +121,28 @@ function DefaultsForm({
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (readOnly || !complete) return;
-				const location = machine === OWN ? null : { machine, folder };
-				onDone({ model, location, shared, opensWith: value.opensWith });
+				// The location as the value has it unless the person changed its machine or folder.
+				const moved = edits.machine !== undefined || edits.folder !== undefined;
+				const location = !moved ? value.location : machine === OWN ? null : { machine, folder };
+				onDone({ model, location, shared, opensWith: value.opensWith }, () => setEdits({}));
 			}}
 		>
 			<Stack gap="small">
 				<Field.Root>
 					<Field.Label>{t("model")}</Field.Label>
 					<Stack align="center" direction="row" gap="xSmall" wrap="wrap">
-						<ModelPicker models={models} onChange={readOnly ? undefined : setModel} value={model} />
+						<ModelPicker
+							models={models}
+							onChange={readOnly ? undefined : (choice) => edit({ model: choice })}
+							value={model}
+						/>
 						{readOnly || model === null ? null : (
-							<Button data-sessions-no-model hierarchy="tertiary" onClick={() => setModel(null)} type="button">
+							<Button
+								data-sessions-no-model
+								hierarchy="tertiary"
+								onClick={() => edit({ model: null })}
+								type="button"
+							>
 								{t("noModel")}
 							</Button>
 						)}
@@ -121,7 +151,7 @@ function DefaultsForm({
 				<Dropdown.Root
 					disabled={readOnly}
 					items={items}
-					onValueChange={(next: string | null) => setMachine(next ?? OWN)}
+					onValueChange={(next: string | null) => edit({ machine: next ?? OWN })}
 					value={machine}
 				>
 					<Dropdown.Label>{t("location")}</Dropdown.Label>
@@ -152,8 +182,8 @@ function DefaultsForm({
 						<Field.Label>{t("folder")}</Field.Label>
 						<Input
 							data-sessions-folder
-							onChange={(event) => setFolder(event.currentTarget.value)}
-							placeholder="/home/you/project"
+							onChange={(event) => edit({ folder: event.currentTarget.value })}
+							placeholder={t("folderPlaceholder")}
 							readOnly={readOnly}
 							value={folder}
 						/>
@@ -162,7 +192,12 @@ function DefaultsForm({
 				)}
 				<SelectionControlAndLabel
 					control={
-						<Switch.Root checked={shared} data-sessions-shared disabled={readOnly} onCheckedChange={setShared}>
+						<Switch.Root
+							checked={shared}
+							data-sessions-shared
+							disabled={readOnly}
+							onCheckedChange={(checked) => edit({ shared: checked })}
+						>
 							<Switch.Thumb />
 						</Switch.Root>
 					}

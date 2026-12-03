@@ -92,6 +92,13 @@ export default defineFacet((host, self) => {
 						tool: tool ?? "",
 					};
 				},
+				notesTools: async (ctx) => {
+					const harness = (await until(harnesses, (value) => value !== undefined, ctx))!;
+					return (await (await harness.durable.root(ctx)).agent(ctx)).extensions
+						.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name))
+						.filter((name) => name.startsWith("notes_"))
+						.sort();
+				},
 			};
 		},
 		{ admit: (_params, principal) => constant(principal.kind === "server" ? allow({}) : deny("the server sends")) },

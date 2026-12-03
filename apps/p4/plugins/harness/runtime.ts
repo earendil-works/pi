@@ -191,6 +191,11 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		wakeups.close();
 		await abortTopLevel(opened.value.durable, ctx);
 	});
+	/** Refuses a send once the session's work ended. */
+	const refuseEnded = (): void => {
+		if (ended.value)
+			throw forbidden("harness: this session's work ended", { message: messages.message("workEnded") });
+	};
 	const harness: OpenHarness = {
 		get durable() {
 			return opened.value.durable;
@@ -199,14 +204,16 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
 		submit: async (conversation, { text, requestId }, context) => {
 			await ready(context);
-			if (ended.value)
-				throw forbidden("harness: this session's work ended", { message: messages.message("workEnded") });
+			refuseEnded();
 			const { durable } = opened.value;
 			const target =
 				conversation === undefined
 					? await durable.root(context)
 					: await durable.conversation(conversationId(conversation), context);
 			if (target === undefined) throw invalid("args", `harness: no conversation ${conversation}`);
+			// Again at the write: the work may have ended (and its abort run) while the conversation was looked up; a send
+			// submitted before the end is one the abort covers.
+			refuseEnded();
 			return (await target.submit({ type: "input", content: text, requestId }, context)).id;
 		},
 	};

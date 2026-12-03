@@ -29,6 +29,7 @@ export const messages = defineMessages("sessions", {
 		location: "Where new sessions work",
 		ownFolder: "A folder of its own on this device",
 		folder: "Folder",
+		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",
 		shared: "People from above see new sessions",
 	},

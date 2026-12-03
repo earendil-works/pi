@@ -2,14 +2,32 @@
 // use a machine. A person needs Use on it, an agent Work, the server (trusted code) always may. The caller's answer on
 // the machine comes from the things layer (`givesTo`, `Things.answerOf`), which lists every tick the given ones give
 // (things-decisions 193), so a person let in only by a kind's own tick (an SSH host's Edit) sees the machine but may
-// not use it. A session's start location and `requires`, a move, the machine picker (`Machines`) and later Files and
-// Terminals ask it.
+// not use it (`machineAnswer` reads that answer as the rule does: none for a thing that is no machine). A session's
+// start location and `requires`, a move, the machine picker (`Machines`) and later Files and Terminals ask it.
 
-import { type Caller, forbidden } from "@earendil-works/p4/v1";
+import { type Caller, type Context, forbidden, type Reference } from "@earendil-works/p4/v1";
+import type { Things } from "../things/contract.server.ts";
+import { callerKeyOf } from "../things/contract.ts";
+import { MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
 export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
+
+/**
+ * `caller`'s answer on `machine` in `workspace` as the machine rule reads it (`Things.answerOf`): none when it gets
+ * nothing there or the thing is no machine.
+ */
+export async function machineAnswer(
+	things: Reference<typeof Things>,
+	workspace: string,
+	machine: string,
+	caller: Caller,
+	context: Context,
+): Promise<MachineAnswer> {
+	const answer = await things.answerOf({ workspace, thing: machine, caller: callerKeyOf(caller) }, context);
+	return answer !== null && answer.implements === MachineV1.name ? answer : undefined;
+}
 
 /** The tick the machine rule asks of `caller`: Use of a person, Work of an agent; none of the server (it always may). */
 export function machineTick(caller: Caller): "use" | "work" | undefined {

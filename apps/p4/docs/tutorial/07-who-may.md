@@ -350,8 +350,9 @@ traced what his page does; [chapter 15](15-under-the-hood.md#admission-and-seals
 **Anna withholds Write on the Agents row in Weekly shop.** Groceries is linked above, so ✕ is the only value
 offered. It vetoes Write for every agent route in Weekly shop and below. The session's held list publishes Groceries
 with Read only; the notes part of chapter 2 is called again and offers `notes_read` on Groceries but no
-`notes_write`. A script that already holds the old tool list gets a refusal at the call, because `notes_write`
-re-checks the reference (`withTicks` in `execute`).
+`notes_write`, so the next request's tools have none. A script that already holds the old tool list is refused at the
+call: `notes_write` is no longer installed ("Tool notes_write is not available"); a call already past that point meets
+the reference's own check (`withTicks` in `execute`).
 
 **Anna tries to withhold Manage ticks from herself in Family.** The cell shows locked: she is an owner, and an owner's
 Manage ticks can't be withheld. `next` offers nothing, and a hand-made `setTick` is refused.
