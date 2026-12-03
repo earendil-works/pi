@@ -1,6 +1,7 @@
-// The chrome's thing fixtures (test code, `plugins/chrome/test/`, the page host's `plugins/things/test/page-view.test.ts`):
-// an interface, a shape, and a card kind implementing it with two views, its front beside the navigation and its poster
-// taking the whole page; and a tag kind with no view and no interface, which opens in its Settings face.
+// The chrome's thing fixtures (test code, `plugins/chrome/test/`, the page host's
+// `plugins/things/test/page-view.test.ts`): an interface, a shape, and a card kind implementing it with two views, its
+// front beside the navigation and its poster taking the whole page; and a tag kind with no view and no interface, which
+// opens in its Settings face.
 
 import { defineInterface, defineThing, str } from "@earendil-works/p4/v1";
 
@@ -24,7 +25,10 @@ export const CardKind = defineThing("chrome-kinds.card", {
 	ticks: {},
 });
 
-/** A tag: a kind with no view of its own and no interface, so it opens in its Settings face. */
+/**
+ * A tag: a kind with no view of its own and no interface, so it opens in its Settings face; everyone is given Use, so a
+ * person is let in and What is here opens it (a bare row would offer only Share).
+ */
 export const TagKind = defineThing("chrome-kinds.tag", {
 	version: 1,
 	makers: "anyone",
