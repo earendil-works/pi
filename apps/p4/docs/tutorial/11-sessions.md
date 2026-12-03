@@ -246,8 +246,8 @@ export const SessionWorkspace = defineWorkspace("sessions.session", {
   defaultTicks: { agents: [MAKE_ANY] },             // capped by each kind's makers: the content kinds
   summary: SessionSummary,                           // what every list shows of a session (chapter 12)
 });
-// Its own view, `transcript.session`, is the transcript plugin's workspacePage registration: the kind declares no view
-// ids (ERNDL-1404, planned).
+// Its own view, `transcript.session`, is the transcript plugin's: `workspaceView` with `kinds: [SessionWorkspace]`, so
+// it is offered on sessions only; the kind declares no view ids (ERNDL-1404, planned).
 ```
 
 ```ts

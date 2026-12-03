@@ -426,8 +426,9 @@ try {
   what re-renders (a streamed token renders its row alone) counts commits through React's DevTools hook, installed
   before the page loads: each commit's fibers that are new in the committed tree and performed work, under each row's
   component (`COUNT_RENDERS` of `plugins/transcript/test/page-tools.ts`, with the frames drawn; beside it the
-  `ResizeObserver` callbacks about rows, the page's visibility as a test sets it, and Safari's missing
-  `overflow-anchor`).
+  `ResizeObserver` callbacks about rows, the page's visibility as a test sets it, Safari's missing `overflow-anchor`,
+  and the reader's moves the transcript bench shares: a real wheel turn leaving the end, the whole conversation
+  loaded, each phase bounded so a failed precondition throws instead of looping).
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
   1280x900), light and dark. The exception is a test of a hook's logic, which draws nothing of its own (the things
   layer's page hooks: `useThing`, `useNames`, `useAgentName`, `useAction`, the texts, `useEvents`): it runs at
