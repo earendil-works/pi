@@ -14,8 +14,17 @@ import { markRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
 import { Notice } from "./stand-ins/notice.tsx";
 
-/** A session's own view: its main conversation and the composer. */
-export function SessionView({ workspace }: WorkspaceViewProps) {
+/**
+ * A session's own view: its main conversation and the composer. The page keeps a view it showed when it shows another
+ * workspace in it, so what the view holds for a session (the newest answer reported, a write's refusal) starts over
+ * with the workspace (Astra, recheck of dd8ebf53b: a refusal answering the session left showed on the one gone to).
+ */
+export function SessionView(props: WorkspaceViewProps) {
+	return <SessionContents key={props.workspace} {...props} />;
+}
+
+/** The view's contents for one session (see `SessionView`). */
+function SessionContents({ workspace }: WorkspaceViewProps) {
 	const composer = useRef<ComposerHandle>(null);
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
 	const live = useLive(useHeld(TranscriptFeed, { session: workspace, conversation: MAIN_CONVERSATION }));

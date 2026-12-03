@@ -82,7 +82,6 @@ function ProbePage() {
 			</div>
 			<div style={{ display: hidden ? "none" : "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
 				<Transcript
-					key={session}
 					session={session}
 					conversation={conversation}
 					onShown={(at) => window.transcriptShown.push(at)}

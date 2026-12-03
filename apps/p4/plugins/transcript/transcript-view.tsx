@@ -74,7 +74,9 @@ function Held(props: TranscriptProps & { readonly parts: TranscriptParts; readon
 				</Text>
 			);
 		case "ready":
-			return <Conversation {...props} />;
+			// One per conversation: a host that shows another one in the same place starts its rows, list and shown
+			// answers over (a newer answer shown elsewhere never hides this one's; Astra, recheck of dd8ebf53b).
+			return <Conversation key={`${props.session}/${props.conversation}`} {...props} />;
 	}
 }
 

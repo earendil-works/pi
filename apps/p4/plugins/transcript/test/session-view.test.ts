@@ -23,8 +23,9 @@ import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract
 import { within } from "../../../test/until.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { pageWorld } from "../../things/test/page-world.ts";
+import { gatedFrames, gateFrames, pageWorld, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
+import { beforeLoad } from "./page-tools.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));
@@ -114,41 +115,55 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 
 // What shows a session marks it read (ERNDL-1267 test 13b, with ERNDL-1276's `ReadAt`): the view writes the reader's
 // read mark with the newest answer the transcript reports shown; a page opened again reports an answer lower than one
-// another device read, and the mark stays (`mark-read.test.ts` pins the refusal taken as done).
-describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
-	it("writes the reader's ReadAt with the newest answer shown, again after a page opened anew reported a lower one", async () => {
-		let pi = "";
-		let session = "";
-		let anna: Extract<P4Principal, { kind: "person" }> | undefined;
-		const page = await openPage(
-			{
-				plugins: [ANSWER],
-				viewport: DESKTOP,
-				as: (server, ctx) =>
-					server.host.root(async (rctx) => {
-						const store = await rctx.get(ThingsStore, {});
-						pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
-						const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-						await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
-						session = await store.makeWorkspace(
-							{ kind: "sessions.session", workspace: pi, name: "Deploy fix", input: {}, by: BY },
-							ctx,
+// another device read, and the mark stays (`mark-read.test.ts` pins the refusal taken as done). Returning to a session
+// the page still holds, the view starts over for it: its newest answer shown is written (the transcript's reports are
+// that session's), and a refusal answering the session left is not shown on the one returned to (Astra, recheck of
+// dd8ebf53b). Each case has a timeout: a case that times out prints the waits it began.
+
+/** The page as Anna, a member of Pi, with sessions of `names` in Pi (in order), and her read marks. */
+async function annaWithSessions(...names: readonly string[]) {
+	let pi = "";
+	const sessions: string[] = [];
+	let anna: Extract<P4Principal, { kind: "person" }> | undefined;
+	const page = await openPage(
+		{
+			plugins: [ANSWER],
+			viewport: DESKTOP,
+			as: (server, ctx) =>
+				server.host.root(async (rctx) => {
+					const store = await rctx.get(ThingsStore, {});
+					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+					const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
+					await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
+					for (const name of names)
+						sessions.push(
+							await store.makeWorkspace(
+								{ kind: "sessions.session", workspace: pi, name, input: {}, by: BY },
+								ctx,
+							),
 						);
-						anna = { kind: "person", id: person, name: "Anna" };
-						return anna;
-					}, ctx),
-			},
-			context,
-		);
-		const asAnna = <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>) =>
-			page.server.host.root(fn, context, { principal: anna! });
-		const answer = (text: string, at: number) =>
+					anna = { kind: "person", id: person, name: "Anna" };
+					return anna;
+				}, ctx),
+		},
+		context,
+	);
+	const asAnna = <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+		page.server.host.root(fn, context, { principal: anna! });
+	return {
+		page,
+		sessions,
+		asAnna,
+		/** The view of `session`, by its full path. */
+		view: (session: string) => pathTo([pi, session], "?view=transcript.session"),
+		/** Appends a finished answer of `text` at `at` to `session`'s main conversation. */
+		answer: (session: string, text: string, at: number) =>
 			page.server.host.root(
 				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
 				context,
-			);
-		/** Waits until Anna's read mark on the session, as her row in Pi's children carries it, is `value`. */
-		const markBecomes = (value: number) =>
+			),
+		/** Waits until Anna's read mark on `session`, as her row in Pi's children carries it, is `value`. */
+		markBecomes: (session: string, value: number) =>
 			asAnna(async (ctx) => {
 				const pis = await ctx.get(Workspace, { workspace: pi }, { readyTimeout: 500 });
 				(await pis.children.watch(ctx)).start(async () => {});
@@ -160,36 +175,131 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 					},
 					within(`the read mark at ${value}`, ctx),
 				);
-			});
+			}),
+		/** Goes to `session`'s view in the same document (a history entry), the page's views kept held. */
+		go: async (session: string) => {
+			const path = pathTo([pi, session], "?view=transcript.session");
+			await page.browser.evaluate(
+				`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(path)})`,
+			);
+			await page.browser.wait(
+				`document.querySelector('[data-transcript-session="${session}"] [data-composer]') !== null`,
+			);
+		},
+	};
+}
+
+/**
+ * Counts in the page the calls' refusals it receives for a row the reader isn't let in on (`notGiven`): a frame of
+ * Chord's kind `error` (byte 9, its low five bits; a hold's `failed` is another), as `window.callRefusals`.
+ */
+const CALL_REFUSALS = `window.callRefusals = 0;
+const Socket = window.WebSocket;
+window.WebSocket = class extends Socket {
+	constructor(...args) {
+		super(...args);
+		this.addEventListener("message", async (event) => {
+			const data = event.data;
+			if (typeof data === "string") return;
+			const bytes = new Uint8Array(data instanceof Blob ? await data.arrayBuffer() : data);
+			if ((bytes[0] & 0x1f) === 9 && new TextDecoder().decode(bytes).includes('"notGiven"')) window.callRefusals++;
+		});
+	}
+};`;
+
+/** Whether the session view shows a notice. */
+const noticeShown = (page: Awaited<ReturnType<typeof annaWithSessions>>["page"]) =>
+	page.browser.evaluate<boolean>(`document.querySelector("[data-transcript-session] [data-notice]") !== null`);
+
+describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
+	it(
+		"writes the reader's ReadAt with the newest answer shown, again after a page opened anew reported a lower one",
+		{ timeout: 60_000 },
+		async () => {
+			const w = await annaWithSessions("Deploy fix");
+			const [session] = w.sessions as [string];
+			try {
+				await w.page.open(w.view(session));
+				await w.page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
+				await w.answer(session, "The first answer.", 1_000_000);
+				await w.markBecomes(session, 1_000_000);
+				// Another device read further; this page, opened again, reports the first answer, which is lower.
+				await w.asAnna(async (ctx) =>
+					(await ctx.get(MyMarks, {}, { readyTimeout: 500 })).set(
+						{ workspace: session, row: session, mark: ReadAt.name, value: 5_000_000 },
+						ctx,
+					),
+				);
+				await w.page.open(w.view(session));
+				await w.page.browser.wait(`document.body.textContent.includes("The first answer.")`);
+				// A newer answer: once its mark is stored, the lower report before it was answered too.
+				await w.answer(session, "A newer answer.", 9_000_000);
+				await w.markBecomes(session, 9_000_000);
+				// The lower report (made before the newer answer) was taken as done: no error above the transcript.
+				assert.equal(await noticeShown(w.page), false);
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.page.close(context);
+			}
+		},
+	);
+
+	// Astra, recheck of dd8ebf53b: B's newer answer, reported while away, kept A's newer answer from being reported.
+	it("returning to a session the page holds marks its newest answer shown read", { timeout: 60_000 }, async () => {
+		const w = await annaWithSessions("A", "B");
+		const [a, b] = w.sessions as [string, string];
 		try {
-			const view = pathTo([pi, session], "?view=transcript.session");
-			await page.open(view);
-			await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
-			await answer("The first answer.", 1_000_000);
-			await markBecomes(1_000_000);
-			// Another device read further; this page, opened again, reports the first answer, which is lower.
-			await asAnna(async (ctx) =>
-				(await ctx.get(MyMarks, {}, { readyTimeout: 500 })).set(
-					{ workspace: session, row: session, mark: ReadAt.name, value: 5_000_000 },
-					ctx,
-				),
-			);
-			await page.open(view);
-			await page.browser.wait(`document.body.textContent.includes("The first answer.")`);
-			// A newer answer: once its mark is stored, the lower report before it was answered too.
-			await answer("A newer answer.", 9_000_000);
-			await markBecomes(9_000_000);
-			// The lower report (made before the newer answer) was taken as done: no error above the transcript.
-			assert.equal(
-				await page.browser.evaluate<boolean>(
-					`document.querySelector("[data-transcript-session] [data-notice]") === null`,
-				),
-				true,
-			);
-			assert.deepEqual(page.browser.errors, []);
-			assert.deepEqual(page.server.errors, []);
+			await w.page.open(w.view(a));
+			await w.page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
+			await w.answer(a, "A first.", 1000);
+			await w.markBecomes(a, 1000);
+			await w.go(b);
+			await w.answer(a, "A while away.", 2000);
+			await w.answer(b, "B later.", 3000);
+			await w.markBecomes(b, 3000);
+			await w.go(a);
+			await w.markBecomes(a, 2000);
 		} finally {
-			await page.close(context);
+			await w.page.close(context);
+		}
+	});
+
+	// Astra, recheck of dd8ebf53b: a refusal answering A's write showed on B, the session gone to meanwhile.
+	it("a refusal answering the session left shows nothing on the one gone to", { timeout: 60_000 }, async () => {
+		const w = await annaWithSessions("A", "B");
+		const [a, b] = w.sessions as [string, string];
+		try {
+			await beforeLoad(w.page.browser, CALL_REFUSALS);
+			await recordFrames(w.page);
+			await w.page.open(w.view(a));
+			await w.page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
+			await w.answer(a, "A first.", 1000);
+			await w.markBecomes(a, 1000);
+			// B visited once, so the page keeps its view when it comes back to B.
+			await w.go(b);
+			await w.go(a);
+			// A's next write is held on its way out (and every frame after it) while the page goes to B.
+			await gateFrames(w.page, "3030");
+			await w.answer(a, "A pending.", 3030);
+			await gatedFrames(w.page);
+			await w.page.browser.evaluate(
+				`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(w.view(b))})`,
+			);
+			// Anna loses A (private, she isn't present in it): its held write is refused once it goes.
+			await w.page.server.host.root(
+				async (ctx) => (await ctx.get(ThingsStore, {})).setDefaults({ workspace: a, showsPeople: false }, ctx),
+				context,
+			);
+			await releaseFrames(w.page);
+			// A's write refused (the one call refused here), and B shown.
+			await w.page.browser.wait("window.callRefusals > 0");
+			await w.page.browser.wait(
+				`document.querySelector('[data-transcript-session="${b}"] [data-transcript-edge="start"]') !== null`,
+			);
+			assert.equal(await noticeShown(w.page), false, "A's refusal shows on B");
+		} finally {
+			await w.page.close(context);
 		}
 	});
 });

@@ -851,6 +851,29 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await w.gone("[data-probe-result]"), true, "an orphan result drew its tool's card");
 			});
 
+			// Astra, recheck of dd8ebf53b: a host showing another session in the same place kept the newest answer reported
+			// for the first, so the other's older answers were never reported.
+			it("shown for another session, a transcript reports that session's answers, also older ones", async () => {
+				const older = await w.session("Older");
+				const newer = await w.session("Newer");
+				await w.writer(older, (probe) => probe.stream({ text: "An old answer.", deltas: 1, at: 1000 }, context));
+				await w.writer(newer, (probe) => probe.stream({ text: "A new answer.", deltas: 1 }, context));
+				await w.show(older, newer);
+				await w.page.browser.wait("window.transcriptShown.at(-1) === 1000");
+				// To the newer session and back: both still held, the transcript shows each in place.
+				await w.page.browser.click("[data-probe-switch]");
+				await w.page.browser.wait(`document.body.textContent.includes("A new answer.")`);
+				await w.page.browser.wait("window.transcriptShown.at(-1) > 1000");
+				await w.page.browser.click("[data-probe-switch]");
+				await w.page.browser.wait(`document.body.textContent.includes("An old answer.")`);
+				await read(w, observed("An old answer.", true));
+				assert.equal(
+					await read<number>(w, "window.transcriptShown.at(-1)"),
+					1000,
+					"the other session's answer reported",
+				);
+			});
+
 			it("reports an answer shown once, nothing while scrolled up or hidden, again for a newer one", async () => {
 				const shown = await w.session("Shown");
 				await w.writer(shown, (probe) => probe.seed({ count: 80 }, context));

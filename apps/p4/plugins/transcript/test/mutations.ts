@@ -438,6 +438,23 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "onShown={onShown}",
 		replace: "onShown={undefined}",
 		tests: [`${T}/test/session-view.test.ts`],
+		fails: "the read mark at 1000000",
+	},
+	{
+		rule: "the session view starts over with the workspace",
+		file: `${T}/session-view.tsx`,
+		find: "return <SessionContents key={props.workspace} {...props} />;",
+		replace: "return <SessionContents {...props} />;",
+		tests: [`${T}/test/session-view.test.ts`],
+		fails: "A's refusal shows on B",
+	},
+	{
+		rule: "a transcript starts over for another conversation",
+		file: `${T}/transcript-view.tsx`,
+		find: "return <Conversation key=",
+		replace: "return <Conversation data-unkeyed=",
+		tests: PAGE,
+		fails: "the other session's answer reported",
 	},
 	{
 		rule: "a skeleton until the first view arrives",
