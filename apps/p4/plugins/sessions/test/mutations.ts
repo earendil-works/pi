@@ -1,6 +1,7 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
 // thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep), and the
-// rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks).
+// rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks),
+// and the read mark and the status mark (ERNDL-1276).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -279,6 +280,48 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\t\truntime.value.end();\n",
 		replace: "",
 		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
+		rule: "target §20: failed comes before unread (ERNDL-1276)",
+		file: `${S}/contract.web.ts`,
+		find: 'if (row.attention === "failed") return "failed";',
+		replace: "",
+		tests: [`${S}/test/contract.web.test.ts`],
+	},
+	{
+		rule: "target §20: unread is the read mark before the newest answer (ERNDL-1276)",
+		file: `${S}/contract.web.ts`,
+		find: "read < answered",
+		replace: "read <= answered",
+		tests: [`${S}/test/contract.web.test.ts`],
+	},
+	{
+		rule: "target §20: a row without the read mark is never unread (ERNDL-1276)",
+		file: `${S}/contract.web.ts`,
+		find: 'typeof read === "number" && typeof answered === "number" && read < answered',
+		replace: 'typeof answered === "number" && (read ?? 0) < answered',
+		tests: [`${S}/test/contract.web.test.ts`],
+	},
+	{
+		rule: "target §20: unread comes before working (ERNDL-1276)",
+		file: `${S}/contract.web.ts`,
+		find: "const read = row.marks[ReadAt.name];",
+		replace: 'if (row.attention === "working") return "working";\n\tconst read = row.marks[ReadAt.name];',
+		tests: [`${S}/test/contract.web.test.ts`],
+	},
+	{
+		rule: "target §20: the sessions plugin serves its read mark (ERNDL-1276)",
+		file: `${S}/server.ts`,
+		find: "serveMarks(host, [ReadAt]);",
+		replace: "",
+		tests: [`${S}/test/lists.test.ts`],
+	},
+	{
+		rule: "target §20: the read mark only rises (ERNDL-1276)",
+		file: `${S}/contract.ts`,
+		find: "{ rises: true }",
+		replace: "{}",
+		tests: [`${S}/test/lists.test.ts`],
 	},
 ];
 
