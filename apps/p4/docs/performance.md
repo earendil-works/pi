@@ -314,6 +314,12 @@ the harness, the coding tools and a subagent tool: never compare the two.
   picker, 100 open), and the machine part's `env` per call on a worker beside a direct `new NodeExecutionEnv`. Targets:
   a tick change in well under a millisecond; an open picker under 2 KiB beyond Chord's own; `env` within a microsecond
   of the direct call. No numbers yet: the daily run on main records them.
+- **Sessions in lists** (`bench/session-lists.ts`, ERNDL-1276): a team of 50 persons, a project of 500 sessions and 9
+  of 20, a sidebar plugin's Selections: a person's read mark from `MyMarks.set` to the last of their three open lists
+  showing it (the active sessions under the team, the project's sessions, the project's level), and `markOf` over the
+  level of 500 rows (a render pass) with what a pass allocates. Targets: the mark in a few milliseconds (one keyed
+  write and its routed splices, no list built again); `markOf` a few microseconds a pass, allocating nothing. No
+  numbers yet: the daily run on main records them.
 - **The address** (`bench/route.ts`, ERNDL-1254, its addresses the full paths of ERNDL-1409): a navigation as the page
   makes it, the address parsed into a route and its target's address formatted back, over target §21's table of
   addresses, in navigations per second and heap
