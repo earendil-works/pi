@@ -51,7 +51,7 @@ describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
 			await w.probe("tree", { option: "on" });
 			await w.page.browser.click(`[data-drop="A>B"]`);
 			await w.shows("[data-things-move]");
-			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
+			await w.shows(`[data-things-move-option="probeStep"][data-checked]`);
 			assert.equal(await parentOf(w, a), w.team);
 		} finally {
 			await w.close();

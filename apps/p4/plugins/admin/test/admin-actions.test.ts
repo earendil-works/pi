@@ -7,7 +7,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { SessionDefaultsKind, SessionWorkspace } from "../../sessions/contract.ts";
+import { AgentStore } from "../../sessions/store.ts";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
 
 /** The ids of the actions the open menu offers. */
@@ -308,5 +312,50 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			},
 			"sheet-phone",
 		);
+	});
+});
+
+// Astra, ERNDL-1343 round 1: the dialog was the node's, and the node leaves its level when the move commits.
+describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
+	it("keeps its failed follow-up visible after the node leaves the level (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, w, writes) => {
+			const dev = await page.server.host.get(OneThing, { kind: ThisDevice.name }, context);
+			const machine = await until(dev.thing, (id) => id !== "", context);
+			const session = await writes.workspace("S", w.coding, SessionWorkspace.name);
+			const agents = await page.server.host.get(AgentStore, {}, context);
+			const agent = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]!.agent;
+			const defaults = { model: null, location: { machine, folder: "/target" }, shared: true, opensWith: null };
+			await writes.store((store, ctx) =>
+				store.make(
+					{
+						kind: SessionDefaultsKind.name,
+						workspace: w.family,
+						name: "New folder",
+						input: { defaults },
+						by: { kind: "plugin", plugin: "test" },
+					},
+					ctx,
+				),
+			);
+			const party = { kind: "person" as const, person: w.person.leo };
+			for (const at of [w.coding, w.family]) await writes.tick(at, "link", { workspace: at, party });
+			await writes.tick(agent, "configure", { workspace: session, party });
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${w.coding}']`);
+			await menuOf(page, `[data-admin-node='${session}']`);
+			await pick(page, "move");
+			await press(page, "[data-things-move-up]");
+			await press(page, `[data-things-move-destination='${w.family}']`);
+			await shows(page, '[data-things-move-option="followFolder"][data-checked]');
+			// Use on the machine withheld at Family after the offer: the step after the move is refused.
+			await writes.tick(machine, "use", { workspace: w.family, party, gives: false });
+			await press(page, "[data-things-move-confirm]");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${session}']") === null`);
+			const parent = await writes.store(
+				async (store, ctx) => (await store.workspaces.one.page({ workspace: session }, 1, ctx)).items[0]?.parent,
+			);
+			assert.equal(parent, w.family);
+			await shows(page, "[data-things-move] [data-things-error]");
+		});
 	});
 });

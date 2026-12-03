@@ -1,11 +1,11 @@
-// The move probe (`move-dialog.test.ts`, `move-drop.test.ts`, `move-drag.test.ts`): the page's one slot, chosen by
-// the address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
-// when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged
-// from and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, with buttons dropping one row on another
-// without a pointer). A move option for `move-probe.leaf` workspaces when `option=on` (`MoveOptions`): its line, on at
-// first, and its step's runs shown. Test code: plain elements.
+// The move probe (`move-dialog.test.ts`, `move-drop.test.ts`, `move-drag.test.ts`): the page's one slot, chosen by the
+// address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
+// when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged from
+// and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, with buttons dropping one row on another without a
+// pointer). A move option for `things.plain` workspaces when `option=on` (`MoveOptions`): its line (`probeStep`), on at
+// first, and its step's runs shown; its texts (its server's stored choices in a report). Test code: plain elements.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
 	MoveDialog,
 	moveOption,
@@ -17,18 +17,20 @@ import {
 	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { messages } from "./messages.ts";
 
 /** How often the probe's option's step ran (shown as `data-option-runs`). */
 let runs = 0;
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, MoveProbe);
+	self.contribute(Translations, messages.translations);
 	moveOption(self, {
 		kinds: ["things.plain"],
 		offer: async ({ to }) =>
 			new URLSearchParams(location.search).get("option") === "on"
 				? {
-						label: { namespace: "test", key: "followFolder", params: [] },
+						label: { namespace: "test", key: "probeStep", params: [] },
 						byDefault: true,
 						run: async () => {
 							runs += 1;

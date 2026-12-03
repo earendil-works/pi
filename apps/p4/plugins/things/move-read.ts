@@ -1,9 +1,11 @@
 // Reading and making a move from the page (target §8, "Moving a workspace"): a move's report and the kinds' options'
-// offers for one destination, read through the parent's `Workspace` held for the call; the parent's reference with
-// its Link members; whether a report takes nothing. What `MoveDialog` and `useMoveDrop` share. No component: the base
-// bundle carries this file through `/v1/web`'s `useMoveDrop`.
+// offers for one destination, read through the parent's `Workspace` held for the call; the move itself the same way;
+// the parent's reference with its Link members; whether a report takes nothing; and where a workspace may go, the one
+// rule the dialog's picker and the drag helper share. No component: the base bundle carries this file through
+// `/v1/web`'s `useMoveDrop` and `useWorkspaceDrag`.
 
 import { type Context, forbidden, type Host, type P4Principal, type Reference, withTicks } from "@earendil-works/p4/v1";
+import type { WorkspaceKindView } from "./kinds-view.ts";
 import { messages } from "./messages.ts";
 import { type MoveOffer, type MoveOption, offersOf } from "./move-options.ts";
 import type { MoveReport } from "./moves.ts";
@@ -35,6 +37,43 @@ export async function readMove(
 	} finally {
 		ref.release();
 	}
+}
+
+/** Moves `workspace` from right below `parent` to right below `to` through `parent`'s `Workspace`, held for it. */
+export async function moveFrom(
+	host: Host<P4Principal>,
+	{ parent, workspace, to }: { readonly parent: string; readonly workspace: string; readonly to: string },
+	context: Context,
+): Promise<void> {
+	const ref = await host.get(Workspace, { workspace: parent }, context);
+	try {
+		await linkIn(ref).moveWorkspace({ workspace, to }, context);
+	} finally {
+		ref.release();
+	}
+}
+
+/**
+ * Whether a workspace of kind `moved.kind` right below `moved.parent` may go into `destination` (of kind
+ * `destination.kind`, the reader holding Link there when `destination.link`), by the page's workspace kinds `kinds`:
+ * Link there, not where it is now, a kind holding workspaces that the moved kind's `madeIn` names. Whether the
+ * destination is the moved workspace or below it each picker answers itself (the dialog's levels never enter it; a
+ * drag target carries its path).
+ */
+export function mayGo(
+	kinds: Readonly<Record<string, Pick<WorkspaceKindView, "leaf" | "madeIn">>>,
+	moved: { readonly kind: string; readonly parent: string },
+	destination: { readonly workspace: string; readonly kind: string; readonly link: boolean },
+): boolean {
+	const holds = kinds[destination.kind];
+	const madeIn = kinds[moved.kind]?.madeIn;
+	return (
+		destination.link &&
+		destination.workspace !== moved.parent &&
+		holds !== undefined &&
+		!holds.leaf &&
+		(madeIn === undefined || madeIn.includes(destination.kind))
+	);
 }
 
 /**

@@ -10,6 +10,8 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	AccountTreeIcon,
 	type AppProps,
+	MoveDialog,
+	type MoveDialogProps,
 	useErrorText,
 	useMe,
 	useMessages,
@@ -35,6 +37,8 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const tabs = useAdminTabs(`admin.${path.at(-1)?.id ?? "home"}`, route);
 	const [marks] = useState(() => new AdminMarks());
 	const [pinned, setPinned] = useState<string | undefined>(undefined);
+	// The workspace Move to was opened for: its dialog is the app's, outliving the node that leaves its level.
+	const [moving, setMoving] = useState<Pick<MoveDialogProps, "parent" | "workspace" | "kind"> | undefined>(undefined);
 	const value = route.value;
 	const focusedTarget =
 		tabs.focused === undefined || tabs.focused.tab.kind === "plugins" ? undefined : tabs.focused.tab;
@@ -68,6 +72,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 					() => marks.say(done),
 					(failure: unknown) => marks.say(latestError.current(failure)),
 				),
+			move: setMoving,
 			marks,
 			owner,
 			narrow,
@@ -101,6 +106,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 						</main>
 					</>
 				)}
+				{moving === undefined ? null : <MoveDialog {...moving} onClose={() => setMoving(undefined)} />}
 			</div>
 		</AdminProvider>
 	);

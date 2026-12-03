@@ -71,12 +71,39 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-move-report]")?.textContent.includes("stay as they are") === true`,
 			);
-			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
+			await w.shows(`[data-things-move-option="probeStep"][data-checked]`);
 			await w.page.browser.click("[data-things-move-confirm]");
 			await w.page.browser.wait(
 				`document.body.dataset.optionRuns === "1" && document.body.dataset.optionTo === ${JSON.stringify(b)}`,
 			);
 			assert.equal(await parentOf(w, moved), b);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Opus, ERNDL-1343 round 1: the report's lines as the dialog draws them (plan test 10).
+	it("draws the report: what stops coming, who loses it, the stored choices in the reader's language, archived left out", async () => {
+		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		try {
+			const a = await w.workspace("A", w.team);
+			const b = await w.workspace("B", w.team);
+			const moved = await w.workspace("W", a);
+			const archived = await w.workspace("Old", moved);
+			await w.thing("Notes of A", { workspace: a });
+			await w.person("Bob", a);
+			await w.store((store, ctx) => store.setArchived({ parent: moved, thing: archived, archived: true }, ctx));
+			await w.probe("dialog", { w: a, ws: moved, to: b });
+			await w.shows("[data-things-move-report]");
+			const text = await w.page.browser.text("[data-things-move-report]");
+			for (const line of [
+				"Stops coming here: Notes of A",
+				"No longer here: Bob",
+				"Probe choice: 2 here use Notes of A",
+				"Archived sessions below aren't counted.",
+			]) {
+				assert.ok(text.includes(line), `the report draws "${line}": ${text}`);
+			}
 		} finally {
 			await w.close();
 		}
@@ -100,3 +127,27 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 });
+
+// Astra, ERNDL-1343 round 1: one hold per leaf to draw it disabled.
+it(
+	"holds no Workspace for a leaf of a level: a leaf is disabled whatever its Link",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		try {
+			const moved = await w.workspace("move", w.team),
+				leaves: string[] = [];
+			for (let i = 0; i < 8; i++) leaves.push(await w.workspace(`leaf${i}`, w.team, "sessions.session"));
+			await w.recordFrames();
+			await w.probe("dialog", { ws: moved });
+			await w.shows(`[data-things-move-destination="${leaves.at(-1)}"]`);
+			await w.page.browser.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+			const holds = (await w.holds()).filter(
+				({ contract, params }) => contract === "things.workspace" && leaves.some((id) => params.includes(id)),
+			);
+			assert.equal(holds.length, 0, "a leaf is disabled whatever its Link: no hold to decide");
+		} finally {
+			await w.close();
+		}
+	},
+);

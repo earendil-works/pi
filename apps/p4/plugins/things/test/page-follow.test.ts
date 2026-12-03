@@ -54,3 +54,20 @@ describe("the page host following a move", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 });
+
+// Astra, ERNDL-1343 round 1: an ancestor's move, a global app.
+it(
+	"follows an ancestor's move on an open page, keeping the global app, the piece and the history's length",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		await paging("kim", async (page, { pi, A, C, secret }, writes) => {
+			await page.open(pathTo([pi, A, C], "/-/t2?app=test-app.global"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.global"));
+			await page.browser.wait(`document.querySelector("[data-app], [data-global]") !== null`);
+			const count = (await page.browser.history()).urls.length;
+			await writes.store((store, ctx) => store.moveWorkspace({ parent: pi, workspace: A, to: secret }, ctx));
+			await at(page, pathTo([pi, secret, A, C], "/-/t2?app=test-app.global"));
+			assert.equal((await page.browser.history()).urls.length, count);
+		});
+	},
+);

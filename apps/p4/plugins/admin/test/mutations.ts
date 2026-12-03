@@ -11,7 +11,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: Move to a workspace by its parent's Link",
 		file: `${A}/admin-actions.tsx`,
-		find: 'items.push({ id: "move", label: t("moveTo"), kind: "do", run: opened({ kind: "move" }) });',
+		find: 'items.push({ id: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });',
 		replace: "",
 		tests: [`${A}/test/admin-actions.test.ts`],
 		fails: "'move',",

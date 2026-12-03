@@ -5,13 +5,12 @@
 // shows such things, and `error` (a refused read or move) as it shows errors. Hook only: the base bundle carries this
 // file through `/v1/web`, the components are the tokens'.
 
-import type { Context, P4Principal } from "@earendil-works/p4/v1";
+import type { P4Principal } from "@earendil-works/p4/v1";
 import { useHost, useRegistry } from "@earendil-works/p4/v1/web";
 import { createElement, type ReactNode, useState } from "react";
 import { MoveDialog, MovedNotice, useAction } from "./contract.web.ts";
 import { MoveOptions } from "./move-options.ts";
-import { linkIn, type MoveTarget, readMove, takesNothing } from "./move-read.ts";
-import { Workspace } from "./workspace.ts";
+import { type MoveTarget, moveFrom, readMove, takesNothing } from "./move-read.ts";
 
 /** A drop: the move, and the names its notice says (the dragged row's and the destination's, as the app shows them). */
 export type MoveDropArgs = MoveTarget & { readonly name: string; readonly toName: string };
@@ -32,15 +31,6 @@ export function useMoveDrop(): MoveDrop {
 	const options = useRegistry(MoveOptions) ?? NO_OPTIONS;
 	const action = useAction();
 	const [shown, setShown] = useState<Shown | undefined>(undefined);
-	/** Moves `workspace` from right below `from` to right below `to` through `from`'s `Workspace`, held for the call. */
-	const move = async (from: string, workspace: string, to: string, ctx: Context) => {
-		const ref = await host.get(Workspace, { workspace: from }, ctx);
-		try {
-			await linkIn(ref).moveWorkspace({ workspace, to }, ctx);
-		} finally {
-			ref.release();
-		}
-	};
 	const drop = (args: MoveDropArgs) =>
 		action.run(async (ctx) => {
 			const read = await readMove(host, options, args, ctx);
@@ -48,7 +38,7 @@ export function useMoveDrop(): MoveDrop {
 				setShown({ kind: "dialog", move: args });
 				return;
 			}
-			await move(args.parent, args.workspace, args.to, ctx);
+			await moveFrom(host, args, ctx);
 			setShown({ kind: "notice", move: args });
 		});
 	const close = () => setShown(undefined);
@@ -66,7 +56,14 @@ export function useMoveDrop(): MoveDrop {
 				: createElement(MovedNotice, {
 						onDone: close,
 						// Back where it was: from its new parent to its old one, under the same checks.
-						onUndo: () => action.run((ctx) => move(shown.move.to, shown.move.workspace, shown.move.parent, ctx)),
+						onUndo: () =>
+							action.run((ctx) =>
+								moveFrom(
+									host,
+									{ parent: shown.move.to, workspace: shown.move.workspace, to: shown.move.parent },
+									ctx,
+								),
+							),
 						name: shown.move.name,
 						toName: shown.move.toName,
 					});

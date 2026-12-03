@@ -10,6 +10,7 @@
 import { useHeld, useWatch } from "@earendil-works/p4/v1/web";
 import { type PointerEvent, useCallback, useRef, useState } from "react";
 import { ThingKindsView } from "./kinds-view.ts";
+import { mayGo } from "./move-read.ts";
 
 /** A dragged workspace: the one it is right below, its id, workspace kind and name as the row shows it. */
 export type DraggedWorkspace = {
@@ -33,6 +34,8 @@ export type WorkspaceDropTarget = {
 /** What a row spreads on its element. */
 export type DragProps = {
 	readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void;
+	/** A target's element registered while mounted (not while rendering): what a hit-test under the pointer finds. */
+	readonly ref?: (element: HTMLElement | null) => void;
 	readonly "data-things-drop-target"?: string;
 	readonly "data-things-drop"?: "allowed" | "refused";
 	readonly "data-things-drop-over"?: "";
@@ -59,24 +62,14 @@ export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: Worksp
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
 	const [dragging, setDragging] = useState<DraggedWorkspace | undefined>(undefined);
 	const [over, setOver] = useState<string | undefined>(undefined);
-	// The targets rendered since the last drag began, by workspace: what the element under the pointer names. Begun
-	// anew with each drag (the rows render again as it starts), so it holds no more than the rows of one tree.
+	// The mounted targets, by workspace: what the element under the pointer names. Each element registers its own in
+	// its ref (as committed, so a row that doesn't render again keeps its entry) and takes it out when it unmounts.
 	const targets = useRef(new Map<string, WorkspaceDropTarget>());
 	const dropped = useRef(onDrop);
 	dropped.current = onDrop;
 	const allowed = useCallback(
-		(item: DraggedWorkspace, target: WorkspaceDropTarget) => {
-			const holds = kinds?.[target.kind];
-			const madeIn = kinds?.[item.kind]?.madeIn;
-			return (
-				target.link &&
-				!target.path.includes(item.workspace) &&
-				target.workspace !== item.parent &&
-				holds !== undefined &&
-				!holds.leaf &&
-				(madeIn === undefined || madeIn.includes(target.kind))
-			);
-		},
+		(item: DraggedWorkspace, target: WorkspaceDropTarget) =>
+			kinds !== undefined && mayGo(kinds, item, target) && !target.path.includes(item.workspace),
 		[kinds],
 	);
 	const start = (item: DraggedWorkspace, event: PointerEvent<HTMLElement>) => {
@@ -95,7 +88,6 @@ export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: Worksp
 			if (!moving && Math.hypot(next.clientX - clientX, next.clientY - clientY) < DRAG_START) return;
 			if (!moving) {
 				moving = true;
-				targets.current = new Map();
 				setDragging(item);
 			}
 			const target = targetAt(next.clientX, next.clientY);
@@ -119,7 +111,10 @@ export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: Worksp
 			if (drop && at !== undefined) dropped.current(item, at);
 		};
 		const up = (next: globalThis.PointerEvent) => {
-			if (next.pointerId === pointerId) stop(true);
+			if (next.pointerId !== pointerId) return;
+			// Where it is released, hit-tested now: one coalesced move may have carried it there from the source.
+			if (moving) at = targetAt(next.clientX, next.clientY);
+			stop(true);
 		};
 		const cancel = (next: globalThis.PointerEvent) => {
 			if (next.pointerId === pointerId) stop(false);
@@ -136,12 +131,16 @@ export function useWorkspaceDrag(onDrop: (item: DraggedWorkspace, target: Worksp
 		dragging,
 		source: (item) => ({ onPointerDown: (event) => start(item, event) }),
 		target: (target) => {
-			targets.current.set(target.workspace, target);
-			if (dragging === undefined) return { "data-things-drop-target": target.workspace };
+			const ref = (element: HTMLElement | null) => {
+				if (element !== null) targets.current.set(target.workspace, target);
+				else if (targets.current.get(target.workspace) === target) targets.current.delete(target.workspace);
+			};
+			if (dragging === undefined) return { "data-things-drop-target": target.workspace, ref };
 			return {
 				"data-things-drop-target": target.workspace,
 				"data-things-drop": allowed(dragging, target) ? "allowed" : "refused",
 				...(over === target.workspace ? { "data-things-drop-over": "" as const } : {}),
+				ref,
 			};
 		},
 	};

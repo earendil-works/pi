@@ -66,3 +66,27 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 });
+
+// Astra, ERNDL-1343 round 1: one coalesced pointer move, then the release.
+it("drops where it is released after one large pointer move", { skip: BROWSER_SKIP }, async () => {
+	const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+	try {
+		const a = await w.workspace("A", w.team),
+			b = await w.workspace("B", w.team);
+		await w.probe("tree");
+		await w.shows(`[data-row="B"]`);
+		const start = await centre(w, `[data-row="A"]`),
+			end = await centre(w, `[data-row="B"]`);
+		const mouse = (type: string, p: { x: number; y: number }, button: string, buttons: number) =>
+			w.page.browser.call("Input.dispatchMouseEvent", { type, ...p, button, buttons, clickCount: 1 });
+		await mouse("mousePressed", start, "left", 1);
+		await mouse("mouseMoved", end, "none", 1);
+		await w.shows(`[data-row="B"][data-things-drop="allowed"]`);
+		await mouse("mouseReleased", end, "left", 0);
+		await w.page.browser.wait(`document.querySelector("[data-move-probe]").dataset.dragging === ""`);
+		await w.page.browser.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
+		assert.equal(await parentOf(w, a), b, "released over B after one move: moved there");
+	} finally {
+		await w.close();
+	}
+});

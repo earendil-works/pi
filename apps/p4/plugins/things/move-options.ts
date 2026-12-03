@@ -45,7 +45,7 @@ export function moveOption(self: FacetSelf, option: MoveOption): void {
 	self.contribute(MoveOptions, option);
 }
 
-/** The offers of `options` for the move `args` describes, in their order (an option's throw is the caller's to show). */
+/** The offers of `options` for the move `args` describes, in order (an option's throw is the caller's to show). */
 export async function offersOf(
 	options: readonly MoveOption[],
 	args: MoveOfferArgs,
