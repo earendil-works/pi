@@ -43,7 +43,18 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Asker } from "./callers.ts";
-import { AGENTS, ATTENTION, Caller, CleanupSource, callerKeyOf, Item, ManagedBy, Party, Source } from "./contract.ts";
+import {
+	AGENTS,
+	ATTENTION,
+	Caller,
+	CleanupSource,
+	callerKeyOf,
+	Item,
+	ManagedBy,
+	Party,
+	Source,
+	VIEW_ID_PATTERN,
+} from "./contract.ts";
 import type { RegisteredHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
@@ -420,6 +431,8 @@ export const ThingsStore = local("things.store", {
 		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),
 		/** Sets the install's default app (`DefaultApp.setApp`: an owner's, the id's characters checked there). */
 		setDefaultApp: method(obj({ app: str() })),
+		/** Sets the install's default app to `app` only while none is set (see `Things.offerDefaultApp`). */
+		offerDefaultApp: method(obj({ app: str() })),
 		/**
 		 * Writes `source`'s tick rows (a source rewrites only its own), all or none: a giving one only where the thing
 		 * is linked, a tick only to whom it is for; each at the kind's current version.
@@ -584,6 +597,12 @@ export const Things = local("things.things", {
 		 * first that stands: in practice one page and one read. Server code only.
 		 */
 		hasWorkspaceOfKind: method(obj({ kind: str() }), bool()),
+		/**
+		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
+		 * first start offering its app as home (the home plugin's `home.app`). An owner's choice is never replaced: a
+		 * default once set never goes back to none. Server code only.
+		 */
+		offerDefaultApp: method(obj({ app: str({ pattern: VIEW_ID_PATTERN }) })),
 		/**
 		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
 		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's

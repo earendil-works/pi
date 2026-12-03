@@ -77,7 +77,8 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 						{ frames: 0, shown: false, hit: true },
 					);
 				},
-				{ viewport: PHONE, colorScheme },
+				// A global app the Apps group lists: the test app's is home's, which it leaves out.
+				{ viewport: PHONE, colorScheme, plugins: ["test/plugins/test-home"] },
 			);
 		});
 	}
@@ -123,17 +124,17 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				const href = (selector: string) =>
 					page.browser.evaluate(`document.querySelector('[data-places-sheet] ${selector}')?.getAttribute("href")`);
 				await page.browser.wait(
-					`document.querySelector('[data-places-sheet] [data-switcher-app="test-app.global"]') !== null`,
+					`document.querySelector('[data-places-sheet] [data-switcher-app="test-home.launcher"]') !== null`,
 				);
 				assert.equal(
-					await href(`[data-switcher-app="test-app.global"]`),
-					pathTo([pi, A, C], "?app=test-app.global"),
+					await href(`[data-switcher-app="test-home.launcher"]`),
+					pathTo([pi, A, C], "?app=test-home.launcher"),
 				);
 				assert.equal(await href(`[data-switcher-root="${A}"]`), pathTo([pi, A, C], "?app=test-app.app"));
-				await page.browser.click(`[data-places-sheet] [data-switcher-app="test-app.global"]`);
-				await at(page, pathTo([pi, A, C], "?app=test-app.global"));
+				await page.browser.click(`[data-places-sheet] [data-switcher-app="test-home.launcher"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-home.launcher"));
 			},
-			{ viewport: PHONE },
+			{ viewport: PHONE, plugins: ["test/plugins/test-home"] },
 		);
 	});
 
@@ -145,7 +146,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				const start = pathTo([pi, A, C], "?app=test-app.app");
 				await page.open(start);
 				await page.browser.click("[data-place]");
-				const entry = `[data-places-sheet] [data-switcher-app="test-app.global"]`;
+				const entry = `[data-places-sheet] [data-switcher-app="test-home.launcher"]`;
 				await page.browser.wait(`document.querySelector('${entry}') !== null`);
 				const pages = await openPages(page);
 				await clickElsewhere(page, entry, "ctrl");
@@ -158,7 +159,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-places-sheet]") !== null`), true);
 			},
-			{ viewport: PHONE },
+			{ viewport: PHONE, plugins: ["test/plugins/test-home"] },
 		);
 	});
 

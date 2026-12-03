@@ -1,7 +1,7 @@
-// Super Admin as a global app (admin-app.tsx): home shows it, `?app=admin.app` opens it on any path with its
-// `AppProps`, the app switcher lists it under Apps (its pick keeping the path), opened on a path it opens the path's
-// nodes and the focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a
-// time.
+// Super Admin as a global app (admin-app.tsx): home draws it by its tile's address (`/?app=admin.app`),
+// `?app=admin.app` opens it on any path with its `AppProps`, the app switcher lists it under Apps (its pick keeping the
+// path), opened on a path it opens the path's nodes and the focus's tab with its face written in place, and on a phone
+// it shows one tree level or one tab at a time.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,14 +9,14 @@ import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { adminPage, at, press, shows } from "./admin-page.ts";
 
 describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
-	it("is home's app for the owner: the tree from Pi, a click opening a tab (desktop)", async () => {
+	// Home is the home app's launcher (things-decisions 217): Super Admin draws at home by its tile's address.
+	it("draws at home by its tile's address for the owner: the tree from Pi, a click opening a tab (desktop)", async () => {
 		await adminPage(
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open("/");
+				await page.open("/?app=admin.app");
 				await shows(page, "[data-admin-app='desktop']");
-				await at(page, "/?app=admin.app");
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-node='${world.coding}']`);
 				await shows(page, `[data-admin-tab-settings]`);
@@ -104,7 +104,7 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open("/");
+				await page.open("/?app=admin.app");
 				await shows(page, "[data-admin-app='phone']");
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-node='${world.coding}']`);

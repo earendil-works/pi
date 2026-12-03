@@ -19,8 +19,8 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [PICKER_PAGE, TEST_MODEL_PROVIDER],
-				// Super Admin left out: home draws the picker page, the tests' one global app.
-				leaveOut: ["admin"],
+				// Super Admin and Home left out: home draws the picker page, the tests' one global app.
+				leaveOut: ["admin", "home"],
 				viewport: DESKTOP,
 				as: (server, ctx) =>
 					server.host.root(async (rctx) => {

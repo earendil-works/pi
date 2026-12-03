@@ -419,8 +419,8 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			await inFrame(`document.querySelector("[data-switcher]").click()`);
 			await frameWait(`document.querySelector("[data-switcher-home]") !== null`);
 			await inFrame(`document.querySelector("[data-switcher-home]").click()`);
-			// Home names its app in place (Super Admin, the built-in global app): a replace before Back.
-			await frameWait(`location.pathname + location.search === "/?app=admin.app"`);
+			// Home names its app in place (the home app, a fresh Pi's default): a replace before Back.
+			await frameWait(`location.pathname + location.search === "/?app=home.app"`);
 			await inFrame("history.back()");
 			await frameWait(`location.search === "?tab=1"`);
 			// A later move's report comes after any second report of these.
@@ -433,7 +433,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 				"/me replace",
 				"/me?tab=1 push",
 				"/ push",
-				"/?app=admin.app replace",
+				"/?app=home.app replace",
 				"/me?tab=1 replace",
 				"/me?tab=2 push",
 			]);

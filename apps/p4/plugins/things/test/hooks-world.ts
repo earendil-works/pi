@@ -122,7 +122,7 @@ export async function hooksWorld(
 	const page = await openPage(
 		{
 			plugins: ["test/plugins/hooks-probe", ...(options.plugins ?? [])],
-			leaveOut: ["chrome", ...(options.leaveOut ?? [])],
+			leaveOut: ["chrome", "home", ...(options.leaveOut ?? [])],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>

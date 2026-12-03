@@ -70,9 +70,10 @@ but she may set their ticks.*
 person is, whatever workspace kinds the path holds. **Example:** Anna opens `/`; later she works in Deploy fix inside
 the coding app and wants Super Admin on Deploy fix without leaving it.
 **Rule:**
-- **`/` is home, drawn by an app:** Super Admin is a global app (`appView` with no `root`, id `admin.app`), the one
-  the built-in plugins register, so home draws it for everyone unless the address names another app (`?app=`) or the
-  owner made another the default for everyone; the address then names it (`/?app=admin.app`). There is no launcher.
+- **`/` is home, drawn by an app:** a Pi's home is the home plugin's launcher (`home.app`), every app the reader
+  reaches as a tile. Super Admin is a global app (`appView` with no `root`, id `admin.app`), so it is one of them: its
+  tile draws it at home (`/?app=admin.app`). An owner can make it everyone's home instead ("Use as home for everyone"
+  in the app switcher).
 - **A global app draws anywhere:** on Deploy fix, `?app=admin.app` draws Super Admin over Deploy fix's path: its tree
   still starts at Pi, with the path down to Deploy fix opened and Deploy fix's tab open; the **app switcher** in the
   top bar lists it beside the apps the reader reaches. The **View menu** lists the target's views (`workspaceView`, a
@@ -522,13 +523,13 @@ Nothing new to write: Anna uses parts from earlier chapters.
 
 ## What happens when ...
 
-**Anna opens `/` and works in Deploy fix's tab.** Home draws Super Admin (the first global app here), its tree starting
-at Pi, and the address becomes `/?app=admin.app` in place. She opens Deploy fix in the tree: its tab opens by the
-order inside a tab (no app is applied in a tab: a session's own view, the transcript) and the address becomes
-`/-/w.<deploy-fix>~v.transcript.session?app=admin.app`. She opens its checklist beside the transcript: the view's
-`route.go` reaches the tab's `onPiece`, and the tab is focused, so the address follows:
-`/-/w.<deploy-fix>~v.transcript.session/<checklist>?app=admin.app`. Back steps back through the checklist and the
-tab. She copies the address to Leo: he gets his own grid with that one tab, as far as his ticks let him in.
+**Anna opens `/` and works in Deploy fix's tab.** Home draws the launcher (`/?app=home.app`); she taps Super Admin's
+tile, which draws it at home, its tree starting at Pi, at `/?app=admin.app`. She opens Deploy fix in the tree: its tab
+opens by the order inside a tab (no app is applied in a tab: a session's own view, the transcript) and the address
+becomes `/-/w.<deploy-fix>~v.transcript.session?app=admin.app`. She opens its checklist beside the transcript: the
+view's `route.go` reaches the tab's `onPiece`, and the tab is focused, so the address follows:
+`/-/w.<deploy-fix>~v.transcript.session/<checklist>?app=admin.app`. Back steps back through the checklist and the tab.
+She copies the address to Leo: he gets his own grid with that one tab, as far as his ticks let him in.
 
 **Anna picks Super Admin on Deploy fix.** Full page in the coding app on Deploy fix, she picks Super Admin in the app
 switcher: the page pushes `/w/<pi>/<coding>/<p3>/<deploy-fix>?app=admin.app`, the same path with the other app; the

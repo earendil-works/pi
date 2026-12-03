@@ -6,7 +6,7 @@ You know the chapters and need one item fast: its host, its shape, and the chapt
 whole API in one place, by host, each item with the chapter that introduces it. Nothing here is new. Items marked \* no
 chapter teaches; they are listed so the tables are complete, and the target API describes them. The source of truth is
 the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi
-repository (`apps/p4/docs/`), with its decisions 1 to 216 in
+repository (`apps/p4/docs/`), with its decisions 1 to 217 in
 [`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section
 numbers below (§) are `target-api.md`'s. After the tables: what changes from main, the open points, the order the rework
 is built in, and a glossary. Rows marked "planned" name the item that builds them (the target API marks them the same
@@ -126,7 +126,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingInterface(host, Interface)`, `workspaceServer(host, WorkspaceKind, hooks)`, `thingAs(self, Interface)` | an interface's owner; a workspace kind's hooks; holding a thing through an interface (`uninstalled`, `interface_version`, `interface_mismatch` otherwise) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
 | `makeThing(things, Kind, { workspace, name, input, by, without? }, ctx)`, `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by, without? }, ctx)` | make as trusted code (the things a workspace is made with only through a workspace kind's `making`: `things`, each `fixed` or a starter thing, with `requires`, `without`, `showsPeople`) | [11](11-sessions.md), [12](12-an-app.md) |
 | `requestThing(things, KindOrInterface, { workspace, why, key, by }, ctx)` | ask people for a thing, no reply | [10](10-logins-and-secrets.md) |
-| `Things` (`make`, `request`, `answerOf`\*, `archivedOf`) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
+| `Things` (`make`, `request`, `answerOf`\*, `archivedOf`, `offerDefaultApp`\*) | the things layer for server code | [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `People` (`persons.ofIds`) | names for authors; people writes are internal to the things plugin | [1](01-hello-thing.md), [6](06-people.md) |
 | `SignIns`\*, `SignInFlow`\*, `SignInProviders`\* | the sign-in plugin's: sign-ins (`issue`, `revoke`, `urlToken`, ...), what a provider calls once someone proved who they are, the providers' routes under `/_p4/sign-in/<name>/` (§10) | [15](15-under-the-hood.md) |
 | `Secrets` (`put`, `get`, `replace`, `remove`) | the vault, server only | [10](10-logins-and-secrets.md) |
@@ -160,7 +160,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them drawn with `markOf` and `SessionMark`), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `KindMake`\*, `AddThing` (`part`: the side it opens on; `onAdded(made, what)`), `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`), `PersonDetails` | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
-| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript` (`onShown`, `onQuote`), `SessionComposer` (`ref`), `Composer` (`ComposerProps`, `ComposerHandle`, `Quote`, `REFUSED_WITH_NOTICE`), `SenderLine` (`MessageSender`), `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript` (`onShown`, `onQuote`), `SessionComposer` (`ref`), `Composer` (`ComposerProps`, `ComposerHandle`, `Quote`, `REFUSED_WITH_NOTICE`), `SenderLine` (`MessageSender`), `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppTiles`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `PaneLayout` | the pane grid every view uses, nested | [13](13-super-admin.md) |
 | `defineComponent`\*, `Components`\* | replaceable components | |
 
@@ -268,7 +268,7 @@ What the tables leave out, with the target API's section:
 | queued subagent messages withdrawn on a withhold | delivered for now; losing Use only stops offering the tool |
 | relative imports into other plugins | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | no requests, vault, preferences | chapters 10 and 14 |
-| the navigator; `/` opening the first topmost workspace | home: drawn by an app (`?app=`, the owner's default, the first global app by plugin name), Super Admin's tree and nested pane grid among them; Start in only on a page load at `/` |
+| the navigator; `/` opening the first topmost workspace | home: drawn by an app (`?app=`, the owner's default, the first global app by plugin name): the home app's launcher, Super Admin's tree and nested pane grid among its tiles; Start in only on a page load at `/` |
 | a view reading the route's `rest` and calling `navigate` | each view's piece of the address through its host, every address naming its target's full path from Pi and its app or view (`?app=`, `?view=`); apps chosen by the address (`appView`, `AppProps`) |
 
 ## Open points
@@ -348,7 +348,7 @@ contracts in place at version 1; from then every change bumps its version.
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
 decisions the target API cites
 ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1
-to 216).
+to 217).
 
 ## Glossary
 

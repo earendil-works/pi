@@ -2,9 +2,12 @@
 // first Pi itself for a reader present at Pi (an owner, anyone put in there), a link to its own address naming no app
 // or view (on a fresh Pi, with no app to reach yet, the one way to it from the page); then the apps, grouped: one group
 // per anchored app under its title, an entry per workspace of its root kind the reader reaches, named by the workspace
-// (those on the current path first, then the rest from `app-reach.tsx`); and one group of the global apps. The groups
-// of the anchored apps with a root on the current path come first, then the global apps, then the other anchored apps.
-// Each entry carries its address, so a link holds its real destination:
+// (those on the current path first, then the rest from `app-reach.tsx`); and one group of the global apps, but, with no
+// target (at home), the one home resolves to (the install's default, else the first global app: `pickHomeApp` with no
+// `?app=`): its entry would open Home's own address. On a target it stays, opening the target's path with the app (a
+// different screen: Super Admin's tree starting there). The groups of the anchored apps with a root on the current path
+// come first, then the global apps, then the other anchored apps. Each entry carries its address, so a link holds its
+// real destination:
 // - a global app: the current path with `?app=` (with no path, as on a denied or loading page or at home, home with
 //   `?app=`);
 // - an anchored app at the nearest workspace of its root kind on the current path (the root it draws there): the
@@ -16,7 +19,7 @@
 // The trigger names the app drawing the page (an anchored one by its root's name, a global one by its title), else the
 // highest workspace of the path the reader is present in, Home at home with no app, else "Apps". At home an owner
 // (`DefaultApp`'s `set`) gets "Use as home for everyone" for the global app home shows, while another one, or none, is
-// the default.
+// the default. `useSwitcherGroups` is the groups alone (the app tiles' too).
 
 import { type Context, DefaultApp, type PathRow, type Reference, withTicks } from "@earendil-works/p4/v1";
 import {
@@ -24,7 +27,9 @@ import {
 	homePath,
 	type LiveRef,
 	type PageShown,
+	pickHomeApp,
 	type RegisteredApp,
+	type RegisteredApps,
 	type Target,
 	targetPath,
 	useHeld,
@@ -82,28 +87,44 @@ export type Switcher = {
 export function useSwitcher(page: PageShown): Switcher {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	return {
+		current: currentOf(page, t("home"), t("apps"), text),
+		pi: usePiEntry(),
+		groups: useSwitcherGroups(page),
+		setHome: useSetHome(page),
+	};
+}
+
+/** The switcher's groups at `page` (see the file's head). */
+export function useSwitcherGroups(page: PageShown): readonly SwitcherGroup[] {
 	const apps = useRegistry(Apps);
+	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
+	const home = homeApp(apps, useWatch(useHeld(DefaultApp, {})?.app));
 	const reached = useReached();
 	const path = page.kind === "app" || page.kind === "target" ? page.path : NO_PATH;
 	const target = page.kind === "app" || page.kind === "target" ? page.target : undefined;
-	const groups = useMemo(
+	return useMemo(
 		() =>
 			apps === undefined
 				? []
 				: groupsOf(
 						[...apps.byId.values()].map(({ value }) => value),
+						home,
 						path,
 						target,
 						reached,
 					),
-		[apps, path, target, reached],
+		[apps, home, path, target, reached],
 	);
-	return {
-		current: currentOf(page, t("home"), t("apps"), text),
-		pi: usePiEntry(),
-		groups,
-		setHome: useSetHome(page),
-	};
+}
+
+/**
+ * The id of the app home resolves to with no `?app=` (the install's default `installDefault` where registered, else the
+ * first global app), the things plugin's own rule; none while either is loading or with none registered.
+ */
+function homeApp(apps: RegisteredApps | undefined, installDefault: string | null | undefined): string | undefined {
+	const pick = pickHomeApp(undefined, installDefault, apps);
+	return pick.kind === "app" ? pick.app.app : undefined;
 }
 
 const NO_PATH: readonly never[] = [];
@@ -122,9 +143,13 @@ function usePiEntry(): PiEntry | undefined {
 	);
 }
 
-/** The groups for `apps` (in plugin order) at `path` showing `target` (none: no path), with what is `reached`. */
+/**
+ * The groups for `apps` (in plugin order) at `path` showing `target` (none: no path), with what is `reached`; with no
+ * target, the global app `home` (home's, none while unknown) left out.
+ */
 function groupsOf(
 	apps: readonly RegisteredApp[],
+	home: string | undefined,
 	path: readonly PathRow[],
 	target: Target | undefined,
 	reached: readonly ReachedRoot[],
@@ -133,7 +158,7 @@ function groupsOf(
 	const appAt = (app: RegisteredApp) =>
 		target === undefined ? homePath([], app.app) : targetPath(ids, target, { kind: "app", app: app.app });
 	const global: SwitcherEntry[] = apps
-		.filter(({ root }) => root === undefined)
+		.filter(({ root, app }) => root === undefined && (target !== undefined || app !== home))
 		.map((app) => ({ kind: "global", app, path: appAt(app), key: `app:${app.app}` }));
 	const onPath: SwitcherGroup[] = [];
 	const elsewhere: SwitcherGroup[] = [];

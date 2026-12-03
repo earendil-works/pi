@@ -73,8 +73,13 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 
 	it("is not shown to a person who isn't an owner, who never holds control.plugins", async () => {
 		const page = await openPage(
-			// Super Admin left out: home has nothing to show (its own case is Super Admin's Plugins tab's).
-			{ plugins: [], leaveOut: ["admin"], as: { kind: "person", id: "kim", name: "kim" }, viewport: DESKTOP },
+			// Super Admin and Home left out: home has nothing to show (its own case is Super Admin's Plugins tab's).
+			{
+				plugins: [],
+				leaveOut: ["admin", "home"],
+				as: { kind: "person", id: "kim", name: "kim" },
+				viewport: DESKTOP,
+			},
 			context,
 		);
 		try {

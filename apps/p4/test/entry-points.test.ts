@@ -340,6 +340,7 @@ describe("the entry points", () => {
 			names.filter((name) => !name.endsWith("Icon")),
 			[
 				"AddThing",
+				"AppTiles",
 				"Apps",
 				"CodingSessionParts",
 				"Components",
@@ -409,6 +410,7 @@ describe("the entry points", () => {
 				"parsePaneTree",
 				"personView",
 				"pickApp",
+				"pickHomeApp",
 				"pluginTitle",
 				"redirect",
 				"sameTree",

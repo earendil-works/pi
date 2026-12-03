@@ -61,8 +61,8 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [],
-				// No app registered: Super Admin, the one built-in global app, left out.
-				leaveOut: ["admin"],
+				// No app registered: the built-in global apps, Super Admin and Home, left out.
+				leaveOut: ["admin", "home"],
 				as: { kind: "person", id: "anna", name: "anna" },
 				viewport: DESKTOP,
 			},

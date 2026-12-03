@@ -502,6 +502,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					tx.put(t.home, { mark: HOME, app });
 					return null;
 				}, ctx),
+			offerDefaultApp: ({ app }, ctx) =>
+				write(async (tx) => {
+					if ((await tx.get(t.home, { mark: HOME })) === undefined) tx.put(t.home, { mark: HOME, app });
+					return null;
+				}, ctx),
 			setTicks: ({ source, ticks: rows }, ctx) => write((tx) => grants.setTicks(tx, source, rows), ctx),
 			setTick: ({ caller, ...args }, ctx) =>
 				write(
