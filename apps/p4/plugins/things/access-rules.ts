@@ -42,6 +42,15 @@ import {
 export type GroupAccess = "change" | "see" | "none";
 
 /**
+ * Where `AccessRules.groupAccess` finds a person meeting the group: at `meetings` (`Group`'s view, noting in `looked`
+ * where its answer can change), or `met` (the caller has found the group present where the person sees people:
+ * `Locate`'s route, its `Here`).
+ */
+export type GroupMeeting =
+	| { readonly kind: "meetings"; readonly meetings: ReadonlySet<string>; readonly looked: Set<string> }
+	| { readonly kind: "met" };
+
+/**
  * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
  * a caller gets for a thing now, whether a thing is available in a workspace at all (not hidden on its way there), what
  * the picker offers, the group manager check; and the reads themselves.
@@ -318,28 +327,34 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * What `who` may do with group `group` (target §10), the one judgement `Group`'s admission and `Locate`'s route through
-	 * a group share: its manager `change`; an owner, a member, or one it is present for at one of `meetings` (where their
-	 * lines and the group's meet) who sees people there `see` (a guest sees no group's members); else, and for the
-	 * server (`Group` admits it apart) and an agent that doesn't manage it (it has no person's entries), `none`. Notes
-	 * in `looked` where its answer can change: the meeting that gave `see`, else every one.
+	 * What `who` may do with group `group` (target §10), the one judgement `Group`'s admission and `Locate`'s route
+	 * through a group share, for every principal: the server and its manager `change`; an agent that doesn't manage it
+	 * (it has no person's entries) `none`; a person who is an owner, a member, or one it is present for where they meet
+	 * and who sees people there `see` (a guest sees no group's members), else `none`. Where they meet is `meeting`'s:
+	 * `Group`'s view looks at its meetings (where their lines and the group's meet) and notes in `looked` where its answer
+	 * can change (the meeting that gave `see`, else every one); `Locate` has met them already (`met`: the group present
+	 * where the person sees people), so nothing is counted or scanned again. `none` for a group that doesn't exist.
 	 */
-	groupAccess(group: string, who: Who, meetings: ReadonlySet<string>, looked: Set<string>): GroupAccess {
+	groupAccess(group: string, who: Who, meeting: GroupMeeting): GroupAccess {
 		const managedBy = this.reads.groups.get({ group })?.managedBy;
-		if (managedBy === undefined || who.asker.kind === "server") return "none";
+		if (managedBy === undefined) return "none";
+		if (who.asker.kind === "server") return "change";
+		// `met` keeps no notes: the manager check's go to a set of its own (a shared one would grow).
+		const looked = meeting.kind === "meetings" ? meeting.looked : new Set<string>();
 		if (this.manages(managedBy, who, looked)) return "change";
 		const entries = who.entries;
 		if (entries === undefined) return "none";
+		if (meeting.kind === "met") return "see";
 		const target = partyKey({ kind: "group", group });
 		if (entries.owner || entries.groups.some(({ party }) => party === target)) return "see";
-		for (const at of meetings) {
+		for (const at of meeting.meetings) {
 			const access = this.accessOf(at);
 			if (access.present.has(target) && seesPeople(this.counted(access, who))) {
-				looked.add(at);
+				meeting.looked.add(at);
 				return "see";
 			}
 		}
-		for (const at of meetings) looked.add(at);
+		for (const at of meeting.meetings) meeting.looked.add(at);
 		return "none";
 	}
 

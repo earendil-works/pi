@@ -18,11 +18,11 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import type { GroupAccess as Access } from "./access-rules.ts";
 import { callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
 import { AccessHandles, attachToWorld, GroupAccess, ThingsStore } from "./contract.server.ts";
 import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
-import type { GroupAccess as Access } from "./world.ts";
 
 /** What a holder of `Group` is admitted with: the tick granted (`change`, or none) and the group's info. */
 type GroupAdmitted = { readonly granted: TickName<typeof Group>[]; readonly info: Static<typeof GroupInfo> };
@@ -66,7 +66,7 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 
 /**
  * The group's admission, while its row exists (a gone group is nothing, to the server too), with the info that row
- * holds: the server changes members; anyone else as their `GroupAccess` says, live.
+ * holds: as the caller's `GroupAccess` says, live (`AccessRules.groupAccess`, the server's `change` included).
  */
 function admitGroup(
 	{ group }: { readonly group: string },
@@ -74,9 +74,6 @@ function admitGroup(
 	self: AdmitSelf,
 ): Watchable<Admission<GroupAdmitted>> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });
-	if (principal.kind === "server") {
-		return self.derive([row], ([{ rows }]) => (rows[0] === undefined ? DENIED : decisionOf(rows[0], "change")));
-	}
 	const access = self.get(GroupAccess, { group, caller: callerKey(principal) }).access;
 	return self.derive([row, access], ([{ rows }, now]) => {
 		const found = rows[0];

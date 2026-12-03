@@ -88,9 +88,6 @@ import { type ViewHold, Views } from "./world-views.ts";
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
 
-/** What a caller may do with a group (`AccessRules.groupAccess`, `Group`'s admission): change, see, or nothing. */
-export type { GroupAccess };
-
 /** An attached group view: the caller's access to the group now, and how to stop. */
 export type GroupAttachment = { readonly value: GroupAccess; detach(): void };
 
@@ -1162,7 +1159,7 @@ export class World {
 	#judgeGroup(view: GroupView, who: Who): void {
 		const looked = new Set<string>();
 		view.looked = looked;
-		view.last = this.rules.groupAccess(view.group, who, view.meetings, looked);
+		view.last = this.rules.groupAccess(view.group, who, { kind: "meetings", meetings: view.meetings, looked });
 	}
 
 	/**

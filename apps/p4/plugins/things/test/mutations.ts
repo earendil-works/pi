@@ -933,7 +933,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r2: Locate's route through a group is Group's member judgement (a non-managing agent gets none)",
 		file: `${T}/list-rows.ts`,
-		find: 'if (r.rules.groupAccess(group.group, here.who, met, new Set()) === "none") continue;',
+		find: 'if (r.rules.groupAccess(group.group, here.who, MET) === "none") continue;',
 		replace: "",
 		tests: [`${T}/test/locate.test.ts`],
 	},
@@ -951,6 +951,13 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		replace:
 			'onClick={(event) => { event.preventDefault(); followLink({ ...event, button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, preventDefault: () => {} }, "/me"); }}',
 		tests: [`${T}/test/person-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273 r3: the server sees a group's members, in Group and through Locate (one rule)",
+		file: `${T}/access-rules.ts`,
+		find: 'if (who.asker.kind === "server") return "change";',
+		replace: "",
+		tests: [`${T}/test/locate.test.ts`, `${T}/test/group-object.test.ts`],
 	},
 ];
 

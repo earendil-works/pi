@@ -25,6 +25,7 @@ import { checkValue } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { locatedOf } from "../located.ts";
 import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
@@ -356,25 +357,83 @@ describe("Locate, served by the World", () => {
 	});
 
 	it("locates a member through the group put in nearest, then by key", async () => {
+		// Opus and Astra, ERNDL-1273 round 3: the test's set-up must not depend on which random key is lower.
 		const { org, team, ann, kids, leo } = await throughKids();
-		// A second group of Leo's; whichever of the two has the higher key goes nearer (into Team), the other stays in Org.
 		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
 		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
-		const [lower, higher] = [crew, kids].sort() as [string, string];
 		const group = (id: string): Party => ({ kind: "group", group: id });
-		if (lower === kids) await store.putParty({ workspace: org, party: group(crew), source: BY }, context);
+		// Both in Org (Kids is there already); the higher key also in Team, nearer.
+		await store.putParty({ workspace: org, party: group(crew), source: BY }, context);
+		const [lower, higher] = [crew, kids].sort() as [string, string];
 		await store.putParty({ workspace: team, party: group(higher), source: BY }, context);
-		if (higher === kids) await store.removeParty({ workspace: org, party: group(kids) }, context);
 		const nearer = await located(ann.principal, { workspace: team, person: leo.id });
 		assert.deepEqual(nearer.kind === "ready" && nearer.placement === "people" && [nearer.through, nearer.row.from], [
 			higher,
 			null,
 		]);
-		// Both in Org: the lower key.
+		// Its Team put-in taken out, both are in Org only: the lower key.
 		await store.removeParty({ workspace: team, party: group(higher) }, context);
-		await store.putParty({ workspace: org, party: group(higher), source: BY }, context);
 		const tied = await located(ann.principal, { workspace: team, person: leo.id });
-		assert.equal(tied.kind === "ready" && tied.placement === "people" && tied.through, lower);
+		assert.deepEqual(tied.kind === "ready" && tied.placement === "people" && [tied.through, tied.row.from], [
+			lower,
+			org,
+		]);
+	});
+
+	// Astra, ERNDL-1273 round 3 (must): the server sees a group's members in Group, so Locate finds them for it too.
+	it("locates a group-only member for the server as Group shows it the members", async () => {
+		const { team, kids, leo } = await throughKids();
+		const server: P4Principal = { kind: "server" };
+		const members = await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Group, { group: kids }, { readyTimeout: 500 });
+				(await ref.members.watch(ctx)).start(async () => {});
+				return (await until(ref.members, (list) => list.rows.length === 1, within("Kids' members", ctx))).rows;
+			},
+			context,
+			{ principal: server },
+		);
+		assert.deepEqual(
+			members.map(({ id }) => id),
+			[leo.id],
+		);
+		const answer = await located(server, { workspace: team, person: leo.id });
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, kids);
+	});
+
+	// Astra, ERNDL-1273 round 3 (should): the route judges each group met here, counting the reader there no more.
+	it("counts the reader once at the workspace however many of the person's groups are judged", async (t) => {
+		const { w: counted, engine } = await worldWithEngine(context);
+		t.after(() => counted.close(context));
+		const s = await counted.host.get(ThingsStore, {}, context);
+		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pat = await s.createPerson({ name: "Pat", madeBy: BY }, context);
+		const jo = await s.createPerson({ name: "Jo", madeBy: BY }, context);
+		await s.putParty({ workspace: root, party: { kind: "person", person: jo }, source: BY }, context);
+		const groups: string[] = [];
+		for (let i = 0; i < 5; i++) {
+			const group = await s.makeGroup(
+				{ name: `Target ${i}`, managedBy: { kind: "people" }, outside: false },
+				context,
+			);
+			groups.push(group);
+			await s.putParty({ workspace: root, party: { kind: "group", group }, source: BY }, context);
+			const own = await s.makeGroup({ name: `Reader ${i}`, managedBy: { kind: "people" }, outside: false }, context);
+			await s.addToGroup({ group: own, person: jo, source: BY }, context);
+		}
+		// Descending keys: each group judged beats the one before (the worst order).
+		for (const group of [...groups].sort().reverse()) await s.addToGroup({ group, person: pat, source: BY }, context);
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedOf(engine.listReads(), {
+			workspace: root,
+			asker: { kind: "person", person: jo },
+			person: pat,
+			group: "",
+			thing: "",
+			under: "",
+		});
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
+		assert.equal(counts.mock.callCount(), 1);
 	});
 
 	// Astra, ERNDL-1273 round 2 (must): the route through a group is `Group`'s member judgement, for every principal.

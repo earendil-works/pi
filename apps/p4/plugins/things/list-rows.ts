@@ -362,6 +362,9 @@ export function peopleOf(r: ListReads, here: Here): PeopleHere {
 	};
 }
 
+/** `groupAccess`'s meeting for a group whose row the caller sees here: met. */
+const MET = { kind: "met" } as const;
+
 /**
  * Person `person`'s row through a group, for the caller of `people` (target §10, §14: `Locate`'s `through`): when they
  * have no row of their own here (`people.rowOf` answered none) and are not switched off here, through the one of their
@@ -379,7 +382,6 @@ export function memberThrough(
 ): { readonly row: PartyRow; readonly through: string } | undefined {
 	const key = partyKey({ kind: "person", person });
 	if (!people.sees || here.access.hidden.has(key)) return undefined;
-	const met = new Set([here.workspace]);
 	let best:
 		| { readonly id: string; readonly key: string; readonly depth: number; readonly from: string | null }
 		| undefined;
@@ -390,7 +392,8 @@ export function memberThrough(
 		const depth = row.from === null ? 0 : here.depths.get(row.from)!;
 		// Code-point order, as the World orders keys.
 		if (best !== undefined && (depth > best.depth || (depth === best.depth && party > best.key))) continue;
-		if (r.rules.groupAccess(group.group, here.who, met, new Set()) === "none") continue;
+		// Met here: the group's row is the caller's to see here, so they see people here (no count, no scan again).
+		if (r.rules.groupAccess(group.group, here.who, MET) === "none") continue;
 		best = { id: group.group, key: party, depth, from: row.from };
 	}
 	if (best === undefined) return undefined;

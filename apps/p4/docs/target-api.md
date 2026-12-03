@@ -2137,7 +2137,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     there by its own row, else the id of the group it is present through. A person with no row of their own there who
     is a member of a group present there (not hidden, the person not switched off there) is located for a reader who
     sees that group's row there and may see its members (section 10's rule, the one judgement `Group`'s admission
-    uses: a present agent only where it manages the group): their row with `through` the group's id and `from` where
+    uses: the server always, a present agent only where it manages the group): their row with `through` the group's id and `from` where
     that group was put in (of several such groups, the one put in nearest, then by key), so a group's page opens its
     members' pages; it follows live (leaving the group, the group taken out or hidden, turns it `denied`). A guest gets
     `denied`, as for every other member; O(groups × depth); `"workspace"` (no thing, person or group asked) with the
