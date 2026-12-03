@@ -1,14 +1,15 @@
-// The rail's data, held by the app's frame for the app's whole life (D812): Coding's `children` and, below it, every
-// level row's workspace (its `makes`, for "+"), with that level's `children` followed while it is expanded; and which
-// levels are expanded (page state: a level on the address's path is, unless the person folded it). The rail, on the
-// desktop's sidebar or in the phone's drawer, only renders from it (`useRailTree`), so closing and reopening the
-// drawer sends nothing. Holders are components that render nothing but nested holders, one per level row, each
-// publishing what it holds into the frame's map.
+// The rail's data, held by the app's frame for the app's whole life (D812): the active sessions (D815), Coding's
+// `children` and, below it, every level row's workspace (its `makes`, for "+"), with that level's `children` followed
+// while it is expanded; and which levels are expanded (page state: a level on the address's path is, unless the person
+// folded it). The rail, on the desktop's sidebar or in the phone's drawer, only renders from it (`useRailTree`), so
+// closing and reopening the drawer sends nothing. Holders are components that render nothing but nested holders, one
+// per level row, each publishing what it holds into the frame's map.
 
-import type { ChildRow, Makes, PathRow } from "@earendil-works/p4/v1";
+import type { ChildRow, Makes, PathRow, SelectionRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
-import { type Target, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type PagedHold, type Target, useSelection, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { ActiveSessions } from "./views.ts";
 
 /** One held level: its `makes`, and its `children` while expanded. */
 export type Level = {
@@ -16,8 +17,12 @@ export type Level = {
 	readonly children: readonly ChildRow[] | undefined;
 };
 
-/** What the rail renders from: the levels held, by id; the root's path ids; expansion; the selected row. */
+/**
+ * What the rail renders from: the active sessions (the app's Selection), the levels held, by id; the root's path ids;
+ * expansion; the selected row.
+ */
 export type RailTree = {
+	readonly active: PagedHold<SelectionRow>;
 	readonly levels: ReadonlyMap<string, Level>;
 	readonly root: string;
 	readonly rootIds: readonly string[];
@@ -34,6 +39,9 @@ export function useRailTree(): RailTree {
 	// The rail renders only inside the app's frame, which provides it.
 	return useContext(RailTreeContext)!;
 }
+
+/** The screen the app's frame keeps its paged lists under. */
+const APP_SCREEN = "coding.app";
 
 /** Holds the rail's data for the app rooted at `rootPath`'s last row, and provides it to `children`. */
 export function RailTreeProvider({
@@ -64,10 +72,12 @@ export function RailTreeProvider({
 			}),
 		[],
 	);
+	// The app's own screen, not the history entry's: one list for the app's whole life, across its navigations.
+	const active = useSelection(ActiveSessions, { under: root, screen: APP_SCREEN });
 	const selected = focus?.kind === "workspace" ? focus.workspace : undefined;
 	const tree = useMemo<RailTree>(
-		() => ({ levels, root, rootIds, expanded, toggle, selected }),
-		[levels, root, rootIds, expanded, toggle, selected],
+		() => ({ active, levels, root, rootIds, expanded, toggle, selected }),
+		[active, levels, root, rootIds, expanded, toggle, selected],
 	);
 	return (
 		<RailTreeContext.Provider value={tree}>

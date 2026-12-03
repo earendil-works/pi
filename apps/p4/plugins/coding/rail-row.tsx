@@ -5,8 +5,8 @@
 
 import { SideNavigation } from "@earendil-works/elanor-react";
 import type { ChildRow } from "@earendil-works/p4/v1";
-import { followLink, markOf, SessionMark, targetPath } from "@earendil-works/p4/v1/web";
-import { type MouseEvent, memo, type ReactNode } from "react";
+import { followLink, markOf, type SessionMarkProps, targetPath } from "@earendil-works/p4/v1/web";
+import { type ComponentType, type MouseEvent, memo, type ReactNode } from "react";
 import { APP } from "./app-id.ts";
 import styles from "./coding.module.css";
 
@@ -43,10 +43,13 @@ export const SessionRow = memo(function SessionRow({
 	row,
 	ids,
 	selected,
+	Mark,
 }: {
 	readonly row: Child;
 	readonly ids: readonly string[];
 	readonly selected: boolean;
+	/** `SessionMark`'s implementation, looked up once per list (a token per row would subscribe per row). */
+	readonly Mark: ComponentType<SessionMarkProps> | undefined;
 }) {
 	if (row.presence.kind === "inert")
 		return (
@@ -60,7 +63,7 @@ export const SessionRow = memo(function SessionRow({
 	return (
 		<SideNavigation.Item data-coding-session-row={row.id}>
 			<div className={styles.levelRow}>
-				<SessionMark row={row.presence} />
+				{Mark === undefined ? null : <Mark row={row.presence} />}
 				<RowLink ids={ids} row={row} selected={selected}>
 					<span className={unread ? styles.unread : styles.title} data-coding-unread={unread ? "" : undefined}>
 						{row.name}

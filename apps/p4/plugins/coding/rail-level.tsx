@@ -6,7 +6,15 @@
 
 import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
 import { mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
-import { AddIcon, compareNames, ExpandLessIcon, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	AddIcon,
+	compareNames,
+	ExpandLessIcon,
+	ExpandMoreIcon,
+	SessionMark,
+	useComponent,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
@@ -17,6 +25,7 @@ import { type Level, useRailTree } from "./rail-tree.tsx";
 /** The rows of level `id`, whose path from Pi is `ids`. */
 export function RailLevel({ id, ids }: { readonly id: string; readonly ids: readonly string[] }) {
 	const { levels, expanded, toggle, selected } = useRailTree();
+	const Mark = useComponent(SessionMark);
 	const children = levels.get(id)?.children;
 	if (children === undefined) return null;
 	const rows = children.filter((row) => row.kind !== SessionWorkspace.name).sort(compareNames);
@@ -36,7 +45,7 @@ export function RailLevel({ id, ids }: { readonly id: string; readonly ids: read
 					/>
 				))}
 				{sessions.map((row) => (
-					<SessionRow ids={ids} key={row.id} row={row} selected={row.id === selected} />
+					<SessionRow Mark={Mark} ids={ids} key={row.id} row={row} selected={row.id === selected} />
 				))}
 			</SideNavigation.List>
 		</SideNavigation.Root>

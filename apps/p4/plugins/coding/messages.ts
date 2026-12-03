@@ -33,6 +33,8 @@ export const messages = defineMessages("coding", {
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
 		sessions: "Sessions",
+		active: "Active",
+		more: "More",
 		folderLine: (folder: string) => `Folder: ${folder}`,
 		noFolder: "No folder of its own",
 		markFailed: "Failed",
