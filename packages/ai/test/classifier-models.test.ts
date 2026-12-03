@@ -132,6 +132,8 @@ describe("Models with classifier models", () => {
 		["vercel-ai-gateway", "typesafe-ai/jev", "https://ai-gateway.vercel.sh/typesafe/v1/systemone"],
 		["opencode", "jev-1.13", "https://opencode.ai/inference/systemone/v1/systemone"],
 		["opencode-go", "jev-1.14", "https://opencode.ai/inference/go/systemone/v1/systemone"],
+		// #12712
+		["baseten", "decision-models/baseten-elephant-9b-latest", "https://inference.baseten.co/v1/systemone"],
 	])("routes %s %s to its TypeSafe-compatible endpoint", async (provider, id, url) => {
 		const models = builtinModels();
 		const jev = models.getModelOfType("classifier", provider, id);

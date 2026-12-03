@@ -24,6 +24,7 @@
 - Published a JSON schema for `mcp.json`: add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` for editor validation and completion ([#12563](https://github.com/earendil-works/pi/issues/12563))
 - Added OpenRouter image models that are served only on `POST /images` to codemode image generation, through the new `openrouter-images` API
 - Added the decision models `jev-1.14`, `gemini-decision-1` and `gpt-6-luna-decision` from OpenCode Go (billed to the Go subscription) and OpenCode Zen for `models.classify()` in codemode and `ctx.modelRegistry.classify()` in extensions; Zen's `jev-1.13` and `jev-1.13-free` now also take images ([#12484](https://github.com/earendil-works/pi/issues/12484))
+- Added Baseten's decision models (bison-1, groundhog-1, elephant-1, mammoth-1, joey-1) for `models.classify()` in codemode and `ctx.modelRegistry.classify()` in extensions ([#12712](https://github.com/earendil-works/pi/issues/12712))
 
 ### Changed
 
