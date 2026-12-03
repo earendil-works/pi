@@ -300,8 +300,8 @@ describe("a hold's follow", () => {
 		const before = sent.length;
 		const taken = takeShown(store, ["shown"]);
 		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
-		assert.equal(taken.ref.shown.value, 1, "live with the member");
-		assert.deepEqual(sent.slice(before, before + 2), ["hold", "follow"]);
+		assert.deepEqual(sent.slice(before, before + 2), ["hold", "follow"], "the follow left with the hold");
+		assert.equal(taken.ref.shown.value, 1, "the first answer carried the member");
 		assert.throws(() => taken.ref.other.value, NOT_FOLLOWED);
 		taken.give();
 	});

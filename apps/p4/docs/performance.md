@@ -332,7 +332,7 @@ the harness, the coding tools and a subagent tool: never compare the two.
   load only when the page's text needs them (85 KB for latin-ext, 10-26 KB each for Cyrillic, Greek, Vietnamese).
 - **Round trips per open** (`test/open-round-trips.test.ts`, ERNDL-1476): on a phone the server answers a hold in a few
   ms and a round trip to the server costs 30 to 100 ms, so an open's latency is its round trips one after another. The
-  test delays the page's link 40 ms each way and counts each open's waves (a hold, follow or call sent after something
+  test delays the page's link 80 ms each way and counts each open's waves (a hold, follow or call sent after something
   arrived since the wave began): a workspace from the switcher 2 (its `Workspace`, then its view's lists), a notebook 1
   (its row opens it at the address naming its view: `Locate` and the notebook with its list together; a reload of that
   address 1), a thing's Who may 1, a phone's section 1, Back within the linger 0 (also after another face of the thing).

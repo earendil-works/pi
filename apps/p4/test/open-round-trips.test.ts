@@ -1,4 +1,4 @@
-// How many round trips one after another each open costs (ERNDL-1476), in a browser over a link delayed 40 ms each way:
+// How many round trips one after another each open costs (ERNDL-1476), in a browser over a link delayed 80 ms each way:
 // a hold names the followed members its holder reads, so its first answer carries them (a list is one round trip, not a
 // hold then a follow); a held reference keeps following what its holders named until it is released (Back sends
 // nothing); a thing's row opens the thing at the address naming its view, which the page shows at once, its hold
@@ -16,8 +16,11 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 
-/** The link's delay each way: long enough that the waves of one open never blur into each other. */
-const DELAY = 40;
+/**
+ * The link's delay each way: long enough that the waves of one open never blur into each other, also on a loaded
+ * machine (at 40 ms, a page busy rendering sent a hold of the first wave after an answer had come in).
+ */
+const DELAY = 80;
 
 /** Who writes the fixture's rows. */
 const BY = { kind: "plugin", plugin: "test" } as const;
