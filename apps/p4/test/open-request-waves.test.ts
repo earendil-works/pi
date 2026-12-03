@@ -1,13 +1,17 @@
-// How many round trips one after another each open costs (ERNDL-1476), in a browser over a link delayed 80 ms each way:
-// a hold names the followed members its holder reads, so its first answer carries them (a list is one round trip, not a
-// hold then a follow); a held reference keeps following what its holders named until it is released (Back sends
-// nothing); a thing's row opens the thing at the address naming its view, which the page shows at once, its hold
-// leaving with `Locate`. Each open counts its waves: a `hold`, `follow` or `call` sent after something arrived since
-// the current wave's first send. The numbers pinned, desktop and phone, as Anna (in Team and Team 2 with the management
-// ticks): a workspace from the switcher 2 (its `Workspace`, then its view's lists; on a phone its `Workspace`, then its
-// parent's for General, 1 when the parent is held already), a notebook from What is here 1 (`Locate`, and the notebook
-// with its list), a reload of its address 1, a thing's Who may 1, a section a phone expands 1, Back within the linger 0
-// (also to a notebook after its Settings face, which names no list). Skipped without `P4_BROWSER_TESTS=1` and
+// How many request waves each open sends one after another (ERNDL-1476), in a browser over a link delayed 80 ms each
+// way, on a quiet fixture: a wave is the requests (`hold`, `follow`, `call`) the page sends before it reads an answer
+// to them; a request it sends after reading an answer (`bound`, `state`, `result`, `failed`, `error`, `loading`,
+// `gone`) starts the next. It counts what the page waits for its requests' answers, not network round trips: the
+// flow-control window's stalls (an `ack`, then the provider's next answer) are not counted, and a page busy rendering
+// can split a wave (the reason for the long delay). First-answer guarantees (a hold's follow set in its first live
+// state) are pinned by Chord's tests, not here. What it pins: a hold names the followed members its holder reads, so
+// its first answer carries them; a held reference keeps following what its holders named until it is released (Back
+// sends nothing); a thing's row opens the thing at the address naming its view, whose hold leaves with `Locate`. The
+// numbers, desktop and phone, as Anna (in Team and Team 2 with the management ticks): a workspace from the switcher 2
+// (its `Workspace`, then its view's lists; on a phone its `Workspace`, then its `Locate` and its parent's `Workspace`
+// for General), a notebook from What is here 1, a reload of its address 1, a typed link to a notebook naming no view 2
+// (`Locate`, then the view's hold with its list), a thing's Who may 1, a section a phone expands 1, Back within the
+// linger 0 (also to a notebook after its Settings face, which names no list). Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -135,22 +139,29 @@ async function waves(page: OpenedPage, action: string, shown: string): Promise<n
 	return counted(await b.evaluate<{ dir: string; kind: string }[]>(`window.__frames.slice(${mark})`));
 }
 
-/** The page reloaded at its address: how many waves its first document took until `shown` held (its hello apart). */
-async function reloaded(page: OpenedPage, shown: string): Promise<number> {
+/**
+ * The page reloaded at its address (`path` none), or loaded at `path`: how many waves its first document took until
+ * `shown` held (its hello apart).
+ */
+async function loaded(page: OpenedPage, shown: string, path?: string): Promise<number> {
 	const b = page.browser;
 	await b.wait(QUIET);
-	await b.reload();
+	if (path === undefined) await b.reload();
+	else await page.open(path);
 	await b.wait(shown);
 	await b.wait(QUIET);
 	return counted(await b.evaluate<{ dir: string; kind: string }[]>("window.__frames"));
 }
 
-/** The waves of `frames` (see the file's head). */
+/** What answers a request: what a request sent after it waited for (an `ack` or an event answers none). */
+const ANSWERS: ReadonlySet<string> = new Set(["bound", "state", "result", "failed", "error", "loading", "gone"]);
+
+/** The request waves of `frames` (see the file's head). */
 function counted(frames: readonly { readonly dir: string; readonly kind: string }[]): number {
 	let count = 0;
 	let arrived = false;
 	for (const frame of frames) {
-		if (frame.dir === "in") arrived = true;
+		if (frame.dir === "in") arrived ||= ANSWERS.has(frame.kind);
 		else if (frame.kind === "hold" || frame.kind === "follow" || frame.kind === "call") {
 			if (count === 0 || arrived) count += 1;
 			arrived = false;
@@ -162,7 +173,7 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 const click = (selector: string) => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
-describe("round trips per open", { skip: BROWSER_SKIP }, () => {
+describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 	it("desktop: a workspace 2, a notebook 1 (its reload too), Who may 1, Back 0", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
@@ -182,12 +193,14 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			seen.another = await waves(page, click(`[data-things-open="${tree.notes[1]}"]`), notebook);
 			// The notebook's address names its view: a reload holds it with the page's first holds.
-			seen.reload = await reloaded(page, notebook);
+			seen.reload = await loaded(page, notebook);
 			await page.browser.wait(QUIET);
 			await page.browser.evaluate("history.back()");
 			await page.browser.wait(workspace(tree.team));
 			seen.switcher2 = await waves(page, click("[data-switcher]"), present("[data-switcher-root]"));
 			seen.team2 = await waves(page, click(`[data-switcher-root="${tree.team2}"]`), workspace(tree.team2));
+			// An address naming no view (a typed link): `Locate` decides the view, whose hold names its list: 2.
+			seen.typed = await loaded(page, notebook, `/w/${tree.team}/t/${tree.notes[2]}`);
 			assert.deepEqual(seen, {
 				switcher: 0,
 				team: 2,
@@ -200,6 +213,7 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 				backToTeam: 0,
 				another: 1,
 				reload: 1,
+				typed: 2,
 				switcher2: 0,
 				team2: 2,
 			});
@@ -209,7 +223,7 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a section 1, a workspace 2 (1 with its parent held), a notebook 1, Back 0", async () => {
+	it("phone: a section 1, a workspace 2, a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			const general = (w: string, name: string) =>
@@ -238,7 +252,9 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 			seen.team2 = await waves(page, click(`[data-switcher-root="${tree.team2}"]`), general(tree.team2, "Team 2"));
 			assert.deepEqual(seen, {
 				places: 0,
-				// The workspace's `Workspace`, then the page's `Locate` of it (held once the workspace answered).
+				// The workspace's `Workspace`, then its `Locate` (the crumbs' owner is known once the view is: an address naming
+				// no view may resolve to an app) and its parent's `Workspace` (General's Rename and Archive need its ticks, its id
+				// from the workspace's `info`).
 				team: 2,
 				what: 1,
 				who: 1,

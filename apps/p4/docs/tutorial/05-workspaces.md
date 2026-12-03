@@ -390,7 +390,7 @@ inert, so a header like the one above reads "from Family › Weekly shop". She s
 | API | What it does |
 |---|---|
 | `Workspace`, `things.plain`, `sessions.session` | every workspace's one contract; a workspace kind decides the kind of place ([reference](16-reference.md)) |
-| `useWorkspace(workspace)`, `info`, `children` | a workspace's reference as the person (`loading`, `denied` or `ready`; inert on the way to where they are); `info` is tagged by `present` (`{ present: true, id, name, kind, parent, view, showsThings, showsPeople, ... }`, `view`: its Opens with; inert: `{ present: false, id, name, kind, parent }`); `children` the workspaces right below |
+| `useWorkspace(workspace, { follow? })`, `info`, `children` | a workspace's reference as the person (`loading`, `denied` or `ready`; inert on the way to where they are); `info` is tagged by `present` (`{ present: true, id, name, kind, parent, view, showsThings, showsPeople, ... }`, `view`: its Opens with; inert: `{ present: false, id, name, kind, parent }`); `children` the workspaces right below, followed only while followed: named by the hold (`{ follow: ["children"] }`) or watched |
 | `useThings(workspace, { from, of })` | things here and from above that the person is let in on, whole and live, nearest last |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |

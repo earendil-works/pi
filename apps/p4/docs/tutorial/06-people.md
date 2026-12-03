@@ -289,7 +289,7 @@ import { messages } from "./messages.ts";
 
 /** A group's members, for whoever may see them; Remove for whoever passes the group's manager check. */
 export function GroupMembers({ group }: { group: string }) {
-  const ref = useGroup(group);                                    // Reference<Group> | undefined
+  const ref = useGroup(group, { follow: ["members"] });         // Reference<Group> | undefined, its members with it
   const info = useWatch(ref?.info);                               // { group, name, managedBy }
   const members = useWatch(ref?.members);                         // { rows: { id, name, source }[] }, whole
   const change = ref && withTicks(ref, "change");
@@ -418,8 +418,8 @@ sequenceDiagram
 | `Workspace.invite({ name, role, uses?, expires?, group? })` → `{ url }` | a link that brings a person in as a member or a guest (Manage people; [reference](16-reference.md)) |
 | `defaultTicks.guests` | the ticks a workspace's Guests group gets on things of the kind, live, capped by Everyone here; guests are never Everyone here |
 | `Workspace.makeGroup({ name })` | a group managed by this workspace, usable only in its subtree |
-| `useGroup(group)`: `info`, `members`, `addMember`, `removeMember` | a group's members (whole), changed by whoever passes its manager check |
-| `usePerson(person)`: `info`, `groups`, `renamePerson` | a person as themself and the owners see them; their own rename |
+| `useGroup(group, { follow? })`: `info`, `members`, `addMember`, `removeMember` | a group's members (whole), changed by whoever passes its manager check |
+| `usePerson(person, { follow? })`: `info`, `groups`, `renamePerson` | a person as themself and the owners see them; their own rename |
 | `things.person`, `things.group`, `<PersonDetails person />` | the person and group pages and a person's details (also on `/me`) |
 | `Party` | everyone, agents, a person, a group, one session's agents |
 | `Workspace.putIn`, `takeOut({ party })` | put a person or group in here, or take out one put in here |

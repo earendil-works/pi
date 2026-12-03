@@ -3,14 +3,20 @@
 // owners) and who the caller is (`useMe`). Hooks only: the base bundle carries this file through `/v1/web`.
 
 import type { Reference } from "@earendil-works/p4/v1";
-import { type LiveRef, useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
+import { type FollowOptions, type LiveRef, useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
 import { Group } from "./group.ts";
 import { Me, type MeValue } from "./me.ts";
 import { Person } from "./person.ts";
 
-/** Group `group`, the page's one reference (`useHeld`) while the component is mounted: its live reference, else `undefined`. */
-export function useGroup(group: string): Reference<typeof Group> | undefined {
-	const ref = useHeld(Group, { group });
+/**
+ * Group `group`, the page's one reference (`useHeld`) while the component is mounted, following what `follow` names
+ * (`members`) from its hold: its live reference, else `undefined`.
+ */
+export function useGroup(
+	group: string,
+	options: FollowOptions<typeof Group> = {},
+): Reference<typeof Group> | undefined {
+	const ref = useHeld(Group, { group }, options);
 	// `Group` is remote: its reference has `granted`.
 	return useLive(ref as (Reference<typeof Group> & LiveRef) | undefined);
 }

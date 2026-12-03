@@ -379,10 +379,11 @@ thingServer(host, NotesKind, {
 - **Members a tick gives are built only for granted callers.** Such a state member is a builder, run only if a
   granted tick gives it, so its reads are declared only then: a caller granted only ticks that don't give it (a drop
   box's Drop) opens no read.
-- **A `listOf` member is followed only while watched,** with every read declared in its builder (`whileFollowed`,
-  step 0). A member beside the list that reads the same sources (notes' `order`) is either an ordinary live member, as
-  here, or marked `whileFollowed` so it sleeps with the list (decision 138): a notebook held but not shown reads only
-  its order. `more` on an unwatched list does nothing and answers `null`; on a watched one it loads the next page.
+- **A `listOf` member is followed only while followed** (a hold naming it, `follow`, section 5; a watch), with every
+  read declared in its builder (`whileFollowed`, step 0). A member beside the list that reads the same sources (notes'
+  `order`) is either an ordinary live member, as here, or marked `whileFollowed` so it sleeps with the list (decision
+  138): a notebook held but not shown reads only its order. `more` on an unwatched list does nothing and answers `null`;
+  on a watched one it loads the next page.
 - **`self.get` only in the factory.** A method uses a reference the factory declared, or `ctx.get`.
 - **Hooks are idempotent; a failed make cleans up.** A make is two persisted jobs of the things store, each only when a
   part has the hook (section 23): `things.making`, one per part with a `making` hook (a workspace and each thing it is
@@ -471,15 +472,18 @@ view always has a held reference: nothing while it loads, the denial's message (
 - **One thing by id:** `useThing(Kind, workspace, thing, { follow? })`, and `useWorkspace(workspace, { follow? })` for
   a workspace, answer `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`, like the lists, so a tool
   card can tell "loading" from "you can't open this".
-- **A hold names the followed members its holder reads** (`follow`): a followed member (`listOf`, `whileFollowed`)
-  runs and crosses the link only while something follows it, and a watch follows only once the reference's first
-  answer is in, so a holder that reads one names it and the hold follows it from the start: its first answer carries
-  it, one round trip instead of two. `follow: ["list"]` names members typed by the kind (an unknown or plain member is
-  refused in the types), `"all"` every followed member; plain members always come. A kind's view names its own on its
-  registration (`follow: ["list"]` above: the view gets a live reference and holds nothing itself); nothing derives a
-  follow set. The page's reference follows every member its holders named until it is released, also while it lingers
-  after its last reader left (`useHeld`'s linger, section 18), so Back shows it with no message, after another face of
-  the thing (its Settings) too; a member a component only watched goes with the component.
+- **A hold names the followed members its holder reads** (`follow`): a followed member (`listOf`, `whileFollowed`) runs
+  and crosses the link only while something follows it, and a watch follows only once the reference's first answer is
+  in, so a holder that reads one names it, the hold carries the set (Chord's `host.hold(Type, params, context, { follow
+  })`) and the reference is live only once each named member has its first outcome: its first live state carries them,
+  one round trip instead of two; a holder taking a held reference with more names adds them (`followMembers`). An
+  unknown name from an untyped caller is refused for that holder alone (`useHeldOutcome`'s `refused`). `follow:
+  ["list"]` names members typed by the kind (an unknown or plain member is refused in the types), `"all"` every followed
+  member; plain members always come. A kind's view names its own on its registration (`follow: ["list"]` above: the view
+  gets a live reference and holds nothing itself); nothing derives a follow set. The page's reference follows every
+  member its holders named until it is released, also while it lingers after its last reader left (`useHeld`'s linger,
+  section 18), so Back shows it with no message, after another face of the thing (its Settings) too; a member a
+  component only watched goes with the component.
 - **One thing through an interface:** `useThingAs(Interface, workspace, thing)` answers `InterfaceHold`: the same, plus
   `{ kind: "unavailable"; error }` (section 7).
 - **A kind with no look of its own** registers with `thingPage(self, Kind)`, no parts: the page knows its data and
@@ -954,8 +958,8 @@ workspaces](https://linear.app/earendil/issue/ERNDL-1343), planned: main has no 
   Manage people's `setShowsPeople`; and its row's facts, section 14), live from the same hold (a rename, a session's
   attention); inert, `{ present: false, id, name, kind, parent }` ("Inert ancestors", below). `children` is the
   workspaces right below the caller is present in or on their way through, whole and live (`ChildRow`, section 14),
-  followed only while watched: watching it is expanding the node, so which nodes are open is page state, and an
-  unwatched level costs nothing. `useWorkspace()` with no id holds Pi (`Workspace { workspace: "" }`, whatever Pi's
+  followed only while followed: a hold naming it (`useWorkspace(node, { follow: ["children"] })`, section 5) or a watch
+  is expanding the node, so which nodes are open is page state, and a level nobody follows costs nothing. `useWorkspace()` with no id holds Pi (`Workspace { workspace: "" }`, whatever Pi's
   id): a page's topmost places are Pi's children.
 - **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
   `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
@@ -1736,7 +1740,7 @@ action.run(async (ctx) => setUrl((await manage.invite({ name: "Kim", role: "gues
 
 // a group's page: members, and changes for whoever passes the manager check
 // Reference<Group> | undefined: info { group, name, managedBy }, members listOf({ id, name, source }), whole
-const group = useGroup(kids);
+const group = useGroup(kids, { follow: ["members"] });          // its members come with the hold
 const change = group && withTicks(group, "change");
 action.run((ctx) => change.addMember({ person: leo }, ctx));
 
@@ -2139,7 +2143,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | things linked here or coming down, nearest last (filter: `of`, a kind or an interface token; `from: "here" \| "above"`) | `ThingsList { workspace, of, from }` | `useThings(workspace, filter)` | `session.things(Kind)`: the held ones |
 | things the caller may link here (filter: `of`; the page filters by words) | | `useLinkable(workspace, filter)` | |
 | everything here, bare rows too (the management listing) | | `useManagedThings(workspace, filter)` | |
-| the workspaces right below, and Pi's (the caller's topmost places: Pi's children toward their presence) | `Workspace.children` | `useWorkspace(workspace)`, `useWorkspace()` (Pi), then `useWatch(ws.ref.children)` | |
+| the workspaces right below, and Pi's (the caller's topmost places: Pi's children toward their presence) | `Workspace.children` | `useWorkspace(workspace, { follow: ["children"] })`, `useWorkspace(undefined, { follow: ["children"] })` (Pi), then `useWatch(ws.ref.children)` | |
 | the archived workspaces right below | | `useArchived(workspace)` | |
 | the people here and coming down (persons, groups, agent parties) | | `usePeople(workspace)` | |
 | whom the caller may put in or give ticks here (persons and groups), the groups an invite from here may join | | `usePicker(workspace, { purpose: "people" \| "inviteGroup" })` | |
@@ -2424,8 +2428,9 @@ Pickers use actor projections, not raw rows:
   when it uses it.
   - `ModelProviderModels { provider }`: one model provider's summary rows, `{ providerName, models: ModelInfo[] }`
     (`ModelInfo { id, name, reasoning, contextWindow, cost }`), one object per model provider thing shared by every
-    session and page, followed only while watched. Any signed-in person, session workers and the server are admitted:
-    its rows carry no secret and no workspace or thing name (`providerName` is the provider's, "Anthropic").
+    session and page, followed only while followed (the model picker's holds name `models`). Any signed-in person,
+    session workers and the server are admitted: its rows carry no secret and no workspace or thing name (`providerName`
+    is the provider's, "Anthropic").
   - `SessionModels { session }`, small: `providers` (the model provider things the session's agent may Use, nearest
     last, as every list ordered by nearness) and `complete` (the answers are in and every listed provider's rows
     arrived; a provider is never listed before its rows), for a caller `SessionAgent` lets in on the agent thing. Its
@@ -2587,7 +2592,7 @@ section 2's table.
 | `ManageDialog { workspace, onClose } & ({ part: "what" } \| { part: "share", thing })` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice` from the `ProviderRows[]` that `useSessionModels` or `useNewSessionModels` answers: a chip, a popover with a search field on a wide viewport, a sheet on a phone, the thinking level after a reasoning model; read-only without `onChange` |
 | `FromLabel { from }` | where a row comes from in words: "Set here" for `null`, else "from Coding", naming the workspace `from` (an id on the reader's own path) through its own hold, "from above" while it loads |
-| `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useViewHost().openTarget({ kind: "workspace", workspace }, "settings")`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |
+| `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useViewHost().openTarget({ kind: "workspace", workspace }, { kind: "settings" })`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |
 | `Transcript { session, conversation, onShown? }` | a conversation's transcript (the rows only), with tool cards. `onShown(answeredAt)` reports the newest answer shown (its row on screen while the page is visible), at most once per answer; whoever hosts the transcript writes the read mark, never the transcript. `SessionComposer { session, conversation }` (the composer wired to send and stop; nothing for a reader without Send) and `Composer` (the field) are tokens of their own, so an app swaps each alone ([ERNDL-1267 p4: transcript reimplemented](https://linear.app/earendil/issue/ERNDL-1267), planned) |
 | the transcript's extension points | what renders inside any transcript ([ERNDL-1267 p4: transcript reimplemented](https://linear.app/earendil/issue/ERNDL-1267), planned): **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` typed by Durable's `defineEntry<D>(kind)`, never checked at run time, `session`, `conversation`), one per entry kind, the first by plugin name winning and a second reported, a kind with none rendering its model message or nothing; **tool cards** (`toolCard`, below); the composer's contributions, buttons and completions in `ComposerParts`, all used in plugin order (ERNDL-1430, planned). Which transcript and composer an app uses is the app's (the coding app's `CodingSessionParts`, section 20); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
@@ -2623,7 +2628,7 @@ plugin changes them on every open page.
 |---|---|
 | `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `useLinkable`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useDescendants`, `useSelection`, `useThingAs`, `useMakeIn`, `useFromText` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing` and `useWorkspace` answer `loading`, `denied` or `ready` with `ref` (section 5), `useWorkspace()` holds Pi; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `children` the level below (section 14) |
 | `useSessionModels`, `useNewSessionModels`, `useMachines` | sections 14, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
-| `useWhoMay`, `usePerson`, `useGroup`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live as `useGroup` holds a group) |
+| `useWhoMay`, `usePerson(person, { follow? })`, `useGroup(group, { follow? })`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live as `useGroup` holds a group) |
 | `useWatch`, `useEvents`, `useAction`, `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
 | `useNarrowViewport()` | whether the viewport is a phone's (below 48rem), following it: the one rule the page's phone and desktop forms take (above) |
 | `useRegistry(Registry)` *(reference)*, `useOpenWorkspace()`, `useScreenId()` *(reference)* | a registry's value; leave for a workspace's own address, its full path naming no app or view, which the page resolves (as Super Admin's Go to; a workspace denied or gone shows "Not available" in place, as `openTarget`'s; inside an app, the app opens what it shows with `useViewHost().openTarget`, which keeps the app where it draws the target, section 20); the screen's id (the history entry's key, section 14) |
@@ -3300,7 +3305,7 @@ type WorkspaceViewProps<R> = { readonly workspace: string; readonly route: ViewR
 
 <HostedView target={target} view={viewId} piece={piece} onPiece={onPiece} />   // host a registered view
 const route = useHostedRoute(shape, piece, onPiece);                           // a typed route for a component
-type ViewHost = { openTarget(target: Target, face?: "view" | "settings" | { view: string }): void };
+type ViewHost = { openTarget(target: Target, face?: Face): void };   // none, or a view naming none: the host resolves
 const host = useViewHost();      // host.openTarget(target, face?): show another target where this host shows targets
 ```
 
@@ -3573,29 +3578,29 @@ written into the address in place, its face resolved), at home only Pi is open.
   `control.plugins`. A failed build keeps the old code, so every tab keeps its last good view; the owner sees the error
   above it, in the top bar's chip ("Apply failed"). The data is the
   owner's remote object `control.plugins` (the control plugin's contract, admitted for the owner only with `admitOwner`,
-  section 10): `plugins` and `problems` (followed only while watched, so the chip never gets them), `marks` (`dirty`,
-  `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the owner first holds
-  it, so a base edit is named before any apply), `failures` (each running host's current failures: an entry for every
-  host that runs, by a tagged identity (`RunningHost`: the server, the page once its first set is published, or a
-  session's worker, so a session named `server` is a session), holding exactly what that host last reported. Each report
-  is the host's complete list of plugins failing there against the set it was told to run: its start's, and each apply
-  step's (the server's reload, the page's publication, a worker's reload, or a worker's skip because it already runs the
-  set, with nothing failing), so the latest one replaces the entry. A plugin taken out of the set is in no later report;
-  a host started after a step keeps its own start's report; a worker's exit removes its entry. Each worker report names
-  its worker's number: the server's monotonic clock when the runner (or a wrap, in its `start` on the server) started
-  it; a session runs one worker at a time, so its next worker's number is higher. Reports of two workers of a session
-  may arrive in any order (a wrap's channels): a report of a lower number than the entry's (a late one of a worker that
-  crashed or was replaced, its start's included) is dropped, and only the current number's exit removes the entry, the
-  number with it; a dead worker's late start report after its successor exited shows it again only until its own exit,
-  which follows it. The list is published only when it changed: a host came or went, an entry moved, or an entry's list
-  changed (compared plugin by plugin and line by line); a session's next worker with its predecessor's list, its entry
-  last already, only raises the kept number), `lastApply` (history: each host's outcome with its failures' lines, the
-  step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply path, which `apply()`, `p4
-  apply` and an agent's shell share, in the data directory, so it outlives its requester and a restart; a requester gone
-  after the rollout's first step leaves the rollout to run to its end, recorded) and `apply()` (answering the record's
-  `seq`). The chip and the tab read a plugin's state with one rule: `failingPlugins(failures)` (every running host's
-  current failures; the record is never read) and `pluginState(plugin, marks, failing)` (needs install, failed with
-  `changedSince`, changed, loaded).
+  section 10): `plugins` and `problems` (followed only while followed: the chip names neither, so it never gets them),
+  `marks` (`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the
+  owner first holds it, so a base edit is named before any apply), `failures` (each running host's current failures: an
+  entry for every host that runs, by a tagged identity (`RunningHost`: the server, the page once its first set is
+  published, or a session's worker, so a session named `server` is a session), holding exactly what that host last
+  reported. Each report is the host's complete list of plugins failing there against the set it was told to run: its
+  start's, and each apply step's (the server's reload, the page's publication, a worker's reload, or a worker's skip
+  because it already runs the set, with nothing failing), so the latest one replaces the entry. A plugin taken out of
+  the set is in no later report; a host started after a step keeps its own start's report; a worker's exit removes its
+  entry. Each worker report names its worker's number: the server's monotonic clock when the runner (or a wrap, in its
+  `start` on the server) started it; a session runs one worker at a time, so its next worker's number is higher. Reports
+  of two workers of a session may arrive in any order (a wrap's channels): a report of a lower number than the entry's
+  (a late one of a worker that crashed or was replaced, its start's included) is dropped, and only the current number's
+  exit removes the entry, the number with it; a dead worker's late start report after its successor exited shows it
+  again only until its own exit, which follows it. The list is published only when it changed: a host came or went, an
+  entry moved, or an entry's list changed (compared plugin by plugin and line by line); a session's next worker with its
+  predecessor's list, its entry last already, only raises the kept number), `lastApply` (history: each host's outcome
+  with its failures' lines, the step that stopped it, `restartNeeded` and `comparison`, recorded by the base's one apply
+  path, which `apply()`, `p4 apply` and an agent's shell share, in the data directory, so it outlives its requester and
+  a restart; a requester gone after the rollout's first step leaves the rollout to run to its end, recorded) and
+  `apply()` (answering the record's `seq`). The chip and the tab read a plugin's state with one rule:
+  `failingPlugins(failures)` (every running host's current failures; the record is never read) and `pluginState(plugin,
+  marks, failing)` (needs install, failed with `changedSince`, changed, loaded).
 - **Phone** (below 48rem of the viewport): the tree is drill-down lists, one level per address (`w.<ws>~tree`): each
   level is a screen of its own, its own history entry, full screen, reached and left by Back like any page (it is no
   chrome that stays mounted, so the page's 30 s linger covers a quick Back, as on every screen). A level's first row

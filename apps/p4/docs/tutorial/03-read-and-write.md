@@ -557,7 +557,7 @@ import { messages } from "./messages.ts";
 export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
   const read = withTicks(ref, "read");                         // typed | undefined; every drawn caller has Read
   const write = withTicks(ref, "write");                        // undefined without Write
-  const list = useWatch(read?.list);                             // watching starts the list read on the server
+  const list = useWatch(read?.list);                             // followed since the hold (`follow: ["list"]`)
   const action = useAction();
   const { run } = action;                                        // one function while the language stays
   const { t } = useMessages(messages);

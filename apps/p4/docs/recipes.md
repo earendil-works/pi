@@ -1161,7 +1161,8 @@ See: target [§14](target-api.md#14-lists-finding-things); tutorial [ch05](tutor
 ### I want the workspaces below, or the reader's topmost ones
 
 A workspace's hold has its level: `useWorkspace(workspace)`'s `children`, the workspaces right below that the reader is
-present in or on their way through (inert: a level that opens nothing), whole and live, followed only while watched.
+present in or on their way through (inert: a level that opens nothing), whole and live, followed only while followed:
+the hold names it (`{ follow: ["children"] }`), so the level comes with the workspace's first answer.
 `useWorkspace()` holds Pi, whose children are the reader's topmost places. Archived ones are their own list, the fold:
 `useArchived(workspace)`.
 
@@ -1183,8 +1184,8 @@ export function TeamsHome({ path }: AppProps) {
 
 /** The workspaces right below `workspace` (Pi when left out), by name; a click opens one in its own view. */
 function Workspaces({ workspace }: { readonly workspace?: string }) {
-  const held = useWorkspace(workspace);
-  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);   // whole, live; watching = expanded
+  const held = useWorkspace(workspace, { follow: ["children"] });                  // the level comes with the hold
+  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);   // whole, live
   const host = useViewHost();
   const { t } = useMessages(messages);
   if (held.kind === "denied") return <Text>{t("denied")}</Text>;
