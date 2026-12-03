@@ -51,9 +51,12 @@ but she may set their ticks.*
     </div>
     <div class="main">
       <div class="row"><span class="chip">Deploy fix ×</span> <span class="chip">Coding tools ×</span></div>
-      <div class="row"><b>Deploy fix</b> <span class="btn">View</span><span class="btn">Settings</span> <span class="muted">View ▾</span></div>
-      <div class="row"><span class="muted">Deploy fix's own view (its transcript), its checklist pane beside it: no app inside a tab</span></div>
-      <div class="note">The address: /-/w.&lt;deploy-fix&gt;~v.transcript.session/&lt;checklist&gt;?app=admin.app. Back steps back through what Anna clicked, in the tab as full page.</div>
+      <div class="row"><b>Deploy fix</b> <span class="btn">View</span><span class="btn">Settings</span>
+        <span class="muted">View ▾</span></div>
+      <div class="row"><span class="muted">Deploy fix's own view (its transcript), its checklist pane beside it: no
+        app inside a tab</span></div>
+      <div class="note">The address: /-/w.&lt;deploy-fix&gt;~v.transcript.session/&lt;checklist&gt;?app=admin.app.
+        Back steps back through what Anna clicked, in the tab as full page.</div>
     </div>
   </div>
 </div>
@@ -71,9 +74,10 @@ the coding app and wants Super Admin on Deploy fix without leaving it.
   the built-in plugins register, so home draws it for everyone unless the address names another app (`?app=`) or the
   owner made another the default for everyone; the address then names it (`/?app=admin.app`). There is no launcher.
 - **A global app draws anywhere:** on Deploy fix, `?app=admin.app` draws Super Admin over Deploy fix's path: its tree
-  still starts at Pi, with the path down to Deploy fix opened and Deploy fix's tab open; the **app switcher** in the top bar lists it beside the apps the reader reaches. The **View
-  menu** lists the target's views (`workspaceView`, a workspace kind's `workspacePage`) and writes `?view=`; which
-  view opens follows the order in [chapter 12](12-an-app.md#which-app-or-view-draws).
+  still starts at Pi, with the path down to Deploy fix opened and Deploy fix's tab open; the **app switcher** in the
+  top bar lists it beside the apps the reader reaches. The **View menu** lists the target's views (`workspaceView`, a
+  workspace kind's `workspacePage`) and writes `?view=`; which view opens follows the order in
+  [chapter 12](12-an-app.md#which-app-or-view-draws).
 - **Super Admin never runs inside a host:** no tab applies an app, so it never nests; it hosts every other view in its
   tabs.
 
@@ -374,7 +378,9 @@ function WorkspaceContent({ id, ws, present, child }: {
  * things the reader is let in on. */
 function ThingsGroup({ id, ws }: { readonly id: string; readonly ws: Reference<typeof Workspace> }) {
   const manages =
-    withTicks(ws, "hide") !== undefined || withTicks(ws, "link") !== undefined || withTicks(ws, "manageTicks") !== undefined;
+    withTicks(ws, "hide") !== undefined ||
+    withTicks(ws, "link") !== undefined ||
+    withTicks(ws, "manageTicks") !== undefined;
   return manages ? <ManagedThings id={id} ws={ws} /> : <LetInThings id={id} ws={ws} />;
 }
 
@@ -420,7 +426,9 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
   const [stored, setStored] = useStoredGrid(gridKey, { parse: parseGrid, initial: EMPTY });
   const value = route.value;
   const focused: FocusedTab | undefined =
-    value?.kind === "tab" ? { key: keyText(value.tab), tab: value.tab, face: value.face, piece: route.inner } : undefined;
+    value?.kind === "tab"
+      ? { key: keyText(value.tab), tab: value.tab, face: value.face, piece: route.inner }
+      : undefined;
   const grid = focused === undefined ? stored : withFocused(stored, focused);
   // The focused tab's stored state follows the address: written once it differs (a write per change, not per render).
   useEffect(() => {
@@ -454,7 +462,10 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
 
 /** A target's tab body: "Not available" for a target this reader may not open, naming nothing. */
 function TargetBody({ target, face, piece, onPiece }: {
-  readonly target: Target; readonly face: TabFace | undefined; readonly piece: readonly string[]; readonly onPiece: OnPiece;
+  readonly target: Target;
+  readonly face: TabFace | undefined;
+  readonly piece: readonly string[];
+  readonly onPiece: OnPiece;
 }) {
   const { t } = useMessages(messages);
   const pick = useViewOrder(target, { where: "tab", asked: face?.kind === "view" ? face.view : undefined });
