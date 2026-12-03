@@ -611,7 +611,8 @@ const RESHAPED: Mutation[] = [
 		rule: "a mark's row is evaluated only in its person's views whose scope can hold it",
 		file: `${T}/world-views.ts`,
 		find: "\t\t\t\tthis.#ancestors(line.pathText, false, (view) => {\n\t\t\t\t\tif (view.state === state",
-		replace: "\t\t\t\t[...(this.#byViewer.get(state.key) ?? [])].forEach((view) => {\n\t\t\t\t\tif (view.state === state",
+		replace:
+			"\t\t\t\t[...(this.#byViewer.get(state.key) ?? [])].forEach((view) => {\n\t\t\t\t\tif (view.state === state",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
