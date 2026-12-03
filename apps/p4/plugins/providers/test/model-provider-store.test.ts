@@ -133,10 +133,7 @@ async function replaceThroughThing(person: Person, workspace: string, thing: str
 describe("refreshing", () => {
 	it("refreshes an expired credential once for two requests at once; both get the rotated one, which is stored", async () => {
 		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
-		const [one, two] = await Promise.all([
-			store.authorize({ thing }, context),
-			store.authorize({ thing }, context),
-		]);
+		const [one, two] = await Promise.all([store.authorize({ thing }, context), store.authorize({ thing }, context)]);
 		assert.equal(test.state.refreshes, 1);
 		assert.deepEqual([one.auth.apiKey, two.auth.apiKey], ["access-1", "access-1"]);
 		assert.deepEqual((await rowOf(thing))?.models, ["large"]);
@@ -169,8 +166,9 @@ describe("refreshing", () => {
 			pause.release.resolve();
 			await stale;
 			assert.ok(
-				await stored(providerThing, (value, revision) =>
-					revision === winner && new TextDecoder().decode(value).includes(WINNER),
+				await stored(
+					providerThing,
+					(value, revision) => revision === winner && new TextDecoder().decode(value).includes(WINNER),
 				),
 				"stale refresh changed the explicit sign-in",
 			);

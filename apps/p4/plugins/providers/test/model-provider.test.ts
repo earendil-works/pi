@@ -73,9 +73,7 @@ describe("making a model provider", () => {
 		const token = stored.token;
 		assert.ok(typeof token === "string" && token.length > 0 && token !== marker);
 		assert.equal(stored.revision, await secretRevision(thing, token));
-		assert.ok(
-			s.w.rows("secrets").some((secret) => secret.thing === thing && secret.tokenHash === hashToken(token)),
-		);
+		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.tokenHash === hashToken(token)));
 
 		const info = await holding(ann, s.pi, thing, async (ref) => ref.info.value);
 		assert.equal(info.provider, "anthropic");
@@ -96,7 +94,7 @@ describe("making a model provider", () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
 		const attempt = await s.signIn(ann, Anthropic.name, "api_key");
-		const make = (by: string, kind = Anthropic.name, input = { attempt }) =>
+		const make = (by: string, kind = Anthropic.name, input: Record<string, string> = { attempt }) =>
 			s.things.make({ kind, name: "M", workspace: s.pi, input, by: { kind: "person", person: by } }, context);
 		await refused(make(ann.id, Anthropic.name, { attempt, credential: "not make input" }), "invalid");
 		await refused(make(bob.id), "invalid", "noAttempt");
@@ -110,33 +108,36 @@ describe("making a model provider", () => {
 		const entered = Promise.withResolvers<string>();
 		const release = Promise.withResolvers<void>();
 		await s.close();
-		s = await providersServer([], [
-			{
-				name: "test-refused-provider",
-				facet: defineFacet((host) =>
-					thingServer(host, RefusedProvider, {
-						implement: () => ({}),
-						making: async ({ thing, workspace }, ctx) => {
-							const store = await ctx.get(ModelProviderStore, {});
-							await store.create(
-								{
-									thing,
-									workspace,
-									provider: "anthropic",
-									credential: { type: "api_key", key: "sk-faux-refused" },
-								},
-								ctx,
-							);
-							entered.resolve(thing);
-							await release.promise;
-						},
-						deleted: async (thing, ctx) => {
-							await (await ctx.get(ModelProviderStore, {})).remove({ thing }, ctx);
-						},
-					}),
-				),
-			},
-		]);
+		s = await providersServer(
+			[],
+			[
+				{
+					name: "test-refused-provider",
+					facet: defineFacet((host) =>
+						thingServer(host, RefusedProvider, {
+							implement: () => ({}),
+							making: async ({ thing, workspace }, ctx) => {
+								const store = await ctx.get(ModelProviderStore, {});
+								await store.create(
+									{
+										thing,
+										workspace,
+										provider: "anthropic",
+										credential: { type: "api_key", key: "sk-faux-refused" },
+									},
+									ctx,
+								);
+								entered.resolve(thing);
+								await release.promise;
+							},
+							deleted: async (thing, ctx) => {
+								await (await ctx.get(ModelProviderStore, {})).remove({ thing }, ctx);
+							},
+						}),
+					),
+				},
+			],
+		);
 		const workspace = await s.workspace("Refused");
 		const making = s.things.make(
 			{ kind: RefusedProvider.name, name: "Refused", workspace, input: {}, by: { kind: "plugin", plugin: "test" } },
@@ -152,7 +153,10 @@ describe("making a model provider", () => {
 			await Promise.allSettled([making]);
 		}
 		await eventually(
-			() => ({ metadata: storedProvider(s.w, thing), secret: s.w.rows("secrets").some((row) => row.thing === thing) }),
+			() => ({
+				metadata: storedProvider(s.w, thing),
+				secret: s.w.rows("secrets").some((row) => row.thing === thing),
+			}),
 			(state) => state.metadata === undefined && !state.secret,
 		);
 	});
@@ -198,6 +202,7 @@ describe("ticks", () => {
 		await holding(ann, ws, thing, async (ref) => ref.signInAgain!({ attempt: again }, context));
 		const after = storedProvider(s.w, thing);
 		assert.ok(after?.token === before.token, "sign-in again changed the opaque Secrets token");
+		assert.ok(typeof after.token === "string");
 		assert.ok(after.revision !== before.revision, "sign-in again reused the Secrets revision");
 		assert.equal(after.revision, await secretRevision(thing, after.token));
 		const secretAfter = s.w.rows("secrets").find((secret) => secret.thing === thing);

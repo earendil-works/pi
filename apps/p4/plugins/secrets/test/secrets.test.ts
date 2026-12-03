@@ -28,8 +28,8 @@ import {
 	ThingSecrets,
 	thingServer,
 	type VaultBackend,
-	workspaceServer,
 	VaultBackends,
+	workspaceServer,
 } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -290,7 +290,8 @@ describe("Secrets operations", () => {
 		const token = tokens.get(thing);
 		assert.ok(token !== undefined);
 		await readValue(secrets, thing, token, FIRST);
-		const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(token), thing }, 1, context)).items[0];
+		const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(token), thing }, 1, context))
+			.items[0];
 		assert.ok(binding !== undefined);
 		assert.equal(binding.vault, vault);
 	});
