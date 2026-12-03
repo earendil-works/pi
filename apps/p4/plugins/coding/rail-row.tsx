@@ -1,7 +1,7 @@
 // A rail row (ERNDL-1277): a link to the row's full path with the app kept (the rail knows every row's path, so no
 // `Locate` per click; a plain pick navigates, a pick with a modifier stays the browser's), a push, so Back steps
-// through the rows picked. A session row shows its status mark (`SessionMark`) beside its link (a failed mark's
-// reason opens on a tap without opening the row) and its name in bold while unread (`markOf`); an inert one is text.
+// through the rows picked. A session row shows its status mark (`SessionMark`) beside its link and its name in bold
+// while unread (`markOf`); an inert one is text.
 
 import { SideNavigation } from "@earendil-works/elanor-react";
 import type { ChildRow } from "@earendil-works/p4/v1";
