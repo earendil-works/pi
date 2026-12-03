@@ -11,7 +11,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
-import { paging } from "./test-app-page.ts";
+import { paging, pathTo } from "./test-app-page.ts";
 
 /** Plan made in Team and Groceries in Pi (coming down to Team). */
 async function planAndGroceries(w: PageWorld): Promise<{ plan: string; groceries: string }> {
@@ -114,9 +114,9 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 describe("What is here's cost", { skip: BROWSER_SKIP }, () => {
 	// Astra, round 1, should 5: each row read the view registries itself, two subscriptions per row for a later click.
 	it("rows that arrive open no registry read of their own", async () => {
-		await paging("anna", async (page, { A }, writes) => {
+		await paging("anna", async (page, { pi, A }, writes) => {
 			const first = await writes.thing("First", { workspace: A });
-			await page.open(`/w/${A}/settings`);
+			await page.open(pathTo([pi, A], "/settings"));
 			const visible = (id: string) =>
 				page.browser.wait(`document.querySelector('[data-things-open="${id}"]') !== null`);
 			await visible(first);

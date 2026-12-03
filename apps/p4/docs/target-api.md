@@ -3276,6 +3276,10 @@ another browser must land on the same screen. **Rule:** the base owns the front:
   naming nothing, exactly as a denied target: `/w/<deploy-fix>` alone is such a path. It is never rewritten, and no old
   link is honoured. Code holding only ids (a tool card, an inbox item, a notification, `SettingsButton`) resolves the
   path when it navigates: `useViewHost().openTarget(target, face?)`.
+- **What the page holds before `Locate` answers** (ERNDL-1476): `Locate` for the path rows, and the address's own
+  object beside it, so neither waits for the other: a workspace's `Workspace` (what the view order reads; none where
+  `?app=` names an app), a thing's view object where `?view=` names a kind's view (with its `follow`, rendering
+  nothing). The order and the view find them held; a path `Locate` rejects shows "Not available" as above.
 - **`?app=` or `?view=`,** never both (both: no address, at home and on `/me` too): what draws the main area. Every
   navigation writes the resolved one in place, no history step, so every history entry and every copied link names its
   screen, whatever the reader's own preferences. The Settings face carries neither.

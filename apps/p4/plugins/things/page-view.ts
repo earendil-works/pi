@@ -4,9 +4,10 @@
 // real path: the path rows (`usePathRows`) from Pi down to its workspace, id by id; any other path is "Not available",
 // as a denied target, never rewritten. Its Settings face shows the generic Settings view (no app draws it); otherwise
 // the app `pickApp` picks (`?app=`, `?view=` meaning none, the path's nearest anchored app) or, with none, the view the
-// order picks (`useViewOrder`). A thing's address that names a kind's view holds that view's object (with its follow
-// set) while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view the order confirms finds
-// it held; denied, Not available; another view, the address replaced. An address that doesn't name what draws it (no
+// order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads) from the first
+// render, beside `Locate`; a thing's address that names a kind's view holds that view's object (with its follow set)
+// while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view the order confirms finds it
+// held; denied, Not available; another view, the address replaced. An address that doesn't name what draws it (no
 // `?app=` or `?view=`, one not valid for this reader, a stray piece on the Settings face) is replaced in place (no
 // history step) with the address it resolves to, and nothing shows until it has: every history entry and every copied
 // link names its screen. What shows, on every page (the chrome's own too), is what the page's view host navigates from,
@@ -124,6 +125,10 @@ function useDecided(): Decided {
 	const ordered = route.kind === "target" && real && (route.face.kind === "settings" || app.kind === "none");
 	const asked = route.kind === "target" && route.face.kind === "view" ? route.face.view : undefined;
 	const pick = useViewOrder(ordered ? target : undefined, { where: "page", asked });
+	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from the
+	// first render beside `Locate`, with the order's params, so the order finds it held; an app's face reads it never.
+	const own = target?.kind === "workspace" && route.kind === "target" && route.face.kind !== "app";
+	useThingHold(Workspace, own ? { workspace: target.workspace } : undefined);
 	useHoldAskedView(target, asked, pick);
 	return decide(route, rows, real, app, pick);
 }

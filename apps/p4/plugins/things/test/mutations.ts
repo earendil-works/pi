@@ -4445,6 +4445,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/open-request-waves.test.ts"],
 	},
 	{
+		rule: "ERNDL-1476: a workspace's address holds its Workspace beside Locate (in a browser)",
+		file: `${T}/page-view.ts`,
+		find: "useThingHold(Workspace, own ? { workspace: target.workspace } : undefined);",
+		replace: "",
+		tests: ["test/open-request-waves.test.ts"],
+	},
+	{
 		rule: "ERNDL-1476: a follow naming no followed member is refused for its taker alone",
 		file: "src/api/v1/held.ts",
 		find: "if (namesNoFollowedMember(error)) return refusedAlone(error);",

@@ -6,12 +6,14 @@
 // can split a wave (the reason for the long delay). First-answer guarantees (a hold's follow set in its first live
 // state) are pinned by Chord's tests, not here. What it pins: a hold names the followed members its holder reads, so
 // its first answer carries them; a held reference keeps following what its holders named until it is released (Back
-// sends nothing); a thing's row opens the thing at the address naming its view, whose hold leaves with `Locate`. The
-// numbers, desktop and phone, as Anna (in Team and Team 2 with the management ticks): a workspace from the switcher 2
-// (its `Workspace`, then its view's lists; on a phone its `Workspace`, then its `Locate` and its parent's `Workspace`
-// for General), a notebook from What is here 1, a reload of its address 1, a typed link to a notebook naming no view 2
-// (`Locate`, then the view's hold with its list), a thing's Who may 1, a section a phone expands 1, Back within the
-// linger 0 (also to a notebook after its Settings face, which names no list). Skipped without `P4_BROWSER_TESTS=1` and
+// sends nothing); a workspace's address holds its `Workspace` beside `Locate`; a thing's row opens the thing at the
+// address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and Team 2
+// with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its view's lists; on a phone,
+// then its parent's `Workspace` for General), a crumb to a workspace not held 2, a notebook from What is here 1, a
+// reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
+// a thing's Who may 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
+// face). The built-in plugins register no app, so the switcher lists no plain workspace since apps are chosen by the
+// address (ERNDL-1409): a workspace opens here by its link and by a crumb. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -69,14 +71,20 @@ if (document.documentElement) watch(); else document.addEventListener("readystat
 })();`;
 
 /** The fixture's ids. */
-type Tree = { readonly team: string; readonly team2: string; readonly notes: readonly string[] };
+type Tree = {
+	readonly pi: string;
+	readonly team: string;
+	readonly project: string;
+	readonly team2: string;
+	readonly notes: readonly string[];
+};
 
 /**
  * A page as Anna at `viewport` over the link above: Team and Team 2 below Pi (Team with a child Project), five notebooks
  * and ten persons in each, Anna in both with the management ticks.
  */
 async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: Tree }> {
-	let tree: Tree = { team: "", team2: "", notes: [] };
+	let tree: Tree = { pi: "", team: "", project: "", team2: "", notes: [] };
 	const page = await openPage(
 		{
 			plugins: [],
@@ -89,7 +97,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						store.makeWorkspace({ kind: "things.plain", workspace, name, input: {}, by: BY }, r);
 					const team = await make(pi, "Team");
 					const team2 = await make(pi, "Team 2");
-					await make(team, "Project");
+					const project = await make(team, "Project");
 					const notes: string[] = [];
 					for (let i = 0; i < 5; i++) {
 						notes.push(
@@ -113,7 +121,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						const ticks = TICKS.map((tick) => ({ workspace: w, thing: w, party, tick, gives: true }));
 						await store.setTicks({ source: BY, ticks }, r);
 					}
-					tree = { team, team2, notes };
+					tree = { pi, team, project, team2, notes };
 					return { kind: "person", id: anna, name: "Anna" } as const;
 				}, ctx),
 		},
@@ -173,19 +181,23 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 const click = (selector: string) => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
+/** The address of the workspace at `ids` (from Pi down), with `rest` after it. */
+const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;
+
 describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 	it("desktop: a workspace 2, a notebook 1 (its reload too), Who may 1, Back 0", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			const workspace = (w: string) =>
-				`location.pathname.includes("${w}") && ${present(`[data-things-what-is-here][data-things-held]`)} && ${present(`[data-things-who-is-here="${w}"][data-things-held]`)} && ${present("[data-things-who-may] [data-things-line]")}`;
+				`location.pathname.endsWith("${w}/settings") && ${present(`[data-things-what-is-here][data-things-held]`)} && ${present(`[data-things-who-is-here="${w}"][data-things-held]`)} && ${present("[data-things-who-may] [data-things-line]")}`;
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			const whoMay = `${present('[data-things-settings="thing"]')} && ${present("[data-things-who-may] [data-things-line]")}`;
+			const team = pathTo([tree.pi, tree.team]);
 			await page.open("/");
-			await page.browser.wait(present("[data-switcher]"));
+			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
-			seen.switcher = await waves(page, click("[data-switcher]"), present("[data-switcher-root]"));
-			seen.team = await waves(page, click(`[data-switcher-root="${tree.team}"]`), workspace(tree.team));
+			// A workspace's link: its `Locate` and its `Workspace` together, then its view's lists.
+			seen.link = await loaded(page, workspace(tree.team), team);
 			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
 			seen.menu = await waves(page, click("[data-view-menu]"), present('[data-view-choice="settings"]'));
 			seen.whoMay = await waves(page, click('[data-view-choice="settings"]'), whoMay);
@@ -194,28 +206,27 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.another = await waves(page, click(`[data-things-open="${tree.notes[1]}"]`), notebook);
 			// The notebook's address names its view: a reload holds it with the page's first holds.
 			seen.reload = await loaded(page, notebook);
-			await page.browser.wait(QUIET);
-			await page.browser.evaluate("history.back()");
-			await page.browser.wait(workspace(tree.team));
-			seen.switcher2 = await waves(page, click("[data-switcher]"), present("[data-switcher-root]"));
-			seen.team2 = await waves(page, click(`[data-switcher-root="${tree.team2}"]`), workspace(tree.team2));
 			// An address naming no view (a typed link): `Locate` decides the view, whose hold names its list: 2.
-			seen.typed = await loaded(page, notebook, `/w/${tree.team}/t/${tree.notes[2]}`);
+			seen.typed = await loaded(page, notebook, pathTo([tree.pi, tree.team], `/t/${tree.notes[2]}`));
+			// A crumb to a workspace not held: as its link.
+			await page.open(pathTo([tree.pi, tree.team, tree.project]));
+			await page.browser.wait(workspace(tree.project));
+			seen.crumb = await waves(page, click(`[data-crumb="${tree.team}"]`), workspace(tree.team));
+			seen.backToProject = await waves(page, "history.back()", workspace(tree.project));
 			assert.deepEqual(seen, {
-				switcher: 0,
-				team: 2,
+				link: 2,
 				notebook: 1,
 				menu: 0,
 				whoMay: 1,
-				// The notebook's Settings face took the lingering notebook naming nothing: its list was let go, so Back to the
-				// view follows it again (one wave).
-				backToNotebook: 1,
+				// The notebook's Settings face took it naming nothing; its entry still follows its list (the union of what its
+				// holders named).
+				backToNotebook: 0,
 				backToTeam: 0,
 				another: 1,
 				reload: 1,
 				typed: 2,
-				switcher2: 0,
-				team2: 2,
+				crumb: 2,
+				backToProject: 0,
 			});
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
@@ -223,18 +234,17 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a section 1, a workspace 2, a notebook 1, Back 0", async () => {
+	it("phone: a workspace 2, a section 1, a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			const general = (w: string, name: string) =>
-				`location.pathname.includes("${w}") && document.querySelector('[data-things-settings="workspace"] [data-things-section-fields="general"]')?.textContent.includes(${JSON.stringify(name)})`;
+				`location.pathname.endsWith("${w}/settings") && document.querySelector('[data-things-settings="workspace"] [data-things-section-fields="general"]')?.textContent.includes(${JSON.stringify(name)})`;
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			const toggle = (section: string) => click(`[data-things-section-toggle="${section}"]`);
 			await page.open("/");
-			await page.browser.wait(present("[data-place]"));
+			await page.browser.wait(present("[data-frame]"));
 			const seen: Record<string, number> = {};
-			seen.places = await waves(page, click("[data-place]"), present("[data-switcher-root]"));
-			seen.team = await waves(page, click(`[data-switcher-root="${tree.team}"]`), general(tree.team, "Team"));
+			seen.link = await loaded(page, general(tree.team, "Team"), pathTo([tree.pi, tree.team]));
 			seen.what = await waves(
 				page,
 				toggle("what"),
@@ -248,21 +258,29 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.whoMay = await waves(page, toggle("who-may"), present("[data-things-who-may] [data-things-line]"));
 			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
 			seen.backToTeam = await waves(page, "history.back()", general(tree.team, "Team"));
-			seen.places2 = await waves(page, click("[data-place]"), present("[data-switcher-root]"));
-			seen.team2 = await waves(page, click(`[data-switcher-root="${tree.team2}"]`), general(tree.team2, "Team 2"));
+			await page.open(pathTo([tree.pi, tree.team, tree.project]));
+			await page.browser.wait(general(tree.project, "Project"));
+			seen.places = await waves(
+				page,
+				click("[data-place]"),
+				present(`[data-places-sheet] [data-crumb="${tree.team}"]`),
+			);
+			seen.crumb = await waves(
+				page,
+				click(`[data-places-sheet] [data-crumb="${tree.team}"]`),
+				general(tree.team, "Team"),
+			);
 			assert.deepEqual(seen, {
-				places: 0,
-				// The workspace's `Workspace`, then its `Locate` (the crumbs' owner is known once the view is: an address naming
-				// no view may resolve to an app) and its parent's `Workspace` (General's Rename and Archive need its ticks, its id
-				// from the workspace's `info`).
-				team: 2,
+				// The workspace's `Locate` and `Workspace`, then its parent's `Workspace` (General's Rename and Archive need its
+				// ticks, its id from the workspace's `info`).
+				link: 2,
 				what: 1,
 				who: 1,
 				whoMay: 1,
 				notebook: 1,
 				backToTeam: 0,
-				places2: 0,
-				team2: 2,
+				places: 0,
+				crumb: 2,
 			});
 			assert.deepEqual(page.browser.errors, []);
 		} finally {

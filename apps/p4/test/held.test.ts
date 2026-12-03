@@ -281,7 +281,7 @@ async function linked(t: { after(fn: () => unknown): void }) {
 }
 
 /** A member's value now, or none where a read throws (a followed member nothing follows). */
-function valueOf(read: () => unknown): unknown {
+function memberValue(read: () => unknown): unknown {
 	try {
 		return read();
 	} catch {
@@ -352,7 +352,7 @@ describe("a hold's follow", () => {
 		const other = takeShown(store, ["other"]);
 		await until(plain.ref.other, (value) => value === 7, within("other followed", context));
 		assert.equal(
-			valueOf(() => plain.ref.shown.value),
+			memberValue(() => plain.ref.shown.value),
 			1,
 			"the first added name stays with the second",
 		);

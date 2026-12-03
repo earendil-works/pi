@@ -334,15 +334,15 @@ the harness, the coding tools and a subagent tool: never compare the two.
   few ms and a round trip to the server costs 30 to 100 ms, so an open's latency is mostly the requests it sends one
   after another, each waiting for an earlier answer. The test delays the page's link 80 ms each way on a quiet fixture
   and counts each open's request waves (the requests the page sends before it reads an answer; one sent after reading an
-  answer starts the next): a workspace from the switcher 2 (its `Workspace`, then its view's lists), a notebook 1 (its
-  row opens it at the address naming its view: `Locate` and the notebook with its list together; a reload of that
-  address 1), a thing's Who may 1, a phone's section 1, Back within the linger 0 (also after another face of the thing).
-  It counts no network round trips: the flow-control window's stalls (an `ack`, then the provider's next answer) are not
-  in it, and a page busy rendering can split a wave. First-answer guarantees are Chord's tests' (a hold's follow set in
-  its first live state). What keeps the waves there: a hold names the followed members its holder reads (`follow`), so
-  its first answer carries them; a held reference keeps following what its holders named until released, lingering too;
-  a thing's row opens it at its final address. A view that reads a followed member its hold does not name pays one more
-  wave.
+  answer starts the next): a workspace's link or a crumb to it 2 (its `Locate` and its `Workspace` together, then its
+  view's lists), a notebook 1 (its row opens it at the address naming its view: `Locate` and the notebook with its list
+  together; a reload of that address 1), a thing's Who may 1, a phone's section 1, Back within the linger 0 (also after
+  another face of the thing). It counts no network round trips: the flow-control window's stalls (an `ack`, then the
+  provider's next answer) are not in it, and a page busy rendering can split a wave. First-answer guarantees are Chord's
+  tests' (a hold's follow set in its first live state). What keeps the waves there: a hold names the followed members
+  its holder reads (`follow`), so its first answer carries them; a held reference keeps following what its holders named
+  until released, lingering too; a workspace's address holds its `Workspace` beside `Locate`; a thing's row opens it at
+  its final address. A view that reads a followed member its hold does not name pays one more wave.
 - **Bytes on the wire:** none measured per action yet. A UI package sets a budget for its common actions (opening a
   session, switching conversations, a streamed answer) and measures it with `chord.link.bytes`. The page bundle starts
   at about 140 KB gzipped for Chord's web client alone.
