@@ -4,10 +4,10 @@
 // committed the document there now: when that one fails as if the Pi were gone before the document was shown, the
 // document is cut off (it may never say ready), also when a newer navigation had started by then, so the window signs
 // in again once no navigation is under way and the document is still covered (`WindowStates.LostThePi`). And whether
-// that document can be asked for `ready` again: one a navigation of this sign-in committed, no error page, which a
-// replaced navigation left there when the latest ended without a document of its own (`WindowEvent.Adopted`). A new
-// sign-in forgets them all, so an earlier sign-in's navigation can neither make a document the window's nor end the new
-// one's wait.
+// that document can be asked for `ready` again: one committed since the sign-in that is no error page, which a
+// navigation other than the latest left there (a replaced one, or one an earlier sign-in started) when the latest ended
+// without a document of its own (`WindowEvent.Adopted`). A new sign-in forgets them all, so an earlier sign-in's
+// navigation can neither end the new one's wait nor cut its document off.
 namespace Pi.Core;
 
 /// <summary>
@@ -20,8 +20,6 @@ public sealed class NavigationIds
 {
 	ulong? latest;
 	ulong? committed;
-	/// <summary>The navigations of this sign-in that started and did not end yet.</summary>
-	readonly HashSet<ulong> underWay = [];
 
 	/// <summary>
 	/// Whether the navigation that committed the document there now failed after it committed, before the document was
@@ -33,8 +31,8 @@ public sealed class NavigationIds
 	public bool LatestUnreachable { get; private set; }
 
 	/// <summary>
-	/// Whether the document there now can be asked for <c>ready</c>: a navigation of this sign-in committed it, and it
-	/// is no error page (which never answers).
+	/// Whether the document there now can be asked for <c>ready</c>: it committed since the sign-in, and it is no error
+	/// page (which never answers).
 	/// </summary>
 	public bool DocumentAskable { get; private set; }
 
@@ -42,7 +40,6 @@ public sealed class NavigationIds
 	public void Forget()
 	{
 		latest = committed = null;
-		underWay.Clear();
 		DocumentCutOff = LatestUnreachable = DocumentAskable = false;
 	}
 
@@ -50,7 +47,6 @@ public sealed class NavigationIds
 	public void Started(ulong id)
 	{
 		latest = id;
-		underWay.Add(id);
 		LatestUnreachable = false;
 	}
 
@@ -65,7 +61,7 @@ public sealed class NavigationIds
 	{
 		committed = id;
 		DocumentCutOff = false;
-		DocumentAskable = !errorPage && underWay.Contains(id);
+		DocumentAskable = !errorPage;
 	}
 
 	/// <summary>
@@ -77,9 +73,6 @@ public sealed class NavigationIds
 		DocumentCutOff |= id == committed;
 		LatestUnreachable |= id == latest;
 	}
-
-	/// <summary>The navigation <paramref name="id"/> ended (after its commit, or without one).</summary>
-	public void Ended(ulong id) => underWay.Remove(id);
 
 	/// <summary>
 	/// The document there now is shown: it said ready, so a failure of its navigation, before or later, cuts nothing

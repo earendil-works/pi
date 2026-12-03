@@ -1,10 +1,10 @@
 // The bridge's calls into one web view (WebViewBridge.cs), its scripts run by the test and held as long as it likes, as
 // WebView2 may take its time: the scripts run one after the other in the order sent, each once the one before was run,
-// also when that one failed; the pointer goes as the latest one once the one before was run, the ones between left
-// out, and one given after a hello reaches the page after it; the numbers grow with each hello and change, none before
-// values or while signed out, and never start again in this web view, also not across a sign-in; a change is sent only
-// while a Pi is trusted; every script is observed. Continuations run on the test's own thread (TestThread), as on the
-// window's dispatcher.
+// also when that one failed; the pointer goes as the latest one once the one before was run, the ones between left out,
+// and one given after a hello reaches the page after it; what waits when the Pi trusted changes (a sign-in, also to the
+// same Pi) goes nowhere; the numbers grow with each hello and change, none before values or while signed out, and never
+// start again in this web view, also not across a sign-in; a change is sent only while a Pi is trusted; every script is
+// observed. Continuations run on the test's own thread (TestThread), as on the window's dispatcher.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -86,6 +86,31 @@ public sealed class WebViewBridgeTests
 		bridge.Pointer(5, new CssPoint(13, 10));
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 1", "pointer 4", "pointer 5" }, Ran);
+	});
+
+	[TestMethod]
+	public void WhatWaitsAtASignInGoesNowhere() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 2: a queued hello ran in the document of a sign-in given up, and a
+		// waiting pointer took the next sign-in's origin.
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Pointer(2, new CssPoint(11, 10));
+		// Signed out and in again, to the same Pi.
+		bridge.Trust(null);
+		bridge.Trust(Pi);
+		runs[0].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran, "neither the hello nor the pointer waiting");
+		Assert.IsTrue(observed[1].IsCompletedSuccessfully, "the hello: nowhere to fail");
+		// What this sign-in sends goes, the next pointer too.
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Pointer(3, null);
+		thread.Drain();
+		runs[1].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 2", "pointer 3" }, Ran);
 	});
 
 	[TestMethod]

@@ -31,11 +31,11 @@
 //   its answers before forgotten.
 //
 // Trust: a `ready` counts only for a document the window takes as its own (`Loading.Counts`): one the latest navigation
-// started in this sign-in committed, no error page (WebView2's never says ready), or one a replaced navigation
-// committed where the latest ended without a document of its own: at its commit, or at that end
-// (`WindowEvent.Adopted`); a navigation another replaced is not the one whose end counts (`NavigationIds`), except that
-// its failure cuts off the document it committed (`LostThePi`). A Pi that went away, or a web view whose process ended,
-// starts over at SigningIn: the document it showed is trusted no more.
+// started in this sign-in committed, no error page (WebView2's never says ready), or one another navigation (a replaced
+// one, or one an earlier sign-in started) committed where the latest ended without a document of its own: at its
+// commit, or at that end (`WindowEvent.Adopted`); a navigation another replaced is not the one whose end counts
+// (`NavigationIds`), except that its failure cuts off the document it committed (`LostThePi`). A Pi that went away, or
+// a web view whose process ended, starts over at SigningIn: the document it showed is trusted no more.
 namespace Pi.Core;
 
 /// <summary>What the window shows.</summary>
@@ -269,8 +269,9 @@ public static class WindowStates
 	/// Whether the window adopts the document there (<see cref="WindowEvent.Adopted"/>), in <paramref name="state"/>
 	/// after a navigation's end: covered with no navigation under way and the document there not the window's (the
 	/// latest navigation ended without a document of its own), the document one that can be asked
-	/// (<see cref="NavigationIds.DocumentAskable"/>: a replaced navigation of this sign-in committed it before the
-	/// latest ended; one that commits after is the window's at its commit, PageModel). Else nothing would ever show it.
+	/// (<see cref="NavigationIds.DocumentAskable"/>: committed since the sign-in, no error page, by a navigation other
+	/// than the latest before the latest ended; one that commits after is the window's at its commit, PageModel). Else
+	/// nothing would ever show it.
 	/// </summary>
 	public static bool AsksAgain(WindowState state, NavigationIds navigations) =>
 		state is WindowState.Loading { Counts: false, Navigation: NavigationState.None } &&

@@ -1,12 +1,13 @@
 // The window's titlebar (TitlebarLayout.cs): what the window measured becomes the page's safe areas in CSS pixels (the
-// width and the bar divided by the text scale, the bar from physical pixels); the same measure again makes nothing
-// anew (under a byte a call: a cost guard, Astra, review rounds 1 and 2) and gives nothing on; a bar without caption
-// buttons (a minimized window) keeps what the page had; in full screen the whole top edge is the page's and there is no
+// width and the bar divided by the text scale, the bar from physical pixels); the same measure again makes nothing anew
+// (under a byte a call: a cost guard, Astra, review rounds 1 and 2) and gives nothing on; a bar without caption buttons
+// (a minimized window) keeps what the page had; in full screen the whole top edge is the page's and there is no
 // caption. The cursor becomes the point given to the page only inside the titlebar area (not over the caption buttons,
-// below the bar or in full screen), in CSS pixels. The caption: while the cover is up, the whole titlebar area in
-// physical pixels (also after a new scale); with the page shown, only the cursor's pixel once the page answered its
-// point free, nothing for a point not answered or answered another, and nothing once the cursor moved on or the
-// answer was taken back.
+// below the bar or in full screen), in CSS pixels, and never while the cover is up; uncovered, it is given anew. The
+// caption: while the cover is up, the whole titlebar area in physical pixels (also after a new scale); with the page
+// shown, only the cursor's pixel once the page answered its point free, nothing for a point not answered or answered
+// another, and nothing once the cursor moved on or the answer was taken back, also by a new measure (F11, a new scale)
+// at once.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -79,12 +80,14 @@ public sealed class TitlebarLayoutTests
 		layout.Measure(Windowed with { Bar = null });
 		Assert.AreEqual(new CssRect(0, 0, 1100, 0), areas[^1].TitlebarArea);
 		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], "no caption in full screen");
+		layout.Cover(false);
 		Assert.IsNull(layout.Pointer(new PhysicalPoint(300, 0)), "no titlebar area to point into");
 	}
 
 	[TestMethod]
 	public void TheCursorIsGivenToThePageOnlyInsideTheTitlebarArea()
 	{
+		layout.Cover(false);
 		Assert.IsNull(layout.Pointer(new PhysicalPoint(30, 30)), "not measured yet");
 		layout.Measure(Windowed);
 		Assert.AreEqual(new CssPoint(20, 30), layout.Pointer(new PhysicalPoint(30, 45)));
@@ -126,6 +129,23 @@ public sealed class TitlebarLayoutTests
 		layout.Cover(false);
 		layout.Pointer(new PhysicalPoint(600, 200));
 		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1]);
+	}
+
+	[TestMethod]
+	public void ACoveredPageGetsNoPointerAndAnUncoveredOneTheCursorsPointAnew()
+	{
+		// Astra, review of the migration, round 2: a covered page went on hit-testing its hidden bar.
+		layout.Measure(Windowed);
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(600, 30)), "covered from the start");
+		layout.Cover(false);
+		var at = layout.Pointer(new PhysicalPoint(600, 30));
+		Assert.AreEqual(new CssPoint(400, 20), at);
+		layout.Drag(at);
+		layout.Cover(true);
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(600, 30)), "covered again");
+		layout.Cover(false);
+		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], "the page's until it answers anew");
+		Assert.AreEqual(at, layout.Pointer(new PhysicalPoint(600, 30)), "given anew");
 	}
 
 	[TestMethod]

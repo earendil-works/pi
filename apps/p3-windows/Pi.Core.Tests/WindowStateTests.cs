@@ -6,14 +6,14 @@
 // window's shows nothing; a ready during a navigation away is kept and shows the document when the latest navigation
 // ends without a commit, also when another replaced the first; a page hello covers and has the app say hello again, a
 // hello in another version and a bye cover and ask nothing (both drop what was asked and a ready kept); a document a
-// replaced navigation left there becomes the window's, asked anew, once no navigation is under way; the window lost
-// its Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if the Pi were
-// gone and left no document of the window's, or when the document there was cut off before it was shown; a download
-// does not itself sign in; each reachable state's debug string and progress indicator, in the macOS app's words; the
-// owner link is in no state's or event's text; and which navigation counts (NavigationIds.cs): the latest of this
-// sign-in, none of an earlier one, whether the navigation that committed the document there failed before it was
-// shown, and whether that document can be asked again. The shared traces: ConformanceTests; the events in the order
-// WebView2 raises them, through the production glue: PageModelTests.
+// replaced navigation left there becomes the window's, asked anew, once no navigation is under way; the window lost its
+// Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if the Pi were gone and
+// left no document of the window's, or when the document there was cut off before it was shown; a download does not
+// itself sign in; each reachable state's debug string and progress indicator, in the macOS app's words; the owner link
+// is in no state's or event's text; and which navigation counts (NavigationIds.cs): the latest of this sign-in, none of
+// an earlier one, whether the navigation that committed the document there failed before it was shown, and whether that
+// document can be asked again (committed since the sign-in, no error page). The shared traces: ConformanceTests; the
+// events in the order WebView2 raises them, through the production glue: PageModelTests.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -326,20 +326,21 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void OnlyADocumentANavigationOfThisSignInCommittedThatIsNoErrorPageCanBeAskedAgain()
+	public void ADocumentCommittedSinceTheSignInThatIsNoErrorPageCanBeAskedAgain()
 	{
 		var ids = new NavigationIds();
+		Assert.IsFalse(ids.DocumentAskable, "nothing committed");
 		ids.Started(1);
 		ids.Committed(1, errorPage: false);
-		Assert.IsTrue(ids.DocumentAskable, "under way when it committed");
+		Assert.IsTrue(ids.DocumentAskable);
 		ids.Committed(1, errorPage: true);
 		Assert.IsFalse(ids.DocumentAskable, "an error page never answers");
-		ids.Ended(1);
 		ids.Committed(1, errorPage: false);
-		Assert.IsFalse(ids.DocumentAskable, "1 ended: a commit of it now is none of this sign-in's");
 		ids.Forget();
+		Assert.IsFalse(ids.DocumentAskable, "the sign-in before's document");
+		// Astra, review of the migration, round 2: one an earlier sign-in started that commits since is the Pi's too.
 		ids.Committed(2, errorPage: false);
-		Assert.IsFalse(ids.DocumentAskable, "2 started before the sign-in");
+		Assert.IsTrue(ids.DocumentAskable, "2 started before the sign-in");
 	}
 
 	[TestMethod]

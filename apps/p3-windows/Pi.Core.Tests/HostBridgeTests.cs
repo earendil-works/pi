@@ -3,9 +3,10 @@
 // to no Pi), and read as JavaScript reads them (a number written as `3.0` or `1e2` is an integer, a version `1.0` the
 // bridge's, a hello's other version any safe integer, negative too, and none past 2^53 - 1; a text's length in code
 // points, as the page's reader counts it, a lone surrogate one and a character beyond the BMP one; a pointer's box
-// closed and bounded); what is no object, no JSON, nested past the reader's depth or of an unknown kind is ignored, a
-// known kind that does not fit reported; the app's hello, values and pointer go, with their numbers, only to a document
-// on the Pi's origin, dispatched as `pi-host`, with the bridge's fields in its order and nothing set on `window`.
+// closed and bounded); what is no object, no JSON or of an unknown kind is ignored, a message nested however deep read
+// as any other, a known kind that does not fit reported; the app's hello, values and pointer go, with their numbers,
+// only to a document on the Pi's origin, dispatched as `pi-host`, with the bridge's fields in its order and nothing set
+// on `window`.
 using System.Text.Json;
 using Pi.Core;
 
@@ -146,9 +147,15 @@ public sealed class HostBridgeTests
 		{
 			"", "not json", "\"ready\"", "null", "[]", deep, """{"kind":"bye"}""", """{"kind":1,"version":1}""",
 			"""{"version":1}""", """{"kind":"\ud800","version":1}""",
-			$$"""{"kind":"hello","version":1,"appearance":"system","more":{{deep}}}""",
 		})
 			Assert.IsInstanceOfType<PageReading.Ignore>(PageReading.Parse(json), json);
+		// However deep a field the bridge does not name, the envelope reads the same (Astra, review of the migration,
+		// round 2: past 64 levels both were ignored).
+		string deeper = new string('[', 10_000) + new string(']', 10_000);
+		Assert.IsInstanceOfType<PageReading.Report>(
+			PageReading.Parse($$"""{"kind":"hello","version":1,"appearance":"system","more":{{deeper}}}"""));
+		Assert.AreEqual(
+			new PageReading.Foreign(2), PageReading.Parse($$"""{"kind":"hello","version":2,"more":{{deeper}}}"""));
 	}
 
 	[TestMethod]

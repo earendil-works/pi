@@ -5,16 +5,16 @@
 // shown on a ready to the latest; a bye and a hello in another version cover and ask nothing; the page's appearance is
 // followed, its answers about the pointer handed on and the pointer given again after each hello, a message that does
 // not fit reported, a route dropped; a document a replaced navigation committed is asked again once the latest
-// navigation ended without a document of its own (a download), in either order of that end and the commit, and shown
-// on its answer, but an error page or an earlier sign-in's document is not; a document cut off before it said ready
-// signs in once no navigation is under way, in either order of its failure and the end of a navigation away from it,
-// and a Pi gone again before a page was shown is asked for after the wait for a Pi; the page's messages are taken from
-// the Pi's origin only; only a person opens another app; a failed call into the web view is dropped for a closed model
-// or a document a commit or a sign-in replaced, retires the model once when the browser process ended (before or after
-// WebView2 said so), and otherwise signs in again; after the page's process ended the window signs in again and loads
-// at once; each recovery is made once until a page is shown, across web views, then the app ends; a redirect is no new
-// navigation. The work the model goes on with later runs on the test's own thread (TestThread), when the test drains
-// it.
+// navigation ended without a document of its own (a download), in either order of that end and the commit, and shown on
+// its answer, as is one an earlier sign-in's navigation commits, but an error page is not; a document cut off before it
+// said ready signs in once no navigation is under way, in either order of its failure and the end of a navigation away
+// from it, and a Pi gone again before a page was shown is asked for after the wait for a Pi; the page's messages are
+// taken from the Pi's origin only; only a person opens another app; a failed call into the web view is dropped for a
+// closed model or a document a commit or a sign-in replaced, retires the model once when the browser process ended
+// (before or after WebView2 said so), and otherwise signs in again; after the page's process ended the window signs in
+// again and loads at once; each recovery is made once until a page is shown, across web views, then the app ends; a
+// redirect is no new navigation. The work the model goes on with later runs on the test's own thread (TestThread), when
+// the test drains it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -301,7 +301,7 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void AnErrorPageOrADocumentOfAnEarlierSignInIsNotAskedAgain()
+	public void AnErrorPageIsNotAskedAgainButADocumentAnEarlierSignInsNavigationCommitsIsShown()
 	{
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
@@ -311,12 +311,15 @@ public sealed class PageModelTests
 		Assert.AreEqual(Loading(false, sequence), model.State);
 		Assert.AreEqual(sequence, view.Sequence, "no hello sent again");
 
-		// Navigation 9 started before this sign-in (the page's process ended under it).
+		// Navigation 9 started before this sign-in, and commits on the Pi after the owner link's load ended without a
+		// document: the window's, else it stayed covered for good (Astra, review of the migration, round 2).
 		Make();
 		SignInAndLoad();
 		model.NavigationCompleted(1, unreachable: false);
 		model.ContentLoading(9, errorPage: false);
-		Assert.AreEqual(Loading(false, view.Sequence), model.State);
+		Assert.AreEqual(Loading(true, view.Sequence), model.State);
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 	}
 
 	[TestMethod]

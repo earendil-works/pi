@@ -199,8 +199,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		generation++;
 		navigations.Committed(id, errorPage);
 		// Only a document of the latest navigation that is no error page (WebView2's never says ready) is the window's,
-		// or one a replaced navigation committed after the latest ended without a document of its own (a download), with
-		// no navigation under way: nothing else would ever show it. Asked once, by the commit's own `hello`.
+		// or one another navigation (a replaced one, or one an earlier sign-in started) committed after the latest ended
+		// without a document of its own (a download, a cancel), with no navigation under way: nothing else would ever
+		// show it. Asked once, by the commit's own `hello`.
 		bool counts = (navigations.IsLatest(id) && !errorPage) || (!Navigating && navigations.DocumentAskable);
 		if (counts) documentsCounted++;
 		Handle(new WindowEvent.Committed(counts));
@@ -226,7 +227,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		bool latest = navigations.IsLatest(id);
 		// Also for a replaced navigation: it may be the one that committed the document there.
 		if (unreachable) navigations.Failed(id);
-		navigations.Ended(id);
 		// Also after a commit of the latest navigation, which already ended the wait (then nothing changes); after an
 		// error page's or a replaced navigation's commit, which left the navigation under way, the latest navigation's
 		// end ends it; and for a navigation within the document, which commits nothing.

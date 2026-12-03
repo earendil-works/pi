@@ -111,12 +111,12 @@ public abstract record PageReading
 	{
 		try
 		{
-			using var document = JsonDocument.Parse(json);
+			using var document = JsonDocument.Parse(json, Unbounded);
 			return Read(document.RootElement);
 		}
 		catch (JsonException)
 		{
-			// Not JSON (WebView2 gives none such), or nested past the reader's 64 levels.
+			// Not JSON: WebView2 gives none such.
 			return Ignored;
 		}
 	}
@@ -124,8 +124,15 @@ public abstract record PageReading
 	static readonly Ignore Ignored = new();
 
 	/// <summary>
-	/// The version first, then the kind, then the shape; the kind is read before the version is checked, as a
-	/// <c>hello</c> in another version is foreign, any other message there ignored.
+	/// No depth limit, as JavaScript has none: a field nested past the reader's default 64 levels still makes a message
+	/// malformed, and a <c>hello</c> in another version foreign. The reader keeps its depth in a bit stack, not in
+	/// calls.
+	/// </summary>
+	static readonly JsonDocumentOptions Unbounded = new() { MaxDepth = int.MaxValue };
+
+	/// <summary>
+	/// The kind is read first, since only a <c>hello</c> counts in another version (foreign, any other message there
+	/// ignored); then the version, then the shape.
 	/// </summary>
 	static PageReading Read(JsonElement message)
 	{

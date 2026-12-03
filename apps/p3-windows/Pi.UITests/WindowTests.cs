@@ -238,10 +238,11 @@ public sealed class WindowTests
 	[TestMethod]
 	public void AFrameInsideThePageGetsNoneOfTheAppsMessagesAndWhatItPostsChangesNothing()
 	{
-		// The frame posts a hello in another version, a ready with the highest number and a bye eight times over two
-		// seconds, and counts the app's messages it got; were the posts taken, the page would be covered. WebView2 gives
-		// a frame on the page's origin the channel: a frame that posted nothing would test nothing (Opus, review round
-		// 1).
+		// The frame, on the Pi's origin, posts a hello in another version, a ready with the highest number and a bye
+		// eight times over two seconds, and counts the app's messages it got; were the posts taken, the page would be
+		// covered. WebView2 gives a frame on the page's origin the channel: a frame that posted nothing would test
+		// nothing (Opus, review round 1); one not on the Pi's origin would test only the origin check (Opus, review of
+		// the migration, round 2).
 		Page.DevTools.Evaluate(Frame);
 		App.AssertUncoveredFor(2.5, "a frame's messages");
 		Assert.AreEqual("8", Page.DevTools.Evaluate("document.getElementById('test-frame').contentWindow.posts"));
@@ -434,28 +435,31 @@ public sealed class WindowTests
 	}
 
 	/// <summary>
-	/// A frame on the page's origin that posts what would cover the page or uncover one that is not ready, eight times
-	/// over its first two seconds, and counts the app's messages it got (`posts`, `got`; -1 posts: no channel).
+	/// A frame on the page's origin (the stand-in's own page, at an address of the Pi: its messages would come from the
+	/// Pi's origin, were WebView2 to give a frame's to the app), through which the parent posts what would cover the
+	/// page or uncover one that is not ready, eight times over two seconds, and counts the app's messages the frame got
+	/// (`posts`, `got`; -1 posts: no channel there). Done once the frame loaded.
 	/// </summary>
 	const string Frame = """
-		(() => {
+		(async () => {
 			const frame = document.createElement("iframe");
 			frame.id = "test-frame";
-			frame.srcdoc = `<script>
-				window.got = 0;
-				window.posts = 0;
-				addEventListener("pi-host", () => window.got++);
-				const post = () => {
-					const channel = window.chrome?.webview;
-					if (channel === undefined) return void (window.posts = -1);
-					channel.postMessage({ kind: "hello", version: 2 });
-					channel.postMessage({ kind: "ready", version: 1, sequence: Number.MAX_SAFE_INTEGER });
-					channel.postMessage({ kind: "bye", version: 1 });
-					if (++window.posts < 8) setTimeout(post, 250);
-				};
-				post();
-			<\/script>`;
+			frame.src = "stand-in.html?frame";
+			const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
 			document.body.append(frame);
+			await loaded;
+			const inner = frame.contentWindow;
+			inner.got = 0;
+			inner.addEventListener("pi-host", () => inner.got++);
+			const channel = inner.chrome?.webview;
+			inner.posts = channel === undefined ? -1 : 0;
+			const post = () => {
+				channel.postMessage({ kind: "hello", version: 2 });
+				channel.postMessage({ kind: "ready", version: 1, sequence: Number.MAX_SAFE_INTEGER });
+				channel.postMessage({ kind: "bye", version: 1 });
+				if (++inner.posts < 8) setTimeout(post, 250);
+			};
+			if (channel !== undefined) post();
 		})()
 		""";
 
