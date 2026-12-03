@@ -1,41 +1,53 @@
-// Moving a workspace (ERNDL-1343's prototype; target §8): the proof's largest project, 10,188 live sessions (300 in a
-// quick run) and 512 archived ones (16), made as the archive bench makes them (a person's session, its agent put in, a
-// board linked), moved between two Codings under one Org and back. Coding A links five boards (stand-ins for its
-// logins and machines, which its sessions' agents get), Coding B three; a group Coding A manages is put into the
+// Moving a workspace (ERNDL-1343; target §8, "Moving a workspace"): the proof's largest project, 10,188 live sessions
+// (300 in a quick run) and 512 archived ones (16), made as the archive bench makes them (a person's session, its agent
+// put in, a board linked), moved between two Codings under one Org and back. Coding A links five boards (stand-ins for
+// its logins and machines, which its sessions' agents get), Coding B three; a group Coding A manages is put into the
 // project and into 100 sessions with a tick row each, and one invite joins it: the first move removes those uses.
-// Measured, as the move's write answers (its commit, the World following it inside): the move end to end, the World's
-// part of its commit (`World.apply`, timed around it), a report queued behind it; the pre-move report (the lost set
-// from the World, then the stored choices naming those things through a stand-in index keyed by the thing, or the
-// subtree's sessions by key: the cheaper of the two is what a plugin would read); and, with lists open, what they see:
-// a member's children list of the project, a member's Selection of every session under the Org grouped by where
-// (its first row shows the new place once the move is told), and 50 people's small views elsewhere, which a moved line
-// rebuilds today (world-views.ts: every view). The stand-in index is plain node:sqlite in a file of its own (a
-// sessions plugin's store would read it through Chord's named query: a few µs a page more). Run from apps/p4 with Node
-// 24+, through heavy.sh bench:
+// The sessions plugin is loaded beside, its store holding the stored choices a move's report counts: each live
+// session's location on Coding A's first board and its model of the second (as its agent thing's row), 20,000 more
+// naming them from sessions elsewhere and 50,000 naming other things.
+// Measured, as the move's write answers (its commit, the World following it inside):
+// - the move end to end, the World's part of its commit (`World.apply`, timed around it), a report queued behind it;
+// - the pre-move report through the real contributions (`moveReport`: two World answers, then the sessions plugin's
+//   choices, the cheaper read taken; budget 100 ms at the largest scale), its lost set alone, and the sessions
+//   plugin's two reads each (by the thing, by the subtree's sessions);
+// - the World's part with 200 sessions' workers holding `Gives` below the project, and with 50 presence askers (a
+//   person's `Locate` at a session below, an inert path above);
+// - with lists open, what they see: a member's children list of the project, a member's Selection of every session
+//   under the Org grouped by where (its first row shows the new place once the move is told), and 50 people's small
+//   views elsewhere, which a move doesn't reach (budget for the World's part: 40 ms);
+// - counted, on a world of its own that records telemetry (1,000 sessions; 100 quick): the query runs a move adds when
+//   1,000 `Workspace` objects below it are held (budget 0: a held `Workspace` reads its line from the World's cache).
+// Run from apps/p4 with Node 24+, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/move.ts
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 import {
 	type CommitChanges,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineSelection,
+	Locate,
 	type P4Principal,
 	type PluginFacet,
+	type Reference,
 	SelectionList,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import { serveSelections } from "@earendil-works/p4/v1/server";
-import { ThingsStore } from "../plugins/things/contract.server.ts";
+import { ServerRuntime, type SubtreeSessions, serveSelections, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { sessionChoices } from "../plugins/sessions/references.ts";
+import sessionsFacet from "../plugins/sessions/server.ts";
+import { AgentStore } from "../plugins/sessions/store.ts";
+import { Gives, ThingsStore } from "../plugins/things/contract.server.ts";
 import type { Source } from "../plugins/things/contract.ts";
 import { moveLosses } from "../plugins/things/move-report.ts";
 import { Board, TestLeaf } from "../plugins/things/test/kinds.ts";
-import { world } from "../plugins/things/test/world.ts";
+import { type World as TestWorld, world } from "../plugins/things/test/world.ts";
+import { subtreeOf } from "../plugins/things/thing-references.ts";
 import { World } from "../plugins/things/world.ts";
 import { benchResults } from "./support/result.ts";
 
@@ -44,6 +56,11 @@ const SESSIONS = results.runs(10_188, 300);
 const ARCHIVED = results.runs(512, 16);
 const ROUNDS = results.runs(6, 2);
 const UNRELATED = results.runs(50, 5);
+const WORKERS = results.runs(200, 20);
+const ASKERS = results.runs(50, 5);
+const ELSEWHERE_CHOICES = results.runs(20_000, 600);
+const NOISE_CHOICES = results.runs(50_000, 1_500);
+const HELD = results.runs(1_000, 100);
 const GROUP_SESSIONS = Math.min(100, SESSIONS);
 const BY: Source = { kind: "plugin", plugin: "bench" };
 
@@ -65,6 +82,24 @@ const VIEWS: PluginFacet<P4Principal> = {
 	facet: defineFacet((host) => serveSelections(host, [ByPlace, Newest])),
 };
 
+// The sessions plugin's base parts: a work root of the bench's own, no worker current, no runner (its start pass waits).
+const workRoot = await mkdtemp(join(tmpdir(), "p4-move-bench-"));
+const BASE: PluginFacet<P4Principal> = {
+	name: "p4.server",
+	facet: defineFacet((facet) => {
+		facet.serve(ServerRuntime, {
+			compose: () =>
+				({
+					machine: { user: "ann", hostname: "bench" },
+					workRoot,
+					currentWorker: () => undefined,
+				}) as unknown as ServerRuntime,
+		});
+		facet.serve(WorkerRunners, { compose: () => undefined });
+	}),
+};
+const SESSIONS_PLUGIN: PluginFacet<P4Principal> = { name: "@earendil-works/p4-sessions", facet: sessionsFacet };
+
 // The World's part of each commit, timed around `World.apply`; the World itself kept for the report.
 const applies: number[] = [];
 let engine: World | undefined;
@@ -76,49 +111,91 @@ mock.method(World.prototype, "apply", function timed(this: World, commit: Commit
 	applies.push(performance.now() - started);
 });
 
-const w = await world(context, [VIEWS], { recording: "none" });
-const store = await w.host.get(ThingsStore, {}, context);
-const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-const plain = (parent: string, name: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
-const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
-const putIn = (workspace: string, person: string) =>
-	store.putParty({ workspace, party: { kind: "person", person }, source: BY }, context);
-const org = await plain(pi, "Org");
-const codingA = await plain(org, "Coding A");
-const codingB = await plain(org, "Coding B");
-const elsewhere = await plain(org, "Elsewhere");
-const project = await plain(codingA, "Project");
-const maker = await person("Maker");
-await putIn(project, maker);
-const member = await person("Member");
-await putIn(org, member);
-// Things the agents below get from each Coding (a Coding's logins and machines).
-const lostThings: string[] = [];
-for (let i = 0; i < 5; i++) {
-	lostThings.push(
-		await store.make({ kind: Board.name, workspace: codingA, name: `A tool ${i}`, input: {}, by: BY }, context),
-	);
-}
-for (let i = 0; i < 3; i++) {
-	await store.make({ kind: Board.name, workspace: codingB, name: `B tool ${i}`, input: {}, by: BY }, context);
+/** A tree as the move's phases read it: an Org with two Codings, a project under Coding A with its sessions. */
+type Tree = {
+	readonly w: TestWorld;
+	readonly store: Reference<typeof ThingsStore>;
+	readonly org: string;
+	readonly codingA: string;
+	readonly codingB: string;
+	readonly elsewhere: string;
+	readonly project: string;
+	readonly maker: string;
+	readonly member: string;
+	readonly lostThings: readonly string[];
+	readonly sessions: readonly { readonly id: string; readonly board: string }[];
+	session(where: string, name: string): Promise<{ id: string; board: string }>;
+	plain(parent: string, name: string): Promise<string>;
+	person(name: string): Promise<string>;
+	putIn(workspace: string, person: string): Promise<unknown>;
+};
+
+/** Plants the tree with `count` live sessions and `archived` archived ones on `w`. */
+async function plant(w: TestWorld, count: number, archived: number): Promise<Tree> {
+	const store = await w.host.get(ThingsStore, {}, context);
+	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const plain = (parent: string, name: string) =>
+		store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+	const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
+	const putIn = (workspace: string, id: string) =>
+		store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
+	const org = await plain(pi, "Org");
+	const codingA = await plain(org, "Coding A");
+	const codingB = await plain(org, "Coding B");
+	const elsewhere = await plain(org, "Elsewhere");
+	const project = await plain(codingA, "Project");
+	const maker = await person("Maker");
+	await putIn(project, maker);
+	const member = await person("Member");
+	await putIn(org, member);
+	// Things the agents below get from each Coding (a Coding's logins and machines).
+	const lostThings: string[] = [];
+	for (let i = 0; i < 5; i++) {
+		const name = `A tool ${i}`;
+		lostThings.push(await store.make({ kind: Board.name, workspace: codingA, name, input: {}, by: BY }, context));
+	}
+	for (let i = 0; i < 3; i++) {
+		await store.make({ kind: Board.name, workspace: codingB, name: `B tool ${i}`, input: {}, by: BY }, context);
+	}
+	/** A session in `where` made by the maker, its agent put in, a board linked there. */
+	const session = async (where: string, name: string) => {
+		const by: Source = { kind: "person", person: maker };
+		const id = await store.makeWorkspace({ kind: TestLeaf.name, workspace: where, name, input: {}, by }, context);
+		await store.putParty({ workspace: id, party: { kind: "agent", session: id }, source: BY }, context);
+		const board = await store.make(
+			{ kind: Board.name, workspace: id, name: `${name} board`, input: {}, by },
+			context,
+		);
+		return { id, board };
+	};
+	const sessions: { id: string; board: string }[] = [];
+	for (let i = 0; i < count; i++) sessions.push(await session(project, `s${String(i).padStart(5, "0")}`));
+	for (let i = 0; i < archived; i++) {
+		const { id } = await session(project, `a${String(i).padStart(5, "0")}`);
+		await store.setArchived({ parent: project, thing: id, archived: true }, context);
+	}
+	return {
+		w,
+		store,
+		org,
+		codingA,
+		codingB,
+		elsewhere,
+		project,
+		maker,
+		member,
+		lostThings,
+		sessions,
+		session,
+		plain,
+		person,
+		putIn,
+	};
 }
 
-/** A session in `where` made by the maker, its agent put in, a board linked there. */
-async function session(where: string, name: string): Promise<{ id: string; board: string }> {
-	const by: Source = { kind: "person", person: maker };
-	const id = await store.makeWorkspace({ kind: TestLeaf.name, workspace: where, name, input: {}, by }, context);
-	await store.putParty({ workspace: id, party: { kind: "agent", session: id }, source: BY }, context);
-	const board = await store.make({ kind: Board.name, workspace: id, name: `${name} board`, input: {}, by }, context);
-	return { id, board };
-}
-
-const sessions: { id: string; board: string }[] = [];
-for (let i = 0; i < SESSIONS; i++) sessions.push(await session(project, `s${String(i).padStart(5, "0")}`));
-for (let i = 0; i < ARCHIVED; i++) {
-	const { id } = await session(project, `a${String(i).padStart(5, "0")}`);
-	await store.setArchived({ parent: project, thing: id, archived: true }, context);
-}
+const w = await world(context, [VIEWS, BASE, SESSIONS_PLUGIN], { recording: "none" });
+const tree = await plant(w, SESSIONS, ARCHIVED);
+const { store, org, codingA, codingB, elsewhere, project, member, lostThings, sessions } = tree;
 // A group Coding A manages, used in the project and in some sessions: outside its manager's subtree once moved.
 const group = await store.makeWorkspaceGroup({ workspace: codingA, name: "Reviewers", source: BY }, context);
 const groupParty = { kind: "group", group } as const;
@@ -128,18 +205,42 @@ for (const { id, board } of sessions.slice(0, GROUP_SESSIONS)) {
 	await store.setTick({ workspace: id, thing: board, party: groupParty, tick: "write", gives: true }, context);
 }
 await store.createInvite({ workspace: project, name: "Reviewer", role: "member", group, by: BY }, context);
-const reporter = await session(elsewhere, "reporter");
+const reporter = await tree.session(elsewhere, "reporter");
+// The stored choices: each live session's agent thing names Coding A's first two boards (location, model); more name
+// them from sessions this World doesn't hold, more name other things.
+const agents = await w.host.get(AgentStore, {}, context);
+/** An agent thing's row for session `session`, its location on `machine`, its model of `provider`. */
+const choice = (agent: string, session: string, machine: string, provider: string) =>
+	agents.insert(
+		{
+			agent,
+			session,
+			model: { provider, model: "m", thinking: "off" },
+			location: { kind: "at", location: { machine, folder: "/work" } },
+		},
+		context,
+	);
+for (const { id } of sessions) await choice(`agent-${id}`, id, lostThings[0]!, lostThings[1]!);
+for (let i = 0; i < ELSEWHERE_CHOICES; i++) await choice(`other-${i}`, `other-session-${i}`, lostThings[0]!, "p");
+for (let i = 0; i < NOISE_CHOICES; i++) await choice(`noise-${i}`, `noise-session-${i}`, `thing-${i % 500}`, "p");
 const tables = ["workspaces", "things", "links", "workspace-members", "switches", "ticks", "marks"];
 const rows = tables.map((table) => `${table} ${w.rows(table).length}`).join(", ");
 console.log(`move: seeded ${sessions.length} live and ${ARCHIVED} archived sessions: ${rows}`);
 
+let round = 0;
+/** The parent and destination of the next move: to B on an even round, back to A on an odd one. */
+const nextMove = () =>
+	round % 2 === 0
+		? { parent: codingA, to: codingB, place: "coding b" }
+		: { parent: codingB, to: codingA, place: "coding a" };
+
 /**
- * Moves the project to the other Coding (`round` even: to B), a report queued behind: the move's answer, the World's
- * part of its commit, the report's wait, and the group uses it removed.
+ * Moves the project to the other Coding, a report queued behind: the move's answer, the World's part of its commit,
+ * the report's wait, and the group uses it removed.
  */
-async function move(round: number) {
-	const to = round % 2 === 0 ? codingB : codingA;
-	const parent = round % 2 === 0 ? codingA : codingB;
+async function move() {
+	const { parent, to } = nextMove();
+	round++;
 	const appliedBefore = applies.length;
 	const started = performance.now();
 	const write = store.moveWorkspace({ parent, workspace: project, to }, context);
@@ -148,17 +249,16 @@ async function move(round: number) {
 		.then(() => performance.now() - started);
 	const removed = await write;
 	const commit = performance.now() - started;
-	return { commit, world: applies[appliedBefore]!, report: await report, removed, to };
+	return { commit, world: applies[appliedBefore]!, report: await report, removed };
 }
 
 // The move without lists open; the first removes the group's uses.
 const commits: number[] = [];
 const worlds: number[] = [];
 const reports: number[] = [];
-let round = 0;
-for (; round < ROUNDS; round++) {
-	const moved = await move(round);
-	if (round === 0) {
+for (let i = 0; i < ROUNDS; i++) {
+	const moved = await move();
+	if (i === 0) {
 		const { members, ticks, invites } = moved.removed;
 		console.log(`move: the first move removed ${members} put-ins, ${ticks} tick rows, ${invites} invites`);
 		results.time("the largest project moved, removing its group uses: to the write's answer", [moved.commit]);
@@ -175,32 +275,10 @@ results.time("the largest project moved: a report queued behind it", reports);
 const pathsMoved = w.rows("workspaces").filter((row) => String(row.pathText).includes(`${project}/`)).length;
 results.count("the largest project moved: lines rewritten (live and archived)", [pathsMoved]);
 
-// The pre-move report: the lost set from the World, then the choices naming those things. The stand-in index: two
-// choices per live session naming Coding A's first two things (a machine, a login), 20,000 more naming them from
-// sessions elsewhere (Coding A's other projects: not in this World, so the subtree filter drops them), 50,000 naming
-// other things; one index by the thing, one by the session (the per-session read).
-const dir = mkdtempSync(join(tmpdir(), "p4-move-bench-"));
-const db = new DatabaseSync(join(dir, "choices.sqlite"));
-db.exec("PRAGMA journal_mode = WAL");
-db.exec(
-	"CREATE TABLE choices (session TEXT NOT NULL, what TEXT NOT NULL, thing TEXT NOT NULL, PRIMARY KEY (session, what))",
-);
-db.exec("CREATE INDEX by_thing ON choices (thing, session)");
-const insert = db.prepare("INSERT INTO choices (session, what, thing) VALUES (?, ?, ?)");
-db.exec("BEGIN");
-for (const { id } of sessions) {
-	insert.run(id, "location", lostThings[0]!);
-	insert.run(id, "model", lostThings[1]!);
-}
-for (let i = 0; i < 20_000; i++)
-	insert.run(`other-session-${i}`, i % 2 === 0 ? "location" : "model", lostThings[i % 2]!);
-for (let i = 0; i < 50_000; i++) insert.run(`noise-${i}`, "location", `thing-${i % 500}`);
-db.exec("COMMIT");
-const byThing = db.prepare("SELECT session, what FROM choices WHERE thing = ?");
-const bySession = db.prepare("SELECT what, thing FROM choices WHERE session = ?");
-
-// The project is under Coding A again (an even number of moves): the report asks for a move to B.
+// The pre-move report, the project under Coding A again (an even number of moves), for a move to B: through the real
+// contributions, then its parts alone.
 const theWorld = engine!;
+const fullReports: number[] = [];
 const losses: number[] = [];
 const viaThing: number[] = [];
 const viaSessions: number[] = [];
@@ -208,49 +286,110 @@ let lost = 0;
 let named = 0;
 for (let i = 0; i < ROUNDS; i++) {
 	const started = performance.now();
-	const found = moveLosses(theWorld.listReads(), { parent: codingA, workspace: project, to: codingB });
-	losses.push(performance.now() - started);
+	const report = await store.moveReport({ parent: codingA, workspace: project, to: codingB }, context);
+	fullReports.push(performance.now() - started);
+	named = report.choices.reduce((sum, { count }) => sum + count, 0);
+	const before = performance.now();
+	const found = moveLosses(theWorld.listReads(), { workspace: project, to: codingB });
+	losses.push(performance.now() - before);
 	lost = found.things.length;
-	const from = theWorld.c.workspaces.get({ workspace: project })!.pathText;
-	const lostSet = new Set(found.things);
-	const indexed = performance.now();
-	const counts = new Map<string, number>();
-	for (const thing of found.things) {
-		for (const row of byThing.iterate(thing) as Iterable<{ session: string; what: string }>) {
-			if (theWorld.c.workspaces.get({ workspace: row.session })?.pathText.startsWith(from) !== true) continue;
-			const key = `${thing} ${row.what}`;
-			counts.set(key, (counts.get(key) ?? 0) + 1);
-		}
+	const under = subtreeOf(theWorld.c, project);
+	// The same subtree weighed as larger than every choice naming the things: the read by the thing is taken.
+	const weighed: SubtreeSessions = {
+		size: Number.MAX_SAFE_INTEGER - 1,
+		has: under.has,
+		ids: under.ids,
+		linked: under.linked,
+		linkedOf: under.linkedOf,
+	};
+	for (const [samples, subtree] of [
+		[viaThing, weighed],
+		[viaSessions, under],
+	] as const) {
+		const read = performance.now();
+		const counts = await w.host.root((ctx) => sessionChoices(found.things, subtree, ctx), context);
+		samples.push(performance.now() - read);
+		const total = counts.reduce((sum, { count }) => sum + count, 0);
+		if (total !== named) throw new Error(`move: a read counted ${total} choices, the report ${named}`);
 	}
-	viaThing.push(performance.now() - indexed);
-	named = [...counts.values()].reduce((a, b) => a + b, 0);
-	const walked = performance.now();
-	let perSession = 0;
-	for (const line of theWorld.c.workspaces.index("under").get(from).values()) {
-		for (const row of bySession.iterate(line.workspace) as Iterable<{ what: string; thing: string }>) {
-			if (lostSet.has(row.thing)) perSession++;
-		}
-	}
-	viaSessions.push(performance.now() - walked);
-	if (perSession !== named) throw new Error(`move: the two reads disagree: ${perSession} against ${named}`);
 }
 console.log(`move: the report found ${lost} lost things and ${named} choices naming them under the project`);
+results.time("the pre-move report: to its answer, through the real contributions", fullReports, { budget: 100 });
 results.time("the pre-move report: the lost set (two World answers)", losses);
-results.time("the pre-move report: the choices naming them, by the thing's index", viaThing);
-results.time("the pre-move report: the choices naming them, by each session's key", viaSessions);
+results.time("the pre-move report: the sessions' choices naming them, by the thing's index", viaThing);
+results.time("the pre-move report: the sessions' choices naming them, by each session's key", viaSessions);
 results.count("the pre-move report: lost things", [lost]);
 results.count("the pre-move report: choices naming them", [named]);
-db.close();
-rmSync(dir, { recursive: true, force: true });
+
+/** The World's part of `ROUNDS` moves of the project, while `held` holds what it holds; released after. */
+async function heldMoves(hold: () => Promise<() => void>): Promise<number[]> {
+	const release = await hold();
+	const parts: number[] = [];
+	try {
+		for (let i = 0; i < ROUNDS; i++) parts.push((await move()).world);
+	} finally {
+		release();
+	}
+	return parts;
+}
+
+// Sessions' workers: each holds `Gives` at its session as its worker, asked again in the move's commit.
+const workerParts = await heldMoves(async () => {
+	const gives = await Promise.all(
+		sessions.slice(0, WORKERS).map(({ id }) => w.host.get(Gives, { workspace: id, caller: `worker:${id}` }, context)),
+	);
+	return () => {
+		for (const ref of gives) ref.release();
+	};
+});
+results.time("the largest project moved with 200 workers' Gives held below: the World's part", workerParts);
+
+// Presence askers: people present at a session below each, their path through the project inert, held by `Locate`.
+const askers: { id: string; session: string }[] = [];
+for (let i = 0; i < ASKERS; i++) {
+	const id = await tree.person(`Asker ${i}`);
+	await tree.putIn(sessions[i]!.id, id);
+	askers.push({ id, session: sessions[i]!.id });
+}
+const askerParts = await heldMoves(async () => {
+	const ends: (() => void)[] = [];
+	const held = askers.map(
+		({ id, session }) =>
+			new Promise<void>((ready) => {
+				const done = w.host.root(
+					async (ctx) => {
+						const locate = await ctx.get(Locate, {
+							workspace: session,
+							thing: "",
+							person: "",
+							group: "",
+							under: "",
+						});
+						ready();
+						await new Promise<void>((end) => ends.push(end));
+						locate.release();
+					},
+					context,
+					{ principal: { kind: "person", id, name: id } },
+				);
+				void done;
+			}),
+	);
+	await Promise.all(held);
+	return () => {
+		for (const end of ends) end();
+	};
+});
+results.time("the largest project moved with 50 presence askers held below: the World's part", askerParts);
 
 // With lists open: the member's children list of the project, the member's view of every session under the Org by
 // where, and 50 people's small views elsewhere (each a workspace of 10 sessions of their own).
 const unrelated: { person: string; workspace: string }[] = [];
 for (let i = 0; i < UNRELATED; i++) {
-	const workspace = await plain(elsewhere, `Team ${i}`);
-	const id = await person(`Person ${i}`);
-	await putIn(workspace, id);
-	for (let s = 0; s < 10; s++) await session(workspace, `t${i}-${s}`);
+	const workspace = await tree.plain(elsewhere, `Team ${i}`);
+	const id = await tree.person(`Person ${i}`);
+	await tree.putIn(workspace, id);
+	for (let s = 0; s < 10; s++) await tree.session(workspace, `t${i}-${s}`);
 	unrelated.push({ person: id, workspace });
 }
 const open: number[] = [];
@@ -293,19 +432,15 @@ await w.host.root(
 		const byPlace = await ctx.get(SelectionList, { view: "rail", selection: ByPlace.name, scope: org, since: 0 });
 		(await byPlace.list.watch(ctx)).start(async () => {});
 		await until(byPlace.list, (list) => list !== undefined && list.rows.length > 0, ctx);
-		for (let i = 0; i < ROUNDS; i++, round++) {
-			const toB = round % 2 === 0;
-			const [place, left] = toB ? ["coding b", "coding a"] : ["coding a", "coding b"];
-			const appliedBefore = applies.length;
+		for (let i = 0; i < ROUNDS; i++) {
+			const { place } = nextMove();
+			const left = place === "coding b" ? "coding a" : "coding b";
 			const started = performance.now();
-			await store.moveWorkspace(
-				{ parent: toB ? codingA : codingB, workspace: project, to: toB ? codingB : codingA },
-				context,
-			);
-			open.push(performance.now() - started);
-			openWorlds.push(applies[appliedBefore]!);
+			const moved = await move();
+			open.push(moved.commit);
+			openWorlds.push(moved.world);
 			// Every row's place changed, so a paged window's kept end (an order position) may now lie before every row:
-			// the window is told empty with more after, and a page asks for its next page, as for a container's rename.
+			// the window is told empty with more after, and the page's paged hook asks for its next page itself.
 			for (;;) {
 				const { rows, moreAfter } = byPlace.list.value;
 				if (rows.some((row) => row.g.includes(place)) && !rows.some((row) => row.g.includes(left))) break;
@@ -323,10 +458,30 @@ await w.host.root(
 for (const release of releases) release();
 await Promise.all(held);
 results.time("the largest project moved with lists open: to the write's answer", open);
-results.time("the largest project moved with lists open: the World's part of its commit", openWorlds);
+results.time("the largest project moved with lists open: the World's part of its commit", openWorlds, { budget: 40 });
 results.time("the largest project moved with lists open: until the member's by-place view shows it", shown);
 results.count("the largest project moved with lists open: the by-place view's pages asked again (told empty)", [
 	refills,
 ]);
 await w.close(context);
+
+// Counted: the query runs a move adds while `Workspace` objects below it are held, on a world recording telemetry.
+const counted = await world(context, [], { recording: "recorded" });
+const small = await plant(counted, HELD, 0);
+const runsOfMove = async (parent: string, to: string) => {
+	const before = counted.count("chord.query.runs");
+	await small.store.moveWorkspace({ parent, workspace: small.project, to }, context);
+	return counted.count("chord.query.runs") - before;
+};
+const bare = await runsOfMove(small.codingA, small.codingB);
+const holders = await Promise.all(
+	small.sessions.map(({ id }) => counted.host.get(Workspace, { workspace: id }, context)),
+);
+const withHeld = await runsOfMove(small.codingB, small.codingA);
+for (const ref of holders) ref.release();
+results.count("a move with 1,000 Workspace objects held below: the query runs they add", [withHeld - bare], {
+	budget: 0,
+});
+await counted.close(context);
+await rm(workRoot, { recursive: true, force: true });
 await results.write();
