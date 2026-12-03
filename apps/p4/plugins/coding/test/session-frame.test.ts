@@ -147,6 +147,35 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
+	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		const answer = (session: string, text: string, at: number) =>
+			w.page.server.host.root(
+				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
+				context,
+			);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(
+				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
+			);
+			await answer(w.deployFix, "The first answer.", 1_000_000);
+			await readMarkIs(w, 1_000_000);
+			await browser.click(`[data-coding-row='${w.loose}']`);
+			await browser.wait(`document.querySelector("[data-coding-session='${w.loose}']") !== null`);
+			await answer(w.deployFix, "A newer answer.", 2_000_000);
+			await browser.click(`[data-coding-row='${w.deployFix}']`);
+			await browser.wait(`document.body.textContent.includes("A newer answer.")`);
+			await readMarkIs(w, 2_000_000);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {

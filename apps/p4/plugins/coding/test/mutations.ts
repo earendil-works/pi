@@ -247,9 +247,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a read mark below the stored one is taken as done",
-		file: `${C}/mark-read.ts`,
-		find: 'messageOf(failure)?.key === "markBelow") return;',
-		replace: 'messageOf(failure)?.key === "nothing") return;',
+		file: "plugins/transcript/mark-read.ts",
+		find: 'messageOf(failure)?.key === "markBelow")) throw failure;',
+		replace: 'messageOf(failure)?.key === "nothing")) throw failure;',
 		tests: FRAME,
 	},
 	{

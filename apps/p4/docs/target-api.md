@@ -1204,14 +1204,13 @@ export const Coding = defineWorkspace("coding.coding", {
 // coding/server.ts: what Coding and a project come with, made in their own make commit: fixed things, and starter
 // things people may change or remove (`fixed: false`). Instructions, skills and Coding's defaults, and a project's
 // Project rules, are made by people in Settings. A fixed thing whose kind isn't registered refuses the make, so each
-// entry comes with its kind: the coding tools with
-// [ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268) and the subagents with
-// [ERNDL-1266 p4: subagents reimplemented](https://linear.app/earendil/issue/ERNDL-1266), both planned; until then
-// Coding comes with no thing of its own.
-workspaceServer(host, Coding, {
+// entry comes with its kind: the coding tools are the tools plugin's
+// ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268)), the subagents come with
+// [ERNDL-1266 p4: subagents reimplemented](https://linear.app/earendil/issue/ERNDL-1266) (planned).
+workspaceServer(host, Coding, {           // coding/coding-kind.ts
   making: async () => ({ things: [
     { kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true },
-    { kind: SubagentsKind, name: "Subagents", input: {}, fixed: true },
+    // { kind: SubagentsKind, name: "Subagents", input: {}, fixed: true },   with ERNDL-1266
   ] }),
 });
 // a project's make input becomes its fixed Defaults, the start folder of every session made in it (ERNDL-1275,
@@ -1336,7 +1335,7 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
 - **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing; besides a workspace
   kind's `making`, the things layer makes a kind's `one` thing fixed in Pi (below). In the target: a
   session's agent thing, a project's Defaults ([ERNDL-1275 The coding and project workspace kinds and the app
-  view](https://linear.app/earendil/issue/ERNDL-1275)), and Coding's coding tools and subagents (with ERNDL-1268 and
+  view](https://linear.app/earendil/issue/ERNDL-1275)), and Coding's coding tools and subagents (the subagents with
   ERNDL-1266, planned).
 - **Work after the commit** is the workspace kind's `made` (the table above): it gets the new workspace, its parent and
   its maker, no input, and runs as a thing kind's `made` does (a persisted `things.made` job, retried until it succeeds,
@@ -1357,7 +1356,7 @@ device's). Server code finds it with `OneThing { kind }` (`/v1/server`): its `th
 |---|---|---|---|
 | `things.pi` (the root, never made) | no | none (kinds make their `one` things) | none: by the view order (its Settings), like any workspace; Super Admin is a global app (section 21) |
 | `things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills). A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
+| `coding.coding` | no | coding tools (the tools plugin's `tools.coding`, [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)), subagents (with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned); people make the defaults, instructions and skills. A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
 | `coding.project` | no | its Defaults, from its make input (the start folder); people make its project rules | none: below Coding, the coding app draws it |
 | `sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app |
 
@@ -2856,8 +2855,9 @@ session frame.
   "coding.app"`, one list for the app's life); the rail only renders from it (`useRailTree`), each level sorting its
   rows only when they change. Built with the existing hooks (`useWorkspace`, `useWatch`, `useSelection`) in the frame,
   passed by context: no cache of its own. The page keeps the app drawn while the next address loads (section 21), so
-  the frame survives every move inside the app; another root starts a rail afresh. (Once holds declare their follows,
-  ERNDL-1476, the frame's holds name `children` with the hold.)
+  the frame survives every move inside the app; another root starts a rail afresh. An open level's hold names
+  `children` (`useWorkspace(level, { follow: ["children"] })`), so its first answer carries them; a level once opened
+  keeps following them while the frame holds it, so it reopens at once.
 - **The rail** shows, at its top, New project and New session where Coding's `makes` offers them, then the Active
   section (the sessions below Coding that are working, failed or unread for the reader; nothing while there are none),
   then the levels: Coding's `children`, whole and live, workspaces that aren't sessions as level rows by name (each
@@ -4177,7 +4177,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address (`appView` with a root kind, `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | put in and given ticks only inside that workspace's subtree; its Manage people holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`things.person`, `things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
-| coding tools seeded in Pi | fixed things of the coding workspace, with the subagents, made in its own commit (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned) |
+| coding tools seeded in Pi | fixed things of the coding workspace, made in its own commit ([ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268); the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned) |
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |

@@ -91,6 +91,12 @@ export function RailTreeProvider({
 	);
 }
 
+/** What an open level's hold follows: its children, whole and live. */
+const CHILDREN = { follow: ["children"] } as const;
+
+/** What a folded level's hold follows: nothing (its `info` and `makes` always come). */
+const NO_FOLLOW = {} as const;
+
 /**
  * Holds level `id` (its `children` followed while `open`), publishes it, and holds each of its level rows below: an
  * inert one always open (its children are the way to the reader's presence), a present one while expanded.
@@ -106,7 +112,9 @@ const LevelHolder = memo(function LevelHolder({
 	readonly expanded: (id: string) => boolean;
 	readonly publish: (id: string, level: Level | undefined) => void;
 }) {
-	const hold = useWorkspace(id);
+	// An open level's hold names `children` (its first answer carries them); a folded one follows none until opened. A
+	// level once opened keeps following them while the frame holds it, so it reopens at once.
+	const hold = useWorkspace(id, open ? CHILDREN : NO_FOLLOW);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const makes = useWatch(ref?.makes);
 	const listed = useWatch(open ? ref?.children : undefined);

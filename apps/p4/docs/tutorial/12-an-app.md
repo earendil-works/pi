@@ -7,9 +7,9 @@ view](https://linear.app/earendil/issue/ERNDL-1275),
 folder its fixed Defaults, made in its own commit (target §8, "Things a workspace is made with"); the rail over a
 level's `children` and a Selection, held by the app's frame, with the read mark and the status mark of [ERNDL-1276 p4:
 sessions in lists: read marks, unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276);
-the session frame with the app's own registry of session parts. Coding's fixed coding tools and subagents come with
-their kinds ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268),
-[ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned); the flat settings screens come with
+the session frame with the app's own registry of session parts. Coding comes with its fixed coding tools (the tools
+plugin's kind, [ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268)); its subagents come with
+[ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266) (planned); the flat settings screens come with
 [ERNDL-1279 p4: Coding app: flat settings screens](https://linear.app/earendil/issue/ERNDL-1279); kinds that declare no
 view ids [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404) (planned).
 
@@ -372,18 +372,18 @@ coordinator agent read them.
 ### `coding/server.ts`: the workspace kinds and the rail's Selection
 
 ```ts
-// coding/server.ts: Coding (its fixed coding tools and subagents come with their kinds' items), the project kind, the
-// app's Selection of active sessions, and the Coding a fresh Pi comes with.
+// coding/server.ts: Coding (with its fixed coding tools; its subagents come with their kind's item), the project kind,
+// the app's Selection of active sessions, and the Coding a fresh Pi comes with.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { serveSelections, workspaceServer } from "@earendil-works/p4/v1/server";
-import { Coding } from "./contract.ts";
+import { serveSelections } from "@earendil-works/p4/v1/server";
+import { serveCoding } from "./coding-kind.ts";
 import { serveProject } from "./project.ts";
 import { serveStarter } from "./starter.ts";
 import { ActiveSessions } from "./views.ts";
 
 export default defineFacet((host) => {
-  workspaceServer(host, Coding, {});
+  serveCoding(host);        // workspaceServer(host, Coding, { making: () => the fixed coding tools })
   serveProject(host);
   serveSelections(host, [ActiveSessions]);
   serveStarter(host);       // once per Pi: a Coding made by the plugin, unless one is there; never again after
