@@ -375,7 +375,6 @@ export const Pi = defineWorkspace("things.pi", {
 	leaf: false,
 	makers: "plugin",
 	input: obj({}),
-	views: ["things.admin"],
 });
 
 /** A plain workspace (a project, Family): holds things, people and workspaces; made by people. */

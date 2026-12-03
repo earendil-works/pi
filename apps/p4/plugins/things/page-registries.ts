@@ -44,8 +44,7 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	serveApps(host);
 	servePageHolds(host);
 	pluginTitle(self, { title: messages.message("workspaces"), Icon: FolderIcon });
-	// Pi's own view is Super Admin, an all-workspace view, named by id, until it becomes a global app (ERNDL-1274).
-	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon, views: [{ view: "things.admin" }] });
+	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
 	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });
 	self.contribute(Translations, [...messages.translations, ...page.translations]);
 }

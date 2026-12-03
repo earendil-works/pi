@@ -296,7 +296,7 @@ function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf
 
 /**
  * One of a workspace kind's own views, of id `Id`: as an all-workspace view registers (`ViewOf`); or an all-workspace
- * view named by id as this kind's own (`{ view: "things.admin" }`: that is how Super Admin is Pi's view).
+ * view named by id as this kind's own (`{ view: "<plugin>.<view>" }`).
  */
 export type WorkspaceKindView<R = undefined, Id extends string = string> =
 	| (ViewOf<WorkspaceViewProps<R>, R> & { readonly view: Id })

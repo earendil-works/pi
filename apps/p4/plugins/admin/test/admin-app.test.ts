@@ -1,0 +1,74 @@
+// Super Admin as a global app (admin-app.tsx): home shows it, `?app=admin.app` opens it on any path with its
+// `AppProps`, opened on a path it opens the path's nodes and the focus's tab with its face written in place, and on a
+// phone it shows one tree level or one tab at a time.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { adminPage, at, press, shows } from "./admin-page.ts";
+
+describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
+	it("is home's app for the owner: the tree from Pi, a click opening a tab (desktop)", async () => {
+		await adminPage(
+			"anna",
+			{ viewport: DESKTOP },
+			async (page, world) => {
+				await page.open("/");
+				await shows(page, "[data-admin-app='desktop']");
+				await at(page, "/?app=admin.app");
+				await shows(page, `[data-admin-node='${world.coding}']`);
+				await press(page, `[data-admin-node='${world.coding}']`);
+				await shows(page, `[data-admin-tab-settings]`);
+				await at(page, `/-/w.${world.coding}~settings?app=admin.app`);
+			},
+			"home-owner-desktop",
+		);
+	});
+
+	it("opened on a path, opens the path's nodes and the focus's tab in place (desktop)", async () => {
+		await adminPage(
+			"anna",
+			{ viewport: DESKTOP },
+			async (page, world) => {
+				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}?app=admin.app`);
+				await at(page, `/w/${world.pi}/${world.coding}/${world.p3}/-/w.${world.p3}~settings?app=admin.app`);
+				await shows(page, `[data-admin-node='${world.deploy}']`);
+				await shows(page, `[data-admin-focused][data-admin-node='${world.p3}']`);
+			},
+			"path-owner-desktop",
+		);
+	});
+
+	it("shows Kim, a guest of one session, her way from Pi, the ancestors inert (desktop)", async () => {
+		await adminPage(
+			"kim",
+			{ viewport: DESKTOP },
+			async (page, world) => {
+				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=admin.app`);
+				await shows(page, `[data-admin-node='${world.deploy}']`);
+				for (const inert of [world.pi, world.coding, world.p3])
+					await shows(page, `[data-admin-inert][data-admin-node='${inert}']`);
+				assert.equal(await page.browser.evaluate(`document.querySelector("[data-admin-node='${world.family}']")`), null);
+			},
+			"guest-desktop",
+		);
+	});
+
+	it("shows one tree level at a time on a phone, a workspace a level down (phone)", async () => {
+		await adminPage(
+			"anna",
+			{ viewport: PHONE },
+			async (page, world) => {
+				await page.open("/");
+				await shows(page, "[data-admin-app='phone']");
+				await shows(page, `[data-admin-node='${world.coding}']`);
+				await press(page, `[data-admin-node='${world.coding}']`);
+				await at(page, `/-/w.${world.coding}~tree?app=admin.app`);
+				await shows(page, `[data-admin-open-level='${world.coding}']`);
+				await press(page, `[data-admin-open-level='${world.coding}']`);
+				await shows(page, "[data-admin-tab-settings]");
+			},
+			"level-owner-phone",
+		);
+	});
+});

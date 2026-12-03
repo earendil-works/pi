@@ -466,7 +466,9 @@ describe("the entry points", () => {
 			"UploadFileIcon",
 		])
 			assert.ok(names.includes(icon), icon);
-		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 67);
+		// ERNDL-1274's: Super Admin's icon.
+		assert.ok(names.includes("AccountTreeIcon"));
+		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 68);
 	});
 
 	it("`/v1/testing`: the plugin tier, the test server, a root's worker scripts and the browser driver", () => {

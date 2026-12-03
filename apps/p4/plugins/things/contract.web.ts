@@ -146,10 +146,14 @@ export const WhatIsHere = defineComponent<{ readonly workspace: string; readonly
 /** People here and from above, with their switches, Take out, Invite, Make group and Add. */
 export const WhoIsHere = defineComponent<{ readonly workspace: string }>("things.who-is-here");
 
-/** The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface. */
+/**
+ * The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface;
+ * `part` is the one it opens on (Make by default).
+ */
 export const AddThing = defineComponent<{
 	readonly workspace: string;
 	readonly of?: ListOf;
+	readonly part?: "make" | "link";
 	readonly onAdded: (thing: string) => void;
 	readonly onClose: () => void;
 }>("things.add-thing");

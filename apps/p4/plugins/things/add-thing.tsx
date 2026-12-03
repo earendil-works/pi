@@ -59,11 +59,13 @@ type Step =
 export function AddThing({
 	workspace,
 	of,
+	part: opensOn = "make",
 	onAdded,
 	onClose,
 }: {
 	readonly workspace: string;
 	readonly of?: ListOf;
+	readonly part?: "make" | "link";
 	readonly onAdded: (thing: string) => void;
 	readonly onClose: () => void;
 }) {
@@ -76,7 +78,7 @@ export function AddThing({
 	const info = useWatch(ws?.info);
 	const makes = useWatch(ws?.makes);
 	const link = ws && withTicks(ws, "link");
-	const [part, setPart] = useState<"make" | "link">("make");
+	const [part, setPart] = useState<"make" | "link">(opensOn);
 	const [query, setQuery] = useState("");
 	const [step, setStep] = useState<Step>({ kind: "choose" });
 	if (!open) return null;
