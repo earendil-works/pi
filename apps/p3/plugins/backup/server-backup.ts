@@ -4,8 +4,8 @@
 // never off again (off would drop the commits it recorded). Its name at the target is `server-<device id>`: two Pis
 // backing up to one account never meet. Its bookmark is in the data directory (`backup/<target id>/`); its status stays
 // in memory (`ServerBackup.status`, the owner's `Backups.server`): stored, every upload would be a commit, and that
-// commit another upload. A commit uploads within 5 seconds, as a session's ordinary one; paused or stopped, the 7-day
-// and 2,500-commit cap of `pause.ts` holds here too.
+// commit another upload. A commit uploads within 5 seconds, as a session's ordinary one; paused or stopped, the 30-day
+// cap of `pause.ts` holds here too.
 //
 // The index first: before a session's slot goes up, the relay asks for one upload of the server store and waits for its
 // answer, whatever it is (`SessionBackup.begin`, `server.ts`), so a session at the target has its row there too: a box

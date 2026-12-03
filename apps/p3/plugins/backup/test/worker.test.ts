@@ -1,14 +1,14 @@
 // The backup plugin on a session's worker (plugin tier): the store's outbox is turned on once the session is backed up,
 // and stays on when backup is turned off (the session is only paused); the uploads follow the server: paused
 // `no_target` while none is chosen, uploading once one is (the worker kept busy meanwhile), a bookmark per target,
-// paused `off` when backup is turned off; a paused session's pending commits are dropped past 7 days or 2,500 commits;
+// paused `off` when backup is turned off; a paused session's pending commits are dropped past 30 days;
 // what a person sent or an answer is urgent. A stand-in server serves `SessionBackup` with what the test sets.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	arr,
@@ -31,6 +31,7 @@ import { testPlugin } from "@earendil-works/p3/v1/testing";
 import { SessionHarness, WorkerBusy, WorkerRuntime } from "@earendil-works/p3/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { BackupStatus, SessionBackup } from "../contract.ts";
+import { MAX_PAUSE_MS } from "../pause.ts";
 import { followUrgent, isUrgentCommit } from "../worker.ts";
 
 /** The plugin's directory. */
@@ -331,8 +332,8 @@ describe("a paused session's outbox", () => {
 			);
 			await commit(t, 1);
 			await commit(t, 2);
-			// Paused 8 days ago: turning backup off checks, and drops both.
-			await writeFile(file, JSON.stringify({ since: Date.now() - 8 * 24 * 60 * 60 * 1000 }));
+			// Paused 31 days ago: turning backup off checks, and drops both.
+			await writeFile(file, JSON.stringify({ since: Date.now() - 31 * 24 * 60 * 60 * 1000 }));
 			await setEnabled(t, false);
 			await eventually(
 				() => store.outbox?.floor,
@@ -347,20 +348,27 @@ describe("a paused session's outbox", () => {
 		});
 	});
 
-	it("is dropped once 2,500 commits are pending, checked as the store commits", async () => {
+	it("is dropped by a commit once the pause passed 30 days", async () => {
 		await withWorkerFacet(async (t) => {
 			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
-			await setEnabled(t, true);
-			// Paused and recorded (its first check done): from here only the commits' checks can drop.
-			await eventually(
-				() => existsSync(join(dir, "backup", "paused.json")),
-				(written) => written,
-			);
-			for (let n = 0; n < 3_000; n++) await commit(t, n);
-			await eventually(
-				() => store.outbox?.floor,
-				(floor) => floor === store.lastSeq,
-			);
+			mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+			try {
+				await setEnabled(t, true);
+				// Paused (no target) and recorded: from here only the commits' checks can drop.
+				await eventually(
+					() => existsSync(join(dir, "backup", "paused.json")),
+					(written) => written,
+				);
+				await commit(t, 1);
+				mock.timers.tick(MAX_PAUSE_MS);
+				await commit(t, 2);
+				await eventually(
+					() => store.outbox?.floor,
+					(floor) => floor === store.lastSeq,
+				);
+			} finally {
+				mock.timers.reset();
+			}
 		});
 	});
 });
