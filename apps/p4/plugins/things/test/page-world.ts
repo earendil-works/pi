@@ -332,40 +332,45 @@ window.releaseGate = (count) => {
  * Chord's binary link codec (`packages/chord/src/link/binary.ts`), as far as counting needs it: a frame's first byte
  * is its kind (its index in `KINDS`: hold 1, release 2, call 3) with flags in its three high bits (an origin, a trace,
  * old work), and the next field of a hold, a release and a call is an id (the hold's; the call's), an unsigned LEB128
- * varint.
+ * varint. A hold goes on with its contract's name (a length-prefixed string), its version (a varint), its fingerprint
+ * (`FINGERPRINT` bytes) and its params (a part: its length doubled, plus one when deflated, then its text).
  */
 const KIND_BITS = 0x1f;
 const HOLD = 1;
 const RELEASE = 2;
 const CALL = 3;
+const FINGERPRINT = 8;
 
 /**
- * One frame read: a release's and a call's id; a hold's id, then its contract's name and its params as JSON, read off
- * the frame's text (the params end at the codec's `0x06` separator).
+ * One frame read: a release's and a call's id; a hold's id, its contract's name and its params as JSON, read field by
+ * field (any byte of an id, a version or a fingerprint may look like text).
  */
 function frameOf(bytes: Uint8Array): SentFrame {
 	const kind = (bytes[0] ?? 0) & KIND_BITS;
-	if (kind === RELEASE) return { kind: "release", id: varint(bytes) };
-	if (kind === CALL) return { kind: "call", id: varint(bytes) };
+	const [id, afterId] = varint(bytes, 1);
+	if (kind === RELEASE) return { kind: "release", id };
+	if (kind === CALL) return { kind: "call", id };
 	if (kind !== HOLD) return { kind: "other" };
-	const text = new TextDecoder().decode(bytes);
-	const contract = /[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+/.exec(text)?.[0];
-	const start = text.indexOf("{");
-	const end = text.indexOf("}\u0006");
-	if (contract === undefined || start === -1 || end === -1) return { kind: "other" };
-	return { kind: "hold", id: varint(bytes), contract, params: text.slice(start, end + 1) };
+	const [nameLength, nameAt] = varint(bytes, afterId);
+	const [, afterVersion] = varint(bytes, nameAt + nameLength);
+	const [prefix, paramsAt] = varint(bytes, afterVersion + FINGERPRINT);
+	if (prefix % 2 === 1) return { kind: "other" }; // deflated params: a page's holds send none this big
+	const text = (from: number, length: number) => new TextDecoder().decode(bytes.subarray(from, from + length));
+	return { kind: "hold", id, contract: text(nameAt, nameLength), params: text(paramsAt, prefix / 2) };
 }
 
-/** The varint right after a frame's kind byte. */
-function varint(bytes: Uint8Array): number {
+/** The varint at `at` of `bytes`, and where the next field starts. */
+function varint(bytes: Uint8Array, at: number): readonly [number, number] {
 	let value = 0;
 	let scale = 1;
-	for (const byte of bytes.subarray(1)) {
+	let next = at;
+	for (; next < bytes.length; next++) {
+		const byte = bytes[next]!;
 		value += (byte & 0x7f) * scale;
-		if (byte < 0x80) break;
 		scale *= 0x80;
+		if (byte < 0x80) return [value, next + 1];
 	}
-	return value;
+	return [value, next];
 }
 
 /** The roles every component case runs as. */
