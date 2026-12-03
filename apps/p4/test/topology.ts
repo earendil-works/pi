@@ -38,7 +38,7 @@ import { CurrentWorkers } from "../src/current-workers.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
-import { workerCoreFacet } from "../src/worker.ts";
+import { workerCoreFacet, workerEnding } from "../src/worker.ts";
 import agentsProbeServer from "./plugins/agents-probe/server.ts";
 import probeServer from "./plugins/probe/server.ts";
 import probeWorker from "./plugins/probe/worker.ts";
@@ -141,6 +141,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			onError: (error) => errors.push(error),
 		});
 		const images = await createNodePiImages({ worker: false });
+		const ending = workerEnding(session, () => void closed.push(session));
 		const runtime: WorkerRuntime = {
 			session,
 			host,
@@ -150,6 +151,10 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			images,
 			codemode: { worker: undefined },
 			close: () => void closed.push(session),
+			end: ending.end,
+			get ending() {
+				return ending.ending;
+			},
 		};
 		const facets = [{ name: "p4.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
 		workers.set(session, { host, store: workerStore, facets });

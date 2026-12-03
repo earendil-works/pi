@@ -1981,7 +1981,9 @@ builds it.
        World (the server's `Gives` answer at it), so an archive or a removal denies it and the worker's settings say
        `ended`; the harness then closes Durable (no invocation runs once that resolved; stopped tasks back to pending,
        no outcome; queued inputs kept) and stops the worker, and a worker after a restore reopens and resumes where the
-       work was. Sends are refused from the end on. Rejected: aborting the top-level conversations (Durable's
+       work was, as one irreversible step of the worker runtime (`WorkerRuntime.end`: from its call the worker takes no
+       reload and a harness or part made on it opens nothing; no reload or object's end cancels the step). Sends are
+       refused from the end on. Rejected: aborting the top-level conversations (Durable's
        conversation abort enables scheduling first, so a harness not resumed yet started work at the end; and it
        left background work running), aborting with background work too (the same, and it ends background subagents),
        aborting each live task (holds only while scheduling is paused), and closing with abort marks resumed at the

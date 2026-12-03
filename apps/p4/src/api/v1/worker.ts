@@ -11,6 +11,7 @@
 // from `WorkerRuntime.codemode`). `defineTool` is the things layer's: Durable's, typed with `direct?` and `scope?`.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
 
@@ -153,6 +154,15 @@ export type WorkerRuntime = {
 	 * commits), and exits (a clean exit once both closed).
 	 */
 	close(): void;
+	/**
+	 * Ends the worker for good, as one step no plugin reload or object's end cancels (the session's work ended): from
+	 * the call on it is `ending` (it takes no plugin reload or apply, and code that would start work reads the latch and
+	 * starts none), `step` runs under the worker's own context (what the end owes before the process goes: a store's
+	 * join), and then the worker stops as `close` does, also when `step` failed (reported). A second call does nothing.
+	 */
+	end(step: (context: Context) => Promise<void>): void;
+	/** Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one. */
+	readonly ending: boolean;
 };
 
 /** The worker's process values (`WorkerRuntime`), served by the base. */

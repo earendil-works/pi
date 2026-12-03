@@ -46,7 +46,7 @@ import {
 	startServer,
 	usedRunner,
 } from "../../server.ts";
-import { WORKER_MODULES, workerCoreFacet } from "../../worker.ts";
+import { WORKER_MODULES, workerCoreFacet, workerEnding } from "../../worker.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
@@ -207,6 +207,8 @@ function workerStubs(
 	dir: string,
 	images: ImageProcessor,
 ) {
+	const close = facet.close ?? (() => {});
+	const ending = workerEnding(facet.session, close);
 	const runtime = {
 		session: facet.session,
 		host,
@@ -216,7 +218,11 @@ function workerStubs(
 		images,
 		// From source and from an install's compiled API alike, pi-codemode finds its own worker file.
 		codemode: { worker: undefined },
-		close: facet.close ?? (() => {}),
+		close,
+		end: ending.end,
+		get ending() {
+			return ending.ending;
+		},
 	};
 	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
 }

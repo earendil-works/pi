@@ -49,6 +49,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
+import { workerEnding } from "../../../src/worker.ts";
 import thingsWorker from "../../things/worker.ts";
 import harnessWorker from "../worker.ts";
 
@@ -138,6 +139,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		onError: (error) => errors.push(error),
 	});
 	let closes = 0;
+	const ending = workerEnding(id, () => void closes++);
 	const runtime: WorkerRuntime = {
 		session: id,
 		host,
@@ -147,6 +149,10 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		images: await createNodePiImages({ worker: false }),
 		codemode: { worker: undefined },
 		close: () => void closes++,
+		end: ending.end,
+		get ending() {
+			return ending.ending;
+		},
 	};
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
 	const base = defineFacet((h) => {

@@ -8,9 +8,10 @@
 // or an armed sleep (`wakeups.ts`; Durable §5.6: without the server taking over its wakes, the process that sleeps
 // stays up and wakes the sleep itself). Once the session's work ended (`SessionSettings.ended`: archived or removed)
 // it freezes the work: it closes Durable (no invocation runs once that resolved; the tasks it stopped are written back
-// as pending, no outcome; queued inputs kept) and stops the worker. From then on nothing of this harness touches
-// Durable, a restore meanwhile included (`closing`, which readers of the open harness see too): a worker started after
-// the restore opens Durable again and resumes where it was, as after any worker stop.
+// as pending, no outcome; queued inputs kept) and stops the worker, as one step the worker runtime owns
+// (`WorkerRuntime.end`: no reload or object's end cancels it, and the worker takes no reload from it on). From then on
+// nothing on this worker touches Durable, a restore meanwhile included (`closing`, the runtime's latch, which readers of
+// the open harness see too): a worker started after the restore opens Durable again and resumes where it was.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -102,21 +103,24 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	/** Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused. */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
 	/**
-	 * Whether this harness began closing its Durable at the end: for good, a restore (settings no longer ended) included,
-	 * as only a new worker reopens Durable. Nothing of this harness touches Durable once it is set.
+	 * Whether the worker is ending (`WorkerRuntime.end`, the first end's latch): for good, a restore (settings no longer
+	 * ended) included, as only a new worker reopens Durable. Nothing on this worker touches Durable once it is set.
 	 */
-	let closing = false;
-	/** Whether the work is over for this harness: ended now, or closing since an earlier end. */
-	const over = (): boolean => closing || ended.value;
+	const closing = (): boolean => runtime.value.ending;
+	/** Whether the work is over for this harness: ended now, or the worker ending since an earlier end. */
+	const over = (): boolean => closing() || ended.value;
 	/** What the session object answers: the holding last applied; withdrawn, its workspace only (no things kept). */
 	let held: Holding | undefined;
 	const opened = self.open(
 		(opening) =>
-			open(
-				runtime.value,
-				{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
-				opening,
-			),
+			// An ending worker opens no Durable: what it owed is closing, and its session's next worker reopens it.
+			closing()
+				? Promise.reject(new Error("harness: the worker is ending"))
+				: open(
+						runtime.value,
+						{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
+						opening,
+					),
 		async ({ durable, parts, session, cancel }, _reason, context) => {
 			wakeups.close();
 			parts.close();
@@ -190,7 +194,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	self.on(holding, apply);
 	self.on(parts, apply);
 	self.on(interfaces, apply);
-	self.on(plugins, ({ value }) => opened.value.parts.plugins(value));
+	self.on(plugins, ({ value }) => (over() ? undefined : opened.value.parts.plugins(value)));
 	// The settings are written into the conversations' agents when they or the models change, never at a submit.
 	self.on(settings, changed);
 	// Nothing is written once the work ended: its Durable is closing.
@@ -202,13 +206,16 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		if (!over()) wakeups.resumed();
 	});
 	// The end freezes the work (Durable's close, not an abort: an abort enables scheduling first, so a paused harness
-	// would start work at the end) and stops the worker; a restore starts a new one, which resumes.
-	self.on(ended, async ({ value: now }, ctx) => {
-		if (!now || closing) return;
-		closing = true;
-		wakeups.close();
-		await opened.value.durable.close(ctx);
-		runtime.value.close();
+	// would start work at the end) and ends the worker; a restore starts a new one, which resumes. The worker runtime
+	// owns the step: what it needs is taken now, before a reload could withdraw this object.
+	self.on(ended, ({ value: now }) => {
+		if (!now || closing()) return;
+		const { durable, parts } = opened.value;
+		runtime.value.end(async (context) => {
+			wakeups.close();
+			parts.close();
+			await durable.close(context);
+		});
 	});
 	/** Refuses a send once the session's work ended. */
 	const refuseEnded = (): void => {
@@ -219,7 +226,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return opened.value.durable;
 		},
 		get closing() {
-			return closing;
+			return closing();
 		},
 		deadline,
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),

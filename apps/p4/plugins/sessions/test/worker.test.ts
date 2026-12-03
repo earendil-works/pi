@@ -24,14 +24,16 @@ import {
 	untilAborted,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
+import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	defineExtension,
 	defineTask,
+	type HarnessPart,
 	HarnessPlugins,
 	HeldThings,
 	interfaceSlot,
 	ROOT_CONVERSATION_ID,
+	SessionHarness,
 	SessionSettings,
 	thingHarness,
 	WorkerBusy,
@@ -115,12 +117,26 @@ const Counted = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
 	abort: (_task, runtime, ctx) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx),
 });
 
-/** `Holder`'s gates: its phase entered, its abort seen, and the release of its cleanup. */
+/** `Holder`'s gates: its phase entered, its abort seen, and the release of its cleanup; how often its phase ran. */
 let holding = {
 	entered: Promise.withResolvers<void>(),
 	cancelled: Promise.withResolvers<void>(),
 	release: Promise.withResolvers<void>(),
+	runs: 0,
 };
+
+/** Fresh gates for `Holder`. */
+function holdingAnew(): void {
+	holding = {
+		entered: Promise.withResolvers(),
+		cancelled: Promise.withResolvers(),
+		release: Promise.withResolvers(),
+		runs: 0,
+	};
+}
+
+/** The effect the interface-wide part gives once it holds a device (a case sets it; none by default). */
+let deviceEffect: HarnessPart["effect"];
 
 /** A task whose phase runs until its invocation is stopped, then holds its cleanup until released (a close joins it). */
 const Holder = defineTask<null, { phase: "run" }, null>({
@@ -129,6 +145,7 @@ const Holder = defineTask<null, { phase: "run" }, null>({
 	initial: () => ({ phase: "run" }),
 	phases: {
 		run: async (_task, runtime, ctx) => {
+			holding.runs++;
 			holding.entered.resolve();
 			await untilAborted(ctx);
 			holding.cancelled.resolve();
@@ -144,7 +161,7 @@ const parts = defineFacet((_host, self) => {
 	thingHarness(self, Local);
 	thingHarness(self, Device, (things) => {
 		called.devices = things.map(({ thing }) => thing);
-		return {};
+		return things.length > 0 && deviceEffect !== undefined ? { effect: deviceEffect } : {};
 	});
 	self.contribute(HarnessPlugins, [
 		defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper, Counted, Holder] }),
@@ -350,11 +367,7 @@ describe("an archive freezes the session's work", () => {
 	// unhandled ("Session is closed"), which ends a real worker before Durable joined what it stopped.
 	for (const end of ["archive", "removal", "restore during the close"] as const) {
 		it(`reads nothing of a closing Durable once the work ended, and nothing goes unhandled (${end})`, async (t) => {
-			holding = {
-				entered: Promise.withResolvers(),
-				cancelled: Promise.withResolvers(),
-				release: Promise.withResolvers(),
-			};
+			holdingAnew();
 			const unhandled: unknown[] = [];
 			const listener = (error: unknown) => void unhandled.push(error);
 			process.on("unhandledRejection", listener);
@@ -411,6 +424,101 @@ describe("an archive freezes the session's work", () => {
 			}
 		});
 	}
+
+	// Astra, ERNDL-1250 close recheck: a reload of the harness plugin while the close joined a task cancelled the routine
+	// that stopped the worker, and the replacement harness reopened Durable on the same worker and ran the task again.
+	it("ends the worker whatever reloads while its Durable closes: the replacement harness opens nothing", async () => {
+		holdingAnew();
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const settings = await worker.host.registry(SessionSettings, context);
+		const harnesses = await worker.host.registry(SessionHarness, context);
+		const archive = (archived: boolean) =>
+			s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+		try {
+			await harness.durable.commit(
+				(tx) =>
+					tx.createTask(Holder, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					}),
+				context,
+			);
+			await holding.entered.promise;
+			await archive(true);
+			await holding.cancelled.promise;
+			await archive(false);
+			await until(settings, (value) => value?.ended === false, within("the restore", context));
+			const reload = worker.reload("@earendil-works/p4-harness", context);
+			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
+			holding.release.resolve();
+			await reload;
+			await eventually(
+				() => worker.closes(),
+				(count) => count === 1,
+			);
+			assert.equal(holding.runs, 1, "the task ran once: nothing reopened Durable on this worker");
+			// The replacement harness, made on the ending worker, opened nothing: none is contributed.
+			const replacement = await harnesses.watch(context);
+			try {
+				assert.equal(replacement.value, undefined);
+			} finally {
+				await replacement.stop();
+			}
+		} finally {
+			holding.release.resolve();
+		}
+	});
+
+	// Astra, ERNDL-1250 close recheck: a restore during the close gave a part a device, and its effect started on the
+	// closed Durable.
+	it("starts no part effect on a worker whose Durable closes, a device given after an early restore included", async () => {
+		holdingAnew();
+		const ran: boolean[] = [];
+		deviceEffect = async () => void ran.push(true);
+		try {
+			const session = await s.session("Robot");
+			const one = await s.n.host.get(OneThing, { kind: Local.name }, context);
+			const device = await until(one.thing, (id) => id !== "", within("the device", context));
+			const agents = { kind: "agent", session } as const;
+			await s.n.tick(s.n.pi, device, agents, "work", false);
+			const worker = await workerOf(session);
+			const harness = await worker.harness(context);
+			const settings = await worker.host.registry(SessionSettings, context);
+			const held = await worker.host.registry(HeldThings, context);
+			const slot = interfaceSlot(Device.name, "test.parts");
+			await until(held, (value) => value !== undefined, within("the holding", context));
+			await harness.durable.commit(
+				(tx) =>
+					tx.createTask(Holder, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					}),
+				context,
+			);
+			await holding.entered.promise;
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await holding.cancelled.promise;
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await until(settings, (value) => value?.ended === false, within("the restore", context));
+			await s.n.tick(s.n.pi, device, agents, "work", true);
+			await until(
+				held,
+				(value) => value?.things.get(slot)?.[0]?.thing === device,
+				within("the device held", context),
+			);
+			holding.release.resolve();
+			await eventually(
+				() => worker.closes(),
+				(count) => count === 1,
+			);
+			assert.deepEqual(ran, []);
+		} finally {
+			holding.release.resolve();
+			deviceEffect = undefined;
+		}
+	});
 
 	it("closes Durable and stops the worker once the session is removed", async () => {
 		const session = await s.session("Robot");

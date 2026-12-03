@@ -293,15 +293,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the end freezes the work: Durable closed",
 		file: `${H}/runtime.ts`,
-		find: "\t\tawait opened.value.durable.close(ctx);\n\t\truntime.value.close();",
-		replace: "\t\truntime.value.close();",
+		find: "runtime.value.end(async (context) => {\n\t\t\twakeups.close();\n\t\t\tparts.close();\n\t\t\tawait durable.close(context);",
+		replace: "runtime.value.end(async (context) => {\n\t\t\twakeups.close();\n\t\t\tparts.close();",
 		tests: RUNTIME,
 	},
 	{
-		rule: "the end stops the worker",
-		file: `${H}/runtime.ts`,
-		find: "\t\tawait opened.value.durable.close(ctx);\n\t\truntime.value.close();",
-		replace: "\t\tawait opened.value.durable.close(ctx);",
+		rule: "the end stops the worker once its step finished",
+		file: "src/worker.ts",
+		find: "step(context).then(close,",
+		replace: "step(context).then(() => {},",
 		tests: RUNTIME,
 	},
 	{
@@ -331,6 +331,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (over()) throw forbidden("harness: this session\'s work ended"',
 		replace: 'if (ended.value) throw forbidden("harness: this session\'s work ended"',
 		tests: RUNTIME,
+	},
+	{
+		rule: "a harness on an ending worker opens no Durable",
+		file: `${H}/runtime.ts`,
+		find: "closing()\n\t\t\t\t? Promise.reject(",
+		replace: "false\n\t\t\t\t? Promise.reject(",
+		tests: ["plugins/sessions/test/worker.test.ts"],
+	},
+	{
+		rule: "the end ends the parts' watches and effects",
+		file: `${H}/runtime.ts`,
+		find: "runtime.value.end(async (context) => {\n\t\t\twakeups.close();\n\t\t\tparts.close();\n\t\t\tawait durable.close(context);",
+		replace: "runtime.value.end(async (context) => {\n\t\t\twakeups.close();\n\t\t\tawait durable.close(context);",
+		tests: ["plugins/sessions/test/worker.test.ts"],
 	},
 	{
 		rule: "§1.4: busy while a sleep is armed",
