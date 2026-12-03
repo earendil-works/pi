@@ -86,9 +86,22 @@ type Edits = {
 };
 
 /**
+ * What of `now` a save of `sent` didn't carry: each field the person changed again since (its edit no longer the one
+ * sent, compared field by field), so an edit typed while the save was under way stays.
+ */
+function unsent(now: Edits, sent: Edits): Edits {
+	return {
+		...(now.model === sent.model ? {} : { model: now.model }),
+		...(now.machine === sent.machine ? {} : { machine: now.machine }),
+		...(now.folder === sent.folder ? {} : { folder: now.folder }),
+		...(now.shared === sent.shared ? {} : { shared: now.shared }),
+	};
+}
+
+/**
  * The form over the live `value` in `workspace`: `onDone` with the person's changes over `value` as it is then, once
- * the location is complete (a machine and a full path), and `saved` to call once they are stored (the form follows the
- * value again); read-only without `done`.
+ * the location is complete (a machine and a full path), and `saved` to call once they are stored (the fields that
+ * save carried follow the value again; edits made since stay); read-only without `done`.
  */
 function DefaultsForm({
 	workspace,
@@ -124,7 +137,9 @@ function DefaultsForm({
 				// The location as the value has it unless the person changed its machine or folder.
 				const moved = edits.machine !== undefined || edits.folder !== undefined;
 				const location = !moved ? value.location : machine === OWN ? null : { machine, folder };
-				onDone({ model, location, shared, opensWith: value.opensWith }, () => setEdits({}));
+				onDone({ model, location, shared, opensWith: value.opensWith }, () =>
+					setEdits((now) => unsent(now, edits)),
+				);
 			}}
 		>
 			<Stack gap="small">
