@@ -1,7 +1,7 @@
 // A session row's status mark (`session-mark.tsx`, `SessionMark`; target §20) in a browser on the real store, at the
 // phone's and the desktop's widths, light and dark, in a Selection's rows and a level's children: each status drawn
 // (failed before unread, unread, working, idle as an empty slot), named by its status for assistive technology, a
-// failure's reason as its name and shown by a tap or a click on it; the reader's read mark set to the newest answer turns unread to idle
+// failure's reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set to the newest answer turns unread to idle
 // live. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ async function markIn(w: PageWorld, id: string): Promise<{ status: string; name:
 describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`draws each status in a Selection and a level, named, a failure's reason shown on a tap (${look})`, async () => {
+		it(`draws each status in a Selection and a level, named, a failure's reason as its tooltip (${look})`, async () => {
 			const w = await pageWorld({ plugins: PLUGINS, viewport, colorScheme });
 			try {
 				const failed = await session(w, "Failed", {
@@ -83,10 +83,21 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					await w.shows(`[data-row="${idle}"] [data-session-mark]`);
 					for (const [id, mark] of expected) assert.deepEqual(await markIn(w, id), mark, `${probe}: ${id}`);
 				}
-				// The failure's reason shown by a tap or a click on its mark (a hint on hover and keyboard focus too).
-				await w.page.browser.click(`[data-row="${failed}"] [data-session-mark]`);
-				await w.shows("[data-session-mark-reason]");
-				assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "model_error");
+				// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no button.
+				assert.equal(
+					await w.page.browser.evaluate(
+						`document.querySelector("[data-marks-probe] [tabindex], [data-marks-probe] button") === null`,
+					),
+					true,
+				);
+				if (!viewport.phone) {
+					// The failure's reason as the mark's tooltip under a resting pointer.
+					const box = await w.page.browser.box(`[data-row="${failed}"] [data-session-mark]`);
+					const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+					await w.page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+					await w.shows("[data-session-mark-reason]");
+					assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "model_error");
+				}
 				await w.page.browser.screenshot(join(SHOTS, `session-mark-${look.replace(", ", "-")}.png`));
 				// Read up to the newest answer: unread turns idle, live.
 				await setRead(w, unread, 1200);
