@@ -6,9 +6,9 @@
 // and helpers, its page hooks and `thingHarness`; ERNDL-1346 its interfaces' (`defineInterface`, `thingInterface`,
 // `thingAs`, the interface-wide parts, headings and views); ERNDL-1391 moves `checkValue` to `/v1` (`/v1/server` keeps
 // it) and adds the icons Max roam uses to `/v1/web`; ERNDL-1276 the read mark `ReadAt` to `/v1` and the status mark
-// (`markOf`, `SessionMark`) and `messageOf` (a refusal's message, told apart by its key) to `/v1/web`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a
-// worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each
-// base's files.
+// (`markOf`, `SessionMark`) and `messageOf` (a refusal's message, told apart by its key) to `/v1/web`. `api.test.ts`
+// pins the module graphs (`/v1` holds no Node module, a worker never reaches `/v1/server`); the bases' file lists
+// (`bases.test.ts`, with the base change detection) pin each base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

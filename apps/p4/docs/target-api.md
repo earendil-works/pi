@@ -2834,9 +2834,8 @@ decided:
   ```
 
   A value below the stored one (another device read further) is refused by the mark's rise rule, with the message key
-  `markBelow` (`messageOf` from `/v1/web`), and the frame takes only that refusal as done; the stored value again
-  writes nothing. Nothing marks a session
-  read when it is made.
+  `markBelow` (`messageOf` from `/v1/web`), and the frame takes only that refusal as done; the stored value again writes
+  nothing. Nothing marks a session read when it is made.
 - **The model chip** holds the agent thing by the session's id, `useThing(AgentKind, session, session)` (ERNDL-1278,
   planned; the id rule: ERNDL-1484, planned).
 - **A project's start folder** is its fixed Defaults (section 8), and the first-login ask is the page's (section 25,

@@ -9,8 +9,7 @@
 // use it: an edit of any of them then answers "restart needed", as every base file's does. ERNDL-1391 moves
 // `checkValue` into `/v1` (`check-value.ts`), so every base reads it. ERNDL-1276 adds the sessions plugin's page
 // contract (`SessionMark`'s token) and a session row's status (`markOf`, `status.ts`) to `/v1/web`, so the page's base
-// reads them. What else the bases read
-// (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
+// reads them. What else the bases read (Chord's, Durable's, pi-ai's sources) is outside p4 and not listed.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
