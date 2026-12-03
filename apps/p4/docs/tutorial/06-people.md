@@ -337,7 +337,7 @@ from and the group he is here through; Leo and the owners also see his details:
 
 ```tsx
 // excerpt: page code
-const leoHeld = usePerson(leo);                       // themself and the owners only: info { id, name, owner }, groups
+const leoHeld = usePerson(leo, { follow: ["groups"] });  // themself and the owners: info { id, name, owner }, groups
 const rename = leoHeld && withTicks(leoHeld, "rename");
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));   // only Leo's own reference has it
 ```

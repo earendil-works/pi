@@ -22,12 +22,15 @@ export function useGroup(
 }
 
 /**
- * Person `person`: `useHeld(Person, { person })`, the page's one reference, while it is live (the per-contract hold
- * `useGroup` is too), else `undefined` (none while `person` is `undefined`: a page holds it only for the person
- * themself or an owner, whom it admits).
+ * Person `person`: `useHeld(Person, { person })`, the page's one reference, following what `follow` names (`groups`)
+ * from its hold, while it is live (the per-contract hold `useGroup` is too), else `undefined` (none while `person` is
+ * `undefined`: a page holds it only for the person themself or an owner, whom it admits).
  */
-export function usePerson(person: string | undefined): Reference<typeof Person> | undefined {
-	const ref = useHeld(Person, person === undefined ? undefined : { person });
+export function usePerson(
+	person: string | undefined,
+	options: FollowOptions<typeof Person> = {},
+): Reference<typeof Person> | undefined {
+	const ref = useHeld(Person, person === undefined ? undefined : { person }, options);
 	// `Person` is remote: its reference has `granted`.
 	return useLive(ref as (Reference<typeof Person> & LiveRef) | undefined);
 }

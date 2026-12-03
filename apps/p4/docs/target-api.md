@@ -1747,7 +1747,7 @@ action.run((ctx) => change.addMember({ person: leo }, ctx));
 
 // a person as themself and the owners hold them: info { id, name, owner }, groups listOf({ id, name, managedBy,
 // source })
-const leoHeld = usePerson(leo);                                      // useHeld(Person, { person: leo }) while live
+const leoHeld = usePerson(leo, { follow: ["groups"] });             // useHeld(Person, { person: leo }) while live
 const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own reference only
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```

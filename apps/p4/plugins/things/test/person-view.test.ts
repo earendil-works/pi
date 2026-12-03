@@ -11,7 +11,15 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { gatedFrames, onEveryPage, pageWorld, releaseFrames } from "./page-world.ts";
+import {
+	gatedFrames,
+	onEveryPage,
+	pageWorld,
+	recordFrames,
+	releaseFrames,
+	sentFrames,
+	sentHolds,
+} from "./page-world.ts";
 
 describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("person-page", async (w, role) => {
@@ -37,6 +45,23 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a person's own page", { skip: BROWSER_SKIP }, () => {
+	// ERNDL-1476: the details' hold names the person's groups, so its first answer carries them.
+	it("holds Person naming their groups: no follow of its own", async () => {
+		const w = await pageWorld();
+		try {
+			const me = w.page.as.id;
+			await recordFrames(w.page);
+			await w.probe("person", { p: me });
+			await w.shows("[data-things-person-groups]");
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "things.person");
+			assert.ok(hold !== undefined);
+			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
+			assert.deepEqual(follows, []);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("shows You, Rename (the header follows by key) and the way to their sign-ins", async () => {
 		const w = await pageWorld();
 		try {

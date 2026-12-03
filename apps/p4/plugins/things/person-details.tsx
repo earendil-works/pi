@@ -17,9 +17,12 @@ import { RenameField } from "./rename-field.tsx";
 export function PersonDetails({ person }: { readonly person: string }) {
 	const me = useMe();
 	const admitted = me?.kind === "person" && (me.id === person || me.owner);
-	const ref = usePerson(admitted ? person : undefined);
+	const ref = usePerson(admitted ? person : undefined, GROUPS);
 	return ref === undefined ? null : <Details person={ref} />;
 }
+
+/** The person's hold names their groups: the first answer carries them. */
+const GROUPS = { follow: ["groups"] } as const;
 
 /** The details of the held person `person`. */
 function Details({ person }: { readonly person: Reference<typeof Person> }) {

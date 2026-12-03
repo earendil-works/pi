@@ -4452,6 +4452,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/open-request-waves.test.ts"],
 	},
 	{
+		rule: "ERNDL-1476: the group page's hold names its members (in a browser)",
+		file: `${T}/group-view.tsx`,
+		find: "useThingHold(Group, { group }, MEMBERS);",
+		replace: "useThingHold(Group, { group });",
+		tests: [`${T}/test/group-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
+		file: `${T}/person-details.tsx`,
+		find: "usePerson(admitted ? person : undefined, GROUPS);",
+		replace: "usePerson(admitted ? person : undefined);",
+		tests: [`${T}/test/person-view.test.ts`],
+	},
+	{
 		rule: "ERNDL-1476: a path Locate rejects lets go of the address's own objects (in a browser)",
 		file: `${T}/page-view.ts`,
 		find: 'const rejected = rows.kind === "denied" || (rows.kind === "ready" && !real);',

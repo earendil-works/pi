@@ -12,7 +12,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	onEveryPage,
+	type PageWorld,
+	pageWorld,
+	recordFrames,
+	releaseFrames,
+	sentFrames,
+	sentHolds,
+} from "./page-world.ts";
 
 /**
  * Kids put into `workspace` (Team by default; owners manage it), Leo in it by hand and through a provider and put in
@@ -47,6 +57,25 @@ describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await w.page.browser.evaluate(`document.querySelectorAll("[data-things-member]").length`), 1);
 		assert.equal(await w.gone("[data-things-add-member]"), role !== "owner");
 		assert.equal(await w.gone(`[data-things-member-remove="${leo}"]`), role !== "owner");
+	});
+});
+
+describe("a group's hold", { skip: BROWSER_SKIP }, () => {
+	// ERNDL-1476: the page's hold names the group's members, so its first answer carries them.
+	it("names its members: no follow of its own", async () => {
+		const w = await pageWorld({ role: "owner" });
+		try {
+			const { kids, leo } = await withKids(w);
+			await recordFrames(w.page);
+			await w.probe("group", { g: kids });
+			await w.shows(`[data-things-member="${leo}"]`);
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "things.group");
+			assert.ok(hold !== undefined);
+			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
+			assert.deepEqual(follows, []);
+		} finally {
+			await w.close();
+		}
 	});
 });
 
