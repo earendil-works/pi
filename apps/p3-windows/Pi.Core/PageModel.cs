@@ -141,7 +141,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	int showsSent;
 
 	/// <summary>
-	/// How many documents that count (the latest navigation's, no error page) committed in this web view.
+	/// How many documents became the window's in this web view: committed by the latest navigation (no error page), or
+	/// adopted when a replaced navigation's document stayed after the latest one ended without one (Adopt).
 	/// </summary>
 	int documentsCounted;
 

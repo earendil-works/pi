@@ -604,6 +604,22 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void ANewDocumentsFailureReplacesTheRecoveryStillPendingForTheOneBefore() => TestThread.Run(thread =>
+	{
+		// Astra, the fixes' re-review of round 7: document A fails twice, B commits and fails twice before A's recovery
+		// ran; one recovery signs in (B's), and the app does not end.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("A's"));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.NavigationCompleted(2, unreachable: false);
+		FailTwice(new InvalidOperationException("B's"));
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "one sign-in again");
+		Assert.AreEqual(0, view.Ended.Count);
+	});
+
+	[TestMethod]
 	public void ARecoveryADocumentAReplacedNavigationLeftOvertookIsDropped() => TestThread.Run(thread =>
 	{
 		// Astra, the fixes' review of round 7: navigation 2 commits while 3 is under way, 3 ends as a download, and 2's
