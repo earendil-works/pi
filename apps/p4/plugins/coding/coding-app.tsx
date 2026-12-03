@@ -11,6 +11,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	HostedView,
+	Settings,
 	type Target,
 	useMessages,
 	useViewOrder,
@@ -81,8 +82,8 @@ function Main({
 /**
  * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece, under a header with
  * its gear: a workspace's opens its settings screen in the app, a thing's its own Settings face; a person or a group
- * has none. A target whose order ends at Settings (no view) shows the gear alone. Asked with `~settings` (a workspace's
- * piece), it replaces it with the main area's.
+ * has none. A target whose order ends at Settings (a kind with no view) shows its Settings face under the header, as a
+ * page or a tab does. Asked with `~settings` (a workspace's piece), it replaces it with the main area's.
  */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
 	const { t } = useMessages(messages);
@@ -104,7 +105,13 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 					<ThingSettingsGear target={target} />
 				) : null}
 			</div>
-			{pick.kind === "loading" || pick.kind === "settings" ? null : pick.kind === "view" ? (
+			{pick.kind === "loading" ? null : pick.kind === "settings" ? (
+				target.kind === "workspace" || target.kind === "thing" ? (
+					<div className={styles.hosted} data-coding-hosted-settings="">
+						<Settings target={target} />
+					</div>
+				) : null
+			) : pick.kind === "view" ? (
 				<div className={styles.hosted} data-coding-hosted-view="">
 					<HostedView
 						onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}

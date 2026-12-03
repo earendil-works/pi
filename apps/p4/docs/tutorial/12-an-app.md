@@ -582,7 +582,7 @@ function Main({ root, path, focus, route }: {
     if (kind === SessionWorkspace.name) return <SessionFrame key={focus.workspace} session={focus.workspace} />;
     if (kind === Project.name) return <ProjectScreen key={focus.workspace} path={path} project={focus.workspace} />;
   }
-  return <HostedFocus route={route} target={focus} />;   // useViewOrder(target, { where: "tab" }), then HostedView
+  return <HostedFocus route={route} target={focus} />;   // its view by the order (HostedView), else <Settings>
 }
 ```
 

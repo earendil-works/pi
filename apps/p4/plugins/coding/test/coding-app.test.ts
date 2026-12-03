@@ -95,6 +95,29 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	// ERNDL-1504: the app drew an empty page under the gear for a thing whose kind has no view.
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`shows a focused thing with no view its Settings face in the app (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
+				const defaults = await w.store(
+					async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
+				);
+				await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=coding.app`));
+				await browser.wait(
+					`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
+				);
+				assert.equal(await browser.evaluate("location.search"), "?app=coding.app");
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
 	it("gives a thing with no view its own Settings face, not its workspace's (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
