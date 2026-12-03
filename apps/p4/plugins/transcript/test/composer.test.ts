@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT as context, type Party, type Reference, type Source 
 import { SessionAgent } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ProbeProvider, TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { AgentStore } from "../../sessions/store.ts";
 import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
@@ -141,7 +142,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 							kind: "sessions.session",
 							workspace: w.world.team,
 							name: "Running",
-							input: { model: { provider, model: "m1", thinking: "off" }, location: null },
+							input: { model: null, location: null },
 							by: BY,
 						},
 						ctx,
@@ -150,6 +151,16 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				const agent = await w.world.page.server.host.root(
 					async (ctx) =>
 						(await ctx.get(SessionAgent, { session: running, caller: w.world.caller })).answer.value!.agent,
+					context,
+				);
+				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness): its
+				// model is chosen in the agent thing's store, past the check of offered models (as the sessions plugin's walk).
+				await w.world.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(AgentStore, {})).setModel(
+							{ agent, model: { provider, model: "m1", thinking: "off" } },
+							ctx,
+						),
 					context,
 				);
 				await w.world.tick(agent, "stop", { party: w.world.party, workspace: running, gives: true });
