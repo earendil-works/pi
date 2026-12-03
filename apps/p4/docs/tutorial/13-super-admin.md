@@ -26,9 +26,9 @@ chapter replays Family's setup that way. Leo opens the same page and sees only h
 
 ## What Anna sees
 
-*Home (`/`) for the owner: the tree from Pi on the left; on the right two tabs, the coding app running as it is with
-Deploy fix open, and the coding tools' Who may. The coding tools are a bare row: Anna isn't let in on them, but she may
-set their ticks.*
+*Home (`/`) for the owner: the tree from Pi on the left; on the right two tabs, Deploy fix with its transcript and its
+checklist pane beside it, and the coding tools' Who may. The coding tools are a bare row: Anna isn't let in on them,
+but she may set their ticks.*
 
 ```mock
 <div class="win">
@@ -41,18 +41,18 @@ set their ticks.*
       <div class="row">&nbsp;&nbsp;<span class="badge k-notes">N</span> Groceries</div>
       <div class="row">&nbsp;&nbsp;<span class="badge k-workspace">W</span> Kids' corner</div>
       <div class="row">&nbsp;&nbsp;<span class="muted">▸ People</span></div>
-      <div class="row on"><span class="badge k-workspace">W</span> Coding</div>
+      <div class="row"><span class="badge k-workspace">W</span> Coding</div>
       <div class="row">&nbsp;&nbsp;<span class="badge k-login">L</span> OpenAI</div>
       <div class="row muted">&nbsp;&nbsp;<span class="badge">T</span> Coding tools <span class="chip">bare row</span></div>
       <div class="row">&nbsp;&nbsp;<span class="badge k-workspace">W</span> p3</div>
-      <div class="row">&nbsp;&nbsp;&nbsp;&nbsp;<span class="badge k-session">S</span> Deploy fix</div>
+      <div class="row on">&nbsp;&nbsp;&nbsp;&nbsp;<span class="badge k-session">S</span> Deploy fix</div>
       <div class="row">&nbsp;&nbsp;&nbsp;&nbsp;<span class="muted">▸ Archived</span></div>
       <div class="row">&nbsp;&nbsp;<span class="muted">▸ From above</span></div>
     </div>
     <div class="main">
-      <div class="row"><span class="chip">Coding ×</span> <span class="chip">Coding tools ×</span></div>
-      <div class="row"><b>Coding</b> <span class="btn">View</span><span class="btn">Settings</span> <span class="muted">View ▾</span></div>
-      <div class="row"><span class="muted">the coding app: its rail, Deploy fix with its transcript and checklist panes</span></div>
+      <div class="row"><span class="chip">Deploy fix ×</span> <span class="chip">Coding tools ×</span></div>
+      <div class="row"><b>Deploy fix</b> <span class="btn">View</span><span class="btn">Settings</span> <span class="muted">View ▾</span></div>
+      <div class="row"><span class="muted">Deploy fix's own view (its transcript), its checklist pane beside it: no app inside a tab</span></div>
       <div class="note">The address: /-/w.&lt;deploy-fix&gt;~v.transcript.session/&lt;checklist&gt;?app=admin.app. Back steps back through what Anna clicked, in the tab as full page.</div>
     </div>
   </div>
@@ -61,11 +61,11 @@ set their ticks.*
 
 ## The concept
 
-### Home, and one view on every workspace
+### Home and global apps
 
-**Problem.** Super Admin must be everyone's start, and on every workspace of every workspace kind, also of ones a
-plugin installs next year. A workspace kind's `views` (chapter 12) belong to that workspace kind only. **Example:** Anna
-opens `/`; later she works in Deploy fix inside the coding app and wants Super Admin on Deploy fix without leaving it.
+**Problem.** Super Admin must be one app at home and on any path: everyone's start, and reachable from wherever a
+person is, whatever workspace kinds the path holds. **Example:** Anna opens `/`; later she works in Deploy fix inside
+the coding app and wants Super Admin on Deploy fix without leaving it.
 **Rule:**
 - **`/` is home, drawn by an app:** Super Admin is a global app (`appView` with no `root`, id `admin.app`), the one
   the built-in plugins register, so home draws it for everyone unless the address names another app (`?app=`) or the
@@ -93,7 +93,8 @@ is: it uses only public lists and parts, so your app's own admin pane is built t
   - the workspaces right below the caller is present in or on their way through (`useWorkspace(ws)`'s `children`); an
     inert one is a level that opens nothing but its own children;
   - **Archived**, a fold: the archived workspaces right below the caller would be present in (`useArchived(ws)`), each
-    with Restore for a Link holder here. An archived workspace is unreadable until restored: its node doesn't open;
+    with Restore and Delete for a Link holder here. An archived workspace is unreadable until restored: its node
+    doesn't open;
   - its things: `useThings` for whoever is let in, the management listing `useManagedThings` for Hide, Link and Manage
     ticks holders (chapter 12), with bare rows (`letIn: false`) for things they aren't let in on. That is how Anna
     reaches the coding tools' Who may;
@@ -123,9 +124,10 @@ is: it uses only public lists and parts, so your app's own admin pane is built t
 
 ### Tabs in a pane grid
 
-**Problem.** Anna works on several things at once: the coding app, a session's transcript, a login's settings. An app
-must behave inside Super Admin as it really runs, its own panes included. **Rule:** the right side is `PaneLayout`, the
-pane grid every view uses (splits and tab groups when wide, chips when narrow), with **one tab per target**:
+**Problem.** Anna works on several things at once: a session's transcript, a login's settings, the coding tools' Who
+may. A view must behave inside Super Admin as it really runs, its own panes included. **Rule:** the right side is
+`PaneLayout`, the pane grid every view uses (splits and tab groups when wide, chips when narrow), with **one tab per
+target**:
 - a click on a node opens its tab or focuses it (Ctrl/⌘-click to the side: planned, ERNDL-1433); a tab closes only by
   hand, and a tab the address named stays closed once closed;
 - a tab is its target: View | Settings and the View menu change its face, never which tab it is, and each face keeps
@@ -351,7 +353,9 @@ function WorkspaceContent({ id, ws, present, child }: {
   const children = useWatch(ws.children);                 // whole, live: watching it is expanding the node
   const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
   // The People fold opens when the focused tab is a party seen from here.
-  const party = useAdminMark((marks) => marks.focused?.startsWith(`p.${id}.`) || marks.focused?.startsWith(`g.${id}.`));
+  const party = useAdminMark(
+    (marks) => marks.focused?.startsWith(`p.${id}.`) === true || marks.focused?.startsWith(`g.${id}.`) === true,
+  );
   return (
     <Stack align="stretch" data-admin-content={id}>
       {rows?.map(child)}
@@ -359,7 +363,7 @@ function WorkspaceContent({ id, ws, present, child }: {
         <>
           <Fold label="archived" marker={`archived.${id}`} reveal={false}><ArchivedRows id={id} ws={ws} /></Fold>
           <ThingsGroup id={id} ws={ws} />
-          <Fold label="people" marker={`people.${id}`} reveal={party === true}><PeopleRows id={id} /></Fold>
+          <Fold label="people" marker={`people.${id}`} reveal={party}><PeopleRows id={id} /></Fold>
         </>
       ) : null}
     </Stack>
@@ -422,6 +426,15 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
   useEffect(() => {
     if (grid !== stored) setStored(grid);
   }, [grid, stored, setStored]);
+  // The grid changes made before the next render compose: each starts from the one before (two tabs' faces resolved
+  // in one commit both stay). A render sets it to what the store and the address say then.
+  const current = useRef(grid);
+  current.current = grid;
+  const write = (change: (grid: AdminGrid) => AdminGrid) => {
+    const next = change(current.current);
+    current.current = next;
+    setStored(next);
+  };
   // ...
   return {
     // ...
@@ -433,7 +446,7 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
         if (how === "push") route.go({ kind: "tab", tab, face: focused.face }, piece);
         else route.replace({ kind: "tab", tab, face: focused.face }, piece);
       } else if (how === "push") go(tab, storedFace(state).face, piece);   // an unfocused one: focus it
-      else setStored({ ...grid, tabs: { ...grid.tabs, [key]: { ...state, piece } } });   // or storage only
+      else write((now) => withState(now, key, (kept) => ({ ...kept, piece })));      // or storage only
     },
     // ...
   };
@@ -469,7 +482,7 @@ renders `control.plugins`.
 - **The host decides where a piece lives:** the hosted view only calls `onPiece`. For the focused tab both kinds go to
   the address (and storage follows); for an unfocused one (two groups side by side) a push focuses it and writes the
   address, a replace updates storage only, without taking the focus.
-- **Nested grids:** a hosted view with panes of its own (the coding app, a session's view) puts its own `PaneLayout`
+- **Nested grids:** a hosted view with panes of its own (a session's view) puts its own `PaneLayout`
   inside the tab; drop targets belong to their own layout, so a drag never moves a session's pane into Super Admin's
   grid.
 - **"Not available" names nothing:** a denied tab's title is "Not available" too; no name, kind or icon of the target
@@ -503,18 +516,20 @@ tab. She copies the address to Leo: he gets his own grid with that one tab, as f
 
 **Anna picks Super Admin on Deploy fix.** Full page in the coding app on Deploy fix, she picks Super Admin in the app
 switcher: the page pushes `/w/<pi>/<coding>/<p3>/<deploy-fix>?app=admin.app`, the same path with the other app; the
-tree opens Pi, Coding and p3 down to Deploy fix, whose tab opens on its transcript, the face written in place. Back returns to the coding app. Clicking Deploy fix in the coding rail still opens the
-coding app: the rail keeps its own app.
+tree opens Pi, Coding and p3 down to Deploy fix, whose tab opens on its transcript, the face written in place. Back
+returns to the coding app. Clicking Deploy fix in the coding rail still opens the coding app: the rail keeps its own
+app.
 
 **Anna selects the coding tools in Coding.** She holds Manage ticks in Coding (she made it, and she is the owner), so
 the node's `useManagedThings` is ready and carries the coding tools as a bare row. Its tab shows only `ShareAndTicks`.
 She ✕es Bash in the row for Deploy fix's agent; the next time the harness calls the coding tools' part for Deploy fix,
 `bash` is no longer offered.
 
-**Anna archives Hello world.** In pi-mono's node she picks Archive on the session: `archiveWorkspace({ workspace: hello,
-archived: true })` on pi-mono, which she holds Link in. The row leaves pi-mono's list and appears in its Archived fold,
-live, with no count anywhere; its tab, if open, shows it "Not available" (archived is unreadable until restored), and
-Leo, who had it open, sees the same. Restore in the fold brings it back, and both tabs show it again.
+**Anna archives Deploy fix.** In p3's node she picks Archive on the session: `archiveWorkspace({ workspace:
+deployFix, archived: true })` on p3, which she holds Link in. The row leaves p3's list and appears in its Archived
+fold, live, with no count anywhere; its tab, if open, shows it "Not available" (archived is unreadable until
+restored), and anyone else who had it open sees the same. Restore in the fold brings it back, and every such tab shows
+it again.
 
 **Leo opens `/`.** His tree starts at Pi, which he holds inert: its level lists Family (through Kids) and Coding (by
 name), nothing else. In Family, its `children` list Kids' corner and Weekly shop but not Birthday: he is hidden there,

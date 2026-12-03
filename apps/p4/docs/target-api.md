@@ -3363,7 +3363,7 @@ address, desktop and phone alike:
 | close a tab or a pane (the focus goes to the next, else the host's start) | no step: replaced |
 | write what draws into an address lacking it (`?app=` or `?view=`), fall back from a malformed piece | no step: replaced |
 | open tree nodes, drag, resize, collapse the tree | nothing |
-| open a phone tree level (`w.<ws>~tree`, `~above`, `~people`, `~archived`) | a step |
+| open a phone tree level (`w.<ws>~tree`, a screen of its own) | a step |
 | a phone tree level's address opened at desktop width | replaced: Super Admin's address without a tab, that node opened and selected |
 | a tab's or pane's target is revoked or gone | nothing: it shows "Not available" and stays until closed; Back to a closed tab reopens it |
 | a target the page showed at an address moves (it or a workspace above it), seen open or on a Back or Forward to that entry | no step: the entry replaced with the target's new path, `?view=` and the piece kept, `?app=` kept while its root kind is still on the path or the app is global, else dropped with its piece and resolved there; the page remembers the paths it showed each target at for the document's life, so a reload, another tab or a cold link to the old path is "Not available" (ERNDL-1343, planned) |
