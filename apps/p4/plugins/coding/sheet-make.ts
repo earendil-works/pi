@@ -1,5 +1,5 @@
-// A make from a sheet (the new-session and New project sheets): one make at a time (a second submit while one is out
-// is ignored, and `pending` says so for the button), its failure kept as the sheet's error, and the navigation to what
+// A make from a sheet (the new-session and New project sheets): one make at a time (`pending` while one is out, which
+// the sheet's submit is held by), its failure kept as the sheet's error, and the navigation to what
 // it made only while the sheet that asked it is still open: a make that finishes after Back, or after another
 // navigation closed the sheet, moves the page nowhere (what it made stays, listed where it was made).
 
@@ -14,14 +14,13 @@ export type SheetMade = (context: Context) => Promise<string>;
 export type SheetMake = {
 	readonly pending: boolean;
 	readonly error: string | undefined;
-	/** Makes with `make` unless a make is out, then goes to its address if the sheet is still open. */
+	/** Makes with `make`, then goes to its address if the sheet is still open. */
 	run(make: SheetMade): void;
 };
 
 /** The make of a sheet that is `open` now (see the file's head). */
 export function useSheetMake(open: boolean): SheetMake {
 	const action = useAction();
-	const out = useRef(false);
 	const current = useRef(open);
 	current.current = open;
 	useEffect(
@@ -34,15 +33,11 @@ export function useSheetMake(open: boolean): SheetMake {
 		pending: action.pending,
 		error: action.error,
 		run: (make) => {
-			if (out.current) return;
-			out.current = true;
+			// `pending` holds the sheet's submit back from the first render after this call (an event re-renders before the
+			// next one is handled), so a second submit never gets here while a make is out.
 			action.run(async (ctx) => {
-				try {
-					const path = await make(ctx);
-					if (current.current) navigate(path);
-				} finally {
-					out.current = false;
-				}
+				const path = await make(ctx);
+				if (current.current) navigate(path);
 			});
 		},
 	};

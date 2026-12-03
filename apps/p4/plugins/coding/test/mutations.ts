@@ -133,9 +133,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "one make at a time from a sheet",
-		file: `${C}/sheet-make.ts`,
-		find: "if (out.current) return;",
-		replace: "",
+		file: `${C}/project-make.tsx`,
+		find: `const ready = folder.startsWith("/") && !blocked;`,
+		replace: `const ready = folder.startsWith("/");`,
 		tests: [`${C}/test/sheet-make.test.ts`],
 	},
 	{

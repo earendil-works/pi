@@ -32,6 +32,24 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("expands a level the first time the path reaches it (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding]));
+			await browser.wait(`${expandedOf(w.p3)} === "false"`);
+			await browser.click(`[data-coding-row='${w.p3}']`);
+			await browser.wait(`document.querySelector("[data-coding-project='${w.p3}']") !== null`);
+			await browser.wait(`${expandedOf(w.p3)} === "true"`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`),
+				true,
+			);
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("keeps the project the person was in expanded when they open a session outside it (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
