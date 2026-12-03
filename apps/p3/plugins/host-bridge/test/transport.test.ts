@@ -138,6 +138,17 @@ describe("the framed transport", () => {
 		);
 	});
 
+	it("sends a hello to the shell's origin once it is known", () => {
+		// Astra, review of ERNDL-1084's migration, round 30: a restored document's hello still went to any origin.
+		transport.send(message("hello"));
+		receive(HELLO);
+		transport.send(message("hello"));
+		assert.deepEqual(sent, [
+			{ kind: "hello", to: "*" },
+			{ kind: "hello", to: SHELL },
+		]);
+	});
+
 	it("never says a restored document's first visit's bye after its next hello", () => {
 		// Astra, review round 1 (`restored.mjs`): hidden after hello, before the shell's hello, then restored.
 		for (const kind of ["hello", "appearance", "route", "bye", "hello", "appearance", "route"] as const)

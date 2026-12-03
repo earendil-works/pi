@@ -1069,6 +1069,28 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 			assert.equal(left, 0);
 		});
 
+		it("is answered no more once the app's next hello does not name pointer, also for a resting pointer", async () => {
+			// Astra, review of ERNDL-1084's migration, round 30: the resting pointer's looks went on after the
+			// capability was withdrawn, and a change under it was answered.
+			await open(areas(DESKTOP.width));
+			await ready();
+			await place(
+				`Object.assign(document.createElement("button"), { id: "resting" })`,
+				"left: 590px; top: 10px; width: 20px; height: 20px",
+			);
+			await move({ x: 600, y: 20 });
+			await answered("control !== null");
+			await browser.evaluate(
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "hello", version: 1, sequence: ++window.__sequence, values: window.__current, capabilities: [] } }))`,
+			);
+			await ready(2);
+			const before = await answers();
+			await browser.evaluate(`document.getElementById("resting").remove()`);
+			await frames(4);
+			await settled();
+			assert.equal(await answers(), before, "no answer after the capability went");
+		});
+
 		it("is answered before the first ready once the values came", async () => {
 			// An app may give the resting pointer right after its hello (ERNDL-1474: again after each hello it sends).
 			await open(areas(DESKTOP.width), DESKTOP, { pointerAtStart: { x: 600, y: 20 } });

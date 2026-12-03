@@ -157,6 +157,9 @@ class PageBridge {
 		this.#owed = true;
 		if (sequence > this.#sequence) this.#apply(values, sequence, origin);
 		else this.#settle();
+		// A host that no longer names `pointer` gets no answer more, also not for a pointer that rests (Astra, review of
+		// ERNDL-1084's migration, round 30); one that names it again gives the pointer again.
+		if (!this.#speaks("pointer")) this.#started?.controls.stop();
 		if (!this.#speaks("route")) {
 			this.#route?.stop();
 			this.#route = undefined;

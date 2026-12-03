@@ -2774,7 +2774,7 @@
 			send: (message) => {
 				if (message.kind === "hello") {
 					waiting.clear();
-					post(message, "*");
+					post(message, origin ?? "*");
 				} else if (origin !== void 0) post(message, origin);
 				else if (message.kind === "bye") waiting.clear();
 				else {
@@ -2917,6 +2917,7 @@
 			this.#owed = true;
 			if (sequence > this.#sequence) this.#apply(values, sequence, origin);
 			else this.#settle();
+			if (!this.#speaks("pointer")) this.#started?.controls.stop();
 			if (!this.#speaks("route")) {
 				this.#route?.stop();
 				this.#route = void 0;
