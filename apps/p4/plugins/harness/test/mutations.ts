@@ -411,6 +411,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sessions/test/worker.test.ts"],
 	},
 	{
+		rule: "the runner's idle stop never stops an ending worker",
+		file: "plugins/runner/worker.ts",
+		find: "\t\t\t\tif (runtime.value.ending) return false;\n",
+		replace: "",
+		tests: RUNTIME,
+	},
+	{
 		rule: "§1.4: busy while a sleep is armed",
 		file: `${H}/runtime.ts`,
 		find: "now || at !== undefined",

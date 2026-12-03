@@ -72,8 +72,9 @@ session workers           one process per session: host at Session({ id }), its 
   wrap that adapts the link keeps the inner start's `refused`, called on its own object. The `runner` plugin forks
   one process per session, its directory `<data directory>/workers/<session id>` (ids are the sessions plugin's UUIDs). A worker
   stops itself once it was idle for its idle time (the runner's worker facet: no holds, calls, jobs or lingering
-  objects, and every `WorkerBusy` count 0; the harness contributes "a run is active or a Durable sleep armed"); its
-  store's commits settle first. A runner's `stored(context)` and `remove(id, context)` let their caller go at its
+  objects, and every `WorkerBusy` count 0; the harness contributes "a run is active or a Durable sleep armed"), never
+  once it is ending (`WorkerRuntime.ending`: its end stops it, once what it owes is done); its store's commits settle
+  first. A runner's `stored(context)` and `remove(id, context)` let their caller go at its
   context's abort while their work goes on, and delete nothing after it, so a caller never waits on a replaced runner.
   A crashed worker fails its session until `retry` or an apply. Whenever the runner the route uses changes (the
   server's start, a reload of the runner plugin, a wrap's change), the sessions plugin's start pass sweeps the data of

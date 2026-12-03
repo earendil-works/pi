@@ -43,6 +43,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
 import { type HarnessWorld, harnessWorld, type WorldOptions } from "../../harness/test/world.ts";
+import runnerWorker from "../../runner/worker.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
 import { OwnAgent, type Report, SessionStart } from "../contract.ts";
 import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
@@ -742,6 +743,64 @@ describe("an archive freezes the session's work", () => {
 			(count) => count === 1,
 		);
 		assert.deepEqual(stops, [true], "one stop, once Durable closed");
+	});
+
+	// Astra, ERNDL-1250 worker-end recheck: the runner's idle stop saw the ending worker idle (no holds, calls, jobs,
+	// nothing busy) and stopped it while Durable's close still joined a task.
+	it("is not stopped by the runner's idle stop while it ends: the end stops it once the join is done", async () => {
+		holdingAnew();
+		const session = await s.session("Robot");
+		const idleMs = 50;
+		const worker = await harnessWorld(context, {
+			session: false,
+			sessionId: session,
+			server: s.n.host,
+			idleMs,
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				{ name: "test.parts", facet: parts },
+				{ name: "@earendil-works/p4-runner", facet: runnerWorker },
+			],
+		});
+		w = worker;
+		s.current.set(session, worker.host.incarnation);
+		const harness = await worker.harness(context);
+		const settings = await worker.host.registry(SessionSettings, context);
+		const harnesses = await worker.host.registry(SessionHarness, context);
+		const busy = await worker.host.registry(WorkerBusy, context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Holder, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await holding.entered.promise;
+		const reload = worker.reload("@earendil-works/p4-harness", context);
+		try {
+			await holding.cancelled.promise;
+			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await until(settings, (value) => value?.ended === true, within("the end", context));
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await until(settings, (value) => value?.ended === false, within("the restore", context));
+			// Nothing on the worker is busy or held any more; several idle times pass while the join holds.
+			await eventually(
+				() => {
+					const { references, calls, jobs, lingering } = worker.host.activity.value;
+					return references + calls + jobs + lingering + busy.value;
+				},
+				(count) => count === 0,
+			);
+			await new Promise((resolve) => setTimeout(resolve, idleMs * 5));
+			assert.equal(worker.closes(), 0, "no stop while the end owes the join");
+		} finally {
+			holding.release.resolve();
+			await reload;
+		}
+		await eventually(
+			() => worker.closes(),
+			(count) => count === 1,
+		);
+		assert.equal(holding.runs, 1);
 	});
 
 	// Astra, ERNDL-1250 end-join recheck: a failed open's cleanup ran under the opening's context; cancelled by the

@@ -56,6 +56,7 @@ import {
 	type Tx,
 	thingHarness,
 	WorkerBusy,
+	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { collected, eventually, within } from "../../../test/until.ts";
 import runnerWorker from "../../runner/worker.ts";
@@ -1395,6 +1396,34 @@ const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, nul
 });
 
 describe("the runner's idle stop", () => {
+	// Astra, ERNDL-1250 worker-end recheck: the idle stop's timer, armed before the worker started ending, fired and
+	// stopped it while its end still owed a step; an idle worker that isn't ending still stops.
+	it("never stops an ending worker, a timer armed before the end included: the end stops it; an idle one stops", async () => {
+		const idleMs = 100;
+		world = await harnessWorld(context, { session: false, idleMs, facets: [RUNNER] });
+		await world.harness(context);
+		const runtime = (await world.host.registry(WorkerRuntime, context)).value;
+		// Idle from the start (nothing held or busy): the idle stop's timer is armed; the end comes before it fires.
+		const step = Promise.withResolvers<void>();
+		runtime.atEnd(() => step.promise);
+		runtime.end();
+		await settledFor(idleMs * 5);
+		assert.equal(world.closes(), 0, "the idle stop stood down: the end owes its step");
+		step.resolve();
+		await eventually(
+			() => world!.closes(),
+			(count) => count === 1,
+		);
+		// The control: an idle worker that isn't ending stops after its idle time.
+		await world.close(context);
+		world = await harnessWorld(context, { session: false, idleMs, facets: [RUNNER] });
+		await world.harness(context);
+		await eventually(
+			() => world!.closes(),
+			(count) => count === 1,
+		);
+	});
+
 	it("waits while a sleep is armed, and stops the worker once none is", async () => {
 		const plugin = defineFacet((_host, self) =>
 			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper] })]),
