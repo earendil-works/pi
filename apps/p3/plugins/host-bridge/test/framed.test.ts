@@ -130,7 +130,7 @@ import { Http } from "@earendil-works/p3/v1/server";
 export default defineFacet((host) => contribute(host, "framer.http", (self) => self.contribute(Http, { framers: ${JSON.stringify([shellOrigin, origin])}, csp: { "frame-src": ["'self'"] } })));
 `,
 		);
-		await until(t.plugins, (state) => state.set, within("the framer seen", context, 10_000));
+		await until(t.plugins, (state) => state.set, within("the framer seen", context));
 		await t.apply(context);
 		browser = await Browser.start();
 		await browser.signIn(origin, await t.cookie(context));
@@ -559,7 +559,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 				file,
 				`${await readFile(file, "utf8")}\n(globalThis as { __applied?: boolean }).__applied = true;\n`,
 			);
-			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
+			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context));
 			await t.apply(context);
 			await browser.wait(
 				`window.__got.filter(({ from, data }) => from === "frame" && data.message.kind === "hello").length === 2`,

@@ -585,7 +585,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 			const me = await until(
 				(await bounded(client.get(Me, {}, context), "Me")).me,
 				() => true,
-				within("Me", context, WAIT_MS),
+				within("Me", context),
 			);
 			assert.deepEqual(me, { kind: "person", id: owner.person, name: owner.name, owner: true });
 			const held = t.host.references(Me);
