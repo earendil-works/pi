@@ -104,13 +104,19 @@ shot() {
 		qemu)
 			# QEMU's monitor reads a path from its own working directory and splits one with a space: it writes to an
 			# absolute path of this run's own, moved into place once it is there (another command may write $file
-			# meanwhile); its folder goes on exit.
-			SHOT_DIR=$(mktemp -d /tmp/pi-vm-shot.XXXXXX)
-			trap 'rm -rf "$SHOT_DIR"' EXIT
-			printf 'screendump %s -f png\n' "$SHOT_DIR/screen.png" | nc -U "$QEMU_DIR/monitor.sock" -w 1 >/dev/null || true
-			for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$SHOT_DIR/screen.png" ] && break; sleep 0.3; done
-			[ -s "$SHOT_DIR/screen.png" ] || { echo "shot: QEMU wrote no screenshot" >&2; exit 1; }
-			mv "$SHOT_DIR/screen.png" "$file" ;;
+			# meanwhile); its folder is removed either way (no EXIT trap: a command holding the VM's lock keeps its own).
+			local dir
+			dir=$(mktemp -d /tmp/pi-vm-shot.XXXXXX)
+			printf 'screendump %s -f png\n' "$dir/screen.png" | nc -U "$QEMU_DIR/monitor.sock" -w 1 >/dev/null || true
+			for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$dir/screen.png" ] && break; sleep 0.3; done
+			if [ -s "$dir/screen.png" ]; then
+				mv "$dir/screen.png" "$file"
+				rm -rf "$dir"
+			else
+				rm -rf "$dir"
+				echo "shot: QEMU wrote no screenshot" >&2
+				exit 1
+			fi ;;
 		parallels)
 			prlctl capture "$PRL_VM" --file "$file" >/dev/null ;;
 	esac
