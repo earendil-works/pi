@@ -1525,8 +1525,8 @@ builds it.
 
 194. Its World views are 206's Selections (`defineSelection`, `useSelection`), without `keep`. DECIDED (Mario,
      2026-12-02: "useSessionRows no, we have too many of these helpers i hate them", and on who sees a
-     session's activity: presence, option (a); built with [ERNDL-1276 p4: sessions in lists: read marks, unread and
-     status marks over World views](https://linear.app/earendil/issue/ERNDL-1276)): **a sidebar reads sessions as World
+     session's activity: presence, option (a); built with [ERNDL-1276 Sessions in lists: read marks, unread and
+     status marks over Selections](https://linear.app/earendil/issue/ERNDL-1276)): **a sidebar reads sessions as World
      rows; presence shows a session's activity.** Supersedes 161's `SessionRows` part, 167's marking-read and pins parts
      and 169's session lists' end flags.
      - **No session list of the sessions plugin's own:** `SessionRows`, `SessionRowsOf`, `SessionRow`, `ShellRow`,

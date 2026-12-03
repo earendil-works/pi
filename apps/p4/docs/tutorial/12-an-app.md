@@ -4,7 +4,7 @@ This chapter teaches the coding app as decided: no seeds, Coding's coding tools 
 own commit (target §8, "Things a workspace is made with"), everything else people make ([ERNDL-1275 p4: Coding app: the
 coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail
 over Selections, with read marks and pins as marks and no shell rows (the read mark and the status mark built by
-[ERNDL-1276 Sessions in lists: marks, unread, status over
+[ERNDL-1276 Sessions in lists: read marks, unread and status marks over
 Selections](https://linear.app/earendil/issue/ERNDL-1276); the rail [ERNDL-1277 p4: Coding app: the
 rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4:
 kinds declare no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404),

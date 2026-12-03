@@ -2896,7 +2896,7 @@ Pi
 
 ### Sessions in lists
 
-[ERNDL-1276 Sessions in lists: marks, unread, status over
+[ERNDL-1276 Sessions in lists: read marks, unread and status marks over
 Selections](https://linear.app/earendil/issue/ERNDL-1276) builds the read mark and the status mark; the rail itself is
 [ERNDL-1277 p4: Coding app: the rail](https://linear.app/earendil/issue/ERNDL-1277) (planned); the Selections it reads
 are section 14's. It replaces this document's earlier design, never built: the sessions plugin's own lists

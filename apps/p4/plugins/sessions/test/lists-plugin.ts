@@ -1,7 +1,7 @@
 // A sidebar's plugin as the sessions' list tests load it (target §20, "Sessions in lists"): its own pin mark
 // (`test.pinned`) and two Selections over sessions, the active ones anywhere below (working or failed, unread for the
-// viewer, or pinned) and those right in a workspace, each newest first. Nothing of it is the sessions plugin's: what any
-// sidebar writes with the things layer's helpers, `ReadAt` and `SessionSummary`.
+// viewer, or pinned) and those right in a workspace, each newest first. Nothing of it is the sessions plugin's: what
+// any sidebar writes with the things layer's helpers, `ReadAt` and `SessionSummary`.
 
 import {
 	anyOf,

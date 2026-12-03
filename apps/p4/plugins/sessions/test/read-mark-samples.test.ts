@@ -90,8 +90,10 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	},
 	{
 		name: "the recipe's mark that only rises",
-		code: () =>
-			`const mark = (workspace, tally, shown, SeenAt) => {\n${cut("recipes.md", "action.run((ctx) =>", ");", "export const SeenAt")}\n}`,
+		code: () => {
+			const body = cut("recipes.md", "action.run((ctx) =>", ");", "export const SeenAt");
+			return `const mark = (workspace, tally, shown, SeenAt) => {\n${body}\n}`;
+		},
 		call: "(session, value) => mark(session, session, value, ReadAt)",
 	},
 ];
@@ -143,7 +145,7 @@ async function stored(): Promise<unknown> {
 
 describe("the docs' read-mark samples", () => {
 	for (const sample of SAMPLES) {
-		it(`${sample.name}: another device read further is done, a newer answer stored, another refusal the action's`, async () => {
+		it(`${sample.name}: read further elsewhere is done, newer stored, another refusal the action's`, async () => {
 			assert.equal(await run(sample, session, 900), undefined);
 			assert.equal(await stored(), 1200);
 			assert.equal(await run(sample, session, 1500), undefined);

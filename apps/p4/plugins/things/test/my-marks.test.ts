@@ -295,7 +295,7 @@ describe("a rising mark", () => {
 		assert.equal(seen(), 1200);
 	});
 
-	it("is decided at the write's turn: a stale set racing a higher one never lowers it, whichever commits first", async () => {
+	it("is decided at the write's turn: a stale set racing a higher one never lowers it", async () => {
 		const ada = await person("Ada", pi);
 		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 });
 		for (let round = 0; round < 10; round++) {

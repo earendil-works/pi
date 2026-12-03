@@ -1,12 +1,12 @@
 // Sessions in lists (target §20, "Sessions in lists"; ERNDL-1276), over a real server with the agent thing and a
 // sidebar plugin's Selections (`lists-plugin.ts`): a session's row carries its facts and summary, which follow its
 // worker's reports live (a report moves it in a `touchedAt` Selection), and no list starts a worker; unread is the
-// viewer's read mark (`ReadAt`) before the summary's `answeredAt`, the same in a Selection and a level's children and on
-// two screens, never for a session never marked, never from another person's mark; the read mark only rises; a person
-// present sees a session's row and activity without a tick on its agent thing, a private session has no row for them,
-// and no longer present (people from above hidden) its rows leave live; a mark on a session they aren't present in is
-// refused as one that doesn't exist; archived sessions leave every list and come back restored with their facts and
-// marks.
+// viewer's read mark (`ReadAt`) before the summary's `answeredAt`, the same in a Selection and a level's children and
+// on two screens, never for a session never marked, never from another person's mark; the read mark only rises; a
+// person present sees a session's row and activity without a tick on its agent thing, a private session has no row for
+// them, and no longer present (people from above hidden) its rows leave live; a mark on a session they aren't present
+// in is refused as one that doesn't exist; archived sessions leave every list and come back restored with their facts
+// and marks.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -143,7 +143,7 @@ function presence(row: ChildRow | undefined) {
 }
 
 describe("a session's row", () => {
-	it("carries its facts and summary, which follow its reports live; a report moves it up; no list starts a worker", async () => {
+	it("carries its facts and summary, live: a report moves it up; no list starts a worker", async () => {
 		const leo = await s.n.person("Leo", team);
 		const [a, b] = [await s.session("A", {}, project), await s.session("B", {}, project)];
 		await report(a, { lastMessage: 100, answeredAt: 100 });
@@ -177,7 +177,7 @@ describe("a session's row", () => {
 });
 
 describe("unread", () => {
-	it("is the viewer's read mark before the newest answer, in a Selection and a level's children, on two screens", async () => {
+	it("is the read mark before the newest answer, in a Selection and a level, on two screens", async () => {
 		const leo = await s.n.person("Leo", team);
 		const ann = await s.n.person("Ann", team);
 		const notes = await s.session("Release notes", {}, project);
@@ -266,7 +266,7 @@ describe("unread", () => {
 });
 
 describe("who sees a session's row", () => {
-	it("anyone present, with its activity, without a tick on its agent thing; a private session has no row; no longer present, the rows leave live", async () => {
+	it("anyone present, with its activity and no tick needed; no row for a private one; leaves live", async () => {
 		const leo = await s.n.person("Leo", team);
 		const shut = await s.session("Shut", {}, project);
 		const hidden = await s.session("Private", { shared: false }, project);

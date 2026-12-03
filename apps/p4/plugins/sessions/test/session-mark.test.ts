@@ -37,7 +37,11 @@ async function setRead(w: PageWorld, session: string, value: number): Promise<vo
 async function markIn(w: PageWorld, id: string): Promise<{ status: string; name: string | null; hidden: boolean }> {
 	return (await w.page.browser.evaluate(`(() => {
 		const mark = document.querySelector('[data-row="${id}"] [data-session-mark]');
-		return { status: mark.dataset.sessionMark, name: mark.getAttribute("aria-label"), hidden: mark.getAttribute("aria-hidden") === "true" };
+		return {
+			status: mark.dataset.sessionMark,
+			name: mark.getAttribute("aria-label"),
+			hidden: mark.getAttribute("aria-hidden") === "true",
+		};
 	})()`)) as { status: string; name: string | null; hidden: boolean };
 }
 
