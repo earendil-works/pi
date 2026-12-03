@@ -5,7 +5,8 @@
 // leaves it out, so an inherited compaction stays). The choices' map is made again only when the list changes, so a
 // change of the defaults alone keeps it and the harness applies no conversation's entry again. `ended` once `OwnAgent`
 // is denied: the session is no workspace of the World (archived or removed), so its work ends, keeping the choices last
-// followed; admitted again (restored), it follows them again. `undefined` until the agent thing's row is there and
+// followed, and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it; admitted again
+// (restored), it follows them again for whoever reads them, while the session's next worker does the work. `undefined` until the agent thing's row is there and
 // both are known.
 
 import {
@@ -66,6 +67,8 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
 				leave?.(LEFT);
 				if (state.kind === "failed" && state.cause.kind === "denied") {
 					published.set({ ...(followed ?? NOTHING_CHOSEN), ended: true });
+					// The end is the worker's, at once and for good: a restore before the harness saw it erases nothing.
+					runtime.value.end();
 				}
 			};
 			try {

@@ -8,10 +8,11 @@
 // or an armed sleep (`wakeups.ts`; Durable §5.6: without the server taking over its wakes, the process that sleeps
 // stays up and wakes the sleep itself). Once the session's work ended (`SessionSettings.ended`: archived or removed)
 // it freezes the work: it closes Durable (no invocation runs once that resolved; the tasks it stopped are written back
-// as pending, no outcome; queued inputs kept) and stops the worker, as one step the worker runtime owns
-// (`WorkerRuntime.end`: no reload or object's end cancels it, and the worker takes no reload from it on). From then on
-// nothing on this worker touches Durable, a restore meanwhile included (`closing`, the runtime's latch, which readers of
-// the open harness see too): a worker started after the restore opens Durable again and resumes where it was.
+// as pending, no outcome; queued inputs kept) and stops the worker: it ends the worker (`WorkerRuntime.end`, as the
+// sessions plugin's follower does when it sees the end first), and its close is the end's step it registered at its
+// open (`atEnd`: no reload or object's end cancels it). From the end on nothing on this worker starts or touches
+// Durable, a restore meanwhile included (`closing`, the runtime's latch, which readers of the open harness see too): a
+// worker started after the restore opens Durable again and resumes where it was.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -82,6 +83,9 @@ type Opened = {
 	readonly cancel: () => void;
 };
 
+/** Why an ending worker's harness opens nothing. */
+const ENDING = new Error("harness: the worker is ending");
+
 /** The harness object's setup (`contribute(host, "harness.runtime", harnessRuntime)`). */
 export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const runtime = self.registry(WorkerRuntime);
@@ -111,22 +115,41 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const over = (): boolean => closing() || ended.value;
 	/** What the session object answers: the holding last applied; withdrawn, its workspace only (no things kept). */
 	let held: Holding | undefined;
+	/** Ends what `opened` holds: the parts' watches and effects, the wakeups, Durable (the join), the session object. */
+	const shut = async ({ durable, parts, session, cancel }: Opened, context: Context): Promise<void> => {
+		wakeups.close();
+		parts.close();
+		await durable.close(context);
+		session.release();
+		cancel();
+	};
 	const opened = self.open(
-		(opening) =>
-			// An ending worker opens no Durable: what it owed is closing, and its session's next worker reopens it.
-			closing()
-				? Promise.reject(new Error("harness: the worker is ending"))
-				: open(
-						runtime.value,
-						{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
-						opening,
-					),
-		async ({ durable, parts, session, cancel }, _reason, context) => {
-			wakeups.close();
-			parts.close();
-			await durable.close(context);
-			session.release();
-			cancel();
+		async (opening) => {
+			// An ending worker opens no Durable: its session's next worker reopens it.
+			if (closing()) throw ENDING;
+			const now = await open(
+				runtime.value,
+				{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
+				opening,
+			);
+			// Ended while it opened (a restore since erases nothing): what opened closes, and nothing of it starts.
+			if (closing()) {
+				await shut(now, opening);
+				throw ENDING;
+			}
+			// Shut once: by the worker's end (whoever ends the worker; a step no reload or object's end cancels), or at
+			// this object's end, which then waits for the same.
+			let shutting: Promise<void> | undefined;
+			const once = (context: Context): Promise<void> => {
+				shutting ??= shut(now, context);
+				return shutting;
+			};
+			const unregister = runtime.value.atEnd(once);
+			return { ...now, unregister, once };
+		},
+		async (value, _reason, context) => {
+			value.unregister();
+			await value.once(context);
 		},
 	);
 	/**
@@ -134,6 +157,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 * change nothing for the inputs they were given last).
 	 */
 	const apply = (): void => {
+		// Nothing starts once the work ended (no part is given, no effect runs).
+		if (over()) return;
 		const now = holding.value;
 		if (now === null) {
 			if (held !== undefined) held = { workspace: held.workspace, things: NO_THINGS };
@@ -205,17 +230,11 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		await ready(ctx);
 		if (!over()) wakeups.resumed();
 	});
-	// The end freezes the work (Durable's close, not an abort: an abort enables scheduling first, so a paused harness
-	// would start work at the end) and ends the worker; a restore starts a new one, which resumes. The worker runtime
-	// owns the step: what it needs is taken now, before a reload could withdraw this object.
+	// The end freezes the work (Durable's close, registered as the worker's end step at the open, not an abort: an
+	// abort enables scheduling first, so a paused harness would start work at the end) and ends the worker, as whoever
+	// sees the end first does (the sessions plugin's follower, as it publishes it); a restore starts a new one.
 	self.on(ended, ({ value: now }) => {
-		if (!now || closing()) return;
-		const { durable, parts } = opened.value;
-		runtime.value.end(async (context) => {
-			wakeups.close();
-			parts.close();
-			await durable.close(context);
-		});
+		if (now) runtime.value.end();
 	});
 	/** Refuses a send once the session's work ended. */
 	const refuseEnded = (): void => {

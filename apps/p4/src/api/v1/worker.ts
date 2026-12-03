@@ -155,12 +155,18 @@ export type WorkerRuntime = {
 	 */
 	close(): void;
 	/**
-	 * Ends the worker for good, as one step no plugin reload or object's end cancels (the session's work ended): from
-	 * the call on it is `ending` (it takes no plugin reload or apply, and code that would start work reads the latch and
-	 * starts none), `step` runs under the worker's own context (what the end owes before the process goes: a store's
-	 * join), and then the worker stops as `close` does, also when `step` failed (reported). A second call does nothing.
+	 * Ends the worker for good (the session's work ended), whoever sees that first: from the call on it is `ending` (it
+	 * takes no plugin reload or apply, and code that would start work reads the latch and starts none); the steps
+	 * registered with `atEnd` run under the worker's own context, which no plugin reload or object's end cancels (what
+	 * the end owes before the process goes: a store's join), and once each settled (a throw or a rejection reported) the
+	 * worker stops as `close` does. A second call does nothing.
 	 */
-	end(step: (context: Context) => Promise<void>): void;
+	end(): void;
+	/**
+	 * Registers `step` for the worker's end (see `end`); the returned function takes it back (its owner ended first). A
+	 * step registered once the worker is ending never runs: check `ending` first.
+	 */
+	atEnd(step: (context: Context) => Promise<void>): () => void;
 	/** Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one. */
 	readonly ending: boolean;
 };

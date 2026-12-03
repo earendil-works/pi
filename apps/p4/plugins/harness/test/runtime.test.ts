@@ -696,6 +696,67 @@ describe("the session's work ended", () => {
 		});
 	}
 
+	// Astra, ERNDL-1250 worker-end recheck: the end step and the harness's own close each stopped a part's `again`.
+	it("ends a running part effect at the end and stops each part's again subscription once", async () => {
+		const Effects = defineThing("test.effects", { version: 1, ticks: {}, input: obj({}) });
+		const started = Promise.withResolvers<void>();
+		const cancelled = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		let runs = 0;
+		let stops = 0;
+		world = await harnessWorld(context, {
+			settings: SETTINGS,
+			holding: holdingOf({ [Effects.name]: [] }),
+			facets: [
+				partFacet("test.effects", Effects, () => ({
+					again: () => () => void stops++,
+					effect: async (_effects, ctx) => {
+						runs++;
+						started.resolve();
+						await untilAborted(ctx);
+						cancelled.resolve();
+						await finish.promise;
+					},
+				})),
+			],
+		});
+		try {
+			await world.harness(context);
+			await started.promise;
+			world.settle({ ...SETTINGS, ended: true });
+			await cancelled.promise;
+			// Restored and given again while it ends: nothing starts.
+			world.settle(SETTINGS);
+			world.hold(holdingOf({ [Effects.name]: [] }));
+			finish.resolve();
+			await eventually(
+				() => world!.closes(),
+				(count) => count === 1,
+			);
+			await world.stop(context);
+			assert.deepEqual([runs, stops], [1, 1]);
+		} finally {
+			finish.resolve();
+		}
+	});
+
+	// Astra, ERNDL-1250 worker-end recheck: a worker whose session had ended before it started still started a part's
+	// effect (a part's migration) on that harness.
+	it("starts no part effect when the work has ended before the harness opened", async () => {
+		const Effects = defineThing("test.effects", { version: 1, ticks: {}, input: obj({}) });
+		let calls = 0;
+		world = await harnessWorld(context, {
+			settings: { ...SETTINGS, ended: true },
+			holding: holdingOf({ [Effects.name]: [] }),
+			facets: [partFacet("test.effects", Effects, () => ({ effect: async () => void calls++ }))],
+		});
+		await eventually(
+			() => world!.closes(),
+			(count) => count === 1,
+		);
+		assert.equal(calls, 0);
+	});
+
 	it("closes Durable and stops the worker when the work has ended before the harness opened", async () => {
 		world = await harnessWorld(context, { settings: { ...SETTINGS, ended: true }, holding: holdingOf({}) });
 		await world.harness(context);

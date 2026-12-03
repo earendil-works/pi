@@ -11,7 +11,7 @@
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";
 import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
 import * as v1 from "@earendil-works/p4/v1";
@@ -170,6 +170,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		codemode: { worker: CODEMODE_WORKER },
 		close,
 		end: ending.end,
+		atEnd: ending.atEnd,
 		get ending() {
 			return ending.ending;
 		},
@@ -177,19 +178,31 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 }
 
 /**
- * Session `session`'s worker's ending (`WorkerRuntime.end` and `ending`) for a worker that stops by `close`: the latch,
- * the step under the process's own context (no plugin reload or object's end cancels what the end owes), then the stop.
+ * Session `session`'s worker's ending (`WorkerRuntime.end`, `atEnd` and `ending`) for a worker that stops by `close`:
+ * the latch, the registered steps under the process's own context (no plugin reload or object's end cancels what the
+ * end owes), each once, then the stop.
  */
-export function workerEnding(session: string, close: () => void): Pick<WorkerRuntime, "end" | "ending"> {
+export function workerEnding(session: string, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
+	const steps = new Set<(context: Context) => Promise<void>>();
 	let ending = false;
 	return {
-		end: (step) => {
+		end: () => {
 			if (ending) return;
 			ending = true;
-			step(context).then(close, (error: unknown) => {
-				reportError(`p4 worker ${session}: its end failed`, error, context);
+			// An async call: a step that throws at once counts as one that rejects.
+			const runs = [...steps].map(async (step) => step(context));
+			steps.clear();
+			void Promise.allSettled(runs).then((settled) => {
+				for (const each of settled) {
+					if (each.status === "rejected")
+						reportError(`p4 worker ${session}: its end failed`, each.reason, context);
+				}
 				close();
 			});
+		},
+		atEnd: (step) => {
+			if (!ending) steps.add(step);
+			return () => void steps.delete(step);
 		},
 		get ending() {
 			return ending;

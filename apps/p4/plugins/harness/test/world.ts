@@ -150,6 +150,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		codemode: { worker: undefined },
 		close: () => void closes++,
 		end: ending.end,
+		atEnd: ending.atEnd,
 		get ending() {
 			return ending.ending;
 		},

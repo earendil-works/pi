@@ -152,6 +152,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			codemode: { worker: undefined },
 			close: () => void closed.push(session),
 			end: ending.end,
+			atEnd: ending.atEnd,
 			get ending() {
 				return ending.ending;
 			},

@@ -28,6 +28,7 @@ import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	defineExtension,
 	defineTask,
+	Harness,
 	type HarnessPart,
 	HarnessPlugins,
 	HeldThings,
@@ -37,6 +38,7 @@ import {
 	SessionSettings,
 	thingHarness,
 	WorkerBusy,
+	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
 import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
@@ -427,7 +429,7 @@ describe("an archive freezes the session's work", () => {
 
 	// Astra, ERNDL-1250 close recheck: a reload of the harness plugin while the close joined a task cancelled the routine
 	// that stopped the worker, and the replacement harness reopened Durable on the same worker and ran the task again.
-	it("ends the worker whatever reloads while its Durable closes: the replacement harness opens nothing", async () => {
+	it("ends the worker whatever reloads while its Durable closes: the replacement harness opens nothing", async (t) => {
 		holdingAnew();
 		const session = await s.session("Robot");
 		const worker = await workerOf(session);
@@ -436,6 +438,13 @@ describe("an archive freezes the session's work", () => {
 		const harnesses = await worker.host.registry(SessionHarness, context);
 		const archive = (archived: boolean) =>
 			s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+		// Durable opened on this worker once it is ending (a second Durable on the store the first still closes).
+		let late = 0;
+		const open = Harness.open.bind(Harness);
+		t.mock.method(Harness, "open", (...args: Parameters<typeof open>) => {
+			if (harness.closing) late++;
+			return open(...args);
+		});
 		try {
 			await harness.durable.commit(
 				(tx) =>
@@ -466,6 +475,7 @@ describe("an archive freezes the session's work", () => {
 			} finally {
 				await replacement.stop();
 			}
+			assert.equal(late, 0, "no Durable opened on the ending worker");
 		} finally {
 			holding.release.resolve();
 		}
@@ -517,6 +527,138 @@ describe("an archive freezes the session's work", () => {
 		} finally {
 			holding.release.resolve();
 			deviceEffect = undefined;
+		}
+	});
+
+	// Astra, ERNDL-1250 worker-end recheck: an end seen while the harness still opened Durable was erased by a restore
+	// before the open answered, and the worker resumed its stored work.
+	for (const then of ["stays ended", "restored before the open answers"] as const) {
+		it(`ends the worker for good at an end seen while Durable opens (${then}): nothing runs`, async (t) => {
+			const session = await s.session("Robot");
+			counted = 0;
+			// The store a worker left with a pending background task (nothing resumed it).
+			const seed = await harnessWorld(context, { facets: [{ name: "test.parts", facet: parts }] });
+			const seeded = await seed.harness(context);
+			await seeded.durable.commit(
+				(tx) =>
+					tx.createTask(Counted, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+						background: true,
+					}),
+				context,
+			);
+			await seed.stop(context);
+			stopped.push(seed);
+			const opening = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+			const open = Harness.open.bind(Harness);
+			t.mock.method(Harness, "open", async (...args: Parameters<typeof open>) => {
+				opening.resolve();
+				await gate.promise;
+				return open(...args);
+			});
+			const runtimes = Promise.withResolvers<WorkerRuntime>();
+			const monitor = defineFacet((host) =>
+				contribute(host, "test.monitor", (self) => {
+					const runtime = self.registry(WorkerRuntime);
+					self.onLive(async () => runtimes.resolve(runtime.value));
+				}),
+			);
+			const loading = harnessWorld(context, {
+				at: seed.path,
+				session: false,
+				sessionId: session,
+				server: s.n.host,
+				facets: [
+					{ name: SESSIONS, facet: sessionsWorker },
+					{ name: "test.monitor", facet: monitor },
+					{ name: "test.parts", facet: parts },
+				],
+			});
+			try {
+				await opening.promise;
+				const runtime = await runtimes.promise;
+				const settings = await runtime.host.registry(SessionSettings, context);
+				await until(settings, (value) => value?.ended === false, within("the settings", context));
+				const archive = (archived: boolean) =>
+					s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+				await archive(true);
+				await until(settings, (value) => value?.ended === true, within("the end", context));
+				assert.equal(runtime.ending, true, "the end latched at once, before the harness opened");
+				if (then === "restored before the open answers") {
+					await archive(false);
+					await until(settings, (value) => value?.ended === false, within("the restore", context));
+				}
+				gate.resolve();
+				w = await loading;
+				await eventually(
+					() => w!.closes(),
+					(count) => count === 1,
+				);
+				assert.equal(counted, 0, "the stored task never ran on the ended worker");
+			} finally {
+				gate.resolve();
+				w = await loading;
+			}
+		});
+	}
+
+	// Astra, ERNDL-1250 worker-end recheck: a worker ending while its harness opened still started a part's effect.
+	it("starts no part effect once the worker is ending, the end coming while its harness opens", async (t) => {
+		holdingAnew();
+		const session = await s.session("Robot");
+		const opening = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const open = Harness.open.bind(Harness);
+		t.mock.method(Harness, "open", async (...args: Parameters<typeof open>) => {
+			opening.resolve();
+			await gate.promise;
+			return open(...args);
+		});
+		const runtimes = Promise.withResolvers<WorkerRuntime>();
+		const monitor = defineFacet((host) =>
+			contribute(host, "test.monitor", (self) => {
+				const runtime = self.registry(WorkerRuntime);
+				self.onLive(async () => runtimes.resolve(runtime.value));
+			}),
+		);
+		const ran: boolean[] = [];
+		deviceEffect = async () => void ran.push(true);
+		const loading = harnessWorld(context, {
+			session: false,
+			sessionId: session,
+			server: s.n.host,
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				{ name: "test.monitor", facet: monitor },
+				{ name: "test.parts", facet: parts },
+			],
+		});
+		try {
+			await opening.promise;
+			const runtime = await runtimes.promise;
+			const held = await runtime.host.registry(HeldThings, context);
+			const slot = interfaceSlot(Device.name, "test.parts");
+			await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the device", context));
+			runtime.atEnd(() => holding.release.promise);
+			runtime.end();
+			gate.resolve();
+			w = await loading;
+			holding.release.resolve();
+			await eventually(
+				() => w!.closes(),
+				(count) => count === 1,
+			);
+			assert.deepEqual(ran, []);
+			// What opened during the end was closed again: no harness is contributed.
+			const harnesses = await runtime.host.registry(SessionHarness, context);
+			assert.equal(harnesses.value, undefined);
+		} finally {
+			gate.resolve();
+			holding.release.resolve();
+			deviceEffect = undefined;
+			w = await loading;
 		}
 	});
 

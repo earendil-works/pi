@@ -273,6 +273,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (now === undefined) return;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
+	{
+		rule: "the settings follower ends the worker at once when it sees the end",
+		file: `${S}/settings.ts`,
+		find: "\t\t\t\t\truntime.value.end();\n",
+		replace: "",
+		tests: [`${S}/test/worker.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

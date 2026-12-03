@@ -1,6 +1,6 @@
 // A worker plugin of the runner's tests (`runner.test.ts`, built by `workerScripts`): it says `started` on the rig's
 // gate (`gate.sock` in the runner's data directory) and, at the test's word `end`, ends the worker
-// (`WorkerRuntime.end`), its step saying `ending`, then `reload` once a reload reached the process (its IPC message, as
+// (`WorkerRuntime.end`), its end step (`atEnd`) saying `ending`, then `reload` once a reload reached the process (its IPC message, as
 // the base hears it), and waiting for the word `go`. So a test sees an ending worker take no reload while its step
 // runs, and stop once it finished.
 
@@ -16,7 +16,7 @@ export default defineFacet((host) => {
 			const gate = await opened(join(runtime.value.dir, "..", "..", "gate.sock"));
 			say(gate, "started");
 			await word(gate, "end");
-			runtime.value.end(async () => {
+			runtime.value.atEnd(async () => {
 				say(gate, "ending");
 				process.on("message", (message) => {
 					// The base's control envelope (`api/v1/control.ts`): `{ p4: { kind, ... } }`.
@@ -25,6 +25,7 @@ export default defineFacet((host) => {
 				await word(gate, "go");
 				gate.destroy();
 			});
+			runtime.value.end();
 		});
 	});
 });

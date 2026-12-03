@@ -220,6 +220,7 @@ function workerStubs(
 		codemode: { worker: undefined },
 		close,
 		end: ending.end,
+		atEnd: ending.atEnd,
 		get ending() {
 			return ending.ending;
 		},
