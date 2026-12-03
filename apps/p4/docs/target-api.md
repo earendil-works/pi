@@ -3473,7 +3473,8 @@ A grid's layout is the person's, per device and host: Super Admin's per workspac
 session's per session, in page state and one browser-storage record per grid (`p4.grid.<person>.<key>`,
 `{ lastUse, grid }`, `grid` the host's own JSON, read back through the host's `parse`: `useStoredGrid(key, { parse,
 initial })`, read in the render that first meets its key, so a host never shows or writes `initial` over a stored
-grid; a change before the record is known is dropped). A record whose target is denied when met is dropped; on a
+grid; a change before the record is known is dropped; met again after another key, the record is read again, also
+when another browser tab wrote it meanwhile). A record whose target is denied when met is dropped; on a
 quota failure the person's records are evicted least recently used first until the write fits, and if it never fits
 they are written back and the grid stays in page state.
 
