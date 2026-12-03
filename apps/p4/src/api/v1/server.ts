@@ -66,6 +66,7 @@ export {
 } from "../../../plugins/environments/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
+export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
 export { type VaultBackend, VaultBackends } from "../../../plugins/secrets/vault-backends.ts";
 export {
 	SignInFlow,
