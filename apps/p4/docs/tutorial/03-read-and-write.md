@@ -461,7 +461,8 @@ function orderOf(self: Self, store: Reference<typeof NotesStore>, notebook: stri
 
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
- * followed only while the caller watches `list`. A new order starts the list again at its first page.
+ * followed only while the caller follows `list` (its hold names it, or a watch). A new order starts the list again at
+ * its first page.
  */
 function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
   const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));

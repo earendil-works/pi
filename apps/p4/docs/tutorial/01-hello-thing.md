@@ -293,7 +293,7 @@ export const NotesKind = defineThing("notes.notes", {
   version: 1,
   // no view ids here: thingPage's registration is the kind's one list (ERNDL-1404, planned; main still wants `views`)
   state: {
-    list: listOf(Note),          // the pages this caller loaded: { rows, moreAfter }, live while watched
+    list: listOf(Note),          // the pages this caller loaded: { rows, moreAfter }, live while followed
   },
   methods: {
     more: method(),              // load the next page into `list`
@@ -307,7 +307,8 @@ export const NotesKind = defineThing("notes.notes", {
 ```
 
 - **`listOf(Note)`** declares a list member: its value is `{ rows, moreAfter }`, the pages this caller loaded. The
-  server follows it only while someone watches it, so a notebook held but not shown costs no reads.
+  server follows it only while someone follows it (a hold naming it, a watch), so a notebook held but not shown costs
+  no reads.
 - **Write gives `add` only.** `list` and `more` are under no tick, so everyone let in has them. With one tick, "let in"
   and "may write" are the same thing; chapter 3 separates them.
 - **No `for` on the tick** means `"all"`: people and agents. `defaultTicks` names only `everyone` (the people in the
@@ -445,8 +446,8 @@ type NotesList = { value: Watchable<{ rows: Note[]; moreAfter: boolean }>; more:
 
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
- * followed only while the caller watches `list`. A change costs what it changed: a note is named once per note object,
- * all of them again only when the names read change.
+ * followed only while the caller follows `list` (its hold names it, or a watch). A change costs what it changed: a
+ * note is named once per note object, all of them again only when the names read change.
  */
 function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
   const list = self.list("notes", [[store.notes.of, { notebook }]], { first: PAGE });
@@ -647,7 +648,7 @@ sequenceDiagram
 | API | What it does |
 |---|---|
 | `defineThing(name, { version, state, methods, ticks, defaultTicks })` | declares a kind as data ([reference](16-reference.md)) |
-| `listOf(Row)`, `method(args?, result?)` | a list member followed while watched; a method |
+| `listOf(Row)`, `method(args?, result?)` | a list member followed while a hold names it or a watch follows it; a method |
 | tick `{ label, gives }` | one thing a kind gives a party; Write gives `add` |
 | `defaultTicks: { everyone }` | what a new link starts with |
 | `local`, `defineTable`, `queries`, `self.tx`, `host.serve` | the plugin's store: tables, named queries, writes in transactions |

@@ -80,9 +80,9 @@ function orderOf(
 
 /**
  * The caller's loaded pages, with their authors' names. A `listOf` member: the list and every read declared here are
- * followed only while the caller watches `list`. A new order starts the list again at its first page. A change costs
- * what it changed: a note is named once per note object (the list keeps an unchanged note's), all of them again only
- * when the names read change.
+ * followed only while the caller follows `list` (its hold names it, or a watch). A new order starts the list again at
+ * its first page. A change costs what it changed: a note is named once per note object (the list keeps an unchanged
+ * note's), all of them again only when the names read change.
  */
 function notesList(
 	self: Self<P4Principal>,

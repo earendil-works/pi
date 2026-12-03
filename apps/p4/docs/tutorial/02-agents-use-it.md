@@ -180,7 +180,7 @@ server implements `page`, and a new `worker.ts` holds the part and its tools.
 
 ### `contract.ts`: a page read, and Write for the agents
 
-**Why a second read.** `list` is followed live while a view watches it, which suits a page. A tool wants one page now,
+**Why a second read.** `list` is followed live while a view follows it, which suits a page. A tool wants one page now,
 not followed, and a cursor to the next. Add `NotesPage` below `Note`, and change `NotesKind`:
 
 ```ts

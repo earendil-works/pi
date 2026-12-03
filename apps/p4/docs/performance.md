@@ -335,9 +335,12 @@ the harness, the coding tools and a subagent tool: never compare the two.
   after another, each waiting for an earlier answer. The test delays the page's link 80 ms each way on a quiet fixture
   and counts each open's request waves (the requests the page sends before it reads an answer; one sent after reading an
   answer starts the next): a workspace's link or a crumb to it 2 (its `Locate` and its `Workspace` together, then its
-  view's lists), a notebook 1 (its row opens it at the address naming its view: `Locate` and the notebook with its list
-  together; a reload of that address 1), a thing's Who may 1, a phone's section 1, Back within the linger 0 (also after
-  another face of the thing). It counts no network round trips: the flow-control window's stalls (an `ack`, then the
+  view's lists; on a phone, then its parent's `Workspace` for General's ticks), a notebook 1 (its row opens it at the
+  address naming its view: `Locate` and the notebook with its list together; a reload of that address 1), a typed link
+  to a notebook naming no view 2 (`Locate` decides the view, whose hold names its list), a thing's Who may 1, a phone's
+  section 1, the phone's places sheet 0, Back within the linger 0 (also to a notebook after its Settings face). Before
+  holds named their follows, a list took two waves (`hold`, then `follow` after its answer), Back two, a phone's
+  section two the first time. It counts no network round trips: the flow-control window's stalls (an `ack`, then the
   provider's next answer) are not in it, and a page busy rendering can split a wave. First-answer guarantees are Chord's
   tests' (a hold's follow set in its first live state). What keeps the waves there: a hold names the followed members
   its holder reads (`follow`), so its first answer carries them; a held reference keeps following what its holders named

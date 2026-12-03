@@ -721,7 +721,7 @@ export const Hub = defineWorkspace("team.hub", {
 export function HubApp({ root, focus, route }: AppProps) {
   const host = useViewHost();
   const { t } = useMessages(messages);
-  const hub = useWorkspace(root ?? undefined);                    // its root's level (none: Pi's, unused)
+  const hub = useWorkspace(root ?? undefined, { follow: ["children"] });   // its root's level (none: Pi's, unused)
   const level = useWatch(hub.kind === "ready" ? hub.ref.children : undefined);   // whole, live
   const teams = (level?.rows ?? []).filter((row) => row.kind === Team.name).sort(compareNames);
   if (root === null) return <Text>{t("noHub")}</Text>;           // named where no hub is on the path
