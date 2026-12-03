@@ -2106,6 +2106,9 @@ builds it.
      mechanism in the MVP. Multiple, removable, pluggable, workspace-specific and per-person vaults require a later
      decision.
 
+
+## The transcript built (ERNDL-1267, 2026-12-03)
+
 206. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
      Mario's ask that the transcript perform, taking p2's and Max roam's lessons): **what the transcript's rows, live
      state and list promise.**

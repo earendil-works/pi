@@ -235,8 +235,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					);
 					await frames(w.page.browser, 3);
 					const after = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
-					assert.ok(after !== undefined, "the row is still drawn");
-					assert.ok(Math.abs(after.top - before.top) <= 1, `moved ${after.top - before.top} px`);
+					assert.ok(
+						after !== undefined && Math.abs(after.top - before.top) <= 1,
+						`the first visible row kept its place (${before.top} px, then ${after?.top ?? "not drawn"})`,
+					);
 					// At rest the rows drawn stay as they are (no oscillation at an edge).
 					const settled = (await scrolled(w.page.browser)).rows.map((row) => row.key).join();
 					await frames(w.page.browser, 2);

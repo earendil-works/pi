@@ -37,8 +37,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a value marks only the slices whose object changed",
 		file: `${T}/live-store.ts`,
-		find: "for (const [id, value] of next) if (before.get(id) !== value) dirty.add(`${prefix}${id}`);",
-		replace: "for (const [id] of next) dirty.add(`${prefix}${id}`);",
+		find: "if (before.get(id) !== value) dirty.add(",
+		replace: "dirty.add(",
 		tests: [`${T}/test/live-store.test.ts`],
 	},
 	{
@@ -77,7 +77,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (index !== undefined) keep(layout.offset(index) - element.scrollTop - s.anchor.top);",
 		replace: "",
 		tests: PAGE,
-		fails: "moved",
+		fails: "the first visible row kept its place (",
 	},
 	{
 		rule: "a row leaving the DOM is no longer observed (no height of 0)",
