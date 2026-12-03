@@ -141,6 +141,10 @@ Use a temporary `P2_DATA_DIR` and a different `PORT` for experiments.
   ones with no viewer, without resubmitting inputs; Durable resumes committed work and browsers reconnect.
   Detached terminals remain running. A crash or startup error is not retried automatically: fix the source,
   inspect Logs, then request another restart. The CLI waits for replacement readiness and reports startup failure.
+  No command has a deadline (a slow start on a loaded machine or a phone is no failure): a reload waits for its
+  result, a restart for the new server's readiness, each until the server answers or exits; Ctrl-C ends the CLI's
+  wait. One reload runs at a time and none during a restart; a restart is always taken: it ends a waiting command
+  (its server exits) and an older restart (which starts nothing), so it stays the way out of a server that hangs.
 - **Supervisor controls:** `kill -USR2 "$P2_DEV_SUPERVISOR_PID"` is still an explicit graceful restart, with an
   owner notice. Stop the supervisor with SIGTERM/SIGINT. The running set is in memory and is lost if the supervisor
   dies. Supervisor/package/dependency/environment changes require relaunching `npm run dev`; a supervisor already
