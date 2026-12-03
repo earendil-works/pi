@@ -799,13 +799,15 @@ checked in the types and again at runtime, in `defineThing` and in every `Kind.e
   implementing the interface beside the kind's own views. Each view gets `InterfaceViewProps<I, R>`, `{ workspace,
   thing, ref, route }` (`ref` held as the interface), and may declare its piece's shape, `route?`, as a kind's view
   does (section 21).
-- **Server native code goes through the owner's domain registry, keyed by kind:** `MachineHosts` takes each machine
-  kind's connector (`{ kind, connect(thing, ctx) }`, contributed by its server facet) and `reachMachine(things, hosts,
-  workspace, machine, ctx)` finds a machine's native `MachineHost` (`env`, its files and commands; `hidden`, the folders
-  it never shows) by the kind of the server's answer there (built with the backup's folder target; Files' and Terminals'
-  parts of the host, names, staged uploads and PTYs, with ERNDL-1262, planned); the vault has a backend registry by
-  kind, the providers plugin per-kind sign-in and model code. Native handles and secrets never enter the remote
-  interface. An uninstalled kind's contribution goes with its plugin, so the lookup answers none, as the hold does.
+- **Server native code goes through the owner's domain registry when an interface has multiple implementations:**
+  `MachineHosts` takes each machine kind's connector (`{ kind, connect(thing, ctx) }`, contributed by its server facet)
+  and `reachMachine(things, hosts, workspace, machine, ctx)` finds a machine's native `MachineHost` (`env`, its files
+  and commands; `hidden`, the folders it never shows) by the kind of the server's answer there (built with the backup's
+  folder target; Files' and Terminals' parts of the host, names, staged uploads and PTYs, with ERNDL-1262, planned); the
+  providers plugin similarly has per-kind sign-in and model code. The MVP's one fixed file vault instead has built-in
+  key custody in Secrets; a vault backend registry is deferred with pluggable vaults. Native handles and secrets never
+  enter the remote interface. An uninstalled kind's contribution goes with its plugin, so the lookup answers none, as
+  the hold does.
 - **Worker native code too:** `MachineEnvs` (`environments.envs`, `/v1/worker`) holds each machine kind's
   `{ kind, env(thing, location, ctx) }`, contributed by its worker facet; the owner's interface-wide part asks the entry
   of a held machine's kind for `env` (offered while the published grant has Work; the machine's reference, live with
@@ -905,7 +907,7 @@ Reinstalling restores everything.
 |---|---|---|
 | `environments.machine` | `environments.this-device`, `ssh.host` (the ssh plugin) | server: its `MachineHosts` connector; worker: its execution environment (`MachineEnvs`); page: title, icon, Settings, Make ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)) |
 | `providers.model-provider` | one per pi-ai built-in provider (`providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
-| `secrets.vault` | `secrets.file` | server: its backend in the vault's backend registry ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
+| `secrets.vault` | `secrets.file`, its one thing fixed in Pi | server: its built-in file key custody ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
 
 **The model provider interface** (`providers.model-provider`, `ModelProviderV1`, `/v1`): `info` plain
 (`ModelProviderInfo { provider, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain", models:
@@ -2468,31 +2470,27 @@ Pickers use actor projections, not raw rows:
 
 ## 15. Secrets: the vault
 
-A vault keeps credentials out of state, input and transcripts. Vaults are kinds implementing the interface
-`secrets.vault` (`VaultV1`, section 7); we build `secrets.file` (sealed on disk), made in Pi as its `one` thing. A
-secret belongs to one thing, its owner, and goes with it.
+A vault keeps credentials out of state, input and transcripts. `secrets.file` implements the key-custodian interface
+`secrets.vault` (`VaultV1`, section 7); its `one` thing is fixed in Pi and seals keys on disk. A secret belongs to one
+ordinary thing and goes with it.
 
 ```ts
-// server only, in the owner's `making`: the vault is the nearest one at or above where the owner is made
+// Server only, including during the thing's `making`: every secret uses Pi's fixed file vault.
 const secrets = await ctx.get(Secrets, {});
-const token = await secrets.put({ value: credential, owner: thing, workspace }, ctx);
-const value = await secrets.get({ token, owner: thing }, ctx);      // refused when the token isn't this owner's
-await secrets.replace({ token, owner: thing, value: refreshed }, ctx);  // a refreshed credential, same token and vault
-await secrets.remove({ token, owner: thing }, ctx);                  // the owner no longer needs it
+const { token } = await secrets.put({ value: credential, thing }, ctx);
+const { value, revision } = await secrets.get({ token, thing }, ctx); // Refused when it is not this thing's.
+const nextRevision = await secrets.replace({ token, thing, value: refreshed, expectedRevision: revision }, ctx);
+await secrets.remove({ token, thing }, ctx);
 ```
 
-`value` is a string (a key, or a provider's JSON credential as text).
+`value` is a bounded byte array, such as a provider's serialized credential, cleared by its caller after each use.
 
-- **The vault is chosen once, on `put`:** the nearest at or above the workspace the owner is made in. The token is
-  bound to that vault and owner; `get` resolves by the binding, so relinking the owner or a new nearer vault changes
-  nothing.
-- **A vault in use stays.** `put` records the secret against its vault in the things store, in one transaction with
-  the check that the vault exists, so `put` and the vault's removal are ordered. Unlinking or deleting a vault, or
-  removing a subtree holding one, checks in its commit for secrets of owners that stay (linked elsewhere) and for
-  reservations: an owner whose `making` did `put` but isn't made yet holds one until made, or until its cleanup after
-  a refused make or a throw. Such a removal is refused with "vault in use", naming no owner (the caller may not see
-  them). Owners going in the same removal go first, with their secrets; then the empty vault.
-- **Gone with the owner:** secrets are removed after the owner's `deleted`, and with a make refused or whose `making`
+- **One fixed vault:** every secret uses Pi's `secrets.file` thing. `put` has no vault or workspace selector, and an
+  existing secret never moves. There is no nearest-vault, per-workspace or per-person choice in the MVP.
+- **The vault stays with Pi:** Things creates it as a fixed `one` thing, so it cannot be unlinked, deleted, moved or
+  linked elsewhere. The MVP therefore needs no reservation against vault removal and no "vault in use" refusal.
+  Pluggable or removable vaults, including their selection and departure rules, are deferred.
+- **Gone with the thing:** secrets are removed after the thing's `deleted`, and with a make refused or whose `making`
   threw after `put`.
 - **Never in plain state, input or archives:** the thing keeps the token in its plugin's store. A secret arrives through
   a one-time attempt handle (a finished sign-in), never in `input`, stored hook input or a request. For logins
@@ -2506,7 +2504,8 @@ await secrets.remove({ token, owner: thing }, ctx);                  // the owne
 - **Agents never get the value.** A worker can't reach `Secrets`. A login gives the worker its request auth through
   `authorize` (Use, as on main), in memory, for model requests only; no tool result, environment variable, prompt or
   transcript holds it. Secrets as environment variables are not part of this rework.
-- **OPEN (Caren, [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092)): per-person vaults.**
+- **Deferred:** pluggable, removable and per-person vaults. A later decision must define their selection, key-custody
+  registration and departure rules before adding them.
 
 ---
 
@@ -2744,7 +2743,7 @@ adds; the last column says what happens to main's.
 | server | `thingServer` (`things.kinds`, `things.kind-hooks`) | a kind's object for one caller, its data with the versions it binds, and its hooks | replaces `serveThing` |
 | server | `workspaceServer` (`things.workspace-kinds`, `things.kind-hooks`) | a workspace kind's data and hooks (new) | |
 | server | `thingInterface` (`things.interfaces`) | an interface's owner: its history (new) | |
-| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, the vault's backends, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7); vault backends are deferred with pluggable vaults | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `serveSelections` (`things.selections`) | the Selections a plugin's screens show, by name (section 14) (new) | |
 | server | `serveThingReferences` (`things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8; ERNDL-1343, planned) (new) | |
@@ -3644,8 +3643,7 @@ Super Admin's actions:
 Moving a workspace is its row above (ERNDL-1343, planned; main offers none). Confirms name no counts (a count walks
 things the caller may not see): "Delete “Kids' corner”? It goes with everything in it: the workspaces and sessions
 below, and every thing linked only there, including ones you can't see. Things also linked elsewhere stay there. This
-can't be undone." A refusal is shown as the server words it ("Vault in use: a secret in a vault below belongs to
-something that stays elsewhere.", section 15).
+can't be undone." A refusal is shown as the server words it.
 
 ### The chrome
 
@@ -3995,9 +3993,10 @@ What is still to decide, with whom, and the problem each decision solves.
    notices](https://linear.app/earendil/issue/ERNDL-1280); section 13).** Several people may answer one request: Anna
    and Leo both start the OpenAI sign-in a session asked for, and one of them wastes it. Claims would stop that, at the
    price of a claim nobody finishes.
-2. **Per-person vaults (Caren, [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092);
-   section 15).** A vault is chosen by where a thing is made, so secrets follow workspaces, not people: Anna's GitHub
-   token stored in the Family vault sits beside Leo's, and Anna can't keep hers in her own keychain.
+2. **Pluggable and per-person vaults (Caren,
+   [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092); section 15).** The MVP puts every secret
+   in Pi's fixed file vault. Supporting Anna's own keychain later requires decisions for vault selection, key-custody
+   registration and departure before adding another vault kind.
 3. **Export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238); section
    17).** Only the hooks and the HTTP transport are settled: who may export, what a workspace export holds and how a
    failed import is staged are not. Moving the coding workspace to another Pi needs all three.

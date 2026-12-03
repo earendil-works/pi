@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 212, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 213, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -770,7 +770,8 @@ problem and recommendation.
      session defaults are one whole thing (fully specified or not saved; Override here prefills); ✕ on the Agents row
      vetoes every agent route; the agent carries the session id; "Leo off" lapsing on new ticks accepted, documented
      as a footgun in thing-practices.md (renamed from kind-pattern.md); code mode installed in the harness in step 1.
-158. Its family parts are superseded by 184 and 185. DECIDED (Mario): names `defineThing`, `defineThingFamily` (members
+158. Its family parts are superseded by 184 and 185; its nearest-vault part is superseded by 213. DECIDED (Mario):
+     names `defineThing`, `defineThingFamily` (members
      contribute to the family's registry), `thingServer`, `thingPage`, `thingHarness`. Export/import: hooks in
      thingServer, both or neither, archive over HTTP; to be decided in the first version. Vault: nearest; per-person
      vaults: design by Caren. Preferences: no worker part for now (later: a person-id parameter and a persons list
@@ -779,14 +780,16 @@ problem and recommendation.
      (ERNDL-707), not the transcript; the tool answers at once, the result comes as a message (ReplyTo). Claims A/B for
      Armin. Permissions park at beforeTool gates; code mode's idle gap is #12026 item 1 (#11981 closed by Mario, work
      still open).
-160. Its approvals part is superseded by 199. DECIDED (main session, 2026-11-28 night; reversible, for Mario): for v3.2:
+160. Its approvals part is superseded by 199; its selected-vault part by 213. DECIDED (main session, 2026-11-28
+     night; reversible, for Mario): for v3.2:
      the people tick on agent-only kinds is `see` (coding tools' agent flag `read` collides; supersedes the word in
      157); machines `everyone: ["see"]`; the agent thing stays on the session worker (152) with authoritative config on
      the server and a server rail projection; approvals and requests derive their reply address from execution (never
      caller-chosen), requests complete request-bound in one commit; secrets: vault bound at put, only the file member
      now, raw machines get no bindings; the owner's Manage permissions can't be withheld; subtraction-only defaults
      restored on make/link; rework step 5 = inbox, vault, preferences; members no step builds removed from the doc.
-161. Its `SessionRows` part is superseded by 194, its session workspace owning the session row and worker folder by 196.
+161. Its `SessionRows` part is superseded by 194, its session workspace owning the session row and worker folder by 196,
+     and its removable-vault part by 213.
      DECIDED (main session, 2026-11-28 night, review rounds 3-4; reversible, for Mario): the agent kind's worker
      placement is a built-in exception (no placement option for third parties); the worker passes the admitted caller
      and the server rechecks its ticks at the write; SessionRows has flat params and applies admission on A before
@@ -2091,3 +2094,13 @@ builds it.
      may use or edit it, and invites no grant, link or move that makes no sense for it. Rejected: the backup as
      owner-only objects without a thing (an app's settings screen could not embed it as a thing's Settings part), and a
      `one` thing made again after a delete (a deleted Defaults or vault came back empty, its links and ticks lost).
+
+## One fixed file vault for the MVP (ERNDL-1282, 2026-12-03)
+
+213. DECIDED (the main session, reversible): **the MVP has one fixed `secrets.file` vault in Pi.** Supersedes 158's
+     nearest-vault direction, 160's selection of a vault when a secret is put, and 161's removable-vault lifecycle.
+     `FileVaultKind` keeps its one declaration, so the things layer creates its one thing fixed in Pi under 212: nobody,
+     server code included, removes, deletes, moves or links it elsewhere. Every secret uses that vault; the MVP has no
+     nearest-vault choice, per-workspace or per-person vault, override, reservation against vault removal, or
+     "vault in use" refusal. `VaultV1` stays the marker interface for key custodians. Multiple, removable, pluggable,
+     workspace-specific and per-person vaults require a later decision.
