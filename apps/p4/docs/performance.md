@@ -101,13 +101,17 @@ base](https://linear.app/earendil/issue/ERNDL-1295), 2026-11-29 and 2026-11-30; 
 `bench/apply.ts` (2026-11-30, peak load 9.7), the last its `--soak` alone (2026-11-30, peak load 4.5). They predate the
 result format and `bench:compare` (below): the runner now rolls out 20 times in a full run (10 quick), and the benches
 read a server after a forced collection, so these rows are where p4 stood, and a change is judged by a compare against
-main. The rows marked "before the apply compared the bases" were measured before the apply recorded them; since, every
-apply in a checkout reads and hashes each recorded base file once (about 21 µs a file; p4's bases are a few hundred
-files, its own and the Chord, Durable and pi-ai sources they load), which is the 11 ms of "an apply, nothing changed,
-the bases recorded", and a release records none. The server's USS is half p3's: p4's `/v1/server` loads no pi-ai
-provider and no plugin but the runner and control (below). Not measured yet: p4's release layout and the phone
-(`bench/skeleton.ts --release` runs the release). Measured on p3 (its skeleton's release, 2026-11-21; the list on p3's
-sessions plugin), the figures p4's items compare with:
+main. Since [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) the probe's
+`probe.start` makes a real session in Pi and starts its worker (the sessions plugin stops the worker of a session that
+is no workspace), so the skeleton's worker start and its idle worker's memory include that session's harness, holding
+and settings: one step up in those figures at the first daily run after it, a new baseline, not a regression. The rows
+marked "before the apply compared the bases" were measured before the apply recorded them; since, every apply in a
+checkout reads and hashes each recorded base file once (about 21 µs a file; p4's bases are a few hundred files, its own
+and the Chord, Durable and pi-ai sources they load), which is the 11 ms of "an apply, nothing changed, the bases
+recorded", and a release records none. The server's USS is half p3's: p4's `/v1/server` loads no pi-ai provider and no
+plugin but the runner and control (below). Not measured yet: p4's release layout and the phone (`bench/skeleton.ts
+--release` runs the release). Measured on p3 (its skeleton's release, 2026-11-21; the list on p3's sessions plugin), the
+figures p4's items compare with:
 
 | What, measured on p3 | slayer, release | the phone, from source |
 | --- | --- | --- |
