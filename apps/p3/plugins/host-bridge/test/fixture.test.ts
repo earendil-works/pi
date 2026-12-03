@@ -1,8 +1,9 @@
 // The shared fixture every host's tests use (`fixture/`, ERNDL-1474 section 8): the committed `stand-in.js` and
 // `conformance.json` are what a fresh build makes; the page's and a host's readers take each message of the
 // conformance cases as the cases say; the route keys are the page's own as they say; the reference host follows every
-// trace. In Chromium (only when asked: `P3_BROWSER_TESTS=1` with `CHROMIUM_BIN`): the stand-in in an app says `hello`,
-// applies the host's `hello`, shows its values and says `ready` with their number, and a host's change is applied.
+// trace. In Chromium (only when asked: `P3_BROWSER_TESTS=1` with `CHROMIUM_BIN`): the stand-in in an app paints p3's
+// canvas, says `hello`, applies the host's `hello`, shows its values and says `ready` with their number, and a host's
+// change is applied.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -103,6 +104,11 @@ describe("the stand-in in an app", { skip: BROWSER_SKIP }, () => {
 			{ kind: "hello", version: 1, appearance: "system" },
 			{ kind: "ready", version: 1, sequence: 1 },
 		]);
+		// p3's canvas, as the apps' covers paint it (the Windows app's review, round 1).
+		assert.equal(
+			await browser.evaluate("getComputedStyle(document.documentElement).backgroundColor"),
+			"rgb(248, 248, 248)",
+		);
 		const shown = () => browser.evaluate<string>(`document.querySelector("[data-stand-in-values]").textContent`);
 		assert.equal(JSON.parse(await shown()).titlebarX, "80px");
 		await browser.evaluate(
