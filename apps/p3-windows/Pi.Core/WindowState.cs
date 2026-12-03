@@ -66,8 +66,8 @@ public abstract record WindowState
 
 	/// <summary>
 	/// A document of the Pi at <paramref name="Origin"/> loads, covered. <paramref name="Counts"/>: the document there
-	/// is the window's (else, once the latest navigation ended without a document of its own, it is adopted and asked
-	/// anew); <paramref name="Asked"/>: the number of the latest <c>hello</c> the app sent, while its <c>ready</c> is
+	/// is the window's (else, once the latest navigation ended without a document of its own, it is adopted, its ask
+	/// kept); <paramref name="Asked"/>: the number of the latest <c>hello</c> the app sent, while its <c>ready</c> is
 	/// awaited (none: no <c>ready</c> counts).
 	/// </summary>
 	public sealed record Loading(Uri Origin, bool Counts, long? Asked, NavigationState Navigation) : WindowState;

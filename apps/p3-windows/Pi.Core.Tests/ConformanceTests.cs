@@ -98,7 +98,7 @@ public sealed class ConformanceTests
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			bridge = new WebViewBridge(Run, _ => { });
+			bridge = new WebViewBridge(Run, (_, _) => { });
 			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
 			model.Measured();

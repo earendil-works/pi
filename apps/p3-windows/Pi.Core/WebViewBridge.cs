@@ -25,8 +25,9 @@ namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="script">Observes each script sent to the document there.</param>
-public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
+/// <param name="script">Observes each script sent to the document there, with whether its failure still counts when it
+/// is heard (a pointer's does not once a newer one was given).</param>
+public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool>> script)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -105,7 +106,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 				sent = pointer.Ask;
 				return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
 			},
-			// A pointer a newer one replaced while it ran: its failure leaves the page missing nothing it needs.
+			// A pointer a newer one replaced, before its failure was heard: the page misses nothing it needs.
 			() => pointer.Ask == sent);
 		waitingPlace = last;
 	}
@@ -117,21 +118,20 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once
-	/// the script before it was run; observed, its failure as a failure while <paramref name="counts"/> holds then.
+	/// the script before it was run; observed, its failure a failure while <paramref name="counts"/> holds.
 	/// </summary>
 	void Send(Func<string?> source, Func<bool> counts)
 	{
-		var sent = RunAfterAsync(last, source, counts, connection);
+		var sent = RunAfterAsync(last, source, connection);
 		last = sent;
-		script(sent);
+		script(sent, counts);
 	}
 
 	/// <summary>
 	/// Runs the script <paramref name="source"/> makes once <paramref name="before"/> was run, whether it failed or not,
-	/// if the Pi trusted is still the one of <paramref name="sentIn"/>; fails as it did while <paramref name="counts"/>
-	/// holds.
+	/// if the Pi trusted is still the one of <paramref name="sentIn"/>.
 	/// </summary>
-	async Task RunAfterAsync(Task before, Func<string?> source, Func<bool> counts, int sentIn)
+	async Task RunAfterAsync(Task before, Func<string?> source, int sentIn)
 	{
 		try
 		{
@@ -142,14 +142,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 			// Observed with its own script.
 		}
 		if (sentIn != connection || source() is not { } made) return;
-		try
-		{
-			// WebView2 may refuse at once (a closed web view): the same failure as a task's.
-			await run(made);
-		}
-		catch (Exception) when (!counts())
-		{
-			// No one's failure.
-		}
+		// WebView2 may refuse at once (a closed web view): the same failure as a task's.
+		await run(made);
 	}
 }

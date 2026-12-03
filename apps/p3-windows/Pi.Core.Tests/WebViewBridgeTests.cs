@@ -21,7 +21,8 @@ public sealed class WebViewBridgeTests
 	/// The scripts run so far, as kind and number and as written, and the run of each, to finish as the test says.
 	/// </summary>
 	readonly List<(string Sent, string Script, TaskCompletionSource Done)> runs = [];
-	readonly List<Task> observed = [];
+	/// <summary>Each script sent, as observed: its task, and whether its failure still counts.</summary>
+	readonly List<(Task Sent, Func<bool> Counts)> observed = [];
 	WebViewBridge bridge = null!;
 
 	[TestInitialize]
@@ -32,7 +33,7 @@ public sealed class WebViewBridgeTests
 			runs.Add((Scripts.Sent(script), script, done));
 			return done.Task;
 		},
-		observed.Add);
+		(sent, counts) => observed.Add((sent, counts)));
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
 
@@ -67,7 +68,7 @@ public sealed class WebViewBridgeTests
 		CollectionAssert.AreEqual(
 			new[] { "hello 1", "pointer 1", "values 2" }, Ran, "a failure holds up nothing after it");
 		Assert.AreEqual(3, observed.Count, "every script observed");
-		Assert.IsTrue(observed[1].IsFaulted);
+		Assert.IsTrue(observed[1].Sent.IsFaulted);
 	});
 
 	[TestMethod]
@@ -132,17 +133,24 @@ public sealed class WebViewBridgeTests
 	[TestMethod]
 	public void APointerThatFailedAfterANewerOneWasGivenFailsNoOne() => TestThread.Run(thread =>
 	{
-		// Astra, review of the migration, round 4: such failures asked the page again and then signed in again.
+		// Astra, review of the migration, round 4: such failures asked the page again and then signed in again; also one
+		// heard (on a later turn) after the newer pointer was given.
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
-		bridge.Pointer(2, new CssPoint(11, 10));
 		runs[0].Done.SetException(new OperationCanceledException("aborted"));
+		Assert.IsTrue(observed[0].Counts(), "pointer 1: the latest when it failed");
+		bridge.Pointer(2, new CssPoint(11, 10));
 		thread.Drain();
-		Assert.IsTrue(observed[0].IsCompletedSuccessfully, "pointer 1: 2 replaced it");
-		// The latest one's failure is the page's.
+		Assert.IsFalse(observed[0].Sent.IsCompletedSuccessfully);
+		Assert.IsFalse(observed[0].Counts(), "pointer 1: 2 replaced it before its failure was heard");
+		// The latest one's failure counts; a hello's always does.
 		runs[1].Done.SetException(new OperationCanceledException("aborted"));
 		thread.Drain();
-		Assert.IsFalse(observed[1].IsCompletedSuccessfully, "pointer 2: the latest");
+		Assert.IsFalse(observed[1].Sent.IsCompletedSuccessfully);
+		Assert.IsTrue(observed[1].Counts(), "pointer 2: the latest");
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Pointer(3, null);
+		Assert.IsTrue(observed[2].Counts(), "the hello, a newer pointer given");
 	});
 
 	[TestMethod]
@@ -160,7 +168,7 @@ public sealed class WebViewBridgeTests
 		runs[0].Done.SetResult();
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran, "neither the hello nor the pointer waiting");
-		Assert.IsTrue(observed[1].IsCompletedSuccessfully, "the hello: nowhere to fail");
+		Assert.IsTrue(observed[1].Sent.IsCompletedSuccessfully, "the hello: nowhere to fail");
 		// What this sign-in sends goes, a pointer first: the place the one before held is no more.
 		bridge.Pointer(3, null);
 		bridge.Hello(bridge.TakeNumber()!.Value);

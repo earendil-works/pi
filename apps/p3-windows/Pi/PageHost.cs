@@ -280,12 +280,19 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// Tells the model if the script <paramref name="sent"/> fails, with what it was sent to (taken now), on a later
-	/// turn of the dispatcher (ScriptFailure): never in the middle of the event that sent it.
+	/// turn of the dispatcher (ScriptFailure): never in the middle of the event that sent it; and only while its failure
+	/// still <paramref name="counts"/> then (a pointer a newer one replaced meanwhile fails no one: the browser's end,
+	/// if that was why, the model hears from WebView2's own events).
 	/// </summary>
-	void ObserveScript(Task sent)
+	void ObserveScript(Task sent, Func<bool> counts)
 	{
 		var to = model.Sending;
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, error => model.ScriptFailed(error, to)), App.End);
+		Unawaited.Run(
+			ScriptFailure.ObserveAsync(sent, error =>
+			{
+				if (counts()) model.ScriptFailed(error, to);
+			}),
+			App.End);
 	}
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)

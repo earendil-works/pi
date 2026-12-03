@@ -749,7 +749,8 @@ public sealed class PageModelTests
 	public void ARecoveryADocumentAReplacedNavigationLeftOvertookIsDropped() => TestThread.Run(thread =>
 	{
 		// Astra, the fixes' review of round 7: navigation 2 commits while 3 is under way, 3 ends as a download, and 2's
-		// document becomes the window's through a fresh hello; the recovery queued before still navigated away from it.
+		// document becomes the window's (then through a fresh hello, now adopted with its ask); the recovery queued
+		// before still navigated away from it.
 		SignInAndShow();
 		FailTwice(new InvalidOperationException("the first document's"));
 		model.NavigationStarting(2, Link.ToString(), ByPage);
