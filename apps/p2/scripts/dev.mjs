@@ -37,14 +37,13 @@ function start() {
 		},
 	});
 	child = current;
+	// Settles with the server's `dev-ready` or its exit, however late: a command waits for it 30 s at most
+	// (`readyWithin`), and one that gave up leaves the next to find it ready (a slow start on a loaded machine used to
+	// refuse every later command; ERNDL-1412).
 	ready = new Promise((resolve, reject) => {
-		const timeout = setTimeout(() => reject(new Error("Dev server did not become ready within 30 seconds")), 30_000);
 		current.on("message", (message) => {
 			if (child !== current || !message || typeof message !== "object") return;
-			if (message.type === "dev-ready") {
-				clearTimeout(timeout);
-				resolve();
-			}
+			if (message.type === "dev-ready") resolve();
 			if (message.type === "dev-result") {
 				const request = pending.get(message.id);
 				pending.delete(message.id);
@@ -71,12 +70,8 @@ function start() {
 				}
 			}
 		});
-		current.on("error", (error) => {
-			clearTimeout(timeout);
-			reject(error);
-		});
+		current.on("error", (error) => reject(error));
 		current.on("close", (code, signal) => {
-			clearTimeout(timeout);
 			const error = new Error(
 				`Dev server exited (${code ?? signal}); fix the source and explicitly request a restart`,
 			);
@@ -87,7 +82,17 @@ function start() {
 			// No crash/save retry: the owner controls when another process starts.
 		});
 	});
-	return ready;
+	void ready.catch(() => {});
+	return readyWithin();
+}
+
+/** The current server's readiness, waited for 30 s at most: past that this wait gives up, the server's start goes on. */
+function readyWithin() {
+	let timeout;
+	const late = new Promise((_resolve, reject) => {
+		timeout = setTimeout(() => reject(new Error("Dev server did not become ready within 30 seconds")), 30_000);
+	});
+	return Promise.race([ready, late]).finally(() => clearTimeout(timeout));
 }
 
 function isWorkerGroup(pid) {
@@ -155,7 +160,7 @@ async function execute(command) {
 			return result;
 		}
 		if (!child) throw new Error("Dev server is not running; request --restart after fixing the source");
-		await ready;
+		await readyWithin();
 		const current = child;
 		return await new Promise((resolve, reject) => {
 			const id = ++next;
