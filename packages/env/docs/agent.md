@@ -41,6 +41,12 @@ The gateway defaults to `https://radius.pi.dev`; `http://` gateways (then `ws://
 and only accepted for loopback hosts (`localhost`, 127.0.0.0/8, `[::1]`): `install`, `enroll` and `agent` refuse any
 other, since bearer tokens and sessions would cross the network in plain text.
 
+`https` gateways are reached over TLS (rustls with aws-lc-rs) with the hybrid post-quantum key exchange
+X25519MLKEM768 when the gateway supports it, as Radius does: a session recorded over a classical key exchange could be
+decrypted once that curve falls, and the connection carries the refresh token and every session's commands and files.
+A TLS 1.3 gateway without it gets X25519 in the same round trip (rustls sends that share too); P-384 is preferred over
+X25519 and P-256 only when a gateway asks for another group or speaks TLS 1.2.
+
 ## Enrollment
 
 - With a code (`--code`, or `--code-stdin`, which reads it from stdin so it stays out of process lists): the agent
@@ -215,4 +221,4 @@ PI_ENV_TEST_LAUNCHD=1 npx vitest --run test/agent-launchd.test.ts   # macOS: loa
 
 The LaunchAgent test is opt-in because it registers a job in the user's launchd domain (macOS announces it as a new
 background item). The agent tests are skipped on Windows. Cross-checking other targets from macOS needs a C compiler
-for ring, for example `zig cc -target <triple>` as `CC_<target>`.
+for AWS-LC (aws-lc-rs, rustls' cryptography), for example `zig cc -target <triple>` as `CC_<target>`.

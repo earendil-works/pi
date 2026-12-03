@@ -470,9 +470,9 @@ fn new_server_id() -> String {
 
 /// `count` bytes from the system's secure random source.
 pub fn random_bytes(count: usize) -> Vec<u8> {
-    use ring::rand::SecureRandom;
+    use aws_lc_rs::rand::SecureRandom;
     let mut bytes = vec![0u8; count];
-    ring::rand::SystemRandom::new()
+    aws_lc_rs::rand::SystemRandom::new()
         .fill(&mut bytes)
         .expect("the system random source works");
     bytes
