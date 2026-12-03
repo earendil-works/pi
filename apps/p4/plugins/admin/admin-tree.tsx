@@ -11,8 +11,11 @@
 // mark changed, and each list is sorted once per change of its rows. A session's row carries its status mark
 // (`SessionMark` over `markOf`), the component taken once per list. On a desktop it is a nested tree; on a phone one
 // level per address (`TreeLevel`, a screen of its own), a workspace's first row opening its tab, its groups folded
-// within the level. The rows are a stand-in built from Elanor's buttons: Elanor's file tree takes the whole tree as
-// data, which per-node holds can't give.
+// within the level. On a desktop a workspace node is dragged onto another to move it (`useWorkspaceDrag` and
+// `useMoveDrop` once at the tree's root, their notice or dialog and refusal at the top of the tree; a node is a source
+// where its parent grants Link, a target where it is present, marked refused without Link there, opened when hovered);
+// a phone drags nothing, its sheet has Move to. The rows are a stand-in built from Elanor's buttons: Elanor's file tree
+// takes the whole tree as data, which per-node holds can't give.
 
 import { Button, Chip, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -42,17 +45,19 @@ import {
 	useComponent,
 	useManagedThings,
 	useMessages,
+	useMoveDrop,
 	usePageState,
 	usePeople,
 	useThings,
 	useWatch,
 	useWorkspace,
+	useWorkspaceDrag,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import styles from "./admin.module.css";
 import { useArchivedActions, useThingActions, useWorkspaceActions, WithActions } from "./admin-actions.tsx";
-import { useAdmin, useAdminMark } from "./admin-context.ts";
+import { AdminDrag, useAdmin, useAdminDrag, useAdminMark } from "./admin-context.ts";
 import { type AdminPiece, keyText } from "./admin-route.ts";
 import { messages } from "./messages.ts";
 import { NotAvailable } from "./not-available.tsx";
@@ -60,19 +65,44 @@ import { NotAvailable } from "./not-available.tsx";
 /** A hold that lists its workspace's level: `children` comes with its first answer. */
 const LEVEL = { follow: ["children"] } as const;
 
-/** The desktop's tree: the notice line, the owner's Plugins node, then Pi and what the reader opens below it. */
+/**
+ * The desktop's tree: the notice line (with a drop's notice or dialog and its refusal), the owner's Plugins node, then
+ * Pi and what the reader opens below it, its workspace nodes dragged onto each other to move them.
+ */
 export const AdminTree = memo(function AdminTree() {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	// Pi starts open: its hold names its level, so the first answer carries it.
 	const held = useWorkspace(undefined, LEVEL);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const moves = useMoveDrop();
+	const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+	// Pi's path, kept while its id is: every node's below is made from it.
+	const pi = info?.id;
+	const path = useMemo(() => (pi === undefined ? undefined : [pi]), [pi]);
 	return (
 		<nav aria-label={t("tree")} className={styles.tree} data-admin-tree="">
 			<Notice />
+			{moves.view}
+			{moves.error === undefined ? null : (
+				<Text className={styles.notice} data-admin-move-error="" role="alert">
+					{moves.error}
+				</Text>
+			)}
 			{admin.owner ? <PluginsNode /> : null}
-			{info === undefined ? null : (
-				<Node id={info.id} name={info.name} present={info.present} held={held} parent={undefined} root />
+			{info === undefined || path === undefined ? null : (
+				<AdminDrag value={drag}>
+					<Node
+						id={info.id}
+						name={info.name}
+						kind={info.kind}
+						path={path}
+						present={info.present}
+						held={held}
+						parent={undefined}
+						root
+					/>
+				</AdminDrag>
 			)}
 		</nav>
 	);
@@ -169,12 +199,15 @@ function PluginsNode() {
 
 /**
  * A workspace node of the desktop's tree: its row (a toggle; its name opening its tab where present, else toggling;
- * its actions), and while open what it lists. `name` and `present` are its row's until its own hold answers; `held` is
- * its own reference, `parent` its parent's (Pi has none, and starts open: `root`).
+ * its actions; its drag props), and while open what it lists. `name` and `present` are its row's until its own hold
+ * answers; `kind` its workspace kind, `path` the ids from Pi down to it; `held` is its own reference, `parent` its
+ * parent's (Pi has none, and starts open: `root`).
  */
 function Node({
 	id,
 	name,
+	kind,
+	path,
 	present: rowPresent,
 	held,
 	parent,
@@ -183,6 +216,8 @@ function Node({
 }: {
 	readonly id: string;
 	readonly name: string;
+	readonly kind: string;
+	readonly path: readonly string[];
 	readonly present: boolean;
 	readonly held: ThingHold<typeof Workspace>;
 	readonly parent: Reference<typeof Workspace> | undefined;
@@ -204,11 +239,30 @@ function Node({
 		if (opened) setOpen(true);
 	}, [opened, setOpen]);
 	const actions = useWorkspaceActions({ id, name: shownName, ws: ref, parent, present });
+	const drag = useAdminDrag();
 	if (held.kind === "denied") return null;
 	const toggle = () => setOpen(!open);
+	const parentId = path.at(-2);
+	// A source where the parent grants Link (Move to's rule); a target wherever present, refused without Link there.
+	const rowProps =
+		drag === undefined || ref === undefined || !present
+			? undefined
+			: {
+					...(parentId !== undefined && parent !== undefined && withTicks(parent, "link") !== undefined
+						? drag.source({ parent: parentId, workspace: id, kind, name: shownName })
+						: {}),
+					...drag.target({
+						workspace: id,
+						kind,
+						name: shownName,
+						path,
+						link: withTicks(ref, "link") !== undefined,
+						onHover: () => setOpen(true),
+					}),
+				};
 	return (
 		<div>
-			<WithActions name={shownName} items={actions.items} narrow={false}>
+			<WithActions name={shownName} items={actions.items} narrow={false} rowProps={rowProps}>
 				<IconButton
 					aria-expanded={open}
 					aria-label={open ? t("collapse", shownName) : t("expand", shownName)}
@@ -239,7 +293,7 @@ function Node({
 						id={id}
 						ws={ref}
 						present={present}
-						child={(row, mark) => <ChildNode key={row.id} row={row} parent={ref} mark={mark} />}
+						child={(row, mark) => <ChildNode key={row.id} row={row} path={path} parent={ref} mark={mark} />}
 					/>
 				</div>
 			) : null}
@@ -247,21 +301,26 @@ function Node({
 	);
 }
 
-/** A workspace right below, as a node of the desktop's tree: holds its own reference. */
+/** A workspace right below, as a node of the desktop's tree (`path`: its parent's): holds its own reference. */
 function ChildNode({
 	row,
+	path,
 	parent,
 	mark,
 }: {
 	readonly row: ChildRow;
+	readonly path: readonly string[];
 	readonly parent: Reference<typeof Workspace>;
 	readonly mark: ReactNode;
 }) {
 	const held = useWorkspace(row.id);
+	const own = useMemo(() => [...path, row.id], [path, row.id]);
 	return (
 		<Node
 			id={row.id}
 			name={row.name}
+			kind={row.kind}
+			path={own}
 			present={row.presence.kind === "present"}
 			held={held}
 			parent={parent}

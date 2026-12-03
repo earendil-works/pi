@@ -2,9 +2,11 @@
 // answer or refusal shows at the top of the tree, whether the reader is an owner and whether the page shows its phone
 // form; one value for the app's life (its functions stable), so a tab focus re-renders no tree node. What changes with
 // the address (the focused tab, the nodes the address opens) and the notice live in `AdminMarks`, which a node reads
-// through `useAdminMark`: only the nodes whose answer changed render again.
+// through `useAdminMark`: only the nodes whose answer changed render again. The desktop tree's drags (`AdminDrag`)
+// have their own context: they change while a workspace is dragged, and only then do the nodes render again.
 
 import type { Context } from "@earendil-works/p4/v1";
+import type { WorkspaceDrag } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { TabKey } from "./admin-route.ts";
 
@@ -94,4 +96,14 @@ export function useAdmin(): AdminHost {
 	const admin = useContext(AdminContext);
 	// Every part of Super Admin renders inside its app's provider.
 	return admin!;
+}
+
+const DragContext = createContext<WorkspaceDrag | undefined>(undefined);
+
+/** Provides the desktop tree's drags (`useWorkspaceDrag` at its root) to its nodes. */
+export const AdminDrag = DragContext.Provider;
+
+/** The desktop tree's drags; `undefined` on a phone's level, which drags nothing (Move to is in the sheet). */
+export function useAdminDrag(): WorkspaceDrag | undefined {
+	return useContext(DragContext);
 }

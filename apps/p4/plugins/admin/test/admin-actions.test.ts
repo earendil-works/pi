@@ -2,7 +2,8 @@
 // calls its method: Rename, Archive and Restore (the row moving live), Delete with its confirm, Remove from here with a
 // `last_link` refusal asking again with Delete and the answer shown, New opening what it made in its tab (from a
 // phone's child row too), a fixed thing Rename only, Make group, Invite and Who may called, an archived tab Not
-// available; right click on a desktop, a long press's sheet on a phone.
+// available, Move to by the parent's Link opening the move's dialog (from a phone's sheet too); right click on a
+// desktop, a long press's sheet on a phone.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -51,6 +52,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				"new",
 				"add",
 				"rename",
+				"move",
 				"archive",
 				"delete",
 				"whoMay",
@@ -218,6 +220,49 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-admin-node='${world.family}']") === null`);
 			await press(page, `[data-admin-fold='archived.${world.pi}']`);
 			await shows(page, `[data-admin-archived-row='${world.family}']`);
+		});
+	});
+
+	it("moves a workspace with Move to, offered by Link in its parent only (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "move");
+			await shows(page, `[data-things-move='${world.family}']`);
+			await press(page, `[data-things-move-destination='${world.coding}']`);
+			await press(page, "[data-things-move-confirm]");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${world.family}']") === null`);
+			const parent = await writes.store(
+				async (store, ctx) =>
+					(await store.workspaces.one.page({ workspace: world.family }, 1, ctx)).items[0]?.parent,
+			);
+			assert.equal(parent, world.coding);
+		});
+	});
+
+	it("offers Move to where the parent grants Link, though the node itself doesn't (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
+			const leo = { kind: "person", person: world.person.leo } as const;
+			await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${world.coding}']`);
+			await menuOf(page, `[data-admin-node='${world.p3}']`);
+			assert.ok((await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "Link in Coding moves p3");
+			await page.browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+			await page.browser.wait(`${OFFERED}.length === 0`);
+			await menuOf(page, `[data-admin-node='${world.coding}']`);
+			assert.ok(!(await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "no Link in Pi: Coding stays");
+		});
+	});
+
+	it("opens the move's dialog from a long press's sheet, and drags nothing (phone)", async () => {
+		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await shows(page, `[data-admin-node='${world.family}']`);
+			assert.ok(await gone(page, "[data-things-drop-target]"), "a phone's rows are no drop targets");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "move");
+			await shows(page, `[data-things-move='${world.family}']`);
 		});
 	});
 

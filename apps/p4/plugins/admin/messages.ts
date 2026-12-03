@@ -33,6 +33,7 @@ export const messages = defineMessages("admin", {
 		remove: "Remove from here",
 		delete: "Delete…",
 		archive: "Archive",
+		moveTo: "Move to…",
 		restore: "Restore",
 		whoMay: "Who may",
 		invite: "Invite…",

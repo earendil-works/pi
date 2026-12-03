@@ -4,7 +4,7 @@
 // fixed things locked) and the People fold (Who is here's order, hidden marked; a guest sees only herself); the fold
 // holding the focused tab opens and marks it; a tab switch sorts no unchanged list; a closed Archived fold holds
 // nothing; a collapsed node's holds are released once the page's linger ends; a phone level archived while shown says
-// Not available; the phone's controls are 48 px targets.
+// Not available; the phone's controls are 48 px targets. Dragging a workspace node: `admin-drag.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
