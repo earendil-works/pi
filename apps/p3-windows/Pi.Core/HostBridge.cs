@@ -16,7 +16,8 @@
 //   not), anything else is ignored quietly, as is a kind the spec does not name (the earlier form's `show` and
 //   `controls`); a kind the spec names is read by its shape, also `route`, which the app does not speak (then dropped),
 //   and one that does not fit is reported. Objects are closed. Numbers are read as JavaScript has them: doubles, a
-//   sequence an integer from 0 to 2^53 - 1, a length from 0 to 100,000; a text's length in UTF-16 units.
+//   sequence an integer from 0 to 2^53 - 1, a length from 0 to 100,000; a text's length in code points.
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -129,95 +130,116 @@ public abstract record PageReading
 	static PageReading Read(JsonElement message)
 	{
 		if (message.ValueKind != JsonValueKind.Object) return Ignored;
-		string? kind = message.TryGetProperty("kind", out var named)
-			? Kinds.FirstOrDefault(known => Is(named, known))
-			: null;
-		bool hello = kind == "hello";
-		if (!message.TryGetProperty("version", out var version) || Number(version) is not { } number) return Ignored;
+		var fields = Fields(message, Names, out bool other);
+		string? kind = fields.TryGetValue("kind", out var named) ? Kinds.FirstOrDefault(known => Is(named, known)) : null;
+		if (!fields.TryGetValue("version", out var version) || Number(version) is not { } number) return Ignored;
 		if (number != HostBridge.Version)
-			return hello && Math.Floor(number) == number && Math.Abs(number) <= MaxSequence
+			return kind == "hello" && Math.Floor(number) == number && Math.Abs(number) <= MaxSequence
 				? new Foreign((long)number)
 				: Ignored;
-		return kind switch
+		if (kind is null) return Ignored;
+		PageMessage? read = other ? null : kind switch
 		{
-			"hello" => Closed(message, "appearance") && ReadAppearance(message, "appearance") is { } appearance
-				? new Take(new PageMessage.Hello(appearance))
-				: Malformed(kind),
-			"ready" => Closed(message, "sequence") && Sequence(message, "sequence") is { } sequence
-				? new Take(new PageMessage.Ready(sequence))
-				: Malformed(kind),
-			"appearance" => Closed(message, "preference") && ReadAppearance(message, "preference") is { } preference
-				? new Take(new PageMessage.AppearanceChanged(preference))
-				: Malformed(kind),
-			"bye" => Closed(message) ? new Take(new PageMessage.Bye()) : Malformed(kind),
-			"pointer" => ReadPointer(message) is { } pointer ? new Take(pointer) : Malformed(kind),
-			"route" => IsRoute(message) ? new Take(new PageMessage.Route()) : Malformed(kind),
-			_ => Ignored,
+			"hello" => Closed(fields, "appearance") && ReadAppearance(fields["appearance"]) is { } appearance
+				? new PageMessage.Hello(appearance)
+				: null,
+			"ready" => Closed(fields, "sequence") && Sequence(fields["sequence"]) is { } sequence
+				? new PageMessage.Ready(sequence)
+				: null,
+			"appearance" => Closed(fields, "preference") && ReadAppearance(fields["preference"]) is { } preference
+				? new PageMessage.AppearanceChanged(preference)
+				: null,
+			"bye" => Closed(fields) ? new PageMessage.Bye() : null,
+			"pointer" => ReadPointer(fields),
+			_ => IsRoute(fields) ? new PageMessage.Route() : null,
 		};
+		return read is null ? new Report($"a {kind} that does not fit the bridge") : new Take(read);
 	}
 
 	/// <summary>The kinds of the page's messages the spec names.</summary>
 	static readonly string[] Kinds = ["hello", "ready", "appearance", "bye", "pointer", "route"];
 
-	static Report Malformed(string kind) => new($"a {kind} that does not fit the bridge");
+	/// <summary>The names of the fields of the page's messages.</summary>
+	static readonly string[] Names =
+		["kind", "version", "appearance", "sequence", "preference", "ask", "control", "key", "title", "entry"];
 
 	/// <summary>
-	/// Whether <paramref name="message"/> has its kind, its version and <paramref name="fields"/>, and nothing else.
+	/// The fields of <paramref name="value"/>, an object, by those of <paramref name="names"/> they have, the last of a
+	/// name as JavaScript keeps it; <paramref name="other"/>: it has a field of another name (one .NET cannot decode, a
+	/// lone surrogate in it, among them).
 	/// </summary>
-	static bool Closed(JsonElement message, params string[] fields) =>
-		fields.All(field => message.TryGetProperty(field, out _)) &&
-		message.EnumerateObject().All(property =>
-			property.Name is "kind" or "version" || fields.Contains(property.Name));
-
-	static PageMessage.Pointer? ReadPointer(JsonElement message)
+	static Dictionary<string, JsonElement> Fields(JsonElement value, string[] names, out bool other)
 	{
-		if (!Closed(message, "sequence", "ask", "control")) return null;
-		if (Sequence(message, "sequence") is not { } sequence || Sequence(message, "ask") is not { } ask) return null;
-		var control = message.GetProperty("control");
+		var fields = new Dictionary<string, JsonElement>();
+		other = false;
+		foreach (var property in value.EnumerateObject())
+		{
+			if (names.FirstOrDefault(name => Is(property, name)) is { } name) fields[name] = property.Value;
+			else other = true;
+		}
+		return fields;
+	}
+
+	/// <summary>
+	/// Whether a message's <paramref name="fields"/> are its kind, its version and <paramref name="shape"/>, no more and
+	/// no fewer.
+	/// </summary>
+	static bool Closed(Dictionary<string, JsonElement> fields, params string[] shape) =>
+		fields.Count == 2 + shape.Length && shape.All(fields.ContainsKey);
+
+	static PageMessage.Pointer? ReadPointer(Dictionary<string, JsonElement> fields)
+	{
+		if (!Closed(fields, "sequence", "ask", "control")) return null;
+		if (Sequence(fields["sequence"]) is not { } sequence || Sequence(fields["ask"]) is not { } ask) return null;
+		var control = fields["control"];
 		if (control.ValueKind == JsonValueKind.Null) return new PageMessage.Pointer(sequence, ask, null);
 		return ReadRect(control) is { } box ? new PageMessage.Pointer(sequence, ask, box) : null;
 	}
 
 	/// <summary>
-	/// Whether <paramref name="message"/> is a <c>route</c> as the spec has it: a key of 1 to 2,048 code points, a title
-	/// of at most 256, and its entry. The rule for a key of the page's own (<c>isRouteKey</c>) the app never needs: it
-	/// drops the route.
+	/// Whether a message's <paramref name="fields"/> are a <c>route</c>'s as the spec has it: a key of 1 to 2,048 code
+	/// points, a title of at most 256, and its entry. The rule for a key of the page's own (<c>isRouteKey</c>) the app
+	/// never needs: it drops the route.
 	/// </summary>
-	static bool IsRoute(JsonElement message) =>
-		Closed(message, "key", "title", "entry") &&
-		TextLength(message.GetProperty("key")) is >= 1 and <= MaxKey &&
-		TextLength(message.GetProperty("title")) is >= 0 and <= MaxTitle &&
-		message.GetProperty("entry") is { ValueKind: JsonValueKind.String } entry &&
-		(Is(entry, "push") || Is(entry, "replace"));
+	static bool IsRoute(Dictionary<string, JsonElement> fields) =>
+		Closed(fields, "key", "title", "entry") &&
+		Fits(fields["key"], 1, MaxKey) &&
+		Fits(fields["title"], 0, MaxTitle) &&
+		(Is(fields["entry"], "push") || Is(fields["entry"], "replace"));
 
 	/// <summary>
-	/// A text's length in code points, as the page's reader counts it (JSON Schema's <c>maxLength</c>), a lone surrogate
-	/// one, or -1 for no text. Read from the JSON as written: .NET refuses to decode a lone surrogate, which JavaScript
-	/// keeps in a text.
+	/// Whether <paramref name="text"/> is a text of <paramref name="min"/> to <paramref name="max"/> code points, as the
+	/// page's reader counts them (JSON Schema's <c>maxLength</c>): a pair of surrogates one, a lone surrogate one too.
+	/// Counted from the JSON as written, which .NET would refuse to decode with a lone surrogate (JavaScript keeps it),
+	/// and no further than past <paramref name="max"/>.
 	/// </summary>
-	static int TextLength(JsonElement text)
+	static bool Fits(JsonElement text, int min, int max)
 	{
-		if (text.ValueKind != JsonValueKind.String) return -1;
+		if (text.ValueKind != JsonValueKind.String) return false;
 		string raw = text.GetRawText();
-		var units = new StringBuilder(raw.Length);
+		int count = 0;
+		bool afterHigh = false;
 		// Between the quotes: `\uXXXX` is that unit, any other escape one unit, anything else as it is.
-		for (int i = 1; i < raw.Length - 1; i++)
+		for (int i = 1; i < raw.Length - 1 && count <= max; i++)
 		{
-			if (raw[i] != '\\') units.Append(raw[i]);
-			else if (raw[++i] != 'u') units.Append('?');
-			else
+			char unit = raw[i];
+			if (unit == '\\')
 			{
-				units.Append((char)Convert.ToUInt16(raw.Substring(i + 1, 4), 16));
-				i += 4;
+				unit = raw[++i] == 'u'
+					? (char)ushort.Parse(raw.AsSpan(i + 1, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
+					: 'x';
+				if (raw[i] == 'u') i += 4;
 			}
+			// The second half of a pair counts with the first.
+			bool pairs = afterHigh && char.IsLowSurrogate(unit);
+			if (!pairs) count++;
+			afterHigh = !pairs && char.IsHighSurrogate(unit);
 		}
-		// A pair of surrogates is one rune, a lone one a replacement rune: one each.
-		return units.ToString().EnumerateRunes().Count();
+		return count >= min && count <= max;
 	}
 
-	static Appearance? ReadAppearance(JsonElement message, string field)
+	static Appearance? ReadAppearance(JsonElement value)
 	{
-		var value = message.GetProperty(field);
 		if (Is(value, "system")) return Appearance.System;
 		if (Is(value, "light")) return Appearance.Light;
 		return Is(value, "dark") ? Appearance.Dark : null;
@@ -240,6 +262,22 @@ public abstract record PageReading
 		}
 	}
 
+	/// <summary>
+	/// Whether <paramref name="property"/>'s name is <paramref name="name"/>, as <see cref="Is(JsonElement, string)"/>
+	/// reads a text.
+	/// </summary>
+	static bool Is(JsonProperty property, string name)
+	{
+		try
+		{
+			return property.NameEquals(name);
+		}
+		catch (InvalidOperationException)
+		{
+			return false;
+		}
+	}
+
 	/// <summary>A number as JavaScript has it; none for anything else, or past a double's range.</summary>
 	static double? Number(JsonElement value) =>
 		value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out double number) && double.IsFinite(number)
@@ -247,26 +285,27 @@ public abstract record PageReading
 			: null;
 
 	/// <summary>A number the app gave (a sequence, an ask): an integer from 0 to <see cref="MaxSequence"/>.</summary>
-	static long? Sequence(JsonElement message, string field) =>
-		Number(message.GetProperty(field)) is { } number && number is >= 0 and <= MaxSequence &&
-		Math.Floor(number) == number
+	static long? Sequence(JsonElement value) =>
+		Number(value) is { } number && number is >= 0 and <= MaxSequence && Math.Floor(number) == number
 			? (long)number
 			: null;
+
+	/// <summary>The names of a rectangle's fields.</summary>
+	static readonly string[] RectNames = ["x", "y", "width", "height"];
 
 	static CssRect? ReadRect(JsonElement rect)
 	{
 		if (rect.ValueKind != JsonValueKind.Object) return null;
-		if (rect.EnumerateObject().Any(property => property.Name is not ("x" or "y" or "width" or "height"))) return null;
-		if (Length(rect, "x") is not { } x || Length(rect, "y") is not { } y) return null;
-		if (Length(rect, "width") is not { } width || Length(rect, "height") is not { } height) return null;
+		var fields = Fields(rect, RectNames, out bool other);
+		if (other || fields.Count != RectNames.Length) return null;
+		if (Length(fields["x"]) is not { } x || Length(fields["y"]) is not { } y) return null;
+		if (Length(fields["width"]) is not { } width || Length(fields["height"]) is not { } height) return null;
 		return new CssRect(x, y, width, height);
 	}
 
 	/// <summary>A length as the bridge has it: a number from 0 to <see cref="MaxLength"/>.</summary>
-	static double? Length(JsonElement rect, string name) =>
-		rect.TryGetProperty(name, out var value) && Number(value) is { } length && length is >= 0 and <= MaxLength
-			? length
-			: null;
+	static double? Length(JsonElement value) =>
+		Number(value) is { } length && length is >= 0 and <= MaxLength ? length : null;
 }
 
 /// <summary>The bridge's version and the scripts that give the page the app's messages.</summary>

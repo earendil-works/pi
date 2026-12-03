@@ -100,6 +100,17 @@ public sealed class HostBridgeTests
 		Assert.IsInstanceOfType<PageReading.Report>(
 			PageReading.Parse("""{"kind":"route","version":1,"key":"/","title":"","entry":"\ud800"}"""));
 		Assert.IsInstanceOfType<PageReading.Ignore>(PageReading.Parse("""{"kind":"\ud800","version":1}"""));
+		// A field's name with one is a field the bridge does not name, at either level (Astra, review of the migration,
+		// round 1: .NET threw for it).
+		foreach (var json in new[]
+		{
+			"""{"kind":"ready","version":1,"sequence":1,"\ud800":true}""",
+			"""{"\ud800":1,"kind":"bye","version":1}""",
+			"""{"kind":"pointer","version":1,"sequence":1,"ask":1,"control":{"x":1,"y":1,"width":1,"height":1,""" +
+				"\"\\ud800\":1}}",
+		})
+			Assert.IsInstanceOfType<PageReading.Report>(PageReading.Parse(json), json);
+		Assert.AreEqual(new PageReading.Foreign(2), PageReading.Parse("""{"\ud800":1,"kind":"hello","version":2}"""));
 		// Escaped as JavaScript may write them, the words are the bridge's.
 		Assert.AreEqual(
 			Take(new PageMessage.Hello(Appearance.Dark)),
