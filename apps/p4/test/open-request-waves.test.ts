@@ -12,7 +12,9 @@
 // then its parent's `Workspace` for General), a crumb to a workspace not held 2, a notebook from What is here 1, a
 // reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
 // a thing's Who may 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
-// face). The built-in plugins register no app, so the switcher lists no plain workspace since apps are chosen by the
+// face). The coding plugin is left out: it registers the one anchored app among the built-ins, whose presence starts
+// the chrome's app reach (`AppReach`, a page hold walking the reader's places for the switcher) on every page, and its
+// waves are the switcher's, not an open's; so the switcher lists no plain workspace since apps are chosen by the
 // address (ERNDL-1409): a workspace opens here by its link and by a crumb. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
@@ -90,6 +92,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 	const page = await openPage(
 		{
 			plugins: [],
+			leaveOut: ["coding"],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (r) => {
