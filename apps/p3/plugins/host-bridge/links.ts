@@ -1,10 +1,10 @@
-// Links the person opens outside the page while a host gives a link base (`bridge.ts`, "The link base": Radius only):
+// Links the person opens outside the page while a host gives a link base (`bridge.ts`, `Values`; Radius only):
 // a link to a page of the Pi's own opened in a new tab or window (a click with Cmd, Ctrl or Shift, a middle click, or a
 // plain click on a link with `target="_blank"`) opens the host's page of that route (`<link base><key>`), not the bare
 // Pi origin, which a tab of its own cannot use (the shell's frame holds the Pi's sign-in, ERNDL-1199). Any other plain
 // click stays the page's. What the browser reads from the link itself (Copy Link, the context menu's Open in New Tab)
-// still names the Pi's origin: only hrefs built under the link base would change that, which is the chrome's
-// (ERNDL-1199, the owner's decision pending; p4's ERNDL-1271).
+// still names the Pi's origin: only hrefs built under the link base would change that, which is the chrome's (owner,
+// 2026-12-02, ERNDL-1199: with p4's ERNDL-1271).
 //
 // The link base is checked here, where it is used (a trust boundary: the host's value): an absolute http(s) URL on the
 // host's own origin (where its message came from), without a query or fragment; another is ignored.

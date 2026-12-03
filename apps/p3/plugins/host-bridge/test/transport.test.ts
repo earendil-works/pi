@@ -5,28 +5,26 @@
 // Before the shell's origin is known: `hello` goes for any origin, other messages wait (the latest of each kind) and go
 // once a valid message fixed the origin; a `bye` goes nowhere and clears what waits; a `hello` starts over, clearing it
 // too; a document hidden and restored never says the first visit's `bye` after its next `hello`. The departure
-// port: the one a valid `show` transferred, the latest only (the one before closed), never one of another message or
-// of an invalid one; `depart` says `bye` there and only there, nothing without one; the transport's stop closes it.
+// port: the one a valid host `hello` transferred, the latest only (the one before closed), never one of another message
+// or of an invalid one; `depart` says `bye` there and only there, nothing without one; the transport's stop closes it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { CHANNEL, type HostMessage, type PageMessage, VERSION } from "../bridge.ts";
+import { CHANNEL, type HostMessage, type PageMessage, type Values, VERSION } from "../bridge.ts";
 import { hostTransport, type Transport } from "../transport.ts";
 
 /** The shell's origin. */
 const SHELL = "https://shell.test";
 
-/** A `show` as the shell sends it. */
-const SHOW: HostMessage = {
-	kind: "show",
-	version: VERSION,
-	sequence: 1,
-	safeAreas: {
-		insets: { top: 0, right: 0, bottom: 0, left: 0 },
-		titlebarArea: { x: 0, y: 0, width: 800, height: 0 },
-		regions: [],
-	},
+/** The shell's values under its bar. */
+const VALUES: Values = {
+	insets: { top: 0, right: 0, bottom: 0, left: 0 },
+	titlebarArea: { x: 0, y: 0, width: 800, height: 0 },
+	regions: [],
 };
+
+/** The shell's `hello` as it sends it. */
+const HELLO: HostMessage = { kind: "hello", version: VERSION, sequence: 1, values: VALUES, capabilities: ["route"] };
 
 /** A port standing in for a transferred `MessagePort`: what was posted on it, and whether it was closed. */
 class Port {
@@ -47,7 +45,7 @@ describe("the framed transport", () => {
 	let sent: { kind: PageMessage["kind"]; to: string }[];
 	let parent: object;
 	let listener: ((event: unknown) => void) | undefined;
-	let transport: Extract<Transport, { kind: "framed" }>;
+	let transport: Transport;
 	let stop: () => void;
 
 	beforeEach(() => {
@@ -69,8 +67,8 @@ describe("the framed transport", () => {
 			},
 		});
 		const made = hostTransport();
-		assert.equal(made?.kind, "framed");
-		transport = made as Extract<Transport, { kind: "framed" }>;
+		assert.notEqual(made, undefined);
+		transport = made!;
 		// Every message the shell sends here is valid but those marked invalid.
 		stop = transport.listen((message) => {
 			const host = message as HostMessage & { invalid?: true };
@@ -90,8 +88,10 @@ describe("the framed transport", () => {
 			case "appearance":
 				return { kind, version: VERSION, preference: "system" };
 			case "route":
-				return { kind, version: VERSION, key: "/me", title: "Pi" };
-			default:
+				return { kind, version: VERSION, key: "/me", title: "Pi", entry: "replace" };
+			case "hello":
+				return { kind, version: VERSION, appearance: "system" };
+			case "bye":
 				return { kind, version: VERSION };
 		}
 	};
@@ -103,7 +103,7 @@ describe("the framed transport", () => {
 	it("lets messages wait for the shell's origin, says hello for any, and sends what waited once it is known", () => {
 		for (const kind of ["hello", "appearance", "route"] as const) transport.send(message(kind));
 		assert.deepEqual(sent, [{ kind: "hello", to: "*" }]);
-		receive(SHOW);
+		receive(HELLO);
 		assert.deepEqual(sent, [
 			{ kind: "hello", to: "*" },
 			{ kind: "appearance", to: SHELL },
@@ -113,13 +113,13 @@ describe("the framed transport", () => {
 
 	it("never lets a bye wait: one before the origin goes nowhere and clears what waits", () => {
 		for (const kind of ["hello", "appearance", "route", "bye"] as const) transport.send(message(kind));
-		receive(SHOW);
+		receive(HELLO);
 		assert.deepEqual(sent, [{ kind: "hello", to: "*" }]);
 	});
 
 	it("starts over at a hello: what waited before it never goes", () => {
 		for (const kind of ["hello", "appearance", "hello", "route"] as const) transport.send(message(kind));
-		receive(SHOW);
+		receive(HELLO);
 		assert.deepEqual(
 			sent.map(({ kind }) => kind),
 			["hello", "hello", "route"],
@@ -127,27 +127,27 @@ describe("the framed transport", () => {
 	});
 
 	it("never says a restored document's first visit's bye after its next hello", () => {
-		// Astra, review round 1 (`restored.mjs`): hidden after hello, before the first show, then restored.
+		// Astra, review round 1 (`restored.mjs`): hidden after hello, before the shell's hello, then restored.
 		for (const kind of ["hello", "appearance", "route", "bye", "hello", "appearance", "route"] as const)
 			transport.send(message(kind));
-		receive(SHOW);
+		receive(HELLO);
 		assert.deepEqual(
 			sent.map(({ kind }) => kind),
 			["hello", "hello", "appearance", "route"],
 		);
 	});
 
-	it("keeps the latest show's port as the departure port, says bye there only, and closes it at the stop", () => {
+	it("keeps the latest hello's port as the departure port, says bye there only, and closes it at the stop", () => {
 		transport.depart();
-		assert.deepEqual(sent, [], "nothing before a show's port");
+		assert.deepEqual(sent, [], "nothing before a hello's port");
 		const first = new Port();
 		const second = new Port();
-		receive(SHOW, [first]);
-		receive({ ...SHOW, kind: "safe-areas", sequence: 2 }, [new Port()]);
-		receive({ ...SHOW, sequence: 3, invalid: true }, [new Port()]);
+		receive(HELLO, [first]);
+		receive({ kind: "values", version: VERSION, sequence: 2, values: VALUES }, [new Port()]);
+		receive({ ...HELLO, sequence: 3, invalid: true }, [new Port()]);
 		transport.depart();
 		assert.deepEqual(first.posted, [{ channel: CHANNEL, message: { kind: "bye", version: VERSION } }]);
-		receive({ ...SHOW, sequence: 4 }, [second]);
+		receive({ ...HELLO, sequence: 4 }, [second]);
 		assert.equal(first.closed, true);
 		transport.depart();
 		assert.equal(first.posted.length, 1);

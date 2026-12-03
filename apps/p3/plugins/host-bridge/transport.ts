@@ -1,72 +1,64 @@
-// The host bridge's transports (`bridge.ts`, "Transports"): how the page's messages reach its host and the host's reach
-// the page. An app (`window.piHost`, the window's own property, defined before the page's scripts: the macOS app with
-// WebKit's handler, the Windows app with WebView2's channel) always wins, also when its page is framed. Without one, a
-// page framed by a parent of another origin speaks `postMessage` with that parent: the Radius shell, the only framer
-// the Pi's CSP allows (`frame-ancestors` from the relay's verified framer). Anything else (a tab, a same-origin parent
-// such as an artifact preview) has no host and no transport.
+// The host bridge's transports (ERNDL-1474, section 7): how the page's messages reach its host and the host's reach the
+// page. An app's channel (WebKit's handler `piHost`, the macOS app; WebView2's `chrome.webview`, the Windows app) always
+// wins, also when its page is framed; its messages come as `HOST_EVENT` on `window`. Without one, a page framed by a
+// parent of another origin speaks `postMessage` with that parent: the Radius shell, the only framer the Pi's CSP allows
+// (`frame-ancestors` from the relay's verified framer). Anything else (a tab, a same-origin parent such as an artifact
+// preview) has no host and no transport.
 //
-// Framed, the transport does not know its parent's origin: nothing is put into the page's HTML (ERNDL-1199, decided
-// 17). It posts `hello` for any origin (it carries only the version) and takes the parent's messages from any origin
-// until one is valid (the bridge says so); from then on it posts to that origin only and takes only its messages.
-// Messages sent before that wait, the latest of each kind, and go once the origin is known; a `hello` starts over (it
-// clears what waits), and a `bye` never waits: one sent then clears what waits and goes nowhere, so a document hidden
-// before the shell answered and restored from the back-forward cache never says a `bye` after its next `hello` (Opus
-// and Astra, review round 1). A valid `show` that transfers one port gives the document its departure port (the latest
-// only; `depart` says `bye` there, `bridge.ts`), closed when the transport stops.
+// Framed, the transport does not know its parent's origin: nothing is put into the page's HTML. It posts `hello` for
+// any origin (it carries only the version and the preference) and takes the parent's messages from any origin until
+// one is valid (the bridge says so); from then on it posts to that origin only and takes only its messages. Messages
+// sent before that wait, the latest of each kind, and go once the origin is known; a `hello` starts over (it clears
+// what waits), and a `bye` never waits: one sent then clears what waits and goes nowhere, so a document hidden before
+// the shell answered and restored from the back-forward cache never says a `bye` after its next `hello`. Each valid
+// host `hello` that transfers one port gives the document its departure port (the latest only): a hidden document's
+// window is gone by the time its message arrives (it comes with no `source`), so its `bye` goes there (`depart`).
 
 import { CHANNEL, type Framed, HANDLER, HOST_EVENT, type HostMessage, type PageMessage, VERSION } from "./bridge.ts";
 
 /**
- * A transport: `app` with the app's first values (`window.piHost`, whatever it holds), or `framed`, which also says
- * `bye` on its departure port when the document is hidden (`depart`). `listen` hands each message (unchecked: a trust
- * boundary) to `received` with the origin it came from (framed; `undefined` from an app); the function it returns stops
- * listening.
+ * A transport to the host: `send` a message; `depart`, the `bye` of a document being hidden (framed: on the departure
+ * port); `listen` hands each host message (unchecked: a trust boundary) to `received` with the origin it came from
+ * (framed; `undefined` from an app), and the function it returns stops listening.
  */
-export type Transport =
-	| {
-			readonly kind: "app";
-			readonly first: unknown;
-			send(message: PageMessage): void;
-			listen(received: Received): () => void;
-	  }
-	| {
-			readonly kind: "framed";
-			send(message: PageMessage): void;
-			/** Says `bye` on the departure port only; nothing before the first `show` (the host showed nothing yet). */
-			depart(): void;
-			listen(received: Received): () => void;
-	  };
+export type Transport = {
+	send(message: PageMessage): void;
+	depart(): void;
+	listen(received: Received): () => void;
+};
 
 /** Takes a host's message from `origin` (`undefined`: the app's); the message checked, or `undefined`: no valid one. */
 export type Received = (message: unknown, origin: string | undefined) => HostMessage | undefined;
 
 /** The page's transport to its host, or `undefined` without a host (a browser tab, a same-origin frame). */
 export function hostTransport(): Transport | undefined {
-	// A trust boundary: the app's global, or whatever else the page put there. Only the window's own property counts:
-	// an element with the id `piHost` is found under that name too (the window's named properties), but is no app's.
-	if (Object.hasOwn(globalThis, "piHost")) {
-		const global: unknown = Reflect.get(globalThis, "piHost");
-		// Any other value of the global is no app's, but no page of a framing host has one either.
-		return typeof global === "object" && global !== null ? appTransport(global) : undefined;
-	}
+	const channel = appChannel();
+	if (channel !== undefined) return appTransport(channel);
 	const parent = crossOriginParent();
 	return parent === undefined ? undefined : framedTransport(parent);
 }
 
-/** The app's transport: WebKit's handler or WebView2's channel one way, `HOST_EVENT` on `window` the other. */
-function appTransport(first: object): Transport {
+/** Where the page posts its messages to an app. */
+type Channel = { postMessage(message: unknown): void };
+
+/** The app's channel, if the page is shown by an app: WebKit's handler or WebView2's channel. */
+function appChannel(): Channel | undefined {
+	// Feature detection: the web view puts the channel there in an app only. An element named `webkit` or `chrome` is
+	// no channel (it has no such member).
+	const page = globalThis as {
+		readonly webkit?: { readonly messageHandlers?: Record<string, Channel | undefined> };
+		readonly chrome?: { readonly webview?: Channel };
+	};
+	const channel = page.webkit?.messageHandlers?.[HANDLER] ?? page.chrome?.webview;
+	return typeof channel?.postMessage === "function" ? channel : undefined;
+}
+
+/** The app's transport: its channel one way, `HOST_EVENT` on `window` the other. */
+function appTransport(channel: Channel): Transport {
+	const send = (message: PageMessage) => channel.postMessage(message);
 	return {
-		kind: "app",
-		first,
-		send: (message) => {
-			type Channel = { postMessage(message: unknown): void };
-			// Feature detection: the app's channel, which the web view puts there in the app only.
-			const page = globalThis as {
-				readonly webkit?: { readonly messageHandlers?: Record<string, Channel> };
-				readonly chrome?: { readonly webview?: Channel };
-			};
-			(page.webkit?.messageHandlers?.[HANDLER] ?? page.chrome?.webview)?.postMessage(message);
-		},
+		send,
+		depart: () => send({ kind: "bye", version: VERSION }),
 		listen: (received) => {
 			const listener = (event: Event) => void received((event as CustomEvent<unknown>).detail, undefined);
 			addEventListener(HOST_EVENT, listener);
@@ -92,14 +84,13 @@ function framedTransport(parent: Window): Transport {
 	let origin: string | undefined;
 	/** What waits for the parent's origin: the latest message of each kind. */
 	const waiting = new Map<PageMessage["kind"], PageMessage>();
-	/** The port the latest valid `show` transferred, where this document says `bye` when it is hidden. */
+	/** The port the latest valid host `hello` transferred, where this document says `bye` when it is hidden. */
 	let departure: MessagePort | undefined;
 	const post = (message: PageMessage, to: string) => {
 		const framed: Framed = { channel: CHANNEL, message };
 		parent.postMessage(framed, to);
 	};
 	return {
-		kind: "framed",
 		send: (message) => {
 			if (message.kind === "hello") {
 				waiting.clear();
@@ -121,7 +112,7 @@ function framedTransport(parent: Window): Transport {
 				const message = enveloped(event.data);
 				const taken = message === undefined ? undefined : received(message, event.origin);
 				if (taken === undefined) return;
-				if (taken.kind === "show" && event.ports.length === 1) {
+				if (taken.kind === "hello" && event.ports.length === 1) {
 					departure?.close();
 					departure = event.ports[0];
 				}

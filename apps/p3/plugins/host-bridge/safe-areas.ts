@@ -18,10 +18,10 @@
 // puts its own methods on it, so an earlier code is not kept alive by it.
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p3/v1";
-import { type Rect, type SafeAreas, sameRect } from "./bridge.ts";
+import { type Rect, sameRect, type Values } from "./bridge.ts";
 
 /** The CSS properties, each with its value in a page's safe areas. */
-const PROPERTIES: ReadonlyArray<readonly [string, (areas: SafeAreas) => number]> = [
+const PROPERTIES: ReadonlyArray<readonly [string, (areas: Values) => number]> = [
 	["--safe-area-inset-top", (areas) => areas.insets.top],
 	["--safe-area-inset-right", (areas) => areas.insets.right],
 	["--safe-area-inset-bottom", (areas) => areas.insets.bottom],
@@ -33,7 +33,7 @@ const PROPERTIES: ReadonlyArray<readonly [string, (areas: SafeAreas) => number]>
 ];
 
 /** Applies `areas` to the page: the CSS properties, and the titlebar area to `overlay` (none when it could not be). */
-export function applySafeAreas(areas: SafeAreas, overlay: Overlay | undefined): void {
+export function applySafeAreas(areas: Values, overlay: Overlay | undefined): void {
 	const style = document.documentElement.style;
 	const installation = installed() ?? install(style);
 	for (const [name, value] of PROPERTIES) {

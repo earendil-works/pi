@@ -1,6 +1,9 @@
-// The page's route as the host sees it (`bridge.ts`: `route` and `navigate`): the page tells its host where it is once
-// its bridge starts and after every change of its history entry (a link followed, a redirect, Back and Forward), and
-// goes where the host asks without a reload. The change is the standard Navigation API's `currententrychange`, which
+// The page's route as the host sees it (`bridge.ts`: the capability `route`, `navigate`): while its host speaks it,
+// the page tells it where it is at each host `hello` and after every change of its history entry (a link followed, a
+// redirect, Back and Forward), saying whether the change added an entry (`push`) or not (`replace`: a replace, a
+// traversal, a reload, the route told again), so a host mirroring the page's history knows whose each entry is without
+// guessing from `history.length` (which a push after Back, or at the browser's cap, leaves as it is: ERNDL-1199, review
+// round 11), and goes where the host asks without a reload. The change is the standard Navigation API's `currententrychange`, which
 // sees `pushState` and `replaceState` as well as traversals, so p3's base needs no hook of its own; every browser the
 // shell supports has it (Chromium 102, Safari 26.2, Firefox 147). The page listens to `popstate` too: WebKit 26.5 fires
 // only `popstate` when a cross-origin frame goes Back, and the shell's address stayed behind (Astra, review round 4).
@@ -17,22 +20,24 @@
 // no entry change would bring one (review round 6).
 
 import { navigate, redirect } from "@earendil-works/p3/v1/web";
-import { isRouteKey } from "./bridge.ts";
+import { isRouteKey, type RouteEntry } from "./bridge.ts";
 
-/** Follows the page's route, telling `report` the key and title of each new one at once; `stop` ends it. */
+/** Follows the page's route, telling `report` the key, title and entry of each new one at once; `stop` ends it. */
 export class PageRoute {
-	readonly #report: (key: string, title: string) => void;
-	/** The key reported last: a change that keeps it (a `replaceState` of the same address) is none for the host. */
+	readonly #report: (key: string, title: string, entry: RouteEntry) => void;
+	/** The key reported last: a change that keeps it in its entry (a `replaceState` of the same address) is none. */
 	#last: string | undefined;
-	readonly #changed = (): void => this.#tell();
+	readonly #changed = (event: NavigationCurrentEntryChangeEvent): void =>
+		this.#tell(event.navigationType === "push" ? "push" : "replace");
+	readonly #popped = (): void => this.#tell("replace");
 	/** The Navigation API, where the browser has it (feature detection: see the header). */
 	readonly #navigation = typeof navigation === "undefined" ? undefined : navigation;
 
-	constructor(report: (key: string, title: string) => void) {
+	constructor(report: (key: string, title: string, entry: RouteEntry) => void) {
 		this.#report = report;
 		this.#navigation?.addEventListener("currententrychange", this.#changed);
-		addEventListener("popstate", this.#changed);
-		this.#tell();
+		addEventListener("popstate", this.#popped);
+		this.#tell("replace");
 	}
 
 	/**
@@ -41,7 +46,7 @@ export class PageRoute {
 	 */
 	again(): void {
 		this.#last = undefined;
-		this.#tell();
+		this.#tell("replace");
 	}
 
 	/**
@@ -49,7 +54,7 @@ export class PageRoute {
 	 * (`push`) or in place of the current one (`replace`); where the page is already, it reports its route again
 	 * instead; whether `key` is a route of the page's own (else nothing happens).
 	 */
-	go(key: string, entry: "push" | "replace"): boolean {
+	go(key: string, entry: RouteEntry): boolean {
 		if (!isRouteKey(key)) return false;
 		// Nothing moves: the route again settles the host's move (see the header).
 		if (key === current()) {
@@ -64,15 +69,16 @@ export class PageRoute {
 	/** Stops following the route. */
 	stop(): void {
 		this.#navigation?.removeEventListener("currententrychange", this.#changed);
-		removeEventListener("popstate", this.#changed);
+		removeEventListener("popstate", this.#popped);
 	}
 
-	#tell(): void {
+	#tell(entry: RouteEntry): void {
 		const key = current();
-		// A route of the page's own never fails the rule; an address longer than a key may be is not reported.
-		if (key === this.#last || !isRouteKey(key)) return;
+		// A route of the page's own never fails the rule; an address longer than a key may be is not reported. A push
+		// of the same address is a new entry all the same.
+		if ((key === this.#last && entry === "replace") || !isRouteKey(key)) return;
 		this.#last = key;
-		this.#report(key, document.title.slice(0, TITLE_MAX));
+		this.#report(key, document.title.slice(0, TITLE_MAX), entry);
 	}
 }
 

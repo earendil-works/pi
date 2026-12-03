@@ -2,31 +2,33 @@
 // real server with a copy of the built-in plugins the test edits, its page framed by a parent of another origin that
 // stands in for the Radius shell (a page of a server of the test's own; a plugin in the Pi's user root lets that origin
 // frame p3's pages, as the relay's verified framer does in Radius, and p3's own origin too, for the same-origin case).
-// The stand-in records what the frame posts, through the window and on each `show`'s port, and answers as the test
+// The stand-in records what the frame posts, through the window and on each `hello`'s port, and answers as the test
 // says. The frame's state is read in an isolated world of its own (DevTools), since the parent cannot read a frame of
 // another origin.
 //
-// The handshake: framed, the page renders without waiting for the shell and says `hello` first, for any origin, and
-// nothing else until the shell answered; then its appearance and route, to the shell's origin only. It applies the
-// shell's first `show` and answers `ready` with its number; a change is applied and not answered. Messages from another
+// The handshake: framed, the page renders without waiting for the shell and says `hello` first, with its appearance,
+// for any origin, and nothing else until the shell answered; then its route (the shell speaks `route`), to the shell's
+// origin only. It applies the shell's `hello` and answers `ready` with its number; a change is applied and not
+// answered. Messages from another
 // window (a frame beside it), outside the envelope, in another version or malformed are ignored, a malformed one in its
 // version reported; the first valid answer fixes the shell's origin. Where the browser reports no paints (WebKit as
 // Playwright ships it), `ready` still comes once the page rendered.
 //
-// Who is a host: an app's global and handler in a framed page keep it on the app's transport; an element with the id
-// `piHost` is no app's global; a parent of the page's own origin gets nothing.
+// Who is a host: an app's handler in a framed page keeps it on the app's transport; an element with the id `webkit` is
+// no app's channel; a parent of the page's own origin gets nothing.
 //
 // Routes: `navigate` moves the page to a route of its own without a reload, in exactly one new entry of the frame's
 // history (the shell pushes none for a move within its Pi), and the page reports the route; Back moves the page back,
-// reported too; the shell's `replace` takes the current entry instead; one to where the page is already moves nothing
-// and reports the route again; a key that is no route of the page's own is refused and reported. A route change in the
+// reported too, each report saying whether the move added an entry (`push`) or not (`replace`: Back, a replace, the
+// route told again); the shell's `replace` takes the current entry instead; one to where the page is already moves
+// nothing and reports the route again; a key that is no route of the page's own is refused and reported. A route change in the
 // page (a link, Back) is reported once, also a Back the browser tells by `popstate` alone (WebKit 26.5).
 //
 // Links: a link opened in a new tab (a Ctrl click, a plain click on one with `target="_blank"`) goes under the shell's
 // link base, never under one of another origin.
 //
-// Departure: a document hidden for a reload says `bye` on the port of the `show` it got, never through the window, and
-// the next document says `hello`; one hidden before the first `show` and restored from the back-forward cache says
+// Departure: a document hidden for a reload says `bye` on the port of the shell's `hello` it got, never through the
+// window, and the next document says `hello`; one hidden before the shell's `hello` and restored from the back-forward cache says
 // only `hello` again, and no `bye` after it. An apply of the plugin says `bye` through the window, then `hello`; the
 // next bridge learns the shell's origin again and answers `ready` with the next number.
 
@@ -42,13 +44,13 @@ import { checkValue, BACKGROUND_CONTEXT as context, until } from "@earendil-work
 import { type TestServer, testServer } from "@earendil-works/p3/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { BROWSER_SKIP, Browser, DESKTOP } from "../../chrome/test/browser.ts";
-import { CHANNEL, PageMessage, type SafeAreas, VERSION } from "../bridge.ts";
+import { CHANNEL, PageMessage, type Values, VERSION } from "../bridge.ts";
 
 /** The checkout's built-in plugins, which the test copies and edits. */
 const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
 
-/** Safe areas as the Radius shell gives them: its controls over the page's top bar, which ends at 48 px. */
-const AREAS: SafeAreas = {
+/** Values as the Radius shell gives them: its controls over the page's top bar, which ends at 48 px. */
+const AREAS: Values = {
 	insets: { top: 48, right: 0, bottom: 0, left: 0 },
 	titlebarArea: { x: 180, y: 0, width: 1000, height: 48 },
 	regions: [
@@ -59,26 +61,27 @@ const AREAS: SafeAreas = {
 
 /**
  * The shell's stand-in: frames `?src=` and records in `__got` each message its frame posts (`from`: `frame` through
- * the frame's window, `gone` through no window, `port` on a `show`'s port) and each `show` it sends (`from`: `shell`);
- * answers `hello` with a `show` while `__autoShow` is set. `__post(message, origin)` posts in the envelope,
- * `__show(kind, linkBase)` the next number's values, a `show` with a port of its own; `__next()` takes the next number.
+ * the frame's window, `gone` through no window, `port` on a `hello`'s port) and each `hello` it sends (`from`:
+ * `shell`); answers the page's `hello` with its own while `__autoHello` is set. `__post(message, origin)` posts in the
+ * envelope, `__hello(linkBase)` the shell's `hello` with the next number's values, the capability `route` and a port of
+ * its own; `__next()` takes the next number.
  */
 const SHELL = `<!doctype html><body style="margin:0"><iframe style="border:0;width:1280px;height:900px"></iframe><script>
 const frame = document.querySelector("iframe");
 frame.src = new URL(location.href).searchParams.get("src");
 const target = new URL(frame.src).origin;
 window.__got = [];
-window.__autoShow = false;
+window.__autoHello = false;
 let sequence = 0;
 window.__next = () => ++sequence;
 const record = (from, origin, data) => {
 	window.__got.push({ from, origin, data });
-	if (window.__autoShow && from === "frame" && data?.message?.kind === "hello") __show();
+	if (window.__autoHello && from === "frame" && data?.message?.kind === "hello") __hello();
 };
 window.__post = (message, origin = target, ports = []) => frame.contentWindow.postMessage({ channel: "pi-host", message }, origin, ports);
-window.__show = (kind = "show", linkBase) => {
-	const message = { kind, version: 1, sequence: ++sequence, safeAreas: ${JSON.stringify(AREAS)}, ...(linkBase === undefined ? {} : { linkBase }) };
-	if (kind !== "show") return __post(message);
+window.__hello = (linkBase) => {
+	const values = { ...${JSON.stringify(AREAS)}, ...(linkBase === undefined ? {} : { linkBase }) };
+	const message = { kind: "hello", version: 1, sequence: ++sequence, values, capabilities: ["route"] };
 	const channel = new MessageChannel();
 	channel.port1.onmessage = (event) => record("port", target, event.data);
 	window.__got.push({ from: "shell", origin: location.origin, data: { channel: "pi-host", message } });
@@ -90,10 +93,10 @@ addEventListener("message", (event) => {
 });
 </script></body>`;
 
-/** A frame beside the Pi's, on the shell's origin, which posts a `show` numbered 99 to the Pi's frame. */
-const SIBLING = `<script>parent.frames[0].postMessage({ channel: "pi-host", message: { kind: "show", version: 1, sequence: 99, safeAreas: ${JSON.stringify(AREAS)} } }, "*");</script>`;
+/** A frame beside the Pi's, on the shell's origin, which posts a `hello` numbered 99 to the Pi's frame. */
+const SIBLING = `<script>parent.frames[0].postMessage({ channel: "pi-host", message: { kind: "hello", version: 1, sequence: 99, values: ${JSON.stringify(AREAS)}, capabilities: [] } }, "*");</script>`;
 
-/** Who posted a recorded message: the frame's window, no window, a `show`'s port, or the stand-in itself (a `show`). */
+/** Who posted a recorded message: the frame's window, no window, a `hello`'s port, or the stand-in itself (a `hello`). */
 type From = "frame" | "gone" | "port" | "shell";
 
 describe("the host bridge's framed transport", { skip: BROWSER_SKIP }, () => {
@@ -175,7 +178,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 	/** The kinds of the frame's messages through `from` so far. */
 	const kinds = async (from: From = "frame") => (await got(from)).map(({ message }) => message.kind);
 
-	/** Everything recorded so far, in order, as `<from> <kind>` (`shell show 2` for the stand-in's `show`s). */
+	/** Everything recorded so far, in order, as `<from> <kind>` (`shell hello 2` for the stand-in's `hello`s). */
 	const order = () =>
 		browser.evaluate<string[]>(
 			`window.__got.map(({ from, data: { message } }) => [from, message.kind, ...(from === "shell" ? [message.sequence] : [])].join(" "))`,
@@ -243,16 +246,17 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 		it("renders at once and says hello first, for any origin, and nothing else until the shell answered", async () => {
 			await frameWait(`performance.getEntriesByName("first-contentful-paint").length > 0`);
 			await frameWait(`document.getElementById("root")?.firstElementChild != null`);
-			assert.deepEqual(await got(), [{ origin, message: { kind: "hello", version: VERSION } }]);
-			assert.equal(await property("--titlebar-area-x"), "", "no values before the first show");
+			assert.deepEqual(await got(), [
+				{ origin, message: { kind: "hello", version: VERSION, appearance: "system" } },
+			]);
+			assert.equal(await property("--titlebar-area-x"), "", "no values before the shell's hello");
 		});
 
-		it("applies the first show and answers ready with its number, after its appearance and route; a change is not answered", async () => {
-			await browser.evaluate("__show()");
+		it("applies the shell's hello and answers ready with its number, after its route; a change is not answered", async () => {
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			assert.deepEqual(await got(), [
-				{ origin, message: { kind: "hello", version: VERSION } },
-				{ origin, message: { kind: "appearance", version: VERSION, preference: "system" } },
+				{ origin, message: { kind: "hello", version: VERSION, appearance: "system" } },
 				{
 					origin,
 					message: {
@@ -260,6 +264,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 						version: VERSION,
 						key: await inFrame("location.pathname + location.search"),
 						title: await inFrame("document.title"),
+						entry: "replace",
 					},
 				},
 				{ origin, message: { kind: "ready", version: VERSION, sequence: 1 } },
@@ -267,11 +272,11 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			assert.equal(await property("--titlebar-area-x"), "180px");
 			assert.equal(await property("--titlebar-area-height"), "48px");
 			await browser.evaluate(
-				`__post({ kind: "safe-areas", version: 1, sequence: __next(), safeAreas: { ...${JSON.stringify(AREAS)}, titlebarArea: { x: 200, y: 0, width: 900, height: 48 } } })`,
+				`__post({ kind: "values", version: 1, sequence: __next(), values: { ...${JSON.stringify(AREAS)}, titlebarArea: { x: 200, y: 0, width: 900, height: 48 } } })`,
 			);
 			await frameWait(`document.documentElement.style.getPropertyValue("--titlebar-area-x") === "200px"`);
-			// A later show's answer comes after any the change could have had: only the show's is there.
-			await browser.evaluate("__show()");
+			// A later hello's answer comes after any the change could have had: only the hello's is there.
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready" && m.sequence === 3`);
 			assert.deepEqual(await readies(), [1, 3]);
 		});
@@ -282,18 +287,19 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 				const sibling = document.createElement("iframe");
 				sibling.src = "/sibling";
 				document.body.append(sibling);
-				frames[0].postMessage({ kind: "show", version: 1, sequence: 5, safeAreas: ${JSON.stringify(AREAS)} }, "*");
-				frames[0].postMessage({ channel: "pi-host", message: { kind: "show", version: 1, sequence: 6, safeAreas: ${JSON.stringify(AREAS)} }, extra: 1 }, "*");
-				__post({ kind: "show", version: 2, sequence: 7 });
-				__post({ kind: "show", version: 1, sequence: -1, safeAreas: ${JSON.stringify(AREAS)} });
+				const hello = { kind: "hello", version: 1, values: ${JSON.stringify(AREAS)}, capabilities: [] };
+				frames[0].postMessage({ ...hello, sequence: 5 }, "*");
+				frames[0].postMessage({ channel: "pi-host", message: { ...hello, sequence: 6 }, extra: 1 }, "*");
+				__post({ ...hello, version: 2, sequence: 7 });
+				__post({ ...hello, sequence: -1 });
 			})()`);
 			await browser.wait(`document.querySelectorAll("iframe")[1]?.contentDocument?.readyState === "complete"`);
 			await reported("a malformed message from the host", consoleBefore);
-			// The shell's show, sent after them all: had any of them been taken, the page would hold its number (5, 6,
-			// 7 or 99, all newer) and answer this show with it; it answers with this one's, and nothing came before.
-			await browser.evaluate("__show()");
+			// The shell's hello, sent after them all: had any of them been taken, the page would hold its number (5, 6,
+			// 7 or 99, all newer) and answer this hello with it; it answers with this one's, and nothing came before.
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
-			assert.deepEqual(await kinds(), ["hello", "appearance", "route", "ready"]);
+			assert.deepEqual(await kinds(), ["hello", "route", "ready"]);
 			assert.deepEqual(await readies(), [1]);
 			const reports = browser.console.slice(consoleBefore).filter((line) => line.includes("host-bridge: "));
 			assert.equal(reports.length, 1, reports.join("\n"));
@@ -312,7 +318,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 				};`,
 				async () => {
 					await openShell();
-					await browser.evaluate("__show()");
+					await browser.evaluate("__hello()");
 					await posted(`m.kind === "ready"`);
 					assert.deepEqual(await readies(), [1]);
 					assert.equal(await inFrame(`document.getElementById("root").firstElementChild !== null`), true);
@@ -322,11 +328,16 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 	});
 
 	describe("who is a host", () => {
-		it("takes an app's transport, never the framed one, when an app's global and handler are there", async () => {
-			// ERNDL-1084's rule: an app's page inside a frame of another origin stays the app's.
+		it("takes an app's transport, never the framed one, when an app's handler is there", async () => {
+			// ERNDL-1084's rule: an app's page inside a frame of another origin stays the app's. The app answers the
+			// page's hello with its own.
 			await withFrameScript(
-				`window.piHost = { version: 1, sequence: 0, safeAreas: ${JSON.stringify(AREAS)} };
-				const record = (message) => { document.documentElement.dataset.sent = (document.documentElement.dataset.sent ?? "") + message.kind + " "; };
+				`const record = (message) => {
+					document.documentElement.dataset.sent = (document.documentElement.dataset.sent ?? "") + message.kind + " ";
+					if (message.kind !== "hello") return;
+					const detail = { kind: "hello", version: 1, sequence: 1, values: ${JSON.stringify(AREAS)}, capabilities: [] };
+					setTimeout(() => dispatchEvent(new CustomEvent("pi-host", { detail })), 0);
+				};
 				window.webkit = { messageHandlers: { piHost: { postMessage: record } } };`,
 				async () => {
 					await browser.open(`${shellOrigin}/?src=${encodeURIComponent(`${origin}/me`)}`);
@@ -337,20 +348,20 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			);
 		});
 
-		it("takes the framed one when only an element is named piHost", async () => {
+		it("takes the framed one when only an element is named webkit", async () => {
 			// Opus, review round 1: the window's named properties find an element by its id.
 			await withFrameScript(
 				`new MutationObserver((_, observer) => {
 					if (document.documentElement === null) return;
-					document.documentElement.append(Object.assign(document.createElement("div"), { id: "piHost" }));
+					document.documentElement.append(Object.assign(document.createElement("div"), { id: "webkit" }));
 					observer.disconnect();
 				}).observe(document, { childList: true, subtree: true });`,
 				async () => {
 					await openShell();
-					await browser.evaluate("__show()");
+					await browser.evaluate("__hello()");
 					await posted(`m.kind === "ready"`);
-					assert.equal(await inFrame(`window.piHost instanceof HTMLDivElement`), true);
-					assert.deepEqual(await kinds(), ["hello", "appearance", "route", "ready"]);
+					assert.equal(await inFrame(`window.webkit instanceof HTMLDivElement`), true);
+					assert.deepEqual(await kinds(), ["hello", "route", "ready"]);
 				},
 			);
 		});
@@ -377,7 +388,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 
 	describe("routes", () => {
 		it("goes to the route the shell names in one new history entry, without a reload, and reports it; Back too; refuses a key of no route", async () => {
-			await browser.evaluate("__show()");
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			await inFrame(`document.documentElement.dataset.marker = "kept"`);
 			const length = await inFrame<number>("history.length");
@@ -396,12 +407,14 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			);
 			assert.equal(await inFrame("location.pathname + location.search"), "/me");
 			assert.equal(await inFrame("document.documentElement.dataset.marker"), "kept", "no reload");
-			const routes = (await got()).flatMap(({ message }) => (message.kind === "route" ? [message.key] : []));
-			assert.deepEqual(routes, ["/me", "/me?tab=1", "/me"]);
+			const routes = (await got()).flatMap(({ message }) =>
+				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+			);
+			assert.deepEqual(routes, ["/me replace", "/me?tab=1 push", "/me replace"]);
 		});
 
 		it("reports a route change in the page, a link and Back, once each", async () => {
-			await browser.evaluate("__show()");
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
 			await posted(`m.kind === "route" && m.key === "/me?tab=1"`);
@@ -413,28 +426,32 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			// A later move's report comes after any second report of these.
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=2", entry: "push" })`);
 			await posted(`m.kind === "route" && m.key === "/me?tab=2"`);
-			const routes = (await got()).flatMap(({ message }) => (message.kind === "route" ? [message.key] : []));
-			assert.deepEqual(routes, ["/me", "/me?tab=1", "/me", "/me?tab=1", "/me?tab=2"]);
+			const routes = (await got()).flatMap(({ message }) =>
+				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+			);
+			assert.deepEqual(routes, ["/me replace", "/me?tab=1 push", "/me push", "/me?tab=1 replace", "/me?tab=2 push"]);
 		});
 		it("reports its route again for a navigate to where it already is", async () => {
 			// Review round 6: the shell waits for a route to settle the move it asked for; nothing moves here.
-			await browser.evaluate("__show()");
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			const length = await inFrame<number>("history.length");
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me", entry: "push" })`);
 			await browser.wait(`window.__got.filter(({ data }) => data.message.kind === "route").length === 2`);
-			const routes = (await got()).flatMap(({ message }) => (message.kind === "route" ? [message.key] : []));
-			assert.deepEqual(routes, ["/me", "/me"]);
+			const routes = (await got()).flatMap(({ message }) =>
+				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+			);
+			assert.deepEqual(routes, ["/me replace", "/me replace"]);
 			assert.equal(await inFrame("history.length"), length, "no new entry");
 		});
 
 		it("takes the shell's route in place of its history entry when the shell says replace", async () => {
 			// Review round 4: the shell names the entry; a replace adds none.
-			await browser.evaluate("__show()");
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			const length = await inFrame<number>("history.length");
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=3", entry: "replace" })`);
-			await posted(`m.kind === "route" && m.key === "/me?tab=3"`);
+			await posted(`m.kind === "route" && m.key === "/me?tab=3" && m.entry === "replace"`);
 			assert.equal(await inFrame("location.pathname + location.search"), "/me?tab=3");
 			assert.equal(await inFrame("history.length"), length, "no new entry");
 		});
@@ -454,7 +471,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 				};`,
 				async () => {
 					await openShell();
-					await browser.evaluate("__show()");
+					await browser.evaluate("__hello()");
 					await posted(`m.kind === "ready"`);
 					await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
 					await posted(`m.kind === "route" && m.key === "/me?tab=1"`);
@@ -471,14 +488,14 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 	describe("links", () => {
 		it("opens a link in a new tab under the shell's link base, never under one of another origin", async () => {
 			const base = `${shellOrigin}/pi/acme/11111111-0000-4000-8000-000000000000`;
-			await browser.evaluate(`__show("show", ${JSON.stringify(base)})`);
+			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await posted(`m.kind === "ready"`);
 			assert.equal(await opened(`document.querySelector("[data-nav-me]")`, { ctrlKey: true }), `${base}/me`);
 			// Astra, review round 1: a plain click on a link with target="_blank" opens a new tab too.
 			const blank = `Object.assign(document.body.appendChild(document.createElement("a")), { href: "/me?tab=2", target: "_blank", textContent: "x" })`;
 			assert.equal(await opened(blank, {}), `${base}/me?tab=2`);
-			// A show with a link base of another origin: its ready says it was taken.
-			await browser.evaluate(`__show("show", "https://evil.example/pi")`);
+			// A hello with a link base of another origin: its ready says it was taken.
+			await browser.evaluate(`__hello("https://evil.example/pi")`);
 			await posted(`m.kind === "ready" && m.sequence === 2`);
 			assert.equal(await opened(`document.querySelector("[data-nav-me]")`, { ctrlKey: true }), "");
 		});
@@ -497,9 +514,9 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 	});
 
 	describe("departure", () => {
-		it("says bye on its show's port when the document is hidden for a reload, never through the window, and the next document hello", async () => {
+		it("says bye on its hello's port when the document is hidden for a reload, never through the window, and the next document hello", async () => {
 			// Astra, review round 1: a bye through the window arrives without it, so the shell could not tell whose.
-			await browser.evaluate("window.__autoShow = true; __show()");
+			await browser.evaluate("window.__autoHello = true; __hello()");
 			await posted(`m.kind === "ready"`);
 			await inFrame("location.reload()");
 			await posted(`m.kind === "ready" && m.sequence === 2`);
@@ -513,27 +530,29 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			assert.equal((await kinds()).includes("bye"), false);
 		});
 
-		it("says nothing when hidden before the first show, and after a restore from the back-forward cache only hello", async () => {
+		it("says nothing when hidden before the shell's hello, and after a restore from the back-forward cache only hello", async () => {
 			// Opus and Astra, review round 1: a bye that waited for the shell's origin went after the restored
 			// document's hello, and the shell stayed covered.
 			await inFrame(`(() => {
 				dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
 				dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
 			})()`);
-			await browser.wait(`window.__got.filter(({ data }) => data.message.kind === "hello").length === 2`);
-			await browser.evaluate("__show()");
+			await browser.wait(
+				`window.__got.filter(({ from, data }) => from === "frame" && data.message.kind === "hello").length === 2`,
+			);
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
-			// A later show's answer comes after anything the first show let go.
-			await browser.evaluate("__show()");
+			// A later hello's answer comes after anything the first hello let go.
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready" && m.sequence === 2`);
-			assert.deepEqual(await kinds(), ["hello", "hello", "appearance", "route", "ready", "ready"]);
+			assert.deepEqual(await kinds(), ["hello", "hello", "route", "ready", "route", "ready"]);
 			assert.deepEqual(await kinds("port"), []);
 			assert.deepEqual(await kinds("gone"), []);
 		});
 
 		it("an apply of the plugin says bye through the window, then hello; the next bridge learns the origin again", async () => {
 			// Opus, review round 1.
-			await browser.evaluate("__show()");
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready"`);
 			const file = join(builtIn, "host-bridge", "web.tsx");
 			await writeFile(
@@ -542,17 +561,18 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			);
 			await until(t.plugins, (state) => state.dirty.length > 0, within("the edit seen", context, 10_000));
 			await t.apply(context);
-			await browser.wait(`window.__got.filter(({ data }) => data.message.kind === "hello").length === 2`);
+			await browser.wait(
+				`window.__got.filter(({ from, data }) => from === "frame" && data.message.kind === "hello").length === 2`,
+			);
 			// The shell answers the new bridge's hello only now: what the bridge sends meanwhile waits for its origin.
-			await browser.evaluate("__show()");
+			await browser.evaluate("__hello()");
 			await posted(`m.kind === "ready" && m.sequence === 2`);
 			const recorded = await order();
 			assert.deepEqual(recorded.slice(recorded.indexOf("frame ready")), [
 				"frame ready",
 				"frame bye",
 				"frame hello",
-				"shell show 2",
-				"frame appearance",
+				"shell hello 2",
 				"frame route",
 				"frame ready",
 			]);
