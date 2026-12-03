@@ -16,6 +16,8 @@ her). She must not learn the names of the workspaces above it.
   reference: `useWorkspace`, `info`.
 - **Links and things from above:** a thing is linked in one or more workspaces and shows in every workspace below
   (`useThings` with `from`, `linkThing`, `unlinkThing`, `useLinkable`, `AddThing`). The last link deletes the thing.
+- **Moving a workspace:** `moveWorkspace` with its subtree in one commit, its report first (`moveReport`), and the
+  page's `MoveDialog`, `useMoveDrop` and `useWorkspaceDrag`.
 - **Hide and `showsThings`:** a workspace below can only take away what comes from above: `hideThing({ thing, shown })`
   and its default, `setShowsThings`.
 - **Presence and workspace ticks:** being present lets you into a workspace with zero ticks; the six workspace ticks
@@ -215,6 +217,37 @@ is now (she holds Link in Kids' corner) and may link here. After the link, Wish 
   its ticks there) and links the thing here with the kind's default ticks, checked at both ends as `linkThing` is. The
   thing never has zero links, so its `deleted` hook doesn't run.
 
+## Moving a workspace
+
+**Problem.** Birthday sits beside Kids' corner. Anna thinks about moving it into Kids' corner, where Leo spends his
+time. Remaking it there would lose its links, ticks and every note's history; and a move changes what comes down to
+it, which she should see before she agrees.
+
+**Example.** Anna drags Birthday onto Kids' corner (or picks Move to in its menu). The page reads the move's report
+first: Groceries would stop coming to Birthday, because Kids' corner hides it; nobody loses Birthday, since everyone in
+it is in Family. Since the move takes something, the Move dialog opens on Kids' corner and says so; she cancels. Had
+nothing been lost, the drop would have moved Birthday at once, with an Undo.
+
+**Rule.**
+- **`moveWorkspace({ workspace, to })`** on the `Workspace` of its parent moves a live workspace right below, with
+  everything below it, to right below `to`, in one commit: Link where it is and at `to`, `to` neither it nor below
+  it, a place its kind may go (`madeIn`, not a leaf). Ids, links, ticks, members and fixed things stay.
+- **What came down from the old place stops, the new place's starts:** things, hides and ✕s of the old chain no longer
+  apply, the new chain's do; people present only through the old parent lose it. Choices that name a thing no longer
+  coming down (a session's machine) stay and read as unavailable until re-picked.
+- **`moveReport({ workspace, to })`**, under the same check, says what the move takes: the lost things (named where the
+  reader is let in on them, else counted), who loses it, the group uses removed, and the stored choices naming a lost
+  thing. A thing replaced by another of its kind (a nearer Defaults) is no loss.
+- **On the page:** `MoveDialog` (destination, report, the kinds' options, Move) and `useMoveDrop` (a drop: at once with
+  an Undo when nothing is lost, else the dialog); `useWorkspaceDrag` gives rows their drag props. An open page on
+  something that moved follows its new address; an old link opened cold is Not available.
+
+```tsx
+// excerpt: page code, Move to in a workspace row's menu
+const [moving, setMoving] = useState(false);
+{moving ? <MoveDialog kind={row.kind} onClose={() => setMoving(false)} parent={family} workspace={birthday} /> : null}
+```
+
 ## Hidden names and inert ancestors
 
 **Problem.** Saying where something is can leak a workspace's name. A row "Groceries · from Family" is harmless for
@@ -393,6 +426,7 @@ inert, so a header like the one above reads "from Family › Weekly shop". She s
 | `useWorkspace(workspace, { follow? })`, `info`, `children` | a workspace's reference as the person (`loading`, `denied` or `ready`; inert on the way to where they are); `info` is tagged by `present` (`{ present: true, id, name, kind, parent, view, showsThings, showsPeople, ... }`, `view`: its Opens with; inert: `{ present: false, id, name, kind, parent }`); `children` the workspaces right below, followed only while followed: named by the hold (`{ follow: ["children"] }`) or watched |
 | `useThings(workspace, { from, of })` | things here and from above that the person is let in on, whole and live, nearest last |
 | `Workspace.linkThing({ thing, without? })`, `unlinkThing({ thing, expect? })`, `moveThing({ thing, from, without? })` | one thing in several workspaces; the last unlink deletes it, the answer says which; a move in one commit (Link) |
+| `Workspace.moveWorkspace({ workspace, to })`, `moveReport({ workspace, to })`; `MoveDialog`, `useMoveDrop`, `useWorkspaceDrag` | move a workspace right below with its subtree in one commit (Link here and at `to`), what it takes read first; the page's dialog, drop rule and drag props |
 | `useLinkable(workspace, filter)`, `AddThing` | what the person may link here; the add dialog that makes or links |
 | `Workspace.hideThing({ thing, shown })`, `setShowsThings({ shown })`, `showsThings` | take away what comes from above, one thing or by default (Hide) |
 | `Workspace.renameThing({ thing, name })`, `setView`; `renameWorkspace({ workspace, name })`, `setWorkspaceView` | rename things here, and a live workspace right below (Rename) |

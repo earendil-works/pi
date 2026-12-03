@@ -69,8 +69,8 @@ not yet agreed; OPEN = undecided. Supersedes the overnight story ((scratch notes
     setting (Discord users are no persons). A "Create session for channel" button and an automatic switch.
 17. LEAN: new sessions shared or private by default is a setting of the session defaults thing; "New private session"
     = make it + hide people from above.
-18. OPEN: the owner flag against privacy; moving a workspace (79, [ERNDL-1343 p4: moving
-    workspaces](https://linear.app/earendil/issue/ERNDL-1343)); export of a thing linked in several workspaces.
+18. OPEN: the owner flag against privacy; export of a thing linked in several workspaces. (Moving a workspace: decided,
+    202.)
 
 ## Access and performance
 
@@ -1300,26 +1300,25 @@ problem and recommendation.
      - **Archived is a workspace property** (amending 152's tick list: the agent thing's Archive tick goes), set by
        `archiveWorkspace` on the parent behind Link (a workspace's own methods: `removeWorkspace`, `archiveWorkspace`,
        `renameWorkspace`, `setWorkspaceView`, the last two for a live workspace only; `linkThing`, `unlinkThing`,
-       `moveThing`, `renameThing` and `setView` take things only: a workspace is no thing, and moving a workspace is
-       still open, 79 and [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343)). Amended
-       with ERNDL-1379 (Mario, 2026-12-02: "unreadable until restored sounds fine"): **archived means unreadable until
-       restored.** Archiving is one commit that sets one value, unique per archive, on every live row of the subtree
-       (lines, links, members, switches, ticks, the rows naming its sessions' agents elsewhere, the things no live link
-       keeps, the marks on all of these); the World's caches keep only live rows, so the archive takes them out of
-       memory and every holder at or below is denied, a new hold refused as for no workspace. Restore, through the
-       nearest live workspace above, brings back exactly what that archive took, and each archived workspace between
-       with what is at it (not their other children); one commit each, no job and no half state. The archived children
-       and roots lists read the store: a source of the visible archived children, recomputed by three statements and
-       judged by the same access rules, while the fold is open, read again only after an archive, a restore or the
-       removal of an archived workspace that changes it (the only writes of archived rows a caller makes, so the caches
-       never need to tell one) and when who is present above it changes. A row's stamp is the archive that holds it out:
-       a row about a session's agent sits in a workspace too, and restoring one of the two while the other stays
-       archived gives it the other's value. Marks follow their row, also a thing's archived with its last live links.
-       `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its own (server code only; a wire
-       caller is bounded at its own method). Rejected: archived readable as before through a second access path over
-       archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark that decided no access (it
-       kept every archived row in memory for good); a tick on the workspace itself; a per-row mark from the session
-       family member.
+       `moveThing`, `renameThing` and `setView` take things only: a workspace is no thing, and moving a workspace is its
+       own method, 202). Amended with ERNDL-1379 (Mario, 2026-12-02: "unreadable until restored sounds fine"):
+       **archived means unreadable until restored.** Archiving is one commit that sets one value, unique per archive, on
+       every live row of the subtree (lines, links, members, switches, ticks, the rows naming its sessions' agents
+       elsewhere, the things no live link keeps, the marks on all of these); the World's caches keep only live rows, so
+       the archive takes them out of memory and every holder at or below is denied, a new hold refused as for no
+       workspace. Restore, through the nearest live workspace above, brings back exactly what that archive took, and
+       each archived workspace between with what is at it (not their other children); one commit each, no job and no
+       half state. The archived children and roots lists read the store: a source of the visible archived children,
+       recomputed by three statements and judged by the same access rules, while the fold is open, read again only after
+       an archive, a restore or the removal of an archived workspace that changes it (the only writes of archived rows a
+       caller makes, so the caches never need to tell one) and when who is present above it changes. A row's stamp is
+       the archive that holds it out: a row about a session's agent sits in a workspace too, and restoring one of the
+       two while the other stays archived gives it the other's value. Marks follow their row, also a thing's archived
+       with its last live links. `Things.archivedOf` answers a boolean by two keyed reads and has no bound of its own
+       (server code only; a wire caller is bounded at its own method). Rejected: archived readable as before through a
+       second access path over archived rows (a second residency, ERNDL-1355's, rejected before); the earlier mark that
+       decided no access (it kept every archived row in memory for good); a tick on the workspace itself; a per-row mark
+       from the session family member.
      - **`moveThing`** is one commit on the destination's `Workspace`: Link at both ends, the caller let in on the thing
        at `from`, the thing not hidden on the way when `from` is above (a sideways move has no way down to hide it on),
        not linked here already, the nearest-stacking rule; a workspace is moved by its own method (202). Rejected:
@@ -1747,31 +1746,32 @@ builds it.
 ## Moving a workspace (ERNDL-1343, 2026-12-02)
 
 202. DECIDED (Mario, 2026-12-02: "we need to be able to move workspaces", with the answers to the plan's questions;
-     built with [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343), planned; supersedes
-     79): **a workspace moves, with its subtree, in one commit.** `moveWorkspace({ workspace, to })` on the parent's
-     `Workspace`, given by Link there and checked at `to` too, sets the line's parent and rewrites the path text of its
-     line and every line below it, archived ones included, by one statement; the line's `path` column goes (the path is
-     read from its path text), and a removal's run finds what is left below a cut workspace by parent, so no other row
-     stores a path. The commit's check decides every race (`to` neither it nor below it, holding workspaces, `madeIn`;
-     anything archived or removed first refuses it as for none). The uses of groups managed by a workspace it leaves
-     (put-ins, tick rows, invites below it) are removed in the same commit and counted. Stored choices naming a thing
-     that no longer comes down are left as they are and read as unavailable until re-picked; a pre-move report
-     (`moveReport`, under the same check) says what the move takes: the lost things (named where the caller is let in on
-     them; a thing of a kind stacking `nearest` the destination replaces with another of its kind is not lost), who loses the workspace (named where the caller sees people), the group uses, and the stored choices naming
-     a lost thing in its live sessions and the things linked there (a Defaults), counted by each plugin's own index
-     (`ThingReferences`); archived sessions are left out of the counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that
-     takes nothing and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's
-     options (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that
-     showed a target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path
-     or the app is global), Back too, for the document's life; cold links to an old path stay not available. The views a
-     move reaches are only those at, above or below its old and new places, and a paged window it leaves with no row
-     asks its next page itself. Measured on the proof's largest project (10,188 sessions): about 0.4 s for the commit.
-     Rejected: keeping the refusal (remaking a subtree changes every id, transcript and tick); deriving paths by walking
-     parents (the cost moves to every subtree read); a move in background commits (a half-moved tree the index must
-     answer by parent); export and import (nothing keeps its id); refusing moves that strand a choice or restricting
-     where a workspace may go (every useful move strands one); refusing a move over managed groups' uses (the person
-     would clean up by hand what the move can do); rewriting old links (no address is rewritten by id, as decided for
-     apps by the address).
+     built with [ERNDL-1343 p4: moving workspaces](https://linear.app/earendil/issue/ERNDL-1343); supersedes 79): **a
+     workspace moves, with its subtree, in one commit.** `moveWorkspace({ workspace, to })` on the parent's `Workspace`,
+     given by Link there and checked at `to` too, sets the line's parent and rewrites the path text of its line and
+     every line below it, archived ones included, by one statement; the line's `path` column goes (the path is read from
+     its path text), and a removal's run finds what is left below a cut workspace by parent, so no other row stores a
+     path. The commit's check decides every race (`to` neither it nor below it, holding workspaces, `madeIn`; anything
+     archived or removed first refuses it as for none). The uses of groups managed by a workspace it leaves (put-ins,
+     tick rows, invites below it) are removed in the same commit and counted. Stored choices naming a thing that no
+     longer comes down are left as they are and read as unavailable until re-picked; a pre-move report (`moveReport`,
+     under the same check) says what the move takes: the lost things (named where the caller is let in on them; a thing
+     of a kind stacking `nearest` the destination replaces with another of its kind is not lost), who loses the
+     workspace (named where the caller sees people), the group uses, and the stored choices naming a lost thing in its
+     live sessions and the things linked there (a Defaults), counted by each plugin's own index (`ThingReferences`);
+     archived sessions are left out of the counts and the report says so. On the page, `MoveDialog`, one drop rule
+     (`useMoveDrop`: a move that takes nothing and no option is on for moves at once with an Undo), a drag helper
+     (`useWorkspaceDrag`) and a kind's options (`moveOption`, data with an `offer`, so the drop rule knows the default
+     without rendering); a page that showed a target at a path follows its new path in place (`?app=` kept only while
+     its root kind is on the new path or the app is global), Back too, for the document's life; cold links to an old
+     path stay not available. The views a move reaches are only those at, above or below its old and new places, and a
+     paged window it leaves with no row asks its next page itself. Measured on the proof's largest project (10,188
+     sessions): about 0.4 s for the commit. Rejected: keeping the refusal (remaking a subtree changes every id,
+     transcript and tick); deriving paths by walking parents (the cost moves to every subtree read); a move in
+     background commits (a half-moved tree the index must answer by parent); export and import (nothing keeps its id);
+     refusing moves that strand a choice or restricting where a workspace may go (every useful move strands one);
+     refusing a move over managed groups' uses (the person would clean up by hand what the move can do); rewriting old
+     links (no address is rewritten by id, as decided for apps by the address).
 
 ## The model providers built (ERNDL-1260, 2026-12-02)
 
