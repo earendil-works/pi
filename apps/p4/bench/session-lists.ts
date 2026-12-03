@@ -1,10 +1,12 @@
 // Sessions in lists (ERNDL-1276; target §20, performance.md "A kind's numbers"): on the sessions server's test host
 // with a sidebar plugin's Selections (`plugins/sessions/test/lists-plugin.ts`), a team of 50 persons in Team, a project
-// of 500 sessions (100 in a quick run) and 9 more of 20, each session answered once. Measured:
-// - a read mark set by a person reaching their three open lists (the active sessions under Team, the project's
-//   sessions, the project's level): from `MyMarks.set` to the last list showing it;
+// of 500 sessions (100 in a quick run), each answered once, and 9 more projects of 20 sessions never answered; the
+// measuring person has read the project's first session up to its answer. Measured:
+// - a read mark set by a person reaching their three open lists: a newer answer makes the session unread (in the
+//   active sessions under Team), then from `MyMarks.set` until all three show the read: the project's sessions and its
+//   level carry the new mark, and the session has left the active sessions;
 // - `markOf` over the project's level of 500 rows (a render pass of the rail's expanded project), and what a pass
-//   allocates.
+//   allocates (over 10,000 passes a reading, as `allocatedPerCall` asks).
 // Run from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/session-lists.ts
 
@@ -19,8 +21,8 @@ import {
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
+import { markOf } from "../plugins/sessions/status.ts";
 import { ActiveSessions, LISTS, ProjectSessions } from "../plugins/sessions/test/lists-plugin.ts";
-import { loadMarkOf } from "../plugins/sessions/test/mark-of.ts";
 import { sessionsServer } from "../plugins/sessions/test/sessions.ts";
 import { BY } from "../plugins/things/test/kind-server.ts";
 import { benchResults } from "./support/result.ts";
@@ -31,6 +33,8 @@ const LEVEL = results.runs(500, 100);
 const OTHERS = 9;
 const SMALL = 20;
 const PERSONS = 50;
+/** The passes one allocation reading spreads its own cost over. */
+const PASSES = 10_000;
 
 const s = await sessionsServer(context, [LISTS], "none");
 const plain = (parent: string, name: string) =>
@@ -71,9 +75,10 @@ async function answer(session: string, at: number): Promise<void> {
 for (const session of level) await answer(session, 100);
 console.log(`session-lists: seeded ${level.length + OTHERS * SMALL} sessions`);
 
-const markOf = loadMarkOf();
 const reached: number[] = [];
 const passes: number[] = [];
+/** What the passes answered, summed, so none is optimized away. */
+let unread = 0;
 await s.n.host.root(
 	async (ctx: Ctx<P4Principal>) => {
 		const active = await ctx.get(SelectionList, { view: "a", selection: ActiveSessions.name, scope: team });
@@ -84,15 +89,20 @@ await s.n.host.root(
 		await until(levelRef.children, (list) => list?.rows.length === LEVEL, ctx);
 		const marks = await ctx.get(MyMarks, {});
 		const session = level[0]!;
+		// Read up to its answer: not unread, so not in the active sessions until a newer answer comes.
+		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: 100 }, ctx);
 		const reads = (rows: readonly { readonly id: string; readonly marks: Record<string, unknown> }[], at: number) =>
 			rows.some((row) => row.id === session && row.marks[ReadAt.name] === at);
 		for (let round = 0; round < ROUNDS; round++) {
-			// A newer answer, then the person reads it: the mark reaches the three lists.
+			// A newer answer: unread, so the session enters the active sessions; then the person reads it, and the mark
+			// reaches all three lists.
 			const at = 1000 + round * 10;
 			await answer(session, at);
+			await until(active.list, (list) => list.rows.some((row) => row.id === session), ctx);
 			const started = performance.now();
 			await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: at }, ctx);
 			await Promise.all([
+				until(active.list, (list) => !list.rows.some((row) => row.id === session), ctx),
 				until(here.list, (list) => reads(list.rows, at), ctx),
 				until(
 					levelRef.children,
@@ -104,22 +114,20 @@ await s.n.host.root(
 				),
 			]);
 			reached.push(performance.now() - started);
-			// The active list held the row while it was unread: it leaves once read.
-			await until(active.list, (list) => !list.rows.some((row) => row.id === session), ctx);
 		}
 		const rows = levelRef.children.value.rows;
 		for (let round = 0; round < ROUNDS; round++) {
 			const started = performance.now();
-			for (const row of rows) if (row.presence.kind === "present") markOf(row.presence);
+			for (const row of rows) if (row.presence.kind === "present" && markOf(row.presence) === "unread") unread++;
 			passes.push(performance.now() - started);
 		}
 		const presences = rows.flatMap((row) => (row.presence.kind === "present" ? [row.presence] : []));
 		results.allocated(
 			`markOf over a level of ${LEVEL} rows: allocated per pass`,
 			() => {
-				for (const presence of presences) markOf(presence);
+				for (const presence of presences) if (markOf(presence) === "unread") unread++;
 			},
-			1,
+			PASSES,
 		);
 	},
 	context,
@@ -127,6 +135,7 @@ await s.n.host.root(
 );
 results.time("a read mark reaching the person's three open lists", reached);
 results.time(`markOf over a level of ${LEVEL} rows`, passes);
+console.log(`session-lists: markOf answered unread ${unread} times`);
 
 await s.close();
 await results.write();
