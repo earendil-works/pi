@@ -155,8 +155,9 @@ host whatever Make it holds. (Workspaces have kinds too, workspace kinds, which 
 `madeIn`. That comes with the coding app in [chapter 12](12-an-app.md).)
 
 **A kind's `one` thing.** This device declares `one: { name: "This device", input: {} }`. The things layer makes that
-thing in Pi when the kind registers, finds it again after a rename, and makes it again if it is deleted. Server code
-finds it with `OneThing { kind }`.
+thing in Pi when the kind registers, finds it again after a rename, and keeps it there as a fixed thing: nobody
+deletes, moves or links it elsewhere ([ERNDL-1269](https://linear.app/earendil/issue/ERNDL-1269), planned: until it
+lands, it is made again if deleted). Server code finds it with `OneThing { kind }`.
 
 ## The code
 
