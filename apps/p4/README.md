@@ -7,8 +7,9 @@ session workers, the command, the API plugins import) with the runner and contro
 page its components, the page host and the view order), the notes kind (`plugins/notes`), the machines
 (`plugins/environments`: the machine interface, This device, the machine rule and picker), the sign-in plugin
 (`plugins/sign-in`: sign-ins by token, never a cookie, and the owner link), the harness, the pane grid
-(`plugins/layout`) and the page's chrome (`plugins/chrome`). The other built-in kinds and the apps come with their own
-items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari 26.2, Firefox 147
+(`plugins/layout`), the page's chrome (`plugins/chrome`) and the host bridge (`plugins/host-bridge`: the page's side
+of the channel to the macOS and Windows apps and the Radius shell that show it, ERNDL-1474). The other built-in kinds
+and the apps come with their own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari 26.2, Firefox 147
 or newer), and says so in one without it.
 
 ## The command
@@ -77,8 +78,10 @@ first apply; a release records none, its code changes by an upgrade).
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
 - `plugins/`: everything else, one directory per plugin (`runner`; `control`: the command's `apply` and the owner's
-  `control.plugins`; `things`, `notes`, `environments`: the machines, `sign-in`, `layout`: the pane grid; `chrome`: the page's frame; `harness`: the
-  agent's runtime on a session's worker, Durable with the kinds' parts, `target-api.md` §6).
+  `control.plugins`; `things`, `notes`, `environments`: the machines, `sign-in`, `layout`: the pane grid; `chrome`: the
+  page's frame; `host-bridge`: the page's side of the host bridge, with the shared fixture every host's tests load
+  (`test/fixture/`); `harness`: the agent's runtime on a session's worker, Durable with the kinds' parts,
+  `target-api.md` §6).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its

@@ -3597,6 +3597,19 @@ views above.
   where the page is loads, is denied, or on `/me`); a long name truncates within the bar, which stays one row, its text
   whole as its accessible name, and so do each crumb (every one visible and clickable) and the account's name. The main
   area is inset as the bar is (a whole-page view draws to the window's edges).
+- **In an app's window** (the macOS and Windows apps, and the Radius shell's frame, through the host bridge plugin,
+  `plugins/host-bridge`, whose one spec is [ERNDL-1474 Host bridge protocol v1: the spec every host
+  implements](https://linear.app/earendil/issue/ERNDL-1474)): the bridge sets the host's safe areas and titlebar area
+  as CSS custom properties on the root, `--safe-area-inset-{top,right,bottom,left}` and
+  `--titlebar-area-{x,y,width,height}` (CSS pixels), and emulates `navigator.windowControlsOverlay`; in a browser none
+  is set. The bar, the desktop's and the phone's, is the titlebar area: it starts at the area's top, is its height but
+  at least a touch target's (44 px; the phone bar's 48 px buttons keep it at 48), and keeps its content inside it
+  (after the macOS window buttons, before the Windows caption buttons). A whole-page view's area starts at the area's
+  top, the corner button keeps to its top and end, and a sheet's phone drawer (`SheetFrame`, the places sheet among
+  them) keeps out of the top inset and the area. The window drags only where the page marks it, `--app-region: drag`
+  (the bar marks itself), `no-drag` taking a part out again; inside a marked region a control (a link, a button, a
+  field, an element with a role a person clicks, anything editable) stays the page's. A view's own CSS reads a
+  property with its fallback, never `env()` alone: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
 - **The page's holds:** `pageHold(self, Hold)` (`/v1/web`) registers a component the frame renders for the page's
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
   is reported and renders nothing more. The chrome's own: `Me`, Pi (the switcher's Pi entry), what the app switcher
