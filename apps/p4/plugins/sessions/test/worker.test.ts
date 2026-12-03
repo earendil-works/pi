@@ -662,6 +662,97 @@ describe("an archive freezes the session's work", () => {
 		}
 	});
 
+	// Astra, ERNDL-1250 worker-end registration recheck: a reload's close of Durable took the end's step back before it
+	// joined the task, so an archive then stopped the worker before the join.
+	it("waits for Durable's join before it stops, an archive coming while a harness reload already closes Durable", async () => {
+		holdingAnew();
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const settings = await worker.host.registry(SessionSettings, context);
+		const harnesses = await worker.host.registry(SessionHarness, context);
+		await harness.durable.commit(
+			(tx) =>
+				tx.createTask(Holder, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
+			context,
+		);
+		await holding.entered.promise;
+		const reload = worker.reload("@earendil-works/p4-harness", context);
+		try {
+			await holding.cancelled.promise;
+			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await until(settings, (value) => value?.ended === true, within("the end", context));
+			assert.equal(worker.closes(), 0, "the worker waits for the join the reload's close owes");
+		} finally {
+			holding.release.resolve();
+			await reload;
+		}
+		await eventually(
+			() => worker.closes(),
+			(count) => count === 1,
+		);
+		assert.equal(holding.runs, 1);
+	});
+
+	// Astra, ERNDL-1250 worker-end registration recheck: an end while `Harness.open` answered (Durable acquired) stopped
+	// the worker before that Durable closed.
+	it("waits for the Durable an open under way acquired to close before it stops, the end coming during the open", async (t) => {
+		const session = await s.session("Robot");
+		const acquired = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let closed = false;
+		const open = Harness.open.bind(Harness);
+		t.mock.method(Harness, "open", async (...args: Parameters<typeof open>) => {
+			const durable = await open(...args);
+			void durable.closed.then(() => {
+				closed = true;
+			});
+			acquired.resolve();
+			await release.promise;
+			return durable;
+		});
+		const runtimes = Promise.withResolvers<WorkerRuntime>();
+		const monitor = defineFacet((host) =>
+			contribute(host, "test.monitor", (self) => {
+				const runtime = self.registry(WorkerRuntime);
+				self.onLive(async () => runtimes.resolve(runtime.value));
+			}),
+		);
+		// Whether the acquired Durable had closed at each stop the worker asked for.
+		const stops: boolean[] = [];
+		const loading = harnessWorld(context, {
+			session: false,
+			sessionId: session,
+			server: s.n.host,
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				{ name: "test.monitor", facet: monitor },
+				{ name: "test.parts", facet: parts },
+			],
+			onClose: () => void stops.push(closed),
+		});
+		try {
+			await acquired.promise;
+			const runtime = await runtimes.promise;
+			const settings = await runtime.host.registry(SessionSettings, context);
+			await until(settings, (value) => value?.ended === false, within("the settings", context));
+			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await until(settings, (value) => value?.ended === true, within("the end", context));
+			assert.equal(runtime.ending, true);
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.deepEqual([closed, stops], [false, []], "the end waits for the open under way");
+		} finally {
+			release.resolve();
+			w = await loading;
+		}
+		await eventually(
+			() => w!.closes(),
+			(count) => count === 1,
+		);
+		assert.deepEqual(stops, [true], "one stop, once the acquired Durable closed");
+	});
+
 	it("closes Durable and stops the worker once the session is removed", async () => {
 		const session = await s.session("Robot");
 		const worker = await workerOf(session);

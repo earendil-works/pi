@@ -183,14 +183,15 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
  * end owes), each once, then the stop.
  */
 export function workerEnding(session: string, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
-	const steps = new Set<(context: Context) => Promise<void>>();
+	/** The registered steps, each registration its own entry (one step registered twice is two). */
+	const steps = new Set<{ readonly step: (context: Context) => Promise<void> }>();
 	let ending = false;
 	return {
 		end: () => {
 			if (ending) return;
 			ending = true;
 			// An async call: a step that throws at once counts as one that rejects.
-			const runs = [...steps].map(async (step) => step(context));
+			const runs = [...steps].map(async ({ step }) => step(context));
 			steps.clear();
 			void Promise.allSettled(runs).then((settled) => {
 				for (const each of settled) {
@@ -201,8 +202,9 @@ export function workerEnding(session: string, close: () => void): Pick<WorkerRun
 			});
 		},
 		atEnd: (step) => {
-			if (!ending) steps.add(step);
-			return () => void steps.delete(step);
+			const registration = { step };
+			if (!ending) steps.add(registration);
+			return () => void steps.delete(registration);
 		},
 		get ending() {
 			return ending;

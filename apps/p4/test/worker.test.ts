@@ -1,7 +1,8 @@
 // A session worker's end (`src/worker.ts`'s `workerEnding`, `WorkerRuntime.end` and `atEnd`): the latch at the first
 // call, each registered step once under the worker's own context, then one stop, also when a step throws at once or
-// rejects; a second end does nothing, and a step registered once ending or taken back never runs. The real worker's
-// refusal of a reload while it ends is the runner's case (`plugins/runner/test/runner.test.ts`).
+// rejects; a second end does nothing, a step registered once ending or taken back never runs, and a take-back removes
+// exactly its own registration. The real worker's refusal of a reload while it ends is the runner's case
+// (`plugins/runner/test/runner.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -51,6 +52,29 @@ describe("a worker's end", () => {
 			);
 		});
 	}
+
+	// Astra, ERNDL-1250 worker-end registration recheck: one owner's take-back removed another owner's registration of
+	// the same function.
+	it("takes back exactly one registration: another of the same step still runs", async () => {
+		let calls = 0;
+		let stops = 0;
+		const join = Promise.withResolvers<void>();
+		const ending = workerEnding("s1", () => void stops++);
+		const shared = async () => {
+			calls++;
+			await join.promise;
+		};
+		const takeBackA = ending.atEnd(shared);
+		ending.atEnd(shared);
+		takeBackA();
+		ending.end();
+		assert.deepEqual([calls, stops], [1, 0]);
+		join.resolve();
+		await eventually(
+			() => stops,
+			(count) => count === 1,
+		);
+	});
 
 	it("runs no step registered once ending, nor one taken back", async () => {
 		let stops = 0;

@@ -163,8 +163,10 @@ export type WorkerRuntime = {
 	 */
 	end(): void;
 	/**
-	 * Registers `step` for the worker's end (see `end`); the returned function takes it back (its owner ended first). A
-	 * step registered once the worker is ending never runs: check `ending` first.
+	 * Registers `step` for the worker's end (see `end`); the returned function takes back exactly this registration (its
+	 * owner closed what the step closes). A step registered once the worker is ending never runs: check `ending` first.
+	 * Register before acquiring what the step closes and take it back only once that close settled, so an end in
+	 * between always waits for it.
 	 */
 	atEnd(step: (context: Context) => Promise<void>): () => void;
 	/** Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one. */

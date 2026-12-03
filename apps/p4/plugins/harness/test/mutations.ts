@@ -356,8 +356,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the harness shuts once: a part's again stopped one time",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\t\tshutting ??= shut(now, context);",
-		replace: "\t\t\t\tshutting = shut(now, context);",
+		find: "\t\t\t\tshutting ??= acquired.promise.then(",
+		replace: "\t\t\t\tshutting = acquired.promise.then(",
 		tests: RUNTIME,
 	},
 	{
@@ -370,9 +370,30 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a harness whose worker ended while it opened closes what it opened and contributes nothing",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\tif (closing()) {\n\t\t\t\tawait shut(now, opening);\n\t\t\t\tthrow ENDING;\n\t\t\t}\n",
+		find: "\t\t\tif (closing()) {\n\t\t\t\tawait once(opening);\n\t\t\t\tunregister();\n\t\t\t\tthrow ENDING;\n\t\t\t}\n",
 		replace: "",
 		tests: ["plugins/sessions/test/worker.test.ts"],
+	},
+	{
+		rule: "the end's step is registered before the open starts",
+		file: `${H}/runtime.ts`,
+		find: "\t\t\tconst unregister = runtime.value.atEnd(once);\n\t\t\tlet now: Opened;",
+		replace: "\t\t\tlet unregister = () => {};\n\t\t\tlet now: Opened;",
+		tests: ["plugins/sessions/test/worker.test.ts"],
+	},
+	{
+		rule: "the end's step is taken back only once the close settled",
+		file: `${H}/runtime.ts`,
+		find: "\t\t\tawait value.once(context);\n\t\t\tvalue.unregister();",
+		replace: "\t\t\tvalue.unregister();\n\t\t\tawait value.once(context);",
+		tests: ["plugins/sessions/test/worker.test.ts"],
+	},
+	{
+		rule: "a take-back removes exactly its own registration",
+		file: "src/worker.ts",
+		find: "\t\t\tconst registration = { step };",
+		replace: "\t\t\tconst registration = [...steps].find((each) => each.step === step) ?? { step };",
+		tests: ["test/worker.test.ts"],
 	},
 	{
 		rule: "§1.4: busy while a sleep is armed",

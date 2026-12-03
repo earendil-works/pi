@@ -1139,6 +1139,51 @@ describe("the local runner with the real worker", () => {
 		assert.deepEqual(t.runner.state(), {}, "a clean exit");
 		assert.equal(await storeClosed(t), true, "its store was closed");
 	});
+
+	// Astra, ERNDL-1250 worker-end registration recheck: a reload's close of Durable took the end's step back before its
+	// join, so an end then stopped the worker; the join outlasted the forced exit and the worker exited 1, its log left.
+	it("an end while a harness reload's Durable close joins a task waits for the join: a clean exit, past the forced exit", async () => {
+		const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);
+		const fixtures = await workerScripts(WORKERS, context);
+		const plugins = [
+			...only(built, "@earendil-works/p4-things"),
+			...only(built, "@earendil-works/p4-harness"),
+			...only(fixtures, "p4-runner-test-joining"),
+			...only(fixtures, "p4-runner-test-ending"),
+		];
+		t.scripts = async () => plugins;
+		await t.runner.start(Session({ id: "a" }), context);
+		await stateOf(t.runner, "a", (status) => status === "running");
+		const gates = new Map<string, StandIn>();
+		for (let i = 0; i < 2; i++) {
+			const gate = await t.standIn();
+			gates.set((await gate.next()).event, gate);
+		}
+		const task = gates.get("active") ?? assert.fail("the task's gate");
+		const control = gates.get("started") ?? assert.fail("the ending plugin's gate");
+		// The harness plugin's code changed (its bytes): the rollout reloads it, and its old object's close of Durable
+		// joins the task, which holds its cleanup.
+		t.scripts = async () =>
+			plugins.map((script) => {
+				if (script.plugin.name !== "@earendil-works/p4-harness" || script.built.kind !== "script") return script;
+				const source = `${script.built.source}\n// a revision\n`;
+				const digest = createHash("sha256").update(source).digest("hex");
+				return { ...script, built: { ...script.built, source, digest } };
+			});
+		const shipping = rollout(t);
+		assert.equal((await task.next()).event, "cleanup");
+		control.say("end");
+		assert.equal((await control.next()).event, "ending");
+		control.say("go");
+		// The join outlasts the worker's forced exit (3 s, the production case): a stop requested before the join would
+		// exit 1 at it, the session failed. Its end waits for the join instead, so the worker still runs.
+		await new Promise((resolve) => setTimeout(resolve, FORCED_EXIT_MS + 500));
+		assert.equal(t.runner.state().a?.status, "running");
+		task.say("go");
+		await shipping;
+		await stateOf(t.runner, "a", (status) => status === undefined);
+		assert.equal(await storeClosed(t), true, "a clean exit: its store was closed");
+	});
 });
 
 /**

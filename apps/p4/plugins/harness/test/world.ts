@@ -113,6 +113,8 @@ export type WorldOptions = {
 	readonly sessionId?: string;
 	/** A server host the worker links to, as its parent (the server's objects are reached over the link). */
 	readonly server?: Host<P4Principal>;
+	/** Told each time the worker asks to stop (`WorkerRuntime.close`), from the world's start on. */
+	readonly onClose?: () => void;
 };
 
 /** A holding of `things` by kind in workspace `w1`. */
@@ -139,7 +141,11 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		onError: (error) => errors.push(error),
 	});
 	let closes = 0;
-	const ending = workerEnding(id, () => void closes++);
+	const close = (): void => {
+		closes++;
+		options.onClose?.();
+	};
+	const ending = workerEnding(id, close);
 	const runtime: WorkerRuntime = {
 		session: id,
 		host,
@@ -148,7 +154,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		idleMs: options.idleMs ?? 300_000,
 		images: await createNodePiImages({ worker: false }),
 		codemode: { worker: undefined },
-		close: () => void closes++,
+		close,
 		end: ending.end,
 		atEnd: ending.atEnd,
 		get ending() {

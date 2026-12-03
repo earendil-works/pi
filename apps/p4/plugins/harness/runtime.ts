@@ -127,29 +127,41 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		async (opening) => {
 			// An ending worker opens no Durable: its session's next worker reopens it.
 			if (closing()) throw ENDING;
-			const now = await open(
-				runtime.value,
-				{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
-				opening,
-			);
-			// Ended while it opened (a restore since erases nothing): what opened closes, and nothing of it starts.
-			if (closing()) {
-				await shut(now, opening);
-				throw ENDING;
-			}
-			// Shut once: by the worker's end (whoever ends the worker; a step no reload or object's end cancels), or at
-			// this object's end, which then waits for the same.
+			// The end's obligation covers the whole time this object owns Durable: registered before the open starts, taken
+			// back only once the close settled. An end in between joins the open under way and closes what it opened (or
+			// nothing, when it opened nothing); this object's end and the worker's end await the same one close.
+			const acquired = Promise.withResolvers<Opened | undefined>();
 			let shutting: Promise<void> | undefined;
 			const once = (context: Context): Promise<void> => {
-				shutting ??= shut(now, context);
+				shutting ??= acquired.promise.then((value) => (value === undefined ? undefined : shut(value, context)));
 				return shutting;
 			};
 			const unregister = runtime.value.atEnd(once);
+			let now: Opened;
+			try {
+				now = await open(
+					runtime.value,
+					{ holding: () => held, settings, run, plugins, composed: changed, woken: wakeups.woken },
+					opening,
+				);
+			} catch (error) {
+				// Opened nothing: nothing to close, the obligation is done.
+				acquired.resolve(undefined);
+				unregister();
+				throw error;
+			}
+			acquired.resolve(now);
+			// Ended while it opened (a restore since erases nothing): what opened closes, and nothing of it starts.
+			if (closing()) {
+				await once(opening);
+				unregister();
+				throw ENDING;
+			}
 			return { ...now, unregister, once };
 		},
 		async (value, _reason, context) => {
-			value.unregister();
 			await value.once(context);
+			value.unregister();
 		},
 	);
 	/**
