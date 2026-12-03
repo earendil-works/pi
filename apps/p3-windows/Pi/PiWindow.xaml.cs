@@ -182,29 +182,13 @@ public sealed partial class PiWindow : Window
 	void ReplacePage(PageHost gone)
 	{
 		if (closed || page != gone) return;
+		// Its browser ended, so nothing of it is shared with the next: closed first, under the cover.
+		gone.Close();
+		Root.Children.Remove(gone.View);
 		environment = CreateEnvironment();
 		// The page's answers were the web view's that is gone.
 		layout.Drag(null);
-		Unawaited.Run(ReplaceAsync(gone), App.End);
-	}
-
-	/// <summary>
-	/// Starts the next web view, then closes <paramref name="gone"/>: in the same environment, closing its last web view
-	/// first would end the browser under the new one, which would take that for its own browser ending.
-	/// <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile.
-	/// </summary>
-	async Task ReplaceAsync(PageHost gone)
-	{
-		try
-		{
-			await StartPageAsync();
-		}
-		finally
-		{
-			gone.Close();
-			// A window closed meanwhile is torn down already.
-			if (!closed) Root.Children.Remove(gone.View);
-		}
+		Unawaited.Run(StartPageAsync(), App.End);
 	}
 
 	/// <summary>

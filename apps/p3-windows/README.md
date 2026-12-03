@@ -157,6 +157,8 @@ check` does not cover C#.
   dispatcher: `Queued.cs`), `PiDataDirectory.cs` a Pi's data directory by its real path (the key of a Pi on this PC's
   profile, the stand-in's for now), `StandInChannel.cs` the stand-in Pi (its page: the shared stand-in, linked into
   `StandIn/` by `Pi.csproj`), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder.
+  A message of the page's that does not fit the bridge is reported to the debug output (`Trace`: a debugger or DebugView
+  reads it), a fixed line naming its kind, never the page's text.
 - The icon is p3-mac's logo:
   `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.

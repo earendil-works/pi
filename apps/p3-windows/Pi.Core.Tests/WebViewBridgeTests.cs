@@ -21,8 +21,11 @@ public sealed class WebViewBridgeTests
 	/// The scripts run so far, as kind and number and as written, and the run of each, to finish as the test says.
 	/// </summary>
 	readonly List<(string Sent, string Script, TaskCompletionSource Done)> runs = [];
-	/// <summary>Each script sent, as observed: its task, and whether its failure still counts.</summary>
-	readonly List<(Task Sent, Func<bool> Counts)> observed = [];
+	/// <summary>
+	/// Each script sent, as observed: its task and, for a pointer's (whose failure goes to the pointer, not the model),
+	/// whether it is still the latest pointer.
+	/// </summary>
+	readonly List<(Task Sent, Func<bool>? Latest)> observed = [];
 	WebViewBridge bridge = null!;
 
 	[TestInitialize]
@@ -33,7 +36,8 @@ public sealed class WebViewBridgeTests
 			runs.Add((Scripts.Sent(script), script, done));
 			return done.Task;
 		},
-		(sent, counts) => observed.Add((sent, counts)));
+		sent => observed.Add((sent, null)),
+		(sent, latest) => observed.Add((sent, latest)));
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
 
@@ -138,19 +142,19 @@ public sealed class WebViewBridgeTests
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
 		runs[0].Done.SetException(new OperationCanceledException("aborted"));
-		Assert.IsTrue(observed[0].Counts(), "pointer 1: the latest when it failed");
+		Assert.IsTrue(observed[0].Latest!(), "pointer 1: the latest when it failed");
 		bridge.Pointer(2, new CssPoint(11, 10));
 		thread.Drain();
 		Assert.IsFalse(observed[0].Sent.IsCompletedSuccessfully);
-		Assert.IsFalse(observed[0].Counts(), "pointer 1: 2 replaced it before its failure was heard");
+		Assert.IsFalse(observed[0].Latest!(), "pointer 1: 2 replaced it before its failure was heard");
 		// The latest one's failure counts; a hello's always does.
 		runs[1].Done.SetException(new OperationCanceledException("aborted"));
 		thread.Drain();
 		Assert.IsFalse(observed[1].Sent.IsCompletedSuccessfully);
-		Assert.IsTrue(observed[1].Counts(), "pointer 2: the latest");
+		Assert.IsTrue(observed[1].Latest!(), "pointer 2: the latest");
 		bridge.Hello(bridge.TakeNumber()!.Value);
 		bridge.Pointer(3, null);
-		Assert.IsTrue(observed[2].Counts(), "the hello, a newer pointer given");
+		Assert.IsNull(observed[2].Latest, "the hello: the model's");
 	});
 
 	[TestMethod]

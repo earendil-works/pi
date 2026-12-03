@@ -18,16 +18,17 @@
 // no order between scripts in flight), so a pointer given again after a `hello` reaches the page after it, and the page
 // takes no pointer before its first `hello` (ERNDL-1474, section 4, the host's rule 4). A script that failed holds up
 // none after it. Every script sent to the document is observed, also one that fails before it returns a task: its
-// failure goes to the window's model (PageModel) on a later turn (PageHost), which decides by state what it means. A
+// failure goes to the window's model (PageModel) on a later turn (PageHost), which decides by state what it means; a
+// pointer's goes to the pointer (PagePointer), which gives it again at the next look if it is still the latest. A
 // script that throws in the page completes all the same (WebView2 gives `null`, as for one that found another origin),
 // so the app cannot tell: the scripts throw only in a page that replaced what they use (README, Known limits).
 namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="script">Observes each script sent to the document there, with whether its failure still counts when it
-/// is heard (a pointer's does not once a newer one was given).</param>
-public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool>> script)
+/// <param name="script">Observes each script sent to the document there but a pointer's.</param>
+/// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
+public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script, Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -99,33 +100,31 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool
 		// Set before the place is sent, and its task kept after: with nothing in flight, the place runs inside `Send`.
 		waiting = place;
 		long sent = 0;
-		Send(
-			() =>
-			{
-				if (waiting != place) return null;
-				waiting = null;
-				sent = pointer.Ask;
-				return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
-			},
-			// A pointer a newer one replaced, before its failure was heard: the page misses nothing it needs.
-			() => pointer.Ask == sent);
-		waitingPlace = last;
+		var placed = Send(() =>
+		{
+			if (waiting != place) return null;
+			waiting = null;
+			sent = pointer.Ask;
+			return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
+		});
+		pointerSent(placed, () => pointer.Ask == sent);
+		waitingPlace = placed;
 	}
 
 	/// <summary>
 	/// Sends <paramref name="source"/> to the document there once the script before it was run; observed.
 	/// </summary>
-	void Send(string source) => Send(() => source, () => true);
+	void Send(string source) => script(Send(() => source));
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once
-	/// the script before it was run; observed, its failure a failure while <paramref name="counts"/> holds.
+	/// the script before it was run; its task, to observe.
 	/// </summary>
-	void Send(Func<string?> source, Func<bool> counts)
+	Task Send(Func<string?> source)
 	{
 		var sent = RunAfterAsync(last, source, connection);
 		last = sent;
-		script(sent, counts);
+		return sent;
 	}
 
 	/// <summary>

@@ -102,7 +102,7 @@ public sealed class ConformanceTests
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			bridge = new WebViewBridge(Run, (sent, _) => scripts.Add(sent));
+			bridge = new WebViewBridge(Run, scripts.Add, (sent, _) => scripts.Add(sent));
 			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
 			model.Measured();

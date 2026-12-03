@@ -123,7 +123,7 @@ sealed class PageHost : IPageView
 		started.Settings.IsPinchZoomEnabled = false;
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(source => started.ExecuteScriptAsync(source).AsTask(), ObserveScript);
+		bridge = new WebViewBridge(source => started.ExecuteScriptAsync(source).AsTask(), ObserveScript, ObservePointer);
 		if (areas is not null) bridge.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;
@@ -280,17 +280,21 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// Tells the model if the script <paramref name="sent"/> fails, with what it was sent to (taken now), on a later
-	/// turn of the dispatcher (ScriptFailure): never in the middle of the event that sent it; and only while its failure
-	/// still <paramref name="counts"/> then (a pointer a newer one replaced meanwhile fails no one: the browser's end,
-	/// if that was why, the model hears from WebView2's own events).
+	/// turn of the dispatcher (ScriptFailure): never in the middle of the event that sent it.
 	/// </summary>
-	void ObserveScript(Task sent, Func<bool> counts)
+	void ObserveScript(Task sent)
 	{
 		var to = model.Sending;
-		Unawaited.Run(
-			ScriptFailure.ObserveAsync(sent, counts, error => model.ScriptFailed(error, to)),
-			App.End);
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, error => model.ScriptFailed(error, to)), App.End);
 	}
+
+	/// <summary>
+	/// Tells the pointer if its script <paramref name="sent"/> fails while it is still the <paramref name="latest"/>
+	/// pointer then, on a later turn of the dispatcher: given again at the next look, never a matter for the model (the
+	/// browser's end, if that was why, the model hears from WebView2's own events).
+	/// </summary>
+	void ObservePointer(Task sent, Func<bool> latest) =>
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, latest, _ => pointer.Lost()), App.End);
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{

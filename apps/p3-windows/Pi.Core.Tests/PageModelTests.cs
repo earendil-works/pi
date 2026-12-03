@@ -749,6 +749,22 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void AScriptsRecoveryIsDroppedOnceAnotherDocumentCommitted() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 6: the failed scripts' document was replaced by a document of a
+		// replaced navigation, not the window's yet, and the recovery ran before its ready, navigating away from it and
+		// from the latest navigation under way.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("the first document's"));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false, PiPage);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
+	});
+
+	[TestMethod]
 	public void ARecoveryOfAScriptWhoseHandshakeThePageEndedIsDropped() => TestThread.Run(thread =>
 	{
 		// Astra, review of the migration, round 5: the page's bridge removed (a bye) or of another version, and the

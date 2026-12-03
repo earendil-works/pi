@@ -27,8 +27,8 @@
 //   navigation is kept, also when another navigation replaces it (the page says `ready` once per `hello`, and a
 //   navigation cancelled fires no `pagehide`, so no new `hello` comes): the document is shown once the latest
 //   navigation ends without a commit. A commit, a page `hello` (any version) and a `bye` drop it.
-// - The page is given the pointer again after each `hello` the app sends and at each `bye` (`WindowEffect.GiveAgain`),
-//   its answers before forgotten.
+// - The page is given the pointer again after each `hello` the app sends, at each `bye`, at a `hello` in another
+//   version and at a sign-in's start (`WindowEffect.GiveAgain`), its answers before forgotten.
 //
 // Trust. A document of the Pi is one on its origin, no error page and no `about:` page, committed since the sign-in;
 // only its `ready` is heard (PageModel). It is the window's (`Loading.Counts`):
