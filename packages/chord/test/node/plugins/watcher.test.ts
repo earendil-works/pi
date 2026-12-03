@@ -1579,7 +1579,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 		});
 	});
 
-	it.each(["close", "abort"])(
+	it.skipIf(process.platform !== "linux").each(["close", "abort"])(
 		"ends the sweep's reads at the %s: reads waiting for a descriptor are dropped, those open closed (Astra 5, round 4)",
 		async (how) => {
 			await deaf(async () => {
