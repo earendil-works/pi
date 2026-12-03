@@ -36,14 +36,15 @@ way).
       <div class="note">useSelection over the app's registered Selections, SessionMark; "+" is useMakeIn when mayMake</div>
     </div>
     <div class="main">
-      <span class="chip">/home/anna/p3-things</span>
-      <div class="note">the location chip: moveLocation behind Configure on the agent thing</div>
+      <div class="row"><b>Deploy fix</b> <span class="btn">⚙</span></div>
+      <div class="note">the session frame's header: mark, name, the gear (the app's settings screen), items</div>
       <div class="row"><span class="badge">$</span> bash · npm run check</div>
       <div class="row"><span class="badge k-notes">N</span> Changed · Deploy notes</div>
       <div class="note">Transcript; each tool call's card from toolCard (the generic card otherwise)</div>
       <div class="row"><span class="input">Message the agent…</span> <span class="btn primary">Send</span></div>
       <div class="row"><span class="input">claude-sonnet-4-5 (Anthropic) ▾</span> <span class="input">medium ▾</span></div>
-      <div class="note">SessionComposer; its footer's pickers over useSessionModels, setModel for its conversation behind Configure on the agent thing</div>
+      <div class="note">SessionComposer, only with Send; its footer's pickers over useSessionModels, setModel for its
+        conversation behind Configure on the agent thing</div>
       <span class="btn">Settings</span> <span class="btn">Share</span>
       <div class="note">SettingsButton → Settings; Share → ManageDialog part "share" → ShareAndTicks</div>
     </div>
@@ -347,7 +348,7 @@ contracts in place at version 1; from then every change bumps its version.
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
 decisions the target API cites
 ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1
-to 213).
+to 215).
 
 ## Glossary
 

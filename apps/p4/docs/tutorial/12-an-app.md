@@ -692,7 +692,7 @@ export function SessionFrame({ session }: { session: string }) {
       <SessionHeader items={header} session={session} workspace={held} />   // ☰ (phone), mark, name, gear, items
       <Transcript conversation={MAIN_CONVERSATION} onShown={onShown} session={session}
         onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined} />
-      <Composer conversation={MAIN_CONVERSATION} ref={composer} session={session} />   // its footer: the model pickers
+      {writes ? <Composer conversation={MAIN_CONVERSATION} ref={composer} session={session} /> : null}   // with Send
     </div>
   );
 }

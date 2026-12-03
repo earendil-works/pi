@@ -36,7 +36,8 @@ thing's settings, the transcript shows tool calls as cards.*
 <div class="win">
   <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b></span><span class="who">Anna</span></div>
   <div class="body">
-    <div class="row"><span class="chip">This device: /home/anna/p3-release</span> <span class="btn">Settings</span></div>
+    <div class="row"><span class="chip">This device: /home/anna/p3-release</span>
+      <span class="btn">Settings</span></div>
     <div class="row"><b>Anna</b> Run the release build in ~/p3-release and tell me what fails.</div>
     <div class="row"><span class="badge k-machine">→</span> Moved to /home/anna/p3-release <span class="muted">· location_move</span></div>
     <div class="row"><span class="badge k-machine">$</span> npm run build <span class="muted">· bash · exit 1</span></div>

@@ -36,12 +36,11 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-test-transcript-second]") === null`), true);
-			assert.deepEqual(
-				await browser.evaluate(
-					`[...document.querySelectorAll("[data-coding-session-header] [data-test-header]")].map((e) => e.dataset.testHeader)`,
-				),
-				["first", "second"],
-			);
+			const items = `document.querySelectorAll("[data-coding-session-header] [data-test-header]")`;
+			assert.deepEqual(await browser.evaluate(`[...${items}].map((e) => e.dataset.testHeader)`), [
+				"first",
+				"second",
+			]);
 			// The default composer: the registry has none.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			// The model is the composer's: its pickers, no chip in the header.
