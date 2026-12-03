@@ -33,7 +33,9 @@ export function TopBar({ page, crumbs, menu, chip }: BarProps) {
 	return (
 		<Layout.Header data-top-bar="desktop" render={<TopNavigation.Root className={styles.bar} />}>
 			<TopNavigation.Identity className={styles.identity}>
-				<span className={styles.wordmark}>{t("wordmark")}</span>
+				<span className={styles.wordmark} data-wordmark="">
+					{t("wordmark")}
+				</span>
 				<WorkspaceSwitcher page={page} />
 				{crumbs === undefined ? null : <Breadcrumb crumbs={crumbs} />}
 				{menu === undefined ? null : <ViewMenu menu={menu} />}

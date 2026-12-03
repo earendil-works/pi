@@ -55,7 +55,9 @@ export function PhoneBar(
 		<>
 			<Layout.Header data-top-bar="phone" render={<TopNavigation.Root className={styles.bar} />}>
 				<TopNavigation.Identity className={styles.identity}>
-					<span className={styles.wordmark}>{t("wordmark")}</span>
+					<span className={styles.wordmark} data-wordmark="">
+						{t("wordmark")}
+					</span>
 					<Button
 						className={styles.place}
 						data-place=""
