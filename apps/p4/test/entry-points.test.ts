@@ -183,6 +183,7 @@ describe("the entry points", () => {
 			"SignInProviders",
 			"SignIns",
 			"Things",
+			"VaultBackends",
 			"WorkerRunnerWraps",
 			"WorkerRunners",
 			"abortWhenLost",

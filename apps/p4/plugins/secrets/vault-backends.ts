@@ -1,0 +1,45 @@
+// The server-side key custody contract and backend registry for kinds implementing `secrets.vault`.
+
+import {
+	type Context,
+	defineRegistry,
+	type FacetHost,
+	keyedEntries,
+	type P4Principal,
+	type TableItem,
+} from "@earendil-works/p4/v1";
+
+/** Required size of an encryption key supplied to Secrets. */
+export const SECRET_KEY_BYTES = 32;
+
+/** An opaque reference that always resolves to the same key, plus a fresh key buffer that must be cleared after use. */
+type VaultKey = { readonly keyReference: string; readonly value: Uint8Array };
+
+/** A concrete vault kind's server backend. It supplies keys and never receives secret values. */
+export type VaultBackend = {
+	readonly kind: string;
+	/** Supplies the active key for a new write; it may provision the vault's first key. */
+	activeKey(vault: string, context: Context): Promise<VaultKey>;
+	/** Returns the retained key for `keyReference`, allowing values written before rotation to remain readable. */
+	keyByReference(vault: string, keyReference: string, context: Context): Promise<Uint8Array>;
+};
+
+/** Installed vault backends by concrete kind name. */
+export type VaultBackendMap = ReadonlyMap<string, TableItem<VaultBackend>>;
+
+/** Vault backends contributed by their concrete kinds' server facets. */
+export const VaultBackends = defineRegistry<readonly VaultBackend[], VaultBackendMap>("secrets.vault-backends", {
+	version: 1,
+});
+
+/** Serves the backend registry. Duplicate kind names are reported and the first contribution is used. */
+export function serveVaultBackends(host: FacetHost<P4Principal>): void {
+	host.serve(VaultBackends, {
+		compose: (table, { report }) =>
+			keyedEntries(
+				table,
+				(backends) => Object.fromEntries(backends.map((backend) => [backend.kind, backend])),
+				report,
+			),
+	});
+}
