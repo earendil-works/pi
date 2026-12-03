@@ -914,6 +914,8 @@ forEachCodec(() => {
 			}
 			expect(relay.resolves).toEqual(["session|S1"]);
 			// The first upstream hold is unmarked; every re-hold after its first bound was forwarded (empty) is a rebinding.
+			// The first hold and the re-holds of two allows: a third allow found the rebinding waiting for the tab's acks.
+			expect(upstream).toHaveLength(3);
 			expect(upstream[0]).toEqual([upstream[0]![0], false]);
 			expect(upstream.slice(1).every(([, rebind]) => rebind)).toBe(true);
 			// Two slots of the window plus one first answer past it, at most, for one client hold.

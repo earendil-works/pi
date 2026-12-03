@@ -4818,7 +4818,10 @@ Everything else from earlier lists is decided (see the entries above and `packag
   downstream's acks, in order, stay the only credit (no new mechanism). Such an empty first `bound` still spends the
   hold's answer (round 8, Astra): its provider sent it past the window, so the relay marks every later re-hold
   `rebind`; else a route that denies and admits the hold again while each answer travels would buy one more answer
-  per cycle, with no ack.
+  per cycle, with no ack. Only a `bound` from the link the hold is held on, or on which a denial released it (the
+  path's fence record), answers it (round 9, Astra): one from another link answers an earlier hold of the id,
+  released, and had marked a replacement on another worker answered, whose own first `bound` then skipped the relay's
+  waiting state. No new state: the hold's upstream link and the path's fence record say it.
 - **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state, at the provider and at
   each relay), bound (per hop at most two messages past the window per client `hold`: its group's waiting state and
   `bound`; input checked before any work; no state per member or past the turn), fairness (pushes keep the window and

@@ -663,6 +663,86 @@ forEachCodec(() => {
 			expect(visits).toBeLessThanOrEqual(4);
 			await relay.server.close(context);
 		});
+
+		it("spends no replacement's first answer on a stale bound: the id held anew on another worker still gets the waiting state first (Astra's round-9 case)", async () => {
+			const codec = testCodec();
+			// A view on each worker that shows the server's notes count: one commit of the server, seen through two holds.
+			const View = remote("test.site-view", {
+				version: 1,
+				params: { site: str() },
+				hostAddress: ({ site }) => Session({ id: site }),
+				state: { count: int() },
+			});
+			// Every worker's bound naming hold 2 is held back at the relay until the test lets it in, by the worker's site.
+			const held = new Map<string, () => void>();
+			const relay = await relayed({
+				server: (h) => void serveNotes(h),
+				worker: (h) =>
+					h.serve(View, (_params, _principal, self) => ({ count: self.get(Notes, { session: "S1" }).count })),
+				resolve: async (address, made) => {
+					const resolved = made();
+					const listen = resolved.link.onMessage.bind(resolved.link);
+					resolved.link.onMessage = (listener) =>
+						listen((bytes) => {
+							const message = codec.decode(bytes);
+							if (message.kind === "bound" && message.holds.some(({ hold }) => hold === 2)) {
+								held.set(String(address.params.id), () => listener(bytes));
+							} else {
+								listener(bytes);
+							}
+						});
+					return resolved;
+				},
+			});
+			const tab = rawTab(relay.server, undefined, false, false);
+			holdNotes(tab, 0, "S1");
+			await tab.next("bound");
+			// A hold on S1's worker keeps its link open after hold 2 is released there.
+			holdPlaced(tab, 1, "S1");
+			await tab.next("bound");
+			await addNote(relay.server, "S1", "a");
+			// The relay's own window for the tab full: the next commit's state waits.
+			await tab.next("state");
+			await addNote(relay.server, "S1", "b");
+			await transported();
+			const view = (site: string) =>
+				tab.send({
+					kind: "hold",
+					hold: 2,
+					type: View.name,
+					version: View.version,
+					fingerprint: View.fingerprint,
+					params: jsonPart({ site }),
+					address: { kind: "session", params: { id: site } },
+				});
+			// Hold 2 on S1's worker; released while its first bound travels, the id held anew on S2's worker.
+			view("S1");
+			await transported();
+			expect(held.has("S1")).toBe(true);
+			tab.send({ kind: "release", hold: 2 });
+			view("S2");
+			await transported();
+			expect(held.has("S2")).toBe(true);
+			// S1's bound answers the released hold: forwarded empty, it spends nothing of the hold now on S2.
+			held.get("S1")!();
+			await transported();
+			expect((await tab.next("bound")).holds).toEqual([]);
+			// S2's bound is the new hold's first answer: after the relay's waiting state, which carries the count it shows.
+			held.get("S2")!();
+			await transported();
+			const trace = tab.received.flatMap((message) =>
+				message.kind === "state"
+					? [["state", EDITOR.named(message.holds[0]!.members).count]]
+					: message.kind === "bound"
+						? [["bound", wireNames(View).named(message.holds[0]!.members).count]]
+						: [],
+			);
+			expect(trace).toEqual([
+				["state", [["r", 2]]],
+				["bound", 2],
+			]);
+			await relay.server.close(context);
+		});
 	});
 
 	describe("a relayed answer after the relay's own state (decision \"A call's answer follows its state\")", () => {

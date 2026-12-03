@@ -154,14 +154,15 @@ within each link's limits, compression at the origin, activation chains and revo
 - `RelayedHold` (a hold this host neither serves nor parses, `host.place` decided it): id `h` of its downstream origin,
   held with the same id on its path's current link under that origin's number, as the arriving hold's caller, from its
   kept `hold` message (params copied once out of the received message, so no view keeps the buffer), marked `rebind`
-  once a `bound` for it was forwarded downstream, even empty (its entry filtered: its provider spent the answer all the
-  same), which the provider binds as a push. `abort`, `retry` and `release` go upstream at once; a call with no upstream
-  link is answered `unavailable`, else it waits in the upstream link's window for its origin (`relayWindow` on that
-  link's consumer side: the upstream's N, none when it announced none) and is forwarded as a slot frees (`RelayedCall`:
-  `sent` once forwarded). A queued call of the hold is rejected `unavailable` before its `loading` is forwarded and
-  before a relayed `bound`'s `ack` goes upstream (it carries the old indexes), with the cause before its `failed` or
-  `gone`; an `abort` takes a queued one out unsent, a release goes upstream first, then drops them and frees its
-  forwarded ones' slots (so a call another hold waits with reaches the upstream after that release, which ended the
+  once a `bound` for it from the link it is held on, or on which a denial released it (one from another link answers an
+  earlier hold of the id), was forwarded downstream, even empty (its entry filtered: its provider spent the answer all
+  the same), which the provider binds as a push. `abort`, `retry` and `release` go upstream at once; a call with no
+  upstream link is answered `unavailable`, else it waits in the upstream link's window for its origin (`relayWindow` on
+  that link's consumer side: the upstream's N, none when it announced none) and is forwarded as a slot frees
+  (`RelayedCall`: `sent` once forwarded). A queued call of the hold is rejected `unavailable` before its `loading` is
+  forwarded and before a relayed `bound`'s `ack` goes upstream (it carries the old indexes), with the cause before its
+  `failed` or `gone`; an `abort` takes a queued one out unsent, a release goes upstream first, then drops them and frees
+  its forwarded ones' slots (so a call another hold waits with reaches the upstream after that release, which ended the
   forwarded ones there), the upstream's drop fails them all `unavailable`. What comes back with the origin reaches its
   downstream `ProviderSide` (`forward`), which sends it whole with its own origin, ids and parts untouched. A link
   answers only for what was relayed over it: an entry, notice or reply whose hold (or call) is not relayed over the link

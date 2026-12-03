@@ -487,12 +487,15 @@ host.route(Session, {
        at most N. Every other `bound` and `state` is under K. A hold's wire input (params, follow set, the `rebind`
        flag) is checked before any work for it; the answer adds no state per member and none past the turn (one set
        entry per hold until its turn's end). A relay marks every upstream re-hold of a hold whose first `bound` it
-       forwarded, even empty (a readmission and the path's next link), so one `hold` of a client buys one answer. Tests:
-       "answers holds that bind in five turns without an ack: every bound in one round trip, the window counting them",
-       "binds a hold a relay marked a rebinding as a push", "keeps rebindings under the window: a reload's restarted
-       objects wait for a slot", route-admission.test.ts "marks the re-hold of an answered hold a rebinding, and holds
-       one never answered again as a first hold", "keeps a second readmission of the same tab hold under the window" and
-       "spends a hold's first answer even when the relay forwards it empty: every readmission after is a rebinding".
+       forwarded, even empty, from the link it is held on or a denial released it on (a readmission and the path's next
+       link), so one `hold` of a client buys one answer; a `bound` from another link answers an earlier hold of the id.
+       Tests: "answers holds that bind in five turns without an ack: every bound in one round trip, the window counting
+       them", "binds a hold a relay marked a rebinding as a push", "keeps rebindings under the window: a reload's
+       restarted objects wait for a slot", route-admission.test.ts "marks the re-hold of an answered hold a rebinding,
+       and holds one never answered again as a first hold", "keeps a second readmission of the same tab hold under the
+       window", "spends a hold's first answer even when the relay forwards it empty: every readmission after is a
+       rebinding" and relay.test.ts "spends no replacement's first answer on a stale bound: the id held anew on another
+       worker still gets the waiting state first".
     3. **Fairness.** The pushes keep the window and its turns: K = 2, folding, waiting rebindings sharing one `bound`,
        rebindings and state taking turns; an answer only counts as in flight, it never takes a waiting push's turn and
        holds no push back beyond its own unacknowledged messages. Tests: the window's tests ("holds at most two
@@ -606,12 +609,14 @@ drops, folds or resets.
   it, and a lost link forwards under the current decision on the next one. **The fence relies on `resolve`
   returning the link to the final provider that serves the address,** as the route contract requires: an
   intermediate relay would answer the `ping` before the final provider's old replies have drained through it.
-  **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold was
-  forwarded downstream, even empty (its entry filtered: the hold was denied or rebound on another link while the
-  `bound` travelled, and its provider spent the answer all the same), every later upstream `hold` of it (a route
-  admitting it again, the path's next link) carries `rebind`, and the provider binds it as a rebinding, under its
-  window. The relay holds nothing back and keeps one
-  boolean per relayed hold beside its fence; it forwards a `rebind` its own downstream sent.
+  **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold came
+  from the link it is held on, or on which a denial released it (its fence's record), and was forwarded downstream,
+  even empty (its entry filtered: the hold was denied while the `bound` travelled, and its provider spent the answer
+  all the same), every later upstream `hold` of it (a route admitting it again, the path's next link) carries
+  `rebind`, and the provider binds it as a rebinding, under its window. A `bound` naming the id from another link
+  answers an earlier hold of the id, released (the downstream held the id anew elsewhere), and marks nothing. The
+  relay holds nothing back and keeps one boolean per relayed hold beside its fence; it forwards a `rebind` its own
+  downstream sent.
 - **Nothing is parsed:** the relay routes by the hold's address and authorizes it; params, arguments, results,
   snapshots and ops travel as opaque parts. Cost per message: decode the envelope, swap the origin, encode the
   envelope; parts copied once into the outgoing buffer.
@@ -619,7 +624,8 @@ drops, folds or resets.
   which routes `call`, `abort`, `retry` and `release` upstream at once and holds again on the next link; per
   downstream origin, the FIFO of the sender of each `bound`/`state` message in flight, its event tickets, the set of
   upstream links it relayed to, and per upstream link the queue of its relayed calls past that link's window; per
-  relayed hold also whether a `bound` for it was forwarded downstream, even empty (its re-holds are marked `rebind`).
+  relayed hold also whether a `bound` that answers it was forwarded downstream, even empty (its re-holds are marked
+  `rebind`).
 - **Forwarding up:** `hold`, `call`, `abort`, `retry`, `release` with the origin's number; a hold waiting for its
   route is sent when the link exists; a `release` before that drops it. With no upstream link a call is answered
   `unavailable` (it crossed the `loading` notice). **Relays honour each upstream window** (decision "Call windows only
