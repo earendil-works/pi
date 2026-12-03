@@ -339,10 +339,12 @@ the harness, the coding tools and a subagent tool: never compare the two.
   ms; scrolling the loaded conversation from its end to its start at 3,000 px/s, after a wheel turn left following the
   end, at most 5 dropped frames in 100 on the phone; the page's heap for the 2,000 loaded entries at most 60 MiB above
   an empty session's page; the worker's view mapping per commit (allocation per commit of a 100-entry window). The
-  counted rules are tests in every run (`plugins/transcript/test/transcript-view.test.ts`): no committed row renders
-  while an answer streams, the streaming row at most once per frame; at most 60 rows in the DOM on the phone; one
-  Durable observation per conversation; references, never bytes, for images (a 50-entry window with ten 2 MB screenshots
-  under 200 KiB). The bench needs a browser (`CHROMIUM_BIN`). No numbers yet: the daily run on main records them. The
+  counted rules are tests in every run (`plugins/transcript/test/transcript-view.test.ts`): no row drawn before renders
+  again while an answer streams, the streaming row at most once per frame; a new entry renders its own row and those it
+  brings into the drawn band, no other; while following, every painted frame is at the end (no more than 4 px short:
+  on opening, as an entry arrives, while an answer streams); at most 60 rows in the DOM on the phone; one Durable
+  observation per conversation; references, never bytes, for images (a 50-entry window with ten 2 MB screenshots under
+  200 KiB). The bench needs a browser (`CHROMIUM_BIN`). No numbers yet: the daily run on main records them. The
   page's base bundle gained 1,791 B gzipped with the transcript's exports (Durable's `ConversationTranscript` and entry
   kinds, the transcript's tokens and registries; 536,384 to 538,175 B, measured as below).
 - **The page's fonts:** the UI's Inter (`/fonts/inter/`, every subset by `unicode-range`, cached a day) adds about
