@@ -1,0 +1,38 @@
+// The transcript's page tests' probe: a session worker's object that writes a conversation as Durable would (a fixture
+// of entries, a streaming answer through `pi.live`, a run going on, a queued input), so a page test drives the real
+// feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
+
+import { bool, defineEntry, int, method, obj, opt, remote, Session, str } from "@earendil-works/p4/v1";
+
+/** The probe's own entry kind: a note from someone, drawn by its renderer. */
+export const ProbeNote = defineEntry<{ from: string; text: string }>("probe.note");
+
+/** What `seed` writes: `count` entries of the fixture's mix (person messages, answers, tool calls with results). */
+export const Seed = obj({ count: int({ min: 1 }), images: opt(int({ min: 0 })), callsPerTurn: opt(int({ min: 1 })) });
+
+/** What `stream` writes: an answer of `text` arriving in `deltas` pieces through `pi.live`, then committed. */
+export const Stream = obj({ text: str(), deltas: int({ min: 1 }), commit: opt(bool()) });
+
+/** The probe's object on a session's worker (anyone may hold it: a test's). */
+export const TranscriptProbe = remote("transcript-probe.writer", {
+	version: 1,
+	params: { session: str() },
+	hostAddress: ({ session }) => Session({ id: session }),
+	admission: obj({}),
+	methods: {
+		seed: method(Seed),
+		stream: method(Stream),
+		/** Sets or clears a run going on (`pi.live.run`). */
+		busy: method(obj({ on: bool() })),
+		/** Appends a person's message. */
+		say: method(obj({ text: str() })),
+		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */
+		note: method(obj({ from: str(), text: str() })),
+		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
+		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
+		/** Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`. */
+		slot: method(obj({ tool: str(), what: str(), status: str(), output: str() }), str()),
+		/** Settles call `id` (from `slot`): its result appended, the slot and the run gone. */
+		settle: method(obj({ id: str(), result: str() })),
+	},
+});

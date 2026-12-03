@@ -61,6 +61,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		held: 0,
 		pending: 0,
 		touching: false,
+		/** The reader moves the list (a wheel, a finger, a key, the scroll bar) until the scroll comes to rest. */
+		user: false,
 		hidden: false,
 		frame: 0,
 		programmatic: -1,
@@ -174,7 +176,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			let changed = false;
 			for (const entry of entries) {
 				const row = entry.target as HTMLElement;
-				if (row === element) continue;
+				if (row === element || !row.isConnected) continue;
 				const key = row.dataset.rowKey!;
 				const index = current.indexOf(key);
 				if (index === undefined) continue;
@@ -191,9 +193,11 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	}, []);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 
+	// A row leaving the DOM is no longer observed (an observed element that left reports a size of 0).
 	const observeRow = useCallback(
-		(element: HTMLDivElement | null) => {
-			if (element !== null && !state.current.hidden) observer?.observe(element);
+		(element: HTMLDivElement) => {
+			if (!state.current.hidden) observer?.observe(element);
+			return () => observer?.unobserve(element);
 		},
 		[observer],
 	);
@@ -212,14 +216,18 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const s = state.current;
 		if (element === null) return;
 		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
-		// Our own moves say nothing of where the reader wants to be.
-		if (Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {
+		// Only the reader's own moves say where they want to be: ours, and the browser's anchoring as rows grow, don't.
+		if (s.user && Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {
 			s.following = atEnd;
 			setFollowing(atEnd);
 		}
 		s.programmatic = -1;
 		cancelAnimationFrame(s.frame);
 		s.frame = requestAnimationFrame(place);
+	};
+
+	const reading = () => {
+		state.current.user = true;
 	};
 
 	const jump = () => {
@@ -240,15 +248,21 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				data-transcript-scroller=""
 				ref={attach}
 				onScroll={onScroll}
+				onWheel={reading}
+				onPointerDown={reading}
+				onKeyDown={reading}
 				onTouchStart={() => {
 					state.current.touching = true;
+					state.current.user = true;
 				}}
 				onTouchEnd={() => {
 					state.current.touching = false;
 					if (!("onscrollend" in window)) settle();
 				}}
 				onScrollEnd={() => {
-					if (!state.current.touching) settle();
+					if (state.current.touching) return;
+					state.current.user = false;
+					settle();
 				}}
 				style={byHand ? { overflowAnchor: "none" } : undefined}
 			>

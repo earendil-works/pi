@@ -1,0 +1,76 @@
+// The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
+// transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`); a card for the
+// probe's tool and a renderer for its entry kind.
+
+import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+import { entryRenderer, PageRoot, SessionComposer, Transcript, toolCard } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import { ProbeNote } from "./contract.ts";
+
+declare global {
+	interface Window {
+		/** Every time the transcript reported as shown, in order. */
+		transcriptShown: number[];
+	}
+}
+
+/** The probe card's words. */
+const messages = defineMessages("probe", {
+	en: { probed: "Probed", probes: (count: number) => (count === 1 ? "Probed once" : `Probed ${count} times`) },
+});
+
+export default defineFacet((_host, self) => {
+	self.contribute(PageRoot, ProbePage);
+	self.contribute(Translations, messages.translations);
+	toolCard(self, "probe_tool", {
+		describe: (call) => ({
+			label: {
+				kind: "tool",
+				verb: messages.message("probed"),
+				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
+			},
+		}),
+		summary: (count) => ({ message: messages.message("probes", count), count }),
+		hasResult: () => "after",
+		Result: ({ call }) => <p data-probe-result="">{`${call.status}: ${call.output}`}</p>,
+	});
+	entryRenderer(self, ProbeNote, ({ entry }) => <p data-probe-note="">{`${entry.data.from}: ${entry.data.text}`}</p>);
+});
+
+/**
+ * The page: the conversation the address names, or the `other` session's main one after the switch; the transcript
+ * hidden (`display: none`, as a phone pane not shown) after its button.
+ */
+function ProbePage() {
+	const params = new URLSearchParams(location.search);
+	const [session, setSession] = useState(params.get("session") ?? "");
+	const [hidden, setHidden] = useState(false);
+	const conversation = params.get("conversation") ?? "1";
+	const other = params.get("other") ?? "";
+	window.transcriptShown ??= [];
+	return (
+		<main data-probe-page="" style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
+			<div style={{ display: "flex" }}>
+				<button
+					type="button"
+					data-probe-switch=""
+					onClick={() => setSession(session === other ? (params.get("session") ?? "") : other)}
+				>
+					switch
+				</button>
+				<button type="button" data-probe-hide="" onClick={() => setHidden(!hidden)}>
+					hide
+				</button>
+			</div>
+			<div style={{ display: hidden ? "none" : "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+				<Transcript
+					key={session}
+					session={session}
+					conversation={conversation}
+					onShown={(at) => window.transcriptShown.push(at)}
+				/>
+			</div>
+			<SessionComposer session={session} conversation={conversation} />
+		</main>
+	);
+}
