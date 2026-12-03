@@ -35,8 +35,12 @@ export type World = {
 	readonly person: Readonly<Record<Who, string>>;
 };
 
-/** How a page is drawn. */
-export type Look = { readonly viewport?: Viewport; readonly colorScheme?: "light" | "dark" };
+/** How a page is drawn, and the test plugins it loads besides the built-ins. */
+export type Look = {
+	readonly viewport?: Viewport;
+	readonly colorScheme?: "light" | "dark";
+	readonly plugins?: readonly string[];
+};
 
 /**
  * A page signed in as `who` on the world; `fn` gets the store's writes (in Pi, giving Anna by default). Closed however
@@ -51,7 +55,7 @@ export async function adminPage(
 	let world: World | undefined;
 	const page = await openPage(
 		{
-			plugins: [],
+			plugins: [...(look.plugins ?? [])],
 			as: async (server, ctx) => {
 				world = await server.host.root((rctx) => plant(rctx), ctx);
 				return { kind: "person", id: world.person[who], name: who };

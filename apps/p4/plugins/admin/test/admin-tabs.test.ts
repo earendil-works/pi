@@ -93,7 +93,10 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/-/t.${world.pi}.${world.recipes}?app=admin.app`);
 			await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=admin.app`);
 			const { urls } = await page.browser.history();
-			assert.ok(urls.every((url) => !url.endsWith(`/-/t.${world.pi}.${world.recipes}?app=admin.app`)), String(urls));
+			assert.ok(
+				urls.every((url) => !url.endsWith(`/-/t.${world.pi}.${world.recipes}?app=admin.app`)),
+				String(urls),
+			);
 		});
 	});
 

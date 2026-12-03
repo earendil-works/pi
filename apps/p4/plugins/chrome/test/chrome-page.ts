@@ -50,6 +50,8 @@ export async function ownerPage(
 	const page = await openPage(
 		{
 			plugins: [...plugins],
+			// Super Admin left out: home's global apps are the tests' own.
+			leaveOut: ["admin"],
 			as: async (server, ctx) => {
 				const owner = await server.host.root(async (r) => (await r.get(ThingsStore, {})).machineOwner({}, r), ctx);
 				return { kind: "person", id: owner.person, name: owner.name };

@@ -59,7 +59,8 @@ export async function paging(
 	const page = await openPage(
 		{
 			plugins,
-			leaveOut: options.chrome === true ? [] : ["chrome"],
+			// Super Admin left out: home's global apps are the test app's (`test-app.global`, then `test-home`).
+			leaveOut: options.chrome === true ? ["admin"] : ["chrome", "admin"],
 			as: async (server, ctx) => {
 				tree = await server.host.root((rctx) => plantTree(name, who, rctx), ctx);
 				return { kind: "person", id: tree.person[who], name };
