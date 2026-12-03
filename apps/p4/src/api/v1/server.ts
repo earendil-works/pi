@@ -4,7 +4,7 @@
 // (a plugin's own trust boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
-// `ThingSecrets`, `SecretVaultKinds`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
+// `SecretRecords`, `ThingSecrets`, `SecretVaultKinds`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
 // (`machineTick`, `machineAvailable`, `checkMachine`) and its machine kinds' hosts (`MachineHosts`, `reachMachine`),
 // the secrets plugin's key-custodian registry (`VaultBackends`), and the sessions plugin's `SessionIndex` and
@@ -113,8 +113,8 @@ export {
 	OneThing,
 	OwnerAccess,
 	People,
+	SecretRecords,
 	SecretVaultKinds,
-	ThingSecretCleanup,
 	ThingSecrets,
 	Things,
 } from "../../../plugins/things/contract.server.ts";

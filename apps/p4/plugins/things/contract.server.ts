@@ -4,10 +4,10 @@
 // ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
 // derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
-// owner registrations (`ThingInterfaces`), Things-owned secrets, their cleanup and live vault kinds (`ThingSecrets`,
-// `ThingSecretCleanup`, `SecretVaultKinds`), the sign-ins of removed persons (`SignOuts`), whether a caller is an owner
-// (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a workspace gives
-// a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
+// owner registrations (`ThingInterfaces`), Things-owned secret records and their Secrets integration (`SecretRecords`,
+// `ThingSecrets`) and live vault kinds (`SecretVaultKinds`), the sign-ins of removed persons (`SignOuts`), whether a
+// caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing
+// what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
 import {
 	arr,
@@ -533,34 +533,35 @@ export const ThingsStore = local("things.store", {
 	},
 });
 
-/**
- * The secrets whose lifecycle Things controls: a server-only facade used by Secrets. Secret values never pass through
- * it.
- */
+const SECRET_RECORD_MEMBERS = {
+	secrets: queries(ThingSecretRow, SECRET_QUERIES),
+	/** Finds the vault candidate for a new secret without adding it. */
+	selectVault: method(SecretVaultArgs, SecretVaultSelection),
+	/** Rechecks the exact candidate and adds the secret after encryption. */
+	add: method(SecretAddArgs, SecretAddResult),
+	/** Checks whether this exact secret is bound after an ambiguous `add` delivery. */
+	isBound: method(SECRET_IDENTITY_ARGS, bool()),
+	/** Removes one Thing's secret after its encrypted value is gone. */
+	remove: method(obj({ tokenHash: str(), thing: str() })),
+};
+
+/** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
+export const SecretRecords = local("things.secret-records", {
+	version: 1,
+	params: {},
+	members: SECRET_RECORD_MEMBERS,
+});
+
+/** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = local("things.secrets", {
 	version: 1,
 	params: {},
 	members: {
-		secrets: queries(ThingSecretRow, SECRET_QUERIES),
-		/** Finds the vault candidate for a new secret without adding it. */
-		selectVault: method(SecretVaultArgs, SecretVaultSelection),
-		/** Rechecks the exact candidate and adds the secret after encryption. */
-		add: method(SecretAddArgs, SecretAddResult),
-		/** Checks whether this exact secret is bound after an ambiguous `add` delivery. */
-		isBound: method(SECRET_IDENTITY_ARGS, bool()),
-		/** Removes one Thing's secret after its encrypted value is gone. */
-		remove: method(obj({ tokenHash: str(), thing: str() })),
+		...SECRET_RECORD_MEMBERS,
+		/** Retires every secret controlled by a Thing after its kind's `deleted` hook. */
+		retire: method(obj({ thing: str() })),
 	},
 });
-
-/** Clears every secret controlled by `thing` after its kind's `deleted` hook. */
-export type ClearThingSecrets = (thing: string, context: Context) => Promise<void>;
-
-/** The Secrets plugin's Thing cleanup, absent while that plugin is unavailable. */
-export const ThingSecretCleanup = defineRegistry<ClearThingSecrets, ClearThingSecrets | undefined>(
-	"things.secret-cleanup",
-	{ version: 1 },
-);
 
 /** The Secrets plugin's live key-custodian kind names; absent on hosts without Secrets. */
 export const SecretVaultKinds = defineRegistry<() => Iterable<string>, (() => Iterable<string>) | undefined>(

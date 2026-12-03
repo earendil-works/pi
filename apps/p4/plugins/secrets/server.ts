@@ -15,10 +15,10 @@ import {
 import {
 	hashToken,
 	newToken,
+	SecretRecords,
 	Secrets,
 	SecretVaultKinds,
 	ServerRuntime,
-	ThingSecretCleanup,
 	ThingSecrets,
 	thingInterface,
 	thingServer,
@@ -41,6 +41,7 @@ const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
 
 type ThingSecretStore = Reference<typeof ThingSecrets>;
+type SecretRecordStore = Pick<Reference<typeof SecretRecords>, "secrets" | "remove">;
 type ValueStore = Reference<typeof EncryptedValueStore>;
 type BoundValue = {
 	readonly tokenHash: string;
@@ -80,10 +81,20 @@ export default defineFacet((host) => {
 		const backends = self.registry(VaultBackends);
 		self.contribute(SecretVaultKinds, () => backends.value.keys());
 	});
-	contribute(host, "secrets.thing-cleanup", (self) => {
-		const things = self.get(ThingSecrets, {});
+	host.serve(ThingSecrets, (_params, self) => {
+		const records = self.get(SecretRecords, {});
 		const values = self.get(EncryptedValueStore, {});
-		self.contribute(ThingSecretCleanup, (thing, context) => clearThingSecrets(things, values, thing, context));
+		return {
+			secrets: records.secrets,
+			selectVault: (args, ctx) => records.selectVault(args, ctx),
+			add: (args, ctx) => records.add(args, ctx),
+			isBound: (args, ctx) => records.isBound(args, ctx),
+			remove: (args, ctx) => records.remove(args, ctx),
+			retire: async ({ thing }, ctx) => {
+				await retireThingSecrets(records, values, thing, ctx);
+				return null;
+			},
+		};
 	});
 	host.serve(
 		Secrets,
@@ -272,8 +283,8 @@ function valueBinding({ tokenHash, thing, vault, reference }: BoundValue) {
 }
 
 /** Retires all values controlled by a Thing after its kind's `deleted` hook, without using a vault backend. */
-async function clearThingSecrets(
-	things: ThingSecretStore,
+async function retireThingSecrets(
+	things: SecretRecordStore,
 	values: ValueStore,
 	thing: string,
 	context: Context,
@@ -287,7 +298,7 @@ async function clearThingSecrets(
 
 /** Deletes local ciphertext before releasing its Things row. Either deletion may already have happened. */
 async function removeValue(
-	things: ThingSecretStore,
+	things: SecretRecordStore,
 	values: ValueStore,
 	binding: BoundValue,
 	context: Context,

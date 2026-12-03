@@ -1,4 +1,4 @@
-// Things-owned secrets: read-only nearest-vault selection and checked final association with a Thing and vault.
+// Things-owned secret records: read-only nearest-vault selection and checked final association with a Thing and vault.
 
 import {
 	and,
@@ -16,9 +16,9 @@ import {
 import {
 	type SecretAddArgs,
 	type SecretAddResult,
+	SecretRecords,
 	type SecretVaultArgs,
 	type SecretVaultSelection,
-	ThingSecrets,
 	ThingsStore,
 } from "./contract.server.ts";
 import { itemKey } from "./contract.ts";
@@ -35,9 +35,9 @@ type ThingSecretPhase = "live" | "making" | "none";
 type VaultPath = readonly { readonly workspace: string; readonly showsThings: boolean }[];
 type ThingSecretTables = Pick<Tables, "workspaces" | "things" | "links" | "switches" | "secrets">;
 
-/** Serves the Things-owned secrets facade on `host`. */
-export function serveThingSecrets(host: FacetHost<P4Principal>): void {
-	host.serve(ThingSecrets, (_params, self) => {
+/** Serves the Things-owned record facade on `host`. */
+export function serveSecretRecords(host: FacetHost<P4Principal>): void {
+	host.serve(SecretRecords, (_params, self) => {
 		const store = self.get(ThingsStore, {});
 		return {
 			secrets: store.secrets,
@@ -50,7 +50,7 @@ export function serveThingSecrets(host: FacetHost<P4Principal>): void {
 }
 
 /** Selects vaults and writes Things-owned secret rows over one store object's tables. */
-export class ThingSecretWrites {
+export class SecretRecordWrites {
 	readonly #tables: ThingSecretTables;
 	readonly #kinds: () => KindTable;
 	readonly #vaultKinds: () => Iterable<string>;

@@ -33,9 +33,9 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
-import { ThingSecretWrites } from "../../things/thing-secrets.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import secretsServer from "../server.ts";
@@ -309,14 +309,20 @@ describe("Secrets operations", () => {
 			async () => void events.push("deleted"),
 		);
 		const { running, things, thingSecrets, workspace } = await setup(t, "workspace", [owner.plugin]);
-		const remove = ThingSecretWrites.prototype.remove;
+		const remove = SecretRecordWrites.prototype.remove;
 		t.mock.method(
-			ThingSecretWrites.prototype,
+			SecretRecordWrites.prototype,
 			"remove",
-			async function (this: ThingSecretWrites, ...args: Parameters<typeof remove>) {
-				const result = await remove.apply(this, args);
-				if (args[2] === pendingThing) events.push("cleanup");
-				return result;
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
+				if (args[2] === pendingThing) {
+					assert.equal(
+						encryptedValueCount(running),
+						0,
+						"the encrypted value remained when Things record retirement began",
+					);
+					events.push("cleanup");
+				}
+				return remove.apply(this, args);
 			},
 		);
 
@@ -348,11 +354,11 @@ describe("Secrets operations", () => {
 			async () => void events.push("deleted"),
 		);
 		const { running, things, thingSecrets, parent, workspace } = await setup(t, "workspace", [owner.plugin]);
-		const remove = ThingSecretWrites.prototype.remove;
+		const remove = SecretRecordWrites.prototype.remove;
 		t.mock.method(
-			ThingSecretWrites.prototype,
+			SecretRecordWrites.prototype,
 			"remove",
-			async function (this: ThingSecretWrites, ...args: Parameters<typeof remove>) {
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
 				const result = await remove.apply(this, args);
 				if (args[2] === (await entered.promise)) events.push("cleanup");
 				return result;
@@ -590,11 +596,11 @@ describe("Secrets operations", () => {
 		const { running, probe, secrets, thingSecrets, workspace, thing } = await setup(t);
 		const cancel = new AbortController();
 		const aborted = new Error("caller cancelled delivery");
-		const add = ThingSecretWrites.prototype.add;
+		const add = SecretRecordWrites.prototype.add;
 		t.mock.method(
-			ThingSecretWrites.prototype,
+			SecretRecordWrites.prototype,
 			"add",
-			function (this: ThingSecretWrites, ...args: Parameters<typeof add>) {
+			function (this: SecretRecordWrites, ...args: Parameters<typeof add>) {
 				assert.equal(encryptedValueCount(running), 1, "Things add started before the encrypted value committed");
 				assert.equal(running.rows("secrets").length, 0, "a Things row existed before the final add");
 				args[0].check(() => cancel.abort(aborted));
@@ -605,11 +611,11 @@ describe("Secrets operations", () => {
 		const checkedBound = new Promise<boolean>((resolve) => {
 			checked = resolve;
 		});
-		const isBound = ThingSecretWrites.prototype.isBound;
+		const isBound = SecretRecordWrites.prototype.isBound;
 		t.mock.method(
-			ThingSecretWrites.prototype,
+			SecretRecordWrites.prototype,
 			"isBound",
-			async function (this: ThingSecretWrites, ...args: Parameters<typeof isBound>) {
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof isBound>) {
 				const bound = await isBound.apply(this, args);
 				checked(bound);
 				return bound;
@@ -689,19 +695,19 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
-	it("retries failed secret cleanup without rerunning the kind's deleted hook", async (t) => {
+	it("retries the owner's retirement when secret retirement fails", async (t) => {
 		t.mock.method(console, "error", () => {});
 		const { running, things, secrets, thingSecrets, workspace, thing } = await setup(t);
 		HOOKS.length = 0;
 		await secrets.put({ thing, workspace, value: FIRST }, context);
-		const remove = ThingSecretWrites.prototype.remove;
+		const remove = SecretRecordWrites.prototype.remove;
 		let removals = 0;
 		t.mock.method(
-			ThingSecretWrites.prototype,
+			SecretRecordWrites.prototype,
 			"remove",
-			async function (this: ThingSecretWrites, ...args: Parameters<typeof remove>) {
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
 				removals++;
-				if (removals === 1) throw new Error("retry secret cleanup");
+				if (removals === 1) throw new Error("retry secret retirement");
 				return remove.apply(this, args);
 			},
 		);
@@ -712,7 +718,7 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 
-		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
+		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 2);
 		assert.equal(removals, 2);
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
@@ -720,7 +726,7 @@ describe("Secrets operations", () => {
 
 	it("waits for Secrets without rerunning the deleted hook and resumes when Secrets returns", async (t) => {
 		t.mock.method(console, "error", () => {});
-		const { running, probe, things, secrets, thingSecrets, workspace, thing, vault } = await setup(t);
+		const { running, probe, things, secrets, workspace, thing, vault } = await setup(t);
 		HOOKS.length = 0;
 		await secrets.put({ thing, workspace, value: FIRST }, context);
 		const calls = probe.calls.length;
@@ -734,13 +740,13 @@ describe("Secrets operations", () => {
 		await eventually(
 			async () => ({
 				deleted: HOOKS.filter((hook) => hook === `deleted ${thing}`).length,
-				rows: (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length,
+				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
 			}),
 			(state) => state.deleted === 1 && state.rows === 1,
 		);
 		await running.reload(SECRETS.name, context, secretsServer);
 		await eventually(
-			() => thingSecrets.secrets.ofThing.page({ thing }, 1, context),
+			() => things.secrets.ofThing.page({ thing }, 1, context),
 			(page) => page.items.length === 0,
 		);
 
@@ -751,7 +757,7 @@ describe("Secrets operations", () => {
 	});
 
 	it("leaves retirement pending without Secrets and resumes cleanup after restart", async (t) => {
-		const { running, reopen, probe, things, secrets, thingSecrets, workspace, thing, vault } = await setup(t);
+		const { running, reopen, probe, things, secrets, workspace, thing, vault } = await setup(t);
 		HOOKS.length = 0;
 		await secrets.put({ thing, workspace, value: FIRST }, context);
 		const calls = probe.calls.length;
@@ -765,7 +771,7 @@ describe("Secrets operations", () => {
 		await eventually(
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),
-				rows: (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length,
+				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
 				runs: running.runs("things.retire"),
 			}),
 			(state) => state.deleted && state.rows === 1 && state.runs > 0,
