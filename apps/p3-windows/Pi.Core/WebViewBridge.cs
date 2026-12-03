@@ -40,8 +40,10 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 	long? waiting;
 	/// <summary>How many places the pointer took in the queue.</summary>
 	long places;
-	/// <summary>Whether the pointer's place waiting is the last in the queue: nothing was sent behind it.</summary>
-	bool waitingLast;
+	/// <summary>
+	/// The pointer's place in the queue as sent: while it is the queue's last, nothing was sent behind it.
+	/// </summary>
+	Task waitingPlace = Task.CompletedTask;
 
 	/// <summary>
 	/// The Pi whose page gets the messages: documents on other origins get none. None while signed out. A script still
@@ -87,7 +89,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 	{
 		if (origin is not { } trusted) return;
 		pointer = (ask, at);
-		if (waiting is not null && waitingLast) return;
+		if (waiting is not null && last == waitingPlace) return;
 		long place = ++places;
 		waiting = place;
 		Send(() =>
@@ -96,7 +98,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 			waiting = null;
 			return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
 		});
-		waitingLast = true;
+		waitingPlace = last;
 	}
 
 	/// <summary>
@@ -112,7 +114,6 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 	{
 		var sent = RunAfterAsync(last, source, connection);
 		last = sent;
-		waitingLast = false;
 		script(sent);
 	}
 
