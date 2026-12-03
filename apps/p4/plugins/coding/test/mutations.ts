@@ -134,13 +134,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: APP,
 	},
 	{
-		rule: "a thing with no view opens its own Settings face",
-		file: `${C}/coding-app.tsx`,
-		find: 'host.openTarget(target, "settings")',
-		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, "settings")',
-		tests: APP,
-	},
-	{
 		rule: "one make at a time from a sheet",
 		file: `${C}/project-make.tsx`,
 		find: `const ready = folder.startsWith("/") && !blocked;`,

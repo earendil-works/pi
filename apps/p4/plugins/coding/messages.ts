@@ -22,7 +22,6 @@ export const messages = defineMessages("coding", {
 		notAvailable: "Not available",
 		name: "Name",
 		nameNeeded: "A name is needed.",
-		settings: "Settings",
 		folder: "Folder",
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",

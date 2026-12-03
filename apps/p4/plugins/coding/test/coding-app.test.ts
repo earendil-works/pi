@@ -104,8 +104,8 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 			);
 			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=coding.app`));
-			await browser.wait(`document.querySelector("[data-coding-focus-settings]") !== null`);
-			await browser.click("[data-coding-focus-settings]");
+			await browser.wait(`document.querySelector("[data-coding-thing-settings]") !== null`);
+			await browser.click("[data-coding-thing-settings]");
 			await browser.wait(
 				`location.pathname === ${JSON.stringify(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}/settings`))}`,
 			);

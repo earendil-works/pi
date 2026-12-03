@@ -92,7 +92,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 			const { browser } = w.page;
 			const start = w.at([w.pi, w.coding]);
 			await w.page.open(start);
-			await browser.wait(shown("[data-coding-rail-main] [data-coding-rail-new-session]"));
+			await browser.wait(shown("[data-coding-rail-main] [data-coding-new-session='rail']"));
 			await browser.click("[data-coding-rail-main] [data-coding-settings-gear]");
 			await browser.wait(shown(held(w.coding)));
 			assert.equal(await browser.evaluate("location.pathname + location.search"), settingsAt([w.pi, w.coding]));
