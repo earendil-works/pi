@@ -5,19 +5,20 @@
 // shown on a ready to the latest; a bye and a hello in another version cover and ask nothing; the page's appearance is
 // followed, its answers about the pointer handed on and the pointer given again after each hello, a message that does
 // not fit reported, a route dropped; a document a replaced navigation committed stays when the latest navigation ended
-// without a document of its own (a download), in either order of that end and the commit, and is shown on its answer
-// to the hello it was asked, also once the latest failed, or when it answered before; once the page ended the handshake
-// (a bye), nothing asks it again, not a navigation's end, a script missed nor a failure; one an earlier sign-in's
+// without a document of its own (a download), in either order of that end and the commit, and is shown on its answer to
+// the hello it was asked, also once the latest failed, or when it answered before; once the page ended the handshake (a
+// bye), nothing asks it again, not a navigation's end, a script missed nor a failure; one an earlier sign-in's
 // navigation commits is shown too, an error page or an `about:` page never; a document cut off before it said ready
 // signs in once no navigation is under way, in either order of its failure and the end of a navigation away from it,
 // and a Pi gone again before a page was shown is asked for after the wait for a Pi; the page's messages are taken from
 // the Pi's origin only; only a person opens another app; a failed script is dropped for a closed model, a document a
 // commit or a sign-in replaced, or one a later hello superseded, retires the model once when the browser process ended
-// (before or after WebView2 said so), and otherwise gets one fresh hello, at the end of a navigation under way, and
-// never signs in; a refused load signs in again; after the page's process ended the window signs in again and loads at
-// once; each recovery that signs in or replaces the web view is made once until a page is shown, across web views,
-// then the app ends; a redirect is no new navigation.
-// The work the model goes on with later runs on the test's own thread (TestThread), when the test drains it.
+// (before or after WebView2 said so), and otherwise is given again with a fresh hello through the retries' state
+// machine (RetryStateTests: each transition), in the orders WebView2 raises the events, and never signs in; a refused
+// load signs in again, unless a document of the Pi loaded meanwhile; after the page's process ended the window signs in
+// again and loads at once; each recovery that signs in or replaces the web view is made once until a page is shown,
+// across web views, then the app ends; a redirect is no new navigation. The work the model goes on with later runs on
+// the test's own thread (TestThread), when the test drains it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -594,26 +595,22 @@ public sealed class PageModelTests
 		model.ScriptFailed(Change());
 		Assert.AreEqual(2, view.Hellos.Count, "a fresh hello");
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State, "still shown");
-		// What fails with or after it before the page answered it is left as it is: no loop.
+		// Its own failure ends the asking, also for what fails after it: no loop.
 		model.ScriptFailed(view.Asked[^1]);
 		model.ScriptFailed(Change());
 		thread.Drain();
 		Assert.AreEqual(2, view.Hellos.Count);
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		Assert.AreEqual(0, view.Ended.Count);
-		// Answered: its scripts reach the page, and a later failure is asked again (Opus, the fixes' review of round 7).
-		model.Message(Pi.ToString(), Ready(view.Sequence));
-		model.ScriptFailed(Change());
-		Assert.AreEqual(3, view.Hellos.Count);
 		// A hello of the page's own (its bridge started again) is answered, and a failure since gets its fresh hello.
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
 		model.ScriptFailed(Change());
-		Assert.AreEqual(5, view.Hellos.Count);
+		Assert.AreEqual(4, view.Hellos.Count);
 		// Still covered while it does not answer: never shown by a timer, never signed in again.
 		model.Message(Pi.ToString(), Message("bye"));
 		model.ScriptFailed(Change());
 		thread.Drain();
-		Assert.AreEqual(5, view.Hellos.Count, "the page ended the handshake: nothing asked");
+		Assert.AreEqual(4, view.Hellos.Count, "the page ended the handshake: nothing asked");
 		Assert.AreEqual(1, channel.Asked);
 	});
 
@@ -667,10 +664,10 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void EveryScriptANavigationAbortedIsAskedAgainCoveredOrShownAndSpendsNoRetry()
+	public void EveryScriptANavigationAbortedIsAskedAgainCoveredOrShown()
 	{
 		// Opus, the fixes' review of round 7: an aborted script took the one retry, and a second abort in the same
-		// document left it covered.
+		// document left it covered. Here each abort hits the hello sent for the one before.
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
@@ -686,16 +683,19 @@ public sealed class PageModelTests
 		Assert.AreEqual(3, view.Hellos.Count, "asked again after each");
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
-		// Shown: each aborted change is asked again, and a change failing for the document still gets its retry.
+		// Shown: each aborted change is asked again once the page answered the hello before, and a change failing for
+		// the document still gets its hello.
 		foreach (ulong download in new ulong[] { 4, 5 })
 		{
 			model.NavigationStarting(download, Link.ToString(), ByPage);
 			model.ScriptFailed(Change());
 			model.NavigationCompleted(download, unreachable: false);
+			model.Message(Pi.ToString(), Ready(view.Sequence));
 		}
 		Assert.AreEqual(5, view.Hellos.Count);
 		model.ScriptFailed(Change());
 		Assert.AreEqual(6, view.Hellos.Count, "the retry");
+		model.Message(Pi.ToString(), Ready(view.Sequence));
 		// A failure heard only after the navigation that aborted it ended is asked again at once.
 		model.NavigationStarting(6, Link.ToString(), ByPage);
 		var aborted = Change();
@@ -703,6 +703,46 @@ public sealed class PageModelTests
 		model.ScriptFailed(aborted);
 		Assert.AreEqual(7, view.Hellos.Count);
 		Assert.AreEqual(1, channel.Asked);
+	}
+
+	[TestMethod]
+	public void WhatTheRetryLeftOwedIsGivenOnceThePageAnswersItAndASupersededFailureNever()
+	{
+		// Astra, the re-review of round 7's fixes: a change that failed while the retry was on its way was dropped, and
+		// the page kept the values before; in the other order of the two callbacks it was given.
+		foreach (bool readyFirst in new[] { false, true })
+		{
+			Make();
+			SignInAndShow();
+			model.ScriptFailed(Change());
+			long retry = view.Sequence;
+			var after = Change();
+			if (readyFirst) model.Message(Pi.ToString(), Ready(retry));
+			model.ScriptFailed(after);
+			if (!readyFirst)
+			{
+				Assert.AreEqual(2, view.Hellos.Count, "nothing while the retry is unanswered");
+				model.Message(Pi.ToString(), Ready(retry));
+			}
+			Assert.AreEqual(3, view.Hellos.Count, $"given (ready first: {readyFirst})");
+			// Answered with those values or later: owed nothing more.
+			model.Message(Pi.ToString(), Ready(view.Sequence));
+			Assert.AreEqual(3, view.Hellos.Count);
+		}
+		// A change that failed during a download while a later one reached the page: nothing owed at the download's end,
+		// and the later one's ready shows the page (Astra, the same re-review).
+		Make();
+		SignInAndLoad();
+		model.ContentLoading(1, errorPage: false, PiPage);
+		model.NavigationCompleted(1, unreachable: false);
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		var five = Change();
+		model.ScriptFailed(five);
+		var six = Change();
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.AreEqual(1, view.Hellos.Count);
+		model.Message(Pi.ToString(), Ready(six.Number));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 	}
 
 	[TestMethod]
@@ -770,6 +810,17 @@ public sealed class PageModelTests
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		// Loaded, then a download under way when the sign-in again would run: dropped all the same (Astra, the
+		// re-review of round 7's fixes: it navigated away).
+		Make();
+		view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
+		model.Start();
+		model.Measured();
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false, PiPage);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		// One an earlier sign-in's navigation committed, with no navigation of this sign-in's ever ending: nothing would
 		// show it, and the owner link is loaded anew.
 		Make();

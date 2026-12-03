@@ -10,7 +10,7 @@
 //   Shown          the page is on screen; a navigation away from it may be under way
 //
 // The cover follows the bridge's rules (ERNDL-1474, section 4, "The host"; the shared traces in
-// `apps/p4/plugins/host-bridge/test/fixture/conformance.json` run against this machine and the bridge's numbers):
+// `apps/p3/plugins/host-bridge/test/fixture/conformance.json` run against this machine and the bridge's numbers):
 //
 // - The window covers the page at each commit, at each page `hello` in any version and at each `bye`. A commit and a
 //   page `hello` in the app's version have the app send its `hello` (`WindowEffect.Hello`), whose number the state
@@ -244,7 +244,7 @@ public static class WindowStates
 	/// <summary>
 	/// Whether the window lost its Pi after a navigation ended, in <paramref name="state"/>, and signs in again: covered
 	/// with no navigation under way, and either no document of the Pi is there (the owner link's load failed with no
-	/// commit, or WebView2's error page committed: <see cref="WindowState.Loading.Document"/>; another navigation's
+	/// commit, or WebView2's error page committed: not <see cref="WindowState.Loading.Document"/>; another navigation's
 	/// document of the Pi there is asked and shown instead) and the latest navigation failed as if the Pi were gone
 	/// (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before it was shown
 	/// (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a navigation away
