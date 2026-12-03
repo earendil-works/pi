@@ -1,8 +1,9 @@
 // The sessions plugin's folder option in a move's dialog (`follow-folder.ts`; target §8, "Moving a workspace"; ERNDL-1343
 // test 12), in a browser on the move probe over the real stores: moving a session, the dialog offers the folder the
 // deepest session defaults on the destination's path name (on at first, its machine's name and the folder in the line),
-// and its step after the move moves the session's default and its main conversation there; a session already working
-// in that folder is offered nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and its step after the move moves the session's default and its main conversation there; a refused step shows its
+// error, the move standing; a session already working in that folder is offered nothing. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -68,6 +69,35 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual([moved.location, moved.main], [at, at]);
 			assert.deepEqual(w.page.browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a refused step's error after the move, which stands", async () => {
+		const w = await pageWorld({ role: "member", plugins: PLUGINS });
+		try {
+			const machine = await device(w);
+			const a = await w.workspace("A", w.team);
+			const c = await w.workspace("C", w.team);
+			await defaultsIn(w, c, machine, "/srv/c");
+			const session = await w.workspace("S", a, SessionWorkspace.name);
+			const { agent, location } = await locations(w, session);
+			// Link at both ends to move it, Configure on its agents to choose their folder.
+			await w.tick(a, "link", { workspace: a });
+			await w.tick(c, "link", { workspace: c });
+			await w.tick(agent, "configure", { workspace: session });
+			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: c });
+			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
+			// Use on the machine withheld at C after the offer: the step's move of the folder is refused there.
+			await w.tick(machine, "use", { workspace: c, gives: false });
+			await w.page.browser.click("[data-things-move-confirm]");
+			await w.shows("[data-things-error]");
+			const parent = await w.store(
+				async (store, ctx) => (await store.workspaces.one.page({ workspace: session }, 1, ctx)).items[0]?.parent,
+			);
+			assert.equal(parent, c);
+			assert.deepEqual((await locations(w, session)).location, location);
 		} finally {
 			await w.close();
 		}
