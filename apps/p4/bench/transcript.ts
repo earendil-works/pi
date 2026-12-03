@@ -25,7 +25,7 @@ import { pageWorld } from "../plugins/things/test/page-world.ts";
 import { viewMapper } from "../plugins/transcript/image-references.ts";
 import { leaveTheEnd, loadAll } from "../plugins/transcript/test/page-tools.ts";
 import { TranscriptProbe } from "../test/plugins/transcript-probe/contract.ts";
-import { CLOCK_MARK, type CpuProfile, pageClock, scriptPerFrame } from "./support/frame-script.ts";
+import { CLOCK_MARK, type CpuProfile, pageClock, scriptP95 } from "./support/frame-script.ts";
 import { benchResults } from "./support/result.ts";
 
 const results = benchResults("transcript");
@@ -61,6 +61,9 @@ const LONG_TASKS = `(() => {
 	const mark = function ${CLOCK_MARK}(until) { while (performance.now() < until) {} };
 	window.markClock = () => { const from = performance.now(); mark(from + 3); return { from, to: performance.now() }; };
 })()`;
+
+/** The CPU profile's sampling interval, in microseconds. */
+const SAMPLING = 100;
 
 /** A delta of the streamed answer every this many milliseconds: 50 a second. */
 const DELTA_EVERY = 20;
@@ -120,7 +123,7 @@ for (const [name, viewport, slowdown] of [
 
 		await browser.evaluate(LONG_TASKS);
 		await browser.call("Profiler.enable");
-		await browser.call("Profiler.setSamplingInterval", { interval: 100 });
+		await browser.call("Profiler.setSamplingInterval", { interval: SAMPLING });
 		await browser.call("Profiler.start");
 		await browser.evaluate("window.recordFrames()");
 		const marked = await browser.evaluate<{ from: number; to: number }>("window.markClock()");
@@ -132,9 +135,9 @@ for (const [name, viewport, slowdown] of [
 		const { profile } = (await browser.call("Profiler.stop")) as { profile: CpuProfile };
 		await browser.call("Profiler.disable");
 		const frames = await browser.evaluate<number[]>("(window.stopFrames(), window.frameTimes)");
-		const clock = pageClock(profile, marked.from, marked.to);
+		const clock = pageClock(profile, marked.from, marked.to, SAMPLING);
 		results.time(`${name}: streaming at 50 deltas a second, the page's script time per frame (p95)`, [
-			percentile(scriptPerFrame(profile, frames.map(clock)), 0.95),
+			scriptP95(profile, frames.map(clock)),
 		]);
 		results.count(`${name}: streaming, long tasks over 50 ms`, [await browser.evaluate<number>("window.longTasks")]);
 		results.time(`${name}: streaming, frame interval at the 95th percentile`, [percentile(intervals(frames), 0.95)]);
@@ -216,9 +219,9 @@ function intervals(times: readonly number[]): number[] {
 	return times.slice(1).map((time, i) => time - times[i]!);
 }
 
-/** The `share` percentile of `values` (0 for none). */
+/** The `share` percentile of `values`; none is no measurement, and throws. */
 function percentile(values: readonly number[], share: number): number {
-	if (values.length === 0) return 0;
+	if (values.length === 0) throw new Error("transcript bench: a percentile of no values");
 	const sorted = [...values].sort((a, b) => a - b);
 	return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))]!;
 }

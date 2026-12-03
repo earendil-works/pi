@@ -47,13 +47,30 @@ export function scriptPerFrame(profile: CpuProfile, frameStarts: readonly number
 }
 
 /**
- * The page's `performance.now()` times on the profile's clock, in microseconds: `CLOCK_MARK` ran from `from` to `to` (the
- * page's milliseconds), and its first and last samples, each up to one sampling interval inside that span, place it.
+ * The 95th percentile of the script time per drawn frame (`scriptPerFrame`); it throws when the profile saw no whole
+ * frame: no frame measured is no measurement, never 0 ms.
  */
-export function pageClock(profile: CpuProfile, from: number, to: number): (ms: number) => number {
+export function scriptP95(profile: CpuProfile, frameStarts: readonly number[]): number {
+	const frames = scriptPerFrame(profile, frameStarts);
+	if (frames.length === 0) throw new Error("frame-script: the profile saw no whole drawn frame");
+	return frames.toSorted((a, b) => a - b)[Math.min(frames.length - 1, Math.floor(0.95 * frames.length))]!;
+}
+
+/**
+ * The page's `performance.now()` times on the profile's clock, in microseconds: `CLOCK_MARK` ran from `from` to `to` (the
+ * page's milliseconds), and its first and last samples, each up to one sampling interval (`interval`, microseconds)
+ * inside that span, place it. A mark whose samples span less (the sampler missed its start or end) can't place the
+ * clock within that bound, and throws: the measurement fails rather than shifting every frame.
+ */
+export function pageClock(profile: CpuProfile, from: number, to: number, interval: number): (ms: number) => number {
 	const mark = nodesWhere(profile, (name) => name === CLOCK_MARK);
 	const marked = timed(profile).filter((sample) => mark.has(sample.node));
-	if (marked.length === 0) throw new Error(`frame-script: no sample of ${CLOCK_MARK} in the profile`);
+	const span = marked.length === 0 ? 0 : marked.at(-1)!.at - marked[0]!.at;
+	if (Math.abs((to - from) * 1000 - span) > 2 * interval) {
+		throw new Error(
+			`frame-script: the clock's mark ran ${((to - from) * 1000).toFixed(0)} µs, its samples span ${span.toFixed(0)} µs: the clock can't be placed`,
+		);
+	}
 	const offset = (marked[0]!.at - from * 1000 + (marked.at(-1)!.at - to * 1000)) / 2;
 	return (ms) => ms * 1000 + offset;
 }
