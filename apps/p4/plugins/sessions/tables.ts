@@ -34,19 +34,20 @@ export type AgentLine = RowOf<typeof AGENT_COLUMNS>;
 /**
  * Every agent thing: its session, when it was made; desired: the model and location new top-level conversations get,
  * and the things they name (`machine`, `provider`: `""` for none; indexes `by_machine`, `by_provider`); the fence: the
- * incarnation of the worker whose report was applied last (`""` before the first) and that report's `seq`; observed: the main conversation's run, the conversations with work in the foreground (`busy`), the newest
- * message's and answer's times over the top-level conversations, and the next wake (`0`: none); `pending`, the start
- * pass's index column: 1 while `busy > 0` or a wake is set, else 0.
+ * incarnation of the worker whose report was applied last (`""` before the first) and that report's `seq`; observed:
+ * the main conversation's run, the conversations with work in the foreground (`busy`), the newest message's and
+ * answer's times over the top-level conversations, and the next wake (`0`: none); `pending`, the start pass's index
+ * column: 1 while `busy > 0` or a wake is set, else 0.
  */
 export const Agents = defineTable("sessions.agents", {
 	version: 1,
 	columns: AGENT_COLUMNS,
 	key: ["agent"],
 	indexes: {
-		by_session: ["session"],
+		by_session: ["session", "agent"],
 		pending: ["pending", "agent"],
-		by_machine: ["machine", "session"],
-		by_provider: ["provider", "session"],
+		by_machine: ["machine", "session", "agent"],
+		by_provider: ["provider", "session", "agent"],
 	},
 });
 
@@ -83,7 +84,10 @@ export const Settings = defineTable("sessions.settings", {
 	version: 1,
 	columns: SETTING_COLUMNS,
 	key: ["agent", "conversation"],
-	indexes: { by_machine: ["machine", "session"], by_provider: ["provider", "session"] },
+	indexes: {
+		by_machine: ["machine", "session", "agent", "conversation"],
+		by_provider: ["provider", "session", "agent", "conversation"],
+	},
 });
 
 /**

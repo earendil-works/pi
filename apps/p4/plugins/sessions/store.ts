@@ -2,7 +2,7 @@
 // before the session's commit (`insert`, the session's own folder made on disk first), the choices people and agents
 // make (`setModel`, `moveLocation`, `setCompaction`), the worker's reports through the fence (`report`), A's removal
 // with the worker's data (`remove`), and the reads a move's report counts the stored choices naming things by
-// (`choiceCount`, `choicesNaming`, `choicesOf`; `references.ts`). Each write is one transaction; the store object
+// (`agentChoices`, `settingChoices`; `references.ts`). Each write is one transaction; the store object
 // holds its line from a body through its commit, so a body's reads are at its commit's turn. Every write but `insert`
 // changes only rows that exist: after A went, a late report or choice writes nothing. Server code of this plugin only:
 // it checks no caller (A's admission gives the methods; the checks a method makes beyond its tick are made before it
@@ -23,7 +23,6 @@ import {
 	MAIN_CONVERSATION,
 	method,
 	obj,
-	oneOf,
 	opt,
 	type P4Principal,
 	queries,
@@ -67,20 +66,14 @@ export const AgentRow = obj({
 /** An agent thing's row (see `AgentRow`). */
 export type AgentRow = Static<typeof AgentRow>;
 
-/** What kind of stored choice names a thing: a location (its machine) or a model (its provider). */
-const ChoiceWhat = oneOf("location", "model");
+/**
+ * A stored choice's row as a move's report reads it (`references.ts`): its session and agent thing, and the things it
+ * names (a location's machine, a model's provider; `""` for none).
+ */
+export const ChoiceRow = obj({ session: str(), agent: str(), machine: str(), provider: str() });
 
-/** One stored choice naming a thing: the session it is the choice of, the thing, and what kind of choice. */
-export const ChoiceNaming = obj({ session: str(), thing: str(), what: ChoiceWhat });
-
-/** One stored choice naming a thing (see `ChoiceNaming`). */
-export type ChoiceNaming = Static<typeof ChoiceNaming>;
-
-/** How many stored choices of one kind name a thing. */
-export const ChoiceTally = obj({ thing: str(), what: ChoiceWhat, count: int() });
-
-/** How many stored choices of one kind name a thing (see `ChoiceTally`). */
-export type ChoiceTally = Static<typeof ChoiceTally>;
+/** A stored choice's row (see `ChoiceRow`). */
+export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = local("sessions.store", {
@@ -130,18 +123,20 @@ export const AgentStore = local("sessions.store", {
 		 */
 		report: method(obj({ session: str(), incarnation: str(), report: Report }), ReportAnswer),
 		/**
-		 * How many stored choices name one of `things`: the sessions' defaults and the conversations' own choices, a
-		 * location by its machine, a model by its provider (counted in the indexes `by_machine` and `by_provider`).
+		 * The sessions' defaults naming things (a move's report): those whose location's machine (`byMachine`) or model's
+		 * provider (`byProvider`) is one of `things`, each in its index's order; those of `sessions` (index `by_session`).
 		 */
-		choiceCount: method(obj({ things: arr(str()) }), int()),
-		/**
-		 * The stored choices naming one of `things`, each with its session (read by the indexes `by_machine` and
-		 * `by_provider`). Server code only: it has no bound of its own; a move's report reads it only when
-		 * `choiceCount` is below the number of workspaces it counts in.
-		 */
-		choicesNaming: method(obj({ things: arr(str()) }), arr(ChoiceNaming)),
-		/** How many stored choices of sessions `sessions` name each of `things`, by kind (read by each session's key). */
-		choicesOf: method(obj({ sessions: arr(str()), things: arr(str()) }), arr(ChoiceTally)),
+		agentChoices: queries(ChoiceRow, {
+			byMachine: obj({ things: arr(str()) }),
+			byProvider: obj({ things: arr(str()) }),
+			ofSessions: obj({ sessions: arr(str()) }),
+		}),
+		/** The conversations' own choices naming things, as `agentChoices`; those of `agents` (the key's prefix). */
+		settingChoices: queries(ChoiceRow, {
+			byMachine: obj({ things: arr(str()) }),
+			byProvider: obj({ things: arr(str()) }),
+			ofAgents: obj({ agents: arr(str()) }),
+		}),
 	},
 });
 
@@ -335,61 +330,49 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						if (error instanceof StaleReport) return STALE;
 						throw error;
 					}),
-			choiceCount: async ({ things }, ctx) => {
-				let count = 0;
-				for (const { column } of NAMING) {
-					count += await agents.count(
-						query(Agents).where((r) => inArray(r[column], things)),
-						ctx,
-					);
-					count += await settings.count(
-						query(Settings).where((r) => inArray(r[column], things)),
-						ctx,
-					);
-				}
-				return count;
-			},
-			choicesNaming: async ({ things }, ctx) => {
-				const found: ChoiceNaming[] = [];
-				for (const { column, what } of NAMING) {
-					for await (const row of agents.rows(
-						query(Agents).where((r) => inArray(r[column], things)),
-						ctx,
-					)) {
-						found.push({ session: row.session, thing: row[column], what });
-					}
-					for await (const row of settings.rows(
-						query(Settings).where((r) => inArray(r[column], things)),
-						ctx,
-					)) {
-						found.push({ session: row.session, thing: row[column], what });
-					}
-				}
-				return found;
-			},
-			choicesOf: async ({ sessions, things }, ctx) => {
-				const named = new Set(things);
-				const tally = choiceTally();
-				const add = (row: AgentLine | SettingLine) => {
-					for (const { column, what } of NAMING) if (named.has(row[column])) tally.add(what, row[column]);
-				};
-				// A's rows by the index `by_session`, then their conversations' choices by the key's prefix.
-				const agentIds: string[] = [];
-				for await (const row of agents.rows(
-					query(Agents).where((r) => inArray(r.session, sessions)),
-					ctx,
-				)) {
-					add(row);
-					agentIds.push(row.agent);
-				}
-				for await (const row of settings.rows(
-					query(Settings).where((r) => inArray(r.agent, agentIds)),
-					ctx,
-				)) {
-					add(row);
-				}
-				return tally.tallies();
-			},
+			agentChoices: self.queries(
+				agents,
+				{ map: choiceRowOf },
+				{
+					// Index `by_machine`, in its order (the key appended: `agent`).
+					byMachine: ({ things }: { things: string[] }) =>
+						query(Agents)
+							.where((r) => inArray(r.machine, things))
+							.orderBy((r) => r.machine)
+							.orderBy((r) => r.session),
+					// Index `by_provider`, in its order.
+					byProvider: ({ things }: { things: string[] }) =>
+						query(Agents)
+							.where((r) => inArray(r.provider, things))
+							.orderBy((r) => r.provider)
+							.orderBy((r) => r.session),
+					// Index `by_session`, in its order.
+					ofSessions: ({ sessions }: { sessions: string[] }) =>
+						query(Agents)
+							.where((r) => inArray(r.session, sessions))
+							.orderBy((r) => r.session),
+				},
+			),
+			settingChoices: self.queries(
+				settings,
+				{ map: choiceRowOf },
+				{
+					// Index `by_machine`, in its order (the key appended: `agent`, `conversation`).
+					byMachine: ({ things }: { things: string[] }) =>
+						query(Settings)
+							.where((r) => inArray(r.machine, things))
+							.orderBy((r) => r.machine)
+							.orderBy((r) => r.session),
+					// Index `by_provider`, in its order.
+					byProvider: ({ things }: { things: string[] }) =>
+						query(Settings)
+							.where((r) => inArray(r.provider, things))
+							.orderBy((r) => r.provider)
+							.orderBy((r) => r.session),
+					// The key's prefix, in its order.
+					ofAgents: ({ agents: ids }: { agents: string[] }) => query(Settings).where((r) => inArray(r.agent, ids)),
+				},
+			),
 		};
 
 		/**
@@ -481,23 +464,9 @@ export function providerOf(model: Static<typeof ModelChoiceOrNull>): string {
 	return model?.provider ?? "";
 }
 
-/** The columns naming things, on A's rows and the conversations' choices alike, and what kind of choice each is. */
-const NAMING = [
-	{ column: "machine", what: "location" },
-	{ column: "provider", what: "model" },
-] as const;
-
-/** Counts stored choices naming things, by kind and thing (`choicesOf` here, the report's read by the thing). */
-export function choiceTally() {
-	const counts = { location: new Map<string, number>(), model: new Map<string, number>() };
-	return {
-		add(what: ChoiceTally["what"], thing: string): void {
-			counts[what].set(thing, (counts[what].get(thing) ?? 0) + 1);
-		},
-		tallies(): ChoiceTally[] {
-			return NAMING.flatMap(({ what }) => [...counts[what]].map(([thing, count]) => ({ thing, what, count })));
-		},
-	};
+/** A row of A's or of a conversation's choices as the report's queries answer it (see `ChoiceRow`). */
+function choiceRowOf({ session, agent, machine, provider }: ChoiceRow): ChoiceRow {
+	return { session, agent, machine, provider };
 }
 
 /** A conversation's own choices as stored (see `Settings`). */

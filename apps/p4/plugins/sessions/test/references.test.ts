@@ -105,14 +105,14 @@ describe("the two reads", () => {
 				const sessions = await sessionChoices(things, under, ctx);
 				const defaults = await defaultsChoices(things, under, ctx);
 				return [
-					...sessions.map(({ thing, what, count }) => `${what} ${thing} ${count}`),
-					...defaults.map(({ thing, count }) => `defaults ${thing} ${count}`),
+					...sessions.map(({ thing, what, count }) => `${what.key} ${thing} ${count}`),
+					...defaults.map(({ thing, what, count }) => `${what.key} ${thing} ${count}`),
 				].sort();
 			}, context);
-		const expected = ["defaults m1 1", "defaults p1 1", "location m1 3", "model p1 1"];
-		// No workspace: every count is at least as many, so what the subtree holds is read by key.
-		assert.deepEqual(await read(0), expected);
+		const expected = ["choiceDefaults m1 1", "choiceDefaults p1 1", "choiceLocation m1 3", "choiceModel p1 1"];
+		// Weighed as one workspace: more rows name the things, so what the subtree holds is read by key.
+		assert.deepEqual(await read(1), expected, "read by key (more name the things): the same counts");
 		// More workspaces than choices: the choices are read by the thing and kept where the subtree holds them.
-		assert.deepEqual(await read(Number.MAX_SAFE_INTEGER), expected);
+		assert.deepEqual(await read(1000), expected);
 	});
 });

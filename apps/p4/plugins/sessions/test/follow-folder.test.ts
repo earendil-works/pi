@@ -103,6 +103,44 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	// Opus, ERNDL-1343 round 1: offered only where its step can pass, the builder's own decision, untested.
+	it("offers nothing without Configure, with the machine unusable to the mover, or the agents' Work withheld", async () => {
+		const w = await pageWorld({ role: "member", plugins: PLUGINS });
+		try {
+			const machine = await device(w);
+			const a = await w.workspace("A", w.team);
+			// Three destinations, each with defaults naming a folder on This device: one as it is, one where the mover's
+			// Use on the machine is withheld, one where the agents' Work is.
+			const [b, noUse, noWork] = [
+				await w.workspace("B", w.team),
+				await w.workspace("C", w.team),
+				await w.workspace("D", w.team),
+			];
+			for (const to of [b, noUse, noWork]) {
+				await defaultsIn(w, to, machine, "/srv/b");
+				await w.tick(to, "link", { workspace: to });
+			}
+			const session = await w.workspace("S", a, SessionWorkspace.name);
+			const { agent } = await locations(w, session);
+			await w.tick(a, "link", { workspace: a });
+			await w.tick(machine, "use", { workspace: noUse, gives: false });
+			await w.tick(machine, "work", { workspace: noWork, party: { kind: "agents" }, gives: false });
+			/** Whether the dialog on `to` offers the folder, once its report and offers are read. */
+			const offered = async (to: string) => {
+				await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to });
+				await w.shows("[data-things-move-report]");
+				return !(await w.gone(`[data-things-move-option="followFolder"]`));
+			};
+			assert.equal(await offered(b), false, "no folder offered without Configure on the session's agents");
+			await w.tick(agent, "configure", { workspace: session });
+			assert.equal(await offered(b), true, "offered with Configure, the machine usable there");
+			assert.equal(await offered(noUse), false, "no folder offered on a machine the mover may not use there");
+			assert.equal(await offered(noWork), false, "no folder offered where the agents may not work on the machine");
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("offers nothing to a session already working in that folder", async () => {
 		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
 		try {
@@ -118,6 +156,36 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			// The report and the offers are read together: once it shows, every offer would.
 			await w.shows("[data-things-move-report]");
 			assert.ok(await w.gone(`[data-things-move-option="followFolder"]`));
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+// Astra, ERNDL-1343 round 1: the main conversation moved on its own was missed.
+describe("the folder option, the main conversation", { skip: BROWSER_SKIP }, () => {
+	it("offers the destination when only the main conversation works elsewhere", async () => {
+		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		try {
+			const machine = await device(w);
+			const a = await w.workspace("A", w.team);
+			const b = await w.workspace("B", w.team);
+			await defaultsIn(w, b, machine, "/srv/b");
+			const session = await w.workspace("S", a, SessionWorkspace.name);
+			const { agent } = await locations(w, session);
+			const store = await w.page.server.host.get(AgentStore, {}, context);
+			await store.moveLocation({ agent, location: { machine, folder: "/srv/b" } }, context);
+			await store.moveLocation(
+				{ agent, conversation: MAIN_CONVERSATION, location: { machine, folder: "/old" } },
+				context,
+			);
+			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: b });
+			// The report and the offers are read together: once it shows, every offer would.
+			await w.shows("[data-things-move-report]");
+			assert.ok(
+				!(await w.gone(`[data-things-move-option="followFolder"]`)),
+				"the folder is offered when the main conversation works elsewhere",
+			);
 		} finally {
 			await w.close();
 		}

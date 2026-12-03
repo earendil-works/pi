@@ -374,11 +374,21 @@ describe("choices", () => {
 describe("the things a choice names", () => {
 	const at = (machine: string) => ({ machine, folder: "/w" });
 	const model = (provider: string) => ({ provider, model: "m", thinking: "off" as const });
-	/** The stored choices naming one of `things`, sorted, and their count. */
+	/** The stored choices naming one of `things` (A's and the conversations', by machine and by provider), sorted. */
 	const naming = async (things: string[]) => {
-		const found = await s.store.choicesNaming({ things }, context);
-		const sorted = found.map(({ session, thing, what }) => `${session} ${what} ${thing}`).sort();
-		return { count: await s.store.choiceCount({ things }, context), found: sorted };
+		const lines: string[] = [];
+		for (const [where, queries] of [
+			["a", s.store.agentChoices],
+			["c", s.store.settingChoices],
+		] as const) {
+			for (const { session, machine } of (await queries.byMachine.page({ things }, 100, context)).items) {
+				lines.push(`${where} ${session} location ${machine}`);
+			}
+			for (const { session, provider } of (await queries.byProvider.page({ things }, 100, context)).items) {
+				lines.push(`${where} ${session} model ${provider}`);
+			}
+		}
+		return lines.sort();
 	};
 
 	it("follow every write of a model or a location: A's insert, the defaults, a conversation's own, a drop", async () => {
@@ -386,22 +396,30 @@ describe("the things a choice names", () => {
 			{ agent: "a1", session: "s1", model: model("p1"), location: { kind: "at", location: at("m1") } },
 			context,
 		);
-		assert.deepEqual(await naming(["m1", "p1"]), { count: 2, found: ["s1 location m1", "s1 model p1"] });
+		assert.deepEqual(await naming(["m1", "p1"]), ["a s1 location m1", "a s1 model p1"]);
 		await s.store.setModel({ agent: "a1", model: model("p2") }, context);
 		await s.store.moveLocation({ agent: "a1", location: at("m2") }, context);
-		assert.deepEqual(await naming(["m1", "p1"]), { count: 0, found: [] });
-		assert.deepEqual(await naming(["m2", "p2"]), { count: 2, found: ["s1 location m2", "s1 model p2"] });
+		assert.deepEqual(await naming(["m1", "p1"]), [], "A's defaults no longer name what they named before");
+		assert.deepEqual(
+			await naming(["m2", "p2"]),
+			["a s1 location m2", "a s1 model p2"],
+			"A's defaults name the machine and the provider they were set to",
+		);
 		// A conversation's own choices: a compaction set later keeps the names its location and model stored.
 		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: at("m1") }, context);
 		await s.store.setModel({ agent: "a1", conversation: MAIN_CONVERSATION, model: model("p1") }, context);
 		await s.store.setCompaction({ agent: "a1", conversation: MAIN_CONVERSATION, compaction: null }, context);
-		assert.deepEqual(await naming(["m1", "p1"]), { count: 2, found: ["s1 location m1", "s1 model p1"] });
+		assert.deepEqual(
+			await naming(["m1", "p1"]),
+			["c s1 location m1", "c s1 model p1"],
+			"a conversation's own choices name their machine and provider",
+		);
 		// A dropped move and a cleared model name nothing.
 		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: null }, context);
 		await s.store.setModel({ agent: "a1", conversation: MAIN_CONVERSATION, model: null }, context);
 		await s.store.setModel({ agent: "a1", model: null }, context);
-		assert.deepEqual(await naming(["m1", "p1", "p2"]), { count: 0, found: [] });
-		assert.deepEqual(await naming(["m2"]), { count: 1, found: ["s1 location m2"] });
+		assert.deepEqual(await naming(["m1", "p1", "p2"]), []);
+		assert.deepEqual(await naming(["m2"]), ["a s1 location m2"]);
 	});
 
 	it("are gone with A's rows and with an ended conversation", async () => {
@@ -411,15 +429,15 @@ describe("the things a choice names", () => {
 		const conversations = [conversation(MAIN_CONVERSATION), conversation("2")];
 		assert.equal(await report(session, "w1", whole(1, { conversations })), "applied");
 		await s.store.moveLocation({ agent, conversation: "2", location: at("m1") }, context);
-		assert.deepEqual(await naming(["m1"]), { count: 1, found: [`${session} location m1`] });
+		assert.deepEqual(await naming(["m1"]), [`c ${session} location m1`]);
 		assert.equal(await report(session, "w1", changes(2, { ended: ["2"] })), "applied");
-		assert.deepEqual(await naming(["m1"]), { count: 0, found: [] });
+		assert.deepEqual(await naming(["m1"]), []);
 		await s.store.moveLocation({ agent, location: at("m1") }, context);
 		await s.store.remove({ agent }, context);
-		assert.deepEqual(await naming(["m1"]), { count: 0, found: [] });
+		assert.deepEqual(await naming(["m1"]), []);
 	});
 
-	it("are counted by session too: A's defaults and its conversations' own choices, by kind and thing", async () => {
+	it("are read by session too: A's rows of sessions, their conversations' choices by agent", async () => {
 		await s.store.insert(
 			{ agent: "a1", session: "s1", model: model("p1"), location: { kind: "at", location: at("m1") } },
 			context,
@@ -429,11 +447,15 @@ describe("the things a choice names", () => {
 			context,
 		);
 		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: at("m1") }, context);
-		const tallies = await s.store.choicesOf({ sessions: ["s1", "s2", "elsewhere"], things: ["m1", "p1"] }, context);
-		assert.deepEqual(tallies.map(({ thing, what, count }) => `${what} ${thing} ${count}`).sort(), [
-			"location m1 2",
-			"model p1 2",
-		]);
-		assert.deepEqual(await s.store.choicesOf({ sessions: ["s2"], things: ["m1"] }, context), []);
+		const rows = await s.store.agentChoices.ofSessions.page({ sessions: ["s1", "s2", "elsewhere"] }, 10, context);
+		assert.deepEqual(
+			rows.items.map(({ session, agent, machine, provider }) => `${session} ${agent} ${machine} ${provider}`),
+			["s1 a1 m1 p1", "s2 a2 m2 p1"],
+		);
+		const own = await s.store.settingChoices.ofAgents.page({ agents: ["a1", "a2"] }, 10, context);
+		assert.deepEqual(
+			own.items.map(({ agent, machine, provider }) => `${agent} ${machine} ${provider}`),
+			["a1 m1 "],
+		);
 	});
 });

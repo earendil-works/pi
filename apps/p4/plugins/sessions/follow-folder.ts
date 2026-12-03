@@ -1,10 +1,11 @@
 // The sessions plugin's line in a move's dialog (target §8, "Moving a workspace"; `moveOption`): a session moved to
-// another place works in that place's folder, the location its nearest session defaults there name, when it works
-// elsewhere now. Offered only where the mover may make that choice: Configure on the session's agent thing, and the
-// machine usable there to the mover and to the agents (the machine rule, as `Machines` answers it at the destination);
-// on at first. Its step after the move moves the session's default (new top-level conversations) and its main
-// conversation (with the subagents that follow it), each checked by the agent thing as any move. Data only: the page
-// registry's option, read without rendering (`useMoveDrop` asks it before it decides).
+// another place works in that place's folder, the location its nearest session defaults there name, when it (its
+// default, or its main conversation) works elsewhere now. Offered only where the mover may make that choice: Configure
+// on the session's agent thing, and the machine usable there to the mover and to the agents (the machine rule, as
+// `Machines` answers it at the destination); on at first. Its step after the move moves the session's default (new
+// top-level conversations) and its main conversation (with the subagents that follow it), each checked by the agent
+// thing as any move. Data only: the page registry's option, read without rendering (`useMoveDrop` asks it before it
+// decides).
 
 import {
 	type Context,
@@ -40,14 +41,24 @@ export const followFolder: MoveOption = {
 			context,
 		);
 		if (location === null) return undefined;
+		// Where the session's default and its main conversation work now (the main one's own location, else the default:
+		// a cleared one follows it), both what the step moves; nothing without Configure on them.
 		const now = await held(
 			host,
 			AgentKind.contract,
 			{ workspace, thing: agent },
-			(ref) => (withTicks(ref, "configure") === undefined ? undefined : { location: ref.location.value }),
+			async (ref) => {
+				if (withTicks(ref, "configure") === undefined) return undefined;
+				const own = ref.location.value;
+				// A's own choices are sent only while followed: one look, then let go.
+				const listed = await ref.settings.watch(context);
+				const main = listed.value.rows.find(({ conversation }) => conversation === MAIN_CONVERSATION);
+				await listed.stop();
+				return [own, main?.location ?? own];
+			},
 			context,
 		);
-		if (now === undefined || (now.location !== null && sameLocation(now.location, location))) return undefined;
+		if (now === undefined || now.every((at) => at !== null && sameLocation(at, location))) return undefined;
 		const machine = await held(
 			host,
 			Machines,

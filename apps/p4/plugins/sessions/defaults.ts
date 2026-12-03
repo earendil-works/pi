@@ -12,7 +12,6 @@ import {
 	eq,
 	type FacetHost,
 	inArray,
-	int,
 	json,
 	local,
 	method,
@@ -39,11 +38,11 @@ const Rows = defineTable("sessions.defaults", {
 	indexes: { by_machine: ["machine", "thing"], by_provider: ["provider", "thing"] },
 });
 
-/** One defaults thing naming a thing in its values: the defaults thing (`defaults`) and the thing it names. */
-const DefaultsNaming = obj({ defaults: str(), thing: str() });
+/** A defaults thing as a move's report reads it: its id and the things its values name (`""` for none). */
+export const DefaultsNames = obj({ thing: str(), machine: str(), provider: str() });
 
-/** How many defaults things name a thing. */
-const DefaultsTally = obj({ thing: str(), count: int() });
+/** A defaults thing as a move's report reads it (see `DefaultsNames`). */
+export type DefaultsNames = Static<typeof DefaultsNames>;
 
 /** The defaults things' values: one by thing, and the writes. Server code of this plugin only: it checks no caller. */
 export const DefaultsStore = local("sessions.defaults-store", {
@@ -56,16 +55,15 @@ export const DefaultsStore = local("sessions.defaults-store", {
 		set: method(obj({ thing: str(), defaults: SessionDefaults })),
 		/** Removes defaults thing `thing`'s values. Safe to repeat. */
 		remove: method(obj({ thing: str() })),
-		/** How many values name one of `things` (counted in the indexes `by_machine` and `by_provider`). */
-		namingCount: method(obj({ things: arr(str()) }), int()),
 		/**
-		 * The defaults things whose values name one of `things`, once per thing named (read by the indexes). Server code
-		 * only: it has no bound of its own; a move's report reads it only when `namingCount` is below the number of
-		 * workspaces it counts in.
+		 * The defaults things naming things (a move's report): those whose location's machine (`byMachine`) or model's
+		 * provider (`byProvider`) is one of `things`, each in its index's order; those of ids `defaults` (the key).
 		 */
-		naming: method(obj({ things: arr(str()) }), arr(DefaultsNaming)),
-		/** How many of defaults things `defaults` name each of `things` (read by each one's key). */
-		namingOf: method(obj({ defaults: arr(str()), things: arr(str()) }), arr(DefaultsTally)),
+		names: queries(DefaultsNames, {
+			byMachine: obj({ things: arr(str()) }),
+			byProvider: obj({ things: arr(str()) }),
+			ofThings: obj({ defaults: arr(str()) }),
+		}),
 	},
 });
 
@@ -93,40 +91,25 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 					tx.delete(rows, { thing });
 					return null;
 				}, ctx),
-			namingCount: async ({ things }, ctx) =>
-				(await rows.count(
-					query(Rows).where((row) => inArray(row.machine, things)),
-					ctx,
-				)) +
-				(await rows.count(
-					query(Rows).where((row) => inArray(row.provider, things)),
-					ctx,
-				)),
-			naming: async ({ things }, ctx) => {
-				const found: Static<typeof DefaultsNaming>[] = [];
-				for (const column of NAMING) {
-					for await (const row of rows.rows(
-						query(Rows).where((r) => inArray(r[column], things)),
-						ctx,
-					)) {
-						found.push({ defaults: row.thing, thing: row[column] });
-					}
-				}
-				return found;
-			},
-			namingOf: async ({ defaults, things }, ctx) => {
-				const named = new Set(things);
-				const counts = new Map<string, number>();
-				for await (const row of rows.rows(
-					query(Rows).where((r) => inArray(r.thing, defaults)),
-					ctx,
-				)) {
-					for (const column of NAMING) {
-						if (named.has(row[column])) counts.set(row[column], (counts.get(row[column]) ?? 0) + 1);
-					}
-				}
-				return [...counts].map(([thing, count]) => ({ thing, count }));
-			},
+			names: self.queries(
+				rows,
+				{ map: ({ thing, machine, provider }) => ({ thing, machine, provider }) },
+				{
+					// Index `by_machine`, in its order (the key appended: `thing`).
+					byMachine: ({ things }: { things: string[] }) =>
+						query(Rows)
+							.where((row) => inArray(row.machine, things))
+							.orderBy((row) => row.machine),
+					// Index `by_provider`, in its order.
+					byProvider: ({ things }: { things: string[] }) =>
+						query(Rows)
+							.where((row) => inArray(row.provider, things))
+							.orderBy((row) => row.provider),
+					// The key.
+					ofThings: ({ defaults }: { defaults: string[] }) =>
+						query(Rows).where((row) => inArray(row.thing, defaults)),
+				},
+			),
 		};
 	});
 	thingServer(host, SessionDefaultsKind, {
@@ -148,9 +131,6 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 		},
 	});
 }
-
-/** The columns naming things. */
-const NAMING = ["machine", "provider"] as const;
 
 /**
  * A defaults thing's values while its row is not there (its `making` wrote one; none only once it went), and what a
