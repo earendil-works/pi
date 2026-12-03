@@ -8,8 +8,9 @@
 // piece and choice are replaced away; home: `/` pinned in place to the first global app by plugin name, the install's
 // default over it and the address's app over that, a stale `?app=` replaced and the piece kept, an anchored app at home
 // with no root, at the phone's and the desktop's width, light and dark; the tabs host keeps the focused tab's piece in
-// the address and the others' in storage, a reload restoring them. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// the address and the others' in storage, a reload restoring them; a thing's link naming its view shows nothing of it
+// to a reader not let in (Not available) and the view to one who is, and a stale view id is replaced keeping the piece
+// the confirmed view accepts. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -90,6 +91,40 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi, A], `/p/${pat}/settings`));
 			await page.browser.wait(`document.querySelector("[data-frame]")?.dataset.frame === "unknown"`);
 		});
+	});
+
+	// ERNDL-1476: a thing's address naming its view holds that view's object while `Locate` loads; `Locate` decides.
+	it("a thing's link naming its view, for a reader not let in on it: Not available, nothing of the view shown at any moment", async () => {
+		await paging("anna", async (page, tree, writes) => {
+			const secret = await writes.thing("Secret notes", { workspace: tree.A, without: { everyone: "all" } });
+			const mine = await writes.thing("Open notes", { workspace: tree.A });
+			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.drawn = false; new MutationObserver(() => { if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true; }).observe(document, { subtree: true, childList: true, characterData: true });`,
+			});
+			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=notes.notes`));
+			await notAvailable(page);
+			assert.equal(await page.browser.evaluate("window.drawn"), false);
+			// The same link to a notebook she is let in on: the view, its address as it was.
+			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=notes.notes`);
+			await page.open(open);
+			await page.browser.wait(`document.body.textContent.includes("No notes yet")`);
+			await at(page, open);
+		});
+	});
+
+	// Astra, round 1, must 2: an unconfirmed `?view=` view rewrote the address's piece before `Locate` decided.
+	it("replacing a stale view id keeps the piece the confirmed view accepts: nothing commits before Locate decides", async () => {
+		await paging(
+			"anna",
+			async (page, { pi, A }, writes) => {
+				const card = await writes.thing("Mine", { kind: "chrome-kinds.card", workspace: A });
+				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=notes.notes`));
+				await page.browser.wait(`document.querySelector('[data-card="front"]') !== null`);
+				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=chrome-kinds.front`));
+			},
+			{ plugins: ["test/plugins/chrome-kinds"] },
+		);
 	});
 
 	it("takes the deepest anchored app on the path", async () => {

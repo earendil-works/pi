@@ -1,12 +1,14 @@
 // How many round trips one after another each open costs (ERNDL-1476), in a browser over a link delayed 40 ms each way:
-// a hold names the followed members its holder reads, so its first answer carries them (a list is one round trip, not
-// a hold then a follow), and a lingering reference keeps what its last holder named (Back sends nothing). Each open
-// counts its waves: a `hold`, `follow` or `call` sent after something arrived since the current wave's first send. The
-// numbers pinned, desktop and phone, as Anna (in Team and Team 2 with the management ticks): a workspace from the
-// switcher 2 (its `Workspace`, then its view's lists; on a phone its `Workspace`, then the page's `Locate` of it), a
-// notebook from What is here 2 (`Locate`, then the notebook with its list), a thing's Who may 1, a section a phone
-// expands 1, Back within the linger 0 (1 to a notebook after its Settings face, which named no list). Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// a hold names the followed members its holder reads, so its first answer carries them (a list is one round trip, not a
+// hold then a follow); a held reference keeps following what its holders named until it is released (Back sends
+// nothing); a thing's row opens the thing at the address naming its view, which the page shows at once, its hold
+// leaving with `Locate`. Each open counts its waves: a `hold`, `follow` or `call` sent after something arrived since
+// the current wave's first send. The numbers pinned, desktop and phone, as Anna (in Team and Team 2 with the management
+// ticks): a workspace from the switcher 2 (its `Workspace`, then its view's lists; on a phone its `Workspace`, then its
+// parent's for General, 1 when the parent is held already), a notebook from What is here 1 (`Locate`, and the notebook
+// with its list), a reload of its address 1, a thing's Who may 1, a section a phone expands 1, Back within the linger 0
+// (also to a notebook after its Settings face, which names no list). Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -127,7 +129,21 @@ async function waves(page: OpenedPage, action: string, shown: string): Promise<n
 	const mark = await b.evaluate<number>(`(() => { const at = window.__frames.length; ${action}; return at; })()`);
 	await b.wait(shown);
 	await b.wait(QUIET);
-	const frames = await b.evaluate<{ dir: string; kind: string }[]>(`window.__frames.slice(${mark})`);
+	return counted(await b.evaluate<{ dir: string; kind: string }[]>(`window.__frames.slice(${mark})`));
+}
+
+/** The page reloaded at its address: how many waves its first document took until `shown` held (its hello apart). */
+async function reloaded(page: OpenedPage, shown: string): Promise<number> {
+	const b = page.browser;
+	await b.wait(QUIET);
+	await b.reload();
+	await b.wait(shown);
+	await b.wait(QUIET);
+	return counted(await b.evaluate<{ dir: string; kind: string }[]>("window.__frames"));
+}
+
+/** The waves of `frames` (see the file's head). */
+function counted(frames: readonly { readonly dir: string; readonly kind: string }[]): number {
 	let count = 0;
 	let arrived = false;
 	for (const frame of frames) {
@@ -144,7 +160,7 @@ const click = (selector: string) => `document.querySelector(${JSON.stringify(sel
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
 describe("round trips per open", { skip: BROWSER_SKIP }, () => {
-	it("desktop: a workspace 2, a notebook 2, Who may 1, Back 0 (1 after a Settings face)", async () => {
+	it("desktop: a workspace 2, a notebook 1 (its reload too), Who may 1, Back 0", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			const workspace = (w: string) =>
@@ -162,6 +178,8 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			seen.another = await waves(page, click(`[data-things-open="${tree.notes[1]}"]`), notebook);
+			// The notebook's address names its view: a reload holds it with the page's first holds.
+			seen.reload = await reloaded(page, notebook);
 			await page.browser.wait(QUIET);
 			await page.browser.evaluate("history.back()");
 			await page.browser.wait(workspace(tree.team));
@@ -170,14 +188,15 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(seen, {
 				switcher: 0,
 				team: 2,
-				notebook: 2,
+				notebook: 1,
 				menu: 0,
 				whoMay: 1,
 				// The notebook's Settings face took the lingering notebook naming nothing: its list was let go, so Back to the
 				// view follows it again (one wave).
 				backToNotebook: 1,
 				backToTeam: 0,
-				another: 2,
+				another: 1,
+				reload: 1,
 				switcher2: 0,
 				team2: 2,
 			});
@@ -187,7 +206,7 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a section 1, a workspace 2 (General only), a notebook 2, Back 0", async () => {
+	it("phone: a section 1, a workspace 2 (1 with its parent held), a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			const general = (w: string, name: string) =>
@@ -221,7 +240,7 @@ describe("round trips per open", { skip: BROWSER_SKIP }, () => {
 				what: 1,
 				who: 1,
 				whoMay: 1,
-				notebook: 2,
+				notebook: 1,
 				backToTeam: 0,
 				places2: 0,
 				team2: 2,

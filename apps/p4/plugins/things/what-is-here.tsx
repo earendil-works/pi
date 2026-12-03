@@ -22,7 +22,6 @@ import {
 	useNames,
 	useNarrowViewport,
 	useRegistry,
-	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -32,6 +31,7 @@ import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ThingPages } from "./thing-page.ts";
+import { useOpenThing } from "./use-view-order.ts";
 
 /** What is here in `workspace`, narrowed to `of` when given. */
 export function WhatIsHere({ workspace, of }: { readonly workspace: string; readonly of?: ListOf }) {
@@ -141,15 +141,11 @@ function ThingRow({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const host = useViewHost();
+	const openThing = useOpenThing();
 	const pages = useRegistry(ThingPages);
 	const Icon = pages?.get(row.kind)?.value.Icon ?? DescriptionIcon;
 	const name = names.thing(row.kind, row.name);
-	const open = !row.available
-		? undefined
-		: row.letIn
-			? () => host.openTarget({ kind: "thing", workspace, thing: row.id })
-			: onShare;
+	const open = !row.available ? undefined : row.letIn ? () => openThing(workspace, row.id, row) : onShare;
 	return (
 		<li
 			className={styles.row}

@@ -1,4 +1,6 @@
-// The view host a component asks to show another target (target §18, §21): `useViewHost().openTarget(target, face?)`.
+// The view host a component asks to show another target (target §18, §21): `useViewHost().openTarget(target, face?)`,
+// in a face as an address names one (`Face`): none (the host resolves what draws it), a view by id (an opener that knows
+// the thing's row names the view the order picks from it, so the address names it), an app, or its Settings face.
 // A view never writes the address itself; whoever shows it does: the page navigates to the target's address, Super
 // Admin opens or focuses a tab. A host showing its own parts provides its own (`ViewHostProvider`); with none above,
 // the page's host answers: one per Chord host, navigating from what the page shows (`PageHostBinding`, a page hold,
@@ -6,8 +8,8 @@
 // it, at once; otherwise the path `Locate` answers for it (one hold for the call, released at once). One open is
 // pending at a time: a newer one, and any move to another screen (Back, Forward, a navigation), drops it, so a late
 // answer never moves the page. Inside an app it keeps the app (`?app=`) where the app draws the target (`keepsApp`: a
-// global app, or the target's path has a workspace of the app's root kind); elsewhere it names no choice, which the
-// page host resolves in place. The Settings face never keeps an app, and a person or group, which has none, opens
+// global app, or the target's path has a workspace of the app's root kind); elsewhere it names the view asked, or no
+// choice, which the page host resolves in place. The Settings face never keeps an app, and a person or group, which has none, opens
 // naming no choice. Leaving for a workspace's own address (`useOpenWorkspace`) is the same resolution naming no choice.
 // A target `Locate` denies moves nothing: the page shows "Not available" in place until the next move. Named apart from
 // Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host (where code runs).
@@ -29,10 +31,13 @@ import { Locate } from "./locate.ts";
 import type { PageShown } from "./page-view.ts";
 import { locateOf } from "./path-rows.ts";
 
-/** What a view host does for the parts it shows: show another target, in its view or its Settings face. */
+/** What a view host does for the parts it shows: show another target, in a face. */
 export type ViewHost = {
-	/** Shows `target` where this host shows targets: its view (the default), or its Settings face. */
-	openTarget(target: Target, face?: "view" | "settings"): void;
+	/**
+	 * Shows `target` where this host shows targets, in `face`: none (the default: the host resolves what draws it), the
+	 * view of an id, an app, or its Settings face.
+	 */
+	openTarget(target: Target, face?: Face): void;
 };
 
 const ViewHostContext = createContext<ViewHost | undefined>(undefined);
@@ -104,8 +109,10 @@ function shownOf(page: PageShown, screen: string): ShownPage {
 	}
 }
 
-/** What an open names: the target's view (the app kept where it draws it), its Settings face, or nothing (leaving). */
-type Opening = "view" | "settings" | "leave";
+/** What an open names: the face asked (the app kept where it draws the target), or nothing (leaving). */
+type Opening = { readonly kind: "face"; readonly face: Face } | { readonly kind: "leave" };
+
+const LEAVE: Opening = { kind: "leave" };
 
 /** The page's view host: one per Chord host (see the file's head). */
 class PageHost implements ViewHost {
@@ -120,14 +127,14 @@ class PageHost implements ViewHost {
 		this.#chord = chord;
 	}
 
-	/** Opens `target` in its view or Settings face. A property: parts keep it and call it alone. */
-	readonly openTarget = (target: Target, face?: "view" | "settings"): void => {
-		this.#open(target, face ?? "view");
+	/** Opens `target` in `face` (none: resolved). A property: parts keep it and call it alone. */
+	readonly openTarget = (target: Target, face?: Face): void => {
+		this.#open(target, { kind: "face", face: face ?? NONE });
 	};
 
 	/** Leaves for `workspace`'s own address, naming no choice. */
 	readonly openWorkspace = (workspace: string): void => {
-		this.#open({ kind: "workspace", workspace }, "leave");
+		this.#open({ kind: "workspace", workspace }, LEAVE);
 	};
 
 	/** Navigates from `shown` from now on; a move to another screen drops a pending open and ends a refusal. */
@@ -194,13 +201,16 @@ function addressOf(target: Target, path: readonly PathRow[], opening: Opening, a
 
 /** What `addressOf` names (see the file's head). */
 function faceOf(target: Target, path: readonly PathRow[], opening: Opening, app: RegisteredApp | undefined): Face {
-	switch (opening) {
+	if (opening.kind === "leave") return NONE;
+	const { face } = opening;
+	switch (face.kind) {
 		case "settings":
 			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : NONE;
-		case "leave":
-			return NONE;
+		case "app":
+			return face;
 		case "view":
-			return app !== undefined && keepsApp(app, path) ? { kind: "app", app: app.app } : NONE;
+		case "none":
+			return app !== undefined && keepsApp(app, path) ? { kind: "app", app: app.app } : face;
 	}
 }
 

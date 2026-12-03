@@ -2,18 +2,22 @@
 // target opens in when no app draws it (its workspace's `info`, or `Locate`'s row for a thing, person or group; the
 // registries of views) and answers the order's pick (`view-order.ts`); `useViewChoices(target, where)` answers the View
 // menu's list from the same facts, Settings last for a workspace or a thing. Every input is followed live, so a view
-// registered or gone, an Opens with changed or a revoke re-decides at once. Hooks only: the base bundle carries this
-// file through `/v1/web`.
+// registered or gone, an Opens with changed or a revoke re-decides at once. From a thing's row the same order picks the
+// view its opener names (`useOpenThing`), and the page host holds the view an address names while `Locate` decides
+// (`useAskedThingHold`). Hooks only: the base bundle carries this file through `/v1/web`.
 
-import { type MessageData, withTicks } from "@earendil-works/p4/v1";
-import { type Target, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
+import { type Contract, type MessageData, type TableItem, withTicks } from "@earendil-works/p4/v1";
+import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
 import { locateOf } from "./path-rows.ts";
 import {
 	type HostedThingProps,
+	type InterfaceViewSet,
 	InterfaceViews,
 	type OwnView,
+	type ThingPage,
 	ThingPages,
 	thingHoldOf,
 	useThingHold,
@@ -185,12 +189,7 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 				return { kind: "bare", manages: hold.kind === "ready" && withTicks(hold.ref, "manageTicks") !== undefined };
 			}
 			if (thingPages === undefined || shared === undefined) return LOADING;
-			const own = thingPages.get(row.kind)?.value.views ?? [];
-			const sets = row.implements === "" ? [] : (shared.get(row.implements) ?? []);
-			return {
-				kind: "thing",
-				facts: { asked, opensWith: row.view, own, shared: sets.flatMap(({ value }) => value.views) },
-			};
+			return { kind: "thing", facts: thingFactsOf(row, asked, thingPages, shared) };
 		}
 		case "person":
 			if (located.kind !== "ready") return located;
@@ -201,6 +200,65 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 			if (groups === undefined) return LOADING;
 			return { kind: "group", facts: { asked, views: [...groups.values()].map(({ value }) => value) } };
 	}
+}
+
+/** What a thing's row tells the order: its kind, the interface it implements (`""`: none) and its Opens with. */
+export type ThingRowFacts = { readonly kind: string; readonly implements: string; readonly view: string | null };
+
+/** The order's facts for a thing of `row`'s facts, `asked` the address's view: its kind's views and its interface's. */
+function thingFactsOf(
+	row: ThingRowFacts,
+	asked: string | undefined,
+	thingPages: ReadonlyMap<string, TableItem<ThingPage>>,
+	shared: ReadonlyMap<string, readonly TableItem<InterfaceViewSet>[]>,
+): ThingFacts {
+	const own = thingPages.get(row.kind)?.value.views ?? [];
+	const sets = row.implements === "" ? [] : (shared.get(row.implements) ?? []);
+	return { asked, opensWith: row.view, own, shared: sets.flatMap(({ value }) => value.views) };
+}
+
+/**
+ * Opens a thing through the nearest view host from its row (`workspace` the row's list's): in the view the order picks
+ * from the row's facts, so the address names it (`?view=`) and the page host shows it at once, its hold leaving with
+ * `Locate`, which still decides; the Settings face where the order picks it. While the registries load, the plain
+ * target (the host resolves it).
+ */
+export function useOpenThing(): (workspace: string, thing: string, row: ThingRowFacts) => void {
+	const host = useViewHost();
+	const thingPages = useRegistry(ThingPages);
+	const shared = useRegistry(InterfaceViews);
+	return (workspace, thing, row) => {
+		const target: Target = { kind: "thing", workspace, thing };
+		if (thingPages === undefined || shared === undefined) {
+			host.openTarget(target);
+			return;
+		}
+		const ordered = orderThing(thingFactsOf(row, undefined, thingPages, shared));
+		host.openTarget(target, ordered.kind === "view" ? { kind: "view", view: ordered.entry.view } : SETTINGS);
+	};
+}
+
+/** What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, its follow set. */
+export type AskedThingHold = { readonly contract: Contract; readonly follow: Follow<Contract> | undefined };
+
+/**
+ * The hold of the kind's view `asked` names (an address's `?view=`), found among every kind's views (view ids carry
+ * their plugin's name), indexed once per registry value: what the page host holds while the thing is not located yet,
+ * so the view's hold leaves with `Locate` and the confirmed view finds it held; `undefined` for none (an interface's
+ * view holds through its interface), or while the registry loads.
+ */
+export function useAskedThingHold(asked: string | undefined): AskedThingHold | undefined {
+	const thingPages = useRegistry(ThingPages);
+	const byView = useMemo(() => {
+		const index = new Map<string, AskedThingHold>();
+		for (const { value } of thingPages?.values() ?? []) {
+			for (const { view } of value.views) {
+				if (!index.has(view)) index.set(view, { contract: value.contract, follow: value.follows.get(view) });
+			}
+		}
+		return index;
+	}, [thingPages]);
+	return asked === undefined ? undefined : byView.get(asked);
 }
 
 /** A workspace kind's own views as entries: its own, and each all-workspace view it names that is registered. */
