@@ -237,7 +237,9 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			await page.open("/");
 			await page.browser.click("[data-switcher]");
 			await page.browser.wait(`document.querySelector("[data-switcher-popup] [data-switcher-pi]") !== null`);
-			assert.equal(await page.browser.evaluate(MENU_ORDER), "home pi");
+			// A fresh Pi comes with its Coding (the coding plugin's starter): its group follows Pi once reached.
+			await page.browser.wait(`document.querySelector('[data-switcher-group="group:coding.app"]') !== null`);
+			assert.equal(await page.browser.evaluate(MENU_ORDER), "home pi group");
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-switcher-pi]").textContent`), "Pi");
 			const pi = await page.browser.evaluate<string>(
 				`document.querySelector("[data-switcher-pi]").getAttribute("href")`,
