@@ -28,6 +28,7 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 	const texts = useSwitcherTexts();
 	const action = useAction();
 	const popup = usePopup();
+	const href = useLinkHref();
 	return (
 		<ProjectSwitcher.Root {...popup}>
 			<ProjectSwitcher.Trigger className={styles.trigger} data-switcher="">
@@ -36,11 +37,15 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 			<ProjectSwitcher.Portal>
 				<ProjectSwitcher.Positioner align="start" sideOffset={4}>
 					<ProjectSwitcher.Popup data-switcher-popup="">
-						<SwitcherLink data={{ "data-switcher-home": "" }} path={homePath([])}>
+						<SwitcherLink data={{ "data-switcher-home": "" }} href={href(homePath([]))} path={homePath([])}>
 							{t("home")}
 						</SwitcherLink>
 						{switcher.pi === undefined ? null : (
-							<SwitcherLink data={{ "data-switcher-pi": "" }} path={switcher.pi.path}>
+							<SwitcherLink
+								data={{ "data-switcher-pi": "" }}
+								href={href(switcher.pi.path)}
+								path={switcher.pi.path}
+							>
 								{switcher.pi.name}
 							</SwitcherLink>
 						)}
@@ -55,6 +60,7 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 												"data-switcher-app": entry.app.app,
 												...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
 											}}
+											href={href(entry.path)}
 											key={entry.key}
 											path={entry.path}
 										>
@@ -86,20 +92,21 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 }
 
 /**
- * A menu entry that is a link to `path`: a plain pick navigates on the page, any other click is the browser's, at its
- * `href` (under the host's link base in a frame that gives one: what Copy Link copies is what a Ctrl click opens).
+ * A menu entry that is a link to `path`: a plain pick navigates on the page, any other click is the browser's, at
+ * `href` (the owner's `useLinkHref()` of `path`: under the host's link base in a frame that gives one, so what Copy
+ * Link copies is what a Ctrl click opens).
  */
 function SwitcherLink(props: {
 	readonly path: string;
+	readonly href: string;
 	readonly data: Readonly<Record<string, string>>;
 	readonly children: ReactNode;
 }) {
-	const href = useLinkHref();
 	return (
 		<ProjectSwitcher.LinkItem
 			{...props.data}
 			closeOnClick
-			href={href(props.path)}
+			href={props.href}
 			onClick={(event: MouseEvent) => followLink(event, props.path)}
 		>
 			{props.children}
