@@ -46,8 +46,7 @@ export function defineMark<S extends Schema<MarkValue>>(
 	if (!MARK_NAME.test(name)) throw new Error(`defineMark: "${name}" is no <plugin>.<mark>`);
 	const rises = options.rises === true;
 	// A schema is plain JSON Schema: its `type` says whether it holds numbers.
-	const { type } = schema as { readonly type?: unknown };
-	if (rises && type !== "integer" && type !== "number")
+	if (rises && schema.type !== "integer" && schema.type !== "number")
 		throw new Error(`defineMark: ${name} rises, but its schema is no number's`);
 	// `S` is a schema of `MarkValue`s; its static type is what the mark holds.
 	return { name, schema: schema as Schema<Static<S>>, fallback, rises };

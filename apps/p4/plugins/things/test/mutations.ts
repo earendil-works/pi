@@ -1525,7 +1525,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: rises only on a number schema (ERNDL-1276)",
 		file: `${T}/marks.ts`,
-		find: 'if (rises && type !== "integer" && type !== "number")',
+		find: 'if (rises && schema.type !== "integer" && schema.type !== "number")',
 		replace: "if (false)",
 		tests: [`${T}/test/my-marks.test.ts`],
 	},

@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
-import { OwnAgent, type RunState } from "../contract.ts";
+import { OwnAgent, type Report, type RunState } from "../contract.ts";
 import { ActiveSessions, LISTS, Pinned, ProjectSessions } from "./lists-plugin.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -70,8 +70,17 @@ async function report(session: string, { lastMessage, answeredAt, run = { kind: 
 		session,
 		async (ctx) => {
 			const own = await ctx.get(OwnAgent, { session });
-			const report = { kind: "whole", seq, run, busy, conversations: [], lastMessage, answeredAt, wakeAt: null };
-			assert.deepEqual(await own.report(report as never, ctx), { kind: "applied" });
+			const report: Report = {
+				kind: "whole",
+				seq,
+				run,
+				busy,
+				conversations: [],
+				lastMessage,
+				answeredAt,
+				wakeAt: null,
+			};
+			assert.deepEqual(await own.report(report, ctx), { kind: "applied" });
 		},
 		context,
 	);
@@ -231,7 +240,13 @@ describe("unread", () => {
 		await report(notes, { lastMessage: 1200, answeredAt: 1200 });
 		await as(leo, async (ctx) => {
 			await read(ctx, notes, 1200);
-			await assert.rejects(read(ctx, notes, 900), (error) => isChordError(error, "invalid"));
+			// Refused with its own message key, which callers tell apart from any other refusal.
+			await assert.rejects(
+				read(ctx, notes, 900),
+				(error) =>
+					isChordError(error, "invalid") &&
+					(error.details as { message?: { key?: string } } | undefined)?.message?.key === "markBelow",
+			);
 			const level = await children(ctx, project);
 			assert.equal(presence(await childOf(level, notes, (row) => row !== undefined, ctx)).marks[ReadAt.name], 1200);
 		});
