@@ -15,7 +15,9 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [events](#i-want-to-tell-holders-something-happened-events) ·
   [a kind's next version](#i-want-to-change-a-kind-after-it-shipped) ·
   [an interface](#i-want-many-kinds-behind-one-contract-an-interface)
-- Workspaces: [a workspace kind](#i-want-a-workspace-kind) · [an app](#i-want-an-app)
+- Workspaces: [a workspace kind](#i-want-a-workspace-kind) · [an app](#i-want-an-app) ·
+  [an app's sidebar that stays loaded](#i-want-my-apps-sidebar-to-stay-loaded) ·
+  [another transcript or a header item in the coding app](#i-want-another-transcript-or-a-header-item-in-the-coding-app)
 - Making things: [from server code](#i-want-to-make-a-thing-from-server-code) ·
   [from the page](#i-want-to-make-a-thing-from-the-page)
 - People and Who may: [invite](#i-want-an-invite-button) · [a Who may form](#i-want-a-who-may-form-of-my-own) ·
@@ -675,7 +677,8 @@ export const Team = defineWorkspace("team.team", {
 - Manage people and Manage ticks are never in `defaultTicks.agents`; the maker gets every workspace tick that fits.
 - Custom state goes into a fixed thing inside it (`making`'s `things` with `fixed: true`: made in the workspace's own
   commit, never removed, moved or linked elsewhere; target §8, "Things a workspace is made with"), not onto the
-  workspace.
+  workspace. The coding app's project does so with its make input: `things: [{ kind: SessionDefaultsKind, name:
+  "Defaults", input: { defaults }, fixed: true }]`, its folder the start of every session made in it.
 
 ```ts
 // team/test/server.test.ts
@@ -764,6 +767,68 @@ export function HubApp({ root, focus, route }: AppProps) {
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "Views and apps"](target-api.md#views-and-apps);
 tutorial [ch12](tutorial/12-an-app.md).
+
+### I want my app's sidebar to stay loaded
+
+What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
+whole life; the sidebar only renders from it. Then a drawer closed and reopened, or a navigation inside the app, sends
+nothing and shows its rows at once. Use the ordinary hooks in the frame and pass what they give by context.
+
+```tsx
+// coding/rail-tree.tsx, shortened: the frame holds each level the rail shows and the Active Selection
+const LevelHolder = memo(function LevelHolder({ id, open, expanded, publish }: LevelHolderProps) {
+  const hold = useWorkspace(id);
+  const ref = hold.kind === "ready" ? hold.ref : undefined;
+  const makes = useWatch(ref?.makes);
+  const children = useWatch(open ? ref?.children : undefined)?.rows;   // followed while expanded
+  useEffect(() => publish(id, { makes, children }), [id, makes, children, publish]);
+  useEffect(() => () => publish(id, undefined), [id, publish]);
+  return children?.filter((row) => row.kind !== SessionWorkspace.name).map((row) => (
+    <LevelHolder key={row.id} id={row.id} expanded={expanded} publish={publish} open={expanded(row.id)} />
+  ));
+});
+// a paged list on the app's own screen (`screen`), so one list serves every navigation inside the app
+const active = useSelection(ActiveSessions, { under: root, screen: "coding.app" });
+```
+```tsx
+// coding/coding-app.tsx: the frame around the sidebar and the main area
+<RailTreeProvider focus={focus} path={path} rootPath={rootPath}>
+  <AppFrame rail={<Rail />} start={focus === null}>{main}</AppFrame>
+</RailTreeProvider>
+```
+
+- Expansion state lives in the frame too, so a reopened drawer shows the levels as the person left them.
+- No cache of your own: the frame's holds are the page's (`useHeld`), shared with any other component asking the same.
+- A paged list without `screen` belongs to the history entry and comes back with it: right for a view's own list,
+  wrong for an app's chrome.
+
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("An app holds what its persistent chrome shows").
+
+### I want another transcript, or a header item, in the coding app
+
+The coding app reads which transcript and composer a coding session uses, and the items its header adds, from its own
+registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web facet.
+
+```tsx
+// branch/web.tsx: a chip in every coding session's header
+import { defineFacet } from "@earendil-works/p4/v1";
+import { CodingSessionParts } from "@earendil-works/p4/v1/web";
+import { BranchChip } from "./branch-chip.tsx";                     // ({ session }) => ...
+
+export default defineFacet((_host, self) => {
+  self.contribute(CodingSessionParts, [{ slot: "header", id: "branch.chip", Item: BranchChip }]);
+});
+```
+
+- `transcript` and `composer` take the first entry by plugin name, else the transcript plugin's; `header` takes every
+  entry in plugin order, after the model chip.
+- A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
+  the session read.
+- With a preference of your own, contribute a watchable holding your entry only while it is on.
+- What renders inside any transcript (a tool's card, an entry kind's renderer) is `toolCard` and `entryRenderer`.
+
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The session frame"); tutorial
+[ch12](tutorial/12-an-app.md).
 
 ---
 
