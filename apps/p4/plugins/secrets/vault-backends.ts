@@ -6,6 +6,7 @@ import {
 	type FacetHost,
 	keyedEntries,
 	type P4Principal,
+	PluginError,
 	type TableItem,
 } from "@earendil-works/p4/v1";
 
@@ -42,4 +43,34 @@ export function serveVaultBackends(host: FacetHost<P4Principal>): void {
 				report,
 			),
 	});
+}
+
+const ERRORS = {
+	key_missing: "Secret vault key is missing",
+	access_denied: "Secret access denied",
+	vault_failed: "Secret vault failed",
+} as const;
+
+type SecretErrorCode = keyof typeof ERRORS;
+
+/** Returns a known Secrets error containing no backend details. */
+export function secretError(code: SecretErrorCode): PluginError {
+	return new PluginError(`secrets.${code}`, ERRORS[code]);
+}
+
+/** Preserves a recognized Secrets error and replaces every other thrown value with `secrets.vault_failed`. */
+export function sanitizeVaultError(error: unknown): PluginError {
+	try {
+		if (error instanceof PluginError) {
+			switch (error.code) {
+				case "secrets.key_missing":
+					return secretError("key_missing");
+				case "secrets.access_denied":
+					return secretError("access_denied");
+			}
+		}
+	} catch {
+		// A backend's thrown value can itself throw when inspected.
+	}
+	return secretError("vault_failed");
 }
