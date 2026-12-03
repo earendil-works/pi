@@ -1908,3 +1908,8 @@ builds it.
      Rejected: the inherited app (a second order step, a registry the base read, canonicalized app links: a third of
      the page host for one app); an app named by the workspace kind (the server read page data); rewriting stale or
      id-only addresses (old-link support Mario ruled out).
+     207 addendum (Mario, 2026-12-03): the switcher lists Pi itself first, right under Home, for a reader present at Pi
+     (an owner, anyone put in there), a link to Pi's own address naming no app or view (the page host resolves what
+     draws there), the same on the phone's places sheet; a reader present only below gets none. Why: on a fresh Pi, with
+     no app to reach yet, the switcher offered an owner only Home and no way to Pi. Rejected: a "Workspaces" group with
+     Pi's children (the switcher lists apps).
