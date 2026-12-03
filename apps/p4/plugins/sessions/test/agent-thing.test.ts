@@ -235,8 +235,8 @@ describe("cost and memory", () => {
 			await Promise.all(holders),
 			Array.from({ length: 30 }, () => MAIN_CONVERSATION),
 		);
-		// The live list the 30 holders share follows the report's write (counted: none now); never a run per holder.
-		assert.ok(runs() - before <= 1, `${runs() - before} query runs for 30 holders`);
+		// The live list the 30 holders share follows the report's write without running its query again.
+		assert.equal(runs() - before, 0);
 		let held: WeakRef<object> | undefined;
 		await s.n.holding(people[0]!, session, agent, async (ref) => {
 			held = new WeakRef(ref);
