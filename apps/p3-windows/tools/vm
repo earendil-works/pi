@@ -226,14 +226,14 @@ exit \$code"
 	"${SSH[@]}" "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(encode "$bootstrap"); exit \$LASTEXITCODE"
 }
 
-# The app's folder, without build output, and the fixture's files the projects take; what is no longer on the Mac goes
-# in the VM too (the build compiles every file it finds), the build output stays.
+# The app's folder, without build output, and the fixture's files the projects take (overwritten, nothing else of that
+# folder touched); what is no longer on the Mac goes in the VM too (the build compiles every file it finds), the build
+# output stays.
 # Under the lock, held from here to the command's end unless this run holds it already.
 sync() {
 	hold
 	ps "New-Item -ItemType Directory -Force '$REMOTE', '$REMOTE_FIXTURE' | Out-Null
-Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force
-Get-ChildItem '$REMOTE_FIXTURE' -File | Remove-Item -Force"
+Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
 		"${SSH[@]}" "tar -xzf - -C ${REMOTE//\\//}"
 	COPYFILE_DISABLE=1 tar -czf - -C "$FIXTURE" stand-in.html stand-in.js conformance.json |

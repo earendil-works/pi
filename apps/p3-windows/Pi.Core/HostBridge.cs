@@ -1,6 +1,6 @@
 // The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
 // format: `apps/p3/plugins/host-bridge/bridge.ts`): what the app reads of the page's messages and the scripts that
-// give the page the app's, without WebView2 (`Pi/WebViewBridge.cs` runs them and numbers the values).
+// give the page the app's, without WebView2 (WebViewBridge.cs runs them and numbers the values).
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own
 //   (`Hello`): the values, numbered, and the capability it speaks (`pointer`). A change of the values is `values`
@@ -93,7 +93,7 @@ public abstract record PageReading
 	/// </summary>
 	public const double MaxLength = 100_000;
 
-	/// <summary>The longest route key and title, in UTF-16 units.</summary>
+	/// <summary>The longest route key and title, in code points (as JSON Schema counts a text's length).</summary>
 	const int MaxKey = 2_048, MaxTitle = 256;
 
 	/// <summary>
@@ -122,7 +122,10 @@ public abstract record PageReading
 
 	static readonly Ignore Ignored = new();
 
-	/// <summary>The version first, then the kind, then the shape.</summary>
+	/// <summary>
+	/// The version first, then the kind, then the shape; the kind is read before the version is checked, as a
+	/// <c>hello</c> in another version is foreign, any other message there ignored.
+	/// </summary>
 	static PageReading Read(JsonElement message)
 	{
 		if (message.ValueKind != JsonValueKind.Object) return Ignored;
@@ -176,8 +179,9 @@ public abstract record PageReading
 	}
 
 	/// <summary>
-	/// Whether <paramref name="message"/> is a <c>route</c> as the spec has it: a key of 1 to 2,048 UTF-16 units, a
-	/// title of at most 256, and its entry (whose rule for a key the page's own the app never needs: it drops it).
+	/// Whether <paramref name="message"/> is a <c>route</c> as the spec has it: a key of 1 to 2,048 code points, a title
+	/// of at most 256, and its entry. The rule for a key of the page's own (<c>isRouteKey</c>) the app never needs: it
+	/// drops the route.
 	/// </summary>
 	static bool IsRoute(JsonElement message) =>
 		Closed(message, "key", "title", "entry") &&
@@ -187,17 +191,28 @@ public abstract record PageReading
 		(Is(entry, "push") || Is(entry, "replace"));
 
 	/// <summary>
-	/// A text's length in UTF-16 units, as JavaScript counts it, or -1 for no text. Counted from the JSON as written: a
-	/// lone surrogate, which JavaScript keeps in a text, is one unit, where .NET refuses to decode it.
+	/// A text's length in code points, as the page's reader counts it (JSON Schema's <c>maxLength</c>), a lone surrogate
+	/// one, or -1 for no text. Read from the JSON as written: .NET refuses to decode a lone surrogate, which JavaScript
+	/// keeps in a text.
 	/// </summary>
 	static int TextLength(JsonElement text)
 	{
 		if (text.ValueKind != JsonValueKind.String) return -1;
 		string raw = text.GetRawText();
-		int length = 0;
-		// Between the quotes: an escape is one unit (`\uXXXX` six characters, any other two), anything else as it is.
-		for (int i = 1; i < raw.Length - 1; i += raw[i] != '\\' ? 1 : raw[i + 1] == 'u' ? 6 : 2) length++;
-		return length;
+		var units = new StringBuilder(raw.Length);
+		// Between the quotes: `\uXXXX` is that unit, any other escape one unit, anything else as it is.
+		for (int i = 1; i < raw.Length - 1; i++)
+		{
+			if (raw[i] != '\\') units.Append(raw[i]);
+			else if (raw[++i] != 'u') units.Append('?');
+			else
+			{
+				units.Append((char)Convert.ToUInt16(raw.Substring(i + 1, 4), 16));
+				i += 4;
+			}
+		}
+		// A pair of surrogates is one rune, a lone one a replacement rune: one each.
+		return units.ToString().EnumerateRunes().Count();
 	}
 
 	static Appearance? ReadAppearance(JsonElement message, string field)

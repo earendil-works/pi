@@ -3,11 +3,10 @@
 // the client area where the stand-in page draws nothing are read from the screen as fast as Windows gives them, and
 // every reading is the page's background colour (PageBackground: the window's, the cover's and WebView2's), but for the
 // readings taken before DWM composed the uncloaked window, which show what was behind it (read from the screen before
-// the app started), and for those after the cover was last seen up, which may be the page's own colour: the shared
-// stand-in's (`Canvas`, the browser's, not p3's), as the last reading of each point shows it. A reading where another
-// app's window is in front is left out; a run with no reading before the page was shown missed the start and fails.
-// Windows' own window animation is turned off for the test (Settings, Accessibility, Animation effects), as it fades
-// the window in over the desktop; the test puts the person's settings back.
+// the app started). A reading where another app's window is in front is left out; a run with no reading before the page
+// was shown missed the start and fails. Windows' own window animation is turned off for the test (Settings,
+// Accessibility, Animation effects), as it fades the window in over the desktop; the test puts the person's settings
+// back.
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -128,14 +127,7 @@ public sealed partial class FlashTests
 		// DWM shows an uncloaked window from its next composition on: until then a reading is what was behind it.
 		int first = readings.FindIndex(reading => Near(reading.Color, background));
 		var early = readings.Take(Math.Max(first, 0)).ToList();
-		// The page's own colour at each point, once it was shown: its last reading.
-		var own = Enumerable.Range(0, points.Length)
-			.Select(point => readings.LastOrDefault(reading => reading.Point == point).Color).ToArray();
-		var coverSeenUp = TimeSpan.FromTicks(Interlocked.Read(ref coverUpTicks)) - onScreen;
-		var other = readings.Skip(Math.Max(first, 0))
-			.Where(reading => !Near(reading.Color, background) &&
-				(reading.At < coverSeenUp || !Near(reading.Color, own[reading.Point])))
-			.ToList();
+		var other = readings.Skip(Math.Max(first, 0)).Where(reading => !Near(reading.Color, background)).ToList();
 		Console.WriteLine(
 			$"{readings.Count} readings of {points.Length} points in {rounds} rounds, {early.Count} before " +
 				$"the window was composed, the page shown at {(shownAt - onScreen)?.TotalMilliseconds:F0} ms" +
@@ -145,6 +137,7 @@ public sealed partial class FlashTests
 		// The start itself read: a window that covered this one until the page was shown leaves only the finished page's
 		// readings, a run that missed what it tests (Astra, review round 4). A reading done before UI Automation then saw
 		// the cover still up was of the covered window; when UI Automation saw the page shown is no such proof.
+		var coverSeenUp = TimeSpan.FromTicks(Interlocked.Read(ref coverUpTicks)) - onScreen;
 		Assert.IsTrue(
 			readings.Skip(first).Any(reading => reading.At < coverSeenUp),
 			"a missed run: no reading of the window that the cover was seen up after (another window covered it then)");

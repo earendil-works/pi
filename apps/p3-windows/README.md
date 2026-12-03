@@ -148,7 +148,7 @@ check` does not cover C#.
   (`PiProfile.cs`), the page's background colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
   keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is. `PageHost.cs` is one web view: it tells the model of the page
-  WebView2's events and does what the model asks. `WebViewBridge.cs` makes the host bridge's calls into WebView2,
+  WebView2's events and does what the model asks. `WebViewBridge` (in Pi.Core) makes the host bridge's calls, through WebView2's script runner,
   `PiWebView.cs` the web view's options (the Pi's profile), `WindowSubclass.cs` the app's hook into the window's
   procedure, `FirstFrame.cs` keeps the window cloaked until XAML drew its first frame, `FullScreenKey.cs` is F11,
   `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line logged (`App.End`, also for

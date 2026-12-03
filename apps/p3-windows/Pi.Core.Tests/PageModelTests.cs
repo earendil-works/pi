@@ -206,7 +206,7 @@ public sealed class PageModelTests
 		Assert.AreEqual(Loading(true, 1), model.State);
 		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos, "asked with the app's hello");
 		model.Message(Pi.ToString(), Ready(1));
-		Assert.AreEqual(new WindowState.Shown(Pi, 1, false), model.State);
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 	}
 
 	[TestMethod]
@@ -281,7 +281,7 @@ public sealed class PageModelTests
 		Assert.AreEqual(Loading(true, first + 1), model.State, "asked anew with a hello");
 		model.NavigationCompleted(1, unreachable: false);
 		model.Message(Pi.ToString(), Ready(view.Sequence));
-		Assert.AreEqual(new WindowState.Shown(Pi, view.Sequence, false), model.State);
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 
 		// The download's end first, then the replaced navigation's commit.
 		Make();
@@ -289,8 +289,15 @@ public sealed class PageModelTests
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(Loading(false, null), model.State, "nothing to ask yet");
+		int givenAgain = view.GivenAgain;
 		model.ContentLoading(1, errorPage: false);
 		Assert.AreEqual(Loading(true, view.Sequence), model.State);
+		// The window's at its commit, asked once by the commit's own hello (Astra, review of the migration, round 1: a
+		// second hello and pointer right after it).
+		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos);
+		Assert.AreEqual(givenAgain + 1, view.GivenAgain);
+		model.Message(Pi.ToString(), Ready(1));
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 	}
 
 	[TestMethod]
@@ -895,7 +902,7 @@ public sealed class PageModelTests
 		model.Message(Pi.ToString(), Ready(before));
 		Assert.AreEqual(Loading(true, before + 1), model.State, "a ready to the hello before");
 		model.Message(Pi.ToString(), Ready(before + 1));
-		Assert.AreEqual(new WindowState.Shown(Pi, before + 1, false), model.State);
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 	}
 
 	[TestMethod]

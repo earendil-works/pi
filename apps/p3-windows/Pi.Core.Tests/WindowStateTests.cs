@@ -33,7 +33,7 @@ public sealed class WindowStateTests
 			navigating ? new NavigationState.UnderWay(readyMeanwhile) : new NavigationState.None());
 
 	/// <summary>A shown state.</summary>
-	static WindowState Shown(long asked, bool navigating = false) => new WindowState.Shown(Pi, asked, navigating);
+	static WindowState Shown(bool navigating = false) => new WindowState.Shown(Pi, navigating);
 
 	static readonly WindowState Measuring = new WindowState.Measuring(Pi, Link);
 
@@ -58,8 +58,8 @@ public sealed class WindowStateTests
 		(
 			Loading(true, 5, navigating: true, readyMeanwhile: true),
 			"loading: document, asked 5, navigating, ready meanwhile", true),
-		(Shown(5), "shown", false),
-		(Shown(4, navigating: true), "shown, navigating", false),
+		(Shown(), "shown", false),
+		(Shown(navigating: true), "shown, navigating", false),
 	];
 
 	/// <summary>Asserts the state after <paramref name="event"/> in <paramref name="state"/> and its effects.</summary>
@@ -115,8 +115,8 @@ public sealed class WindowStateTests
 	{
 		WindowState[] states =
 		[
-			Loading(false, null, navigating: true), Loading(true, 3, navigating: true, readyMeanwhile: true), Shown(3),
-			Shown(3, navigating: true), Loading(false, 2),
+			Loading(false, null, navigating: true), Loading(true, 3, navigating: true, readyMeanwhile: true), Shown(),
+			Shown(navigating: true), Loading(false, 2),
 		];
 		foreach (var state in states) AssertNext(state, new WindowEvent.Committed(true), Loading(true, null), Hello);
 		// The document of a sign-in given up, or an `about:` page before the sign-in answered: the window keeps signing
@@ -132,8 +132,8 @@ public sealed class WindowStateTests
 		// document that stays is adopted later.
 		AssertNext(Loading(true, 3, navigating: true, readyMeanwhile: true), commit,
 			Loading(false, null, navigating: true), Hello);
-		AssertNext(Shown(3, navigating: true), commit, Loading(false, null, navigating: true), Hello);
-		AssertNext(Shown(3), commit, Loading(false, null), Hello);
+		AssertNext(Shown(navigating: true), commit, Loading(false, null, navigating: true), Hello);
+		AssertNext(Shown(), commit, Loading(false, null), Hello);
 		AssertNext(Loading(true, 4), commit, Loading(false, null), Hello);
 		AssertNext(Loading(false, null, navigating: true), commit, Loading(false, null, navigating: true), Hello);
 		foreach (var state in BeforeADocument) AssertNext(state, commit, state, Again);
@@ -146,23 +146,23 @@ public sealed class WindowStateTests
 		var said = new WindowEvent.Said(7);
 		AssertNext(Loading(true, null), said, Loading(true, 7), Again);
 		AssertNext(Loading(false, 3, navigating: true), said, Loading(false, 7, navigating: true), Again);
-		AssertNext(Shown(4), said, Shown(7), Again, "asked again after a failed script: still shown");
+		AssertNext(Shown(), said, Shown(), Again, "asked again after a failed script: still shown");
 		foreach (var state in BeforeADocument) AssertNext(state, said, state, Nothing);
 	}
 
 	[TestMethod]
 	public void AReadyWithTheLatestHellosNumberOrALaterOneShowsTheWindowsDocument()
 	{
-		AssertNext(Loading(true, 4), Ready(4), Shown(4), Nothing);
-		AssertNext(Loading(true, 4), Ready(9), Shown(4), Nothing, "later values of the same document");
+		AssertNext(Loading(true, 4), Ready(4), Shown(), Nothing);
+		AssertNext(Loading(true, 4), Ready(9), Shown(), Nothing, "later values of the same document");
 		AssertNext(Loading(true, 4), Ready(3), Loading(true, 4), Nothing, "a hello before's (the document before's)");
 		AssertNext(Loading(true, null), Ready(9), Loading(true, null), Nothing, "nothing asked (a bye)");
 		AssertNext(Loading(false, 4), Ready(4), Loading(false, 4), Nothing, "not the window's document");
 		AssertNext(
 			Loading(true, 4, navigating: true), Ready(4), Loading(true, 4, navigating: true, readyMeanwhile: true),
 			Nothing);
-		AssertNext(Shown(4), Ready(9), Shown(4), Nothing);
-		AssertNext(Shown(4, navigating: true), Ready(5), Shown(4, navigating: true), Nothing);
+		AssertNext(Shown(), Ready(9), Shown(), Nothing);
+		AssertNext(Shown(navigating: true), Ready(5), Shown(navigating: true), Nothing);
 		foreach (var state in BeforeADocument) AssertNext(state, Ready(9), state, Nothing);
 	}
 
@@ -170,8 +170,8 @@ public sealed class WindowStateTests
 	public void APageHelloCoversDropsWhatWasAskedAndAKeptReadyAndAsksAgain()
 	{
 		var hello = new WindowEvent.Hello();
-		AssertNext(Shown(4), hello, Loading(true, null), Hello);
-		AssertNext(Shown(4, navigating: true), hello, Loading(true, null, navigating: true), Hello);
+		AssertNext(Shown(), hello, Loading(true, null), Hello);
+		AssertNext(Shown(navigating: true), hello, Loading(true, null, navigating: true), Hello);
 		AssertNext(Loading(true, 4, navigating: true, readyMeanwhile: true), hello,
 			Loading(true, null, navigating: true), Hello);
 		AssertNext(Loading(true, 4), hello, Loading(true, null), Hello);
@@ -184,8 +184,8 @@ public sealed class WindowStateTests
 	{
 		foreach (var @event in new WindowEvent[] { new WindowEvent.ForeignHello(), new WindowEvent.Bye() })
 		{
-			AssertNext(Shown(4), @event, Loading(true, null), Again);
-			AssertNext(Shown(4, navigating: true), @event, Loading(true, null, navigating: true), Again);
+			AssertNext(Shown(), @event, Loading(true, null), Again);
+			AssertNext(Shown(navigating: true), @event, Loading(true, null, navigating: true), Again);
 			// A ready kept while a navigation away was under way is forgotten (Opus, Astra, Fable, review of the state
 			// machine).
 			AssertNext(Loading(true, 4, navigating: true, readyMeanwhile: true), @event,
@@ -200,9 +200,9 @@ public sealed class WindowStateTests
 	public void ANavigationEndingWithoutACommitShowsWhatWasReadyAlsoWhenAnotherReplacedIt()
 	{
 		AssertNext(Loading(true, 4), Started, Loading(true, 4, navigating: true), Nothing);
-		AssertNext(Shown(4), Started, Shown(4, navigating: true), Nothing);
+		AssertNext(Shown(), Started, Shown(navigating: true), Nothing);
 		var kept = Loading(true, 4, navigating: true, readyMeanwhile: true);
-		AssertNext(kept, Ended, Shown(4), Nothing);
+		AssertNext(kept, Ended, Shown(), Nothing);
 		AssertNext(kept, Replaced, kept, Nothing, "another navigation is under way");
 		// A navigation replacing the one under way keeps it: the page answers a hello once only (Astra, Fable, review of
 		// the state machine: it stayed covered for good).
@@ -210,7 +210,7 @@ public sealed class WindowStateTests
 		AssertNext(Loading(true, 4, navigating: true), Ended, Loading(true, 4), Nothing);
 		AssertNext(
 			Loading(false, null, navigating: true), Ended, Loading(false, null), Nothing, "the owner link's load failed");
-		AssertNext(Shown(4, navigating: true), Ended, Shown(4), Nothing);
+		AssertNext(Shown(navigating: true), Ended, Shown(), Nothing);
 		foreach (var state in BeforeADocument)
 		{
 			AssertNext(state, Started, state, Nothing);
@@ -222,7 +222,7 @@ public sealed class WindowStateTests
 	public void TheWindowLostItsPiWhenTheLatestNavigationLeftNoDocumentOfItsOwnOrTheDocumentWasCutOff()
 	{
 		// A reload of a shown page whose Pi went away: the error page's commit, then the navigation's failed end.
-		var state = Shown(3);
+		var state = Shown();
 		foreach (var @event in new[] { Started, new WindowEvent.Committed(false), Ended })
 			state = WindowStates.Next(state, @event).State;
 		Assert.AreEqual(Loading(false, null), state);
@@ -237,7 +237,7 @@ public sealed class WindowStateTests
 		Assert.AreEqual(Loading(true, 4), state);
 		Assert.IsFalse(WindowStates.LostThePi(state, Ids(latestUnreachable: true, cutOff: false)));
 		Assert.IsFalse(WindowStates.LostThePi(Loading(true, null), Ids(latestUnreachable: true, cutOff: false)));
-		Assert.IsFalse(WindowStates.LostThePi(Shown(4), Ids(latestUnreachable: true, cutOff: false)));
+		Assert.IsFalse(WindowStates.LostThePi(Shown(), Ids(latestUnreachable: true, cutOff: false)));
 		// A document cut off: its own navigation failed (Astra, Opus, Fable, review of the numbers, rounds 2 to 4); not
 		// while a navigation is under way, whose end decides.
 		Assert.IsTrue(WindowStates.LostThePi(Loading(true, 4), Ids(latestUnreachable: true, cutOff: true)));
@@ -247,7 +247,7 @@ public sealed class WindowStateTests
 		Assert.IsFalse(
 			WindowStates.LostThePi(Loading(false, null, navigating: true), Ids(latestUnreachable: true, cutOff: false)));
 		// It said ready before: it is on screen and stays.
-		Assert.IsFalse(WindowStates.LostThePi(Shown(4), Ids(latestUnreachable: false, cutOff: true)));
+		Assert.IsFalse(WindowStates.LostThePi(Shown(), Ids(latestUnreachable: false, cutOff: true)));
 		// A failure that is no sign of a Pi gone (cancelled) leaves a document not the window's covered, as before.
 		Assert.IsFalse(WindowStates.LostThePi(Loading(false, null), Ids(latestUnreachable: false, cutOff: false)));
 		foreach (var before in BeforeADocument)
@@ -275,7 +275,7 @@ public sealed class WindowStateTests
 		Assert.IsTrue(WindowStates.AsksAgain(Loading(false, 3), askable));
 		Assert.IsFalse(WindowStates.AsksAgain(Loading(false, null, navigating: true), askable));
 		Assert.IsFalse(WindowStates.AsksAgain(Loading(true, 4), askable));
-		Assert.IsFalse(WindowStates.AsksAgain(Shown(4), askable));
+		Assert.IsFalse(WindowStates.AsksAgain(Shown(), askable));
 		foreach (var before in BeforeADocument) Assert.IsFalse(WindowStates.AsksAgain(before, askable));
 		Assert.IsFalse(WindowStates.AsksAgain(Loading(false, null), new NavigationIds()), "nothing committed");
 	}

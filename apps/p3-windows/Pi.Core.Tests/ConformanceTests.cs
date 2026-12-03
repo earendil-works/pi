@@ -1,14 +1,15 @@
 // The bridge's shared conformance cases (`conformance.json`, ERNDL-1474, section 8; the page side's fixture in
 // `apps/p3/plugins/host-bridge/test/fixture/`, which the project copies beside the tests) against the app: the app
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
-// version), and the window's model with its state machine and its numbers follows every trace for any host and for the
-// apps: whether the page is covered after each event, and which `hello` and `values` the app sends, by number.
+// version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
+// scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered
+// after each event, and which `hello` and `values` the app sends, by number. The cases' host messages are the page's to
+// read (the app reads none), and its route keys the host's that speaks `route` (the app drops a route once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
 // model gets there as the app does: it signs in, is measured and loads the owner link, whose document commits; the
-// bridge's stand-in here has its first values (numbers to give) only from the trace's start, so that commit asks
-// nothing yet. A trace's commit is a navigation of the page's that starts, commits and ends, as WebView2 tells it; a
-// change of the values takes the next number as the bridge does (`Pi/WebViewBridge.cs`).
+// bridge trusts the Pi only from the trace's start, so that commit asks nothing yet. A trace's commit is a navigation
+// of the page's that starts, commits and ends, as WebView2 tells it; a change of the values is the bridge's `Update`.
 using System.Text.Json;
 using Pi.Core;
 
@@ -74,25 +75,28 @@ public sealed class ConformanceTests
 	}
 
 	/// <summary>
-	/// A host as the app runs one, without WebView2: the window's model, its state machine and the bridge's numbers, at
-	/// a trace's start.
+	/// A host as the app runs one, without WebView2: the window's model, its state machine and the bridge, at a trace's
+	/// start.
 	/// </summary>
 	sealed class Host : IPageView, IPiChannel
 	{
 		readonly PageModel model;
-		/// <summary>Whether the bridge has values (numbers to give): from the trace's start.</summary>
-		readonly bool valued;
-		/// <summary>The last number taken, as the bridge numbers its hellos and values.</summary>
-		long taken;
+		readonly WebViewBridge bridge;
+		/// <summary>The Pi the model trusts, which the bridge trusts from the trace's start.</summary>
+		Uri? trusted;
+		bool started;
+		/// <summary>The window's width, in CSS pixels: each change of the values makes it one wider.</summary>
+		double width = 1000;
 		/// <summary>The last navigation's id.</summary>
 		ulong navigation = 1;
-		Uri? trusted;
-		/// <summary>What the app sent for the event under way, as the trace writes it.</summary>
+		/// <summary>The bridge's hellos and values for the event under way, as the trace writes them.</summary>
 		readonly List<string> sent = [];
 
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
+			bridge = new WebViewBridge(Run, _ => { }, error => Assert.Fail($"the bridge failed: {error}"));
+			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
 			model.Measured();
 			model.Start();
@@ -100,7 +104,8 @@ public sealed class ConformanceTests
 			model.ContentLoading(navigation, errorPage: false);
 			model.NavigationCompleted(navigation, unreachable: false);
 			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
-			valued = true;
+			started = true;
+			bridge.Trust(trusted);
 		}
 
 		public WindowState State => model.State;
@@ -123,14 +128,25 @@ public sealed class ConformanceTests
 					model.NavigationCompleted(navigation, unreachable: false);
 					break;
 				case "values-changed":
-					// As the bridge sends a change (WebViewBridge.Update).
-					if (TakeNumber() is { } number) sent.Add($"values {number}");
+					width++;
+					bridge.Update(Values());
 					break;
 				case var kind:
 					Assert.Fail($"an event the app does not know: {kind}");
 					break;
 			}
 			return [.. sent];
+		}
+
+		/// <summary>The values of a window as wide as <see cref="width"/>.</summary>
+		SafeAreas Values() => SafeAreas.Measure(width, new CaptionBar(48, 0, 138));
+
+		/// <summary>Runs a script the bridge sent: its hellos and values recorded, pointers left out.</summary>
+		Task Run(string script)
+		{
+			string message = Scripts.Sent(script);
+			if (!message.StartsWith("pointer ", StringComparison.Ordinal)) sent.Add(message);
+			return Task.CompletedTask;
 		}
 
 		public bool BrowserGone => false;
@@ -144,11 +160,15 @@ public sealed class ConformanceTests
 		{
 		}
 
-		public void Trust(Uri? origin) => trusted = origin;
+		public void Trust(Uri? origin)
+		{
+			trusted = origin;
+			if (started) bridge.Trust(origin);
+		}
 
-		public long? TakeNumber() => trusted is null || !valued ? null : ++taken;
+		public long? TakeNumber() => bridge.TakeNumber();
 
-		public void SendHello(long number) => sent.Add($"hello {number}");
+		public void SendHello(long number) => bridge.Hello(number);
 
 		public void GiveAgain()
 		{

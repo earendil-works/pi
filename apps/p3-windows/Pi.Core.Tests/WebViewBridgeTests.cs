@@ -1,0 +1,113 @@
+// The bridge's calls into one web view (WebViewBridge.cs), its scripts run by the test and held as long as it likes, as
+// WebView2 may take its time: the scripts run one after the other in the order sent, each once the one before was run,
+// also when that one failed; the pointer goes as the latest one once the one before was run, the ones between left
+// out, and one given after a hello reaches the page after it; the numbers grow with each hello and change, none before
+// values or while signed out, and never start again in this web view, also not across a sign-in; a change is sent only
+// while a Pi is trusted; every script is observed. Continuations run on the test's own thread (TestThread), as on the
+// window's dispatcher.
+using Pi.Core;
+
+namespace Pi.Core.Tests;
+
+[TestClass]
+public sealed class WebViewBridgeTests
+{
+	static readonly Uri Pi = new("https://pi-stand-in.example");
+	static readonly SafeAreas Values = SafeAreas.Measure(1000, new CaptionBar(48, 0, 138));
+	static readonly SafeAreas Wider = SafeAreas.Measure(1100, new CaptionBar(48, 0, 138));
+
+	/// <summary>The scripts run so far, as kind and number, and the run of each, to finish as the test says.</summary>
+	readonly List<(string Sent, TaskCompletionSource Done)> runs = [];
+	readonly List<Task> observed = [];
+	WebViewBridge bridge = null!;
+
+	[TestInitialize]
+	public void Make() => bridge = new WebViewBridge(
+		script =>
+		{
+			var done = new TaskCompletionSource();
+			runs.Add((Scripts.Sent(script), done));
+			return done.Task;
+		},
+		observed.Add,
+		error => Assert.Fail($"the bridge failed: {error}"));
+
+	string[] Ran => [.. runs.Select(run => run.Sent)];
+
+	/// <summary>Values in place and the Pi trusted: numbers to give.</summary>
+	void SignIn()
+	{
+		bridge.Update(Values);
+		bridge.Trust(Pi);
+	}
+
+	[TestMethod]
+	public void ScriptsRunOneAfterTheOtherInTheOrderSentAlsoAfterAFailure() => TestThread.Run(thread =>
+	{
+		SignIn();
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Update(Wider);
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "hello 1" }, Ran, "the hello runs; the rest waits for it");
+		runs[0].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "hello 1", "pointer 1" }, Ran);
+		runs[1].Done.SetException(new InvalidOperationException("the pointer failed"));
+		thread.Drain();
+		CollectionAssert.AreEqual(
+			new[] { "hello 1", "pointer 1", "values 2" }, Ran, "a failure holds up nothing after it");
+		Assert.AreEqual(3, observed.Count, "every script observed");
+		Assert.IsTrue(observed[1].IsFaulted);
+	});
+
+	[TestMethod]
+	public void ThePointerGoesAsTheLatestOnceTheOneBeforeWasRunAndAfterAHelloSentBeforeIt() => TestThread.Run(thread =>
+	{
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Pointer(2, new CssPoint(11, 10));
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Pointer(3, new CssPoint(12, 10));
+		bridge.Pointer(4, null);
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran);
+		runs[0].Done.SetResult();
+		thread.Drain();
+		// The hello was sent before the latest pointer: it runs first, the pointer once it was run; the pointers between
+		// are left out.
+		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 1" }, Ran);
+		runs[1].Done.SetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 1", "pointer 4" }, Ran);
+		runs[2].Done.SetException(new OperationCanceledException("aborted"));
+		thread.Drain();
+		// A pointer that failed lets the next go all the same.
+		bridge.Pointer(5, new CssPoint(13, 10));
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 1", "pointer 4", "pointer 5" }, Ran);
+	});
+
+	[TestMethod]
+	public void NumbersGrowWithEachHelloAndChangeAndNeverStartAgain() => TestThread.Run(thread =>
+	{
+		Assert.IsNull(bridge.TakeNumber(), "no values");
+		bridge.Update(Values);
+		Assert.IsNull(bridge.TakeNumber(), "no Pi trusted");
+		bridge.Trust(Pi);
+		Assert.AreEqual(1, bridge.TakeNumber());
+		bridge.Update(Wider);
+		// Signed out: nothing sent, no number; signed in again, the numbers go on.
+		bridge.Trust(null);
+		bridge.Update(Values);
+		bridge.Pointer(1, null);
+		Assert.IsNull(bridge.TakeNumber());
+		bridge.Trust(Pi);
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		foreach (var run in runs.ToList()) run.Done.SetResult();
+		thread.Drain();
+		foreach (var run in runs.ToList()) run.Done.TrySetResult();
+		thread.Drain();
+		CollectionAssert.AreEqual(new[] { "values 2", "hello 3" }, Ran);
+	});
+}

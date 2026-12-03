@@ -127,4 +127,21 @@ public sealed class TitlebarLayoutTests
 		layout.Pointer(new PhysicalPoint(600, 200));
 		CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1]);
 	}
+
+	[TestMethod]
+	public void ANewMeasureTakesBackTheAnsweredPixelAtOnce()
+	{
+		// Astra, review of the migration, round 1: in full screen, or at a new scale, the pixel answered before stayed
+		// caption until the next look at the cursor.
+		foreach (var next in new[] { Windowed with { Bar = null }, Windowed with { RasterizationScale = 2 } })
+		{
+			Make();
+			layout.Measure(Windowed);
+			layout.Cover(false);
+			layout.Drag(layout.Pointer(new PhysicalPoint(600, 30)));
+			CollectionAssert.AreEqual(new[] { new PhysicalRect(600, 30, 1, 1) }, captions[^1]);
+			layout.Measure(next);
+			CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], next.ToString());
+		}
+	}
 }

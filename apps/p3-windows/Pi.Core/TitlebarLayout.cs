@@ -68,6 +68,9 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 		bool changed = !areas.Equals(Areas);
 		if (changed) Areas = areas;
 		pixels = scale;
+		// The point given last was the cursor's in the titlebar area before: the next look gives it anew, and until the
+		// page answered it, it is the page's (Astra, review of the migration, round 1: F11 kept its pixel as caption).
+		pointer = null;
 		MarkCaption();
 		if (changed) areasChanged(areas);
 	}
@@ -78,17 +81,19 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 	/// </summary>
 	public CssPoint? Pointer(PhysicalPoint? cursor)
 	{
-		CssPoint? at = null;
+		(PhysicalPoint Pixel, CssPoint Point)? now = null;
 		if (cursor is { } pixel && Areas?.TitlebarArea is { } area)
 		{
 			var point = new CssPoint(pixel.X / pixels, pixel.Y / pixels);
-			if (point.X >= area.X && point.X < area.Right && point.Y >= area.Y && point.Y < area.Bottom) at = point;
+			if (point.X >= area.X && point.X < area.Right && point.Y >= area.Y && point.Y < area.Bottom)
+				now = (pixel, point);
 		}
-		(PhysicalPoint, CssPoint)? now = at is { } given ? (cursor!.Value, given) : null;
-		if (now == pointer) return at;
-		pointer = now;
-		MarkCaption();
-		return at;
+		if (now != pointer)
+		{
+			pointer = now;
+			MarkCaption();
+		}
+		return now?.Point;
 	}
 
 	/// <summary>The page answered <paramref name="at"/> as free to drag from (none: nowhere).</summary>

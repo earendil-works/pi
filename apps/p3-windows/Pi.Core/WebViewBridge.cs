@@ -1,27 +1,26 @@
-// The host bridge's calls into one web view (the scripts and the message rules: HostBridge in Pi.Core; the spec:
-// ERNDL-1474). It numbers the values it sends: the number grows with each `hello` and `values` and never starts again
-// for this web view, also not at a sign-in, so a number of the document before never counts for the next. Each new
-// document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken first
-// (`TakeNumber`) so the window's model can wait for it before the `hello` goes out. A change goes to the document there
-// now as `values`. The pointer in the titlebar area goes as `pointer`, the latest one once the one before was run (a
-// pointer moves faster than the page needs to hear of it).
+// The host bridge's calls into one web view (the scripts and the message rules: HostBridge.cs; the spec: ERNDL-1474),
+// without WebView2: it runs each script through the web view's runner (`Pi/PageHost.cs` gives it WebView2's
+// `ExecuteScriptAsync`). It numbers the values it sends: the number grows with each `hello` and `values` and never
+// starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
+// Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
+// first (`TakeNumber`) so the window's model can wait for it before the `hello` goes out. A change goes to the document
+// there now as `values`. The pointer in the titlebar area goes as `pointer`, the latest one once the one before was run
+// (a pointer moves faster than the page needs to hear of it).
 //
 // The scripts go out one after the other, in the order sent: each is run once the one before was (WebView2 promises
 // no order between scripts in flight), so a pointer given again after a `hello` reaches the page after it, and the page
-// takes no pointer before its first `hello` (ERNDL-1474, section 4, the host's rule 4). Every script sent to the
-// document is observed, also one that fails before it returns a task: its failure goes to the window's model
-// (PageModel) on a later turn (PageHost), which decides by state what it means. A script that throws in the page
-// completes with `null`, as one that found another origin does, so the app cannot tell: the scripts throw only in a
-// page that replaced what they use (README, Known limits).
-using Microsoft.Web.WebView2.Core;
-using Pi.Core;
-
-namespace Pi;
+// takes no pointer before its first `hello` (ERNDL-1474, section 4, the host's rule 4). A script that failed holds up
+// none after it. Every script sent to the document is observed, also one that fails before it returns a task: its
+// failure goes to the window's model (PageModel) on a later turn (PageHost), which decides by state what it means. A
+// script that throws in the page completes all the same (WebView2 gives `null`, as for one that found another origin),
+// so the app cannot tell: the scripts throw only in a page that replaced what they use (README, Known limits).
+namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
-/// <param name="core">The web view.</param>
+/// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
 /// <param name="script">Observes each script sent to the document there.</param>
-sealed class WebViewBridge(CoreWebView2 core, Action<Task> script)
+/// <param name="failed">Takes a failure of the bridge's own work nobody awaits (the app ends: Unawaited).</param>
+public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script, Action<Exception> failed)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -77,7 +76,7 @@ sealed class WebViewBridge(CoreWebView2 core, Action<Task> script)
 		nextPointer = null;
 		if (origin is not { } trusted) return;
 		pointerOnItsWay = true;
-		Unawaited.Run(DeliveredAsync(Send(HostBridge.Pointer(next.Ask, next.At, trusted))), App.End);
+		Unawaited.Run(DeliveredAsync(Send(HostBridge.Pointer(next.Ask, next.At, trusted))), failed);
 	}
 
 	/// <summary>Once the pointer <paramref name="sent"/> was run (or failed), the one waiting goes out.</summary>
@@ -120,6 +119,6 @@ sealed class WebViewBridge(CoreWebView2 core, Action<Task> script)
 			// Observed with its own script.
 		}
 		// WebView2 may refuse at once (a closed web view): the same failure as a task's.
-		await core.ExecuteScriptAsync(source);
+		await run(source);
 	}
 }

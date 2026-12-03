@@ -13,34 +13,28 @@ using Pi.Core;
 namespace Pi;
 
 /// <summary>The cursor over one window, looked at again and again.</summary>
-sealed partial class CursorWatch
+static partial class CursorWatch
 {
 	static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16), Away = TimeSpan.FromMilliseconds(100);
 
-	readonly nint window;
-	readonly Action<PhysicalPoint?> moved;
-	readonly DispatcherQueueTimer timer;
-
 	/// <summary>
-	/// Tells <paramref name="moved"/> the cursor's pixel in <paramref name="window"/>'s client area (none: not over it)
-	/// on each look, until the window closes.
+	/// Tells <paramref name="moved"/> the cursor's pixel in <paramref name="window"/>'s client area (its handle
+	/// <paramref name="hwnd"/>; none: not over it) on each look, until the window closes.
 	/// </summary>
-	public CursorWatch(Window window, nint hwnd, Action<PhysicalPoint?> moved)
+	public static void Start(Window window, nint hwnd, Action<PhysicalPoint?> moved)
 	{
-		this.window = hwnd;
-		this.moved = moved;
-		timer = window.DispatcherQueue.CreateTimer();
+		var timer = window.DispatcherQueue.CreateTimer();
 		timer.Interval = Away;
-		timer.Tick += OnTick;
+		timer.Tick += (_, _) => Tick(timer, hwnd, moved);
 		timer.Start();
 		window.Closed += (_, _) => timer.Stop();
 	}
 
-	void OnTick(DispatcherQueueTimer sender, object args)
+	static void Tick(DispatcherQueueTimer timer, nint window, Action<PhysicalPoint?> moved)
 	{
 		try
 		{
-			var cursor = Look();
+			var cursor = Look(window);
 			moved(cursor);
 			var next = cursor is null ? Away : Frame;
 			if (timer.Interval != next) timer.Interval = next;
@@ -52,8 +46,10 @@ sealed partial class CursorWatch
 		}
 	}
 
-	/// <summary>The cursor's pixel in the client area, if the window is the one under it.</summary>
-	PhysicalPoint? Look()
+	/// <summary>
+	/// The cursor's pixel in <paramref name="window"/>'s client area, if the window is the one under it.
+	/// </summary>
+	static PhysicalPoint? Look(nint window)
 	{
 		if (IsIconic(window) || !GetCursorPos(out var point)) return null;
 		var under = WindowFromPoint(point);

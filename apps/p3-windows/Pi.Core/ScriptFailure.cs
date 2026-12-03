@@ -1,7 +1,7 @@
 // How the window hears that a script it sent into the page failed: on a later turn of the thread that sent it, also
 // when the script failed before its call returned (WebView2 may refuse at once, or return a task already failed). The
 // window's model relies on it: it is never told of a failure in the middle of the event that sent the script, so it
-// needs no check after a send for what the failure may have changed (PageModel, `IPageView.AskForReady`).
+// needs no check after a send for what the failure may have changed (PageModel, `IPageView.SendHello`).
 namespace Pi.Core;
 
 /// <summary>A script's failure, heard on a later turn.</summary>

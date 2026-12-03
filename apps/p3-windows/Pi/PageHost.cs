@@ -1,10 +1,10 @@
 // One web view showing the Pi's page, and everything that lives and dies with it: the host bridge into it
-// (WebViewBridge.cs), the pointer as the page hears of it (PagePointer in Pi.Core) and WebView2's navigation, message
-// and process events, each told to the window's model of the page (PageModel in Pi.Core), which signs in, says what the
-// window shows and decides what to do. This is the model's view: it does what the model asks with WebView2. The window
-// (PiWindow.xaml.cs) measures, follows the cursor, draws the cover and marks the caption; it makes a new PageHost when
-// this one is done (WebView2's browser process ended). A host that is closed changes nothing more: its late events are
-// dropped and its unfinished work ends quietly.
+// (WebViewBridge in Pi.Core, which runs its scripts with WebView2), the pointer as the page hears of it (PagePointer in
+// Pi.Core) and WebView2's navigation, message and process events, each told to the window's model of the page
+// (PageModel in Pi.Core), which signs in, says what the window shows and decides what to do. This is the model's view:
+// it does what the model asks with WebView2. The window (PiWindow.xaml.cs) measures, follows the cursor, draws the
+// cover and marks the caption; it makes a new PageHost when this one is done (WebView2's browser process ended). A host
+// that is closed changes nothing more: its late events are dropped and its unfinished work ends quietly.
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
 // never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser
@@ -123,7 +123,7 @@ sealed class PageHost : IPageView
 		started.Settings.IsPinchZoomEnabled = false;
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
-		bridge = new WebViewBridge(started, ObserveScript);
+		bridge = new WebViewBridge(source => started.ExecuteScriptAsync(source).AsTask(), ObserveScript, App.End);
 		if (areas is not null) bridge.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;

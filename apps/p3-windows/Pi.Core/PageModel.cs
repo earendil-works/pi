@@ -198,17 +198,17 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		if (Closed) return;
 		generation++;
 		navigations.Committed(id, errorPage);
-		// Only a document of the latest navigation that is no error page (WebView2's never says ready) is the window's.
-		bool counts = navigations.IsLatest(id) && !errorPage;
+		// Only a document of the latest navigation that is no error page (WebView2's never says ready) is the window's,
+		// or one a replaced navigation committed after the latest ended without a document of its own (a download), with
+		// no navigation under way: nothing else would ever show it. Asked once, by the commit's own `hello`.
+		bool counts = (navigations.IsLatest(id) && !errorPage) || (!Navigating && navigations.DocumentAskable);
 		if (counts) documentsCounted++;
 		Handle(new WindowEvent.Committed(counts));
-		// A replaced navigation's document after the latest ended: nothing else would ever show it.
-		if (WindowStates.AsksAgain(State, navigations)) Adopt();
 	}
 
 	/// <summary>
-	/// The document a replaced navigation left there is the window's now, asked anew: it counts as a document committed
-	/// by the latest navigation would.
+	/// The document a replaced navigation left there when the latest ended is the window's now, asked anew: it counts as
+	/// a document committed by the latest navigation would.
 	/// </summary>
 	void Adopt()
 	{
