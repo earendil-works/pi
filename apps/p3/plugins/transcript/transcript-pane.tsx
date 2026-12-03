@@ -31,6 +31,9 @@ export function TranscriptPane(props: { readonly session: string }) {
 		[reader],
 	);
 	const earlier = useEarlier(read, view ?? undefined);
+	// Same array while neither part changes, so a streamed piece of the answer re-renders no entry row (see `Entries`).
+	const windowed = view?.entries;
+	const entries = useMemo(() => [...earlier.entries, ...(windowed ?? [])], [earlier.entries, windowed]);
 	const scroller = useStickToBottom(view);
 	const { t } = useMessages(messages);
 	if (state?.kind === "failed" && state.cause.kind === "denied") return <p className={styles.note}>{t("denied")}</p>;
@@ -70,7 +73,7 @@ export function TranscriptPane(props: { readonly session: string }) {
 						{t("empty")}
 					</p>
 				) : (
-					<Entries entries={[...earlier.entries, ...view.entries]} live={liveState} queued={queued} />
+					<Entries entries={entries} live={liveState} queued={queued} />
 				)}
 			</div>
 			{sender === undefined ? null : (
