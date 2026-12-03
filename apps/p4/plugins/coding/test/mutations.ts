@@ -1,8 +1,11 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the coding app's rules (ERNDL-1275, 1277, 1278): the
 // project's fixed Defaults from its make input and the nearest defaults, the machine rule at its make, the main area
-// by focus, the first-login condition, the rail's levels and sessions and their orders, inert rows as text, a level on
-// the path expanded, the rows' full-path address with the app kept, the registry's slot rule and header order, the
-// read mark written by the frame with the rise refusal taken as done, the chip's Configure gate, and code mode's card.
+// by focus, a thing with no view's own Settings face, the first-login condition, the rail's levels and sessions and
+// their orders, inert rows as text, a level on the path opened and then kept, the rows' full-path address with the app
+// kept, a level's own sort, the rail kept while the page loads, an archived focus shown in the app, the sheets' one
+// make and their late makes, an open from a sheet that Back left, the drawer closed on widening, the registry's slot
+// rule and header order, the read mark written by the frame with the rise refusal taken as done, the chip's Configure
+// gate and its refusal, and code mode's card with its result.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -94,11 +97,88 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RAIL,
 	},
 	{
-		rule: "a level on the address's path is expanded",
+		rule: "a level on the address's path opens when the path reaches it",
 		file: `${C}/rail-tree.tsx`,
-		find: "toggled.get(id) ?? onPath.has(id)",
-		replace: "toggled.get(id) ?? false",
+		find: "if (unseen.length > 0)",
+		replace: "if (false)",
+		tests: [`${C}/test/rail-cost.test.ts`, `${C}/test/rail-tree.test.ts`],
+	},
+	{
+		rule: "leaving the path folds nothing",
+		file: `${C}/rail-tree.tsx`,
+		find: "opened.get(id) === true",
+		replace: "opened.get(id) === true && path.some((row) => row.id === id)",
+		tests: [`${C}/test/rail-tree.test.ts`],
+	},
+	{
+		rule: "the rail stays drawn while the next address loads",
+		file: "plugins/things/page-view.tsx",
+		find: "return still ? <App page={kept.current!} /> : null;",
+		replace: "return null;",
+		tests: [`${C}/test/rail-tree.test.ts`],
+	},
+	{
+		rule: "an archived focus stays in the app, which shows it Not available",
+		file: "plugins/things/page-view.tsx",
+		find: "return inApp && still ? <App page={kept.current!} /> : <NotAvailable />;",
+		replace: "return <NotAvailable />;",
+		tests: APP,
+	},
+	{
+		rule: "a thing with no view opens its own Settings face",
+		file: `${C}/coding-app.tsx`,
+		find: 'host.openTarget(target, "settings")',
+		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, "settings")',
+		tests: APP,
+	},
+	{
+		rule: "one make at a time from a sheet",
+		file: `${C}/sheet-make.ts`,
+		find: "if (out.current) return;",
+		replace: "",
+		tests: [`${C}/test/sheet-make.test.ts`],
+	},
+	{
+		rule: "a make that finishes after its sheet closed moves nothing",
+		file: `${C}/sheet-make.ts`,
+		find: "if (current.current) navigate(path);",
+		replace: "navigate(path);",
+		tests: [`${C}/test/sheet-make.test.ts`],
+	},
+	{
+		rule: "an open asked from a sheet that Back left moves nothing",
+		file: "plugins/things/view-host.ts",
+		find: "if (currentEntry() !== from) return;",
+		replace: "",
+		tests: ["plugins/things/test/view-host.test.ts", `${C}/test/rail-active.test.ts`],
+	},
+	{
+		rule: "widening the viewport closes the drawer",
+		file: `${C}/app-frame.tsx`,
+		find: "if (!narrow && drawerOpen) sheet.close();",
+		replace: "",
+		tests: [`${C}/test/app-frame.test.ts`],
+	},
+	{
+		rule: "a level sorts only when its own rows change",
+		file: `${C}/rail-level.tsx`,
+		find: "useMemo(() => children && sortedOf(children), [children])",
+		replace: "children && sortedOf(children)",
 		tests: [`${C}/test/rail-cost.test.ts`],
+	},
+	{
+		rule: "a refused model choice is said beside the chip",
+		file: `${C}/model-chip.tsx`,
+		find: "{action.error === undefined ? null : (",
+		replace: "{true ? null : (",
+		tests: FRAME,
+	},
+	{
+		rule: "code mode's card shows the script's result",
+		file: "plugins/transcript/script-detail.tsx",
+		find: "<CallResult call={call} />",
+		replace: "",
+		tests: ["plugins/transcript/test/codemode-card.test.ts"],
 	},
 	{
 		rule: "a row's address keeps the app",

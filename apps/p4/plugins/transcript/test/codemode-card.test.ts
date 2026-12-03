@@ -80,3 +80,34 @@ describe("code mode's card in a transcript", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 });
+
+describe("code mode's card's result", { skip: BROWSER_SKIP }, () => {
+	it("shows the script's output beside its source (desktop)", async () => {
+		const world = await pageWorld({ plugins: [PROBE], viewport: DESKTOP });
+		try {
+			const session = await world.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: "sessions.session", workspace: world.team, name: "Script", input: {}, by: BY },
+					ctx,
+				),
+			);
+			await world.page.server.host.root(async (ctx) => {
+				const probe = await ctx.get(TranscriptProbe, { session });
+				// The probe stores the result's one text part, "done": a word the source doesn't hold.
+				await probe.script({ code: 'text(["d", "o", "n", "e"].join(""))', calls: [] }, ctx);
+			}, context);
+			await world.page.open(`/probe?session=${session}`);
+			await world.shows("[data-transcript-activity]");
+			await world.page.browser.click("[data-transcript-activity]");
+			await world.shows("[data-transcript-script]");
+			assert.match(
+				await world.page.browser.evaluate<string>(
+					`document.querySelector('[data-transcript-call="codemode"]').textContent`,
+				),
+				/done/,
+			);
+		} finally {
+			await world.close();
+		}
+	});
+});

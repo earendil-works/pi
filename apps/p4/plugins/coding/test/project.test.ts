@@ -19,8 +19,9 @@ import { within } from "../../../test/until.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
-import { Coding, Project } from "../contract.ts";
+import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
+import { starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "@earendil-works/p4-coding", facet: codingServer };
@@ -68,7 +69,7 @@ async function locationOf(session: string) {
 
 describe("the project kind", () => {
 	it("is made only inside Coding", async () => {
-		const coding = await make(Coding.name, s.n.pi, "Coding", {});
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		await make(Project.name, coding, "p3", { folder: "/p3" });
 		await refused(make(Project.name, s.n.pi, "Stray", { folder: "/stray" }), "invalid");
 	});
@@ -77,7 +78,7 @@ describe("the project kind", () => {
 		const ann = await s.n.person("Ann");
 		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
 		const model = { provider, model: "faux-1", thinking: "medium" } as const;
-		const coding = await make(Coding.name, s.n.pi, "Coding", {});
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
 		assert.deepEqual([row?.kind, row?.name, row?.fixed, row?.linkCount], ["sessions.defaults", "Defaults", 1, 1]);
@@ -101,7 +102,7 @@ describe("the project kind", () => {
 	});
 
 	it("starts its sessions in its folder, and in the new one after its Edit holder changed it", async () => {
-		const coding = await make(Coding.name, s.n.pi, "Coding", {});
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
 		const machine = await device();
 		assert.deepEqual(await locationOf(await make(SessionWorkspace.name, p3, "First", {})), {
@@ -128,14 +129,14 @@ describe("the project kind", () => {
 	});
 
 	it("can't lose its Defaults", async () => {
-		const coding = await make(Coding.name, s.n.pi, "Coding", {});
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
 		const { thing } = await defaultsOf(p3);
 		await refused(s.n.things.unlink({ workspace: p3, thing }, context), "invalid");
 	});
 
 	it("refuses a maker who may not use the machine", async () => {
-		const coding = await make(Coding.name, s.n.pi, "Coding", {});
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.id } as const;
 		const machine = await device();

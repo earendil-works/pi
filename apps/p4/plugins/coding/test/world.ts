@@ -1,12 +1,14 @@
 // The coding app's page tests' world: a test server with the built-in plugins (the coding plugin among them) and the
-// test model provider, a page signed in as the machine's owner (Anna) or a guest of Deploy fix (Kim), and Pi > Coding > p3 (folder /home/anna/p3)
-// with the session Deploy fix, plus a session right in Coding; the ids and the paths the cases open.
+// test model provider, a page signed in as the machine's owner (Anna) or a guest of Deploy fix (Kim), and Pi > Coding
+// (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus a session right in
+// Coding; the ids and the paths the cases open.
 
 import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
 import { type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
-import { Coding, Project } from "../contract.ts";
+import { Project } from "../contract.ts";
+import { starterCoding } from "./starter-coding.ts";
 
 /** Who writes the world's rows. */
 export const BY: Source = { kind: "plugin", plugin: "test" };
@@ -48,7 +50,7 @@ export async function codingWorld(
 					ids.pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
 					const make = (kind: string, workspace: string, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
-					ids.coding = await make(Coding.name, ids.pi, "Coding", {});
+					ids.coding = await starterCoding(store, ids.pi, ctx);
 					ids.p3 = await make(Project.name, ids.coding, "p3", { folder: "/home/anna/p3" });
 					ids.deployFix = await make("sessions.session", ids.p3, "Deploy fix", {});
 					ids.loose = await make("sessions.session", ids.coding, "Loose ends", {});

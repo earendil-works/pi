@@ -121,3 +121,11 @@
 .nested {
 	padding-inline-start: var(--semantic-dimension-space-padding-medium);
 }
+
+/* An Active row's button: the row's width, its text at the start, as the levels' links (a stand-in: Elanor's side
+ * navigation has links only). */
+.rowButton {
+	flex: 1;
+	min-inline-size: 0;
+	justify-content: flex-start;
+}

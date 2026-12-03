@@ -41,8 +41,8 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 			const requires: Requirement[] = [
 				...(tick === undefined
 					? []
-					: [{ kind: "answer", workspace: parent, thing: machine, caller, tick } as const]),
-				...(model === null ? [] : [{ kind: "model", workspace: parent, model } as const]),
+					: [{ kind: "answer", workspace: parent, thing: machine, caller, tick } satisfies Requirement]),
+				...(model === null ? [] : [{ kind: "model", workspace: parent, model } satisfies Requirement]),
 			];
 			const defaults = {
 				model,

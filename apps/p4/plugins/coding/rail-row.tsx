@@ -10,9 +10,6 @@ import { type ComponentType, type MouseEvent, memo, type ReactNode } from "react
 import { APP } from "./app-id.ts";
 import styles from "./coding.module.css";
 
-/** A row of a level's `children`. */
-export type Child = ChildRow;
-
 /** The link to `row` below the level at `ids`; the selected one is marked current. */
 export function RowLink({
 	row,
@@ -20,7 +17,7 @@ export function RowLink({
 	selected,
 	children,
 }: {
-	readonly row: Child;
+	readonly row: ChildRow;
 	readonly ids: readonly string[];
 	readonly selected: boolean;
 	readonly children?: ReactNode;
@@ -45,7 +42,7 @@ export const SessionRow = memo(function SessionRow({
 	selected,
 	Mark,
 }: {
-	readonly row: Child;
+	readonly row: ChildRow;
 	readonly ids: readonly string[];
 	readonly selected: boolean;
 	/** `SessionMark`'s implementation, looked up once per list (a token per row would subscribe per row). */

@@ -1,5 +1,6 @@
-// One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card
-// (its words `cardWords`' generic ones, its detail the arguments and the output), also for a missing plugin. Its fields live
+// One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card (its
+// words `cardWords`' generic ones, its detail the arguments and the result, `CallResult`, which a card's own detail may
+// show too), also for a missing plugin. Its fields live
 // from the call's slot while it runs, settled from its result; it re-renders at the frames that change its own slot.
 
 import { CodeSnippet, Text } from "@earendil-works/elanor-react";
@@ -60,7 +61,7 @@ function CardBody({ card, call }: { readonly card: ToolCard; readonly call: Tool
 	);
 }
 
-/** The generic detail: the arguments and the output, and the result's images. */
+/** The generic detail: the arguments, then the result (`CallResult`). */
 function GenericDetail({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
 	const args = call.args.kind === "object" ? JSON.stringify(call.args.value, null, 2) : call.args.text;
@@ -68,6 +69,16 @@ function GenericDetail({ call }: { readonly call: ToolCall }) {
 		<div className={styles.cardDetail}>
 			<Text className={styles.cardCaption}>{t("arguments")}</Text>
 			<CodeSnippet>{args}</CodeSnippet>
+			<CallResult call={call} />
+		</div>
+	);
+}
+
+/** A call's result as the generic detail shows it: its output (none while empty) and its images. */
+export function CallResult({ call }: { readonly call: ToolCall }) {
+	const { t } = useMessages(messages);
+	return (
+		<>
 			{call.output === "" ? null : (
 				<>
 					<Text className={styles.cardCaption}>{t("output")}</Text>
@@ -75,7 +86,7 @@ function GenericDetail({ call }: { readonly call: ToolCall }) {
 				</>
 			)}
 			<Images images={call.images} />
-		</div>
+		</>
 	);
 }
 

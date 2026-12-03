@@ -19,7 +19,7 @@ describe("a session made from the sheet", { skip: BROWSER_SKIP }, () => {
 				const start = w.at([w.pi, w.coding]);
 				await w.page.open(start);
 				const opener = viewport.phone
-					? "[data-coding-rail-new-session]"
+					? "[data-coding-new-session='rail']"
 					: "[data-coding-start] [data-coding-new-session]";
 				await browser.wait(`document.querySelector(${JSON.stringify(opener)}) !== null`);
 				await browser.click(opener);

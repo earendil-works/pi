@@ -65,7 +65,6 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.coding, w.p3, w.deployFix]))}`);
 			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
 			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
-			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.coding]))}`);
 			assert.deepEqual(browser.errors, []);
@@ -152,7 +151,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-coding-rail-new-project]") === null`),
+				await browser.evaluate(`document.querySelector("[data-coding-new-project='rail']") === null`),
 				true,
 			);
 			assert.deepEqual(browser.errors, []);

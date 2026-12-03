@@ -2,11 +2,12 @@
 // sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry. At the app's start on
 // a phone the rail is the main area itself (no history entry), so the person starts with the sessions in view. Every
-// main-area header starts with `RailButton`, the ☰ (nothing on a desktop).
+// main-area header starts with `RailButton`, the ☰ (nothing on a desktop). Widening the viewport with the drawer open
+// closes it.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
 import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 
@@ -26,6 +27,12 @@ export function AppFrame({
 	const narrow = useNarrowViewport();
 	const sheet = useSheet();
 	const { t } = useMessages(messages);
+	const drawerOpen = sheet.isOpen("rail");
+	// Widened past the phone's form (a rotation, a resize) with the drawer open: it closes through its sheet, so no
+	// invisible sheet keeps a history entry for Back to spend.
+	useEffect(() => {
+		if (!narrow && drawerOpen) sheet.close();
+	}, [narrow, drawerOpen, sheet]);
 	if (!narrow)
 		return (
 			<div className={styles.app} data-coding-app="desktop">
@@ -48,7 +55,7 @@ export function AppFrame({
 			<RailOpener.Provider value={() => sheet.open("rail")}>
 				<main className={styles.main}>{children}</main>
 			</RailOpener.Provider>
-			{sheet.isOpen("rail") ? (
+			{drawerOpen ? (
 				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
 					<Drawer.Portal>
 						<Drawer.Backdrop />

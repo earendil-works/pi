@@ -1,12 +1,13 @@
 // The project's make step (`ProjectMake`, ERNDL-1275; `MakeProps`): its folder (a full path, required), the model its
 // sessions start with (prefilled from the nearest defaults; left untouched it is left out and the server copies it)
 // and the machine (this device's unless the reader picks another they may use). Next hands the input on; the generic
-// make flow (or the app's New project sheet) makes the project with it.
+// make flow makes the project with it. The app's New project sheet uses the same form (`ProjectForm`) with its own
+// fields before it (the name) and its own submit (Make, held while its make is out).
 
 import { Button, Dropdown, Field, Input, Stack } from "@earendil-works/elanor-react";
 import type { ModelChoice } from "@earendil-works/p4/v1";
 import { type MakeProps, ModelPicker, useMachines, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { ProjectInput } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
@@ -16,6 +17,27 @@ const THIS_DEVICE = "";
 
 /** The make step (see the file's head). */
 export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
+	const { t } = useMessages(messages);
+	return <ProjectForm onSubmit={onReady} submit={t("next")} workspace={workspace} />;
+}
+
+/**
+ * The project's fields in `workspace` (`before`: the caller's own fields first), submitted as its make input once the
+ * folder is a full path and the caller doesn't hold it back (`blocked`).
+ */
+export function ProjectForm({
+	workspace,
+	before,
+	submit,
+	blocked = false,
+	onSubmit,
+}: {
+	readonly workspace: string;
+	readonly before?: ReactNode;
+	readonly submit: string;
+	readonly blocked?: boolean;
+	readonly onSubmit: (input: ProjectInput) => void;
+}) {
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
 	const machines = useMachines(workspace);
@@ -27,14 +49,14 @@ export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
 		{ value: THIS_DEVICE, label: t("thisDevice") },
 		...(machines ?? []).filter((row) => row.usable).map((row) => ({ value: row.id, label: row.name })),
 	];
-	const complete = folder.startsWith("/");
+	const ready = folder.startsWith("/") && !blocked;
 	return (
 		<form
 			data-coding-project-make=""
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!complete) return;
-				onReady({
+				if (!ready) return;
+				onSubmit({
 					folder,
 					...(model === undefined ? {} : { model }),
 					...(machine === THIS_DEVICE ? {} : { machine }),
@@ -42,6 +64,7 @@ export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
 			}}
 		>
 			<Stack gap="small">
+				{before}
 				<Field.Root>
 					<Field.Label>{t("folder")}</Field.Label>
 					<Input
@@ -50,7 +73,7 @@ export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
 						placeholder={t("folderPlaceholder")}
 						value={folder}
 					/>
-					{complete ? null : <Field.Description>{t("fullPath")}</Field.Description>}
+					{folder.startsWith("/") ? null : <Field.Description>{t("fullPath")}</Field.Description>}
 				</Field.Root>
 				<Field.Root>
 					<Field.Label>{t("model")}</Field.Label>
@@ -80,8 +103,8 @@ export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
 						</Dropdown.Positioner>
 					</Dropdown.Portal>
 				</Dropdown.Root>
-				<Button data-coding-project-next="" disabled={!complete} type="submit">
-					{t("next")}
+				<Button data-coding-project-next="" disabled={!ready} type="submit">
+					{submit}
 				</Button>
 			</Stack>
 		</form>

@@ -1,8 +1,9 @@
 // The session header's model chip (ERNDL-1278): what was chosen for the main conversation (desired), not what last
 // ran: its own setting, else the session's model. The agent thing is the session's fixed one, the last row of its kind
 // (rows come nearest last) linked right here. A picker for a holder of Configure, which sets the main conversation's
-// model; a plain chip for anyone else.
+// model; a plain chip for anyone else. A refused choice (the model no longer offered) says why beside it.
 
+import { Text } from "@earendil-works/elanor-react";
 import { AgentKind, MAIN_CONVERSATION, withTicks } from "@earendil-works/p4/v1";
 import {
 	ModelPicker,
@@ -41,6 +42,11 @@ export function ModelChip({ session }: { readonly session: string }) {
 				}
 				value={chosen !== undefined ? chosen : sessionModel}
 			/>
+			{action.error === undefined ? null : (
+				<Text data-coding-model-error="" role="alert">
+					{action.error}
+				</Text>
+			)}
 		</span>
 	);
 }

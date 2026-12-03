@@ -1,6 +1,6 @@
 // The coding app's Selections (target §20, "Sessions in lists"): shared by the server (registers them) and the page
 // (names them). Active: the sessions anywhere below Coding that are working, failed or unread for the reader, newest
-// activity first, at the top of the rail (D815).
+// activity first, at the top of the rail.
 
 import {
 	anyOf,

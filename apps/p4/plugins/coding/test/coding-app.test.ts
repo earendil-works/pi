@@ -1,6 +1,7 @@
 // The coding app (ERNDL-1275 tests 4-7): chosen by the address (written in place as `?app=coding.app` at a session's
 // address with no choice), the main area by focus (the start at Coding, a project's screen, a session's frame, a
-// thing's own view hosted, the empty state where no Coding is on the path, an archived session Not available in place),
+// thing's own view hosted, a thing with no view its own Settings face, the empty state where no Coding is on the path,
+// an archived session Not available in place and back live after Restore),
 // the first-login ask gone live once a model reaches Coding, and a project made from the start opened in the app.
 
 import assert from "node:assert/strict";
@@ -81,13 +82,34 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const archived = (value: boolean) =>
 				w.store((store, ctx) => store.setArchived({ parent: w.p3, thing: w.deployFix, archived: value }, ctx));
 			await archived(true);
-			await browser.wait(
-				`document.querySelector("[data-coding-empty='not-available'], [data-things-not-available]") !== null`,
-			);
+			// The app's own Not available, in place: the rail beside it, the address kept.
+			await browser.wait(`document.querySelector("[data-coding-empty='not-available']") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-rail]") !== null`), true);
 			assert.equal(await browser.evaluate("location.pathname + location.search"), address);
+			// Restored: the frame comes back live, with no reload.
 			await archived(false);
-			await w.page.open(address);
 			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("gives a thing with no view its own Settings face, not its workspace's (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
+			const defaults = await w.store(
+				async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
+			);
+			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=coding.app`));
+			await browser.wait(`document.querySelector("[data-coding-focus-settings]") !== null`);
+			await browser.click("[data-coding-focus-settings]");
+			await browser.wait(
+				`location.pathname === ${JSON.stringify(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}/settings`))}`,
+			);
+			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();

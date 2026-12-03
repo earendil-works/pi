@@ -1,16 +1,15 @@
 // The new-session sheet (ERNDL-1277): a name ("New session") and the model, prefilled from the nearest defaults (what
 // the form leaves out the server fills the same way), with the first-login ask while no model reaches a new session
 // there. Making the session navigates to it inside the app while the sheet is open, which takes the sheet's history
-// entry (things-decisions 198): Back from the new session lands where the person was.
+// entry (things-decisions 198): Back from the new session lands where the person was. One make at a time; one that
+// finishes after the sheet closed (Back) moves nothing (`sheet-make.ts`).
 
 import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { type ModelChoice, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	ModelPicker,
-	navigate,
 	SheetFrame,
 	targetPath,
-	useAction,
 	useMessages,
 	useNewSessionModels,
 	useWorkspace,
@@ -21,6 +20,7 @@ import { APP } from "./app-id.ts";
 import { FirstLogin } from "./first-login.tsx";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
+import { useSheetMake } from "./sheet-make.ts";
 
 /** The sheet for a new session in `level` (`levelPath`: Pi down to it); `onClose` once it ended. */
 export function NewSession({
@@ -40,15 +40,18 @@ export function NewSession({
 	const [name, setName] = useState(t("newSessionName"));
 	// Left untouched, the model is left out: the server takes the nearest defaults' (what the picker shows).
 	const [model, setModel] = useState<ModelChoice | undefined>(undefined);
-	const action = useAction();
+	const making = useSheetMake(open);
 	if (!open) return null;
 	const maker = held.kind === "ready" ? withTicks(held.ref, "make") : undefined;
-	const make = () =>
-		action.run(async (ctx) => {
+	const ready = maker !== undefined && name.trim() !== "" && !making.pending;
+	const make = () => {
+		if (!ready) return;
+		making.run(async (ctx) => {
 			const input = model === undefined ? {} : { model };
-			const { workspace: session } = await maker!.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
-			navigate(targetPath([...levelPath, session], { kind: "workspace", workspace: session }, APP));
+			const { workspace: session } = await maker.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
+			return targetPath([...levelPath, session], { kind: "workspace", workspace: session }, APP);
 		});
+	};
 	return (
 		<SheetFrame onClose={sheet.close} title={t("newSession")}>
 			<form
@@ -72,14 +75,10 @@ export function NewSession({
 						<Field.Label>{t("model")}</Field.Label>
 						<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
 					</Field.Root>
-					<Button
-						data-coding-make-session=""
-						disabled={maker === undefined || name.trim() === "" || action.pending}
-						type="submit"
-					>
+					<Button data-coding-make-session="" disabled={!ready} type="submit">
 						{t("make")}
 					</Button>
-					{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+					{making.error === undefined ? null : <Text role="alert">{making.error}</Text>}
 				</Stack>
 			</form>
 		</SheetFrame>

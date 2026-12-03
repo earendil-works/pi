@@ -5,7 +5,7 @@
 // session, its rows below while expanded.
 
 import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
-import { mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
+import { type ChildRow, mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	compareNames,
@@ -19,7 +19,7 @@ import { memo, useMemo, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { NewSession } from "./new-session.tsx";
-import { type Child, RowLink, SessionRow } from "./rail-row.tsx";
+import { RowLink, SessionRow } from "./rail-row.tsx";
 import { type Level, useRailTree } from "./rail-tree.tsx";
 
 /** The rows of level `id`, whose path from Pi is `ids`. */
@@ -27,9 +27,11 @@ export function RailLevel({ id, ids }: { readonly id: string; readonly ids: read
 	const { levels, expanded, toggle, selected } = useRailTree();
 	const Mark = useComponent(SessionMark);
 	const children = levels.get(id)?.children;
-	if (children === undefined) return null;
-	const rows = children.filter((row) => row.kind !== SessionWorkspace.name).sort(compareNames);
-	const sessions = children.filter((row) => row.kind === SessionWorkspace.name).sort(byTouchedAtDesc);
+	// Split and sorted once per change of this level's own rows: another level's report re-renders it, costing it
+	// nothing.
+	const sorted = useMemo(() => children && sortedOf(children), [children]);
+	if (sorted === undefined) return null;
+	const { rows, sessions } = sorted;
 	return (
 		<SideNavigation.Root data-coding-level={id}>
 			<SideNavigation.List>
@@ -52,13 +54,21 @@ export function RailLevel({ id, ids }: { readonly id: string; readonly ids: read
 	);
 }
 
+/** A level's rows: its workspaces by name, then its sessions newest first. */
+function sortedOf(children: readonly ChildRow[]) {
+	return {
+		rows: children.filter((row) => row.kind !== SessionWorkspace.name).sort(compareNames),
+		sessions: children.filter((row) => row.kind === SessionWorkspace.name).sort(byTouchedAtDesc),
+	};
+}
+
 /** Sessions newest first: an inert one (no facts) last. */
-function byTouchedAtDesc(a: Child, b: Child): number {
+function byTouchedAtDesc(a: ChildRow, b: ChildRow): number {
 	return touchedAt(b) - touchedAt(a);
 }
 
 /** A row's last activity: its fact when present, else none. */
-function touchedAt(row: Child): number {
+function touchedAt(row: ChildRow): number {
 	return row.presence.kind === "present" ? row.presence.touchedAt : 0;
 }
 
@@ -71,7 +81,7 @@ const LevelRow = memo(function LevelRow({
 	selected,
 	toggle,
 }: {
-	readonly row: Child;
+	readonly row: ChildRow;
 	readonly ids: readonly string[];
 	readonly level: Level | undefined;
 	readonly open: boolean;

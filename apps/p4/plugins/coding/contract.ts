@@ -14,14 +14,6 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 
-/** Coding: projects and sessions below it; everyone present may make a project or a session right here. */
-export const Coding = defineWorkspace("coding.coding", {
-	leaf: false,
-	makers: "people",
-	input: obj({}),
-	defaultTicks: { everyone: [makeTick({ name: "coding.project" }), makeTick(SessionWorkspace)] },
-});
-
 /** A project's make input (see `Project`). */
 export const ProjectInput = obj({
 	folder: str({ min: 1, max: 4096, pattern: "^/" }),
@@ -40,10 +32,18 @@ export type ProjectInput = Static<typeof ProjectInput>;
 export const Project = defineWorkspace("coding.project", {
 	leaf: false,
 	makers: "people",
-	madeIn: [Coding.name],
+	madeIn: ["coding.coding"],
 	input: ProjectInput,
 	defaultTicks: {
 		everyone: [makeTick(SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],
 		agents: [makeTick(NotesKind)],
 	},
+});
+
+/** Coding: projects and sessions below it; everyone present may make a project or a session right here. */
+export const Coding = defineWorkspace("coding.coding", {
+	leaf: false,
+	makers: "people",
+	input: obj({}),
+	defaultTicks: { everyone: [makeTick(Project), makeTick(SessionWorkspace)] },
 });

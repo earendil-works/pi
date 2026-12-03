@@ -1,7 +1,8 @@
 // The rail's cost (ERNDL-1277 test 8 and test 1's counted renders): opening the rail over a project of 20 sessions
 // holds no agent thing and no transcript (so no worker starts: a session's worker starts only for a hold routed to
 // it), and a session's report re-renders only its own row and level, the level re-sorting it to the top; the rail's
-// data is held by the app's frame, so the phone's drawer reopened sends nothing and shows an expanded level at once.
+// data is held by the app's frame, so the phone's drawer reopened sends nothing and shows an expanded level at once; a
+// report re-sorts no other expanded level.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,7 +10,7 @@ import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { recordFrames, sentFrames, sentHolds } from "../../things/test/page-world.ts";
-import { beforeLoad } from "../../transcript/test/page-tools.ts";
+import { beforeLoad, frames } from "../../transcript/test/page-tools.ts";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 
@@ -143,6 +144,55 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 			assert.deepEqual(await sentFrames(w.page), []);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
+	it("re-sorts no other expanded level than the report's own (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const [alpha, other] = await w.store(async (store, ctx) => {
+				const project = await store.makeWorkspace(
+					{ kind: Project.name, workspace: w.coding, name: "Alpha", input: { folder: "/a" }, by: BY },
+					ctx,
+				);
+				const make = (name: string) =>
+					store.makeWorkspace({ kind: SessionWorkspace.name, workspace: project, name, input: {}, by: BY }, ctx);
+				const first = await make("Other");
+				await make("Another");
+				return [project, first] as const;
+			});
+			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			await browser.wait(`document.querySelector("[data-coding-fold='${alpha}']") !== null`);
+			await browser.click(`[data-coding-fold='${alpha}']`);
+			await browser.wait(`document.querySelector("[data-coding-row='${other}']") !== null`);
+			await frames(browser);
+			// Counts the sorts of a list holding Alpha's untouched session.
+			await browser.evaluate(`void (() => {
+				window.alphaSorts = 0;
+				const sort = Array.prototype.sort;
+				Array.prototype.sort = function (...args) {
+					if (this.some((row) => row?.presence !== undefined && row.id === "${other}")) window.alphaSorts++;
+					return sort.apply(this, args);
+				};
+			})()`);
+			await w.page.server.host.root(async (ctx) => {
+				const facts = {
+					touchedAt: 123,
+					attention: "failed",
+					summary: { run: "failed", busy: 0, answeredAt: 0 },
+				} as const;
+				await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.deployFix, ...facts }, ctx);
+			}, context);
+			await browser.wait(
+				`document.querySelector("[data-coding-session-row='${w.deployFix}'] [data-session-mark='failed']") !== null`,
+			);
+			await frames(browser);
+			assert.equal(await browser.evaluate("window.alphaSorts"), 0);
 		} finally {
 			await w.close();
 		}

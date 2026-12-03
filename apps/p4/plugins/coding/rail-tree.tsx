@@ -1,9 +1,10 @@
-// The rail's data, held by the app's frame for the app's whole life (D812): the active sessions (D815), Coding's
-// `children` and, below it, every level row's workspace (its `makes`, for "+"), with that level's `children` followed
-// while it is expanded; and which levels are expanded (page state: a level on the address's path is, unless the person
-// folded it). The rail, on the desktop's sidebar or in the phone's drawer, only renders from it (`useRailTree`), so
-// closing and reopening the drawer sends nothing. Holders are components that render nothing but nested holders, one
-// per level row, each publishing what it holds into the frame's map.
+// The rail's data, held by the app's frame for the app's whole life: the active sessions, Coding's `children` and,
+// below it, every level row's workspace (its `makes`, for "+"), with that level's `children` followed while it is
+// expanded; and which levels are expanded (page state: a level on the address's path opens when the path first reaches
+// it, then only the person's folds and expansions decide). The rail, on the desktop's sidebar or in the phone's
+// drawer, only renders from it (`useRailTree`), so closing and reopening the drawer sends nothing. Holders are
+// components that render nothing but nested holders, one per level row, each publishing what it holds into the
+// frame's map.
 
 import type { ChildRow, Makes, PathRow, SelectionRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
@@ -56,12 +57,15 @@ export function RailTreeProvider({
 	readonly children: ReactNode;
 }) {
 	const [levels, setLevels] = useState<ReadonlyMap<string, Level>>(new Map());
-	const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map(path.map((row) => [row.id, true])));
 	const root = rootPath.at(-1)!.id;
 	const rootIds = useMemo(() => rootPath.map((row) => row.id), [rootPath]);
-	const onPath = useMemo(() => new Set(path.map((row) => row.id)), [path]);
-	const expanded = useCallback((id: string) => toggled.get(id) ?? onPath.has(id), [toggled, onPath]);
-	const toggle = useCallback((id: string, open: boolean) => setToggled((before) => new Map(before).set(id, open)), []);
+	// A level on the address's path opens the first time the path reaches it; from then on only the person's folds and
+	// expansions decide (leaving the path folds nothing). Set while rendering, so the first frame already shows it.
+	const unseen = path.filter((row) => !opened.has(row.id));
+	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.id, true] as const)]));
+	const expanded = useCallback((id: string) => opened.get(id) === true, [opened]);
+	const toggle = useCallback((id: string, open: boolean) => setOpened((before) => new Map(before).set(id, open)), []);
 	const publish = useCallback(
 		(id: string, level: Level | undefined) =>
 			setLevels((before) => {

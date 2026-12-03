@@ -4,14 +4,15 @@
 // workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece. Named
 // by `?app=` where no Coding is on the path, it draws its empty state.
 
-import type { PathRow } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1";
+import { IconButton } from "@earendil-works/elanor-react";
+import { type PathRow, SessionWorkspace } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	HostedView,
-	SettingsButton,
+	SettingsIcon,
 	type Target,
 	useMessages,
+	useViewHost,
 	useViewOrder,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
@@ -32,7 +33,8 @@ export function CodingApp({ root, path, focus, route }: AppProps) {
 	if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;
 	const rootPath = path.slice(0, path.findIndex((row) => row.id === root) + 1);
 	return (
-		<RailTreeProvider focus={focus} path={path} rootPath={rootPath}>
+		// One rail per root: another Coding's starts afresh.
+		<RailTreeProvider focus={focus} key={root} path={path} rootPath={rootPath}>
 			<AppFrame rail={<Rail />} start={focus === null}>
 				<Main focus={focus} path={path} root={root} route={route} />
 			</AppFrame>
@@ -62,10 +64,14 @@ function Main({
 	return <HostedFocus route={route} target={focus} />;
 }
 
-/** The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece. */
+/**
+ * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece; where the order
+ * ends at Settings (a thing whose kind has no view), a gear opening the focus's own Settings face.
+ */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<undefined> }) {
 	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
+	const host = useViewHost();
 	return (
 		<div className={styles.screen} data-coding-hosted="">
 			<div className={styles.header}>
@@ -83,7 +89,14 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 					/>
 				</div>
 			) : pick.kind === "settings" ? (
-				<SettingsButton workspace={target.workspace} />
+				<IconButton
+					aria-label={t("settings")}
+					data-coding-focus-settings=""
+					hierarchy="tertiary"
+					onClick={() => host.openTarget(target, "settings")}
+				>
+					<SettingsIcon />
+				</IconButton>
 			) : (
 				<Empty data="not-available" text={t("notAvailable")} />
 			)}

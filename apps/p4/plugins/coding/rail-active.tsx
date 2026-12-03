@@ -1,7 +1,8 @@
-// The rail's Active section (D815): the sessions below Coding that are working, failed or unread for the reader, from
-// the app's Selection the frame holds (`rail-tree.tsx`), newest activity first, a page at a time; each with its status
-// mark and its name (bold while unread), opening the session in the app. A Selection's row names only its parent, so a
-// row opens through the view host, which finds its path (one `Locate` per click). Nothing while there are none.
+// The rail's Active section: the sessions below Coding that are working, failed or unread for the reader, from the
+// app's Selection the frame holds (`rail-tree.tsx`), newest activity first, a page at a time; each with its status mark
+// and its name (bold while unread), opening the session in the app. A Selection's row names only its parent, so its
+// address isn't known: a row is a button that opens through the view host, which finds the path (one `Locate` per
+// click). Nothing while there are none.
 
 import { Button, SideNavigation } from "@earendil-works/elanor-react";
 import type { SelectionRow } from "@earendil-works/p4/v1";
@@ -14,7 +15,7 @@ import {
 	useMessages,
 	useViewHost,
 } from "@earendil-works/p4/v1/web";
-import type { ComponentType, MouseEvent } from "react";
+import { type ComponentType, memo } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { useRailTree } from "./rail-tree.tsx";
@@ -45,8 +46,8 @@ export function RailActive() {
 	);
 }
 
-/** An active session: its mark beside a link opening it in the app. */
-function ActiveRow({
+/** An active session: its mark beside a button opening it in the app; rendered again only when its row changes. */
+const ActiveRow = memo(function ActiveRow({
 	row,
 	selected,
 	Mark,
@@ -61,17 +62,16 @@ function ActiveRow({
 		<SideNavigation.Item data-coding-active-row={row.id}>
 			<div className={styles.levelRow}>
 				{Mark === undefined ? null : <Mark row={row} />}
-				<SideNavigation.Link
-					active={selected}
-					href=""
-					onClick={(event: MouseEvent) => {
-						event.preventDefault();
-						host.openTarget({ kind: "workspace", workspace: row.id });
-					}}
+				<Button
+					aria-current={selected ? "page" : undefined}
+					className={styles.rowButton}
+					data-coding-active-open=""
+					hierarchy="tertiary"
+					onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
 				>
 					<span className={unread ? styles.unread : styles.title}>{row.name}</span>
-				</SideNavigation.Link>
+				</Button>
 			</div>
 		</SideNavigation.Item>
 	);
-}
+});
