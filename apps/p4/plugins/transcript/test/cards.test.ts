@@ -19,9 +19,9 @@ const result = (content: object[], isError = false, diagnostics: object[] = [], 
 		data: { diagnostics },
 	}) as unknown as EntryRecord;
 
-const call = (settled?: EntryRecord): CallRef => ({
+const call = (settled?: EntryRecord, name = "bash"): CallRef => ({
 	id: "c1",
-	name: "bash",
+	name,
 	args: { command: "ls" },
 	entry: {} as EntryRecord,
 	result: settled,
@@ -87,8 +87,9 @@ describe("a call's fields", () => {
 			height: 3,
 		};
 		const listed = { calls: [{ id: 1, name: "read", args: '{"path":"a"}', status: "error", error: "no" }] };
+		// A settled script: code mode's result lists its nested calls.
 		const settled = toolCallOf(
-			call(result([{ type: "text", text: "out" }, image], false, [], listed)),
+			call(result([{ type: "text", text: "out" }, image], false, [], listed), "codemode"),
 			undefined,
 			undefined,
 			"done",
@@ -101,6 +102,13 @@ describe("a call's fields", () => {
 			[["c1/c1", { kind: "cut", text: '{"path":"a"}' }, "error"]],
 		);
 		assert.deepEqual(settled.args, { kind: "object", value: { command: "ls" } });
+	});
+
+	// Astra, round 1 (must 6): a tool's JSON details with a field named `calls` crashed its card.
+	it("another tool's details are its own, also with a field named calls", () => {
+		const ordinary = toolCallOf(call(result([], false, [], { calls: 3 })), undefined, undefined, "done", "s1");
+		assert.deepEqual(ordinary.details, { calls: 3 });
+		assert.equal(ordinary.calls, undefined);
 	});
 });
 

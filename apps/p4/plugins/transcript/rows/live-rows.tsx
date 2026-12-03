@@ -20,7 +20,7 @@ export function QueuedRow({ id }: { readonly id: number }) {
 	const content = queued.content as Parameters<typeof textOf>[0];
 	return (
 		<UserMessage
-			label={t("you")}
+			label={t("personMessage")}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			pending

@@ -1,6 +1,6 @@
 // A tool call as its card sees it (target §18, "Tool cards"): the call's fields from Durable's live slot while it runs
 // (`pending`, `running`, `sleeping` and `waiting` as `parked`, `done`) with its running output and `details()`, then
-// from its result entry (its text, `details`, images, diagnostics; a script's nested calls from `details.calls`); how it
+// from its result entry (its text, `details`, images, diagnostics; code mode's nested calls from its `details.calls`); how it
 // ended from the result's last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and
 // `abandoned`: cancelled). And the activity row's words: each tool's card's summary for its calls, in the order the
 // tools were first called, the generic words for a tool without a card.
@@ -28,6 +28,9 @@ type ListedCall = {
 	readonly durationMs?: number;
 	readonly error?: string;
 };
+
+/** Code mode's tool (Durable's `CODEMODE_TOOL_NAME`, a worker export the page can't import). */
+const CODEMODE_TOOL = "codemode";
 
 /** `call`'s status: its result's, else its slot's, else pending while its run goes on and interrupted after. */
 export function callStatus(call: CallRef, slot: LiveSlot | undefined, busy: boolean): CallStatus {
@@ -76,7 +79,11 @@ export function toolCallOf(
 	}
 	const message = result.model?.[0] as unknown as ResultMessage;
 	const diagnostics = diagnosticsOf(result);
-	const listed = (message.details as { calls?: readonly ListedCall[] } | undefined)?.calls;
+	// Only code mode's result lists a script's calls in `details.calls` (its schema); another tool's details are its own.
+	const listed =
+		call.name === CODEMODE_TOOL
+			? (message.details as { calls?: readonly ListedCall[] } | undefined)?.calls
+			: undefined;
 	return {
 		...card,
 		id: call.id,

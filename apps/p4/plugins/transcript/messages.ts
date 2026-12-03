@@ -19,13 +19,15 @@ export const messages = defineMessages("transcript", {
 	en: {
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
+		missing: "This conversation isn't here.",
+		/** A person's message (entries don't record who sent one: a neutral name, never "You"). */
+		personMessage: "Message",
 		loading: "Loading…",
 		earlier: "Earlier messages",
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
 		gap: "Load more",
 		jump: "Jump to latest",
-		you: "You",
 		copyAnswer: "Copy answer",
 		copied: "Copied",
 		thought: "Thought",

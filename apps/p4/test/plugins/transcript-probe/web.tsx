@@ -39,7 +39,8 @@ export default defineFacet((_host, self) => {
 
 /**
  * The page: the conversation the address names, or the `other` session's main one after the switch; the transcript
- * hidden (`display: none`, as a phone pane not shown) after its button.
+ * hidden (`display: none`, as a phone pane not shown) after its button; no composer with `composer=0` (a host drawing
+ * the transcript alone).
  */
 function ProbePage() {
 	const params = new URLSearchParams(location.search);
@@ -70,7 +71,7 @@ function ProbePage() {
 					onShown={(at) => window.transcriptShown.push(at)}
 				/>
 			</div>
-			<SessionComposer session={session} conversation={conversation} />
+			{params.get("composer") === "0" ? null : <SessionComposer session={session} conversation={conversation} />}
 		</main>
 	);
 }

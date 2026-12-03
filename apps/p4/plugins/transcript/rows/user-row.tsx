@@ -15,7 +15,7 @@ export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 	const at = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 	return (
 		<UserMessage
-			label={t("you")}
+			label={t("personMessage")}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			time={at === undefined ? undefined : t("time", at, Date.now())}

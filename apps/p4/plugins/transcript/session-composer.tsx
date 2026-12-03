@@ -22,7 +22,7 @@ export function SessionComposerView(props: SessionComposerProps & { readonly mod
 /** The field over a feed granted Send (and Read): Stop while the agent works, for a holder with Stop. */
 function Wired(props: SessionComposerProps & { readonly model: ConversationModel; readonly feed: Sender }) {
 	const { model, feed } = props;
-	useSyncExternalStore(model.subscribe.bind(model), () => model.arrived());
+	useSyncExternalStore(model.subscribe, () => model.state());
 	const busy = useSyncExternalStore(
 		(listener) => model.live.subscribe("busy", listener),
 		() => model.live.get("busy"),

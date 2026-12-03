@@ -122,10 +122,14 @@ export class LiveStore {
 		};
 	}
 
-	/** Stops a scheduled flush (the conversation's page parts are gone). */
+	/**
+	 * Settles what is pending at once (the conversation's page parts are gone, the frame is no longer waited for): a
+	 * part that comes back reads the newest slices, even when the next view's documents are the same objects.
+	 */
 	close(): void {
-		this.#cancel?.();
-		this.#cancel = undefined;
+		if (this.#cancel === undefined) return;
+		this.#cancel();
+		this.#flush();
 	}
 
 	#flush(): void {

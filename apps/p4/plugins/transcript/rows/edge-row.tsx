@@ -13,7 +13,7 @@ import styles from "./rows.module.css";
 export function EdgeRow() {
 	const { t } = useMessages(messages);
 	const { model } = useTranscript();
-	const earlier = useSyncExternalStore(model.subscribe.bind(model), () => model.earlier());
+	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
 	return (
 		<Text className={styles.edge} data-transcript-edge={earlier}>
 			{earlier === "start" ? t("start") : earlier === "loading" ? t("loadingEarlier") : t("earlier")}

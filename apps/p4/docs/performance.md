@@ -333,7 +333,8 @@ the harness, the coding tools and a subagent tool: never compare the two.
   (30 % person messages, 30 % answers with Markdown and code, 40 % tool calls with outputs up to 200 lines) on the
   probe's page, at `PHONE` with the CPU slowed 4 times and at `DESKTOP` unslowed. Targets: opening (the page opened to
   the newest rows painted) at most 150 ms on the desktop and 400 ms on the phone; streaming at 50 deltas a second, the
-  page's script time per frame at most 4 ms (desktop) and 12 ms (phone), no long task over 50 ms; scrolling the loaded
+  main thread's work per frame (its callbacks, React's commit, style, layout and paint) at the 95th percentile at
+  most 4 ms (desktop) and 12 ms (phone), no long task over 50 ms; scrolling the loaded
   conversation from its end to its start at 3,000 px/s, at most 5 dropped frames in 100 on the phone; the page's heap
   for the 2,000 loaded entries at most 60 MiB above an empty session's page; the worker's view mapping per commit
   (allocation per commit of a 100-entry window). The counted rules are tests in every run

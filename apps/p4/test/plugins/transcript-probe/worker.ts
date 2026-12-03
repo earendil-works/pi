@@ -137,14 +137,14 @@ export default defineFacet((host, self) => {
 					}
 					return null;
 				},
-				stream: async ({ text, deltas, commit = true, at = now() }, ctx) => {
+				stream: async ({ text, deltas, commit = true, at = now(), from = 0 }, ctx) => {
 					const durable = (await open(ctx)).durable;
 					await durable.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, MAIN);
 						live.run = { taskId: 1 as never, inputs: [], turns: 0 };
 					}, ctx);
 					for (let i = 1; i <= deltas; i++) {
-						const partial = text.slice(0, Math.ceil((text.length * i) / deltas));
+						const partial = text.slice(0, from + Math.ceil(((text.length - from) * i) / deltas));
 						await durable.commit(async (tx) => {
 							const live = await tx.doc(LiveDoc, MAIN);
 							live.generation = { attempt: 1, message: answer(partial, at) as never };

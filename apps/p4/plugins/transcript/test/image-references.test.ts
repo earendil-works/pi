@@ -77,3 +77,45 @@ describe("images as references", () => {
 		assert.throws(() => imageBytes("text", 0), /no image/);
 	});
 });
+
+describe("the queue and unchanged views", () => {
+	// Astra, round 1 (must 8): a queued write carried its entry's image bytes to the page.
+	it("sends a queued write as its id and mode only", () => {
+		const write = { id: 8, mode: "write", entry: { kind: "custom.import", model: shot.model } };
+		const mapped = viewMapper()(view([], { "pi.inbox": { items: [write] } })) as unknown as {
+			docs: { "pi.inbox": { items: object[] } };
+		};
+		assert.deepEqual(mapped.docs["pi.inbox"].items, [{ id: 8, mode: "write" }]);
+		assert.ok(!JSON.stringify(mapped).includes(PNG), "no image bytes");
+	});
+
+	// Astra, round 1 (counted should) and Opus S5: a token remapped the history and read a queued screenshot again.
+	it("a view changing neither entries nor queue reuses their mappings: no image read again", () => {
+		let reads = 0;
+		const image = {
+			type: "image",
+			mimeType: "image/png",
+			get data() {
+				reads++;
+				return PNG;
+			},
+		};
+		const inbox = { items: [{ id: 1, mode: "steer", content: [image] }] };
+		const entries = [text, shot];
+		const map = viewMapper();
+		const first = map(view(entries, { "pi.inbox": inbox })) as unknown as {
+			entries: object[];
+			docs: Record<string, unknown>;
+		};
+		reads = 0;
+		const second = map(
+			view(entries, { "pi.inbox": inbox, "pi.live": { generation: { attempt: 1 } } }),
+		) as unknown as {
+			entries: object[];
+			docs: Record<string, unknown>;
+		};
+		assert.equal(reads, 0, "the queued screenshot wasn't read again");
+		assert.equal(second.entries, first.entries, "the same mapped entries");
+		assert.equal(second.docs["pi.inbox"], first.docs["pi.inbox"], "the same mapped queue");
+	});
+});

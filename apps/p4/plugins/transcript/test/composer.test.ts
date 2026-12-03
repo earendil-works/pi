@@ -7,12 +7,23 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Party, type Reference, type Source } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	MAIN_CONVERSATION,
+	type Party,
+	type Reference,
+	type Source,
+	TranscriptFeed,
+	until,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { SessionAgent } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import type { ConversationView } from "@earendil-works/p4/v1/worker";
 import { ProbeProvider, TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { frames } from "./page-tools.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
@@ -64,6 +75,27 @@ async function shiftEnter(world: PageWorld): Promise<void> {
 			code: "Enter",
 			windowsVirtualKeyCode: 13,
 			modifiers: 8,
+		});
+	}
+}
+
+/** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
+function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
+	return world.page.server.host.root(async (ctx) => {
+		const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "read")!;
+		const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
+		return (view.docs["pi.live"] as { run?: unknown } | undefined)?.run !== undefined;
+	}, context);
+}
+
+/** Presses Backspace in the focused element. */
+async function backspace(world: PageWorld): Promise<void> {
+	for (const type of ["rawKeyDown", "keyUp"] as const) {
+		await world.page.browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "Backspace",
+			code: "Backspace",
+			windowsVirtualKeyCode: 8,
 		});
 	}
 }
@@ -168,10 +200,17 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.enter();
 				await w.world.shows("[data-composer-stop]");
-				await w.world.page.browser.click("[data-message]");
+				// Astra, round 1 (must 4): Escape with a draft written stopped the run; Stop's rule is an empty field.
+				await w.world.page.browser.type("[data-message]", "a draft");
+				await w.world.page.browser.escape();
+				await frames(w.world.page.browser, 4);
+				assert.equal(await runGoesOn(w.world, running), true, "a written draft: Escape stops nothing");
+				for (let i = 0; i < "a draft".length; i++) await backspace(w.world);
+				await w.world.shows("[data-composer-stop]");
 				await w.world.page.browser.escape();
 				await w.world.page.browser.wait(`document.querySelector("[data-composer-stop]") === null`);
 				await w.world.shows("[data-composer-send]");
+				assert.equal(await runGoesOn(w.world, running), false);
 			});
 		});
 	}

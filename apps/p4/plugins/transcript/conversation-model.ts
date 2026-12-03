@@ -31,6 +31,9 @@ type FeedWatch = {
 	stop(): Promise<unknown>;
 };
 
+/** What the model has: nothing yet, a conversation that isn't there, or the conversation. */
+export type ModelState = "waiting" | "missing" | "ready";
+
 /** Where loading earlier entries stands: more to load, loading, or the conversation's start reached. */
 export type Earlier = "more" | "loading" | "start";
 
@@ -44,7 +47,7 @@ export class ConversationModel {
 	readonly #transcript: ConversationTranscript;
 	#items: readonly TranscriptItem[] = [];
 	#earlier: Earlier = "start";
-	#arrived = false;
+	#state: ModelState = "waiting";
 	readonly #listeners = new Set<() => void>();
 	#watch: { readonly abort: AbortController; handle: FeedWatch | undefined } | undefined;
 
@@ -59,9 +62,9 @@ export class ConversationModel {
 		return this.#items;
 	}
 
-	/** Whether the first view arrived. */
-	arrived(): boolean {
-		return this.#arrived;
+	/** Whether the first view arrived, and whether it said the conversation isn't there (a key of no conversation). */
+	state(): ModelState {
+		return this.#state;
 	}
 
 	/** Where loading earlier entries stands. */
@@ -69,15 +72,19 @@ export class ConversationModel {
 		return this.#earlier;
 	}
 
-	/** Calls `listener` when the items, `arrived` or `earlier` change; the first subscriber starts following the view. */
-	subscribe(listener: () => void): () => void {
+	/**
+	 * Calls `listener` when the items, `state` or `earlier` change; the first subscriber starts following the view. One
+	 * function for the model's life (`useSyncExternalStore` subscribes again whenever its `subscribe` changes: a new one
+	 * per render would let go of the view and follow it again after every render).
+	 */
+	readonly subscribe = (listener: () => void): (() => void) => {
 		this.#listeners.add(listener);
 		if (this.#listeners.size === 1) this.#follow();
 		return () => {
 			this.#listeners.delete(listener);
 			if (this.#listeners.size === 0) this.#unfollow();
 		};
-	}
+	};
 
 	/** Loads the page before the oldest entry held (one load at a time). */
 	loadEarlier(): void {
@@ -133,15 +140,21 @@ export class ConversationModel {
 	}
 
 	#merge(value: unknown): void {
-		if (value === null) return;
+		if (value === null) {
+			if (this.#state !== "missing") {
+				this.#state = "missing";
+				this.#notify();
+			}
+			return;
+		}
 		const view = value as ConversationView;
 		const merged = this.#transcript.merge(view);
 		this.live.set(view.docs);
-		if (this.#arrived) {
+		if (this.#state === "ready") {
 			this.#take(merged.items);
 			return;
 		}
-		this.#arrived = true;
+		this.#state = "ready";
 		this.#items = merged.items;
 		this.#earlier = earlierOf(merged.items, "more");
 		this.#notify();

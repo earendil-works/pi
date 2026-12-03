@@ -91,10 +91,15 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (element === null || s.hidden) return;
 		const current = layoutRef.current;
 		const view = element.clientHeight;
-		const top = element.scrollTop;
+		// Where the reader is in the content: the scroll position and what a finger's held correction moved.
+		const top = element.scrollTop + s.pending;
 		const wanted = current.range(top - OVERSCAN * view, top + view + OVERSCAN * view);
-		// Back to the range before the last change: keep the last one (the rows it added stay).
-		const next = wanted[0] === s.previous[0] && wanted[1] === s.previous[1] ? s.range : wanted;
+		// Back to the range before the last change: keep the last one (the rows it added stay), but only while it still
+		// draws every row in the viewport (a jump elsewhere always draws what it shows).
+		const band = current.range(top, top + view);
+		const back = wanted[0] === s.previous[0] && wanted[1] === s.previous[1];
+		const covers = s.range[0] <= band[0] && s.range[1] >= band[1];
+		const next = back && covers ? s.range : wanted;
 		if (next[0] !== s.range[0] || next[1] !== s.range[1]) {
 			s.previous = s.range;
 			s.range = next;
@@ -125,7 +130,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (s.following) pin();
 		else if (byHand && s.anchor !== undefined) {
 			const index = layout.indexOf(s.anchor.key);
-			if (index !== undefined) keep(layout.offset(index) - element.scrollTop - s.anchor.top);
+			if (index !== undefined) keep(layout.offset(index) - (element.scrollTop + s.pending) - s.anchor.top);
 		}
 		place();
 	});
@@ -176,7 +181,12 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			let changed = false;
 			for (const entry of entries) {
 				const row = entry.target as HTMLElement;
-				if (row === element) continue;
+				// The viewport itself changed size (a pane resized, a phone's keyboard): place the rows again, and follow
+				// the end if the reader was there.
+				if (row === element) {
+					changed = true;
+					continue;
+				}
 				const key = row.dataset.rowKey!;
 				const index = current.indexOf(key);
 				if (index === undefined) continue;

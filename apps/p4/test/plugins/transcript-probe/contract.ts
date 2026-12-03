@@ -20,9 +20,16 @@ export const Seed = obj({ count: int({ min: 1 }), images: opt(int({ min: 0 })), 
 
 /**
  * What `stream` writes: an answer of `text` arriving in `deltas` pieces through `pi.live`, then committed (unless
- * `commit` is false); `at`, its response's start, continues an answer streamed before.
+ * `commit` is false); `at`, its response's start, and `from`, how much of `text` it showed already, continue an answer
+ * streamed before (the deltas then grow the text from there).
  */
-export const Stream = obj({ text: str(), deltas: int({ min: 1 }), commit: opt(bool()), at: opt(int()) });
+export const Stream = obj({
+	text: str(),
+	deltas: int({ min: 1 }),
+	commit: opt(bool()),
+	at: opt(int()),
+	from: opt(int({ min: 0 })),
+});
 
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = remote("transcript-probe.writer", {

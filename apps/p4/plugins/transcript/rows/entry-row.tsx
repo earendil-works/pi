@@ -25,5 +25,7 @@ export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	}
 	if (entry.model === undefined) return null;
 	const content = contentOf(entry);
-	return <UserMessage label={t("you")} text={textOf(content)} images={<Images images={imagesOf(content)} />} />;
+	return (
+		<UserMessage label={t("personMessage")} text={textOf(content)} images={<Images images={imagesOf(content)} />} />
+	);
 }

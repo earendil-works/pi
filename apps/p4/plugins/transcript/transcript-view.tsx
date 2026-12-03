@@ -48,7 +48,7 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 	if (reader !== undefined) {
 		// Read gives `view`, `entries` and `image`: the parts of the feed the model uses.
 		const model = props.parts.models.of(reader as unknown as FeedRef);
-		return <Conversation {...props} model={model} />;
+		return <Held {...props} model={model} />;
 	}
 	if (state?.kind === "failed" || (live !== undefined && reader === undefined)) {
 		return (
@@ -57,6 +57,29 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 			</Text>
 		);
 	}
+	return <Loading />;
+}
+
+/** A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so. */
+function Held(props: TranscriptProps & { readonly parts: TranscriptParts; readonly model: ConversationModel }) {
+	const { t } = useMessages(messages);
+	const state = useSyncExternalStore(props.model.subscribe, () => props.model.state());
+	switch (state) {
+		case "waiting":
+			return <Loading />;
+		case "missing":
+			return (
+				<Text className={styles.denied} data-transcript-missing="">
+					{t("missing")}
+				</Text>
+			);
+		case "ready":
+			return <Conversation {...props} />;
+	}
+}
+
+/** A conversation still loading: a few message-shaped placeholders. */
+function Loading() {
 	return (
 		<div className={styles.loading} aria-busy="true" data-transcript-loading="">
 			<Message.Skeleton />
@@ -73,7 +96,7 @@ const NO_OPEN: ReadonlySet<string> = new Set();
 function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts; readonly model: ConversationModel }) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation } = props;
-	const items = useSyncExternalStore(model.subscribe.bind(model), () => model.items());
+	const items = useSyncExternalStore(model.subscribe, () => model.items());
 	const [open, setOpen] = usePageState(`transcript.open:${session}:${conversation}`, NO_OPEN);
 	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
 	caches.current ??= { rows: new RowCache(), calls: new CallCache() };

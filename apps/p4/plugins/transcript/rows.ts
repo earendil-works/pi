@@ -69,7 +69,9 @@ export function answerKey(message: { readonly timestamp: number }): string {
 
 /**
  * The committed rows of `items`, opened activities' calls in place (`open`: their keys), each row from `cache` (see
- * the file's head). One pass over the items for the results, one for the rows.
+ * the file's head). One pass over the items for the results and the calls made, one for the rows. A result whose call
+ * lies outside the loaded items (above the window) is a call of its own with what the result says (the generic card's
+ * name and output), until a page brings the call: then the call has it.
  */
 export function committedRows(
 	items: readonly TranscriptItem[],
@@ -78,10 +80,17 @@ export function committedRows(
 	calls: CallCache,
 ): readonly Row[] {
 	const results = new Map<string, EntryRecord>();
+	const called = new Set<string>();
 	for (const item of items) {
-		if (item.kind !== "entry" || item.entry.kind !== KNOWN.toolResult) continue;
-		const id = (item.entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
-		if (id !== undefined) results.set(id, item.entry);
+		if (item.kind !== "entry") continue;
+		if (item.entry.kind === KNOWN.assistant) {
+			for (const part of (item.entry.model?.[0] as AssistantMessage | undefined)?.content ?? []) {
+				if (part.type === "toolCall") called.add(part.id);
+			}
+		} else if (item.entry.kind === KNOWN.toolResult) {
+			const id = (item.entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
+			if (id !== undefined) results.set(id, item.entry);
+		}
 	}
 	const rows: Row[] = [];
 	const activity = new Activity(rows, open, cache);
@@ -102,7 +111,11 @@ export function committedRows(
 		}
 		const entry = item.entry;
 		switch (entry.kind) {
-			case KNOWN.toolResult:
+			case KNOWN.toolResult: {
+				const id = (entry.model?.[0] as { toolCallId?: string } | undefined)?.toolCallId;
+				if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));
+				break;
+			}
 			case KNOWN.system:
 				break;
 			case KNOWN.assistant:
@@ -245,6 +258,16 @@ export class CallCache {
 		this.#refs.set(part, ref);
 		return ref;
 	}
+
+	/** The call of result `result` (call `id`) whose call isn't loaded: its tool's name, no arguments, the result. */
+	ofResult(result: EntryRecord, id: string): CallRef {
+		const kept = this.#refs.get(result);
+		if (kept !== undefined) return kept;
+		const name = (result.model?.[0] as { toolName?: string } | undefined)?.toolName ?? "";
+		const ref: CallRef = { id, name, args: {}, entry: result, result };
+		this.#refs.set(result, ref);
+		return ref;
+	}
 }
 
 /**
@@ -262,7 +285,10 @@ export function tailRows(
 		rows.push({ kind: "streaming", key: answerKey(answer) });
 	for (const compaction of slices.compactions ?? [])
 		rows.push({ kind: "compacting", key: `cmp:${compaction.taskId}` });
-	for (const input of slices.queued) rows.push({ kind: "queued", key: `q:${input.id}`, id: input.id });
+	// Queued inputs show; a queued write is an entry waiting for a boundary, drawn once it is committed.
+	for (const input of slices.queued) {
+		if (input.mode !== "write") rows.push({ kind: "queued", key: `q:${input.id}`, id: input.id });
+	}
 	// A stopped run shows as the "Stopped" marker of its committed answer; any other failure as a notice here.
 	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy)
 		rows.push({ kind: "run-failed", key: `rf:${slices.failure.taskId}` });

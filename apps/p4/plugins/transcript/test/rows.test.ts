@@ -28,6 +28,7 @@ const result = (callId: string) =>
 	entry("pi.tool-result", {
 		role: "toolResult",
 		toolCallId: callId,
+		toolName: "bash",
 		content: [{ type: "text", text: "ok" }],
 		isError: false,
 	});
@@ -117,6 +118,24 @@ describe("committed rows", () => {
 		assert.notEqual(next[2], first[2], "the activity row (a result arrived)");
 		assert.equal(next[3], first[3], "x1's call row");
 		assert.notEqual(next[4], first[4], "x2's call row");
+	});
+});
+
+describe("a result whose call isn't loaded", () => {
+	// Astra, round 1 (must 7) and Opus S6: a result above the window's calls drew nothing.
+	it("is a call of its own, replaced (not doubled) once a page brings its call", () => {
+		id = 0;
+		const earlier = assistant([call("o1")], "toolUse");
+		const items: TranscriptItem[] = [{ kind: "earlier" }, result("o1"), user("thanks")];
+		const cache = new RowCache<Row>();
+		const calls = new CallCache();
+		const rows = committedRows(items, new Set(["act:o1"]), cache, calls);
+		assert.deepEqual(kinds(rows), ["edge", "activity", "call", "user"]);
+		const orphan = rows[2] as Extract<Row, { kind: "call" }>;
+		assert.deepEqual([orphan.call.id, orphan.call.name, orphan.call.result !== undefined], ["o1", "bash", true]);
+		const paged = committedRows([earlier, ...items.slice(1)], new Set(["act:o1"]), cache, calls);
+		assert.deepEqual(kinds(paged), ["edge", "activity", "call", "user"]);
+		assert.deepEqual((paged[2] as Extract<Row, { kind: "call" }>).call.args, { command: "ls" });
 	});
 });
 

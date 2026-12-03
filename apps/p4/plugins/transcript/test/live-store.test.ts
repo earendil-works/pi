@@ -87,3 +87,28 @@ describe("the live slices", () => {
 		assert.equal(live.get("slot:c1"), undefined);
 	});
 });
+
+describe("closing", () => {
+	// Astra, round 1 (must 9) and Opus M1: the last part leaving before the frame dropped what was pending, and the
+	// same documents coming back marked nothing: busy (or the run's end) never showed.
+	it("settles what is pending, both ways: a part coming back reads the newest slices", () => {
+		let frame: (() => void) | undefined;
+		const live = new LiveStore((flush) => {
+			frame = flush;
+			return () => {
+				frame = undefined;
+			};
+		});
+		const busy = { "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } };
+		live.set(busy);
+		live.close();
+		live.set(busy);
+		frame?.();
+		assert.equal(live.get("busy"), true);
+		const ended = { "pi.live": {} };
+		live.set(ended);
+		live.close();
+		live.set(ended);
+		assert.equal(live.get("busy"), false);
+	});
+});

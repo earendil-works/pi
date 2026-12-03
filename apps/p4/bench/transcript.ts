@@ -4,8 +4,10 @@
 // to 200 lines; 300 in a quick run), the probe's page in a headless Chromium at the phone's viewport with its CPU slowed
 // 4 times and at the desktop's unslowed. Measured, per viewport:
 // - opening: the page opened to the newest rows painted (targets 150 ms desktop, 400 ms phone);
-// - streaming at the end, 50 deltas a second: the page's script time per frame (targets: 4 ms desktop, 12 ms phone),
-//   its long tasks over 50 ms (target none), and the frames' intervals at the 95th percentile;
+// - streaming at the end, 50 deltas a second, one growing answer: the main thread's work per frame at the 95th
+//   percentile (from the frame's start to the first task after its rendering: the frame's callbacks, React's commit,
+//   style, layout and paint; targets 4 ms desktop, 12 ms phone), its long tasks over 50 ms (target none), and the
+//   frames' intervals at the 95th percentile;
 // - scrolling the fully loaded conversation from its end to its start at 3,000 px/s: the frames dropped (target at most
 //   5 % on the phone);
 // - the page's heap with every entry loaded, over an empty session's page (target at most 60 MiB);
@@ -39,12 +41,23 @@ const STREAMED = Array.from(
 	(_, i) => `Paragraph ${i}: the build failed because the theme moved, and two scripts still imported it.`,
 ).join("\n\n");
 
-/** Records long tasks (`window.longTasks`) and frames (`window.recordFrames`, `window.stopFrames`). */
+/**
+ * Records long tasks (`window.longTasks`) and frames (`window.recordFrames`, `window.stopFrames`): each frame's start
+ * (`frameTimes`) and its work (`frameWork`: from the frame's start to a task posted then, which runs once the frame's
+ * rendering is done).
+ */
 const LONG_TASKS = `(() => {
 	window.longTasks = 0;
 	new PerformanceObserver((list) => { window.longTasks += list.getEntries().filter((e) => e.duration > 50).length; }).observe({ type: "longtask" });
 	let recording = false;
-	window.recordFrames = () => { recording = true; const frame = (t) => { if (!recording) return; window.frameTimes.push(t); requestAnimationFrame(frame); }; requestAnimationFrame(frame); };
+	const after = new MessageChannel();
+	let started = 0;
+	after.port1.onmessage = () => window.frameWork.push(performance.now() - started);
+	window.recordFrames = () => {
+		recording = true; window.frameTimes = []; window.frameWork = [];
+		const frame = (t) => { if (!recording) return; window.frameTimes.push(t); started = performance.now(); after.port2.postMessage(0); requestAnimationFrame(frame); };
+		requestAnimationFrame(frame);
+	};
 	window.stopFrames = () => { recording = false; };
 })()`;
 
@@ -83,44 +96,41 @@ for (const [name, viewport, slowdown] of [
 			async (ctx) => (await ctx.get(TranscriptProbe, { session: deploy })).seed({ count: ENTRIES }, ctx),
 			context,
 		);
-		const open = async (id: string) => {
+		// Opened once `ready` holds: the newest answer drawn, or an empty conversation's start.
+		const open = async (id: string, ready: string) => {
 			const started = performance.now();
 			await world.page.open(`/probe?session=${id}`);
-			await browser.wait(`document.querySelector("[data-transcript-answer]") !== null`);
+			await browser.wait(`document.querySelector(${JSON.stringify(ready)}) !== null`);
 			await nextFrame(browser);
 			return performance.now() - started;
 		};
 		const openings: number[] = [];
-		for (let i = 0; i <= OPENINGS; i++) openings.push(await open(deploy));
+		for (let i = 0; i <= OPENINGS; i++) openings.push(await open(deploy, "[data-transcript-answer]"));
 		results.time(`${name}: opening, to the newest rows painted`, openings.slice(1), { cold: openings[0]! });
 
 		await browser.evaluate(LONG_TASKS);
-		const before = await scriptTime(browser);
-		await browser.evaluate("(window.frameTimes = [], window.recordFrames())");
+		await browser.evaluate("window.recordFrames()");
 		await world.page.server.host.root(async (ctx) => {
 			const probe = await ctx.get(TranscriptProbe, { session: deploy });
 			// 50 deltas a second: the probe writes as fast as it can, so the bench paces the calls.
+			// One growing answer: each call goes on from where the last one left the text.
 			const chunk = 10;
 			const at = Date.now();
+			let shown = 0;
 			for (let sent = 0; sent < DELTAS; sent += chunk) {
 				const started = performance.now();
-				await probe.stream(
-					{
-						text: STREAMED.slice(0, ((sent + chunk) * STREAMED.length) / DELTAS),
-						deltas: chunk,
-						commit: false,
-						at,
-					},
-					ctx,
-				);
+				const text = STREAMED.slice(0, Math.ceil(((sent + chunk) * STREAMED.length) / DELTAS));
+				await probe.stream({ text, deltas: chunk, commit: false, at, from: shown }, ctx);
+				shown = text.length;
 				await sleepUntil(started + (chunk * 1000) / 50);
 			}
 			await probe.busy({ on: false }, ctx);
 		}, context);
-		const frames = await browser.evaluate<number[]>("(window.stopFrames(), window.frameTimes)");
-		const script = (await scriptTime(browser)) - before;
-		results.time(`${name}: streaming at 50 deltas a second, script time per frame`, [
-			(script * 1000) / Math.max(frames.length, 1),
+		const { frames, work } = await browser.evaluate<{ frames: number[]; work: number[] }>(
+			"(window.stopFrames(), { frames: window.frameTimes, work: window.frameWork })",
+		);
+		results.time(`${name}: streaming at 50 deltas a second, the main thread's work per frame (p95)`, [
+			percentile(work, 0.95),
 		]);
 		results.count(`${name}: streaming, long tasks over 50 ms`, [await browser.evaluate<number>("window.longTasks")]);
 		results.time(`${name}: streaming, frame interval at the 95th percentile`, [percentile(intervals(frames), 0.95)]);
@@ -130,7 +140,7 @@ for (const [name, viewport, slowdown] of [
 		results.count(`${name}: scrolling end to start at 3,000 px/s, frames dropped (per 100)`, [dropped]);
 
 		const full = await heap(browser);
-		await open(empty);
+		await open(empty, "[data-transcript-edge='start']");
 		const bare = await heap(browser);
 		results.memory(`${name}: the page's heap with every entry loaded, over an empty session's`, [full - bare]);
 	} finally {
@@ -159,13 +169,6 @@ for (const [name, viewport, slowdown] of [
 }
 
 await results.write();
-
-/** The page's script time so far, in seconds (DevTools' performance metrics). */
-async function scriptTime(browser: Browser): Promise<number> {
-	await browser.call("Performance.enable");
-	const { metrics } = (await browser.call("Performance.getMetrics")) as { metrics: { name: string; value: number }[] };
-	return metrics.find(({ name }) => name === "ScriptDuration")?.value ?? 0;
-}
 
 /** The page's JS heap after a full collection, in bytes. */
 async function heap(browser: Browser): Promise<number> {

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
 import { answerOf } from "../content.ts";
 import { messages } from "../messages.ts";
+import type { ShownTracker } from "../shown.ts";
 import { Markdown } from "../stand-ins/markdown.tsx";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
@@ -18,7 +19,11 @@ export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; reado
 	const message = entry.model![0] as AssistantMessage;
 	const { text, thinking } = useMemo(() => answerOf(message), [message]);
 	const blocks = useMemo(() => blocksOf(text), [text]);
-	return <Answer blocks={blocks} text={text} thinking={thinking} at={message.timestamp} final={final} />;
+	// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
+	const { shown } = useTranscript();
+	return (
+		<Answer tracker={shown} blocks={blocks} text={text} thinking={thinking} at={message.timestamp} final={final} />
+	);
 }
 
 /** The answer being written, from the live slice (nothing once it is committed). */
@@ -39,8 +44,9 @@ export function StreamingRow() {
 	);
 }
 
-/** An answer's body and, when `final`, its footer; reports itself on screen to the transcript's tracker. */
+/** An answer's body and, when `final`, its footer; reports itself on screen to `tracker` when given one. */
 function Answer(props: {
+	readonly tracker?: ShownTracker;
 	readonly blocks: readonly Block[];
 	readonly text: string;
 	readonly thinking: string;
@@ -48,9 +54,9 @@ function Answer(props: {
 	readonly final: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { shown } = useTranscript();
+	const { tracker, at } = props;
 	const root = useRef<HTMLElement | null>(null);
-	useEffect(() => (root.current === null ? undefined : shown.watch(root.current, props.at)), [shown, props.at]);
+	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at)), [tracker, at]);
 	const time = t("time", props.at, Date.now());
 	return (
 		<Message.Root

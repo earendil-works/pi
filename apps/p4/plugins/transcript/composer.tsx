@@ -2,7 +2,7 @@
 // Enter sends and Shift+Enter adds a line (never while an input method composes: Elanor's rule); the text empties at
 // once, and a refused send comes back with its reason in a notice above the field, before what was written since; Stop
 // takes Send's place while the agent works for a holder with Stop and only while the field is empty, and Escape
-// stops. The draft lives in page state for the page's life, under its key. Its layout, focus and keyboard rules and
+// stops then too (not while something is written). The draft lives in page state for the page's life, under its key. Its layout, focus and keyboard rules and
 // drafts kept across reloads are ERNDL-1325's.
 
 import { type ComposerSubmitDetails, type ComposerValue, Composer as Elanor } from "@earendil-works/elanor-react";
@@ -50,8 +50,10 @@ export function ComposerField(props: ComposerProps) {
 				className={styles.panel}
 				data-composer=""
 				onKeyDown={(event) => {
-					// On bubbling: an open popup takes Escape first.
-					if (event.key !== "Escape" || event.defaultPrevented || latest.current.props.stop === undefined) return;
+					// On bubbling: an open popup takes Escape first. Stop's own rule: only while nothing is written.
+					const { props: now, value: written } = latest.current;
+					if (event.key !== "Escape" || event.defaultPrevented || now.stop === undefined) return;
+					if (toText(written).trim() !== "") return;
 					event.preventDefault();
 					stop();
 				}}
