@@ -2,7 +2,20 @@
 // of entries, a streaming answer through `pi.live`, a run going on, a queued input), so a page test drives the real
 // feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
 
-import { bool, defineEntry, defineThing, int, method, obj, opt, remote, Session, str } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	defineEntry,
+	defineThing,
+	int,
+	method,
+	obj,
+	oneOf,
+	opt,
+	remote,
+	Session,
+	str,
+} from "@earendil-works/p4/v1";
 
 /** A model provider whose one model answers only once its run is aborted (a run a test stops). */
 export const ProbeProvider = defineThing("transcript-probe.provider", {
@@ -56,6 +69,13 @@ export const TranscriptProbe = remote("transcript-probe.writer", {
 		slot: method(obj({ tool: str(), what: str(), status: str(), output: str() }), str()),
 		/** Appends a result of `tool` whose call no entry holds (as one whose call lies above a window). */
 		orphan: method(obj({ tool: str(), result: str() })),
+		/**
+		 * Appends a code mode call running `code` and its result listing the script's nested `calls` (each a tool's name,
+		 * its arguments' text and how it ended), as code mode's result details list them.
+		 */
+		script: method(
+			obj({ code: str(), calls: arr(obj({ name: str(), args: str(), status: oneOf("ok", "error", "cancelled") })) }),
+		),
 		/** Settles call `id` (from `slot`): its result appended, the slot and the run gone. */
 		settle: method(obj({ id: str(), result: str() })),
 	},

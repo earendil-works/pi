@@ -87,9 +87,17 @@ describe("the project kind", () => {
 			shared: true,
 			opensWith: null,
 		});
-		// Left out, the model is the nearest defaults' (Pi's: none).
+		// Left out, the model, shared and opensWith are the nearest defaults' (Pi's).
+		const pi = await until(
+			(await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context)).thing,
+			(id) => id !== "",
+			within("Pi's defaults", context),
+		);
+		const store = await s.n.host.get(DefaultsStore, {}, context);
+		const above = { model, location: null, shared: false, opensWith: "transcript.session" };
+		await store.set({ thing: pi, defaults: above }, context);
 		const plain = await defaultsOf(await make(Project.name, coding, "plain", { folder: "/plain" }));
-		assert.equal(plain.values?.model, null);
+		assert.deepEqual(plain.values, { ...above, location: { machine: await device(), folder: "/plain" } });
 	});
 
 	it("starts its sessions in its folder, and in the new one after its Edit holder changed it", async () => {
@@ -132,6 +140,7 @@ describe("the project kind", () => {
 		const person = { kind: "person", person: ann.id } as const;
 		const machine = await device();
 		await s.n.tick(s.n.pi, machine, person, "use", false);
-		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden");
+		// Refused at once by the machine rule (not only by the commit's requirement).
+		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
 	});
 });

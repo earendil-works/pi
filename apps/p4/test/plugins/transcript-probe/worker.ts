@@ -237,6 +237,29 @@ export default defineFacet((host, self) => {
 					);
 					return null;
 				},
+				script: async ({ code, calls }, ctx) => {
+					const id = `call-${now()}`;
+					await (await open(ctx)).durable.commit(async (tx) => {
+						await tx.appendEntry(AssistantEntry, MAIN, {
+							model: [answer("", now(), [{ id, name: "codemode", arguments: { code } }])],
+						});
+						await tx.appendEntry(ToolResultEntry, MAIN, {
+							model: [
+								{
+									role: "toolResult",
+									toolCallId: id,
+									toolName: "codemode",
+									content: [{ type: "text", text: "done" }],
+									details: { calls: calls.map((call, index) => ({ id: index + 1, ...call })) },
+									isError: false,
+									timestamp: Date.now(),
+								},
+							],
+							data: { diagnostics: [] },
+						});
+					}, ctx);
+					return null;
+				},
 				settle: async ({ id, result: output }, ctx) => {
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await result(tx, id, output, false);
