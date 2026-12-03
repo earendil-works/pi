@@ -2,11 +2,10 @@
 // registers the Selections its screens show (`Selections`, one contributor object per Selection,
 // `<selection>.selection`), and `SelectionList`, one list object per screen, admitted for a person present in its scope
 // (a Selection of thing kinds: an owner), its rows a Chord list (`self.list`) over the ordered member of its source
-// object (`SelectionSource`, one per screen). The source attaches to the World's view of the screen's key (registered
-// name, scope, the person, its `since`): the World's view of that key is shared by every screen with an equal key; its
-// rows are the cached records themselves, projected only for what a window shows (Chord's ordered source over the
-// owner's values). `since` re-points the screen's source (`point`), never a view another screen shares; it lives in the
-// source, so the page sends it again at every hold that becomes live (a restart begins at none).
+// object (`SelectionSource`, one per key: registered name, scope, the person and the screen's `since`, a param of the
+// list). The source attaches to the World's view of that key, shared by every screen with an equal key; its rows are the
+// cached records themselves, projected only for what a window shows (Chord's ordered source over the owner's values). A
+// screen whose `since` changes holds another list object (rare: a screen's `since` moves when its person asks).
 
 import {
 	type Admission,
@@ -18,7 +17,6 @@ import {
 	type FacetHost,
 	int,
 	local,
-	method,
 	type OrderedValueObserver,
 	type P4Principal,
 	SelectionList,
@@ -51,45 +49,35 @@ export function serveSelections(host: FacetHost<P4Principal>, selections: readon
 const PAGE = 50;
 
 /**
- * One screen's rows of a registered Selection, as `caller` sees it under `scope`: the World's view of its key,
- * re-pointed by `point` (its `since` changed).
+ * The rows of a registered Selection as `caller` sees it under `scope` from `since` on: the World's view of that key,
+ * one source for every screen asking it (each screen's list keeps its own windows over it).
  */
 const SelectionSource = local("things.selection-source", {
 	version: 1,
-	params: { view: str(), selection: str(), scope: str(), caller: str() },
-	members: {
-		rows: SelectionRowOrder,
-		point: method(int({ min: 0 })),
-	},
+	params: { selection: str(), scope: str(), caller: str(), since: int({ min: 0 }) },
+	members: { rows: SelectionRowOrder },
 });
 
 /** Serves `SelectionList` on `host` over its source object `SelectionSource`. */
 export function serveSelectionList(host: FacetHost<P4Principal>): void {
-	host.serve(SelectionSource, ({ selection, scope, caller }, self) => {
+	host.serve(SelectionSource, ({ selection, scope, caller, since }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended ends the attachment: the next store's handle attaches again.
 		self.retryOn(handles);
 		const of = callerOfKey(caller);
 		// The admission lets in persons only.
 		const person = of.kind === "person" ? of.person : "";
-		// Kept by hand, not as an input of `self.ordered(over, attach)`: a new input restarts the windows at a first page,
-		// while a re-pointed `since` keeps each window's end (target §14).
-		let since = 0;
-		/** The attachment now: what the windows project through and `point` re-points. */
+		/** The attachment now: what the windows project through. */
 		let hold: ViewHold | undefined;
 		return {
 			rows: self.ordered(
 				async (observer: OrderedValueObserver<Ref>, ctx) => {
-					const asked = since;
 					const attached = await attachToWorld(
 						handles,
-						(handle) => handle.view({ selection, person, scope, since: asked }, observer, ctx),
+						(handle) => handle.view({ selection, person, scope, since }, observer, ctx),
 						ctx,
 					);
 					hold = attached;
-					// Re-pointed while it attached: its value is the new key's (calls told before it resolved count for
-					// nothing; the value it resolves with is the one).
-					if (since !== asked) attached.point(since);
 					return {
 						value: attached.value,
 						detach: () => {
@@ -101,23 +89,14 @@ export function serveSelectionList(host: FacetHost<P4Principal>): void {
 				// Chord projects only while an attachment stands: the hold it resolved with.
 				{ project: (ref: Ref) => hold!.project(ref) },
 			),
-			point: async (next) => {
-				since = next;
-				hold?.point(since);
-				return null;
-			},
 		};
 	});
 	host.serve(
 		SelectionList,
-		({ view, selection, scope }, principal, _admitted, self) => {
-			const source = self.get(SelectionSource, { view, selection, scope, caller: callerKey(principal) });
+		({ selection, scope, since }, principal, _admitted, self) => {
+			const source = self.get(SelectionSource, { selection, scope, caller: callerKey(principal), since });
 			const list = self.list("rows", source.rows, { first: PAGE });
-			return {
-				list: list.value,
-				more: (ctx) => list.more(ctx),
-				since: (since, ctx) => source.point(since, ctx),
-			};
+			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
 		{ admit: admitSelection },
 	);

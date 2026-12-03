@@ -120,9 +120,6 @@ export type Befores = {
 /** What a spec that no longer resolves selects: nothing. */
 const NOTHING: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map(), texts: new Set() };
 
-/** No changes: the befores outside a commit's `apply`. */
-export const NO_BEFORES: Befores = { lines: new Map(), links: new Map(), things: new Map(), marks: new Map() };
-
 /** What joins the names of a place's path: below every character a name holds. */
 export const PATH_SEPARATOR = "\u0001";
 
@@ -209,7 +206,7 @@ export class View {
 	readonly #w: WorldReads;
 	#numbers: readonly NumberKey[] = [];
 	#text: TextSort | undefined;
-	since: number;
+	readonly since: number;
 	/** Its rows, in its order: the cached records themselves. */
 	rows: Ref[] = [];
 	/** Told each change as it is made (see the file's head). */
@@ -462,18 +459,6 @@ export class View {
 		if (known === undefined) this.#touched++;
 		else if (swap || !known.swap) return;
 		at.set(candidate.at, touch);
-	}
-
-	/** Moves `since` on: a later one only drops rows (each checked again), an earlier one builds again. */
-	setSince(since: number): void {
-		const earlier = since < this.since;
-		this.since = since;
-		if (earlier) {
-			this.build();
-			return;
-		}
-		for (const ref of this.rows) this.touch(candidateOf(ref), false);
-		this.settle(NO_BEFORES);
 	}
 
 	/**
@@ -1078,11 +1063,6 @@ function sameRefs(before: readonly Ref[], after: readonly Ref[]): boolean {
 function sameRow(a: Ref, b: Ref): boolean {
 	if (isLink(a)) return isLink(b) && a.thing === b.thing && a.workspace === b.workspace;
 	return !isLink(b) && a.workspace === b.workspace;
-}
-
-/** The candidate of a row a view holds. */
-function candidateOf(ref: Ref): Candidate {
-	return isLink(ref) ? { table: "link", thing: ref.thing, at: ref.workspace } : { table: "line", id: ref.workspace };
 }
 
 function isText(sort: Sort): sort is TextSort {

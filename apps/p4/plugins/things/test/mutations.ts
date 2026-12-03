@@ -4386,13 +4386,6 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
-		rule: "a source re-pointed while it attached resolves at the new key",
-		file: `${T}/selection-list.ts`,
-		find: "if (since !== asked) attached.point(since);",
-		replace: "",
-		tests: [`${T}/test/selection-list.test.ts`],
-	},
-	{
 		rule: "a container's place key is memoized for its viewer",
 		file: `${T}/world-view.ts`,
 		find: "return holds ? this.#w.pathNames(this.state, workspace) : undefined;",
@@ -4407,17 +4400,26 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/lists-page.test.ts`],
 	},
 	{
+		rule: "ERNDL-1476: a whole list's hold names its list (in a browser)",
+		file: `${T}/lists-page.ts`,
+		find: "const hold = useThingHold<WholeContract>(Type, params, LIST);",
+		replace: "const hold = useThingHold<WholeContract>(Type, params);",
+		tests: [`${T}/test/lists-page.test.ts`],
+		fails: "its follow went with its hold",
+	},
+	{
+		rule: "ERNDL-1476: a Selection's `since` is its list's param (in a browser)",
+		file: `${T}/lists-page.ts`,
+		find: "since: options.since ?? 0 },",
+		replace: "since: 0 },",
+		tests: [`${T}/test/lists-page.test.ts`],
+		fails: "a.rows.length === 30 && a.moreAfter === false",
+	},
+	{
 		rule: "the picker's agents read a first page at each query (in a browser)",
 		file: `${T}/lists-page.ts`,
 		find: '\t}, [ref, state, query]);\n\tif (hold.kind === "refused")',
 		replace: '\t}, [ref, state]);\n\tif (hold.kind === "refused")',
-		tests: [`${T}/test/lists-page.test.ts`],
-	},
-	{
-		rule: "useSelection sends its since and keep again at a hold live anew (in a browser)",
-		file: `${T}/lists-page.ts`,
-		find: "\t\t\tsent.current = undefined;\n\t\t\treturn;",
-		replace: "\t\t\treturn;",
 		tests: [`${T}/test/lists-page.test.ts`],
 	},
 	{

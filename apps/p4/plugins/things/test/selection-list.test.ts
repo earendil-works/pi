@@ -1,9 +1,9 @@
 // A registered Selection as a page lists it (`selection-list.ts`, `SelectionList`; target §14, "Selections"): a person
 // present in its scope holds a registered Selection by name (an unknown name, a caller not present, and a Selection of
 // things for anyone but an owner are denied); its rows carry the order as their own fields and every mark the viewer
-// has on them, the place key naming only the workspaces its viewer is present in; `since` re-points one screen (moved
-// in place when it holds the view alone, else onto the view of the new key: a view another screen shares never moves)
-// and is sent again at each hold live anew; a registration changed rebuilds its views, one gone holds nothing; a list's
+// has on them, the place key naming only the workspaces its viewer is present in; `since` is a param of the screen's
+// list (a later one drops what is older, an earlier one brings it back; screens with equal keys share one World view,
+// another `since` reads a view of its own); a registration changed rebuilds its views, one gone holds nothing; a list's
 // kept end is restored exactly after its objects restart, a mark and a rename having crossed it; a viewer's place keys
 // and mark copies go with its last view.
 
@@ -122,15 +122,20 @@ type Held = {
 	all(): Promise<SelectionRow[]>;
 };
 
-/** Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `view`, its list followed. */
+/** Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `view` from `since`, its list followed. */
 function holding(
 	principal: P4Principal,
-	{ selection, scope, view = "screen" }: { selection: string; scope: string; view?: string },
+	{
+		selection,
+		scope,
+		view = "screen",
+		since = 0,
+	}: { selection: string; scope: string; view?: string; since?: number },
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(SelectionList, { view, selection, scope }, { readyTimeout: 500 });
+			const ref = await ctx.get(SelectionList, { view, selection, scope, since }, { readyTimeout: 500 });
 			(await ref.list.watch(ctx)).start(async () => {});
 			await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
 			const rows = () => ref.list.value.rows;
@@ -186,57 +191,44 @@ describe("who holds a World view", () => {
 });
 
 describe("a screen's since", () => {
-	it("re-points one screen, live: a later since drops what is older, an earlier brings it back", async () => {
+	it("selects from its `since` on: a later one drops what is older, an earlier one brings it back", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
-		const old = await session(team, "Old", 10);
+		await session(team, "Old", 10);
 		await session(team, "New", 20);
-		await holding(ann.principal, { selection: Recent.name, scope: team }, async (held, ctx) => {
-			assert.deepEqual(names(held.rows()), ["New", "Old"]);
-			await held.ref.since(15, ctx);
-			assert.deepEqual(names(held.rows()), ["New"]);
-			await held.ref.since(5, ctx);
-			assert.deepEqual(names(held.rows()), ["New", "Old"]);
-			assert.ok(old);
-		});
+		for (const [since, shown] of [
+			[0, ["New", "Old"]],
+			[15, ["New"]],
+			[5, ["New", "Old"]],
+		] as const) {
+			await holding(ann.principal, { selection: Recent.name, scope: team, since }, async (held) => {
+				assert.deepEqual(names(held.rows()), shown);
+			});
+		}
 	});
 
-	it("moves a view one screen holds alone in place (splices), and moves a shared one never: the screen goes to the new key's view", async () => {
+	it("screens with equal keys share one World view; another since reads a view of its own, let go with its screen", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		for (let i = 0; i < 6; i++) await session(team, `S${i}`, 10 * i);
-		const source = { selection: Recent.name, person: ann.id, scope: team, since: 0 };
-		const told = (calls: OrderedValueCall<Ref>[]) => ({
-			advance: (call: OrderedValueCall<Ref>) => void calls.push(call),
-			end: () => {},
+		await holding(ann.principal, { selection: Recent.name, scope: team, since: 25, view: "one" }, async (one) => {
+			await holding(ann.principal, { selection: Recent.name, scope: team, since: 25, view: "two" }, async (two) => {
+				assert.equal(engine.views.held().views, 1);
+				assert.deepEqual(names(two.rows()), names(one.rows()));
+				await holding(
+					ann.principal,
+					{ selection: Recent.name, scope: team, since: 45, view: "three" },
+					async (three) => {
+						assert.equal(engine.views.held().views, 2);
+						assert.deepEqual([one.rows().length, three.rows().length], [3, 1]);
+					},
+				);
+			});
 		});
-		const first: OrderedValueCall<Ref>[] = [];
-		const one = (await engine.attachView(source, told(first)))!;
-		const alone = one.view;
-		assert.equal(engine.views.held().views, 1);
-		// Alone on it: the same view moved in place (its rows settled as any change), no other view opened.
-		one.point(25);
-		assert.deepEqual([one.view === alone, engine.views.held().views, one.value.length], [true, 1, 3]);
-		assert.ok(first.length > 0);
-		// Two screens on one key share it; one re-pointed goes to a view of its own, the other's rows stay.
-		const second: OrderedValueCall<Ref>[] = [];
-		const two = (await engine.attachView({ ...source, since: 25 }, told(second)))!;
-		assert.equal(engine.views.held().views, 1);
-		assert.equal(two.view, one.view);
-		first.length = 0;
-		two.point(45);
-		assert.equal(engine.views.held().views, 2);
-		assert.deepEqual([one.value.length, two.value.length, first.length], [3, 1, 0]);
-		assert.deepEqual(
-			second.map((call) => (call.kind === "value" ? call.ops[0]![0] : "failed")),
-			["r"],
+		await eventually(
+			() => engine.views.held().views,
+			(views) => views === 0,
 		);
-		// Back to the first's key: one view again, the second's let go of.
-		two.point(25);
-		assert.equal(engine.views.held().views, 1);
-		one.detach();
-		two.detach();
-		assert.deepEqual(engine.views.held(), { views: 0, viewers: 0, parties: 0, marks: 0, paths: 0 });
 	});
 });
 
@@ -287,51 +279,18 @@ describe("the order a row carries", () => {
 	});
 });
 
-describe("a screen re-pointed while its source attaches", () => {
-	it("resolves at the new key: a `since` sent while the World's view was being attached is the one its rows show", async (t: TestContext) => {
-		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team);
-		await session(team, "Old", 10);
-		await session(team, "New", 20);
-		await w.host.root(
-			async (ctx) => {
-				const ref = await ctx.get(
-					SelectionList,
-					{ view: "screen", selection: Recent.name, scope: team },
-					{ readyTimeout: 500 },
-				);
-				// The World attaching the source's first view: the screen's `since` arrives before that attachment resolves.
-				const attach = engine.attachView.bind(engine);
-				t.mock.method(engine, "attachView", async (...args: Parameters<typeof engine.attachView>) => {
-					const attached = await attach(...args);
-					await ref.since(15, ctx);
-					return attached;
-				});
-				(await ref.list.watch(ctx)).start(async () => {});
-				await until(ref.list, (list) => list?.rows.length === 1, within("the new key's rows", ctx));
-				assert.deepEqual(names(ref.list.value.rows), ["New"]);
-			},
-			context,
-			{ principal: ann.principal },
-		);
-	});
-});
-
 describe("a screen across its objects' restart", () => {
-	it("keeps its rows and its window's end when its `since` is sent again on the hold live anew", async () => {
+	it("keeps its rows and its window's end, its `since` a param its objects restart with", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		const ids: string[] = [];
 		for (let i = 0; i < 70; i++) ids.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
-		await holding(ann.principal, { selection: Recent.name, scope: team }, async (held, ctx) => {
+		await holding(ann.principal, { selection: Recent.name, scope: team, since: 9 }, async (held, ctx) => {
 			// Since 9: the 60 touched after it, by activity, every page loaded.
-			await held.ref.since(9, ctx);
 			assert.equal((await held.all()).length, 60);
-			// The things plugin reloaded: its source starts with none (all 70 recent to it) until the screen sends it
-			// again, as `useSelection` does at every hold that becomes live.
+			// The things plugin reloaded: its objects start again with their params, `since` among them.
 			await w.reload("@earendil-works/p4-things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
-			await held.ref.since(9, ctx);
 			await until(held.ref.list, (list) => list.rows.length === 60, within("the rows since", ctx));
 			assert.equal(held.ref.list.value.moreAfter, false);
 			assert.deepEqual(

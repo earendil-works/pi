@@ -294,14 +294,15 @@ export const ArchivedList = remote("things.archived-list", {
 /**
  * One screen's list of a registered Selection (`useSelection`; target §14, "Selections"): `selection` its registered
  * name, `scope` the workspace it is under, the viewer the caller (a person present in `scope`; a Selection of thing
- * kinds an owner's only; an unknown name denied), paged. Its `since` is the screen's, sent as a call and kept by its
- * source until the next: the time its `touchedSince` conditions compare with.
+ * kinds an owner's only; an unknown name denied), paged. `since` is the screen's (0: none), the time its `touchedSince`
+ * conditions compare with: a param, so the hold's first answer carries the rows it selects (a new `since` is another
+ * list object).
  */
 export const SelectionList = remote("things.selection-list", {
 	version: 1,
-	params: { view: str(), selection: str(), scope: str() },
+	params: { view: str(), selection: str(), scope: str(), since: int({ min: 0 }) },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(SelectionRow) },
-	methods: { more: method(), since: method(int({ min: 0 })) },
+	methods: { more: method() },
 });

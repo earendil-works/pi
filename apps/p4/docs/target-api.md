@@ -2384,7 +2384,7 @@ export const OtherSessions = defineSelection("coding.other-sessions", {
 });
 // server: registered while the plugin is installed (`Selections`, the first by plugin name wins a name)
 serveSelections(host, [OtherSessions]);
-// page: one list object per screen (`SelectionList { view, selection, scope }`), the viewer the caller
+// page: one list object per screen (`SelectionList { view, selection, scope, since }`), the viewer the caller
 const rows = useSelection(OtherSessions, { under: project, since });   // PagedHold<SelectionRow>
 ```
 
@@ -2396,10 +2396,10 @@ const rows = useSelection(OtherSessions, { under: project, since });   // PagedH
 - **Who holds one:** a person present in `under`; a Selection of a name no plugin registers is denied
   (`selectionUnknown`), and so is one whose kinds may select thing kinds for anyone but an owner (`selectionOwners`:
   anyone else's things are a workspace's lists).
-- **`since` is the screen's,** sent as a call (`SelectionList.since(n)`) and kept by the screen's source until the
-  next; `useSelection` sends it whenever it changes and again at every hold that becomes live (its source starts with
-  none after a restart). There is no list of kept ids: a screen that also shows rows it has open (a session's tab)
-  merges them with the Selection's rows itself.
+- **`since` is the screen's,** a param of its list (`0`: none), so the hold's first answer carries the rows it selects
+  (the hold names its list); a screen whose `since` changes (rare: its person moves it) holds another list object, and
+  screens with equal keys share the World's view of that key. There is no list of kept ids: a screen that also shows
+  rows it has open (a session's tab) merges them with the Selection's rows itself.
 - **A row** (`SelectionRow`) is `{ id, kind, name, parent, touchedAt, attention, summary, marks, g, m1, n1, s1, m2,
   n2, s2, t }`: its id (a link's `<thing>@<workspace>`), its kind and name, the workspace it sits in (`parent`), its
   facts, its summary in its kind's current shape, the marks the viewer has stored on it, and its place in the order as

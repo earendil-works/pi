@@ -104,10 +104,11 @@ describe("a Selection written with tokens and helpers", () => {
 		// @ts-expect-error: a Selection keeps nothing by id; the page merges its open rows itself.
 		const kept = () => defineSelection("test.kept", { kinds: "all", depth: "here", where: { op: "kept" }, sort: [] });
 		assert.throws(kept);
-		// A screen's list has `since` and `more`, no `keep` (a type test: `true` would not type-check).
+		// A screen's list has `more`, no `keep`, and `since` is its param, no method (a type test: `true` would not
+		// type-check).
 		const keep: "keep" extends keyof Reference<typeof SelectionList> ? true : false = false;
-		const since: "since" extends keyof Reference<typeof SelectionList> ? true : false = true;
-		assert.deepEqual([keep, since], [false, true]);
+		const since: "since" extends keyof Reference<typeof SelectionList> ? true : false = false;
+		assert.deepEqual([keep, since], [false, false]);
 	});
 
 	it("refuses a name that is no <plugin>.<selection> and a sort breaking the rule", () => {

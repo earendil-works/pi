@@ -1,8 +1,8 @@
 // The World's views (`world-views.ts`, `world-view.ts`; target §14, "Views"), against two oracles: after every one of
 // hundreds of random commits of every kind (a session made or removed, people put in and taken out, hides, a workspace
 // made private, facts and summaries for one session or many at once, what no view reads, marks, group memberships,
-// renames, a board linked or an owner's tick withheld, a project or a session archived and restored, the screen's
-// `since` moved), every open view's rows equal a view built afresh over the same caches by a fresh World
+// renames, a board linked or an owner's tick withheld, a project or a session archived and restored), every open
+// view's rows equal a view built afresh over the same caches by a fresh World
 // (nothing memoized) and are the current records, and the lines a view without `where` holds are those the reference
 // model (`reference.ts`, reading the store's file) lets its viewer into. Then counted cases: a fact asks only the views
 // that can hold its row, a mark only its person's; a chain of commits with no event between them leaves no view stale;
@@ -184,7 +184,7 @@ describe("the views against a fresh build and the reference", () => {
 			const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
 			const chance = (p: number) => random() < p;
 			let now = 1000;
-			let since = 0;
+			const since = 0;
 			const sessions: string[] = [];
 			// Each session's and project's parent (Coding's projects; a session's container).
 			const parents = new Map<string, string>(PROJECTS.map((project) => [project, "coding"]));
@@ -417,11 +417,6 @@ describe("the views against a fresh build and the reference", () => {
 					if (thing === undefined) return;
 					await archive(parents.get(thing)!, thing, true);
 					archives++;
-				},
-				// The screen moves `since` on.
-				async () => {
-					since = now - 30 - Math.floor(random() * 30);
-					for (const view of open.values()) if (view.spec.since !== undefined) world.views.moveSince(view, since);
 				},
 			];
 			// The commits made, by their place in `commits`: a failure names them, to replay.

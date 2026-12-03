@@ -11,7 +11,7 @@
 
 import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
@@ -168,45 +168,21 @@ export function useArchived(workspace: string, options: ListScreen = {}): PagedH
 }
 
 /**
- * A registered Selection's rows as the caller sees them under `under` (`SelectionList`, sending its name), paged: its
- * screen's `since` (0 when left out), sent as a call whenever it changes and again whenever the hold is live after it
- * was not (its source keeps it, and a new one begins at none): only when it differs from none. The page merges the rows
- * it keeps open (its open sessions) with these itself.
+ * A registered Selection's rows as the caller sees them under `under` (`SelectionList`, sending its name), paged, from
+ * its screen's `since` (0 when left out: none) on; the hold names its list, so its first answer carries the rows. A new
+ * `since` holds another list object. The page merges the rows it keeps open (its open sessions) with these itself.
  */
 export function useSelection(
 	selection: Pick<Selection, "name">,
 	options: { readonly under: string; readonly since?: number } & ListScreen,
 ): PagedHold<SelectionRow> {
 	const view = useView(options);
-	// No `follow`: its `since` is a call that keeps each window's end, so the list is read once it went (after the first
-	// answer), never before at none.
-	const hold = useThingHold<typeof SelectionList>(SelectionList, {
-		view,
-		selection: selection.name,
-		scope: options.under,
-	});
-	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	// The reference's state as the hold read it: live again after it was not (a reconnect, a rebind) is a hold whose
-	// source may be new (Chord's live state is one object, so the step through another state is what tells it).
-	const state = hold.kind === "ready" ? hold.state : undefined;
-	const since = options.since ?? 0;
-	// What the source of the hold live now was sent; none while it is not live.
-	const sent = useRef<number | undefined>(undefined);
-	useEffect(() => {
-		if (ref === undefined || state?.kind !== "live") {
-			sent.current = undefined;
-			return;
-		}
-		// A hold live anew reads a source that has none (0): sent again when it differs.
-		const known = sent.current ?? 0;
-		sent.current = since;
-		if (known === since) return;
-		// Never cancelled: each value sent is the screen's until the next (a call cut off would leave the source behind).
-		ref.since(since, BACKGROUND_CONTEXT).catch((error: unknown) =>
-			reportError("things: a Selection's screen failed to follow", error, BACKGROUND_CONTEXT),
-		);
-	}, [ref, state, since]);
-	return pagedHoldOf<SelectionRow>(hold, useWatch(ref?.list));
+	const hold = useThingHold<typeof SelectionList>(
+		SelectionList,
+		{ view, selection: selection.name, scope: options.under, since: options.since ?? 0 },
+		LIST,
+	);
+	return pagedHoldOf<SelectionRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
 }
 
 /**
