@@ -3,7 +3,7 @@
 // outbox, drafts, uploads, session screens) stayed behind: a wiring layer renders `ConversationPane` with the
 // transcript's items and callbacks.
 
-import { Button, CopyButton, Message as ElanorMessage, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, CopyButton, Heading, Message, Prose, SkeletonText, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	ArrowDownwardIcon,
 	AutorenewIcon,
@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/p3/v1/web";
 import {
 	createContext,
+	Fragment,
 	memo,
 	type ReactElement,
 	type ReactNode,
@@ -45,7 +46,6 @@ import {
 	Markdown,
 	type MarkdownComponents,
 	Marker,
-	Message,
 	Notice,
 	ScrollArea,
 	SelectionMenu,
@@ -116,7 +116,7 @@ export function ActionTip({ label, children }: { label: string; children: ReactE
 }
 
 /**
- * A press on an action of a message's foot leaves the focus where it is (the composer: on a phone the keyboard stays
+ * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
  * up, which a copy closed), and the button does not keep it, nor look pressed after it. Both the pointer's press and
  * the mouse's: iOS moves the focus at the mouse event it makes after a tap, which a pointer's leaves alone.
  */
@@ -192,7 +192,7 @@ function PersonMessage({ message, reader, said }: { message: SaidMessage; reader
 	const sent = said.kind === "sent" && said.at !== undefined && Number.isFinite(said.at) ? time(said.at) : undefined;
 	const note = said.kind === "sent" ? said.note : said.note === undefined ? undefined : labels.queued(said.note);
 	return (
-		<ElanorMessage.Root
+		<Message.Root
 			align={own ? "end" : "start"}
 			pending={said.kind === "queued"}
 			time={sent?.label}
@@ -200,36 +200,36 @@ function PersonMessage({ message, reader, said }: { message: SaidMessage; reader
 			aria-label={own ? labels.you : undefined}
 			aria-roledescription={labels.role}
 		>
-			<ElanorMessage.Bubble className={styles.bubble}>
+			<Message.Bubble className={styles.bubble}>
 				{sender.kind === "reader" || PlacedSenderLine === undefined ? null : <PlacedSenderLine sender={sender} />}
 				{/* PORT: whole pictures, as p2 Elanor had them, until max-roam takes the shared `MessagePictures`. */}
 				{message.images.length === 0 ? null : <MessageImages images={message.images} />}
 				{/* Show more is forgotten when VirtualList draws the row again (owner, D7: ERNDL-1471). */}
-				<ElanorMessage.Text showMoreLabel={labels.showMore} showLessLabel={labels.showLess}>
+				<Message.Text showMoreLabel={labels.showMore} showLessLabel={labels.showLess}>
 					<SaidText text={message.text} />
 					{/* PORT: a line of names until files are chips in the text (the Chip spec). */}
 					{message.files.length === 0 ? null : <p className={styles.files}>{message.files.join(", ")}</p>}
-				</ElanorMessage.Text>
+				</Message.Text>
 				{sent === undefined ? null : (
-					<ElanorMessage.Info>
+					<Message.Info>
 						{/* Room for the "Not sent yet" clock on the reader's own, so the time does not shift when it goes. */}
-						{own ? <ElanorMessage.Status /> : null}
-						<ElanorMessage.Time dateTime={sent.dateTime} />
-					</ElanorMessage.Info>
+						{own ? <Message.Status /> : null}
+						<Message.Time dateTime={sent.dateTime} />
+					</Message.Info>
 				)}
-			</ElanorMessage.Bubble>
+			</Message.Bubble>
 			{/* Edit takes it back into the composer, to change or delete it before the run takes it. */}
 			{said.kind === "queued" && own && said.onEdit !== undefined ? (
-				<ElanorMessage.Actions className={styles.queuedActions}>
+				<Message.Actions className={styles.queuedActions}>
 					<ActionTip label="Edit">
 						<IconButton size="medium" aria-label="Edit" onClick={said.onEdit}>
 							<EditIcon />
 						</IconButton>
 					</ActionTip>
-				</ElanorMessage.Actions>
+				</Message.Actions>
 			) : null}
-			{note === undefined ? null : <ElanorMessage.Footer>{note}</ElanorMessage.Footer>}
-		</ElanorMessage.Root>
+			{note === undefined ? null : <Message.Footer>{note}</Message.Footer>}
+		</Message.Root>
 	);
 }
 
@@ -247,7 +247,7 @@ function SaidText({ text }: { text: string }) {
 			<Markdown key={index} text={part.text} components={messageMarkdown} breaks />
 		) : (
 			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
-			<ElanorMessage.Quote key={index}>{plainText(part.text)}</ElanorMessage.Quote>
+			<Message.Quote key={index}>{plainText(part.text)}</Message.Quote>
 		),
 	);
 }
@@ -410,7 +410,8 @@ function AnswerEnding({
 
 /**
  * Below an answer the agent wrote and finished, one line: what can be done with it (copy its Markdown, reply quoting
- * it), each saying so in a tooltip, and when it was sent.
+ * it), each saying so in a tooltip, and when it was sent. Chat's own, not Elanor's `Message.Footer`: the answer is
+ * not a Message (owner, D8; Max's Message spec: "For the agent's answer: use Markdown instead").
  */
 function AnswerFoot({
 	item,
@@ -425,8 +426,8 @@ function AnswerFoot({
 	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
 	const time = Number.isFinite(at) ? format(at) : undefined;
 	return (
-		<Message.Foot className={styles.answerFoot}>
-			<Message.Actions>
+		<div className={styles.answerFoot}>
+			<div className={styles.answerActions}>
 				{/* Named for the answer: a code block in it has a copy button of its own. */}
 				<ActionTip label="Copy answer">
 					<CopyButton
@@ -452,13 +453,13 @@ function AnswerFoot({
 						</IconButton>
 					</ActionTip>
 				)}
-			</Message.Actions>
+			</div>
 			{time === undefined ? null : (
-				<Message.Time className={styles.answerTime} dateTime={time.dateTime}>
+				<time className={styles.answerTime} dateTime={time.dateTime}>
 					{time.label}
-				</Message.Time>
+				</time>
 			)}
-		</Message.Foot>
+		</div>
 	);
 }
 
@@ -474,7 +475,8 @@ function NoteView({ item, quoting }: { item: Extract<ChatItem, { type: "text" }>
 
 /**
  * The agent's own prose (an answer, or a note between its steps), with a menu of its own at a right click on it
- * (`AgentTextMenu` around the transcript): for the text selected in it, or for all of it.
+ * (`AgentTextMenu` around the transcript): for the text selected in it, or for all of it. Markdown in an article of
+ * its own, not a Message (owner, D8): a Message is what was said to the model.
  */
 function AgentText({
 	ref,
@@ -493,7 +495,8 @@ function AgentText({
 }) {
 	return (
 		<SelectionMenu.Trigger
-			render={<Message.Root ref={ref} from="assistant" className={className} />}
+			render={<article ref={ref} />}
+			className={className === undefined ? styles.agentText : `${styles.agentText} ${className}`}
 			items={(selection) => <AgentTextItems selection={selection} text={text} answer={answer} quoting={quoting} />}
 		>
 			<Markdown text={text} components={messageMarkdown} breaks />
@@ -699,37 +702,40 @@ export function disclosureTime(): number {
 /** A message waiting for its turn while the agent works: the server's queued input, keyed for its row. */
 export type Queued = QueuedMessage & { readonly key: string };
 
-/** A message of the conversation that stands in the transcript's place while it loads: its lines' lengths. */
-type LoadingRow = { readonly from: "user" | "assistant"; readonly lines: readonly string[] };
+/**
+ * A conversation in its simplest shape, for the transcript's place while it loads: a question of one line, then an
+ * answer of this many lines, three times. The last rows are the ones in view (the transcript opens at its end), so it
+ * ends with an answer.
+ */
+const LOADING_ANSWERS = [3, 4, 3] as const;
 
 /**
- * A conversation in its simplest shape, for the transcript's place while it loads: a question of one line, an answer
- * of a few, three times. The last rows are the ones in view (the transcript opens at its end), so it ends with an
- * answer.
+ * The transcript while it loads: the shapes of a conversation, filling the room above the composer from its lower
+ * end, as the loaded transcript will. A question is a loading bubble at the end side, hanging out as a sent one does
+ * (`hangEnd`); an answer is lines of text across the column, not a bubble (owner, D5; Max's Message spec: "For a
+ * conversation that is still loading: use Skeleton instead").
  */
-const LOADING_ROWS: readonly LoadingRow[] = [
-	{ from: "user", lines: ["24ch"] },
-	{ from: "assistant", lines: ["100%", "90%", "57%"] },
-	{ from: "user", lines: ["44ch"] },
-	{ from: "assistant", lines: ["100%", "96%", "88%", "41%"] },
-	{ from: "user", lines: ["30ch"] },
-	{ from: "assistant", lines: ["100%", "92%", "64%"] },
-];
-
-/**
- * The transcript while it loads: the shapes of a conversation (bubbles at the end side, a few lines of answer
- * between them), filling the room above the composer from its lower end, as the loaded transcript will.
- */
-export const TranscriptSkeleton = memo(function TranscriptSkeleton({ ref }: { ref?: Ref<HTMLOutputElement> }) {
+export const TranscriptSkeleton = memo(function TranscriptSkeleton({ ref }: { ref?: Ref<HTMLDivElement> }) {
 	return (
-		<output ref={ref} className={styles.loading} aria-label="Loading the conversation">
-			{LOADING_ROWS.map((row, index) => (
+		// A progress bar, not a live region: Elanor's skeletons are hidden from assistive technology, and "Loading…"
+		// is no announcement (the viewport says it is busy instead).
+		<div ref={ref} className={styles.loading} role="progressbar" aria-label="Loading the conversation">
+			{LOADING_ANSWERS.map((lines, index) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: the rows are a fixed list.
-				<div key={index} className={styles.row}>
-					<Message.Skeleton from={row.from} paragraphs={[row.lines]} />
-				</div>
+				<Fragment key={index}>
+					<div className={`${styles.row} ${styles.hangEnd}`}>
+						<Message.Skeleton align="end" lines={1} />
+					</div>
+					<div className={styles.row}>
+						<Prose>
+							<Text>
+								<SkeletonText lines={lines} />
+							</Text>
+						</Prose>
+					</div>
+				</Fragment>
 			))}
-		</output>
+		</div>
 	);
 });
 
@@ -855,7 +861,7 @@ export const ConversationPane = memo(function ConversationPane({
 	// lasts. The skeleton leaves from outside the scrolled content: the transcript opens at its end, and would take
 	// it out of view.
 	const area = useRef<HTMLDivElement>(null);
-	const skeleton = useRef<HTMLOutputElement>(null);
+	const skeleton = useRef<HTMLDivElement>(null);
 	const stood = useRef<Place>(undefined);
 	// The skeleton shows only for a transcript that has been loading for a moment: one read from this device, or
 	// answered at once, just appears, with neither skeleton nor fade.
@@ -902,7 +908,12 @@ export const ConversationPane = memo(function ConversationPane({
 	return (
 		<AgentTextMenu>
 			<ScrollArea.Root ref={area} className={styles.transcript}>
-				<ScrollArea.Viewport className={styles.viewport} role="region" aria-label={title || "Conversation"}>
+				<ScrollArea.Viewport
+					className={styles.viewport}
+					role="region"
+					aria-label={title || "Conversation"}
+					aria-busy={waiting || undefined}
+				>
 					{/* The column may be narrower than its longest word, which wraps. */}
 					<ScrollArea.Content
 						className={styles.column}

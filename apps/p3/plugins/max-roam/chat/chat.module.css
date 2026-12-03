@@ -97,7 +97,8 @@
 /*
  * A message said to the model (`PersonMessage`) hangs out of the column at its side as far as the composer's frame
  * (`--chat-hang`), so its bubble's edge is the frame's. Set by class on `Message.Root`, not by an `article[data-align]`
- * rule: an answer is an `article` too, and every Root has a `data-align`.
+ * rule: an answer is an `article` too, and every Root has a `data-align`. A loading one (`TranscriptSkeleton`) takes
+ * it on its row: `Message.Skeleton` passes `className` to the bubble, not to the Root.
  */
 .hangEnd {
 	margin-inline-end: calc(-1 * var(--chat-hang));
@@ -213,13 +214,19 @@
 	flex-direction: column;
 	justify-content: flex-end;
 	min-block-size: 0;
+	/* Room for the hanging bubbles (`hangEnd`) at the end side, inside `overflow: hidden` and the mask. */
+	margin-inline-end: calc(-1 * var(--chat-hang));
+	padding-inline-end: var(--chat-hang);
 	overflow: hidden;
 	mask-image: linear-gradient(transparent, #000 35%);
+	/* `useLoading` already waits before the skeleton shows: Elanor's skeletons must not wait again (nor its fading
+	   copy, a fresh mount, hide its lines). */
+	--semantic-duration-loading-delay: 0s;
 }
 
 /*
- * What was loading arrives. In the transcript, the skeleton fades out where it stood (`leaving`, placed by web.tsx
- * over the transcript's area) while the messages fade in under it (`arriving`), so one picture turns into the other
+ * What was loading arrives. In the transcript, the skeleton fades out where it stood (`leaving`, placed by
+ * `ConversationPane` over the transcript's area) while the messages fade in under it (`arriving`), so one picture turns into the other
  * instead of being swapped; below the composer, a name or figure fades in where its skeleton was (`arrived`). In
  * Elanor's `fade.content` (twice a control's fade): slow enough to be seen as a change, not as a flicker. Also where
  * the reader prefers reduced motion: a fade moves nothing (Elanor's fades keep their time then).
@@ -235,6 +242,11 @@
 	animation-fill-mode: forwards;
 }
 
+/* `leaving` takes the skeleton's measured box, which already includes the hang room: no second widening. */
+.leaving > .loading {
+	margin-inline-end: 0;
+}
+
 .arriving,
 .arrived {
 	animation-name: arrive;
@@ -243,14 +255,105 @@
 	animation-fill-mode: backwards;
 }
 
-/* Below an answer (`Message.Foot`): its icons stand where the wheels' icons stand. */
-.answerFoot {
-	margin-inline-start: var(--chat-icon-start);
+/*
+ * The agent's prose (`AgentText`). Elanor sets paragraphs and headings to `text-wrap: pretty`, which Safari applies to
+ * the whole paragraph (lines end early, and a streaming answer's lines shift); Chromium only mends the last lines.
+ * `overflow-wrap: anywhere` breaks a long word or address instead of widening the column, also in parts that inherit
+ * it (a table's cells).
+ */
+.agentText {
+	overflow-wrap: anywhere;
 }
 
-/* An answer's time lines up with the wheels' run times (`--chat-time-inset`). */
+.agentText :is(p, h1, h2, h3, h4, h5, h6) {
+	text-wrap: wrap;
+}
+
+/*
+ * Below an answer (`AnswerFoot`): actions at the start, under the wheels' icons; time at the end. 16px above to the
+ * icons, so the line reads as the answer's foot, not its last line (the button is 4px taller than its icon at either
+ * end).
+ */
+.answerFoot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-start: var(--semantic-dimension-space-padding-large);
+	margin-inline-start: var(--chat-icon-start);
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* Icons 8px apart, one small group: the gap subtracts what each button adds around its icon, so the buttons touch. */
+.answerActions {
+	/* `IconButton`'s `quiet` icon size; the touch targets' overhang is measured from it. */
+	--answer-icon: var(--semantic-dimension-size-x-small);
+	--answer-action-gap: var(--semantic-dimension-space-gap-small);
+
+	display: flex;
+	align-items: center;
+	gap: calc(var(--answer-action-gap) - (var(--semantic-dimension-size-small) - var(--answer-icon)));
+}
+
+/* The time lines up with the wheels' run times (`--chat-time-inset`). */
 .answerTime {
 	margin-inline-end: calc(var(--chat-time-inset) - var(--chat-hang));
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+/*
+ * On a touch screen the targets (a finger's size) are much larger than the icons: they overlap each other and hang
+ * over the line's ends and the room above and below, so the icons stand as close as with a mouse, the first at the
+ * line's start.
+ */
+@media (pointer: coarse) {
+	.answerFoot {
+		margin-block-start: var(--semantic-dimension-space-gap-medium);
+	}
+
+	/* Icons at the interface's size (20px): a quiet button's 16px read as too small under a finger. */
+	.answerActions {
+		--answer-icon: var(--semantic-dimension-size-icon);
+		--answer-overhang: calc((var(--answer-icon) - var(--semantic-dimension-size-x-large)) / 2);
+
+		gap: 0;
+		margin-block: var(--answer-overhang);
+		margin-inline-start: var(--answer-overhang);
+	}
+
+	.answerActions svg {
+		inline-size: var(--answer-icon);
+		block-size: var(--answer-icon);
+	}
+
+	.answerActions > * + * {
+		margin-inline-start: calc(2 * var(--answer-overhang) + var(--answer-action-gap));
+	}
+
+	/*
+	 * Where two targets overlap, each is cut off halfway between their icons (a cut element is not hit there): a tap
+	 * goes to the nearer icon. Uncut, the later button lay over the earlier's icon, and a tap on Copy replied.
+	 */
+	.answerActions > * {
+		--answer-action-cut: calc(
+			(var(--semantic-dimension-size-x-large) - var(--answer-icon) - var(--answer-action-gap)) /
+			2
+		);
+	}
+
+	.answerActions > :not(:first-child) {
+		clip-path: inset(-100vh 0 -100vh var(--answer-action-cut));
+	}
+
+	.answerActions > :not(:last-child) {
+		clip-path: inset(-100vh var(--answer-action-cut) -100vh 0);
+	}
+
+	.answerActions > :not(:first-child, :last-child) {
+		clip-path: inset(-100vh var(--answer-action-cut));
+	}
 }
 
 /*
