@@ -1,67 +1,102 @@
-// The page's script time per frame from a CPU profile (`bench/support/frame-script.ts`), against a fixed profile of
-// three 60 Hz frames sampled every millisecond: script samples count up to the next sample, split at a frame's edge;
-// idle, the browser's own work and the tree's top count nothing; the collector counts; a sample whose next one was
-// recorded earlier counts nothing; a profile without samples is frames of 0.
+// The page's script time per drawn frame from a CPU profile (`bench/support/frame-script.ts`), against fixed profiles:
+// script samples count up to the next sample, inside the frames the page drew (from one frame's start to the next),
+// also when the profile starts out of phase with them (Astra's case: a 6 ms update inside one frame reads 6 ms, not two
+// halves); idle, the browser's own work, the tree's top and the clock's mark count nothing; the collector counts; a
+// sample recorded out of order never counts the same time twice; only the frames within the profile count; the page's
+// clock placed on the profile's by the mark.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type CpuProfile, scriptPerFrame } from "../support/frame-script.ts";
+import { CLOCK_MARK, type CpuProfile, pageClock, scriptPerFrame } from "../support/frame-script.ts";
 
-/** The profile's nodes: the top, the browser's work, idle, a script function, the collector. */
+/** The profile's nodes: the top, the browser's work, idle, a script function, the collector, the clock's mark. */
 const NODES = [
 	{ id: 1, callFrame: { functionName: "(root)" } },
 	{ id: 2, callFrame: { functionName: "(program)" } },
 	{ id: 3, callFrame: { functionName: "(idle)" } },
 	{ id: 4, callFrame: { functionName: "flush" } },
 	{ id: 5, callFrame: { functionName: "(garbage collector)" } },
+	{ id: 6, callFrame: { functionName: CLOCK_MARK } },
 ];
 
-/** A profile of 50 ms (three frames) with one sample each millisecond, sample `i` at `i` ms being `nodeAt(i)`. */
-function profile(nodeAt: (ms: number) => number): CpuProfile {
-	const samples = Array.from({ length: 50 }, (_, ms) => nodeAt(ms));
+/** A 60 Hz frame, in microseconds. */
+const FRAME = 1_000_000 / 60;
+
+/** A profile of `ms` milliseconds sampled every `step` µs from 0, the sample at `t` µs being `nodeAt(t)`. */
+function profile(ms: number, step: number, nodeAt: (t: number) => number): CpuProfile {
+	const samples = Array.from({ length: (ms * 1000) / step }, (_, i) => nodeAt(i * step));
 	return {
 		nodes: NODES,
 		startTime: 0,
-		endTime: 50_000,
+		endTime: ms * 1000,
 		samples,
-		timeDeltas: samples.map((_, i) => (i === 0 ? 0 : 1000)),
+		timeDeltas: samples.map((_, i) => (i === 0 ? 0 : step)),
 	};
 }
 
 /** `frames` rounded to a microsecond. */
 const rounded = (frames: readonly number[]) => frames.map((ms) => Math.round(ms * 1000) / 1000);
 
-describe("script time per frame", () => {
-	it("counts script samples to the next sample, split at the frames' edges; idle, program and root count nothing", () => {
-		// Frame 0 [0, 16.7 ms): 4 ms of script, then idle. Frame 1: the browser's work, and the sample at 33 ms (script)
-		// from 33 to 33.3 ms. Frame 2 [33.3, 50 ms): the rest of that sample (0.667 ms), 10 ms of script, 2 ms of the
-		// collector, then idle.
+describe("script time per drawn frame", () => {
+	it("counts a frame's script whatever the profile's phase: a 6 ms update inside one frame is 6 ms (Astra)", () => {
+		// Frames start at 8.33 ms and every 16.67 ms; a 6 ms update from 13.7 ms and every 100 ms; sampled every 100 µs.
+		const starts = Array.from({ length: 60 }, (_, i) => FRAME / 2 + i * FRAME);
 		const frames = scriptPerFrame(
-			profile((ms) => {
+			profile(1000, 100, (t) => (t % 100_000 >= 13_700 && t % 100_000 < 19_700 ? 4 : 3)),
+			starts,
+		);
+		const p95 = frames.toSorted((a, b) => a - b)[Math.floor(frames.length * 0.95)]!;
+		assert.equal(Math.round(p95 * 1000) / 1000, 6);
+		assert.equal(Math.round(frames.reduce((a, b) => a + b, 0) * 1000) / 1000, 60, "ten updates of 6 ms, none twice");
+	});
+
+	it("counts script to the next sample, split at the frames' edges, a long frame as one; idle, program, root and the mark count nothing", () => {
+		// Frames [0, 10), [10, 30) (a long one), [30, 40) ms; one sample a millisecond. Frame 0: 4 ms of script, then the
+		// mark. Frame 1: the browser's work, the top, then 1 ms of script from 29 ms. Frame 2: 3 ms more of that script,
+		// 2 ms of the collector, then idle.
+		const frames = scriptPerFrame(
+			profile(40, 1000, (t) => {
+				const ms = t / 1000;
 				if (ms < 4) return 4;
-				if (ms < 17) return 3;
-				if (ms < 33) return ms === 20 ? 1 : 2;
-				if (ms < 44) return 4;
-				if (ms < 46) return 5;
+				if (ms < 10) return 6;
+				if (ms < 29) return ms === 20 ? 1 : 2;
+				if (ms < 33) return 4;
+				if (ms < 35) return 5;
 				return 3;
 			}),
+			[0, 10_000, 30_000, 40_000],
 		);
-		assert.deepEqual(rounded(frames), [4, 0.333, 12.667]);
+		assert.deepEqual(rounded(frames), [4, 1, 5]);
 	});
 
-	it("counts nothing for a sample whose next one was recorded earlier (a negative delta)", () => {
-		// Script at 5 ms to the next sample at 7 ms; script at 7 ms whose next sample came at 6 ms; idle at 6 ms.
-		const frames = scriptPerFrame({
+	it("never counts the same time twice for a sample recorded out of order (Astra)", () => {
+		// Script at 0, 5 and 4 ms (out of order), idle at 10 ms: in time order 0, 4, 5, 10, so 10 ms of script.
+		const frames = scriptPerFrame(
+			{ nodes: NODES, startTime: 0, endTime: 10_000, samples: [4, 4, 4, 3], timeDeltas: [0, 5000, -1000, 6000] },
+			[0, 10_000],
+		);
+		assert.deepEqual(rounded(frames), [10]);
+	});
+
+	it("places the page's clock on the profile's by the mark's samples", () => {
+		// The profile's clock runs 7 s ahead of the page's: the mark ran from the page's 100 to 103 ms, sampled every
+		// 100 µs from the profile's 7,100,000 µs.
+		const marked: CpuProfile = {
 			nodes: NODES,
-			startTime: 0,
-			endTime: 20_000,
-			samples: [4, 4, 3],
-			timeDeltas: [5000, 2000, -1000],
-		});
-		assert.deepEqual(rounded(frames), [2, 0]);
+			startTime: 7_000_000,
+			endTime: 7_200_000,
+			samples: Array.from({ length: 2000 }, (_, i) => (i >= 1000 && i < 1030 ? 6 : 3)),
+			timeDeltas: Array.from({ length: 2000 }, (_, i) => (i === 0 ? 0 : 100)),
+		};
+		const clock = pageClock(marked, 100, 103);
+		// The mark's samples run 7,100,000 to 7,102,900: the offset is within half a sampling interval.
+		assert.ok(Math.abs(clock(100) - 7_100_000) <= 50, `${clock(100)}`);
+		assert.throws(() => pageClock({ ...marked, samples: marked.samples!.map(() => 3) }, 100, 103), /no sample/);
 	});
 
-	it("gives frames of 0 for a profile without samples", () => {
-		assert.deepEqual(scriptPerFrame({ nodes: NODES, startTime: 0, endTime: 40_000 }), [0, 0, 0]);
+	it("counts only the frames within the profile, none for fewer than two starts", () => {
+		const idle = { nodes: NODES, startTime: 10_000, endTime: 40_000 };
+		assert.deepEqual(scriptPerFrame(idle, [0, 5000, 20_000]), []);
+		assert.deepEqual(scriptPerFrame(idle, [0, 20_000, 30_000, 50_000]), [0]);
 	});
 });

@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 9; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): images as
-// references, Read opening the reader, the rows' identity cache, the live slices notified per key once per frame, the
+// references, the rows' identity cache, the live slices notified per key once per frame, the
 // open block's lex, the DOM bound, anchoring by hand, the kept heights' bound, a row leaving the DOM unobserved,
 // following only the reader's input, and rows memoized.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
@@ -18,14 +18,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (!images && entry.edits === undefined) return entry as unknown as JsonValue;",
 		replace: "return entry as unknown as JsonValue;",
 		tests: [`${T}/test/image-references.test.ts`],
-	},
-	{
-		rule: "a holder granted no Read follows no conversation",
-		file: `${T}/worker.ts`,
-		find: 'const followed = admitted.granted.has("read") ? self.get(Followed, { conversation }) : undefined;',
-		replace: "const followed = self.get(Followed, { conversation });",
-		tests: [`${T}/test/worker.test.ts`],
-		fails: "no reader, no observation",
 	},
 	{
 		rule: "an unchanged row is the same object (the row cache)",

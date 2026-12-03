@@ -2,8 +2,8 @@
 // the people let in on the session's agent thing see it, admitted from their answer on it (`admitByAgent`). Behind it,
 // one local object per conversation (`Followed`) follows Durable's view once, however many people read it, across the
 // harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
-// and the view continues), and maps it once to images as references (`image-references.ts`). Only a holder granted
-// the view follows: Send alone opens no reader.
+// and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
+// of the agent thing's ticks gives Read), so every holder shares that one follow.
 
 import {
 	type Context,
@@ -54,7 +54,7 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		TranscriptFeed,
-		({ conversation }, _principal, admitted, self) => {
+		({ conversation }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as its
@@ -65,11 +65,12 @@ export default defineFacet((host) => {
 				if (found === undefined) throw invalid("args", `transcript: no conversation ${conversation} here`);
 				return { harness: value!, conversation: found };
 			};
-			// Only a holder granted Read follows the conversation: one granted nothing (Configure alone) opens no reader.
-			const followed = admitted.granted.has("read") ? self.get(Followed, { conversation }) : undefined;
+			// Every holder reads: each of the agent thing's ticks gives Read (target §3: an editing tick gives the reading one),
+			// and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop does; so must
+			// ERNDL-1266's archive tick, at Stop's level), or its holders would follow a view they may not read.
+			const followed = self.get(Followed, { conversation });
 			return {
-				// `view` and `image` are given by Read alone, which made `followed`.
-				view: () => followed!.view,
+				view: () => followed.view,
 				entries: async (query: EntriesQuery, ctx: Context) => entriesOf((await open(ctx)).conversation, query, ctx),
 				image: async (ref: ImageRef, ctx: Context) => {
 					const { conversation: found } = await open(ctx);
@@ -84,7 +85,7 @@ export default defineFacet((host) => {
 						if (entry === undefined) throw invalid("args", "transcript: no image there");
 						return imageBytes(entryContent(entry, ref), ref.part);
 					}
-					const raw = await until(followed!.raw, () => true, ctx);
+					const raw = await until(followed.raw, () => true, ctx);
 					return imageBytes(queuedContent(raw, ref.item), ref.part);
 				},
 				// The admission carries no identity, so the request id is scoped by itself alone: two writers who pick the same

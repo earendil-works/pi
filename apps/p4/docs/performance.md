@@ -329,13 +329,13 @@ the harness, the coding tools and a subagent tool: never compare the two.
   bytes allocated per navigation; `--app p3` runs p3's own `routeOf` and `targetPath` (copied into
   `bench/support/route-p3-side.ts`, as p3 keeps `routeOf` to its module) under the same names. The budget: no slower than
   p3 (`bench:compare -- --against p3 route`). No numbers yet: the daily run on main records them.
-- **The transcript** (`bench/transcript.ts`, ERNDL-1267; the rules are things-decisions 208): a session of 2,000 entries
+- **The transcript** (`bench/transcript.ts`, ERNDL-1267; the rules are things-decisions 209): a session of 2,000 entries
   (30 % person messages, 30 % answers with Markdown and code, 40 % tool calls with outputs up to 200 lines) on the
   probe's page, at `PHONE` with the CPU slowed 4 times and at `DESKTOP` unslowed. Targets: opening (the page opened to
   the newest rows painted) at most 150 ms on the desktop and 400 ms on the phone; streaming one growing answer at 50
   deltas a second, the page's script time per frame at the 95th percentile at most 4 ms (desktop) and 12 ms (phone),
-  from a CPU profile of the page's main thread sampled every 100 µs, its script samples summed per 60 Hz frame
-  (`bench/support/frame-script.ts`), and no long task over 50 ms; scrolling the loaded conversation from its end to its
+  from a CPU profile of the page's main thread sampled every 100 µs, its script samples summed per frame the page drew
+  (from one `requestAnimationFrame` timestamp to the next; `bench/support/frame-script.ts`), and no long task over 50 ms; scrolling the loaded conversation from its end to its
   start at 3,000 px/s, after a wheel turn left following the end, at most 5 dropped frames in 100 on the phone; the
   page's heap for the 2,000 loaded entries at most 60 MiB above an empty session's page; the worker's view mapping per
   commit (allocation per commit of a 100-entry window). The counted rules are tests in every run

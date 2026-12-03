@@ -1,8 +1,8 @@
 // The transcript plugin on a session's worker (ERNDL-1267 tests 1 to 4): `TranscriptFeed` admitted from the caller's
 // answer on the session's agent thing, the real `SessionAgent` of the sessions plugin on a test server the worker links
 // to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with Read; Configure
-// alone nothing; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
-// conversation however many people read it, none for a holder who never reads the view, and a reload of the harness
+// Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
+// conversation however many people read it, and a reload of the harness
 // plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
 // references in the view and in pages, their bytes through `image`.
 
@@ -119,7 +119,7 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
 }
 
 describe("admission by the agent thing's ticks", () => {
-	it("Read gives the view, pages and images; Send the submit; Stop the abort; Configure alone nothing", async () => {
+	it("Read gives the view, pages and images; Send the submit; Stop the abort; Configure alone Read", async () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.id } as const;
 		// Everyone here: Read and Send by default.
@@ -131,7 +131,7 @@ describe("admission by the agent thing's ticks", () => {
 		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "view"]);
 		await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
 		await s.n.tick(session, agent, person, "configure", true);
-		assert.deepEqual(await grantedTo(ann), [], "Configure gives no Read");
+		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "view"], "Configure gives Read");
 	});
 
 	it("a withholding cuts a held feed live; an archived session admits nobody", async () => {
@@ -153,20 +153,13 @@ describe("admission by the agent thing's ticks", () => {
 });
 
 describe("one follow per conversation", () => {
-	it("ten readers make one Durable observation; a holder granted no Read makes none", async () => {
+	it("ten readers make one Durable observation", async () => {
 		const harness = await w.harness(context);
 		const observed = countObservations(harness);
 		const people = await Promise.all(Array.from({ length: 10 }, (_, i) => s.n.person(`P${i}`)));
-		// Configure alone: the feed is held, granted nothing, so nothing follows the conversation.
-		const kim = await s.n.person("Kim");
-		await s.n.tick(session, agent, { kind: "person", person: kim.id }, "read", false);
-		await s.n.tick(session, agent, { kind: "person", person: kim.id }, "send", false);
-		await s.n.tick(session, agent, { kind: "person", person: kim.id }, "configure", true);
-		assert.deepEqual(await grantedTo(kim), []);
-		assert.equal(observed.count, 0, "no reader, no observation");
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		await feeding(people[0]!, (feed, ctx) => feed.submit({ text: "hi", requestId: "r1" }, ctx));
-		// A holder granted Read follows the view while it holds the feed (Send includes Read): that one let go.
+		// A holder follows the view while it holds the feed: that one let go.
 		observed.count = 0;
 		// All ten hold at once: each waits until every one has the view before it lets go.
 		const all = Promise.withResolvers<void>();

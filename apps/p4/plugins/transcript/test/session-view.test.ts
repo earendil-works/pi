@@ -11,6 +11,7 @@ import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/te
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { pageWorld } from "../../things/test/page-world.ts";
+import { pathTo } from "../../things/test/test-app-page.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));
@@ -21,6 +22,7 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [PHONE, DESKTOP]) {
 		it(`opens for ?view=transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			let pi = "";
 			let session = "";
 			const page = await openPage(
 				{
@@ -30,7 +32,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {
 							const store = await rctx.get(ThingsStore, {});
-							const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+							pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
 							const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
 							await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
 							session = await store.makeWorkspace(
@@ -43,7 +45,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 				context,
 			);
 			try {
-				await page.open(`/w/${session}?view=transcript.session`);
+				await page.open(pathTo([pi, session], "?view=transcript.session"));
 				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,

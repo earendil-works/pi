@@ -1,7 +1,11 @@
-// The page's script time per frame, from a CPU profile of its main thread (Chromium's `Profiler.stop`, sampled every
-// 100 µs): each sample's time, up to the next sample, counts as script unless the sampler found the thread idle or in
-// the browser's own work (`(idle)`, `(program)`; `(root)` is the tree's top), and is split over the 60 Hz frames
-// (16.7 ms windows from the profile's start) it falls in. The collector's time counts: the script made its garbage.
+// The page's script time per drawn frame, from a CPU profile of its main thread (Chromium's `Profiler.stop`, sampled
+// every 100 µs) and the frames' start times the page recorded (`requestAnimationFrame`'s timestamps, the page's
+// `performance.now()` clock). The two clocks are tied by a mark: the page runs `CLOCK_MARK` for a known span of its own
+// time, and that function's samples place the span on the profile's clock. The samples, in time order, each last until
+// the next one, so no time counts twice; a sample's time is script unless the sampler found the thread idle or in the
+// browser's own work (`(idle)`, `(program)`; `(root)` is the tree's top) or in the mark. Each drawn frame, from its
+// start to the next frame's (a long frame is one frame), gets the script time inside it. The collector's time counts:
+// the script made its garbage.
 
 /** A CPU profile as `Profiler.stop` answers it (the fields read here; times in microseconds). */
 export type CpuProfile = {
@@ -12,40 +16,60 @@ export type CpuProfile = {
 	readonly timeDeltas?: readonly number[];
 };
 
-/** A 60 Hz frame, in microseconds (the profile's unit). */
-const FRAME_US = 1_000_000 / 60;
+/** The function the page runs to tie its clock to the profile's (`pageClock`): its samples are no script. */
+export const CLOCK_MARK = "__transcriptBenchClock";
 
-/** The profile's nodes that are no script: the tree's top, an idle thread, the browser's own work. */
-const NOT_SCRIPT = new Set(["(root)", "(idle)", "(program)"]);
+/** The profile's nodes that are no script: the tree's top, an idle thread, the browser's own work, the clock's mark. */
+const NOT_SCRIPT = new Set(["(root)", "(idle)", "(program)", CLOCK_MARK]);
 
-/** The script time in each 60 Hz frame of `profile`, in milliseconds, frames without script as 0. */
-export function scriptPerFrame(profile: CpuProfile): number[] {
-	const script = new Set(
-		profile.nodes.filter((node) => !NOT_SCRIPT.has(node.callFrame.functionName)).map((node) => node.id),
-	);
-	const start = profile.startTime;
-	const frames = new Array<number>(Math.max(Math.ceil((profile.endTime - start) / FRAME_US), 1)).fill(0);
-	const samples = profile.samples ?? [];
-	const deltas = profile.timeDeltas ?? [];
-	let at = start;
+/**
+ * The script time in each drawn frame, in milliseconds: frame `i` from `starts[i]` to `starts[i + 1]` (profile
+ * microseconds, `pageClock`'s; only the starts within the profile, whose frames it saw), so one fewer than those.
+ */
+export function scriptPerFrame(profile: CpuProfile, frameStarts: readonly number[]): number[] {
+	const starts = frameStarts.filter((at) => at >= profile.startTime && at <= profile.endTime);
+	const script = nodesWhere(profile, (name) => !NOT_SCRIPT.has(name));
+	const frames = new Array<number>(Math.max(starts.length - 1, 0)).fill(0);
+	const samples = timed(profile);
+	let frame = 0;
 	for (let i = 0; i < samples.length; i++) {
-		at += deltas[i]!;
-		if (!script.has(samples[i]!)) continue;
-		// V8 can record a sample out of order (a negative delta): such an interval counts nothing.
-		const end = Math.min(i + 1 < samples.length ? at + deltas[i + 1]! : profile.endTime, profile.endTime);
-		spread(frames, Math.max(at, start) - start, end - start);
+		if (!script.has(samples[i]!.node)) continue;
+		const from = samples[i]!.at;
+		const to = i + 1 < samples.length ? samples[i + 1]!.at : profile.endTime;
+		// Samples and frames both run forward: the frame reached so far is where the next interval starts looking.
+		while (frame < frames.length && starts[frame + 1]! <= from) frame++;
+		for (let f = frame; f < frames.length && starts[f]! < to; f++) {
+			const inside = Math.min(to, starts[f + 1]!) - Math.max(from, starts[f]!);
+			if (inside > 0) frames[f]! += inside / 1000;
+		}
 	}
 	return frames;
 }
 
-/** Adds the interval `[from, to)` (microseconds from the profile's start) to `frames`, in ms, split at their edges. */
-function spread(frames: number[], from: number, to: number): void {
-	let at = from;
-	for (let frame = Math.min(Math.floor(at / FRAME_US), frames.length - 1); at < to && frame < frames.length; frame++) {
-		// The last frame takes the rest (the profile's end may fall a rounding short of its edge).
-		const edge = frame === frames.length - 1 ? to : Math.min((frame + 1) * FRAME_US, to);
-		if (edge <= at) continue;
-		frames[frame]! += (edge - at) / 1000;
-		at = edge;
-	}
+/**
+ * The page's `performance.now()` times on the profile's clock, in microseconds: `CLOCK_MARK` ran from `from` to `to` (the
+ * page's milliseconds), and its first and last samples, each up to one sampling interval inside that span, place it.
+ */
+export function pageClock(profile: CpuProfile, from: number, to: number): (ms: number) => number {
+	const mark = nodesWhere(profile, (name) => name === CLOCK_MARK);
+	const marked = timed(profile).filter((sample) => mark.has(sample.node));
+	if (marked.length === 0) throw new Error(`frame-script: no sample of ${CLOCK_MARK} in the profile`);
+	const offset = (marked[0]!.at - from * 1000 + (marked.at(-1)!.at - to * 1000)) / 2;
+	return (ms) => ms * 1000 + offset;
+}
+
+/** The ids of `profile`'s nodes whose function's name passes `test`. */
+function nodesWhere(profile: CpuProfile, test: (name: string) => boolean): Set<number> {
+	return new Set(profile.nodes.filter((node) => test(node.callFrame.functionName)).map((node) => node.id));
+}
+
+/** `profile`'s samples with their times (microseconds), in time order (V8 can record one out of order). */
+function timed(profile: CpuProfile): { readonly node: number; readonly at: number }[] {
+	const deltas = profile.timeDeltas ?? [];
+	let at = profile.startTime;
+	const samples = (profile.samples ?? []).map((node, i) => {
+		at += deltas[i]!;
+		return { node, at };
+	});
+	return samples.sort((a, b) => a.at - b.at);
 }

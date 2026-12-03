@@ -6,8 +6,9 @@
 // - opening: the page opened to the newest rows painted (targets 150 ms desktop, 400 ms phone);
 // - streaming at the end, one growing answer, a delta every 20 ms (50 a second): the page's script time per frame at
 //   the 95th percentile (a CPU profile of the page's main thread sampled every 100 µs, its script samples summed per
-//   60 Hz frame: `support/frame-script.ts`; targets 4 ms desktop, 12 ms phone), its long tasks over 50 ms (target
-//   none), and the frames' intervals at the 95th percentile;
+//   frame the page drew, from one `requestAnimationFrame` timestamp to the next, the clocks tied by a mark:
+//   `support/frame-script.ts`; targets 4 ms desktop, 12 ms phone), its long tasks over 50 ms (target none), and the
+//   frames' intervals at the 95th percentile;
 // - scrolling the fully loaded conversation from its end to its start at 3,000 px/s, after a wheel turn left following
 //   the end: the frames dropped (target at most 5 % on the phone);
 // - the page's heap with every entry loaded, over an empty session's page (target at most 60 MiB);
@@ -24,7 +25,7 @@ import { pageWorld } from "../plugins/things/test/page-world.ts";
 import { viewMapper } from "../plugins/transcript/image-references.ts";
 import { leaveTheEnd, loadAll } from "../plugins/transcript/test/page-tools.ts";
 import { TranscriptProbe } from "../test/plugins/transcript-probe/contract.ts";
-import { type CpuProfile, scriptPerFrame } from "./support/frame-script.ts";
+import { CLOCK_MARK, type CpuProfile, pageClock, scriptPerFrame } from "./support/frame-script.ts";
 import { benchResults } from "./support/result.ts";
 
 const results = benchResults("transcript");
@@ -43,7 +44,10 @@ const STREAMED = Array.from(
 	(_, i) => `Paragraph ${i}: the build failed because the theme moved, and two scripts still imported it.`,
 ).join("\n\n");
 
-/** Records long tasks (`window.longTasks`) and frames' start times (`window.recordFrames`, `window.stopFrames`). */
+/**
+ * Records long tasks (`window.longTasks`) and frames' start times (`window.recordFrames`, `window.stopFrames`), and
+ * gives the clock's mark (`window.markClock()`: `CLOCK_MARK` runs 3 ms; its span in the page's time).
+ */
 const LONG_TASKS = `(() => {
 	window.longTasks = 0;
 	new PerformanceObserver((list) => { window.longTasks += list.getEntries().filter((e) => e.duration > 50).length; }).observe({ type: "longtask" });
@@ -54,6 +58,8 @@ const LONG_TASKS = `(() => {
 		requestAnimationFrame(frame);
 	};
 	window.stopFrames = () => { recording = false; };
+	const mark = function ${CLOCK_MARK}(until) { while (performance.now() < until) {} };
+	window.markClock = () => { const from = performance.now(); mark(from + 3); return { from, to: performance.now() }; };
 })()`;
 
 /** A delta of the streamed answer every this many milliseconds: 50 a second. */
@@ -115,8 +121,9 @@ for (const [name, viewport, slowdown] of [
 		await browser.evaluate(LONG_TASKS);
 		await browser.call("Profiler.enable");
 		await browser.call("Profiler.setSamplingInterval", { interval: 100 });
-		await browser.evaluate("window.recordFrames()");
 		await browser.call("Profiler.start");
+		await browser.evaluate("window.recordFrames()");
+		const marked = await browser.evaluate<{ from: number; to: number }>("window.markClock()");
 		await world.page.server.host.root(async (ctx) => {
 			const probe = await ctx.get(TranscriptProbe, { session: deploy });
 			await probe.stream({ text: STREAMED, deltas: DELTAS, commit: false, every: DELTA_EVERY }, ctx);
@@ -125,8 +132,9 @@ for (const [name, viewport, slowdown] of [
 		const { profile } = (await browser.call("Profiler.stop")) as { profile: CpuProfile };
 		await browser.call("Profiler.disable");
 		const frames = await browser.evaluate<number[]>("(window.stopFrames(), window.frameTimes)");
+		const clock = pageClock(profile, marked.from, marked.to);
 		results.time(`${name}: streaming at 50 deltas a second, the page's script time per frame (p95)`, [
-			percentile(scriptPerFrame(profile), 0.95),
+			percentile(scriptPerFrame(profile, frames.map(clock)), 0.95),
 		]);
 		results.count(`${name}: streaming, long tasks over 50 ms`, [await browser.evaluate<number>("window.longTasks")]);
 		results.time(`${name}: streaming, frame interval at the 95th percentile`, [percentile(intervals(frames), 0.95)]);

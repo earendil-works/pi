@@ -1684,7 +1684,7 @@ What the session does with it:
   and the conversation objects check their caller's ticks on A (`read`, `send`, `stop`) through `SessionAgent`:
   `host.serve(TranscriptFeed, factory, { admit: admitByAgent(TranscriptFeed) })` grants each of its ticks, named like
   A's (`read` gives `view`, `entries` and `image`; `send` gives `submit`; `stop` gives `abort`), when the caller's
-  answer carries it (Send and Stop include Read, above; Configure alone grants nothing). Behind it one local object per
+  answer carries it (every tick on A includes Read, above, so every holder reads). Behind it one local object per
   conversation follows Durable's view once (`self.follow(harness, ...)` across the harnesses the worker opens), however
   many people read it, and maps it once to images as references (`ImageReference`: the type, where its bytes are,
   `ImageRef`, and its size; `image(ref)` answers the bytes); a key of no conversation of S answers `view: null` and
