@@ -1,27 +1,36 @@
 // A person's message's quotes, read from its text (a quote is written as a Markdown blockquote of its own paragraph,
 // as the composer's Quote writes it), and quoted Markdown as the plain text a reference shows (`Message.Quote` in the
-// user row; Ramiz's p3 c6fedb0e8, max-roam's `quote-text.ts`, without its selection's Markdown).
+// user row; Ramiz's p3 c6fedb0e8, max-roam's `quote-text.ts`, without its selection's Markdown). p4 (Astra): a fence
+// right after a quote opens the message's own code, and a code span keeps its words verbatim.
 
 /** A message's text in its parts, in order: its own words, and what it quotes (Markdown, without `>`). */
 export type MessagePart = { readonly kind: "text" | "quote"; readonly text: string };
 
+/** A code fence's line: up to three spaces, then a run of three or more backticks or tildes. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
 /**
- * `text` in its parts: each run of lines that start with `>` is a quote; the rest is the message's own (a `>` inside
- * its own fenced code is code, not a quote).
+ * `text` in its parts: each run of lines that start with `>` is a quote; the rest is the message's own. A code fence
+ * of the message's own (an unquoted line opening with three or more backticks or tildes, also right after a quote)
+ * keeps everything up to its closing fence as the message's own code, `>` lines included; a fence left open runs to
+ * the end.
  */
 export function messageParts(text: string): MessagePart[] {
 	const parts: MessagePart[] = [];
 	let lines: string[] = [];
 	let quoting: boolean | undefined;
-	let fenced = false;
+	/** The open fence of the message's own code (its marker run), if any. */
+	let fence: string | undefined;
 	const close = () => {
 		const joined = lines.join("\n").trim();
 		if (quoting !== undefined && joined) parts.push({ kind: quoting ? "quote" : "text", text: joined });
 		lines = [];
 	};
 	for (const line of text.split("\n")) {
-		if (!quoting && /^ {0,3}(```|~~~)/.test(line)) fenced = !fenced;
-		const quoted = !fenced && /^ {0,3}>/.test(line);
+		const marker = FENCE.exec(line)?.[1];
+		if (fence === undefined && marker !== undefined) fence = marker;
+		else if (fence !== undefined && marker !== undefined && closes(marker, fence, line)) fence = undefined;
+		const quoted = fence === undefined && marker === undefined && /^ {0,3}>/.test(line);
 		// A blank line after a quote ends it; inside the message's own words it is theirs.
 		if (quoted !== quoting && (line.trim() !== "" || quoting)) {
 			close();
@@ -33,25 +42,44 @@ export function messageParts(text: string): MessagePart[] {
 	return parts;
 }
 
+/** Whether `marker` on `line` closes the fence opened with `opener`: the same character, as long, nothing after it. */
+function closes(marker: string, opener: string, line: string): boolean {
+	return marker[0] === opener[0] && marker.length >= opener.length && line.trim() === marker;
+}
+
+/** A code span: a run of backticks, its words, the same run. */
+const CODE_SPAN = /(`+)([\s\S]*?)\1/g;
+
 /**
- * Markdown as plain text on one line, as a reference shows it: no markers of emphasis, code, links, headings, lists or
- * fences, its lines joined by spaces.
+ * Markdown as plain text on one line, as a reference shows it: no markers of emphasis, links, headings, lists, quotes
+ * (nested ones too) or fences, its lines joined by spaces. A code span keeps its words verbatim, only its backticks
+ * dropped (`__init__` stays `__init__`).
  */
 export function plainText(markdown: string): string {
-	return markdown
+	const joined = markdown
 		.split("\n")
-		.filter((line) => !/^\s*(```|~~~)/.test(line))
+		.filter((line) => !FENCE.test(line))
 		.map((line) =>
 			line
 				.replace(/^\s{0,3}#{1,6}\s+/, "")
 				.replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "")
-				.replace(/^\s*>\s?/, ""),
+				.replace(/^\s*(?:>\s?)+/, ""),
 		)
-		.join(" ")
+		.join(" ");
+	// Prose and code spans in turn: only the prose loses its markup.
+	let plain = "";
+	let at = 0;
+	for (const span of joined.matchAll(CODE_SPAN)) {
+		plain += prose(joined.slice(at, span.index)) + span[2];
+		at = span.index + span[0].length;
+	}
+	return (plain + prose(joined.slice(at))).replace(/\s+/g, " ").trim();
+}
+
+/** Prose without the markers of links, images and emphasis. */
+function prose(text: string): string {
+	return text
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
-		.replace(/(^|[^\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?=[^\w*]|$)/g, "$1$2")
-		.replace(/`+([^`]*)`+/g, "$1")
-		.replace(/\s+/g, " ")
-		.trim();
+		.replace(/(^|[^\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?=[^\w*]|$)/g, "$1$2");
 }

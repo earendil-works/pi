@@ -282,6 +282,23 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(row.said, ["Why did it fail?"], "the message's own words");
 			});
 
+			// Astra, the c6fedb0e8 look: the code in a reply right after a quote showed as a second quote.
+			it("the code in a reply right after a quote is the author's own, not a second quote", async () => {
+				const fenced = await w.session("Reply with fenced code");
+				const code = "```shell\n> logfile\n```";
+				await w.writer(fenced, (probe) => probe.say({ text: `> earlier suggestion\n${code}` }, context));
+				await w.show(fenced);
+				await w.page.browser.wait(`document.querySelector("[data-transcript-user]") !== null`);
+				const row = await read<{ quotes: string[]; own: string[] }>(
+					w,
+					`({
+						quotes: [...document.querySelectorAll("[data-transcript-quoted]")].map((e) => e.textContent),
+						own: [...document.querySelectorAll("[data-transcript-user] p")].map((e) => e.textContent),
+					})`,
+				);
+				assert.deepEqual(row, { quotes: ["earlier suggestion"], own: [code] }, "one quote, the code the author's");
+			});
+
 			// Ramiz's c6fedb0e8 (p3): the shared sender line, placed by any transcript (the rows place it with ERNDL-1485).
 			it("the sender line names a person, a subagent after its robot, another agent", async () => {
 				await w.page.open("/probe?senders=1");
@@ -733,6 +750,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(shown, (probe) => probe.seed({ count: 80 }, context));
 				await w.show(shown);
 				await w.page.browser.wait("window.transcriptShown.length > 0");
+				// The newest answer may be reported a frame after an older one as the rows settle (seen under load).
+				await frames(w.page.browser, 3);
 				const reported = async () => read<number[]>(w, "window.transcriptShown");
 				const first = await reported();
 				assert.deepEqual(

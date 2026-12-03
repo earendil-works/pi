@@ -5,6 +5,7 @@
 import { Text } from "@earendil-works/elanor-react";
 import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
 import { answerOf, imagesOf, textOf } from "../content.ts";
+import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { Notice } from "../stand-ins/notice.tsx";
@@ -20,7 +21,9 @@ import { UserMessage } from "./user-row.tsx";
  */
 export function QueuedRow({ id }: { readonly id: number }) {
 	const labels = useMessageLabels();
-	const inputs = useLiveSlice("queued").filter((input) => input.mode !== "write");
+	const inputs = useLiveSlice("queued").filter(
+		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
+	);
 	const at = inputs.findIndex((input) => input.id === id);
 	const queued = inputs[at];
 	if (queued === undefined) return null;
@@ -31,7 +34,7 @@ export function QueuedRow({ id }: { readonly id: number }) {
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			pending
-			footer={shared || queued.mode === "write" ? undefined : labels.queued(queued.mode)}
+			footer={shared ? undefined : labels.queued(queued.mode)}
 		/>
 	);
 }

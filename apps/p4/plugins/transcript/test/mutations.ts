@@ -351,6 +351,27 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no alert inside the transcript",
 	},
 	{
+		rule: "a fence right after a quote opens the message's own code",
+		file: `${T}/quote-text.ts`,
+		find: "if (fence === undefined && marker !== undefined) fence = marker;",
+		replace: "if (fence === undefined && marker !== undefined && !quoting) fence = marker;",
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
+		rule: "a code span keeps its words verbatim",
+		file: `${T}/quote-text.ts`,
+		find: "plain += prose(joined.slice(at, span.index)) + span[2];",
+		replace: "plain += prose(joined.slice(at, span.index)) + prose(span[2]);",
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
+		rule: "nested quotes lose every marker",
+		file: `${T}/quote-text.ts`,
+		find: '.replace(/^\\s*(?:>\\s?)+/, ""),',
+		replace: '.replace(/^\\s*>\\s?/, ""),',
+		tests: [`${T}/test/quote-text.test.ts`],
+	},
+	{
 		rule: "a message's quotes show as short references",
 		file: `${T}/rows/user-row.tsx`,
 		find: 'if (!parts.some((part) => part.kind === "quote")) return',

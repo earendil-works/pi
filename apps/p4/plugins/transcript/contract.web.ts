@@ -144,8 +144,8 @@ export type MessageSender =
 	| {
 			readonly kind: "subagent";
 			readonly name: string;
-			/** Its report, the report of its failure, or (only in sessions p2 wrote) a question or a note. */
-			readonly intent: "answered" | "failed" | "question" | "note";
+			/** Its report, or the report of its failure. */
+			readonly intent: "answered" | "failed";
 	  }
 	| { readonly kind: "agent"; readonly title: string | undefined };
 

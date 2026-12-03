@@ -39,3 +39,42 @@ describe("quoted Markdown as plain text", () => {
 		assert.equal(plainText("```ts\nconst a = 1;\n```"), "const a = 1;");
 	});
 });
+
+// Astra, the c6fedb0e8 look: a fence right after a quote made the author's code a second quote; a code span lost its
+// literal characters; a deeper quote kept a `>`.
+describe("a message's own code and quoted code", () => {
+	it("a fence right after a quote opens the message's own code, `>` lines included", () => {
+		const code = "```text\n> this is code, not a quotation\n```";
+		assert.deepEqual(messageParts(`> earlier\n${code}`), [
+			{ kind: "quote", text: "earlier" },
+			{ kind: "text", text: code },
+		]);
+	});
+
+	it("a fence left open in the message's own words runs to the end", () => {
+		const text = "example\n```text\n> still code";
+		assert.deepEqual(messageParts(text), [{ kind: "text", text }]);
+	});
+
+	it("a fence closes only on its own character, at least as long", () => {
+		const text = "````\n```\n> code\n````";
+		assert.deepEqual(messageParts(`${text}\n> quoted`), [
+			{ kind: "text", text },
+			{ kind: "quote", text: "quoted" },
+		]);
+	});
+
+	it("a code span keeps its words verbatim", () => {
+		assert.equal(plainText("Call `__init__` first, not __this__."), "Call __init__ first, not this.");
+	});
+
+	it("nested quotes lose every marker; the last line may be an empty quote line", () => {
+		const parts = messageParts("reply 🚀\n\n> outer 👩🏽‍💻\n> > inner 🧪\n>");
+		assert.deepEqual(parts, [
+			{ kind: "text", text: "reply 🚀" },
+			{ kind: "quote", text: "outer 👩🏽‍💻\n> inner 🧪" },
+		]);
+		assert.equal(plainText(parts[1]!.text), "outer 👩🏽‍💻 inner 🧪");
+		assert.equal(plainText(messageParts("> outer\n> > inner\n> > > deepest")[0]!.text), "outer inner deepest");
+	});
+});
