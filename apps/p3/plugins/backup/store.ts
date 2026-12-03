@@ -79,6 +79,10 @@ export const BackupStore = local("backup.store", {
 		counts: Counts,
 		/** Keeps session `session`'s reported state: written only when it differs from the stored one. */
 		report: method(obj({ session: str(), status: BackupStatus })),
+		/** Whether session `session` has a row here: this Pi backed it up (its first report made the row). */
+		has: method(obj({ session: str() }), bool()),
+		/** Forgets session `session` (deleted on this Pi): its row goes, and its count with it. */
+		forget: method(obj({ session: str() })),
 	},
 });
 
@@ -367,6 +371,19 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 				}
 				return null;
 			},
+			has: ({ session }, ctx) =>
+				self.tx(async (tx) => (await tx.get(rows, { session: Session({ id: session }) })) !== undefined, ctx),
+			forget: async ({ session }, ctx) => {
+				await self.tx(async (tx) => {
+					const key = { session: Session({ id: session }) };
+					const row = await tx.get(rows, key);
+					if (row === undefined) return null;
+					tx.delete(rows, key);
+					if (row.state !== undefined) recount(await tx.draft(counts), row.state.kind, undefined);
+					return null;
+				}, ctx);
+				return null;
+			},
 		};
 	});
 }
@@ -410,8 +427,11 @@ function sameState(a: StoredState, b: BackupState): boolean {
 	}
 }
 
-/** Moves one session from state `from` (`undefined`: not counted yet) to state `to` in `counts`. */
-function recount(counts: Counts, from: keyof Counts | undefined, to: keyof Counts): void {
+/**
+ * Moves one session from state `from` (`undefined`: not counted yet) to state `to` (`undefined`: no longer counted) in
+ * `counts`.
+ */
+function recount(counts: Counts, from: keyof Counts | undefined, to: keyof Counts | undefined): void {
 	if (from !== undefined) counts[from] -= 1;
-	counts[to] += 1;
+	if (to !== undefined) counts[to] += 1;
 }

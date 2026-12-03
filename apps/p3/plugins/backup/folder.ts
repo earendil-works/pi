@@ -3,6 +3,7 @@
 // device; one on this device works the same way. Its path is placed as Files places one (`files/places.ts`): absolute,
 // resolved through symbolic links, never in a folder the machine hides (Pi's own data folder).
 
+import { join } from "node:path";
 import {
 	type Context,
 	contribute,
@@ -76,8 +77,14 @@ async function openFolder(
 	if (!info.ok) return failed(info.error, path);
 	if (info.value.kind !== "directory") return { kind: "invalid", message: messages.message("notAFolder", path) };
 	const remote = new FileSystemSyncRemote(host.env, real.value);
+	const root = real.value;
+	const deleteSession = async (session: string, ctx: Context) => {
+		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
+		const removed = await host.env.remove(join(root, session), { recursive: true, force: true }, ctx);
+		if (!removed.ok) throw removed.error;
+	};
 	// The machine's connection is the environments plugin's: it outlives this target.
-	return { kind: "open", target: { remote, device: await device(), close: async () => {} } };
+	return { kind: "open", target: { remote, device: await device(), deleteSession, close: async () => {} } };
 }
 
 /** The host of machine `machine`, `undefined` when it is not there or does not connect; a cancel stays a cancel. */

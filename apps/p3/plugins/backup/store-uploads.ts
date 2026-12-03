@@ -73,6 +73,9 @@ export class StoreUploads {
 			await untilAborted(context);
 		} finally {
 			for (const stop of stops) await stop();
+			// A follow still under way (a pause being written) ends before the store's owner goes: else its write lands in
+			// a directory being removed, and the pause's time is lost.
+			await this.#queue;
 			const last = this.#running;
 			this.#running = undefined;
 			await last?.uploader.close().catch(() => {});

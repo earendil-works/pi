@@ -5,11 +5,12 @@
 // entry (`folder.ts`). A worker streams its store's slots through `SessionBackup` to the target (`uploads.ts`).
 // Sessions nobody opens are caught up: their workers started a few at a time until each is uploaded once
 // (`catch-up.ts`). The server's own store, the session index, is backed up too, and goes before each session's slot
-// (`server-backup.ts`).
+// (`server-backup.ts`). A session deleted here has its backup deleted too (`deletions.ts`).
 
 import { admitOwner, defineFacet, forbidden } from "@earendil-works/p3/v1";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
 import { Backups, BackupsList, SessionBackup } from "./contract.ts";
+import { serveDeletions } from "./deletions.ts";
 import { BackupDevice, serveDevice } from "./device.ts";
 import { serveFolderTarget } from "./folder.ts";
 import { ServerBackup, serveServerBackup } from "./server-backup.ts";
@@ -27,6 +28,7 @@ export default defineFacet((host) => {
 	serveStore(host);
 	serveUploads(host);
 	serveCatchUp(host);
+	serveDeletions(host);
 	serveServerBackup(host);
 
 	host.serve(

@@ -1,7 +1,7 @@
 // The folder target type (`folder.ts`) on this device (another machine is the same code through its environment): it
 // writes slots into the folder at its resolved path, names them with this Pi's device, never makes a missing folder
 // (unreachable: a drive or share not connected), and refuses a path that is relative, a file, or inside Pi's own data
-// folder, also through a link; a cancel stays a cancel.
+// folder, also through a link; a cancel stays a cancel. A session's backup is deleted as its folder, its copies kept.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -37,6 +37,23 @@ describe("the folder target", () => {
 			const again = await opened(world, "folder", { machine: world.machine, path: world.folder });
 			assert.ok(again.kind === "open");
 			assert.equal(again.target.device, device);
+		});
+	});
+
+	it("deletes a session's backup, its folder whole; its copies stay, and one already gone is done", async () => {
+		await withTargets(async (world) => {
+			const result = await opened(world, "folder", { machine: world.machine, path: world.folder });
+			assert.ok(result.kind === "open");
+			for (const name of ["s1", "s1.0a1b2c3d", "s2"]) {
+				await mkdir(join(world.folder, name, "slots"), { recursive: true });
+				await writeFile(join(world.folder, name, "head.json"), "{}");
+			}
+			await result.target.deleteSession("s1", context);
+			assert.deepEqual(
+				["s1", "s1.0a1b2c3d", "s2"].map((name) => existsSync(join(world.folder, name))),
+				[false, true, true],
+			);
+			await result.target.deleteSession("s1", context);
 		});
 	});
 

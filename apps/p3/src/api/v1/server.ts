@@ -79,6 +79,8 @@ export {
 	type Made,
 	OneThing,
 	type ThingHook,
+	// For a plugin that keeps data per workspace without being a kind (backup): it registers only `workspaceGone`.
+	ThingHooks,
 	ThingRow,
 	ThingsStore,
 	WorkspaceRow,

@@ -572,7 +572,12 @@ const otherTargetType = {
 				open: async () => ({
 					kind: "open",
 					// A target nothing in these tests writes to: none of its remote's members is called.
-					target: { remote: {} as SessionSyncStore, device: "d", close: async () => {} },
+					target: {
+						remote: {} as SessionSyncStore,
+						device: "d",
+						deleteSession: async () => {},
+						close: async () => {},
+					},
 				}),
 			}),
 		),
