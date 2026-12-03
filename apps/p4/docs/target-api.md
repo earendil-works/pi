@@ -1333,9 +1333,9 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   workspace ids never share a key anywhere (lists, rows, marks, indexes), so the same id names both.
 - **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing; besides a workspace
   kind's `making`, the things layer makes a kind's `one` thing fixed in Pi (below). In the target: a
-  session's agent thing, Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding
-  app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned,
-  on these fixed things).
+  session's agent thing, a project's Defaults ([ERNDL-1275 The coding and project workspace kinds and the app
+  view](https://linear.app/earendil/issue/ERNDL-1275)), and Coding's coding tools and subagents (with ERNDL-1268 and
+  ERNDL-1266, planned).
 - **Work after the commit** is the workspace kind's `made` (the table above): it gets the new workspace, its parent and
   its maker, no input, and runs as a thing kind's `made` does (a persisted `things.made` job, retried until it succeeds,
   rerun after a crash, ended at the workspace's removal's cut). What the workspace must have from its first commit comes
@@ -2819,36 +2819,63 @@ plugin).
 
 ## 20. Writing an app: the coding app
 
-**Planned: the coding app on apps chosen by the address.** [ERNDL-1275 p4: Coding app: the coding and project workspace
-kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 p4: Coding app: the
-rail](https://linear.app/earendil/issue/ERNDL-1277) and [ERNDL-1278 p4: Coding app: the session pane and tool
-cards](https://linear.app/earendil/issue/ERNDL-1278), built as one piece on apps chosen by the address (section 21),
-build the coding app; this block is their decided design, the points after it the app model they build on. What is
-decided:
+The coding app ([ERNDL-1275 The coding and project workspace kinds and the app
+view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 The rail](https://linear.app/earendil/issue/ERNDL-1277)
+and [ERNDL-1278 The session pane and tool cards](https://linear.app/earendil/issue/ERNDL-1278), built as one piece on
+apps chosen by the address, section 21) is `apps/p4/plugins/coding/`: two workspace kinds, the app, its rail and its
+session frame.
 
-- **The app is an `appView` anchored to Coding** (ERNDL-1275, planned):
+- **The app is an `appView` anchored to Coding:**
   `appView(self, { app: "coding.app", title, Icon, View: CodingApp, root: Coding })`. The page host picks it by
   `?app=coding.app`, else as the nearest anchored app on the path, so a session's link opens in the coding app for
   every reader. `CodingApp` gets `AppProps { root, path, focus, route }` and draws the rail beside the main area. The
-  main area follows the focus: the app's start (no focus, or Coding itself), the session frame for a session, the
-  project screen for a project, and anything else below Coding (a plain workspace, a thing, a person) in its own view
-  by the order, hosted. There is no registry of the workspace kinds the app shows, and the app never shows the
-  Settings face inside itself. A tab never applies an app.
-- **The rail** (ERNDL-1277, planned) holds `Workspace { root }` and watches its `children`, whole and live; expanding a
-  level (page state) holds that workspace and watches its children the same way. Levels sort by name, sessions by
-  `touchedAt`, newest first; inert levels are text. A click navigates to the row's full path, keeping
-  `?app=coding.app`. The rail never writes a read mark and never starts a worker; on a phone it is a drawer behind ☰.
-- **The session frame** (ERNDL-1278, planned): a header (the session's name and status mark, the gear, the contributed
-  header items), then the transcript and the composer (its footer has the model and thinking pickers, section 18).
-  Which transcript and composer it uses, and what the header adds, come from the coding app's own registry:
+  main area follows the focus: the app's start (no focus: the path ends at Coding), the session frame for a session,
+  the project screen for a project, and anything else below Coding (a plain workspace, a thing, a person) in its own
+  view by the order, hosted (`useViewOrder(focus, { where: "tab" })`, then `HostedView` with the rest of the app's
+  piece). Named by `?app=` where no Coding is on the path, it draws its empty state. A focus the reader can't read
+  (archived) is "Not available" in place, the address kept. There is no registry of the workspace kinds the app shows,
+  and the app never shows the Settings face inside itself. A tab never applies an app.
+- **An app holds what its persistent chrome shows, at its root, for the app's whole life:** whatever stays on screen
+  across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's drawer) is held by
+  the app's frame, not by the component that draws it, so a drawer closed and reopened, or a sidebar re-rendered by a
+  navigation, sends nothing and shows its rows at once. The coding app's frame (`RailTreeProvider`) holds Coding's
+  `children`, each level row's workspace (its `makes`), an expanded level's `children`, the expansion state (page
+  state: a level on the address's path is expanded unless folded) and the Active Selection on the app's own screen
+  (`screen: "coding.app"`, one list for the app's life); the rail only renders from it (`useRailTree`). Built with the
+  existing hooks (`useWorkspace`, `useWatch`, `useSelection`) in the frame, passed by context: no cache of its own.
+  (Once holds declare their follows, ERNDL-1476, the frame's holds name `children` with the hold.)
+- **The rail** shows, at its top, New project and New session where Coding's `makes` offers them, then the Active
+  section (the sessions below Coding that are working, failed or unread for the reader; nothing while there are none),
+  then the levels: Coding's `children`, whole and live, workspaces that aren't sessions as level rows by name (each
+  with its fold, a link to its screen and "+" where its `makes` offers a session), then its sessions by `touchedAt`,
+  newest first; an expanded level the same way below it. A level the reader isn't present in (inert) is text, expanded
+  by itself. A row is a link to its full path with `?app=coding.app` (`targetPath` and `followLink`: one push, no
+  `Locate`); an Active row opens through `useViewHost().openTarget` (a Selection's row names only its parent). Each
+  session row shows its `SessionMark` and its name bold while `markOf` says unread. The rail never writes a read mark
+  and never holds an agent thing or a transcript, so it never starts a worker. On a desktop (from 48rem of the
+  viewport) it is an 18rem sidebar; on a phone a left drawer behind ☰ (Elanor's `Drawer`) opened through `useSheet`,
+  so Back closes it first and a pick inside it takes its entry; at the app's start on a phone the rail is the main area
+  itself, with no history entry.
+- **The new-session and New project sheets** (`useSheet`, `SheetFrame`): the session's name and model (prefilled from
+  the nearest defaults; what it leaves out the server fills the same way, section 9), with the first-login ask while
+  no model reaches a new session there; the project's name and its make step (`ProjectMake`: folder, model, machine).
+  Making navigates to the new session or project inside the app while the sheet is open, which takes the sheet's
+  entry (things-decisions 198): Back from it lands where the person was.
+- **The first-login ask** is the page's: where a session is about to be made (the start screen, the project screen, the
+  new-session sheet) and `useNewSessionModels` there is empty, a notice with Sign in, which opens `AddThing` over the
+  kinds implementing `ModelProviderV1`; it goes once a provider reaches the reader.
+- **The session frame:** a header (☰ on a phone, the session's status mark and name from its `info`, the gear, the
+  contributed header items), then the transcript and the composer (its footer has the model and thinking pickers,
+  section 18). Which transcript and composer it uses, and what the header adds, come from the coding app's own registry
+  (in `/v1/web`, so any plugin contributes):
 
   ```ts
-  // coding/contract.web.tsx: page-only (its entries carry components)
+  // coding/contract.web.ts: page-only (its entries carry components)
   export type CodingSessionPart =
     | { readonly slot: "transcript"; readonly id: string; readonly Transcript: ComponentType<TranscriptProps> }
     | { readonly slot: "composer"; readonly id: string;
-        readonly Composer: ComponentType<{ session: string; conversation: ConversationKey }> }
-    | { readonly slot: "header"; readonly id: string; readonly Item: ComponentType<{ session: string }> };
+        readonly Composer: ComponentType<{ readonly session: string; readonly conversation: ConversationKey }> }
+    | { readonly slot: "header"; readonly id: string; readonly Item: ComponentType<{ readonly session: string }> };
   export const CodingSessionParts = defineRegistry<readonly CodingSessionPart[], readonly CodingSessionPart[]>(
     "coding.session-parts", { version: 1 });
   // coding/web.tsx: every entry, in Chord's table order (plugin name)
@@ -2857,33 +2884,26 @@ decided:
   self.contribute(CodingSessionParts, [{ slot: "transcript", id: "terse.transcript", Transcript: TerseTranscript }]);
   ```
 
-- **The registry's rule is the coding app's:** `transcript` and `composer` take the first entry by plugin name, else
-  the transcript plugin's `Transcript` and `SessionComposer` (section 18); `header` takes every entry, in plugin order,
-  after the gear. A second entry for a single slot is used by nobody while the first is there; when the first
-  goes, the next applies. The app keeps no per-person choice: a plugin offering a preference contributes a watchable
-  that holds its entry only while on. The base's `Components` is not involved. This registry says **which**
-  transcript and composer a coding session uses and adds coding-only parts; what renders **inside** any transcript
-  (entry renderers, tool cards, composer parts) is the transcript's (section 18).
-- **The frame writes the read mark** (ERNDL-1278, planned; `ReadAt` built by
-  [ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276)): the transcript reports the newest answer it has shown
-  through `onShown`, and the frame writes the reader's `ReadAt`, whichever transcript the registry picked, so a
-  swapped transcript can't leave sessions unread for good:
+- **The registry's rule is the coding app's** (`frameParts`): `transcript` and `composer` take the first entry by
+  plugin name, else the transcript plugin's `Transcript` and `SessionComposer` (section 18); `header` takes every
+  entry, in plugin order, after the gear. A second entry for a single slot is used by nobody while the first is
+  there; when the first goes, the next applies. The app keeps no per-person choice: a plugin offering a preference
+  contributes a watchable that holds its entry only while on. The base's `Components` is not involved. This registry
+  says **which** transcript and composer a coding session uses and adds coding-only parts; what renders **inside** any
+  transcript (entry renderers, tool cards, composer parts) is the transcript's (section 18).
+- **The frame writes the read mark:** the transcript reports the newest answer it has shown through `onShown`, and the
+  frame writes the reader's `ReadAt`, whichever transcript the registry picked, so a swapped transcript can't leave
+  sessions unread for good:
 
   ```ts
-  // coding/mark-read.ts: what the frame passes as the transcript's onShown
-  function useMarkRead(session: string): (answeredAt: number) => void {
-    const marks = useHeld(MyMarks, {});
-    const action = useAction();
-    return (answeredAt) =>
-      action.run((ctx) =>
-        marks!
-          .set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx)
-          // another device read further: done, not an error (any other refusal is the action's)
-          .catch((error: unknown) => {
-            if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
-          }),
-      );
-  }
+  // coding/mark-read.ts: what the frame passes as the transcript's onShown (a report before the marks are held is
+  // written once they are)
+  marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, BACKGROUND_CONTEXT)
+    .catch((failure) => {
+      // another device read further: done
+      if (isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow") return;
+      reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT);
+    });
   ```
 
   A value below the stored one (another device read further) is refused by the mark's rise rule, with the message key
@@ -2892,8 +2912,8 @@ decided:
 - **The composer's pickers** find the session's own agent thing as the last row of `useThings(session, { of: AgentKind
   })` linked right there (`from === null`), held with `useHeld(AgentKind.contract, { workspace, thing })` until
   ERNDL-1484 makes its id the session's (then `useThing(AgentKind, session, session)`).
-- **A project's start folder** is its fixed Defaults (section 8), and the first-login ask is the page's (section 25,
-  item 6).
+- **A project's start folder** is its fixed Defaults (section 8): the project screen shows it, from the nearest
+  defaults when linked right here.
 
 An app draws the whole main area under the chrome for a path and a focus, its own way (section 21). The coding app is
 an app anchored to the workspace kind `coding.coding`, two workspace kinds in one plugin, with sessions below:
@@ -2930,8 +2950,7 @@ Pi
 - **The app decides what the focus shows:** its own frame and components, or the focus's own view hosted with
   `<HostedView target={focus} view="transcript.session" piece={route.inner} onPiece={...} />`, so the session view keeps
   its own grid of the person's panes. There is no registry the base reads and no segment of the app's the base reads:
-  the coding app's own registry of session components is its own
-  ([ERNDL-1275](https://linear.app/earendil/issue/ERNDL-1275), planned), used as the app decides. A focus the app has
+  the coding app's own registry of session components is its own, used as the app decides. A focus the app has
   nothing for (a plain workspace made inside Coding) is the app's to show as it sees fit (its empty state, or the
   focus's own view hosted).
 - **Navigating inside the app** is `useViewHost().openTarget(target)`: the page's host writes the target's full path
@@ -2952,8 +2971,8 @@ Pi
 
 [ERNDL-1276 Sessions in lists: read marks, unread and status marks over
 Selections](https://linear.app/earendil/issue/ERNDL-1276) builds the read mark and the status mark; the rail itself is
-[ERNDL-1277 p4: Coding app: the rail](https://linear.app/earendil/issue/ERNDL-1277) (planned); the Selections it reads
-are section 14's. It replaces this document's earlier design, never built: the sessions plugin's own lists
+[ERNDL-1277 The rail](https://linear.app/earendil/issue/ERNDL-1277); the Selections it reads are section 14's. It
+replaces this document's earlier design, never built: the sessions plugin's own lists
 `SessionRows` and `SessionRowsOf` with their hooks, rows split by admission on each session's agent thing into rows and
 name-only shell rows, `markRead` on the rows, and pins as a `pinned` list in the `coding.sidebar` preference; there is
 no replacement hook.
@@ -2995,8 +3014,8 @@ const unreadSession = unread(ReadAt, SessionSummary.field("answeredAt"));
 serveMarks(host, [ReadAt]);                                       // sessions/server.ts: a mark nobody serves is refused
 
 // marking read: whatever shows the session, with the newest answer shown (in the coding app its session frame, from
-// the transcript's onShown: ERNDL-1278, planned); a lower value than the stored one is refused (`markBelow`), which
-// whatever marks read takes as done (another device read further)
+// the transcript's onShown); a lower value than the stored one is refused (`markBelow`), which whatever marks read
+// takes as done (another device read further)
 const marks = useHeld(MyMarks, {});
 action.run((ctx) =>
   marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answer.at }, ctx).catch((error: unknown) => {
@@ -3034,34 +3053,34 @@ children?.rows.map(
 );
 ```
 
-**The rail's lists are Selections the app registers by name** on the server; the page names one and gets the generic
-list (a page never sends a spec):
+**The rail's lists are Selections the app registers by name** on the server, beside the levels' whole lists; the page
+names one and gets the generic list (a page never sends a spec). The coding app registers one, Active (D815):
 
 ```ts
-// coding/views.ts
-export const Pinned = defineMark("coding.pinned", bool(), false);   // the app's pins, served by coding/server.ts
-const newest: SelectionSpec["sort"] = [{ by: "touchedAt", dir: "desc" }];
-export const OtherSessions = defineSelection("coding.other-sessions", {
-  kinds: [SessionWorkspace], depth: "here", sort: newest,
-  where: anyOf(
-    touchedSince(),                                              // active since the screen's day bucket
-    attention("working", "failed"),
-    unread(ReadAt, SessionSummary.field("answeredAt")),
-    marked(Pinned, true),                                        // the app's pins (coding.pinned)
-  ),
+// coding/views.ts: shared by the server (registers it) and the page (names it)
+export const ActiveSessions = defineSelection("coding.active-sessions", {
+  kinds: [SessionWorkspace], depth: "below",
+  where: anyOf(attention("working", "failed"), unread(ReadAt, SessionSummary.field("answeredAt"))),
+  sort: [{ by: "touchedAt", dir: "desc" }],
 });
-export const ProjectSessions = defineSelection("coding.project-sessions",
-  { kinds: [SessionWorkspace], depth: "here", sort: newest });
-export const PinnedSessions = defineSelection("coding.pinned-sessions",
-  { kinds: [SessionWorkspace], depth: "below", where: marked(Pinned, true), sort: newest });
-serveSelections(host, [OtherSessions, ProjectSessions, PinnedSessions]);   // coding/server.ts
-serveMarks(host, [Pinned]);                                                 // coding/server.ts
+serveSelections(host, [ActiveSessions]);                          // coding/server.ts
 
-// coding/rail.tsx: one generic hook per group; the viewer is the caller; the sessions the screen has open merged in
-const Mark = useComponent(SessionMark);                            // once for the rail, before any early return
-const other = useSelection(OtherSessions, { under: coding, since: dayBucket });
-if (other.kind === "ready") other.rows.map((row) => <SessionRowView row={row} mark={Mark && <Mark row={row} />} />);
+// coding/rail-tree.tsx: held by the app's frame on the app's own screen, so one list serves the app's whole life
+const active = useSelection(ActiveSessions, { under: coding, screen: "coding.app" });
+// coding/rail-active.tsx: SessionMark looked up once per list (a token per row subscribes to the registry per row)
+const Mark = useComponent(SessionMark);
+if (active.kind === "ready") active.rows.map((row) => Mark && <Mark row={row} />);
 ```
+
+More groups are planned as their own items: pins (an app's own mark, `defineMark("coding.pinned", bool(), false)`, read
+in a Selection whose `where` is `marked(Pinned, true)`:
+[ERNDL-1449 The rail: pins](https://linear.app/earendil/issue/ERNDL-1449)),
+a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unread sessions at the top
+([ERNDL-1447](https://linear.app/earendil/issue/ERNDL-1447)), the Archive fold with Archive and Rename
+([ERNDL-1450](https://linear.app/earendil/issue/ERNDL-1450)), rows from other plugins
+([ERNDL-1451](https://linear.app/earendil/issue/ERNDL-1451)), the swipe-open drawer and a collapsible sidebar
+([ERNDL-1446](https://linear.app/earendil/issue/ERNDL-1446)), and the arrangement as the person's preference
+`coding.sidebar` ([ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)).
 
 - **Everything the rail reads is public API,** so any plugin builds its own sidebar: Selections (`defineSelection` with
   its helpers, `serveSelections`, `useSelection`), `useWorkspace(level)`'s `children` for the workspace tree,
@@ -3069,36 +3088,37 @@ if (other.kind === "ready") other.rows.map((row) => <SessionRowView row={row} ma
   `SessionSummary`. A third-party sidebar registers its own Selections from its server facet and declares its own pin
   mark.
 - **Live and paged:** a report moves its session in every view holding it, in the commit that publishes its facts;
-  `more` pages; each screen keeps its own window; no counts. The levels and their things are whole lists (section 14).
-- **Groups in the rail:** the rail follows the app's registry. Workspace rows come from `useWorkspace(level)`'s
-  `children`, those of the registry's workspace kinds but `sessions.session` (the page filters the whole level by kind),
-  and a row whose entry has `children: true` expands the same way (a contributed workspace kind shows and expands as a
-  project does). The sessions right below the app's `workspace` and below each listed workspace whose entry has
-  `children: true` come from one view each (`depth: "here"`), so a session below a workspace the app doesn't show (which
-  would fail the `between` check) never appears. Then Pinned, and Archive: the archived children of a level
-  (`useArchived(level)`, read from the store, the page keeping the sessions), paged, no count. Status marks are for real
-  sessions only.
-- **The arrangement** (section order, collapsed groups, time windows) uses fixed defaults and local state in step 4
-  and becomes the person's preference `coding.sidebar` in step 5.
-- **"+" per project** makes the session in that project.
+  `more` pages; a list belongs to its screen (the app's frame names its own); no counts. The levels and their things
+  are whole lists (section 14), each level's re-sorted on the page; rows are memoized by their row object, so a report
+  re-renders its row and its level only.
+- **Every child below Coding** is in the rail (no registry of the workspace kinds it lists): a workspace that isn't a
+  session is a level row, whatever its kind, and the main area decides how to show it.
+- **"+" per level** makes the session in that level; New session at the top makes it right in Coding.
 
 ### The view
 
-`CodingApp` (`AppProps`: `{ root, path, focus, route }`) draws the rail beside what `focus` names (its design is
-[ERNDL-1275](https://linear.app/earendil/issue/ERNDL-1275) and
-[ERNDL-1277](https://linear.app/earendil/issue/ERNDL-1277), planned). With no focus (the app's start, its root itself)
-the main area is an empty state, "Pick a project or a session", with New session when `makes` offers it and the
-`SettingsButton`, never a settings screen. A rail click is `useViewHost().openTarget({ kind: "workspace", workspace: id
-})` (a history entry at the session's full path, the app kept), so Back steps through the sessions clicked inside the
-app. The new-session form is a sheet (`useSheet`): making the session ends it with `openTarget(session)` while the form
-is open, whose entry takes the entry of the open sheets (section 21), so Back from the new session lands where the
-person was.
+`CodingApp` (`AppProps`: `{ root, path, focus, route }`) holds the rail's data in its frame and draws the rail beside
+what `focus` names. With no focus (the app's start) the main area is the start screen: the first-login ask, "Pick a
+project or a session" with New project and New session where `makes` offers them, and the `SettingsButton`, never a
+settings screen. A rail row is a link to the row's full path with the app kept (the rail knows every row's path), so
+Back steps through the sessions clicked inside the app. The new-session form is a sheet (`useSheet`): making the
+session navigates to it while the form is open, whose entry takes the entry of the open sheets (section 21), so Back
+from the new session lands where the person was.
 
 ```tsx
-// "+" on a project: shown only if mayMake(makes, SessionWorkspace). The form prefills from the nearest defaults; what
-// it leaves out the server fills the same way (section 9). `projectWs`: the project's Workspace reference.
-const { workspace: session } = await projectWs.makeWorkspace({ kind: SessionWorkspace.name, name: t("newSession"), input }, ctx);
-host.openTarget({ kind: "workspace", workspace: session }); // takes the sheets' entry, in the app (no useOpenWorkspace)
+// coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind
+if (focus === null) return <Start root={root} path={path} />;
+if (focus.kind === "workspace") {
+  const kind = path.at(-1)!.kind;
+  if (kind === SessionWorkspace.name) return <SessionFrame key={focus.workspace} session={focus.workspace} />;
+  if (kind === Project.name) return <ProjectScreen key={focus.workspace} project={focus.workspace} path={path} />;
+}
+return <HostedFocus target={focus} route={route} />;            // useViewOrder(focus, { where: "tab" }), HostedView
+
+// coding/new-session.tsx: "+" on a level, shown only if mayMake(makes, SessionWorkspace)
+const { workspace: session } = await maker.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
+const app = { kind: "app", app: "coding.app" } as const;
+navigate(targetPath([...levelPath, session], { kind: "workspace", workspace: session }, app));
 
 // what the composer's pickers show and set (SessionComposer, section 18): what was chosen (desired), not what last ran
 const agents = useThings(session, { of: AgentKind });             // the session's own agent thing: its kind's last row
@@ -3118,8 +3138,12 @@ const value = chosen !== undefined ? chosen
 const settable = withTicks(agent, "configure");                  // absent without "Configure"
 settable?.setModel({ conversation, model }, ctx);                // a pick, in the conversation's order of writes
 // the frame: <Transcript session={session} conversation={MAIN_CONVERSATION} onQuote={...} />, the composer with its
-// pickers, and <SettingsButton workspace={session} />
+// pickers (SessionComposer's ref takes the quote), and the gear
 ```
+
+Stand-ins until the UI/UX pass (ERNDL-1440 and the rail's polish items): the drawer opens by ☰ only, the level row's
+fold is a chevron button beside its link, the empty states and the first-login notice are Elanor's `EmptyState`, and
+the app's height is the viewport's minus the bar's.
 
 ### Session defaults
 
@@ -4049,11 +4073,10 @@ What is still to decide, with whom, and the problem each decision solves.
    build box needs it.
 5. **Closed: which calls the coding tools gate.** The base has no gates (section 12): a plugin that wants a person's yes
    before some calls gives its own `beforeTool` hook and decides which calls it holds.
-6. **Closed: the coding app's first-login ask and a project's start folder** ([ERNDL-1275 p4: Coding app: the coding
-   and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned; sections 8,
-   20). A project's make input (folder, machine, model) becomes its fixed Defaults in the project's own make commit,
+6. **Closed: the coding app's first-login ask and a project's start folder** ([ERNDL-1275 The coding
+   and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275); sections 8, 20). A project's make input (folder, machine, model) becomes its fixed Defaults in the project's own make commit,
    so its sessions start in its folder. The first-login ask is the page's: the app's start screen and the new-session
-   sheet offer "Sign in to a model provider" (`AddThing` over `ModelProviderV1`) while `NewSessionModels` there is
+   sheet (and the project screen) offer Sign in (`AddThing` over `ModelProviderV1`) while `NewSessionModels` there is
    empty.
 7. **Closed: starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things an
    app's workspace comes with (not fixed), and work after a workspace's
@@ -4098,7 +4121,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address (`appView` with a root kind, `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | put in and given ticks only inside that workspace's subtree; its Manage people holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`things.person`, `things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
-| coding tools seeded in Pi | fixed things of the coding workspace, with the subagents, made in its own commit ([ERNDL-1275](https://linear.app/earendil/issue/ERNDL-1275), planned) |
+| coding tools seeded in Pi | fixed things of the coding workspace, with the subagents, made in its own commit (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned) |
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
