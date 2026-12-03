@@ -213,8 +213,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					`(() => { const s = document.querySelector("[data-transcript-scroller]"); return s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })()`,
 				);
 				await read(w, `document.querySelector("[data-probe-page]").style.height = "240px"`);
-				await w.page.browser.wait(
-					`(() => { const s = document.querySelector("[data-transcript-scroller]"); return s.clientHeight < 240 && s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })()`,
+				await w.page.browser.wait(`document.querySelector("[data-transcript-scroller]").clientHeight < 240`);
+				await frames(w.page.browser, 5);
+				const shrunk = await scrolled(w.page.browser);
+				assert.equal(
+					shrunk.atEnd,
+					true,
+					`the end ${shrunk.height - shrunk.top - shrunk.client} px below the viewport`,
 				);
 				await read(w, `document.querySelector("[data-probe-page]").style.height = ""`);
 			});

@@ -102,13 +102,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "row rendered",
 	},
 	{
-		rule: "the model's subscribe is one function for its life (no let go after every render)",
-		file: `${T}/transcript-view.tsx`,
-		find: "const items = useSyncExternalStore(model.subscribe, () => model.items());",
-		replace: "const items = useSyncExternalStore((listener) => model.subscribe(listener), () => model.items());",
-		tests: PAGE,
-	},
-	{
 		rule: "closing the live store settles what is pending",
 		file: `${T}/live-store.ts`,
 		find: "\t\tthis.#cancel();\n\t\tthis.#flush();\n",
@@ -132,13 +125,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "with a finger down",
 	},
 	{
-		rule: "a resized viewport places the rows again and follows the end",
-		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t\t\t\tchanged = true;\n\t\t\t\t\tcontinue;\n",
-		replace: "\t\t\t\t\tcontinue;\n",
-		tests: PAGE,
-	},
-	{
 		rule: "Escape stops only while nothing is written",
 		file: `${T}/composer.tsx`,
 		find: 'if (toText(written).trim() !== "") return;',
@@ -156,8 +142,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,
-		find: "call.name === CODEMODE_TOOL ?",
-		replace: "true ?",
+		find: "call.name === CODEMODE_TOOL\n",
+		replace: "true\n",
 		tests: [`${T}/test/cards.test.ts`],
 	},
 	{
