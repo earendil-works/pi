@@ -3420,22 +3420,24 @@ views above.
   its prefix (`keepsApp`: a global app everywhere, an anchored one at or below a workspace of its root kind; inside the
   app it stays in the app); a crumb above that, and every crumb while no app draws, names no choice, so the page host
   picks what draws there. `openTarget` (section 21, "The address") and a followed move keep the app by the same rule.
-- **The app switcher** (`WorkspaceSwitcher { page }`) lists Home, then every app the reader can reach, grouped: each
-  anchored app's roots under the app's title, each named by its workspace, and the global apps under "Apps", by title.
-  The groups of the anchored apps with a root on the current path come first, then the global apps, then the other
-  anchored apps. Each anchored app is listed once per workspace of its root kind the reader reaches, that is on the
-  reader's own paths, inert ancestors included (the current path's rows and each reader root's, through `Locate`), or
-  below the reader's roots where present (`DescendantsList`, section 14). Each entry is a link to where it goes (a plain
-  pick navigates on the page; a Ctrl, Cmd or middle click opens it elsewhere, `followLink`): a global app, and an
-  anchored app at the nearest workspace of its root kind on the path (the root it draws there), keep the path with
-  `?app=` (with no path, home with `?app=`); an outer workspace of that kind on the path opens at its own address with
-  `?app=`, or, where the reader is inert there, is listed only where another of the reader's roots reaches it opening
-  rooted at it (from the current path the app would draw rooted at the nearer one); a root off the path opens with the
-  app at its address, or, where the reader isn't present in it, at the reader root below it (Kim, a guest of one session
-  below Coding, gets "Coding" and opens her own session in the coding app), and an inert root with another of its kind
-  below it on that path isn't listed. The reader's places (the levels from Pi down, a level held inert
-  walked into its own), each place's `Locate` and `DescendantsList` are one page hold, all whole (no "More"), merged
-  once per batch, so opening the switcher fetches and mounts nothing.
+- **The app switcher** (`WorkspaceSwitcher { page }`) lists Home; then Pi itself for a reader present at Pi (an owner,
+  anyone put in there), a link to Pi's own address naming no app or view, so the page host resolves what draws there (on
+  a fresh Pi, with no app to reach yet, its Settings), and nothing for a reader present only below; then every app the
+  reader can reach, grouped: each anchored app's roots under the app's title, each named by its workspace, and the
+  global apps under "Apps", by title. The groups of the anchored apps with a root on the current path come first, then
+  the global apps, then the other anchored apps. Each anchored app is listed once per workspace of its root kind the
+  reader reaches, that is on the reader's own paths, inert ancestors included (the current path's rows and each reader
+  root's, through `Locate`), or below the reader's roots where present (`DescendantsList`, section 14). Each entry is a
+  link to where it goes (a plain pick navigates on the page; a Ctrl, Cmd or middle click opens it elsewhere,
+  `followLink`): a global app, and an anchored app at the nearest workspace of its root kind on the path (the root it
+  draws there), keep the path with `?app=` (with no path, home with `?app=`); an outer workspace of that kind on the
+  path opens at its own address with `?app=`, or, where the reader is inert there, is listed only where another of the
+  reader's roots reaches it opening rooted at it (from the current path the app would draw rooted at the nearer one); a
+  root off the path opens with the app at its address, or, where the reader isn't present in it, at the reader root
+  below it (Kim, a guest of one session below Coding, gets "Coding" and opens her own session in the coding app), and an
+  inert root with another of its kind below it on that path isn't listed. The reader's places (the levels from Pi down,
+  a level held inert walked into its own), each place's `Locate` and `DescendantsList` are one page hold, all whole (no
+  "More"), merged once per batch, so opening the switcher fetches and mounts nothing.
 - **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (a plugin failing now, by
   the control plugin's rule), "Restart needed" (base files changed), "n plugins changed" (changed or needing install),
   else nothing. It is no button yet: its click, opening Super Admin's Plugins tab, comes with Super Admin. A person
@@ -3457,23 +3459,24 @@ views above.
   area is inset as the bar is (a whole-page view draws to the window's edges).
 - **The page's holds:** `pageHold(self, Hold)` (`/v1/web`) registers a component the frame renders for the page's
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
-  is reported and renders nothing more. The chrome's own: `Me`, what the app switcher reaches (the levels down to the
-  reader's places, each place's `Locate` and `DescendantsList`, screen `p4.page`, held for the page's life) and the
-  owner's `control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's default without a fetch.
+  is reported and renders nothing more. The chrome's own: `Me`, what the app switcher reaches (Pi, also with no app to
+  reach, the levels down to the reader's places, each place's `Locate` and `DescendantsList`, screen `p4.page`, held for
+  the page's life) and the owner's `control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's
+  default without a fetch.
 - **The type:** for now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to Inter, served by the
   base at `/fonts/inter/` (a pinned package), a deliberate override of the pi brand's serif UI token until Elanor brings
   a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's
   components among it, is in Inter.
 - **Phone** (below 48rem of the viewport): the wordmark, where the page is (a button with a chevron; a tap opens the
-  places sheet: the crumbs, the inert ones as text, and the app switcher's Home and grouped apps, each a link to its
-  destination, and an owner's "Use as home for everyone" at home), the View button (the View sheet: "This tab"
-  from a mounted `TopBarSlot`, "This workspace" the View menu's choices; shown only when one has something; only the top
-  view fills "This tab", never a view hosted inside it), the Plugins chip as its icon, the connection only while not
-  connected, the account as an icon opening the account sheet (the person's own page and Sign out). Each button,
-  sheet entry and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px). The sheets are
-  `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet asked for closes through
-  `useSheet` (as the last sheet open, leaving the stack's entry) when the page's view changes in place (the app it
-  showed uninstalled), open or still opening: what it offered was that view's.
+  places sheet: the crumbs, the inert ones as text, and the app switcher's Home, Pi for a reader present there, and
+  grouped apps, each a link to its destination, and an owner's "Use as home for everyone" at home), the View button (the
+  View sheet: "This tab" from a mounted `TopBarSlot`, "This workspace" the View menu's choices; shown only when one has
+  something; only the top view fills "This tab", never a view hosted inside it), the Plugins chip as its icon, the
+  connection only while not connected, the account as an icon opening the account sheet (the person's own page and Sign
+  out). Each button, sheet entry and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px). The
+  sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet asked for closes
+  through `useSheet` (as the last sheet open, leaving the stack's entry) when the page's view changes in place (the app
+  it showed uninstalled), open or still opening: what it offered was that view's.
 
 ---
 

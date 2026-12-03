@@ -307,7 +307,7 @@ names here the test files that cover it:
 | `plugins/things/web.tsx` | every page test of the things plugin |
 | `plugins/layout/pane-chips.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-drag.ts`, `contract.web.ts`, `web.tsx` | `plugins/layout/test/pane-layout.test.ts` (outside drags included); `messages.ts`: `messages.test.ts` |
 | `plugins/chrome/error-line.tsx`, `sign-out.ts` | `account-menu.test.ts`, `corner-button.test.ts`, `me-page.test.ts`, `page-sheets.test.ts` |
-| `plugins/chrome/app-reach.tsx`, `switcher.ts` | `workspace-switcher.test.ts` (the entries grouped by app, the path's first, an inert root, two roots of one app, every place at once below an inert level, the page's holds), `page-sheets.test.ts` (the places sheet's switcher, its links' destinations), `history-moves.test.ts` |
+| `plugins/chrome/app-reach.tsx`, `switcher.ts` | `workspace-switcher.test.ts` (the entries grouped by app, the path's first, an inert root, two roots of one app, every place at once below an inert level, Pi first for a reader present at Pi and none for one present only below, the page's holds), `page-sheets.test.ts` (the places sheet's switcher, Pi under Home held by the frame, its links' destinations), `history-moves.test.ts` |
 | `plugins/chrome/contract.web.ts`, `web.tsx` | every chrome test (`chrome-page.ts`); `messages.ts`: `messages.test.ts` |
 | `plugins/environments/contract.worker.ts`, `worker.ts` | `plugins/environments/test/worker.test.ts` (`MachineEnvs` composed by kind, the machine part over real references) |
 | `plugins/environments/contract.web.ts`, `web.tsx` | `plugins/environments/test/web.test.ts` (This device's look, `useMachines` on the probe `test/plugins/machines-probe/`) |
