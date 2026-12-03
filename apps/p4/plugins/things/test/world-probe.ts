@@ -20,6 +20,8 @@ import {
 	type P4Principal,
 	type Party,
 	partyKey,
+	prefix,
+	replacePrefix,
 	Server,
 	type StoreSelf,
 	sqliteBackend,
@@ -46,6 +48,7 @@ import {
 	KindForms,
 	Links,
 	Marks,
+	pathOf,
 	Secrets,
 	Switches,
 	type Tables,
@@ -233,7 +236,8 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	const put = {
 		line: (tx: Tx, workspace: string, parent = "", more: { kind?: string; showsPeople?: boolean } = {}) => {
 			// Its parent's path as stored (a move rewrites it), else as put in this same write.
-			const above = caches.workspaces.get({ workspace: parent })?.pathText.split("/").slice(0, -1);
+			const stored = caches.workspaces.get({ workspace: parent })?.pathText;
+			const above = stored === undefined ? undefined : pathOf(stored);
 			const path = [...(above ?? paths.get(parent) ?? []), workspace];
 			paths.set(workspace, path);
 			tx.put(tables.workspaces, {
@@ -287,6 +291,17 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				source: by,
 				sourceKey: "plugin/test",
 			});
+		},
+		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */
+		move: (tx: Tx, workspace: string, to: string) => {
+			const from = caches.workspaces.get({ workspace })!.pathText;
+			const into = `${caches.workspaces.get({ workspace: to })!.pathText}${workspace}/`;
+			tx.update(tables.workspaces, { workspace }, { parent: to });
+			tx.updateWhere(
+				tables.workspaces,
+				(w) => prefix(w.pathText, from),
+				(w) => ({ pathText: replacePrefix(w.pathText, from, into) }),
+			);
 		},
 	};
 	const count = (name: string) =>

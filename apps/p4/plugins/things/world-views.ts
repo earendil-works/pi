@@ -48,6 +48,7 @@ import type { Mark, MarkValue } from "./marks.ts";
 import type { PathAsker, PathsHold } from "./presence-paths.ts";
 import { type SelectionRow, sortRefusal, type ViewShape, type ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
+import { pathOf } from "./tables.ts";
 import {
 	type Befores,
 	type Candidate,
@@ -730,30 +731,25 @@ export class Views implements WorldReads {
 		this.#forget(before.parent);
 		this.#forget(after.parent);
 		// Index `under` holds the moved line itself too.
-		const below = [...this.c.workspaces.index("under").get(after.pathText).values()];
-		for (const at of below) {
+		for (const at of this.c.workspaces.index("under").get(after.pathText).values()) {
 			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
 			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
 		}
+		// A view scoped above takes the child of its scope on each path (a `here` view); a deep one, once whichever paths
+		// pass its scope (their shared ancestors), the moved subtree's candidates it selects (`candidatesAt`: its kinds,
+		// no link for a view of no thing kind), or is built again when it orders by places.
+		const deep = new Set<View>();
 		for (const path of [before.pathText, after.pathText]) {
-			const ids = path.split("/").slice(0, -2);
+			const ids = pathOf(path).slice(0, -1);
 			ids.forEach((id, i) => {
 				const child = i + 1 < ids.length ? ids[i + 1]! : after.workspace;
 				for (const view of this.#here.get(id) ?? []) touch(view, { table: "line", id: child });
-				for (const view of this.#deep.get(id) ?? []) {
-					if (this.#placeReaders.has(view)) {
-						rebuild(view);
-						continue;
-					}
-					for (const at of below) {
-						if (view.selects("line", at.kind)) touch(view, { table: "line", id: at.workspace });
-						for (const link of this.c.links.index("here").get(at.workspace).values()) {
-							if (view.selects("link", link.of))
-								touch(view, { table: "link", thing: link.thing, at: at.workspace });
-						}
-					}
-				}
+				for (const view of this.#deep.get(id) ?? []) deep.add(view);
 			});
+		}
+		for (const view of deep) {
+			if (this.#placeReaders.has(view)) rebuild(view);
+			else for (const candidate of view.candidatesAt(after)) touch(view, candidate);
 		}
 	}
 

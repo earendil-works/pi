@@ -3,6 +3,7 @@
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/things/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
+import { MOVES } from "./move-mutations.ts";
 
 const T = "plugins/things";
 
@@ -4809,6 +4810,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...APPS,
 	...RESHAPED,
 	...PEOPLE_PAGES,
+	...MOVES,
 ];
 
 await mutate(MUTATIONS);

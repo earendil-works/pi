@@ -182,7 +182,10 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const set = { archivedAt: value };
 		const agents = agentsOf(workspaces);
-		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, 0)), set);
+		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, 0)), {
+			...set,
+			archived: true,
+		});
 		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, 0)), set);
 		tx.updateWhere(t.ticks, (g) => and(inArray(g.workspace, workspaces), eq(g.archivedAt, 0)), set);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, 0)), set);
@@ -270,7 +273,10 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const { values, coming, held } = plan;
 		const live = { archivedAt: 0 };
-		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), live);
+		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), {
+			...live,
+			archived: false,
+		});
 		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, coming), inArray(l.archivedAt, values)), live);
 		for (const rows of partyRows(t)) {
 			rows.move(tx, { workspaces: coming, values, without: held }, 0);

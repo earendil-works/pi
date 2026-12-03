@@ -1,7 +1,7 @@
 // The plans of the things store's named queries (testing.md rule 5), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
-// a guest's redemption, a workspace's removal) search an index too. No table of the store is read whole (what is due
+// a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is read whole (what is due
 // after a commit is Chord's persisted jobs). The notes store's queries are checked with their plugin.
 
 import assert from "node:assert/strict";
@@ -96,7 +96,6 @@ describe("the plans of the things store's queries", () => {
 				],
 				["workspaces.one", first(things.workspaces.one, { workspace: team }), undefined],
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
-				["workspaces.under", pages(things.workspaces.under, { pathPrefix: `${pi}/` }), `${T}.workspaces:under`],
 				["workspaces.ofKind", first(things.workspaces.ofKind, { kind: "things.plain" }), `${T}.workspaces:by_name`],
 				["links.one", first(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
 				["links.here", pages(things.links.here, { workspace: team }), undefined],
@@ -133,6 +132,25 @@ describe("the plans of the things store's queries", () => {
 				["orders.of", first(notes.orders.of, { notebook }), undefined],
 			];
 			await assertPlans(recording, cases);
+			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`
+			// (`archived` an equality, the subtree's path range in its order: Astra, round 1), and no read sorts.
+			const moving = await plain("moving", team);
+			await plain("below", moving);
+			const movePlans = await plansOf(async () => {
+				await things.moveReport({ parent: team, workspace: moving, to: other }, context);
+				await things.moveWorkspace({ parent: team, workspace: moving, to: other }, context);
+			});
+			assert.ok(
+				movePlans.some((plan) => plan.some((step) => step.includes(`${T}.workspaces:archived_paths`))),
+				"the report's archived-below read uses index archived_paths",
+			);
+			for (const plan of movePlans) {
+				for (const step of plan.filter(
+					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
+				)) {
+					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+				}
+			}
 			// The writes that look rows up.
 			const sub = await plain("sub", team);
 			await things.make({ kind: Board.name, name: "b", workspace: sub, input: {}, by }, context);

@@ -195,11 +195,14 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Cuts workspace `workspace`'s line (not Pi's) and keeps its removal due (`changes.cut`: its job starts with this
-	 * commit): from this commit on its subtree gives nothing; the rest is `clear`ed in the background.
+	 * Cuts workspace `workspace`'s line (not Pi's; with `parent`, only while its line still names it) and keeps its
+	 * removal due (`changes.cut`: its job starts with this commit): from this commit on its subtree gives nothing; the
+	 * rest is `clear`ed in the background.
 	 */
-	async cut(tx: Tx, changes: Changes, workspace: string): Promise<null> {
+	async cut(tx: Tx, changes: Changes, workspace: string, parent: string | undefined): Promise<null> {
 		const line = await tx.get(this.#t.workspaces, { workspace });
+		// Read at the write's turn (the store's line held from here through its commit): a move before it is seen.
+		if (parent !== undefined && line?.parent !== parent) throw notWorkspaceBelow(workspace, parent);
 		if (line === undefined) return null;
 		if (line.parent === "") throw invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
@@ -271,9 +274,8 @@ export class TreeWrites {
 		const t = this.#t;
 		const line = await tx.get(t.workspaces, { workspace });
 		const target = await tx.get(t.workspaces, { workspace: to });
-		if (line === undefined || target === undefined || line.archivedAt !== 0 || target.archivedAt !== 0) {
-			return NO_MOVE;
-		}
+		if (line === undefined || line.archivedAt !== 0) return NO_MOVE;
+		if (target === undefined || target.archivedAt !== 0) return NO_TARGET;
 		if (line.parent === to) return { kind: "there" };
 		const uses = await this.#outsideUses(tx, line.pathText, target.pathText);
 		return { kind: "move", from: line.pathText, into: `${target.pathText}${workspace}/`, uses };
@@ -281,10 +283,13 @@ export class TreeWrites {
 
 	/**
 	 * Whether an archived line lies below the workspace with path text `pathText` (a move's report leaves archived
-	 * sessions out of its counts and says so): one row of index `archived_under`, read at the transaction's turn.
+	 * sessions out of its counts and says so): the first row of index `archived_paths`'s range, in its order (one seek,
+	 * no sort), read at the transaction's turn.
 	 */
 	async archivedBelow(tx: Tx, pathText: string): Promise<boolean> {
-		const archived = query(Workspaces).where((w) => and(gt(w.archivedAt, 0), prefix(w.pathText, pathText)));
+		const archived = query(Workspaces)
+			.where((w) => and(eq(w.archived, true), prefix(w.pathText, pathText)))
+			.orderBy((w) => w.pathText);
 		return (await tx.page(this.#t.workspaces, archived, 1)).items.length > 0;
 	}
 
@@ -802,6 +807,7 @@ export function moveWorkspaceRefusal(
 	}
 	mustBeLive(c, workspace);
 	if (found.kind === "there") return;
+	// A destination gone or archived (`noTarget`) is refused here as such.
 	const target = mustBeLive(c, to);
 	if (c.workspaces.get({ workspace: to })!.pathText.startsWith(line.pathText)) {
 		throw invalid("args", `things: ${workspace} can't move into itself or below it`, {
@@ -923,14 +929,18 @@ type GroupUses = {
 
 /**
  * What a move found at its turn (`TreeWrites.moving`): the path texts it rewrites (from, into) and the group uses it
- * removes; or right below its target already; or none to move (either line missing or archived).
+ * removes; or right below its target already; or none to move (its line missing or archived); or no target (the
+ * destination's line missing or archived: refused as such, not as the moved one).
  */
 export type Moving =
 	| { readonly kind: "move"; readonly from: string; readonly into: string; readonly uses: GroupUses }
 	| { readonly kind: "there" }
-	| { readonly kind: "none" };
+	| { readonly kind: "none" }
+	| { readonly kind: "noTarget" };
 
 const NO_MOVE: Moving = { kind: "none" };
+
+const NO_TARGET: Moving = { kind: "noTarget" };
 
 const NO_USES: MovedUses = { members: 0, ticks: 0, invites: 0 };
 

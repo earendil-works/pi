@@ -9,7 +9,7 @@ import { type Ctx, contribute, defineRegistry, type FacetHost, type P4Principal 
 import type { Caches } from "./caches.ts";
 import type { ChoiceCount } from "./moves.ts";
 
-/** The live workspaces at and below a moved one and their links, as the World has them when the report reads them. */
+/** The live workspaces at and below a moved one and their links, as the World has them when each member is read. */
 export type SubtreeSessions = {
 	/** How many: what a contribution weighs its read by the thing against. */
 	readonly size: number;
@@ -47,23 +47,36 @@ export function serveThingReferences(host: FacetHost<P4Principal>, references: T
 	);
 }
 
-/** The live workspaces at and below the one with path text `pathText`, over the World's caches `c`. */
-export function subtreeOf(c: Pick<Caches, "workspaces" | "links">, pathText: string): SubtreeSessions {
-	const below = c.workspaces.index("under").get(pathText);
-	const has = (workspace: string) => c.workspaces.get({ workspace })?.pathText.startsWith(pathText) === true;
+/**
+ * The live workspaces at and below workspace `workspace`, over the World's caches `c`: named by the root's identity and
+ * read where the caches have it at each call, so a move of an ancestor while a contribution reads (the subtree moving
+ * with it) changes none of the answers; a root archived or removed meanwhile holds none.
+ */
+export function subtreeOf(c: Pick<Caches, "workspaces" | "links">, workspace: string): SubtreeSessions {
+	const root = () => c.workspaces.get({ workspace })?.pathText;
+	const below = () => {
+		const pathText = root();
+		return pathText === undefined ? undefined : c.workspaces.index("under").get(pathText);
+	};
+	const has = (other: string) => {
+		const pathText = root();
+		return pathText !== undefined && c.workspaces.get({ workspace: other })?.pathText.startsWith(pathText) === true;
+	};
 	return {
-		size: below.size,
+		get size() {
+			return below()?.size ?? 0;
+		},
 		has,
 		ids: function* () {
-			for (const line of below.values()) yield line.workspace;
+			for (const line of below()?.values() ?? []) yield line.workspace;
 		},
 		linked: (thing) => {
-			for (const { workspace } of c.links.index("byThing").get(thing).values()) if (has(workspace)) return true;
+			for (const { workspace: at } of c.links.index("byThing").get(thing).values()) if (has(at)) return true;
 			return false;
 		},
 		linkedOf: function* (kind) {
 			const seen = new Set<string>();
-			for (const line of below.values()) {
+			for (const line of below()?.values() ?? []) {
 				for (const { thing } of c.links.index("ofKind").get(line.workspace, kind).values()) {
 					if (seen.has(thing)) continue;
 					seen.add(thing);

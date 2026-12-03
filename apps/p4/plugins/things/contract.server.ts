@@ -317,7 +317,6 @@ export const ThingsStore = local("things.store", {
 			one: obj({ workspace: str() }),
 			ofIds: obj({ workspaces: arr(str()) }),
 			children: obj({ parent: str() }),
-			under: obj({ pathPrefix: str() }),
 			ofKind: obj({ kind: str() }),
 		}),
 		links: queries(LinkRow, {
@@ -439,9 +438,11 @@ export const ThingsStore = local("things.store", {
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
-		 * (`workspaceGone`). Pi stays.
+		 * (`workspaceGone`). Pi stays. With `parent` (`Workspace.removeWorkspace`'s), refused unless its line, live or
+		 * archived, still names `parent` at the write's turn (a move between the caller's look and the write); without,
+		 * server code removes it by id.
 		 */
-		removeWorkspace: method(obj({ workspace: str() })),
+		removeWorkspace: method(obj({ workspace: str(), parent: opt(str()) })),
 		/** Shows or hides a thing or party from above; `shown` left out removes the switch (the default decides). */
 		setSwitch: method(obj({ workspace: str(), item: Item, shown: opt(bool()) })),
 		setDefaults: method(obj({ workspace: str(), showsThings: opt(bool()), showsPeople: opt(bool()) })),

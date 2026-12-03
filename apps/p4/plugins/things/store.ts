@@ -20,9 +20,7 @@ import {
 	inArray,
 	invalid,
 	type P4Principal,
-	prefix,
 	query,
-	reportError,
 	type StoreSelf,
 	type TableItem,
 	type Tx,
@@ -543,18 +541,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					const losses = moveLosses(reads, args);
 					const asker = caller ?? SERVER_CALLER;
 					const reported = reportedLosses(reads, args.parent, asker, losses, usesCount(found.uses));
-					return { losses, reported, from: found.from, archived: await tree.archivedBelow(tx, found.from) };
+					return { losses, reported, archived: await tree.archivedBelow(tx, found.from) };
 				}, ctx);
 				if (read === undefined) return EMPTY_REPORT;
-				// The stored choices, from each plugin that keeps them, in the subtree found at the report's turn.
-				const under = subtreeOf(caches, read.from);
+				// The stored choices, from each plugin that keeps them, in the subtree as the caches have it when each reads
+				// (named by its root: an ancestor's move meanwhile changes no count). A failed read fails the report: one
+				// without a plugin's choices is not the report a person confirms.
+				const under = subtreeOf(caches, args.workspace);
 				const counts = await Promise.all(
-					referencesRegistry.value.map((references) =>
-						references.references(read.losses.things, under, ctx).catch((error: unknown) => {
-							reportError(`things: ${references.name}'s references for a move's report failed`, error, ctx);
-							return [];
-						}),
-					),
+					referencesRegistry.value.map((references) => references.references(read.losses.things, under, ctx)),
 				);
 				return { ...read.reported, choices: counts.flat(), archivedLeftOut: read.archived };
 			},
@@ -571,8 +566,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				write((tx) => tree.setWorkspaceView(tx, workspace, view), ctx, {
 					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
 				}),
-			removeWorkspace: async ({ workspace }, ctx) => {
-				await write((tx, changes) => tree.cut(tx, changes, workspace), ctx);
+			removeWorkspace: async ({ workspace, parent }, ctx) => {
+				await write((tx, changes) => tree.cut(tx, changes, workspace, parent), ctx);
 				return null;
 			},
 			setSwitch: (args, ctx) => write((tx) => tree.setSwitch(tx, args), ctx),
@@ -888,11 +883,6 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(Workspaces)
 						.where((w) => eq(w.parent, parent))
 						.orderBy((w) => w.workspace, "asc"),
-				// Index `under`: the workspaces whose path text starts with `pathPrefix` (a subtree), in its order.
-				under: ({ pathPrefix }: { pathPrefix: string }) =>
-					query(Workspaces)
-						.where((w) => prefix(w.pathText, pathPrefix))
-						.orderBy((w) => w.pathText, "asc"),
 				// Index `by_name`: a kind's lines, live and archived, by folded name (`Things.hasWorkspaceOfKind`).
 				ofKind: ({ kind }: { kind: string }) =>
 					query(Workspaces)

@@ -1,12 +1,13 @@
 // What moving a workspace takes from it (target §8, "Moving a workspace"; `moves.ts`'s `MoveReport`), as the World has
-// it at the report's turn: the things its sessions' agents get from above at its parent now and would not get at its
+// it at the report's turn: the things its sessions' agents get from above at the workspace now and would not get at its
 // new parent (the lost set: usually a handful, a Coding's logins, machines, tools and Defaults; a thing of a kind that
 // stacks `nearest` is replaced, not lost, where the agents get another of its kind at the new parent), and the parties
-// present at its parent that are not at the new one and have no entry of their own at it (they lose it). Two answers
-// of the World over its caches, memoized at containers: O(things and parties available at the two parents), never the
-// subtree. Under the hidden-names rule a lost thing is named only where the caller is let in on it at the parent, a
-// party only where the caller's people list there shows it; the rest are counted. The stored choices naming a lost
-// thing are their plugins' (`thing-references.ts`).
+// present at the workspace now that are not at the new parent and have no entry of their own at it (they lose it); what
+// the workspace hides from above is no loss. Three answers of the World over its caches, memoized at containers (the
+// workspace's own on its parent's): O(things and parties available there and at the new parent), never the subtree.
+// Under the hidden-names rule a lost thing is named only where the caller is let in on it at the parent, a party only
+// where the caller's people list there shows it; the rest are counted. The stored choices naming a lost thing are their
+// plugins' (`thing-references.ts`).
 
 import type { Asker } from "./callers.ts";
 import { hereOf, type ListReads, peopleOf } from "./list-rows.ts";
@@ -19,16 +20,22 @@ export type MoveLosses = { readonly things: readonly string[]; readonly parties:
 /** The Agents party, as an asker of the rules. */
 const AGENTS: Asker = { kind: "agents" };
 
-/** What moving `workspace` (live, right below `parent`) to right below `to` takes from it, as the World has it now. */
+/**
+ * What moving `workspace` (live, right below `parent`) to right below `to` takes from it, as the World has it now:
+ * compared at the workspace itself, so what it hides from above (a party, a thing, everything with its switches) is no
+ * loss. A thing is lost when the Agents get it at the workspace now, it is not linked there (its links move with it),
+ * and they don't get it at `to`; a party when it is present at the workspace now, not at `to`, and has no entry of its
+ * own there.
+ */
 export function moveLosses(
 	r: Pick<ListReads, "rules" | "c" | "kinds">,
-	{ parent, workspace, to }: { readonly parent: string; readonly workspace: string; readonly to: string },
+	{ workspace, to }: { readonly workspace: string; readonly to: string },
 ): MoveLosses {
 	const { rules, c } = r;
-	const before = rules.accessOf(parent);
+	const now = rules.accessOf(workspace);
 	const after = rules.accessOf(to);
 	const kinds = r.kinds();
-	// The kinds stacking `nearest` the agents get a thing of at `to`: a thing of one of them from the parent is replaced.
+	// The kinds stacking `nearest` the agents get a thing of at `to`: a thing of one of them from above is replaced.
 	const replaced = new Set<string>();
 	for (const [thing, given] of after.things) {
 		if (kinds.stackingOf(given.kind) === "nearest" && rules.answer(to, thing, AGENTS) !== undefined) {
@@ -36,12 +43,13 @@ export function moveLosses(
 		}
 	}
 	const things: string[] = [];
-	for (const [thing, given] of before.things) {
-		if (replaced.has(given.kind) || rules.answer(parent, thing, AGENTS) === undefined) continue;
+	for (const [thing, given] of now.things) {
+		if (replaced.has(given.kind) || c.links.get({ workspace, thing }) !== undefined) continue;
+		if (rules.answer(workspace, thing, AGENTS) === undefined) continue;
 		if (rules.answer(to, thing, AGENTS) === undefined) things.push(thing);
 	}
 	const parties: string[] = [];
-	for (const party of before.present) {
+	for (const party of now.present) {
 		if (after.present.has(party)) continue;
 		if (c.members.get({ workspace, partyKey: party }) === undefined) parties.push(party);
 	}
