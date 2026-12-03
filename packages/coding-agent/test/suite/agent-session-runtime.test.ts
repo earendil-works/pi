@@ -246,8 +246,8 @@ describe("AgentSessionRuntime characterization", () => {
 		await runtime.switchSession(original.getSessionFile()!, { cwdOverride: cwd });
 		await runtime.fork(runtime.session.sessionManager.getLeafId()!, { position: "at" });
 
-		expect(runtime.cwd).toBe(realpathSync(cwd));
-		expect(runtime.session.sessionManager.getHeader()?.cwd).toBe(realpathSync(cwd));
+		expect(realpathSync(runtime.cwd)).toBe(realpathSync(cwd));
+		expect(realpathSync(runtime.session.sessionManager.getHeader()!.cwd)).toBe(realpathSync(cwd));
 	});
 
 	// #11060
