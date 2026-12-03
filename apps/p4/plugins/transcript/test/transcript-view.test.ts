@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { gateFrames, type PageWorld, pageWorld, releaseFrames } from "../../things/test/page-world.ts";
 import {
 	beforeLoad,
 	COUNT_MEASURES,
@@ -53,6 +53,7 @@ type SessionWorld = PageWorld & {
 async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld> {
 	const world = await pageWorld({ plugins: [PROBE], viewport: look.viewport, colorScheme: look.scheme });
 	for (const source of [COUNT_RENDERS, COUNT_MEASURES, VISIBILITY]) await beforeLoad(world.page.browser, source);
+	await world.recordFrames();
 	return {
 		...world,
 		session: (name) =>
@@ -215,7 +216,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.writer(long, (probe) => probe.seed({ count: 600 }, context));
 					await w.show(long);
 					await frames(w.page.browser, 3);
-					// Up into the history the window holds, within 3 viewports of its start: an earlier page loads.
+					// The earlier page's call is held until the rows' places are read (its arguments name the order).
+					await gateFrames(w.page, '"descending"');
+					// Up into the history the window holds, within 3 viewports of its start: an earlier page is asked for.
 					for (let i = 0; i < 40; i++) {
 						const edge = await read<string>(
 							w,
@@ -225,7 +228,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						await wheel(w.page.browser, -400);
 						await frames(w.page.browser);
 					}
-					const before = (await scrolled(w.page.browser)).rows.find((row) => row.top + row.height > 0)!;
+					const before = (await rested(w)).rows.find((row) => row.top + row.height > 0)!;
+					await releaseFrames(w.page);
 					await w.page.browser.wait(
 						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
 					);

@@ -59,6 +59,17 @@ describe("the live slices", () => {
 		assert.equal(counts.get("answer"), 2, "a new message object (the test's documents are new each time)");
 	});
 
+	it("a slot's change notifies its call's listeners alone", () => {
+		const { live, frame } = store();
+		const first = { callId: "c1", name: "bash", status: "running" };
+		live.set({ "pi.live": { tools: [first, { callId: "c2", name: "read", status: "running" }] } });
+		frame();
+		const counts = counting(live, ["slot:c1", "slot:c2"]);
+		live.set({ "pi.live": { tools: [first, { callId: "c2", name: "read", status: "running", output: "x" }] } });
+		frame();
+		assert.deepEqual([...counts], [["slot:c2", 1]]);
+	});
+
 	it("keeps unchanged slots and slices: the same documents mark nothing", () => {
 		const { live, frame } = store();
 		const tools = [{ callId: "c1", name: "bash", status: "running" }];

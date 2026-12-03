@@ -1,0 +1,106 @@
+// The mutation check (testing.md rule 9; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): images as
+// references, Read opening the reader, the rows' identity cache, the live slices notified per key once per frame, the
+// open block's lex, the DOM bound, anchoring by hand, the kept heights' bound, a row leaving the DOM unobserved,
+// following only the reader's input, and rows memoized.
+// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+//   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
+
+import { type Mutation, mutate } from "../../../test/mutate.ts";
+
+const T = "plugins/transcript";
+const PAGE = [`${T}/test/transcript-view.test.ts`];
+
+/** The mutations, one per rule. */
+const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "an entry with images is sent with references, never its bytes",
+		file: `${T}/image-references.ts`,
+		find: "if (!images && entry.edits === undefined) return entry as unknown as JsonValue;",
+		replace: "return entry as unknown as JsonValue;",
+		tests: [`${T}/test/image-references.test.ts`],
+	},
+	{
+		rule: "a holder granted no Read follows no conversation",
+		file: `${T}/worker.ts`,
+		find: 'const followed = admitted.granted.has("read") ? self.get(Followed, { conversation }) : undefined;',
+		replace: "const followed = self.get(Followed, { conversation });",
+		tests: [`${T}/test/worker.test.ts`],
+		fails: "no reader, no observation",
+	},
+	{
+		rule: "an unchanged row is the same object (the row cache)",
+		file: `${T}/row-cache.ts`,
+		find: "kept.inputs.every((input, i) => input === inputs[i])",
+		replace: "false",
+		tests: [`${T}/test/rows.test.ts`],
+	},
+	{
+		rule: "a value marks only the slices whose object changed",
+		file: `${T}/live-store.ts`,
+		find: "for (const [id, value] of next) if (before.get(id) !== value) dirty.add(`${prefix}${id}`);",
+		replace: "for (const [id] of next) dirty.add(`${prefix}${id}`);",
+		tests: [`${T}/test/live-store.test.ts`],
+	},
+	{
+		rule: "listeners hear of the slices once per frame",
+		file: `${T}/live-store.ts`,
+		find: "if (this.#dirty.size > 0) this.#cancel ??= this.#schedule(() => this.#flush());",
+		replace: "if (this.#dirty.size > 0) this.#flush();",
+		tests: [`${T}/test/live-store.test.ts`],
+		fails: "nothing before the frame",
+	},
+	{
+		rule: "a streaming text lexes only its open block again",
+		file: `${T}/blocks.ts`,
+		find: "\t\t\tconsumed > 0 &&\n",
+		replace: "\t\t\tfalse &&\n",
+		tests: [`${T}/test/blocks.test.ts`],
+	},
+	{
+		rule: "the kept heights are bounded to the 8 conversations shown last",
+		file: `${T}/list/heights.ts`,
+		find: "if (this.#conversations.size > KEPT_CONVERSATIONS) {",
+		replace: "if (false) {",
+		tests: [`${T}/test/heights.test.ts`],
+	},
+	{
+		rule: "only the rows within 1.5 viewports each way are drawn",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "const OVERSCAN = 1.5;",
+		replace: "const OVERSCAN = 20;",
+		tests: PAGE,
+		fails: "rows outside the band",
+	},
+	{
+		rule: "without overflow-anchor the list keeps the first visible row by hand",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "if (index !== undefined) keep(layout.offset(index) - element.scrollTop - s.anchor.top);",
+		replace: "",
+		tests: PAGE,
+		fails: "moved",
+	},
+	{
+		rule: "a row leaving the DOM is no longer observed (no height of 0)",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "return () => observer?.unobserve(element);",
+		replace: "return () => {};",
+		tests: PAGE,
+	},
+	{
+		rule: "only the reader's own input stops following the end",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "if (s.user && Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {",
+		replace: "if (Math.abs(element.scrollTop - s.programmatic) > 1 && s.following !== atEnd) {",
+		tests: PAGE,
+	},
+	{
+		rule: "an unchanged row never renders again (rows memoized)",
+		file: `${T}/rows/row-view.tsx`,
+		find: "export const RowView = memo(function RowView",
+		replace: "export const RowView = (function RowView",
+		tests: PAGE,
+		fails: "row rendered",
+	},
+];
+
+await mutate(MUTATIONS);

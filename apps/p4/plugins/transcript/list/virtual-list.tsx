@@ -57,6 +57,8 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		following: true,
 		range: [0, 0] as readonly [number, number],
 		previous: [0, 0] as readonly [number, number],
+		/** The layout `range` and `previous` index. */
+		layout: undefined as Layout | undefined,
 		anchor: undefined as Anchor | undefined,
 		held: 0,
 		pending: 0,
@@ -155,7 +157,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	}, []);
 
 	// One observer per list: the drawn rows' heights, and the scroller's own size. A hidden scroller (no height: a phone
-	// pane not shown) stops observing its rows, so nothing is measured (as 0) or redrawn until it shows again.
+	// pane not shown) measures nothing (its rows would read 0) and draws nothing anew until it shows again.
 	const observer = useMemo(() => {
 		if (typeof ResizeObserver === "undefined") return undefined;
 		const observing: ResizeObserver = new ResizeObserver((entries) => {
@@ -165,18 +167,16 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			const hidden = element.clientHeight === 0;
 			if (hidden !== s.hidden) {
 				s.hidden = hidden;
-				observing.disconnect();
-				observing.observe(element);
-				if (!hidden) for (const row of element.querySelectorAll("[data-row-key]")) observing.observe(row);
 				redraw((n) => n + 1);
 			}
+			// Hidden, the rows report a size of 0: nothing is measured (nor drawn anew) until the list shows again.
 			if (hidden) return;
 			const current = layoutRef.current;
 			const { rows: shown, heights: kept, measured } = latest.current;
 			let changed = false;
 			for (const entry of entries) {
 				const row = entry.target as HTMLElement;
-				if (row === element || !row.isConnected) continue;
+				if (row === element) continue;
 				const key = row.dataset.rowKey!;
 				const index = current.indexOf(key);
 				if (index === undefined) continue;
@@ -196,7 +196,7 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	// A row leaving the DOM is no longer observed (an observed element that left reports a size of 0).
 	const observeRow = useCallback(
 		(element: HTMLDivElement) => {
-			if (!state.current.hidden) observer?.observe(element);
+			observer?.observe(element);
 			return () => observer?.unobserve(element);
 		},
 		[observer],
@@ -274,6 +274,15 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 	const s = state.current;
 	const total = layout.total;
 	s.held = props.holding ? Math.max(s.held, total) : 0;
+	// Rows came or went (a commit, an earlier page): the range keeps its rows, by key, so the rows drawn stay the same
+	// and the browser's anchor (one of them) stays in the DOM.
+	if (s.layout !== layout) {
+		if (s.layout !== undefined) {
+			s.range = remap(s.range, s.layout, layout);
+			s.previous = remap(s.previous, s.layout, layout);
+		}
+		s.layout = layout;
+	}
 	const [first, end] = clampRange(s.range, layout.length);
 	return (
 		<div className={styles.list}>
@@ -311,6 +320,14 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 			)}
 		</div>
 	);
+}
+
+/** `range`, indexes of `from`'s rows, as indexes of the same rows in `to` (by key; a row gone keeps its index). */
+function remap(range: readonly [number, number], from: Layout, to: Layout): readonly [number, number] {
+	if (range[1] <= range[0]) return range;
+	const first = to.indexOf(from.keys[range[0]]!) ?? range[0];
+	const last = to.indexOf(from.keys[range[1] - 1]!) ?? range[1] - 1;
+	return last >= first ? [first, last + 1] : [first, first + (range[1] - range[0])];
 }
 
 /** `range` within `length` rows. */
