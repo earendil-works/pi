@@ -1051,7 +1051,7 @@ async function lastResult(harness: OpenHarness) {
 }
 
 describe("a kind's hooks", () => {
-	it("block a call while one of the kind's things is held: the block is the model's tool result; let go, it runs", async () => {
+	it("block a call while a thing is held (the model's tool result says so); let go, the call runs", async () => {
 		world = await hookWorld(
 			Guard,
 			[{ thing: "g1" } as unknown as HeldThing],
@@ -1065,7 +1065,7 @@ describe("a kind's hooks", () => {
 		assert.equal(await lastResult(harness), "ran");
 	});
 
-	it("give target §12's gate as a kind's part: a parked call runs once approved, and is blocked once denied", async () => {
+	it("give target §12's gate as a part: a parked call runs once approved, is blocked once denied", async () => {
 		world = await hookWorld(Deploy, [{ thing: "d1" } as unknown as HeldThing], [deployFacet]);
 		const harness = await world.harness(context);
 		for (const allow of [true, false]) {
@@ -1080,7 +1080,7 @@ describe("a kind's hooks", () => {
 		}
 	});
 
-	it("let a parked call run once the kind's last thing is let go: the publication wakes it without the gate", async () => {
+	it("let a parked call run once the kind's last thing is let go: woken, it runs without the gate", async () => {
 		world = await hookWorld(Deploy, [{ thing: "d1" } as unknown as HeldThing], [deployFacet]);
 		const harness = await world.harness(context);
 		const id = await submitCall(harness, "bash", { command: "rm -rf build" }, "r-parked");

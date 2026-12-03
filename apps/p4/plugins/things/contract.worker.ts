@@ -2,10 +2,10 @@
 // kind's harness part (`thingHarness`, `thing-harness.ts`) is called with every held thing of its kind (`HeldThing`)
 // and the session (`HarnessSession`), and answers what it gives the agent (`HarnessPart`): its code-mode namespace,
 // tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a one-time effect, how it
-// follows live state, an execution environment, model providers, and when it is complete. Types and `defineTool` only beside the re-exports:
-// the holding (ERNDL-1250) publishes the held things to the harness, which builds the session and calls the parts
-// (ERNDL-1265) and installs their tools (code mode: ERNDL-1252); the session's `makes` and `make` (`AgentMake` over
-// `makeAsAgent`, `held-make.ts`) come with the holding, `request` with step 5.
+// follows live state, an execution environment, model providers, and when it is complete. Types and `defineTool` only
+// beside the re-exports: the holding (ERNDL-1250) publishes the held things to the harness, which builds the session
+// and calls the parts (ERNDL-1265) and installs their tools (code mode: ERNDL-1252); the session's `makes` and `make`
+// (`AgentMake` over `makeAsAgent`, `held-make.ts`) come with the holding, `request` with step 5.
 // `/v1/worker` re-exports it.
 
 import type { Context, Contract, JsonValue, ParamsOf, Reference } from "@earendil-works/p4/v1";

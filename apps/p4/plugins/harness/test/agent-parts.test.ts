@@ -302,7 +302,7 @@ describe("a kind's hooks", () => {
 		assert.deepEqual(registry.snapshot().extension("a")?.hooks, undefined, "no hooks once let go");
 	});
 
-	it("installs nothing again for a give with the same hook objects; new hooks replace in place, keeping the place", () => {
+	it("installs nothing again for the same hook objects; new hooks replace in place, keeping the place", () => {
 		const parts = agentParts();
 		const table = partsOf({ a: () => ({ hooks: GUARD }), b: () => ({}) });
 		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
