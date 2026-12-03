@@ -125,13 +125,8 @@ export {
 	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";
-export {
-	markOf,
-	type RowStatus,
-	SessionMark,
-	type SessionMarkProps,
-	type SessionStatus,
-} from "../../../plugins/sessions/contract.web.ts";
+export { SessionMark, type SessionMarkProps } from "../../../plugins/sessions/contract.web.ts";
+export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
 export {
 	type Action,
 	AddThing,
@@ -162,6 +157,7 @@ export {
 	type MakeProps,
 	ManageDialog,
 	matchesWords,
+	messageOf,
 	type Names,
 	type PageContent,
 	type PagedHold,

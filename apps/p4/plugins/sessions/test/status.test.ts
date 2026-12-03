@@ -1,17 +1,13 @@
-// A session row's status (`contract.web.ts`, `markOf`; target §20): failed, then unread, then working, else idle, over
+// A session row's status (`status.ts`, `markOf`; target §20): failed, then unread, then working, else idle, over
 // every combination of attention and read state, for a Selection's row and a level's child (its presence); a row
-// without the read mark stored is never unread, nor one whose summary has no answer yet. Its source is run alone
-// (`mark-of.ts`: `/v1/web` loads the page's modules, which this tier can't). `SessionMark` in a browser:
+// without the read mark stored is never unread, nor one whose summary has no answer yet. `SessionMark` in a browser:
 // `session-mark.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ChildPresence, SelectionRow } from "@earendil-works/p4/v1";
 import { ReadAt } from "../contract.ts";
-import type { SessionStatus } from "../contract.web.ts";
-import { loadMarkOf } from "./mark-of.ts";
-
-const markOf = loadMarkOf();
+import { markOf, type SessionStatus } from "../status.ts";
 
 const ATTENTIONS = ["none", "working", "needs-you", "failed"] as const;
 

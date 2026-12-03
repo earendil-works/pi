@@ -8,9 +8,10 @@
 
 import { Tooltip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { markOf, type SessionMarkProps } from "./contract.web.ts";
+import type { SessionMarkProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./session-mark.module.css";
+import { markOf } from "./status.ts";
 
 /** How long a pointer rests on a failed mark before its reason shows. */
 const HINT_DELAY_MS = 300;
