@@ -86,12 +86,13 @@ public interface IPageView
 }
 
 /// <summary>
-/// A script the bridge sent: the number of the values it carries (<paramref name="Number"/>, a <c>hello</c>'s or a
-/// change's), how many navigations had started (<paramref name="Navigations"/>) and whether one was under way
-/// (<paramref name="Navigating"/>), so its failure tells a script a later one superseded, and one a navigation aborted,
-/// from one that failed for the document there (RetryState).
+/// A stamp of a script the bridge sent, taken when WebView2 was called for it and again when it failed: the number of
+/// the values it carries (<paramref name="Number"/>, a <c>hello</c>'s or a change's), how many navigations had started
+/// (<paramref name="Navigations"/>) and whether one was under way (<paramref name="Navigating"/>). From the call's,
+/// its failure tells a script a later one superseded; from both (the failure's <c>Navigations</c> only), one a
+/// navigation aborted from one that failed for the document there (RetryState).
 /// </summary>
-public readonly record struct ScriptSent(long Number, int Navigations, bool Navigating);
+public readonly record struct ScriptStamp(long Number, int Navigations, bool Navigating);
 
 /// <summary>The window's model of the page in one web view.</summary>
 /// <param name="channel">The channel to the Pi.</param>
@@ -141,7 +142,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// The script with the values numbered <paramref name="number"/> as the model is now: stamped by the bridge when
 	/// WebView2 is called for it and when it failed (PageHost hands both back with the failure).
 	/// </summary>
-	public ScriptSent Sending(long number) => new(number, navigationsStarted, Navigating);
+	public ScriptStamp Sending(long number) => new(number, navigationsStarted, Navigating);
 
 	/// <summary>
 	/// Whether a handshake with the document there stands: shown, or a document of the Pi asked with a <c>hello</c>
@@ -293,7 +294,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// failed (<paramref name="failed"/>): a browser gone retires the model; anything else goes to the retries
 	/// (RetryState), aborted if a navigation was under way at the call or started before the failure.
 	/// </summary>
-	public void ScriptFailed(ScriptSent called, ScriptSent failed)
+	public void ScriptFailed(ScriptStamp called, ScriptStamp failed)
 	{
 		if (Closed) return;
 		if (view.BrowserGone)

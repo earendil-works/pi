@@ -68,10 +68,10 @@ public sealed class PageModelTests
 		public void Trust(Uri? origin) => Trusted = origin;
 
 		/// <summary>Each hello as the model says it was sent (<see cref="Stamp"/>), to fail it.</summary>
-		public List<ScriptSent> Asked { get; } = [];
+		public List<ScriptStamp> Asked { get; } = [];
 
 		/// <summary>The model's <c>Sending</c>, taken as PageHost takes it when the hello's script is sent.</summary>
-		public Func<long, ScriptSent> Stamp { get; set; } = null!;
+		public Func<long, ScriptStamp> Stamp { get; set; } = null!;
 
 		/// <summary>The numbers the model took: one it took but never sent is never <see cref="Sequence"/>.</summary>
 		long taken;
@@ -163,12 +163,12 @@ public sealed class PageModelTests
 	/// <summary>
 	/// A change of the values the bridge sends now, with a number of its own, as the model hears of it.
 	/// </summary>
-	ScriptSent Change() => model.Sending(view.TakeNumber()!.Value);
+	ScriptStamp Change() => model.Sending(view.TakeNumber()!.Value);
 
 	/// <summary>
 	/// The script stamped <paramref name="called"/> failed now: its failure stamped as the test hears it.
 	/// </summary>
-	void Fail(ScriptSent called) => model.ScriptFailed(called, model.Sending(called.Number));
+	void Fail(ScriptStamp called) => model.ScriptFailed(called, model.Sending(called.Number));
 
 	/// <summary>The model of a web view the window made next: the same window's budget and channel.</summary>
 	PageModel Next() => new(channel, view, budget, TimeSpan.FromMilliseconds(1));

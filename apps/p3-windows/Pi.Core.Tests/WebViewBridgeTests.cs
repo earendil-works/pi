@@ -26,7 +26,8 @@ public sealed class WebViewBridgeTests
 	/// Each script sent, as observed: its task and, for one with values (whose failure goes to the model), its stamps,
 	/// for a pointer's (whose failure goes to the pointer), whether it is still the latest pointer.
 	/// </summary>
-	readonly List<(Task Sent, Func<(ScriptSent Called, ScriptSent Failed)>? Stamped, Func<bool>? Latest)> observed = [];
+	readonly List<(Task Sent, Func<(ScriptStamp Called, ScriptStamp Failed)>? Stamped, Func<bool>? Latest)> observed =
+		[];
 
 	/// <summary>How many navigations started, as the model would stamp them: the test moves it.</summary>
 	int navigations;
@@ -44,7 +45,7 @@ public sealed class WebViewBridgeTests
 			runs.Add((Scripts.Sent(script), script, done));
 			return refuseAtOnce is { } refused ? Task.FromException(refused) : done.Task;
 		},
-		number => new ScriptSent(number, navigations, Navigating: false),
+		number => new ScriptStamp(number, navigations, Navigating: false),
 		(sent, stamped) => observed.Add((sent, stamped, null)),
 		(sent, latest) => observed.Add((sent, null, latest)));
 
@@ -112,13 +113,15 @@ public sealed class WebViewBridgeTests
 		// Astra, the fix review of round 8: a script WebView2 refused at once was taken for one a navigation aborted,
 		// when the navigation started before its failure was heard (a later turn).
 		SignIn();
+		// Not 0: a stamp never taken (default) would read 0 (Astra, the re-review of round 8's fixes).
+		navigations = 3;
 		refuseAtOnce = new InvalidOperationException("refused");
 		bridge.Hello(bridge.TakeNumber()!.Value);
-		navigations = 1;
+		navigations = 4;
 		thread.Drain();
 		var (called, failed) = observed[0].Stamped!();
-		Assert.AreEqual(0, called.Navigations);
-		Assert.AreEqual(0, failed.Navigations, "stamped as it failed, before the navigation");
+		Assert.AreEqual(3, called.Navigations);
+		Assert.AreEqual(3, failed.Navigations, "stamped as it failed, before the navigation");
 		// One that fails later is stamped then.
 		refuseAtOnce = null;
 		bridge.Update(Wider);

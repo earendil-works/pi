@@ -36,8 +36,8 @@ namespace Pi.Core;
 /// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
 public sealed class WebViewBridge(
 	Func<string, Task> run,
-	Func<long, ScriptSent> stamp,
-	Action<Task, Func<(ScriptSent Called, ScriptSent Failed)>> scriptSent,
+	Func<long, ScriptStamp> stamp,
+	Action<Task, Func<(ScriptStamp Called, ScriptStamp Failed)>> scriptSent,
 	Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
@@ -130,7 +130,7 @@ public sealed class WebViewBridge(
 	/// </summary>
 	void Send(string source, long number)
 	{
-		ScriptSent called = default, failed = default;
+		ScriptStamp called = default, failed = default;
 		var sent = Send(
 			() =>
 			{

@@ -288,7 +288,7 @@ sealed class PageHost : IPageView
 	/// was called, and when it failed), on a later turn of the dispatcher (ScriptFailure): never in the middle of the
 	/// event that sent it.
 	/// </summary>
-	void ObserveScript(Task sent, Func<(ScriptSent Called, ScriptSent Failed)> stamps) =>
+	void ObserveScript(Task sent, Func<(ScriptStamp Called, ScriptStamp Failed)> stamps) =>
 		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () =>
 		{
 			var (called, failed) = stamps();
