@@ -6,8 +6,8 @@
 // instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
 // (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
 // `Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's `MachineV1`,
-// `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`) and the control plugin's
-// `ControlPlugins`; later items add theirs. Their files are base files.
+// `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup plugin's
+// `BackupKind`) and the control plugin's `ControlPlugins`; later items add theirs. Their files are base files.
 // Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
 // first), never a name this module defines itself.
 
@@ -266,6 +266,10 @@ function causeOf(error: Error): string {
 	return ` (cause: ${error.cause instanceof Error ? error.cause.message : described(error.cause)})`;
 }
 
+// The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
+// above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
+// The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
+export { BackupKind } from "../../../plugins/backup/contract.ts";
 // The control plugin's contract: the owner's live view of plugins and Apply (target §21).
 export {
 	AppliedHost,
@@ -283,8 +287,6 @@ export {
 	RunningHost,
 	ServerBase,
 } from "../../../plugins/control/contract.ts";
-// The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
-// above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
 export {
 	MachineRow,
 	MachineStatus,

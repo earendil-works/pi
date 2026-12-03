@@ -1,0 +1,66 @@
+/*
+ * The backup thing's Settings part: one column at every width, its sections apart by Elanor's flow space; a state's
+ * fold a row of its chevron, name and count beside it, open or closed; a session's line its name and, below, its state
+ * since when.
+ */
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+	min-inline-size: 0;
+}
+
+.error {
+	color: var(--semantic-color-foreground-danger);
+}
+
+.fold {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.fold:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.fold[data-panel-open] > svg {
+	transform: rotate(90deg);
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0 0 0 var(--semantic-dimension-space-gap-large);
+	list-style: none;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.detail {
+	color: var(--semantic-color-foreground-secondary);
+	overflow-wrap: anywhere;
+}
+
+/* The folder's field and its path take the column's width, as the machine's dropdown does. */
+.field,
+.path {
+	align-self: stretch;
+	inline-size: 100%;
+}

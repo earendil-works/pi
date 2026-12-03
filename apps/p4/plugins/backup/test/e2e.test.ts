@@ -1,0 +1,245 @@
+// The backup plugin end to end, on p4's real server: whether the Pi is backed up and where backups go are stored, so
+// they survive a restart and a reload of the plugin while the owner holds the backup thing; after the reload a folder
+// target still opens. A session's worker (a process) backs it up: what its store commits (here through the probe
+// plugin's writer, until the transcript lands: ERNDL-1267) reaches the chosen folder through the server, the owner's
+// list shows the session synced, and a restore from the folder holds what the session committed. The catch-up uploads
+// sessions nobody opens once backup is on, and goes on after a restart in the middle.
+
+import assert from "node:assert/strict";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+import { FileSyncStateStore, pullSession } from "@earendil-works/chord/sync";
+import {
+	BackupKind,
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	type Host,
+	type P4Principal,
+	SessionWorkspace,
+	sqliteBackend,
+	ThisDevice,
+	until,
+	type WithTicks,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { FileSystemSyncRemote, makeWorkspace, NodeExecutionEnv, Things } from "@earendil-works/p4/v1/server";
+import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { eventually, within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { BackupsList, type TargetChoice } from "../contract.ts";
+import { oneOf } from "./backup-world.ts";
+
+/** The probe plugin: a session worker's writer. */
+const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
+
+/** Who makes the tests' sessions. */
+const BY = { kind: "plugin", plugin: "p4-test-backup-probe" } as const;
+
+describe("whether the Pi is backed up", () => {
+	it("is kept across a restart", async () => {
+		const first = await testServer({}, context);
+		const dir = await mkdtemp(join(tmpdir(), "p4-backup-restart-"));
+		let t = first;
+		try {
+			await asOwner(t, (backup, ctx) => backup.setEnabled(true, ctx));
+			const target = await folderTarget(t, join(dir, "backups"));
+			await asOwner(t, (backup, ctx) => backup.setTarget(target, ctx));
+			const chosen = await asOwner(t, async (backup) => backup.target.value);
+			t = await first.restart(context);
+			assert.equal(await asOwner(t, async (backup) => backup.enabled.value), true);
+			// The target and its id: sessions keep their upload bookmarks by it.
+			assert.deepEqual(await asOwner(t, async (backup) => backup.target.value), chosen);
+			assert.deepEqual(chosen, { id: chosen?.id, ...target });
+		} finally {
+			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("is kept through a reload of the plugin while the owner holds it", async () => {
+		// A copy of the built-in plugins, so the test can edit the backup plugin as a person would.
+		const dir = await mkdtemp(join(tmpdir(), "p4-backup-reload-"));
+		const builtIn = join(dir, "built-in");
+		await cp(fileURLToPath(new URL("../../", import.meta.url)), builtIn, { recursive: true });
+		const t = await testServer({ builtIn }, context);
+		try {
+			const client = await t.client(await ownerOf(t), context);
+			const backup = await held(t, client);
+			await backup.setEnabled(true, context);
+			const target = await folderTarget(t, join(dir, "backups"));
+			await backup.setTarget(target, context);
+			const chosen = backup.target.value;
+			const file = join(builtIn, "backup", "server.ts");
+			await writeFile(file, `${await readFile(file, "utf8")}\n// edited\n`);
+			await until(t.plugins, (marks) => marks.dirty.length > 0, within("the watcher's marks", context));
+			await t.apply(context);
+			await until(backup.state, (state) => state.kind === "live", within("the backup live again", context));
+			assert.equal(backup.enabled.value, true);
+			assert.deepEqual(backup.target.value, chosen);
+			// It still works after the reload: the folder target type is there again.
+			await backup.setEnabled(false, context);
+			assert.equal(backup.enabled.value, false);
+			await backup.setTarget(target, context);
+			assert.deepEqual(t.errors, []);
+		} finally {
+			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a session's backup", () => {
+	it("reaches the folder once the session's store commits; the owner sees it synced; a restore holds it", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-session-")));
+		// A worker in use stays up for minutes; the test server's default 300 ms would stop it before its first flush (5
+		// s after a commit that is not urgent), and its commit would wait for the catch-up.
+		const t = await testServer({ plugins: [PROBE], idleMs: 30_000 }, context);
+		try {
+			const target = join(dir, "target");
+			const choice = await folderTarget(t, target);
+			await asOwner(t, (backup, ctx) => backup.setTarget(choice, ctx));
+			await asOwner(t, (backup, ctx) => backup.setEnabled(true, ctx));
+			const session = await newSession(t, "backed up");
+			await write(t, session, 1);
+			// The whole path, not its speed: urgency is pinned in the worker's test (a server starting under load is
+			// slow).
+			const slots = await eventually(
+				() => readdir(join(target, session, "slots")).catch(() => []),
+				(names) => names.length > 0,
+			);
+			assert.ok(slots.length > 0);
+			const owner = await t.client(await ownerOf(t), context);
+			const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
+			const thing = await oneOf(t, BackupKind.name);
+			const synced = await eventually(
+				() =>
+					owner.root(async (ctx) => {
+						const list = await ctx.get(BackupsList, { workspace: pi, thing, view: "e2e", state: "synced" });
+						return (await list.list.watch(ctx)).value.rows.map((row) => row.session);
+					}, context),
+				(sessions) => sessions.includes(session),
+			);
+			assert.ok(synced.includes(session));
+			// A restore from the folder: the session's history as the folder holds it, into an empty store.
+			const files = new NodeExecutionEnv({ cwd: dir });
+			const head = JSON.parse(await readFile(join(target, session, "head.json"), "utf8")).head;
+			const restored = await pullSession({
+				sessionId: session,
+				store: new FileSystemSyncRemote(files, target),
+				local: {
+					kind: "empty",
+					backend: sqliteBackend(await openNodeSqliteDatabase(join(dir, "restored.sqlite"))),
+				},
+				state: new FileSyncStateStore(files, join(dir, "restore-state")),
+				context,
+			});
+			try {
+				assert.ok(head > 0);
+				assert.equal(restored.store.lastSeq, head);
+			} finally {
+				await restored.store.close(context);
+			}
+		} finally {
+			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the catch-up", () => {
+	it("uploads sessions nobody opens once backup is on, going on after a restart in the middle", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-catch-up-")));
+		const first = await testServer({ plugins: [PROBE] }, context);
+		let t = first;
+		try {
+			const sessions: string[] = [];
+			for (const name of ["one", "two", "three"]) {
+				const session = await newSession(t, name);
+				await write(t, session, 1);
+				sessions.push(session);
+			}
+			// A restart: no worker runs, as for sessions nobody opened since.
+			t = await first.restart(context);
+			const target = join(dir, "target");
+			const choice = await folderTarget(t, target);
+			await asOwner(t, (backup, ctx) => backup.setTarget(choice, ctx));
+			await asOwner(t, (backup, ctx) => backup.setEnabled(true, ctx));
+			// Finished slots only: one being written is a `.tmp` file until it is complete.
+			const slotsOf = async (session: string) =>
+				(await readdir(join(target, session, "slots")).catch(() => [] as string[])).filter((name) =>
+					name.endsWith(".json"),
+				);
+			const caughtUp = async () => (await Promise.all(sessions.map(slotsOf))).filter((slots) => slots.length > 0);
+			await eventually(caughtUp, (done) => done.length > 0);
+			const before = await Promise.all(sessions.map(slotsOf));
+			// Another restart, the catch-up under way: it goes on with the sessions left.
+			t = await t.restart(context);
+			await eventually(caughtUp, (done) => done.length === sessions.length);
+			// A session caught up before the restart got nothing more: no commit since.
+			for (const [i, slots] of before.entries()) {
+				if (slots.length > 0) assert.deepEqual((await slotsOf(sessions[i]!)).sort(), [...slots].sort());
+			}
+		} finally {
+			await t.close(context);
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+/** The owner of `t`'s Pi, as a principal. */
+async function ownerOf(t: TestServer): Promise<P4Principal> {
+	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+	return { kind: "person", id: person, name };
+}
+
+/** The backup thing as its Manage holder holds it: every member. */
+type Managed = WithTicks<typeof BackupKind.contract, ["manage"]>;
+
+/** The backup thing, held through `client` (a page's link) as its principal, the owner. */
+async function held(t: TestServer, client: Host<P4Principal>): Promise<Managed> {
+	const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
+	const ref = await client.get(
+		BackupKind.contract,
+		{ workspace: pi, thing: await oneOf(t, BackupKind.name) },
+		context,
+	);
+	const managed = withTicks(ref, "manage");
+	if (managed === undefined) throw new Error("e2e: the owner holds the backup thing without Manage");
+	return managed;
+}
+
+/** Runs `fn` with the backup thing held by the owner through a client of their own. */
+async function asOwner<T>(t: TestServer, fn: (backup: Managed, context: Context) => Promise<T>): Promise<T> {
+	const client = await t.client(await ownerOf(t), context);
+	try {
+		return await fn(await held(t, client), context);
+	} finally {
+		await client.close(context);
+	}
+}
+
+/** A folder target on this device: the folder `path`, made here. */
+async function folderTarget(t: TestServer, path: string): Promise<TargetChoice> {
+	await mkdir(path, { recursive: true });
+	return { type: "folder", settings: { machine: await oneOf(t, ThisDevice.name), path } };
+}
+
+/** Makes session `name` in Pi, as the test's own server code; its id. */
+async function newSession(t: TestServer, name: string): Promise<string> {
+	return t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const input = { model: null, location: null };
+		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: BY }, ctx)).workspace;
+	}, context);
+}
+
+/** Commits row `n` to session `session`'s store, through its worker (started for it). */
+async function write(t: TestServer, session: string, n: number): Promise<void> {
+	await t.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(n, ctx), context);
+}

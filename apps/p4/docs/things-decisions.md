@@ -223,8 +223,14 @@ Recorded as relayed by that session; to be folded into the docs. All PROPOSED un
     store, `store.setOutbox(on, ctx)`, through the commit queue (turning on starts from the current `lastSeq`, off drops
     the pending outbox), persisted in the store's metadata; the backup kind's worker part calls it when the thing's
     presence in the session changes. Replaces p3's backup marker file (7cf1443c1, Cristina's; change with her). OPEN:
-    two backup things reaching one session (both targets, or the closest wins); the server's own store (backed up by
-    the thing in Pi).
+    two backup things reaching one session (both targets, or the closest wins); the server's own store (backed up by the
+    thing in Pi). BUILT (ERNDL-1269, 2026-12-03) narrower: the Pi is backed up whole or not at all (no per-session
+    choice), so the backup is the one thing of its kind in Pi (`backup.backup`, `one`, its Manage tick the owner's
+    unless given), its state and methods the owner's overview and choices and its Settings part embeddable anywhere; it
+    reaches no session workspace. `store.setOutbox` is built as proposed; a session's worker turns its outbox on once
+    the Pi is backed up, never off (off would drop the commits it recorded). A backup folder is one Pi's alone (Mario):
+    it is on a machine's own disk, and a Pi restored on a new machine backs up to its own, so the folder target writes
+    as the only writer.
 
 ## Workspace views (Mario, 2026-11-26 night)
 

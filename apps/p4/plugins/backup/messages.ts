@@ -1,0 +1,53 @@
+// The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
+// owner can cause, and why a target does not open.
+
+import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+
+/** How `since` shows when a session's state began: one options object, so one formatter per reader's language. */
+const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
+/** The backup plugin's messages, by key. */
+export const messages = defineMessages("backup", {
+	en: {
+		plugin: "Backup",
+		kindTitle: "Backup",
+		tickManage: "Manage",
+		enabled: "Back up this Pi",
+		where: "Where backups go",
+		machine: "Machine",
+		pickMachine: "Pick a machine",
+		folderPath: "Folder",
+		folderPlaceholder: "/Volumes/Backups/pi",
+		fullPath: "A full path, starting with /.",
+		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
+		otherTarget: (type: string) => `Backups go to a target of type ${type}.`,
+		save: "Save",
+		clear: "Clear",
+		serverStore: "This Pi's own data",
+		notYet: "Not backed up yet",
+		sessions: "Sessions",
+		synced: "Backed up",
+		retrying: "Retrying",
+		paused: "Paused",
+		stopped: "Stopped",
+		uploading: "Uploading",
+		retryingWhy: (error: string) => `Retrying: ${error}`,
+		pausedOff: "Paused: backup is off",
+		pausedNoTarget: "Paused: no place chosen",
+		stoppedWhy: (error: string) => `Stopped: ${error}`,
+		since: (at: number) => `Since ${formatTime(at, WHEN)}`,
+		more: "More sessions",
+		aSession: "A session",
+		noSession: "This session does not exist any more.",
+		folder: "A folder",
+		noTargetType: (type: string) => `There is no backup target of type ${type} here.`,
+		badTargetSettings: (reason: string) => `These settings do not fit the backup target: ${reason}`,
+		machineUnavailable: "The machine of this folder is not reachable now.",
+		folderMissing: (path: string) => `The folder ${path} is not there now (a drive or share not connected?).`,
+		notAFolder: (path: string) => `${path} is not a folder.`,
+		noAccess: (path: string) => `Pi may not write in ${path}.`,
+		notAbsolute: (path: string) => `${path} is not a full path: start it at the top of the machine's file system.`,
+		insidePiData: "A backup may not go inside Pi's own data folder.",
+		noTarget: "Choose where backups go first.",
+	},
+});

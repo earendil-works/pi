@@ -41,14 +41,26 @@ export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
 export { isJsonValue } from "@earendil-works/chord/json";
 export type { PluginScript, RolloutHost, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
-// Chord's sync layer, for the backup plugin's server facet: targets and the relay.
+// SQLite opened for a store file of this machine: the backup's restore writes a new Pi's stores before it starts.
+export { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+// Chord's sync layer, for the backup plugin's server facet: targets, the relay, the upload of the server's own store,
+// and the restore.
 export {
+	FileSyncStateStore,
 	FileSystemSyncRemote,
+	FlushScheduler,
 	type JsonObject,
+	LOG_START,
 	type PutBatchResult,
+	pullSession,
+	type RemoteListing,
 	type SessionSyncStore,
+	type SessionSyncUploader,
 	SYNC_PROTOCOL,
 	type SyncBody,
+	type SyncFileSystem,
+	type UploadResult,
+	uploadSession,
 } from "@earendil-works/chord/sync";
 export {
 	/** Removes a lock file a killed holder left (macOS, the BSDs); only the one starter of the lock's holders calls it. */
