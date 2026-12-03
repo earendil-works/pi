@@ -312,6 +312,16 @@ const APPS: readonly Mutation[] = [
 		fails: "location.pathname + location.search ===",
 	},
 	{
+		rule: "ERNDL-1504 the page host: a thing whose kind and interface have no view opens its Settings face (in a browser)",
+		file: `${T}/page-view.ts`,
+		find: 'case "settings":\n\t\t\treturn { kind: "replace", path: targetPath(route.path, target, SETTINGS) };',
+		// What the coding app's focus did: the order's Settings drawn as an empty page.
+		replace:
+			'case "settings":\n\t\t\treturn shown({ kind: "target", target, path, end, face: NONE, area: "main", content: { of: "none" } });',
+		tests: [`${T}/test/page-view.test.ts`],
+		fails: "a kind with no view opens its Settings face, written in place",
+	},
+	{
 		rule: "ERNDL-1409 DefaultApp: only an owner is granted set",
 		file: `${T}/default-app-object.ts`,
 		find: "(owner ? OWNER : PERSON)",

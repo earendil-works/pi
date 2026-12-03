@@ -5,7 +5,9 @@
 // the nearest anchored app is the deepest; `?app=` of the global app on the same path; `?view=` means no app, an asked
 // view not offered replaced by the order's; what draws is written into an address lacking it in place (no Back step),
 // the piece kept; the app's start has no focus; the app's piece after `-` steps with Back; the Settings face's stray
-// piece and choice are replaced away; home: `/` pinned in place to the first global app by plugin name, the install's
+// piece and choice are replaced away; a thing whose kind and interface have no view (the chrome's fixture tag, as a
+// session's agent thing) opens in its Settings face, by its address and from What is here, written in place, Back as
+// for any page, at the phone's and the desktop's width, light and dark; home: `/` pinned in place to the first global app by plugin name, the install's
 // default over it and the address's app over that, a stale `?app=` replaced and the piece kept, an anchored app at home
 // with no root, at the phone's and the desktop's width, light and dark; the tabs host keeps the focused tab's piece in
 // the address and the others' in storage, a reload restoring them; a thing's link naming its view shows nothing of it
@@ -17,6 +19,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { recordFrames, sentHolds } from "./page-world.ts";
 import { at, paging, pathTo, personOf } from "./test-app-page.ts";
@@ -237,6 +240,58 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			await at(page, pathTo([pi, A], "/settings"));
 		});
 	});
+});
+
+describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
+	for (const [width, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		for (const colorScheme of ["light", "dark"] as const) {
+			const look = `${width}, ${colorScheme}`;
+
+			// ERNDL-1504: the order ends at Settings for a kind with no view and no interface view (a session's agent thing).
+			it(`opens in its Settings face, by its address and from What is here, Back as for any page (${look})`, async () => {
+				await paging(
+					"anna",
+					async (page, tree, writes) => {
+						const P = await writes.workspace("Plain", tree.pi);
+						await writes.putIn(personOf(tree, "anna"), P);
+						const tag = await writes.thing("Red", { kind: TagKind.name, workspace: P });
+						const face = pathTo([tree.pi, P], `/t/${tag}/settings`);
+						const shown = (of: string) =>
+							page.browser.wait(
+								`document.querySelector("[data-things-settings] [data-things-section='general']") !== null && document.querySelector("[data-things-settings]").dataset.thingsSettings === "${of}"`,
+							);
+						// By its address: the page shows the target once it has written the Settings face in place.
+						await page.open(pathTo([tree.pi, P], `/t/${tag}`));
+						await page.browser.wait(`document.querySelector("[data-frame]")?.dataset.frame === "target"`);
+						assert.equal(
+							await page.browser.evaluate("location.pathname + location.search"),
+							face,
+							"a kind with no view opens its Settings face, written in place",
+						);
+						await shown("thing");
+						// From its workspace's What is here, as a person reaches it: a step, and Back returns.
+						await page.open(pathTo([tree.pi, P], "/settings"));
+						await shown("workspace");
+						if (viewport.phone) await page.browser.click(`[data-things-section-toggle="what"]`);
+						await page.browser.click(`[data-things-open="${tag}"]`);
+						await at(page, face);
+						await shown("thing");
+						await page.browser.screenshot(`${SHOTS}/no-view-settings-${width}-${colorScheme}.png`);
+						const { urls } = await page.browser.history();
+						assert.equal(urls.filter((url) => url.endsWith(`/t/${tag}`)).length, 0, "no entry names no face");
+						await page.browser.back();
+						await at(page, pathTo([tree.pi, P], "/settings"));
+						await shown("workspace");
+						assert.deepEqual(page.server.errors, []);
+					},
+					{ viewport, colorScheme, plugins: ["test/plugins/chrome-kinds"] },
+				);
+			});
+		}
+	}
 });
 
 describe("home", { skip: BROWSER_SKIP }, () => {
