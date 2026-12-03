@@ -17,6 +17,7 @@ import {
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { frames } from "../../transcript/test/page-tools.ts";
 import { codingWorld } from "./world.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
@@ -108,6 +109,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await shown(500);
 			await shown(2000);
 			await readMark(2000);
+			// The page has had the answers (the refusal came first on the link) and drawn after them.
+			await frames(browser);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
