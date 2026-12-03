@@ -785,11 +785,13 @@ checked in the types and again at runtime, in `defineThing` and in every `Kind.e
   implementing the interface beside the kind's own views. Each view gets `InterfaceViewProps<I, R>`, `{ workspace,
   thing, ref, route }` (`ref` held as the interface), and may declare its piece's shape, `route?`, as a kind's view
   does (section 21).
-- **Server native code goes through the owner's domain registry, keyed by kind:** `MachineHosts` (ERNDL-1262,
-  planned) resolves `{ thing, kind }` to a native `MachineHost` (PTY, files), each machine kind's server facet
-  contributing its resolver; the vault has a backend registry by kind, the providers plugin per-kind sign-in and model
-  code. Native handles and secrets never enter the remote interface. An uninstalled kind's contribution goes with its
-  plugin, so the lookup answers none, as the hold does.
+- **Server native code goes through the owner's domain registry, keyed by kind:** `MachineHosts` takes each machine
+  kind's connector (`{ kind, connect(thing, ctx) }`, contributed by its server facet) and `reachMachine(things, hosts,
+  workspace, machine, ctx)` finds a machine's native `MachineHost` (`env`, its files and commands; `hidden`, the folders
+  it never shows) by the kind of the server's answer there (built with the backup's folder target; Files' and Terminals'
+  parts of the host, names, staged uploads and PTYs, with ERNDL-1262, planned); the vault has a backend registry by
+  kind, the providers plugin per-kind sign-in and model code. Native handles and secrets never enter the remote
+  interface. An uninstalled kind's contribution goes with its plugin, so the lookup answers none, as the hold does.
 - **Worker native code too:** `MachineEnvs` (`environments.envs`, `/v1/worker`) holds each machine kind's
   `{ kind, env(thing, location, ctx) }`, contributed by its worker facet; the owner's interface-wide part asks the entry
   of a held machine's kind for `env` (offered while the published grant has Work; the machine's reference, live with
@@ -887,7 +889,7 @@ Reinstalling restores everything.
 
 | Interface | Kinds | What each kind supplies |
 |---|---|---|
-| `environments.machine` | `environments.this-device`, `ssh.host` (the ssh plugin) | server: its `MachineHosts` resolver (ERNDL-1262, planned); worker: its execution environment (`MachineEnvs`); page: title, icon, Settings, Make ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)) |
+| `environments.machine` | `environments.this-device`, `ssh.host` (the ssh plugin) | server: its `MachineHosts` connector; worker: its execution environment (`MachineEnvs`); page: title, icon, Settings, Make ([ERNDL-1261 p4: environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)) |
 | `providers.model-provider` | one per pi-ai built-in provider (`providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
 | `secrets.vault` | `secrets.file` | server: its backend in the vault's backend registry ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
 
@@ -1665,6 +1667,12 @@ What the session does with it:
   on A can't wake its worker. The server's own paths (the start pass, inbox deliveries) are separate. A route from one
   session's worker to another's is refused.
 - **The rail never starts a worker:** it reads Selections (section 20).
+
+- **Other plugins' server code reads the sessions there are through `SessionIndex`** (`/v1/server`), a facade over A's
+  store: `sessions.one({ session })` (none for an id of no session) and `sessions.all({})`, every session in id order,
+  archived ones too, paged by the reader (nothing caps it). The backup checks a session's first report against it and
+  its catch-up walks it a page at a time; neither starts a worker. Starting one is holding `SessionStart { session }`
+  as the server, as the start pass does (below).
 
 ### Keeping a session's work going: the start pass, the sweep, the folder
 
@@ -2719,12 +2727,13 @@ adds; the last column says what happens to main's.
 | server | `thingServer` (`things.kinds`, `things.kind-hooks`) | a kind's object for one caller, its data with the versions it binds, and its hooks | replaces `serveThing` |
 | server | `workspaceServer` (`things.workspace-kinds`, `things.kind-hooks`) | a workspace kind's data and hooks (new) | |
 | server | `thingInterface` (`things.interfaces`) | an interface's owner: its history (new) | |
-| server | an interface owner's domain registry, keyed by kind (`MachineHosts` (ERNDL-1262, planned), the vault's backends, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, the vault's backends, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `serveSelections` (`things.selections`) | the Selections a plugin's screens show, by name (section 14) (new) | |
 | server | `serveThingReferences` (`things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8; ERNDL-1343, planned) (new) | |
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers) | kept |
-| server | `MachineHosts` (`environments.hosts`) | a machine's connected host, read by Files and Terminals (ERNDL-1262, planned) | kept, fed by each machine kind's resolver |
+| server | `MachineHosts` (`environments.hosts`) | a machine kind's connector to a machine's host, read through `reachMachine` by the backup's folder target, and by Files and Terminals (ERNDL-1262, planned) | kept, fed by each machine kind's connector |
+| server | `BackupTargets` (`backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first by plugin name wins a name (not promised yet: through `/v1/server` with its first other contributor) | kept |
 | server | `TerminalHosts` (`environments.terminals`) | the terminal daemon's host (ERNDL-1263, planned) | kept, private to environments and terminals |
 | server | `SignInProviders` (`sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |

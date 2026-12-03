@@ -5,9 +5,10 @@
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
 // `ThingSecrets`, `SecretVaultKinds`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
-// `abortWhenLost`, the owner check `OwnerAccess`
-// and `admitOwner`), the environments plugin's machine rule (`machineTick`, `machineAvailable`, `checkMachine`) and
-// the secrets plugin's key-custodian registry (`VaultBackends`); later items add theirs.
+// `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
+// (`machineTick`, `machineAvailable`, `checkMachine`) and its machine kinds' hosts (`MachineHosts`, `reachMachine`),
+// the secrets plugin's key-custodian registry (`VaultBackends`), and the sessions plugin's `SessionIndex` and
+// `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -59,12 +60,22 @@ export {
 // (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
 // kinds sign in with, each loaded at its first use (`loadProvider`: the server holds only the providers in use).
 export { createModels, ModelsError } from "@earendil-works/pi-ai";
+// Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
+// target and its data directory).
+export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
+export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+// The machine rule, and the machine kinds' hosts for server code that works with a machine's files (the backup's folder
+// target).
 export {
 	checkMachine,
 	type MachineAnswer,
+	type MachineConnector,
+	type MachineHost,
+	MachineHosts,
 	machineAnswer,
 	machineAvailable,
 	machineTick,
+	reachMachine,
 } from "../../../plugins/environments/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
@@ -72,6 +83,10 @@ export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/p
 export { listOffers } from "../../../plugins/providers/list-offers.ts";
 export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
 export { type VaultBackend, VaultBackends } from "../../../plugins/secrets/vault-backends.ts";
+// The sessions plugin's sessions as other plugins' server code reads them (the backup's catch-up and its reports), and
+// the session worker's object the server holds to start one.
+export { SessionIndex, SessionIndexRow } from "../../../plugins/sessions/contract.server.ts";
+export { SessionStart } from "../../../plugins/sessions/contract.ts";
 export {
 	SignInFlow,
 	type SignInProvider,

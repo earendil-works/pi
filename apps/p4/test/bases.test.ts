@@ -187,6 +187,7 @@ describe("the bases", () => {
 				"plugins/providers/list-offers.ts",
 				"plugins/secrets/contract.server.ts",
 				"plugins/secrets/vault-backends.ts",
+				"plugins/sessions/contract.server.ts",
 				"plugins/sign-in/contract.server.ts",
 				"plugins/things/admission.ts",
 				"plugins/things/binding.ts",

@@ -127,6 +127,8 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `ModelDefinitions` | a model provider kind's models' definitions, keyed by kind (the providers plugin's registry) | [10](10-logins-and-secrets.md) |
 | `serveSelections` | a plugin's Selections, registered by name | [12](12-an-app.md) |
 | `OneThing { kind }` | a kind's `one` thing (this device) | [9](09-interfaces-machines.md) |
+| `MachineHosts`, `reachMachine`, with `MachineHost`, `MachineConnector`\* | the machine kinds' hosts, keyed by kind, and a machine's host as the server reaches it in a workspace | [9](09-interfaces-machines.md) |
+| `SessionIndex`\* (`sessions.one`, `sessions.all`), `SessionStart`\* | the sessions there are, by id or in id order, for other plugins' server code (the backup's); the session worker's object the server holds to start one | [11](11-sessions.md) |
 | `machineTick`, `machineAvailable`, `checkMachine` (with the type `MachineAnswer`) | the machine rule: Use of a person, Work of an agent, the server always; a refusal saying why | [9](09-interfaces-machines.md), [11](11-sessions.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
 | `callerOf`, `callerOfPrincipal`\*, `thingsSourceOf`\* (ERNDL-1427, planned), `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
@@ -194,7 +196,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `people_manage`, `ticks_set` | Manage people, Manage ticks, for an agent holding them | [13](13-super-admin.md) |
 
 Registries a facet contributes to (one value per registry, an array for several entries): `Preferences`, `Http`,
-`MachineHosts` and `TerminalHosts` (with Files and Terminals: ERNDL-1262, ERNDL-1263, planned), the CLI and runner
+`MachineHosts`, `TerminalHosts` (with Terminals: ERNDL-1263, planned), the CLI and runner
 registries (server); `Translations` (server, page); `pluginTitle`, `Components` (page); `HarnessPlugins`, `MachineEnvs`
 (worker); an app's own `defineRegistry`. The helpers collect their calls into a facet's one contribution: `thingPage`,
 `workspacePage`, `interfaceHeading`, `interfaceViews`, `personView`, `groupView`, `workspaceView`, `appView`,

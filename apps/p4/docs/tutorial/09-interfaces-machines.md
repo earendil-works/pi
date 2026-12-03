@@ -18,7 +18,8 @@ designed yet (end of "The code"); until then build-box serves Files and Terminal
 - **Consumers that never name a kind:** an interface-wide harness part (`thingHarness(self, MachineV1, part)`), the add
   dialog's group heading (`interfaceHeading`) and views for every machine (`interfaceViews`), holding a thing through
   the interface (`thingAs`, `useThingAs`), and the owner's registries keyed by kind (`MachineEnvs` on the worker;
-  `MachineHosts` on the server, with Files: [ERNDL-1262](https://linear.app/earendil/issue/ERNDL-1262), planned).
+  `MachineHosts` on the server: built with the backup's folder target, ERNDL-1269; Files and Terminals add their parts
+  with [ERNDL-1262](https://linear.app/earendil/issue/ERNDL-1262), planned).
 - **The machine's ticks and `env`:** Use (people), Work (agents); the harness part's `env(location, ctx)` and
   `session.location`.
 - **Pickers and Make:** the location picker on `useMachines` (the machine rule), Make for every machine kind with
@@ -227,41 +228,50 @@ What is new:
 ### `environments/server.ts`: the owner, This device's object, and its connector
 
 ```ts
-// environments/server.ts: the machine interface's owner, this device's object, and the machine picker's projection.
+// environments/server.ts: the machine interface's owner, This device's object, the machine picker's projection, and
+// the machine kinds' hosts with This device's connector.
 
-import { constant, defineFacet } from "@earendil-works/p4/v1";
-import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
+import { constant, contribute, defineFacet } from "@earendil-works/p4/v1";
+import {
+  MachineHosts, NodeExecutionEnv, ServerRuntime, thingInterface, thingServer,
+} from "@earendil-works/p4/v1/server";
 import { MachineV1, ThisDevice } from "./contract.ts";
+import { serveHosts } from "./hosts.ts";
 import { serveMachines } from "./machines.ts";
 
 export default defineFacet((host) => {
   thingInterface(host, MachineV1);                                        // the owner: the interface's history
   thingServer(host, ThisDevice, { implement: () => ({ status: constant("ready" as const) }) });   // here while served
   serveMachines(host);                                                    // Machines { workspace }, below
+  serveHosts(host);                                                       // MachineHosts, keyed by kind
+  contribute(host, "environments.this-device-host", (self) => {
+    const runtime = self.registry(ServerRuntime);
+    const env = new NodeExecutionEnv({ cwd: "/" });                       // one host for every connect
+    self.contribute(MachineHosts, {
+      kind: ThisDevice.name,
+      connect: async () => ({ env, hidden: [runtime.value.dataDir] }),    // Pi's data folder hidden
+    });
+  });
 });
 ```
 
-The machine's server host, which Files and Terminals need, comes with Files ([ERNDL-1262](https://linear.app/earendil/issue/ERNDL-1262), planned): there
-the owner's registry `MachineHosts` takes each machine kind's connector, and every machine kind's `deleted` calls
-`machineGone`:
-
-```ts
-// environments/server.ts, with the server host ([ERNDL-1262](https://linear.app/earendil/issue/ERNDL-1262), planned)
-thingServer(host, ThisDevice, {
-  implement: () => ({ status: constant("ready" as const) }),
-  deleted: async (machine, ctx) => machineGone(machine, ctx),             // closes its terminals and its connection
-});
-self.contribute(MachineHosts, [{ kind: ThisDevice.name, connect: (_thing, ctx) => thisDevice(ctx) }]);
-```
+The machine's server host is the owner's registry `MachineHosts`, keyed by kind: each machine kind's server facet
+contributes its connector, This device's the server's own file system with Pi's data folder hidden (above). Files and
+Terminals add their parts of the host (names, staged uploads, terminals) and `machineGone`, which every machine kind's
+`deleted` calls, with Files ([ERNDL-1262](https://linear.app/earendil/issue/ERNDL-1262), planned): there each machine
+kind's `thingServer` gets `deleted: async (machine, ctx) => machineGone(machine, ctx)`.
 
 - **`thingInterface`** makes the environments plugin the interface's owner: its history (each version's identity) goes
   to the things layer's `ThingInterfaces`, and pages and workers read it from `ThingKindsView`.
-- **`MachineHosts`** (planned, above) is the owner's registry, keyed by kind: each machine kind's server facet
-  contributes its connector, and Files and Terminals reach a machine's native host (PTY, files) through it. The
-  connection never enters the interface: a remote reference carries data, not handles.
+- **`MachineHosts`** (above) is the owner's registry, keyed by kind: each machine kind's server facet contributes its
+  connector, and server code reaches a machine's host through it with `reachMachine(things, hosts, workspace,
+  machine, ctx)` (its kind from the server's answer there; none for a thing that is no machine). The backup's folder
+  target uses it today; Files and Terminals with ERNDL-1262. The connection never enters the interface: a remote
+  reference carries data, not handles.
 - **Every machine kind's `deleted` calls `machineGone`** (it closes the machine's terminals and its connection): an
   author rule of the machine interface. There is no hook that runs for every kind; each kind calls it.
-- **`thisDevice`** is the plugin's own code (Node here, Pi's data folder hidden), not p4 API.
+- **This device's connector** is the plugin's own code (Node's environment over the server's file system, Pi's data
+  folder hidden), not p4 API.
 - **`serveMachines`** (`environments/machines.ts`) serves the machine picker's projection, below.
 
 ### `environments/worker.ts`: `env`, and where tools run
@@ -512,7 +522,7 @@ export default defineFacet((host, self) => {
   (`making`, `made`, `deleted`, ...).
 - **`SshStore`** (`ssh/store.ts`) is the plugin's own `local` store keyed by thing, as notes has; `probe` and `sshHost`
   (`ssh/connection.ts`) are its SSH transport. None is p4 API.
-- **`MachineHosts` and `machineGone`** come with the machine's server host
+- **`MachineHosts`** takes the SSH host's connector as it takes This device's; `machineGone` comes with Files
   ([ERNDL-1262](https://linear.app/earendil/issue/ERNDL-1262), planned), as for This device above.
 
 ```tsx
@@ -753,7 +763,7 @@ export const SshHostV2 = SshHost.evolve((e) => e, { implements: MachineV2 });
 | `thingHarness(self, Interface, part)` | one harness part over the held things of every kind implementing the interface (`InterfaceHeld`), one per plugin, all applied |
 | `interfaceHeading(self, Interface, { title, Icon })`, `interfaceViews(self, Interface, views)` | the add dialog's group heading (the owner's only); views for every thing implementing the interface |
 | `thingAs(self, Interface)`, `useThingAs(Interface, workspace, thing)` | holds a thing through the interface (server, page): the real object of its kind, at the newest version that implements exactly this copy, typed as the interface; `uninstalled`, `interface_version`, `interface_mismatch` otherwise |
-| `MachineHosts` (ERNDL-1262, planned), `MachineEnvs` | the machine interface's registries keyed by kind: each kind's native host (server) and environment (worker) |
+| `MachineHosts` with `reachMachine`, `MachineEnvs` | the machine interface's registries keyed by kind: each kind's native host (server; Files' and Terminals' parts with ERNDL-1262, planned) and environment (worker) |
 | `one: { name, input }`, `OneThing { kind }` | a kind's single thing (This device), made in Pi; found from server code |
 | `env(location, ctx)` | a harness part's execution environment at a location (the machine part) |
 | `session.location(conversation, ctx)` | where a conversation works |

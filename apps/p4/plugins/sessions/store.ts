@@ -28,6 +28,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { SessionIndexRow } from "./contract.server.ts";
 import {
 	CompactionOrNull,
 	ConversationInfo,
@@ -77,6 +78,11 @@ export const AgentStore = local("sessions.store", {
 			ofSession: obj({ session: str() }),
 			pending: obj({}),
 		}),
+		/**
+		 * The sessions there are, by their agent things' rows (`SessionIndex`'s, `contract.server.ts`): one by id; every
+		 * one in id order (index `by_session`).
+		 */
+		index: queries(SessionIndexRow, { one: obj({ session: str() }), all: obj({}) }),
 		/** An agent thing's conversations with a choice of their own. */
 		settings: queries(ConversationSetting, { of: obj({ agent: str() }) }),
 		/** An agent thing's reported conversations, newest first. */
@@ -154,6 +160,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						query(Agents)
 							.where((row) => eq(row.pending, 1))
 							.orderBy((row) => row.agent),
+				},
+			),
+			index: self.queries(
+				agents,
+				{ map: ({ session }) => ({ session }), reads: ["session"] },
+				{
+					// Index `by_session`.
+					one: ({ session }: { session: string }) => query(Agents).where((row) => eq(row.session, session)),
+					// Index `by_session`.
+					all: (_args: Record<never, never>) => query(Agents).orderBy((row) => row.session),
 				},
 			),
 			settings: self.queries(
