@@ -56,12 +56,12 @@
 		"node": ">=26.3.1"
 	},
 	"dependencies": {
-		"@base-ui/react": "1.8.0",
+		"@base-ui/react": "1.9.0",
 		"@earendil-works/chord": "1.8.0",
 		"@earendil-works/design-tokens": "0.1.2",
 		"@earendil-works/elanor-fonts": "0.1.0",
 		"@earendil-works/elanor-icons-react": "0.1.0",
-		"@earendil-works/elanor-react": "0.1.4",
+		"@earendil-works/elanor-react": "0.1.5",
 		"@earendil-works/pi-ai": "1.8.0",
 		"@earendil-works/pi-codemode": "1.8.0",
 		"@earendil-works/pi-durable": "1.8.0",
