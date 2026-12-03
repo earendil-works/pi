@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 205, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 206, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -831,7 +831,8 @@ problem and recommendation.
      Kept: again (MCP tool lists, skills folders), effect, showsThings, setView, provider-managed groups, ticksVersion,
      preference migrate, defineRegistry for apps, ManageDialog share/things, session.things, nearestOf.
 167. Its marking-read and pins parts are superseded by 194, its `things.seeds` table by 195, its `things.approvals`
-     table and the coding tools' gate rule by 199, its `nearestOf` by 201.
+     table and the coding tools' gate rule by 199, its `nearestOf` by 201; its wire bound of 10,000 ids for a page's id
+     set lost its last user with 206 (`keep` gone).
      DECIDED (main session, 2026-11-28, closing the tutorial's gaps; reversible; its family parts superseded by 184 and
      185): the target API (`target-api.md`)
      declares what the tutorial found missing, following main and Chord:
@@ -985,7 +986,8 @@ problem and recommendation.
 
 ## The UI item: Super Admin, views, routes and the pane grid (Mario and the designer, 2026-11-29 and 30)
 
-175. Its family parts are superseded by 184 and 185, its one home view by 189. DECIDED (Mario, 2026-11-29 and 30, his
+175. Its family parts are superseded by 184 and 185, its one home view by 189, the lists' `archived` filter by 206 (the
+     archived fold its own list, `useArchived`). DECIDED (Mario, 2026-11-29 and 30, his
      answers on the design; the designer's answers to the design's questions taken for him; the issues approved by three
      reviewers; the main session's on the archived lists):
      - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super
@@ -1478,7 +1480,9 @@ problem and recommendation.
 
 ## The picker read when asked (ERNDL-1379, 2026-12-02)
 
-192. DECIDED (Mario, 2026-12-02: "can it be configurable to return person/groups or agents?" ... "k"; refines 46 and
+192. Its people and invite groups' picker read at each search is superseded by 206 (whole and live, filtered on the
+     page); the agents' pages stand. DECIDED (Mario, 2026-12-02: "can it be configurable to return person/groups or
+     agents?" ... "k"; refines 46 and
      the picker's list of the presence, people and tick rules): **the picker reads its rows when it is held and at each
      search; it follows nothing.** Problem: a live picker list per caller kept its offer current commit by commit,
      counting where each party is present across the caller's region; at a team of 50 that offer is tens of thousands
@@ -1516,7 +1520,8 @@ problem and recommendation.
 Each item below is decided and written into `target-api.md` now, marked "(ERNDL-NNNN, planned)"; the item it names
 builds it.
 
-194. DECIDED (Mario, 2026-12-02: "useSessionRows no, we have too many of these helpers i hate them", and on who sees a
+194. Its World views are 206's Selections (`defineSelection`, `useSelection`), without `keep`. DECIDED (Mario,
+     2026-12-02: "useSessionRows no, we have too many of these helpers i hate them", and on who sees a
      session's activity: presence, option (a); built with [ERNDL-1276 p4: sessions in lists: read marks, unread and
      status marks over World views](https://linear.app/earendil/issue/ERNDL-1276)): **a sidebar reads sessions as World
      rows; presence shows a session's activity.** Supersedes 161's `SessionRows` part, 167's marking-read and pins parts
@@ -1813,8 +1818,8 @@ builds it.
        (p3's), which a second machine plugin would have to edit.
      - **The picker is whole, over `givesTo`:** `Machines { workspace }` derives its rows from what the workspace gives
        the caller and the Agents party, keeping the things whose kind implements the interface (an uninstalled kind
-       implements nothing, so its things drop out); no query of its own, the rows in id order and the page sorting
-       them by name (with `compareNames` once ERNDL-1410 lands). Rejected: a paged picker over an interface-filtered
+       implements nothing, so its things drop out); no query of its own, the rows in id order and `useMachines`
+       sorting them by name (`compareNames`, 206). Rejected: a paged picker over an interface-filtered
        source (`thingsSourceOf`, built by nobody; a workspace has a few machines).
      - **A location's folder is a full path:** `Location`'s schema (the harness's shared name) refuses an empty machine
        and a folder not starting with `/`, so every writer (a move, a session's input, session defaults) gets the rule
@@ -1838,3 +1843,37 @@ builds it.
        input: the make stores none, and `made` reads what it needs from the kind's own store. What a workspace must have
        from its first commit comes in `things`, never from `made`. Rejected: keeping the workspace's `things.making` job
        alive past the commit (it is abandoned on a crash and its finish retires the parts: another job's meaning).
+
+## The World's lists reshaped (ERNDL-1410, 2026-12-03)
+
+206. DECIDED (Mario, 2026-12-01 and 02, on [ERNDL-1410 p4: the World's lists
+     reshaped](https://linear.app/earendil/issue/ERNDL-1410)'s plan, with the main session's answers to its open
+     points): **a level is a `Workspace` hold; small lists come whole; one row shape; inert ancestors; Selections.**
+     Supersedes 175's lists' `archived` filter, 192's people picker read at each search, 194's World views' names and
+     `keep`.
+     - **A level is a hold:** `Workspace` gains `children` (the workspaces right below the caller is present in or on
+       their way through, `ChildRow`s, whole and live, followed only while watched: watching it is expanding the node,
+       and which nodes are open is page state), and `info` becomes tagged by `present`, a present one with its row's
+       facts. `useChildren`, `useRoots`, `ChildrenList` and `RootsList` go: the caller's topmost places are Pi's
+       children, `useWorkspace()` holding Pi (`""` on the wire, whatever Pi's id: Chord's params take no optional
+       field). Rejected: a tree object with a toggle, a per-node hook.
+     - **Small lists come whole:** a workspace's things, its management listing, its linkable things, its people, the
+       people and groups picker and a level are each one Chord list read whole over the World's ordered source, one
+       object per question and caller, no screen id, no window; the page sorts and filters them (`compareNames`,
+       `matchesWords`). Their sizes are what makes them whole (tens of things and children in a workspace, a few hundred
+       persons and groups in a team), and chord-practices' list rule names them as its exception. Paged stay what can
+       grow without bound: a Selection, the archived fold (`useArchived`, its own list now), the agents (one page read
+       now). The things lists come nearest last by a declared `level` (the depth of the workspace a row comes from), so
+       Chord's own order keeps them so (201).
+     - **One row shape:** every row has its `id` and `name`; where it comes from or sits is a workspace id the page
+       names through its own hold (`FromLabel { from }`); `Origin` goes.
+     - **Inert ancestors (Mario's answer (a)):** a workspace on a path from Pi to where the reader is present, where
+       they aren't, is held inert: `info` without facts, `children` toward their presence, no `makes`, no method; the
+       names of the workspaces on a reader's own paths show everywhere (crumbs, inert levels, a thing's "from"), agents'
+       session names keep hiding. Agents' paths are their sessions'. The World keeps each reader's paths, O(memberships
+       × depth), live through the commit's apply. An inert target opens nothing; an inert ancestor still anchors an app.
+     - **Selections:** World views renamed (`defineSelection`, `serveSelections`, `useSelection(Selection, { under,
+       since })`, `SelectionRow`, `SelectionList`, the registry `Selections`), written with kind tokens and helpers
+       (`touchedSince`, `attention`, `unread`, `marked`, `anyOf`, `allOf`; a summary field through `Summary.field`);
+       `keep` goes (a screen merges what it has open itself), and with it its 10,000-id bound. A row carries the marks
+       its viewer has stored.

@@ -214,7 +214,9 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
 - One owner per datum, written only through it. **No copies** of a value in a second place: read it with a named
   query, a join or `exists`.
 - **No hidden caps.** A list is `self.list` with `more`; a set that decides access is read whole or fails closed when
-  it has more rows than it read. Never `{ first: 1000 }` and hope.
+  it has more rows than it read. Never `{ first: 1000 }` and hope. The exception is a list whose size is stated: read
+  whole (`self.list` without a first page), never with a cap (the things layer's whole lists, target §14: a
+  workspace's things, people and children, the people and groups picker, a few hundred rows at most).
 - Index and order columns are never optional (store "none" as 0, show `null`). Every named query says in a comment
   which index serves its condition and order, and a plan test proves it (`testing.md`). A list's whole order, the key
   Chord appends included, must be its index's order, or SQLite sorts every page: one index per list's order. An
@@ -259,7 +261,8 @@ contract's names) is not in p4's API: `thingServer` replaces that pattern; never
   page; `more` on it answers `null` (ERNDL-1242).
 - One remote object per screen, the screen's own id in its params; `self.list` is the query's rows through one end,
   so rows that reorder leave no gap and no duplicate, and `more` sends only new rows. Never chain pages, never grow
-  "the first n".
+  "the first n". A list read whole has no window to keep apart: one object per question and caller, shared by every
+  screen, no screen id.
 - Drive a list from what the person has (their memberships, their shares, what they created); an `exists` is never
   the selective part of a list.
 - A screen composed from several plugins (the sidebar) is one server object per person composing small reads.

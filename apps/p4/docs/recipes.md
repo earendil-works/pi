@@ -37,7 +37,7 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
 
 - [ERNDL-1379 p4: the World: the things layer's in-memory world serving every list](https://linear.app/earendil/issue/ERNDL-1379):
   archive and restore; the picker (people or agents); a row's facts and summary; a sidebar list across a subtree
-  (World views); per-person marks; a view tested in a browser on real data.
+  (Selections); per-person marks; a view tested in a browser on real data.
 - [ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276):
   marks that only rise, and a view reading marks it doesn't filter by.
 - [ERNDL-1427 thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427): a caller's things from server code
@@ -745,7 +745,9 @@ function TeamPane({ workspace, piece, onPiece }: { workspace: string; piece: rea
 // team/hub-view.tsx
 export function HubView({ workspace, route }: WorkspaceViewProps<string | undefined>) {
   const entries = useRegistry(HubWorkspaces);                  // undefined while the registry loads
-  const teams = useChildren(workspace, { kinds: [Team] });
+  const hub = useWorkspace(workspace);
+  const level = useWatch(hub.kind === "ready" ? hub.ref.children : undefined);   // whole, live
+  const teams = (level?.rows ?? []).filter((row) => row.kind === Team.name).sort(compareNames);
   const open = route.value;
   const held = useWorkspace(open ?? workspace);
   const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
@@ -755,12 +757,11 @@ export function HubView({ workspace, route }: WorkspaceViewProps<string | undefi
   return (
     <Stack direction="row" gap="medium">
       <Stack gap="xSmall">
-        {teams.kind === "ready" &&
-          teams.rows.map((row) => (
-            <Button key={row.workspace} hierarchy="tertiary" onClick={() => route.go(row.workspace)}>
-              {row.name}
-            </Button>
-          ))}
+        {teams.map((row) => (
+          <Button key={row.id} hierarchy="tertiary" onClick={() => route.go(row.id)}>
+            {row.name}
+          </Button>
+        ))}
       </Stack>
       {open === undefined ? (
         <Stack gap="small">
@@ -1107,7 +1108,8 @@ See: target [§4](target-api.md#4-a-things-server-side-thingserver-and-the-plugi
 ### I want a list of things in a view
 
 `useThings(workspace, { of?, from? })` lists the things linked in a workspace or coming down to it that the reader is
-let in on, live, a page at a time. Each screen keeps its own list (by the history entry), so Back finds it as it was.
+let in on, whole and live, nearest last; the page sorts them by name to show them (`compareNames`). Every screen
+asking the same list shares one.
 
 ```tsx
 // team/team-board.tsx
@@ -1115,7 +1117,6 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const notebooks = useThings(workspace, { of: NotesKind });
   const narrow = useNarrowViewport();
   const host = useViewHost();
-  const action = useAction();
   const { t } = useMessages(messages);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
@@ -1130,16 +1131,13 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
         <Text>{t("loading")}</Text>
       ) : (
         <div className={styles.grid}>
-          {notebooks.rows.map((row) => (
-            <Button key={row.thing} data-team-notebook={row.thing}
-              onClick={() => host.openTarget({ kind: "thing", workspace, thing: row.thing })}>
+          {[...notebooks.rows].sort(compareNames).map((row) => (
+            <Button key={row.id} data-team-notebook={row.id}
+              onClick={() => host.openTarget({ kind: "thing", workspace, thing: row.id })}>
               {row.name}
             </Button>
           ))}
         </div>
-      )}
-      {notebooks.kind === "ready" && notebooks.moreAfter && (
-        <Button onClick={() => action.run((ctx) => notebooks.more(ctx))}>{t("more")}</Button>
       )}
       {!narrow && <WhatIsHere workspace={workspace} />}
     </Stack>
@@ -1147,58 +1145,65 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 }
 ```
 
-- No counts and no "first 100": draw `rows`, offer More while `moreAfter`.
+- No counts and no "first 100": a workspace's things come whole (tens at most); draw `rows`.
 - `useManagedThings` adds bare rows (things the reader manages but isn't let in on) for Hide, Link and Manage ticks
   holders; `useLinkable` what may be linked here. `useThings` never carries bare rows.
-- A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, "from above" under the
-  hidden-names rule.
+- A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
+  `<FromLabel from={row.from} />` (`null`: set here).
 - `of` takes a kind or an interface token; the hook sends its name.
 
 See: target [§14](target-api.md#14-lists-finding-things); tutorial [ch05](tutorial/05-workspaces.md).
 
 ### I want the workspaces below, or the reader's topmost ones
 
-`useChildren(workspace, { kinds?, archived? })` lists the workspaces right below that the reader is present in;
-`useRoots()` the reader's topmost ones (home's). Archived ones are their own list, the fold, with `archived: true`.
+A workspace's hold has its level: `useWorkspace(workspace)`'s `children`, the workspaces right below that the reader is
+present in or on their way through (inert: a level that opens nothing), whole and live, followed only while watched.
+`useWorkspace()` holds Pi, whose children are the reader's topmost places. Archived ones are their own list, the fold:
+`useArchived(workspace)`.
 
 ```tsx
 // team/overview.tsx
 export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
   return (
     <Stack gap="medium">
-      <Workspaces list={useChildren(workspace, { archived: false })} />
+      <Workspaces workspace={workspace} />
       <WhoIsHere workspace={workspace} />
     </Stack>
   );
 }
 
-/** Home: the reader's topmost workspaces. */
+/** Home: the reader's topmost workspaces (Pi's children). */
 export function TeamsHome(_props: HomeViewProps) {
-  return <Workspaces list={useRoots()} />;
+  return <Workspaces />;
 }
 
-/** A list of workspaces, a page at a time; a click opens one in its own view. */
-function Workspaces({ list }: { readonly list: ListHold<ChildRow> }) {
+/** The workspaces right below `workspace` (Pi when left out), by name; a click opens one in its own view. */
+function Workspaces({ workspace }: { readonly workspace?: string }) {
+  const held = useWorkspace(workspace);
+  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);   // whole, live; watching = expanded
   const host = useViewHost();
-  const action = useAction();
   const { t } = useMessages(messages);
-  if (list.kind !== "ready") return <Text>{t(list.kind === "loading" ? "loading" : "denied")}</Text>;
+  if (held.kind === "denied") return <Text>{t("denied")}</Text>;
+  if (level === undefined) return <Text>{t("loading")}</Text>;
   return (
     <Stack gap="xSmall">
-      {list.rows.map((row) => (
-        <Button key={row.workspace} hierarchy="tertiary" data-team-workspace={row.workspace}
-          onClick={() => host.openTarget({ kind: "workspace", workspace: row.workspace })}>
-          {row.name}
-        </Button>
-      ))}
-      {list.moreAfter && <Button onClick={() => action.run((ctx) => list.more(ctx))}>{t("more")}</Button>}
+      {[...level.rows].sort(compareNames).map((row) =>
+        row.presence.kind === "present" ? (
+          <Button key={row.id} hierarchy="tertiary" data-team-workspace={row.id}
+            onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}>
+            {row.name}
+          </Button>
+        ) : (
+          <Workspaces key={row.id} workspace={row.id} />            // inert: the places below it in its stead
+        ),
+      )}
     </Stack>
   );
 }
 ```
 
 - Children and things are separate questions: a workspace is no thing.
-- Big trees expand on demand: each open node holds its own list; a closed fold holds none.
+- Big trees expand on demand: each open node watches its own `children`; a closed one and a closed fold hold none.
 - Open a row with `useViewHost().openTarget(...)`: the page navigates, a host (Super Admin's tab, an app) shows it
   its way.
 
@@ -1418,9 +1423,9 @@ name. Home addresses pin `?view=`.
 ```
 ```tsx
 // team/overview.tsx
-/** Home: the reader's topmost workspaces. */
+/** Home: the reader's topmost workspaces (Pi's children). */
 export function TeamsHome(_props: HomeViewProps) {
-  return <Workspaces list={useRoots()} />;
+  return <Workspaces />;
 }
 ```
 
@@ -1512,7 +1517,7 @@ workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `
 export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
   return (
     <Stack gap="medium">
-      <Workspaces list={useChildren(workspace, { archived: false })} />
+      <Workspaces workspace={workspace} />
       <WhoIsHere workspace={workspace} />
     </Stack>
   );
