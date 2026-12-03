@@ -2350,11 +2350,11 @@ all 30), and the heap one more list object adds. Run from `packages/chord` throu
 A hold's first `bound` goes past the flow-control window (design §3, "A hold's first `bound` is its answer"). What
 changes is round trips, not work: no timing bench was run for it (benches run once a day on main).
 
-**Round trips spent waiting for an `ack`**, counted from perf-open's frame timelines (`/tmp/rework/perf-open/`, p4 on
-main 74d028fd6 at a 100 ms round trip; every wait is the third message of a wave arriving one round trip after the
-first two) and from the tests that send no ack (`test/remote/provider.test.ts`, "a hold's first bound past the window";
-`hold.test.ts`, "fresh starts and the window"; `relay.test.ts`, "answers through a relay"). The follows' first rows
-still wait under the window when the page sends its follows after the binding; with ERNDL-1476's follow sets in the
+**Round trips spent waiting for an `ack`**, counted from the frame timelines of perf-open (2026-12-03: p4's page opens
+recorded on main 74d028fd6 at a 100 ms round trip; every wait is the third message of a wave arriving one round trip
+after the first two) and from the tests that send no ack (`test/remote/provider.test.ts`, "a hold's first bound past the
+window"; `hold.test.ts`, "fresh starts and the window"; `relay.test.ts`, "answers through a relay"). The follows' first
+rows still wait under the window when the page sends its follows after the binding; with ERNDL-1476's follow sets in the
 `hold` they ride the first `bound`:
 
 | Open | Waves past two messages | Waits before | Waits after (follows sent later / in the hold) |
