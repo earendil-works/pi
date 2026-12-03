@@ -1573,7 +1573,7 @@ builds it.
      seeds; fixed things come with their workspace's own make; workspace kinds lose `resolved`, `making`'s `input`
      answer and `made`.**
      Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185. Amended by 205: `fixed` becomes `things`
-     (fixed or starter things) and workspace kinds get `made` back.
+     (fixed or starter things) and workspace kinds get `made` back. Its open point answered by 210.
      - **Seeds go from the design** (none were built): the table `things.seeds` and its keys, `makeThing`'s `seed` and
        its answers, waiting seeds, `info.seeds` and `ChildRow.seeds`, and the reserved key `@one` (a kind's `one` thing
        is found as the one thing of its kind its plugin made). Coding's `making` answers its coding tools and subagents
@@ -1596,10 +1596,9 @@ builds it.
        pending input. Thing kinds keep their hooks, a fixed thing's kind's `made` included. Rejected: keeping an
        after-commit path, retried until done, that no workspace kind uses. Starter things that aren't fixed, and work
        after a workspace's make, come back as their own design ([ERNDL-1408 p4: starter things an app's workspace comes
-       with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)). Open, with
-       [ERNDL-1275 p4: Coding app: the coding and project workspace kinds and the app
-       view](https://linear.app/earendil/issue/ERNDL-1275): where the coding app asks for its first login, and what
-       reads a project's start folder (its make input), both of which `made` did.
+       with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)). Where the coding
+       app asks for its first login, and what reads a project's start folder (its make input), both of which `made` did:
+       answered by 210.
      - Private creation and `requires` stay: the workspace, its switches, its maker's rows and its fixed things in one
        commit, the requirements rechecked in it.
 196. DECIDED (Mario, 2026-12-02: "stuff on agent seems fine"; the main session's answers on the plan; built with
@@ -2140,3 +2139,35 @@ builds it.
        Notice live in `transcript/stand-ins/`, each naming the Elanor component that replaces it; the answer is its
        Markdown in an article of its own with the transcript's own foot, never a `Message` (Max's Message spec: a
        Message is what was said to the model). Elanor's Markdown must take one block at a time with the same memo.
+
+## The coding app built (ERNDL-1275, ERNDL-1277, ERNDL-1278, 2026-12-03)
+
+210. DECIDED (the main session on the plans of [ERNDL-1275 The coding and project workspace kinds and the app
+     view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 The rail](https://linear.app/earendil/issue/ERNDL-1277)
+     and [ERNDL-1278 The session pane and tool cards](https://linear.app/earendil/issue/ERNDL-1278); Mario for the app
+     holding its chrome and the Active section): **what the coding app promises.** Answers 195's open point.
+     - **A project's start folder is its fixed Defaults:** the project's make input (a full path, the machine, the
+       model) becomes one `sessions.defaults` thing, fixed in the project, made in its own commit; fields left out come
+       from the nearest defaults above, read as the server; the maker must be able to use the machine at the make and
+       in its commit. Rejected: no make input (each project needs a Defaults made in Settings before its sessions start
+       in its folder); starter things people may remove (a project without its own defaults has no folder).
+     - **The first-login ask is the page's:** where a session is about to be made (the app's start, a project's screen,
+       the new-session sheet) and no model reaches a new session there, a notice with Sign in (the add dialog over
+       `ModelProviderV1`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
+       commit can do).
+     - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** the coding app's frame
+       holds the rail's levels, their expansion and its Selection (on the app's own screen); the rail, sidebar or phone
+       drawer, only renders from it, so a drawer reopened sends nothing. Built from the page's hooks, passed by context;
+       no cache of its own. Rejected: the rail holding its own lists (every reopening fetches its tree again).
+     - **The rail:** the levels are whole lists (a level's `children`: every workspace below Coding the reader sees, no
+       registry of kinds), sessions by `touchedAt`, levels by name, inert levels as text; an Active section over a
+       Selection (working, failed or unread, below Coding). Rows are links to their full path with the app kept (no
+       `Locate`); a Selection's row, naming only its parent, opens through the view host.
+     - **The coding app's own registry for session parts** (`CodingSessionParts`, in `/v1/web`): which transcript and
+       composer a coding session uses, the first entry by plugin name, else the transcript plugin's; every header item
+       in plugin order. The base's `Components` is not involved; no per-person choice (a plugin's preference contributes
+       its entry only while on).
+     - **The frame writes the read mark** from the transcript's `onShown`, whichever transcript the registry picked; a
+       value below the stored one (another device read further, `markBelow`) is done.
+     - **Coding's fixed coding tools and subagents come with their kinds** (ERNDL-1268, ERNDL-1266): a fixed thing whose
+       kind isn't registered refuses the make, so each entry lands with its kind's item.
