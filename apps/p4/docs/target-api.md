@@ -959,8 +959,9 @@ workspaces](https://linear.app/earendil/issue/ERNDL-1343), planned: main has no 
   attention); inert, `{ present: false, id, name, kind, parent }` ("Inert ancestors", below). `children` is the
   workspaces right below the caller is present in or on their way through, whole and live (`ChildRow`, section 14),
   followed only while followed: a hold naming it (`useWorkspace(node, { follow: ["children"] })`, section 5) or a watch
-  is expanding the node, so which nodes are open is page state, and a level nobody follows costs nothing. `useWorkspace()` with no id holds Pi (`Workspace { workspace: "" }`, whatever Pi's
-  id): a page's topmost places are Pi's children.
+  is expanding the node, so which nodes are open is page state, and a level nobody follows costs nothing.
+  `useWorkspace()` with no id holds Pi (`Workspace { workspace: "" }`, whatever Pi's id): a page's topmost places are
+  Pi's children.
 - **Unlinking says what the person confirmed:** `unlinkThing({ thing, expect? })` answers
   `{ kind: "removed" | "deleted" }` to every caller. `expect` (`"remove"` or `"delete"`) is what a person was asked to
   confirm, compared in the commit: `"remove"` on what has meanwhile become the thing's last link is refused
@@ -3338,12 +3339,12 @@ const host = useViewHost();      // host.openTarget(target, face?): show another
   address, so the hold leaves with `Locate` and the view the order confirms finds it held; `Locate` decides: denied,
   "Not available", nothing of the view shown; another view, the address resolved and replaced in place, its piece kept
   for the confirmed view to read. Nothing is hidden: a reload, a pasted link and the click read the same address. A
-  workspace has no such facts in its row (Opens with, the remembered choice, the app): it opens naming no choice. A target
-  `Locate` denies moves nothing: the page shows "Not available" in place of whatever it shows, with no history entry,
-  until the next move to another screen; Back or Forward to that entry later shows the page again. `useOpenWorkspace` is
-  the same resolution naming no choice. Super Admin opens or focuses that target's tab. `HostedView` passes the host
-  down, and a host that shows targets itself wraps its parts in `ViewHostProvider`. (Chord React's `useHost` and
-  `HostProvider`, re-exported by `/v1/web`, keep their meaning: a Chord host.)
+  workspace has no such facts in its row (Opens with, the remembered choice, the app): it opens naming no choice. A
+  target `Locate` denies moves nothing: the page shows "Not available" in place of whatever it shows, with no history
+  entry, until the next move to another screen; Back or Forward to that entry later shows the page again.
+  `useOpenWorkspace` is the same resolution naming no choice. Super Admin opens or focuses that target's tab.
+  `HostedView` passes the host down, and a host that shows targets itself wraps its parts in `ViewHostProvider`.
+  (Chord React's `useHost` and `HostProvider`, re-exported by `/v1/web`, keep their meaning: a Chord host.)
 - **A view or app without `route`** gets `ViewRoute<undefined>`: segments the address carries for it are replaced
   away. A malformed piece (a parse that fails, an id of the wrong shape) falls back to the start with a replace;
   nothing throws.
