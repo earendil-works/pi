@@ -332,6 +332,9 @@ describe("Locate, served by the World", () => {
 			context,
 		);
 		assert.equal((await located(ann.principal, { workspace: team, person: leo.id })).kind, "denied");
+		// The owner sees Kids' members anywhere, yet through a group hidden here nobody is present here.
+		const asOwner: P4Principal = { kind: "person", id: owner, name: "Owner" };
+		assert.equal((await located(asOwner, { workspace: team, person: leo.id })).kind, "denied");
 	});
 
 	it("follows live: leaving the group or the group taken out turns it denied, asking no list again", async () => {
@@ -354,20 +357,24 @@ describe("Locate, served by the World", () => {
 
 	it("locates a member through the group put in nearest, then by key", async () => {
 		const { org, team, ann, kids, leo } = await throughKids();
-		// A second group of Leo's put into Team, nearer than Kids (in Org), whichever key is lower.
+		// A second group of Leo's; whichever of the two has the higher key goes nearer (into Team), the other stays in Org.
 		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" }, outside: false }, context);
 		await store.addToGroup({ group: crew, person: leo.id, source: { kind: "manual" } }, context);
-		await store.putParty({ workspace: team, party: { kind: "group", group: crew }, source: BY }, context);
+		const [lower, higher] = [crew, kids].sort() as [string, string];
+		const group = (id: string): Party => ({ kind: "group", group: id });
+		if (lower === kids) await store.putParty({ workspace: org, party: group(crew), source: BY }, context);
+		await store.putParty({ workspace: team, party: group(higher), source: BY }, context);
+		if (higher === kids) await store.removeParty({ workspace: org, party: group(kids) }, context);
 		const nearer = await located(ann.principal, { workspace: team, person: leo.id });
 		assert.deepEqual(nearer.kind === "ready" && nearer.placement === "people" && [nearer.through, nearer.row.from], [
-			crew,
+			higher,
 			null,
 		]);
 		// Both in Org: the lower key.
-		await store.removeParty({ workspace: team, party: { kind: "group", group: crew } }, context);
-		await store.putParty({ workspace: org, party: { kind: "group", group: crew }, source: BY }, context);
+		await store.removeParty({ workspace: team, party: group(higher) }, context);
+		await store.putParty({ workspace: org, party: group(higher), source: BY }, context);
 		const tied = await located(ann.principal, { workspace: team, person: leo.id });
-		assert.equal(tied.kind === "ready" && tied.placement === "people" && tied.through, [crew, kids].sort()[0]);
+		assert.equal(tied.kind === "ready" && tied.placement === "people" && tied.through, lower);
 	});
 
 	// Astra, ERNDL-1273 round 2 (must): the route through a group is `Group`'s member judgement, for every principal.
