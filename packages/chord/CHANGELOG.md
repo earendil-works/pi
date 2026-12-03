@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- The link protocol is version 5: a `hold` may carry `rebind: true`, which a relay sets on its upstream re-hold of a hold whose first `bound` it forwarded downstream, even empty (a route admitting it again, the path's next link); the provider binds such a hold as a push, under the flow-control window. Hosts of version 4 are refused at their `hello` ([ERNDL-1477 Chord: a hold's first answer goes past the flow-control window](https://linear.app/earendil/issue/ERNDL-1477)).
+
+### Changed
+
+- A hold's first `bound` goes past the flow-control window: sent at the end of the turn its object went live for it (one message for every hold of an origin that binds for the first time in that turn), after the origin's waiting state, counted and acknowledged as before; everything else (commits' `state`, rebindings after a reload, a failure, an admission's change or a relay's re-hold marked `hold.rebind`, the rows of members followed later) waits until fewer than two messages are unacknowledged, as before. A page opening several holds and following their lists no longer waits a round trip for an `ack` per wave (two on a workspace open, three on a deep link at a 100 ms round trip) ([ERNDL-1477 Chord: a hold's first answer goes past the flow-control window](https://linear.app/earendil/issue/ERNDL-1477)).
+
+### Fixed
+
+- A relay forwards a `bound` or `state` it filtered down to no entry (its holds released or not relayed over that link) empty, as it forwards a filtered `event`, instead of acknowledging it upstream at once: behind another relay that `ack` credited the oldest message of the origin there, another provider's, which then pushed past its window ([ERNDL-1477 Chord: a hold's first answer goes past the flow-control window](https://linear.app/earendil/issue/ERNDL-1477)).
+
 ## [1.8.0] - 2026-12-03
 
 ### Breaking Changes
