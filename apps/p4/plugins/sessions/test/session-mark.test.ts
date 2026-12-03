@@ -1,8 +1,9 @@
 // A session row's status mark (`session-mark.tsx`, `SessionMark`; target §20) in a browser on the real store, at the
 // phone's and the desktop's widths, light and dark, in a Selection's rows and a level's children: each status drawn
 // (failed before unread, unread, working, idle as an empty slot), named by its status for assistive technology, a
-// failure's reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set to the newest answer turns unread to idle
-// live. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// failure's reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set
+// to the newest answer turns unread to idle live; a list that takes the component once reads the components' registry
+// once however many rows it draws (Astra, round 1). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -109,4 +110,22 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	it("reads the components' registry once for a list, not once per row (Astra, round 1)", async () => {
+		const w = await pageWorld({ plugins: PLUGINS });
+		try {
+			const first = await w.workspace("First", w.team, "sessions.session");
+			await w.probe("selection");
+			await w.shows(`[data-row="${first}"] [data-session-mark]`);
+			const reads = () => w.page.browser.evaluate("Number(document.body.dataset.componentReads)");
+			const before = await reads();
+			for (const name of ["Second", "Third", "Fourth"]) {
+				const id = await w.workspace(name, w.team, "sessions.session");
+				await w.shows(`[data-row="${id}"] [data-session-mark]`);
+			}
+			assert.equal(await reads(), before);
+		} finally {
+			await w.close();
+		}
+	});
 });
