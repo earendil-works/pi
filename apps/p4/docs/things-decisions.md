@@ -2182,3 +2182,28 @@ builds it.
        address the app drew it at (target, path, app and piece) stays in the app, which shows it unavailable itself: an
        app's frame (its rail) survives every move inside it. A pending open of the view host is dropped at the first
        departure from the entry it was asked from (Back from a sheet included; a return doesn't revive it).
+
+## The flat settings screens built (ERNDL-1279, 2026-12-03)
+
+211. DECIDED (the main session on the plan of [ERNDL-1279 Coding app: flat settings
+     screens](https://linear.app/earendil/issue/ERNDL-1279)): **how a level's settings screen reads and writes.** Builds
+     154 and 157 on today's API.
+     - **The app's own piece, not the Settings face:** every gear inside the coding app opens the settings screen of the
+       level the main area shows, at `-/~settings` (a history entry; Back returns), also above the phone's rail at the
+       app's start; "All settings" opens the level's base Settings face. A thing the app hosts has no level screen: its
+       gear opens its own Settings face. `~settings` on a thing's address falls back to the main area in place.
+     - **Generic:** the screen imports no kind. What applies is, per kind that stacks `nearest` (`ThingKindsView`, now in
+       `/v1`), the last row of `useThings(level)` not hidden there; a kind the reader may make there with none applying
+       is listed too, with Override here. Here lists the other things linked there with their Settings parts; Model
+       providers the providers reaching it; From above the management listing with Hide switches; People `WhoIsHere`.
+     - **Writing only at the level:** a thing from above shows its values read-only (`ThingPart`'s `readOnly`, handed to
+       the kind's Settings part as `ThingSettingsProps`); rejected: its part as is (an Edit holder would change Coding's
+       defaults from a session's screen). Override here is `AddThing` narrowed to the kind, its own make step, which
+       for session defaults starts from the nearest defaults above; rejected: an `initial` on `MakeProps` (an API
+       change) and a defaults row of the app's own (the screen would import the kind). Use inherited unlinks the one
+       there (Link, not fixed).
+     - **The model picker with nothing to pick** (no providers, or providers whose accounts offer no model) shows the
+       no-models line, or a chosen model marked not available; its chip, and the sheet it owns, go.
+     - **Known consequences:** a project's Defaults are fixed, so its screen never offers Use inherited; a session is a
+       leaf, so its own defaults change nothing below it; hiding the defaults that apply where a nearer thing of the
+       kind dropped the farther ones (decision 75) leaves none applying there.

@@ -17,7 +17,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [an interface](#i-want-many-kinds-behind-one-contract-an-interface)
 - Workspaces: [a workspace kind](#i-want-a-workspace-kind) · [an app](#i-want-an-app) ·
   [an app's sidebar that stays loaded](#i-want-my-apps-sidebar-to-stay-loaded) ·
-  [another transcript or a header item in the coding app](#i-want-another-transcript-or-a-header-item-in-the-coding-app)
+  [another transcript or a header item in the coding app](#i-want-another-transcript-or-a-header-item-in-the-coding-app) ·
+  [a settings screen per level in my app](#i-want-a-settings-screen-per-level-in-my-app)
 - Making things: [from server code](#i-want-to-make-a-thing-from-server-code) ·
   [from the page](#i-want-to-make-a-thing-from-the-page)
 - People and Who may: [invite](#i-want-an-invite-button) · [a Who may form](#i-want-a-who-may-form-of-my-own) ·
@@ -336,14 +337,14 @@ by Edit (people only); the Settings part shows it and offers the field where Edi
 // The tally's Settings part: its goal, shown to a reader, set by a person with Edit.
 import { Input, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
-import { type ThingViewProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { type ThingSettingsProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The goal: a field for Edit, a line for a reader, nothing without Read. */
-export function TallySettings({ ref }: ThingViewProps<typeof TallyKind>) {
+/** The goal: a field for Edit (unless shown read-only), a line for a reader, nothing without Read. */
+export function TallySettings({ ref, readOnly }: ThingSettingsProps<typeof TallyKind>) {
   const goal = useWatch(withTicks(ref, "read")?.goal);
-  const edit = withTicks(ref, "edit");
+  const edit = readOnly ? undefined : withTicks(ref, "edit");
   const action = useAction();
   const { t } = useMessages(messages);
   if (goal === undefined) return null;
@@ -376,6 +377,9 @@ export function TallySettings({ ref }: ThingViewProps<typeof TallyKind>) {
 
 - The generic Settings view embeds the kind's `Settings` part below the thing's name; it never sees the store.
 - The part gets the person's reference: `withTicks(ref, "edit")` is `undefined` without Edit, so no field is drawn.
+- `readOnly` is set where the screen showing the part writes elsewhere (an app's level screen showing a thing from
+  above): show the value, offer no write. A form keeping unsaved edits drops them when it turns read-only (key it by
+  the mode).
 - An agent changes the setting with a tool calling the same method, under the same tick.
 
 ```ts
@@ -829,6 +833,64 @@ export default defineFacet((_host, self) => {
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The session frame"); tutorial
 [ch12](tutorial/12-an-app.md).
+
+### I want a settings screen per level in my app
+
+An app shows one settings screen per level (its root, a level below, a session) in its own piece of the address, so
+Back returns and a link names it. The screen is generic: one whole `useThings(level)`, and for each kind that stacks
+`nearest` the thing that applies (its last row not hidden there), with where it comes from and its kind's Settings
+part, read-only when it comes from above. Writing goes to the level: "Override here" makes one there through the
+kind's own make step, "Use inherited" unlinks the one there.
+
+```ts
+// team/hub-route.ts: the app's piece: none is its main area, `~settings` the focused level's screen
+export const hubRoute: RouteShape<"main" | "settings"> = {
+  parse: (segments) =>
+    segments[0] !== "~settings" ? { value: "main", inner: segments }
+      : segments.length === 1 ? { value: "settings", inner: [] } : undefined,
+  format: (value) => (value === "settings" ? ["~settings"] : []),
+};
+// team/web.tsx: appView(self, { app: "team.hub", ..., route: hubRoute }); a gear is route.go("settings")
+```
+```tsx
+// team/level-settings.tsx, shortened: what applies at `level`, kind by kind
+const listed = useThings(level);                                    // whole, live, nearest last
+const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);         // /v1: each kind's stacking
+const held = useWorkspace(level);
+const ws = held.kind === "ready" ? held.ref : undefined;
+const makes = useWatch(ws?.makes);
+const applies = new Map<string, ThingListRow | undefined>();
+for (const row of listed.kind === "ready" ? listed.rows : [])
+  if (!row.hidden && kinds?.[row.kind]?.stacking === "nearest") applies.set(row.kind, row);
+for (const kind of makes ?? [])                                     // makeable with none applying: still listed
+  if (kinds?.[kind]?.stacking === "nearest" && !applies.has(kind)) applies.set(kind, undefined);
+
+// one kind's entry
+const here = row !== undefined && row.from === null;
+{row === undefined ? <Text>{t("noneApplies")}</Text> : <>
+  <FromLabel from={row.from} />
+  <ThingPart workspace={level} thing={row.id} part="Settings" readOnly={!here} />
+</>}
+{!here && mayMake(makes, { name: kind }) &&                        // Override here: the kind's own make step
+  <AddThing workspace={level} of={{ of: "thing", name: kind }} onAdded={close} onClose={close} />}
+{here && !row.fixed && ws && withTicks(ws, "link") &&               // Use inherited
+  <Button onClick={() => action.run((ctx) => ws.unlinkThing({ thing: row.id }, ctx))}>{t("useInherited")}</Button>}
+
+// From above: the management listing, bare rows too, a Hide switch each (disabled without Hide)
+const above = useManagedThings(level, { from: "above" });
+```
+
+- Read the effective thing as `useThings`' last row **not hidden**: a Hide holder's list carries the rows hidden there.
+- A thing from above is edited on its own level's screen; here its part gets `readOnly`.
+- Keep Override here offered where nothing applies (none made yet, the one above hidden): no thing applying never
+  means none may be made. The store keeps one per workspace for a `nearest` kind, so two pages racing make one.
+- A fixed thing (a project's Defaults) offers no "Use inherited".
+- The screen's title reads the level's `info` in a component of its own: `info` changes with every activity report,
+  and the lists shouldn't re-render with it.
+- A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, "settings")`.
+
+See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens), [§18](target-api.md#18-reusing-built-ins)
+(`ThingPart`'s `readOnly`); tutorial [ch12](tutorial/12-an-app.md).
 
 ---
 
@@ -1760,7 +1822,8 @@ export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
 ```
 
 - An app may replace one by contributing to `Components` before the things plugin (the first by plugin name wins).
-- `ThingPart` finds the thing's kind where it sits, never from the caller; nothing for a bare row.
+- `ThingPart` finds the thing's kind where it sits, never from the caller; nothing for a bare row. With `readOnly`
+  its Settings part shows the values and offers no write.
 
 See: target [§18](target-api.md#18-reusing-built-ins).
 

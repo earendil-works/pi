@@ -143,7 +143,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 
 | Item | What | Ch. |
 |---|---|---|
-| `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
+| `thingPage(self, Kind, { title, Icon, views, Settings, Make })`, `ThingViewProps<K>`, `ThingSettingsProps<K>` (with `readOnly`), `MakeProps<I>` | a kind's look, views, Settings part, make step | [1](01-hello-thing.md), [3](03-read-and-write.md), [4](04-making-things.md), [13b](13b-polls.md) |
 | `pluginTitle(self, { title, Icon })` | the add dialog's heading | [4](04-making-things.md) |
 | `workspacePage(self, WorkspaceKind, { title, Icon, Make?, fixedLine?, views? })`, `WorkspaceViewProps` (`{ workspace, route }`); `interfaceHeading(self, Interface, { title, Icon })`, `interfaceViews(self, Interface, views)` | a workspace kind's look, its fixed things' Settings line and its views; an interface's group heading (the owner's) and views for every thing implementing it | [9](09-interfaces-machines.md), [12](12-an-app.md) |
 | `workspaceView(self, { view, title, View, kinds?, route?, nests?, area? })`, `appView(self, { app, title, Icon, View, root?, route? })`, `AppProps` | a view on every workspace (or on `kinds`); an app, anchored to a workspace kind or global, which the address picks (home's: Super Admin) | [12](12-an-app.md), [13](13-super-admin.md) |
