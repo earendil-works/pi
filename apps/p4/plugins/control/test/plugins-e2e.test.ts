@@ -621,7 +621,14 @@ export default defineFacet(() => {
 	// exit arrived, published the unchanged list once.
 	it("publishes nothing when a healthy worker's successor is ready before the worker's exit arrives", async () => {
 		const { t } = await serverWith({});
-		await ownersView(t);
+		const view = await ownersView(t);
+		// The page's entry comes once its first scripts are built, which the owner's view starts: before the window
+		// watched below (ERNDL-1412: it came in it, a host that came, published as it should be).
+		await until(
+			view.failures,
+			(failures) => failures.some(({ host }) => host.kind === "web"),
+			within("the page's entry", context),
+		);
 		const owner = await ownerOf(t);
 		await letIn(t.host, "s1", owner, context);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
