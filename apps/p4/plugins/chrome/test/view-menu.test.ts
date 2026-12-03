@@ -50,8 +50,8 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-view-menu]");
 			await page.browser.wait(`${CHOICES} === "*view:notes.notes settings"`);
 			const pat = await writes.person("Pat");
-			await page.open(pathTo([pi, A], `/p/${pat}?view=test-app.person`));
-			await page.browser.wait(`document.querySelector("[data-person]") !== null`);
+			await page.open(pathTo([pi, A], `/p/${pat}?view=things.person`));
+			await page.browser.wait(`document.querySelector("[data-things-person]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-menu]") === null`), true);
 			await page.open("/");
 			await at(page, "/?app=test-app.global");
@@ -97,8 +97,8 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 				await page.browser.click(`[data-view-popup] [data-view-choice="view:chrome-kinds.outline"]`);
 				await at(page, pathTo([pi, A], `/t/${card}?view=chrome-kinds.outline`));
 				const targets = [
-					{ path: "p", id: await writes.person("Pat"), own: "test-app.person" },
-					{ path: "g", id: await writes.group("Ops"), own: "test-app.group" },
+					{ path: "p", id: await writes.person("Pat"), own: "things.person" },
+					{ path: "g", id: await writes.group("Ops"), own: "things.group" },
 				];
 				for (const { path, id, own } of targets) {
 					await page.open(pathTo([pi, A], `/${path}/${id}?view=gone.view`));

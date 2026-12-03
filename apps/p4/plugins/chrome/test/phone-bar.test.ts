@@ -94,8 +94,8 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-sheet-frame]") === null && history.state?.p4sheet === undefined`,
 				);
 				const pat = await writes.person("Pat");
-				await page.open(`/w/${pi}/${A}/p/${pat}?view=test-app.person`);
-				await page.browser.wait(`document.querySelector("[data-person='${pat}']") !== null`);
+				await page.open(`/w/${pi}/${A}/p/${pat}?view=things.person`);
+				await page.browser.wait(`document.querySelector("[data-things-person='${pat}']") !== null`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-button]") === null`), true);
 			},
 			{ viewport: PHONE },

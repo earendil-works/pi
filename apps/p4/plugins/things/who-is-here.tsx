@@ -2,20 +2,23 @@
 // under the hidden-names rule; a guest gets their own row only), for a Manage people holder each from above
 // with its switch (`hideParty`, the hidden ones folded), Take out for one put in here (never a session's own agent in
 // its session), the workspace's default "Show people from above", Make group, Add (someone already on this Pi, through
-// the picker) and Invite. Whole, sorted on the page (named parties by name, then the unnamed agents), no counts.
+// the picker) and Invite. A person's or group's name opens their page (through the view host: a tab in a host). Whole,
+// sorted on the page (named parties by name, then the unnamed agents), no counts.
 
 import { Button, Field, Input, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
-import { type Context, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type Party, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
 import {
 	compareNames,
 	FromLabel,
 	Invite,
 	PersonAddIcon,
 	SheetFrame,
+	type Target,
 	useAction,
 	useMessages,
 	useNarrowViewport,
 	usePeople,
+	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -39,35 +42,52 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const people = usePeople(workspace);
 	const label = usePartyLabel();
 	const action = useAction();
+	const host = useViewHost();
 	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
-	const row = (party: PartyRow) => (
-		<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.id} key={party.id}>
-			<span className={styles.name}>{label(party.party, party.name)}</span>
-			{party.from === null ? null : <FromLabel from={party.from} />}
-			{manage === undefined ? null : party.from === null ? (
-				// A session's own agent stays in its session.
-				party.party.kind === "agent" && party.party.session === workspace ? null : (
-					<Button
-						data-things-take-out={party.id}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => action.run((ctx) => manage.takeOut({ party: party.party }, ctx))}
+	const row = (party: PartyRow) => {
+		const opens = pageOf(workspace, party.party);
+		return (
+			<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.id} key={party.id}>
+				<span className={styles.name}>
+					{opens === undefined ? (
+						label(party.party, party.name)
+					) : (
+						<Button
+							data-things-party-open={party.id}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => host.openTarget(opens)}
+						>
+							{label(party.party, party.name)}
+						</Button>
+					)}
+				</span>
+				{party.from === null ? null : <FromLabel from={party.from} />}
+				{manage === undefined ? null : party.from === null ? (
+					// A session's own agent stays in its session.
+					party.party.kind === "agent" && party.party.session === workspace ? null : (
+						<Button
+							data-things-take-out={party.id}
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => action.run((ctx) => manage.takeOut({ party: party.party }, ctx))}
+						>
+							{t("takeOut")}
+						</Button>
+					)
+				) : (
+					<Switch.Root
+						aria-label={t("shownHere")}
+						checked={!party.hidden}
+						data-things-hide-party={party.id}
+						onCheckedChange={(shown) => action.run((ctx) => manage.hideParty({ party: party.party, shown }, ctx))}
 					>
-						{t("takeOut")}
-					</Button>
-				)
-			) : (
-				<Switch.Root
-					aria-label={t("shownHere")}
-					checked={!party.hidden}
-					data-things-hide-party={party.id}
-					onCheckedChange={(shown) => action.run((ctx) => manage.hideParty({ party: party.party, shown }, ctx))}
-				>
-					<Switch.Thumb />
-				</Switch.Root>
-			)}
-		</li>
-	);
+						<Switch.Thumb />
+					</Switch.Root>
+				)}
+			</li>
+		);
+	};
 	return (
 		<section
 			className={styles.part}
@@ -135,6 +155,18 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 			) : null}
 		</section>
 	);
+}
+
+/** The page of `party` seen from `workspace`, what its name in Who is here opens: a person's or a group's; none else. */
+function pageOf(workspace: string, party: Party): Target | undefined {
+	switch (party.kind) {
+		case "person":
+			return { kind: "person", workspace, person: party.person };
+		case "group":
+			return { kind: "group", workspace, group: party.group };
+		default:
+			return undefined;
+	}
 }
 
 /**

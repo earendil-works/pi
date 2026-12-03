@@ -2,7 +2,9 @@
 // written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open` (its
 // `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `two-dialogs` (What is here's Manage and Add,
 // each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
-// (of `?from=`, a workspace's id, none for here), `button`) on workspace `w` (thing `t`, `of=notes` where it narrows);
+// (of `?from=`, a workspace's id, none for here), `button`, `person` and `group` (the person or group views of `p` or
+// `g` hosted, by the view order as a host's tab shows them), `person-details` (of `p`)) on workspace `w` (thing `t`,
+// `of=notes` where it narrows);
 // a dialog's close and add are shown (`[data-closed]`, `[data-added]`). Test code: plain elements around the
 // components.
 
@@ -10,9 +12,11 @@ import { defineFacet, NotesKind } from "@earendil-works/p4/v1";
 import {
 	AddThing,
 	FromLabel,
+	HostedView,
 	ManageDialog,
 	navigate,
 	PageRoot,
+	PersonDetails,
 	Settings,
 	SettingsButton,
 	ShareAndTicks,
@@ -33,9 +37,10 @@ function ThingsProbe() {
 	const w = query.get("w") ?? "";
 	const t = query.get("t") ?? "";
 	const of = query.get("of") === "notes" ? NotesKind : undefined;
+	const party = { p: query.get("p") ?? "", g: query.get("g") ?? "" };
 	return (
 		<main data-things-probe={route.kind}>
-			<Probe of={of} probe={query.get("probe") ?? ""} t={t} w={w} from={query.get("from")} />
+			<Probe of={of} party={party} probe={query.get("probe") ?? ""} t={t} w={w} from={query.get("from")} />
 		</main>
 	);
 }
@@ -47,10 +52,12 @@ function Probe({
 	t,
 	of,
 	from,
+	party,
 }: {
 	readonly probe: string;
 	readonly w: string;
 	readonly t: string;
+	readonly party: { readonly p: string; readonly g: string };
 	readonly of: typeof NotesKind | undefined;
 	readonly from: string | null;
 }) {
@@ -111,6 +118,26 @@ function Probe({
 			return <FromLabel from={from} />;
 		case "button":
 			return <SettingsButton workspace={w} />;
+		case "person":
+			return (
+				<HostedView
+					onPiece={() => {}}
+					piece={[]}
+					target={{ kind: "person", workspace: w, person: party.p }}
+					view="things.person"
+				/>
+			);
+		case "group":
+			return (
+				<HostedView
+					onPiece={() => {}}
+					piece={[]}
+					target={{ kind: "group", workspace: w, group: party.g }}
+					view="things.group"
+				/>
+			);
+		case "person-details":
+			return <PersonDetails person={party.p} />;
 		default:
 			return null;
 	}

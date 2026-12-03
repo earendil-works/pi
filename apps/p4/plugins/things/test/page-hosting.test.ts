@@ -301,14 +301,14 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			const pat = await writes.person("Pat");
 			// A's kind roots the test app: `?view=` asks for no app; one not registered is the order's.
 			await page.open(pathTo([pi, A], `/p/${pat}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/p/${pat}?view=test-app.person`));
-			await shows(page, `[data-person="${pat}"]`);
+			await at(page, pathTo([pi, A], `/p/${pat}?view=things.person`));
+			await shows(page, `[data-things-person="${pat}"]`);
 			await writes.takeOut({ kind: "person", person: pat }, A);
 			await page.browser.wait(NOT_AVAILABLE);
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/g/${ops}?view=test-app.group`));
-			await shows(page, `[data-group="${ops}"]`);
+			await at(page, pathTo([pi, A], `/g/${ops}?view=things.group`));
+			await shows(page, `[data-things-group="${ops}"]`);
 			await writes.takeOut({ kind: "group", group: ops }, A);
 			await page.browser.wait(NOT_AVAILABLE);
 		});

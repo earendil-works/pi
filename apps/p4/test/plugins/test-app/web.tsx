@@ -8,8 +8,9 @@
 // all-workspace views `test-app.wide`, `test-app.tabs` (a host of tabs by target: the focused tab's piece from the
 // address, the others' from the stored grid), `test-app.solo` (never nests), `test-app.sheets` (two nested sheets and
 // a pick that finishes them, `useSheet`), `test-app.whole` (the whole page), `test-app.throws` (it throws while it
-// renders), and `test-app.kids`, offered on `test-app.child` workspaces only (`kinds`); a person and a group view. The
-// global app and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
+// renders), and `test-app.kids`, offered on `test-app.child` workspaces only (`kinds`). Persons and groups open in the
+// things plugin's own views (`things.person`, `things.group`). The global app and the tabs host put a marker into the
+// top bar's slot (`TopBarSlot`).
 
 import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
 import {
@@ -19,14 +20,12 @@ import {
 	closePanes,
 	FolderIcon,
 	groupOf,
-	groupView,
 	HostedView,
 	type OnPiece,
 	PaneLayout,
 	type PaneNode,
 	paneTree,
 	parsePaneTree,
-	personView,
 	type RouteShape,
 	startPaneDrag,
 	type Target,
@@ -47,12 +46,10 @@ const messages = defineMessages("test-app", {
 		app: "App",
 		child: "Child",
 		global: "Global",
-		group: "Group",
 		items: "Items",
 		kids: "Kids",
 		nested: "Nested",
 		other: "Other",
-		person: "Person",
 		sheets: "Sheets",
 		solo: "Solo",
 		tabs: "Tabs",
@@ -100,16 +97,6 @@ export default defineFacet((_host, self) => {
 	workspaceView(self, { view: "test-app.whole", title: title("whole"), View: Whole, area: "page" });
 	workspaceView(self, { view: "test-app.throws", title: title("throws"), View: Throws });
 	workspaceView(self, { view: "test-app.kids", title: title("kids"), View: Kids, kinds: [TestChild] });
-	personView(self, {
-		view: "test-app.person",
-		title: title("person"),
-		View: ({ person }) => <p data-person={person} />,
-	});
-	groupView(self, {
-		view: "test-app.group",
-		title: title("group"),
-		View: ({ group }) => <p data-group={group} />,
-	});
 });
 
 /** One optional segment of an id's characters: a focused pane, a selected item. */

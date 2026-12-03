@@ -1,12 +1,21 @@
 // The things plugin's web facet: its page registries and texts (`page-registries.ts`), the page's components behind
 // `/v1/web`'s tokens (target §18, §21: Settings, What is here, Who is here, the add dialog, the manage dialog, the from
-// label, the Settings button, Who may, the invite dialog, the sheet frame, and the views' hosts `PageView` and
-// `HostedView`), and two page holds: the install's default app (`DefaultApp`) held for the page's life, so home reads
-// it without a fetch, and the page's view host bound to what the page shows (`PageHostBinding`).
+// label, the Settings button, Who may, the invite dialog, the sheet frame, a person's details, and the views' hosts
+// `PageView` and `HostedView`), the views of persons and groups (`things.person`, `things.group`: the person and group
+// pages, target §10), and two page holds: the install's default app (`DefaultApp`) held for the page's life, so home
+// reads it without a fetch, and the page's view host bound to what the page shows (`PageHostBinding`).
 
 import { DefaultApp, defineFacet } from "@earendil-works/p4/v1";
 // `PageHostBinding` through `/v1/web`, not by path: the page's one view host, which every part's `useViewHost` reaches.
-import { Components, componentOf, PageHostBinding, pageHold, useHeld } from "@earendil-works/p4/v1/web";
+import {
+	Components,
+	componentOf,
+	groupView,
+	PageHostBinding,
+	pageHold,
+	personView,
+	useHeld,
+} from "@earendil-works/p4/v1/web";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import {
 	AddThing,
@@ -15,6 +24,7 @@ import {
 	Invite,
 	ManageDialog,
 	PageView,
+	PersonDetails,
 	Settings,
 	SettingsButton,
 	ShareAndTicks,
@@ -23,11 +33,15 @@ import {
 	WhoIsHere,
 } from "./contract.web.ts";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
+import { GroupView } from "./group-view.tsx";
 import { HostedViewPart } from "./hosted-view.tsx";
 import { Invite as InviteView } from "./invite-dialog.tsx";
 import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
+import { page } from "./page-messages.ts";
 import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
+import { PersonDetails as PersonDetailsView } from "./person-details.tsx";
+import { PersonView } from "./person-view.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareAndTicks as ShareAndTicksView } from "./share-and-ticks.tsx";
@@ -48,9 +62,12 @@ export default defineFacet((host, self) => {
 		componentOf(SettingsButton, SettingsButtonView),
 		componentOf(ShareAndTicks, ShareAndTicksView),
 		componentOf(Invite, InviteView),
+		componentOf(PersonDetails, PersonDetailsView),
 		componentOf(HostedView, HostedViewPart),
 		componentOf(PageView, PageViewPart),
 	]);
+	personView(self, { view: "things.person", title: page.message("personView"), View: PersonView });
+	groupView(self, { view: "things.group", title: page.message("groupView"), View: GroupView });
 	pageHold(self, DefaultAppHold);
 	pageHold(self, PageHostBinding);
 });

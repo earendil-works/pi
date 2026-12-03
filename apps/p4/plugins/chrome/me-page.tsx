@@ -2,13 +2,15 @@
 // any width: the browser or device it was made on ("A browser" in the reader's language when it named neither), then
 // how it signed in (the provider's title), since when and when last used; in the server's order (the latest used
 // first). This browser's (the sign-in of the token the page started with, wherever it falls) is marked and has Sign
-// out; the others have End (that sign-in's links close). Only they see it. Their rename, groups and preferences come
-// with the people pages and the preferences.
+// out; the others have End (that sign-in's links close). Only they see it. Between the heading and the sign-ins, their
+// details (`PersonDetails`, the things plugin's: their name with Rename, the owner flag, their groups); preferences come
+// with the preferences.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
 import {
 	type LiveRef,
+	PersonDetails,
 	pageSignIn,
 	useAction,
 	useHeld,
@@ -41,6 +43,7 @@ export function MePage() {
 				</Heading>
 				<PageHeader.Description>{t("meHint")}</PageHeader.Description>
 			</PageHeader.Root>
+			{me?.kind === "person" ? <PersonDetails person={me.id} /> : null}
 			<section className={styles.section} data-sign-ins="">
 				<PageHeader.Root>
 					<Heading level={2} size={5}>

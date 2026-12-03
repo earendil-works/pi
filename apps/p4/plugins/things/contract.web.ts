@@ -3,12 +3,12 @@
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`).
 // The page components' tokens (`Settings`, `WhatIsHere`, `WhoIsHere`, `AddThing`, `Invite`, `ShareAndTicks`,
-// `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`), the list hooks and Who may's (`lists-page.ts`,
-// `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order (`use-view-order.ts`), which app
-// draws (`keepsApp`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`).
-// Tokens, data and hooks only: the base bundle carries this file (`/v1/web` re-exports it); the components behind the
-// tokens are the things plugin's web facet's (`web.tsx`), so a live apply of the plugin changes them on every open
-// page.
+// `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`, `PersonDetails`), the list hooks and Who may's
+// (`lists-page.ts`, `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
+// (`use-view-order.ts`), which app draws (`keepsApp`, `app-order.ts`) and whether a component renders inside a hosted
+// view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base bundle carries this file (`/v1/web` re-exports
+// it); the components behind the tokens are the things plugin's web facet's (`web.tsx`), so a live apply of the plugin
+// changes them on every open page.
 
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
 import { defineComponent, type OnPiece, type Target, useHost } from "@earendil-works/p4/v1/web";
@@ -55,7 +55,7 @@ export { type Names, useAgentName, useNames } from "./names.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
-export { useGroup, useMe } from "./people-page.ts";
+export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";
 export {
@@ -182,6 +182,12 @@ export const ManageDialog = defineComponent<
  * path: its name is theirs to see).
  */
 export const FromLabel = defineComponent<{ readonly from: string | null }>("things.from-label");
+
+/**
+ * A person's details as they and the owners see them (target §10, §18): their name (with Rename for themself), the
+ * owner flag and their groups; nothing for anyone else. The person page and `/me` show it.
+ */
+export const PersonDetails = defineComponent<{ readonly person: string }>("things.person-details");
 
 /** A gear that opens `workspace`'s Settings through the nearest view host. */
 export const SettingsButton = defineComponent<{ readonly workspace: string }>("things.settings-button");
