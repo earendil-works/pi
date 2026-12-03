@@ -280,8 +280,13 @@ forEachCodec(() => {
 			});
 			bindPlaced(two, x);
 			await transported();
-			expect(raw.kinds()).toEqual(["hello"]);
-			// Its windowed messages, left empty, are acknowledged to it at once.
+			// Its windowed messages, left with no entry, are forwarded empty (as events are): the tab's acks, in order,
+			// return to it.
+			expect(raw.received.filter(({ kind }) => kind !== "hello")).toEqual([
+				{ kind: "state", holds: [] },
+				{ kind: "bound", holds: [] },
+			]);
+			raw.received.splice(0);
 			expect(two.kinds().filter((kind) => kind === "ack")).toEqual(["ack", "ack"]);
 			// A message with its own hold and the other's: only its own entry is forwarded.
 			bindPlaced(two, y);
@@ -549,6 +554,77 @@ forEachCodec(() => {
 			await transported();
 			expect(tab.kinds()).toEqual(["state", "bound"]);
 			await relay.server.close(context);
+		});
+
+		it("forwards a first bound its downstream released meanwhile empty: the ack credits its sender, no other provider's push passes its window (Astra's round-7 case)", async () => {
+			// tab -> A (a worker relaying to its parent) -> B (the server, serving Notes and relaying to worker C). B and C
+			// both serve the tab's one origin at A, so B's senders FIFO for it holds B's own messages and C's.
+			const a = createHost<TestPrincipal>({
+				address: Session({ id: "S1" }),
+				principal: { kind: "worker", session: "S1" },
+				onError: () => {},
+			});
+			await a.load(
+				[{ name: "@test/a", facet: defineFacet<TestPrincipal>((h) => void serveNotes(h, PlacedNotes)) }],
+				context,
+			);
+			const codec = testCodec();
+			let held: Uint8Array | undefined;
+			let deliver: ((bytes: Uint8Array) => void) | undefined;
+			const relay = await relayed({
+				server: (h) => void serveNotes(h),
+				resolve: async (address, made) => {
+					if (address.params.id !== "S1") return made();
+					// B's route to S1 is A: B's messages to A for hold 10 are held back until the test delivers them.
+					const [toA, fromB] = memoryLinkPair();
+					a.connect(fromB, { principal: { kind: "server" }, codec }, context);
+					const send = toA.send.bind(toA);
+					deliver = send;
+					toA.send = (bytes) => {
+						const message = codec.decode(bytes);
+						if (message.kind === "bound" && message.holds.some(({ hold }) => hold === 10)) held = bytes;
+						else send(bytes);
+					};
+					return { link: toA, principal: { kind: "worker", session: "S1" }, codec };
+				},
+			});
+			// The A-B link, made by a hold of B's own.
+			await relay.tab.get(PlacedNotes, { session: "S1" }, context);
+			const tab = rawTab(a, undefined, false, false);
+			// B's two messages for the tab's origin, unacknowledged: its window full.
+			for (const id of [0, 1]) {
+				holdNotes(tab, id, "S1");
+				await tab.next("bound");
+			}
+			// C's two: its window full too.
+			for (const id of [8, 9]) {
+				holdPlaced(tab, id, "S2");
+				await tab.next("bound");
+			}
+			// C's first bound for hold 10 goes past its window; the tab releases the hold while it travels.
+			holdPlaced(tab, 10, "S2");
+			await transported();
+			expect(held).toBeDefined();
+			tab.send({ kind: "release", hold: 10 });
+			await transported();
+			deliver!(held!);
+			await transported();
+			// B's next commit is a push: with its two messages unacknowledged it waits for the tab's first ack.
+			await addNote(relay.server, "S1", "one");
+			await transported();
+			expect(
+				tab.received
+					.filter(({ kind }) => kind === "state")
+					.flatMap((message) => (message.kind === "state" ? message.holds.map(({ hold }) => hold) : [])),
+			).toEqual([]);
+			// The released hold's bound came forwarded empty: its sender stays in A's FIFO, credited by the tab's ack in
+			// order.
+			expect(tab.received.filter(({ kind }) => kind === "bound")).toEqual([{ kind: "bound", holds: [] }]);
+			tab.ack();
+			await transported();
+			expect((await tab.next("state")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
+			await relay.server.close(context);
+			await a.close(context);
 		});
 
 		it("rejects the waiting calls of a group's holds in one pass when its bound is acknowledged (Astra's round-6 case)", async () => {

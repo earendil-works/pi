@@ -565,22 +565,31 @@ describe("the fence after a denial", () => {
 		const acked = acks();
 		for (const message of stale) worker.send(message);
 		await transported();
-		// An `event` message is forwarded with what is left of it (its ticket is the downstream's to return): nothing.
-		expect(owner.received.slice(tabSeen)).toEqual([{ kind: "event", events: [] }]);
-		// The dropped state is still acknowledged: the worker's window does not stall.
+		// A `state` and an `event` message are forwarded with what is left of them (their tickets are the downstream's to
+		// return): nothing.
+		expect(owner.received.slice(tabSeen)).toEqual([
+			{ kind: "state", holds: [] },
+			{ kind: "event", events: [] },
+		]);
+		// The dropped state is still acknowledged, by the tab's ack of the empty one: the worker's window does not stall.
 		expect(acks() - acked).toBe(1);
 		await set("yes");
 		await transported();
 		// Allowed: the tab is told `loading` at once (the person has access again), the worker gets a `ping`, and no hold
 		// before its `pong`.
-		expect(since(owner, tabSeen)).toEqual(["event", "loading"]);
+		expect(since(owner, tabSeen)).toEqual(["state", "event", "loading"]);
 		expect(since(worker, seen).filter((kind) => kind !== "ack")).toEqual(["release", "ping"]);
 		worker.send(state(mine, 2));
 		worker.send(bound(mine, 3));
 		// The other principal's hold of the same id is undisturbed meanwhile.
 		worker.send(state(theirs, 5));
 		await transported();
-		expect(since(owner, tabSeen)).toEqual(["event", "loading"]);
+		// What the worker sent for the released hold before the `pong`: forwarded with no entry left.
+		expect(since(owner, tabSeen)).toEqual(["state", "event", "loading", "state", "bound"]);
+		expect(owner.received.slice(-2)).toEqual([
+			{ kind: "state", holds: [] },
+			{ kind: "bound", holds: [] },
+		]);
 		expect(guest.kinds()).toEqual(["hello", "bound", "state"]);
 		worker.send({ kind: "pong" });
 		await transported();
@@ -588,7 +597,8 @@ describe("the fence after a denial", () => {
 		expect([again.kind, again.hold, again.origin]).toEqual(["hold", mine.hold, mine.origin]);
 		worker.send(bound(again, 9));
 		await transported();
-		expect(since(owner, tabSeen)).toEqual(["event", "loading", "bound"]);
+		expect(since(owner, tabSeen)).toEqual(["state", "event", "loading", "state", "bound", "bound"]);
+		expect((owner.received.at(-1) as Extract<Message, { kind: "bound" }>).holds.map(({ hold }) => hold)).toEqual([0]);
 		await server.close(context);
 	});
 

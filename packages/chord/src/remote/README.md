@@ -165,8 +165,9 @@ within each link's limits, compression at the origin, activation chains and revo
   `unavailable`. What
   comes back with the origin reaches its downstream `ProviderSide` (`forward`), which sends it whole with its own
   origin, ids and parts untouched. A link answers only for what was relayed over it: an entry, notice or reply whose
-  hold (or call) is not relayed over the link it came from is dropped (Q1), a `bound`/`state` left empty is
-  acknowledged to that link at once, and a link the origin relayed nothing to is ignored whole. Answers travel
+  hold (or call) is not relayed over the link it came from is dropped (Q1), a `bound`/`state` left empty is forwarded
+  empty with its sender in the FIFO (the downstream's ack credits it in order, as for events), and a link the origin
+  relayed nothing to is ignored whole. Answers travel
   unchecked and unparsed: the end that parses a part checks it against its own link's limits. A revocation ends a
   relayed hold of the principal still waiting for its path's link (`revoked`: `gone` downstream), since the link it
   would be held on next gets no past `revoke`. Two downstream holds are two upstream holds with their own encoders

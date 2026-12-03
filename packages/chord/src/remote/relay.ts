@@ -149,11 +149,11 @@ export class RelayedHold {
 	constructor(id: number, downstream: ProviderSide, request: HoldRequest, caller: Caller, path: Path) {
 		this.id = id;
 		this.#downstream = downstream;
-		const { params, trace, ...fields } = request;
+		const { params, trace, rebind, ...fields } = request;
 		// Params are never deflated: the provider side refused deflated ones.
 		const owned = typeof params === "string" ? params : (params as Uint8Array).slice();
 		this.#request = { ...fields, params: owned };
-		this.#answered = fields.rebind === true;
+		this.#answered = rebind === true;
 		this.#follows = fields.follows;
 		this.#trace = trace;
 		const adapter = downstream.link.host.telemetry;

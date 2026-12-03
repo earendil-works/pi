@@ -4811,6 +4811,11 @@ Everything else from earlier lists is decided (see the entries above and `packag
   later upstream `hold` of it (a route admitting it again, the path's next link after a drop) is marked, and the
   provider binds it as a rebinding under its window: one client `hold`, one answer. The relay decides nothing about any
   window; it records only that it forwarded a `bound`.
+- **A relay forwards a filtered `bound` or `state` empty** (round 7, Astra): a first `bound` whose downstream hold was
+  released while it travelled left no entry, and the relay acknowledged it at once; behind a relay upstream that `ack`
+  credited that relay's oldest message of the origin, another provider's, which then pushed a third message past its
+  window. As for filtered events, the message is now forwarded with no entry and its sender kept in the FIFO, so the
+  downstream's acks, in order, stay the only credit (no new mechanism).
 - **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state, at the provider and at
   each relay), bound (per hop at most two messages past the window per client `hold`: its group's waiting state and
   `bound`; input checked before any work; no state per member or past the turn), fairness (pushes keep the window and

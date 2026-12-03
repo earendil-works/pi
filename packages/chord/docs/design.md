@@ -639,13 +639,16 @@ drops, folds or resets.
   with its own origin (none for a tab), ids and parts unchanged. **A link answers only for what was relayed over it**
   (owner, 2026-10-24): every entry of a `bound` or `state`, every `failed`, `loading` and `gone` by its hold, every
   `result` and `error` by its call is checked against the relay's table; an answer for a hold or call not relayed over
-  the link it came from is dropped (Q1: also one crossing a release). A `bound` or `state` left with some entries is
-  forwarded with those; left with none, it is acknowledged to that link at once. A message for an origin from a link
-  the origin relayed nothing to is ignored whole. A `result` or `error` forwarded, and a `bound` that carries its
-  downstream hold's first binding, go after the relay's own waiting state for that origin (the rule above: a worker's
-  answer whose effect the worker pushed to the server arrives after that server state); the upstream host sent its own
-  waiting state before its answer, and the relay forwarded that at once. A `bound` of rebindings only (holds whose
-  downstream had a `bound`, or marked `rebind`) is forwarded as it comes.
+  the link it came from is dropped (Q1: also one crossing a release). A `bound` or `state` is forwarded with the entries
+  left, also with none, its sender kept in the FIFO (decision "Answers go past the window", as for events below): an
+  `ack` the relay sent for it at once would credit the upstream's oldest message of the origin, another sender's when
+  the upstream is itself a relay (whose provider would then push past its window), so the downstream's acks, in order,
+  stay the only credit. A message for an origin from a link the origin relayed nothing to is ignored whole. A `result`
+  or `error` forwarded, and a `bound` that carries its downstream hold's first binding, go after the relay's own waiting
+  state for that origin (the rule above: a worker's answer whose effect the worker pushed to the server arrives after
+  that server state); the upstream host sent its own waiting state before its answer, and the relay forwarded that at
+  once. A `bound` of rebindings only (holds whose downstream had a `bound`, or marked `rebind`) is forwarded as it
+  comes.
 - **Events** (decision "Events: fire-and-forget members"): a relay forwards an upstream `event` message at once, never
   dropping it for congestion. A link answers only for what was relayed over it: entries of holds not relayed over the
   link they came from (released, rebound, from an old upstream link) are filtered out and the message is forwarded with

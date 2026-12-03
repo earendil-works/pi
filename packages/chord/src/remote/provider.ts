@@ -249,12 +249,12 @@ export class ProviderSide implements EventSender {
 	 * A message from upstream link `from` for this origin's relayed holds, forwarded with this origin: `bound` and
 	 * `state` join the window's senders (their `ack` goes back to `from`), a `bound` carrying a downstream hold's first
 	 * binding after this host's own waiting state, a reply ends its call (after that state too: `reply`), `gone` forgets
-	 * its hold. A hold's calls still waiting for the upstream window are rejected
-	 * before its `loading` (`unavailable`: they carry the old binding's method indexes; its forwarded ones are kept),
-	 * `failed` or `gone` (with that cause) is forwarded. A link answers only for what was relayed over it: an entry, a
-	 * notice or a reply naming a hold (or a call) this origin did not relay over `from` is dropped (Q1); a `bound` or
-	 * `state` left without entries is acknowledged to `from` at once. Parts travel unchecked and unparsed: the end that
-	 * parses a part checks it against its own link's limits.
+	 * its hold. A hold's calls still waiting for the upstream window are rejected before its `loading` (`unavailable`:
+	 * they carry the old binding's method indexes; its forwarded ones are kept), `failed` or `gone` (with that cause) is
+	 * forwarded. A link answers only for what was relayed over it: an entry, a notice or a reply naming a hold (or a
+	 * call) this origin did not relay over `from` is dropped (Q1); a `bound` or `state` left without entries is still
+	 * forwarded, empty, so the downstream's acks, in order, stay the only credit (as for events). Parts travel unchecked
+	 * and unparsed: the end that parses a part checks it against its own link's limits.
 	 */
 	forward(message: ConsumerMessage, from: HostLink): void {
 		const relay = this.#relay;
@@ -263,11 +263,10 @@ export class ProviderSide implements EventSender {
 		switch (forwarded.kind) {
 			case "bound":
 			case "state": {
+				// Forwarded also when no entry is left: acknowledged here, it would credit the upstream's oldest message of
+				// this origin, another sender's when the upstream is itself a relay (a provider behind it would push past its
+				// window). The downstream's ack of the empty message credits this one, in order.
 				const holds = this.#relayedOver<BoundEntry | StateEntry>(forwarded.holds, from);
-				if (holds.length === 0) {
-					from.send({ kind: "ack", origin: relay.origin });
-					return;
-				}
 				if (forwarded.kind === "bound") {
 					// A relayed hold that had a `bound` is held upstream as a rebinding from now on. Every entry left was kept
 					// by `#relayedOver`: its hold is relayed over `from`.
