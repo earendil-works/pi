@@ -1,20 +1,22 @@
 // The app switcher (`workspace-switcher.tsx`, `switcher.ts`, `app-reach.tsx`) in a browser: Home, then every app the
-// reader can reach, grouped (each anchored app's roots, by their workspaces' names, under its title; the global apps
-// under "Apps"), those on the current path first: the anchored app at its root on the path, the global apps, the
-// anchored roots reached elsewhere (below the reader's places where present, every place at once, one below a level the
-// reader holds inert too); a guest gets an inert root on her own path, also at home, where choosing it opens her own
-// workspace inside the app; a pick keeps the path with `?app=`, an off-path root opens at its address; of two roots of
-// one app on the path the nearer keeps the path, the outer opens at its own address (left out where inert); every entry
-// a link, a Ctrl or middle click on it the browser's; Pi first, under Home, for a reader present at Pi (an owner on a
-// fresh Pi, a pick opening Pi's own address), none for a member present only below; the trigger names the app drawing
-// the page (by its root's name), else where the page is, "Apps" where it is denied; the levels are the frame's hold:
-// one hold of Pi for the page across navigations, none more on opening; an owner makes home's app everyone's, a person
-// who isn't one is offered nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// reader can reach, grouped, those on the current path first: the anchored app at its root on the path, the global
+// apps, the anchored roots reached elsewhere (below the reader's places where present, every place at once, one below a
+// level the reader holds inert too); an app reaching one place is one entry under Apps, named by the app, opening that
+// place, one reaching two or more a group under its title, its roots by their workspaces' names, a place added or
+// removed live moving the app between them (on the desktop's menu and the phone's places sheet); a guest gets an inert
+// root on her own path, also at home, where choosing it opens her own workspace inside the app; a pick keeps the path
+// with `?app=`, an off-path root opens at its address; of two roots of one app on the path the nearer keeps the path,
+// the outer opens at its own address (left out where inert); every entry a link, a Ctrl or middle click on it the
+// browser's; "Pi settings" at the bottom, beside an owner's "Use as home for everyone", for a reader present at Pi (a
+// pick opening Pi's Settings), none for a member present only below; the trigger names the app drawing the page (by
+// its root's name), else where the page is, "Apps" where it is denied; the levels are the frame's hold: one hold of Pi
+// for the page across navigations, none more on opening; an owner makes home's app everyone's, a person who isn't one
+// is offered nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
@@ -23,11 +25,27 @@ import { at, chromePage, clickElsewhere, openPages, ownerPage, pathTo, personOf 
 /** The open switcher's app entries, `<app>@<root>` (a global app with no root). */
 const ENTRIES = `[...document.querySelectorAll("[data-switcher-popup] [data-switcher-app]")].map((e) => e.dataset.switcherApp + "@" + (e.dataset.switcherRoot ?? "")).join(" ")`;
 
-/** The open switcher's groups, `<key>=<title>:<entries' texts>`. */
-const GROUPS = `[...document.querySelectorAll("[data-switcher-popup] [data-switcher-group]")].map((g) => g.dataset.switcherGroup + "=" + g.firstElementChild.textContent + ":" + [...g.querySelectorAll("[data-switcher-app]")].map((e) => e.textContent).join(",")).join(" | ")`;
+/** The groups of the switcher open in `scope`, `<key>=<title>:<entries' texts>`. */
+const groupsIn = (scope: string) =>
+	`[...document.querySelectorAll("${scope} [data-switcher-group]")].map((g) => g.dataset.switcherGroup + "=" + g.firstElementChild.textContent + ":" + [...g.querySelectorAll("[data-switcher-app]")].map((e) => e.textContent).join(",")).join(" | ")`;
 
-/** The open switcher's parts in order: `home`, `pi`, then a `group` per group. */
-const MENU_ORDER = `[...document.querySelectorAll("[data-switcher-popup] :is([data-switcher-home], [data-switcher-pi], [data-switcher-group])")].map((e) => e.hasAttribute("data-switcher-home") ? "home" : e.hasAttribute("data-switcher-pi") ? "pi" : "group").join(" ")`;
+/** The open switcher's groups. */
+const GROUPS = groupsIn("[data-switcher-popup]");
+
+/** The parts of the switcher open in `scope`, in order: `home`, a `group` per group, `pi`, `set-home`. */
+const orderIn = (scope: string) =>
+	`[...document.querySelectorAll("${scope} :is([data-switcher-home], [data-switcher-pi], [data-switcher-group], [data-switcher-set-home])")].map((e) => e.hasAttribute("data-switcher-home") ? "home" : e.hasAttribute("data-switcher-pi") ? "pi" : e.hasAttribute("data-switcher-set-home") ? "set-home" : "group").join(" ")`;
+
+/** Where the switcher opens: the desktop's menu from its trigger, the phone's places sheet from where the page is. */
+const LAYOUTS: readonly {
+	readonly name: string;
+	readonly viewport: Viewport;
+	readonly open: string;
+	readonly scope: string;
+}[] = [
+	{ name: "desktop", viewport: DESKTOP, open: "[data-switcher]", scope: "[data-switcher-popup]" },
+	{ name: "phone", viewport: PHONE, open: "[data-place]", scope: "[data-places-sheet]" },
+];
 
 /**
  * A second global app, listed under Apps everywhere: the test app's `test-app.global` is home's (the first global app
@@ -52,12 +70,8 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
 				await page.browser.wait(`${TRIGGER} === "App"`);
 				await entries(page, `test-app.app@${A} test-app.global@ test-home.launcher@ test-app.nested@${N}`);
-				// Grouped (Opus, round 1, S4): each anchored app's roots by their workspace's name under the app's title,
-				// the global apps under "Apps"; each entry a link's worth of address.
-				assert.equal(
-					await page.browser.evaluate(GROUPS),
-					"group:test-app.app=App:App | group:global=Apps:Global,Launcher | group:test-app.nested=Nested:Nested",
-				);
+				// Each app reaching one place under Apps (ERNDL-1507), by title; the path's first.
+				assert.equal(await page.browser.evaluate(GROUPS), "group:apps=Apps:App,Global,Launcher,Nested");
 			},
 			LAUNCHER,
 		);
@@ -326,30 +340,95 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("lists Pi first, under Home, for an owner on a fresh Pi: a link to Pi's own address, opening its Settings", async () => {
-		await ownerPage([], { viewport: DESKTOP }, async (page) => {
-			await page.open("/");
-			await page.browser.click("[data-switcher]");
-			await page.browser.wait(`document.querySelector("[data-switcher-popup] [data-switcher-pi]") !== null`);
-			// A fresh Pi comes with its Coding (the coding plugin's starter): its group follows Pi once reached.
-			await page.browser.wait(`document.querySelector('[data-switcher-group="group:coding.app"]') !== null`);
-			assert.equal(await page.browser.evaluate(MENU_ORDER), "home pi group");
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-switcher-pi]").textContent`), "Pi");
-			const pi = await page.browser.evaluate<string>(
-				`document.querySelector("[data-switcher-pi]").getAttribute("href")`,
+	for (const layout of LAYOUTS) {
+		// ERNDL-1507: "Pi", beside Home, read as a second home.
+		it(`lists Pi settings at the bottom, beside Use as home for everyone, opening Pi's Settings (${layout.name})`, async () => {
+			await ownerPage(
+				["test/plugins/test-app", "test/plugins/test-home"],
+				{ viewport: layout.viewport },
+				async (page) => {
+					await page.open("/?app=test-home.launcher");
+					await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
+					await page.browser.click(layout.open);
+					const pi = `${layout.scope} [data-switcher-pi]`;
+					await page.browser.wait(`document.querySelector("${layout.scope} [data-switcher-set-home]") !== null`);
+					// A fresh Pi comes with its Coding (the coding plugin's starter), under Apps once reached.
+					await page.browser.wait(
+						`document.querySelector('${layout.scope} [data-switcher-app="coding.app"]') !== null`,
+					);
+					assert.equal(await page.browser.evaluate(orderIn(layout.scope)), "home group pi set-home");
+					await page.browser.settled(layout.scope);
+					await page.browser.screenshot(`${SHOTS}/switcher-pi-settings-${layout.name}.png`);
+					assert.equal(await page.browser.evaluate(`document.querySelector("${pi}").textContent`), "Pi settings");
+					const href = await page.browser.evaluate<string>(`document.querySelector("${pi}").getAttribute("href")`);
+					assert.match(href, /^\/w\/[^/?]+\/settings$/, "Pi's Settings face");
+					await page.browser.click(pi);
+					await page.browser.wait(`document.querySelector('[data-things-settings="workspace"]') !== null`);
+					assert.equal(await page.browser.evaluate<string>("location.pathname + location.search"), href);
+				},
 			);
-			assert.match(pi, /^\/w\/[^/?]+$/, "Pi's own address, naming no app or view");
-			await page.browser.click("[data-switcher-pi]");
-			await page.browser.wait(`document.querySelector('[data-things-settings="workspace"]') !== null`);
-			assert.ok((await page.browser.evaluate<string>("location.pathname")).startsWith(pi));
 		});
-	});
+
+		it(`lists an app reaching one place as one entry under Apps, named by the app, opening that place (${layout.name})`, async () => {
+			await chromePage(
+				"anna",
+				async (page, { pi, A, N }, writes) => {
+					// Named apart from their apps' titles, so an entry's text says which it is.
+					await writes.rename(A, "Team");
+					await writes.rename(N, "Nested place");
+					await page.open("/");
+					await at(page, "/?app=test-app.global");
+					await page.browser.click(layout.open);
+					await page.browser.wait(`${groupsIn(layout.scope)} === "group:apps=Apps:Launcher,App,Nested"`);
+					const nested = `${layout.scope} [data-switcher-root="${N}"]`;
+					assert.equal(
+						await page.browser.evaluate(`document.querySelector('${nested}').closest("a").getAttribute("href")`),
+						pathTo([pi, A, N], "?app=test-app.nested"),
+					);
+					await page.browser.click(nested);
+					await at(page, pathTo([pi, A, N], "?app=test-app.nested"));
+					await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(N)}`);
+				},
+				{ ...LAUNCHER, viewport: layout.viewport },
+			);
+		});
+
+		it(`moves an app to a group of its own, one entry per place, as a second place is added live, and back as it goes (${layout.name})`, async () => {
+			await chromePage(
+				"anna",
+				async (page, tree, writes) => {
+					const { pi, A, N } = tree;
+					await writes.rename(N, "Nested place");
+					await page.open("/");
+					await at(page, "/?app=test-app.global");
+					await page.browser.click(layout.open);
+					const groups = groupsIn(layout.scope);
+					await page.browser.wait(`${groups} === "group:apps=Apps:Launcher,App,Nested"`);
+					// Anna is put into a second root of the nested app, right below Pi, while the switcher is open.
+					const second = await writes.workspace("Second place", pi, "test-app.nested");
+					await writes.putIn(personOf(tree, "anna"), second);
+					await page.browser.wait(
+						`${groups} === "group:apps=Apps:Launcher,App | group:test-app.nested=Nested:Nested place,Second place"`,
+					);
+					const href = (root: string) =>
+						page.browser.evaluate(
+							`document.querySelector('${layout.scope} [data-switcher-root="${root}"]').closest("a").getAttribute("href")`,
+						);
+					assert.equal(await href(N), pathTo([pi, A, N], "?app=test-app.nested"));
+					assert.equal(await href(second), pathTo([pi, second], "?app=test-app.nested"));
+					await writes.takeOut(personOf(tree, "anna"), second);
+					await page.browser.wait(`${groups} === "group:apps=Apps:Launcher,App,Nested"`);
+				},
+				{ ...LAUNCHER, viewport: layout.viewport },
+			);
+		});
+	}
 
 	it("lists no Pi for a member present only below it", async () => {
 		await chromePage("anna", async (page, { pi, A, C, N }) => {
 			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
 			await entries(page, `test-app.app@${A} test-app.global@ test-app.nested@${N}`);
-			assert.equal(await page.browser.evaluate(MENU_ORDER), "home group group group");
+			assert.equal(await page.browser.evaluate(orderIn("[data-switcher-popup]")), "home group");
 		});
 	});
 

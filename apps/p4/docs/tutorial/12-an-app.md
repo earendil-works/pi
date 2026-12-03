@@ -1010,8 +1010,9 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
    Another Coding is made like any workspace kind (no `madeIn`), never a Project outside one (`madeIn:
    ["coding.coding"]`).
 2. Its make commit would make Coding's coding tools and subagents, fixed in Coding (once their kinds are registered).
-   The switcher lists the coding app on Coding; its start asks her to sign in while no model reaches a new session
-   there, and she links her login. What comes from Pi (This device, the vault, the Defaults) reaches it from above.
+   The switcher lists the coding app under Apps, opening her one Coding; its start asks her to sign in while no model
+   reaches a new session there, and she links her login. What comes from Pi (This device, the vault, the Defaults)
+   reaches it from above.
 3. Anna presses "New project" in Coding: `ProjectMake` hands `{ folder: "/home/anna/p3-things" }` (the machine and
    the model left out). The commit makes p3 with Project's default ticks and its fixed Defaults: that folder on This
    device, Coding's model. The app opens p3, which the rail lists and expands; a session made in p3 starts in its

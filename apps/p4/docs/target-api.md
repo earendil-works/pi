@@ -2617,7 +2617,7 @@ section 2's table.
 | the transcript's extension points | what renders inside any transcript: **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` typed by Durable's `defineEntry<D>(kind)`, never checked at run time, `session`, `conversation`), one per entry kind, the first by plugin name winning and a second reported, a kind with none rendering its model message or nothing; **tool cards** (`toolCard`, below); the composer's contributions, buttons and completions in `ComposerParts`, all used in plugin order (ERNDL-1430, planned). Which transcript and composer an app uses is the app's (the coding app's `CodingSessionParts`, section 20); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
 | `SessionMark { row }`, `markOf(row)` with `RowStatus`, `SessionStatus`, `SessionMarkProps` | a session's status mark over a row's facts, summary and marks (`RowStatus`: a Selection's row, or a level's child's presence when present), page functions with no data hook (sessions' web contract, section 20) |
-| `WorkspaceSwitcher { page }`, `AppShell` *(reference)* | the chrome's app switcher of `page` (what `usePageView()` answers): Home and every app the reader can reach, grouped by app, those on the page's path first; a pick sets `?app=` keeping the path (section 21, "The chrome"); a sidebar-and-main layout for apps |
+| `WorkspaceSwitcher { page }`, `AppShell` *(reference)* | the chrome's app switcher of `page` (what `usePageView()` answers): Home and every app the reader can reach, grouped by app (an app reaching one workspace under Apps), those on the page's path first, and "Pi settings"; a pick sets `?app=` keeping the path (section 21, "The chrome"); a sidebar-and-main layout for apps |
 | `AppTiles { page }` | the chrome's app switcher's apps of `page` as a grid of tiles, in its order, each a link to where its entry goes, but for the app drawing the page (the switcher already leaves out, at home, the global app home resolves to; a launcher's: the home app, section 21, "Home") |
 | `PaneLayout` (`Components` token `layout.panes`) | the pane grid every view uses: splits and tab groups on a wide viewport, chips on a phone; nests (section 21) |
 | `HostedView { target, view, piece, onPiece }` | shows a registered view as a hosted part: hands it its piece of the address and receives each change (section 21); a view not offered to this reader shows "Not available", naming nothing; it never applies an app (apps draw the page's main area only). It renders the view inside `InHostedView`, so `useHostedView()` answers `true` there (`false` in the page's top view); a replacement of `HostedView` does the same |
@@ -3817,27 +3817,31 @@ views above.
   its prefix (`keepsApp`: a global app everywhere, an anchored one at or below a workspace of its root kind; inside the
   app it stays in the app); a crumb above that, and every crumb while no app draws, names no choice, so the page host
   picks what draws there. `openTarget` (section 21, "The address") and a followed move keep the app by the same rule.
-- **The app switcher** (`WorkspaceSwitcher { page }`) lists Home; then Pi itself for a reader present at Pi (an owner,
-  anyone put in there), a link to Pi's own address naming no app or view, so the page host resolves what draws there (on
-  a fresh Pi, with no app to reach yet, its Settings), and nothing for a reader present only below; then every app the
-  reader can reach, grouped: each anchored app's roots under the app's title, each named by its workspace, and the
-  global apps under "Apps", by title, but, at home, the one home resolves to (the install's default, else the first
-  global app by plugin name): there its entry would open the same address as Home. On a target it stays, opening the
-  target's path with the app, another screen (Super Admin's tree starting there). The groups of the anchored apps with a
-  root on the current path come first, then the global apps, then the other anchored apps. Each anchored app is listed
-  once per workspace of its root kind the reader reaches, that is on the reader's own paths, inert ancestors included
-  (the current path's rows and each reader root's, through `Locate`), or below the reader's roots where present
-  (`DescendantsList`, section 14). Each entry is a link to where it goes (a plain pick navigates on the page; a Ctrl,
-  Cmd or middle click opens it elsewhere, `followLink`): a global app, and an anchored app at the nearest workspace of
-  its root kind on the path (the root it draws there), keep the path with `?app=` (with no path, home with `?app=`); an
-  outer workspace of that kind on the path opens at its own address with `?app=`, or, where the reader is inert there,
-  is listed only where another of the reader's roots reaches it opening rooted at it (from the current path the app
-  would draw rooted at the nearer one); a root off the path opens with the app at its address, or, where the reader
-  isn't present in it, at the reader root below it (Kim, a guest of one session below Coding, gets "Coding" and opens
-  her own session in the coding app), and an inert root with another of its kind below it on that path isn't listed. The
-  reader's places (the levels from Pi down, a level held inert walked into its own), each place's `Locate` and
-  `DescendantsList` are one page hold, all whole (no "More"), merged once per batch, so opening the switcher fetches and
-  mounts nothing.
+- **The app switcher** (`WorkspaceSwitcher { page }`) lists Home; then every app the reader can reach, grouped: an
+  anchored app reaching two or more workspaces of its root kind has a group of its own under the app's title, an entry
+  per workspace, named by it; one reaching exactly one is an entry under "Apps", named by the app, opening that
+  workspace (a fresh Pi's coding app with its one Coding reads "Coding" once, not a group "Coding" holding "Coding"; a
+  second Coding the reader reaches, live, gives it its group). "Apps" holds those one-place apps whose workspace is on
+  the current path, then the global apps, by title, then the other one-place apps; but, at home, not the global app home
+  resolves to (the install's default, else the first global app by plugin name): there its entry would open the same
+  address as Home. On a target it stays, opening the target's path with the app, another screen (Super Admin's tree
+  starting there). The groups of the anchored apps with a root on the current path come first, then "Apps", then the
+  other anchored apps' groups. At the bottom, "Pi settings" for a reader present at Pi (an owner, anyone put in there),
+  a link to Pi's Settings face (`/w/<pi>/settings`: on a fresh Pi, with no app to reach yet, the way to Pi; named so,
+  beside Home, it doesn't read as a second home), and nothing for a reader present only below; beside it, at home, an
+  owner's "Use as home for everyone" (above). Each anchored app is listed once per workspace of its root kind the reader
+  reaches, that is on the reader's own paths, inert ancestors included (the current path's rows and each reader root's,
+  through `Locate`), or below the reader's roots where present (`DescendantsList`, section 14). Each entry is a link to
+  where it goes (a plain pick navigates on the page; a Ctrl, Cmd or middle click opens it elsewhere, `followLink`): a
+  global app, and an anchored app at the nearest workspace of its root kind on the path (the root it draws there), keep
+  the path with `?app=` (with no path, home with `?app=`); an outer workspace of that kind on the path opens at its own
+  address with `?app=`, or, where the reader is inert there, is listed only where another of the reader's roots reaches
+  it opening rooted at it (from the current path the app would draw rooted at the nearer one); a root off the path opens
+  with the app at its address, or, where the reader isn't present in it, at the reader root below it (Kim, a guest of
+  one session below Coding, gets "Coding" and opens her own session in the coding app), and an inert root with another
+  of its kind below it on that path isn't listed. The reader's places (the levels from Pi down, a level held inert
+  walked into its own), each place's `Locate` and `DescendantsList` are one page hold, all whole (no "More"), merged
+  once per batch, so opening the switcher fetches and mounts nothing.
 - **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (a plugin failing now, by
   the control plugin's rule), "Restart needed" (base files changed), "n plugins changed" (changed or needing install),
   else nothing. It sits in a link to Super Admin's Plugins tab (`/-/plugins?app=admin.app`, a history step; the link
@@ -3878,7 +3882,7 @@ views above.
   chrome's links (the switcher's, the phone sheets') and the person page's do.
 - **The page's holds:** `pageHold(self, Hold)` (`/v1/web`) registers a component the frame renders for the page's
   life, outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws
-  is reported and renders nothing more. The chrome's own: `Me`, Pi (the switcher's Pi entry), what the app switcher
+  is reported and renders nothing more. The chrome's own: `Me`, Pi (the switcher's "Pi settings"), what the app switcher
   reaches (the levels down to the reader's places, each place's `Locate` and `DescendantsList`, screen `p4.page`, held
   for the page's life) and the owner's `control.plugins`; the things plugin's: `DefaultApp`, so home reads the install's
   default without a fetch.
@@ -3887,8 +3891,9 @@ views above.
   a sans; prose keeps the serif (`--semantic-font-family-prose`). A plugin's text set in the UI token, Elanor's
   components among it, is in Inter.
 - **Phone** (below 48rem of the viewport): the wordmark, where the page is (a button with a chevron; a tap opens the
-  places sheet: the crumbs, the inert ones as text, and the app switcher's Home, Pi for a reader present there, and
-  grouped apps, each a link to its destination, and an owner's "Use as home for everyone" at home), the View button (the
+  places sheet: the crumbs, the inert ones as text, and the app switcher's Home and grouped apps, each a link to its
+  destination, then "Pi settings" for a reader present at Pi and an owner's "Use as home for everyone" at home), the
+  View button (the
   View sheet: "This tab" from a mounted `TopBarSlot`, "This workspace" the View menu's choices; shown only when one has
   something; only the top view fills "This tab", never a view hosted inside it), the Plugins chip as its icon, the
   connection only while not connected, the account as an icon opening the account sheet (the person's own page and Sign

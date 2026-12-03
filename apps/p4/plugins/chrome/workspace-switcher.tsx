@@ -1,8 +1,9 @@
 // `WorkspaceSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): Elanor's project switcher as the app switcher
-// (`switcher.ts`): Home, Pi for a reader present there, then every app the reader can reach, grouped (each anchored
-// app's roots under its title, the global apps under "Apps"), those on the current path first, each a link to its
-// destination; at home an owner's "Use as home for everyone", its failure under it. What it reaches off the path is the
-// page hold's (`app-reach.tsx`), so opening it fetches nothing.
+// (`switcher.ts`): Home, then every app the reader can reach, grouped (an anchored app reaching two or more workspaces
+// with its roots under its title; under "Apps" the global apps and each anchored app reaching one, by title), those on
+// the current path first, each a link to its destination; at the bottom "Pi settings" for a reader present at Pi and,
+// at home, an owner's "Use as home for everyone", its failure under it. What it reaches off the path is the page
+// hold's (`app-reach.tsx`), so opening it fetches nothing.
 
 import { ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
@@ -21,7 +22,7 @@ import { messages } from "./messages.ts";
 import { type SwitcherEntry, type SwitcherGroup, useSwitcher } from "./switcher.ts";
 import styles from "./workspace-switcher.module.css";
 
-/** The switcher of `page`: its trigger names where the page is, its menu Home, Pi and the apps. */
+/** The switcher of `page`: its trigger names where the page is, its menu Home, the apps and Pi settings. */
 export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const switcher = useSwitcher(page);
@@ -40,15 +41,6 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 						<SwitcherLink data={{ "data-switcher-home": "" }} href={href(homePath([]))} path={homePath([])}>
 							{t("home")}
 						</SwitcherLink>
-						{switcher.pi === undefined ? null : (
-							<SwitcherLink
-								data={{ "data-switcher-pi": "" }}
-								href={href(switcher.pi.path)}
-								path={switcher.pi.path}
-							>
-								{switcher.pi.name}
-							</SwitcherLink>
-						)}
 						{switcher.groups.map((group) => (
 							<Fragment key={group.key}>
 								<ProjectSwitcher.Separator />
@@ -64,24 +56,33 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 											key={entry.key}
 											path={entry.path}
 										>
-											{texts.entry(entry)}
+											{texts.entry(group, entry)}
 										</SwitcherLink>
 									))}
 								</ProjectSwitcher.Group>
 							</Fragment>
 						))}
+						{switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
+							<ProjectSwitcher.Separator />
+						)}
+						{switcher.piSettings === undefined ? null : (
+							<SwitcherLink
+								data={{ "data-switcher-pi": "" }}
+								href={href(switcher.piSettings)}
+								path={switcher.piSettings}
+							>
+								{t("piSettings")}
+							</SwitcherLink>
+						)}
 						{switcher.setHome === undefined ? null : (
-							<>
-								<ProjectSwitcher.Separator />
-								<ProjectSwitcher.Item
-									closeOnClick={false}
-									data-switcher-set-home=""
-									disabled={action.pending}
-									onClick={() => action.run(switcher.setHome!)}
-								>
-									{t("useAsHome")}
-								</ProjectSwitcher.Item>
-							</>
+							<ProjectSwitcher.Item
+								closeOnClick={false}
+								data-switcher-set-home=""
+								disabled={action.pending}
+								onClick={() => action.run(switcher.setHome!)}
+							>
+								{t("useAsHome")}
+							</ProjectSwitcher.Item>
 						)}
 						<ErrorLine text={action.error} />
 					</ProjectSwitcher.Popup>
@@ -115,17 +116,18 @@ function SwitcherLink(props: {
 }
 
 /**
- * The switcher's texts: a group's title (an anchored app's title, "Apps" for the global apps) and an entry's (a global
- * app's title, an anchored app's root by its workspace's name: its group names the app).
+ * The switcher's texts: a group's title (an anchored app's title, "Apps" for Apps) and an entry's in its group (under
+ * Apps the app's title; in an anchored app's own group its root by its workspace's name: the group names the app).
  */
 export function useSwitcherTexts(): {
 	readonly group: (group: SwitcherGroup) => string;
-	readonly entry: (entry: SwitcherEntry) => string;
+	readonly entry: (group: SwitcherGroup, entry: SwitcherEntry) => string;
 } {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	return {
-		group: (group) => (group.kind === "global" ? t("apps") : text(group.app.title)),
-		entry: (entry) => (entry.kind === "global" ? text(entry.app.title) : entry.root.name),
+		group: (group) => (group.kind === "apps" ? t("apps") : text(group.app.title)),
+		entry: (group, entry) =>
+			group.kind === "apps" || entry.kind === "global" ? text(entry.app.title) : entry.root.name,
 	};
 }
