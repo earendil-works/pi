@@ -1,5 +1,5 @@
 // The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
-// format: `apps/p3/plugins/host-bridge/bridge.ts`):
+// format: `apps/p4/plugins/host-bridge/bridge.ts`):
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own `hello`
 //   (`hello()`): its values, numbered, and the capability it speaks (`pointer`). It sends one after each commit too.

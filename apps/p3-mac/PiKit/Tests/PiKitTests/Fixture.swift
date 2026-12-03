@@ -3,11 +3,11 @@
 // host runs (`conformance.json`: ConformanceTests.swift).
 import Foundation
 
-/// The fixture's folder: `apps/p3/plugins/host-bridge/test/fixture`.
+/// The fixture's folder: `apps/p4/plugins/host-bridge/test/fixture`.
 let hostBridgeFixture = URL(filePath: #filePath)
 	.deletingLastPathComponent()  // PiKitTests
 	.deletingLastPathComponent()  // Tests
 	.deletingLastPathComponent()  // PiKit
 	.deletingLastPathComponent()  // p3-mac
-	.appending(path: "../p3/plugins/host-bridge/test/fixture", directoryHint: .isDirectory)
+	.appending(path: "../p4/plugins/host-bridge/test/fixture", directoryHint: .isDirectory)
 	.standardizedFileURL

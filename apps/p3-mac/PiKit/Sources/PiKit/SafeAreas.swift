@@ -1,6 +1,6 @@
 // The safe areas the app gives the page (the host bridge's `values`, ERNDL-1474, section 3): where its native controls
 // cover the page, and how they follow from the window's frames. The shape is the bridge's (`Values` in
-// `apps/p3/plugins/host-bridge/bridge.ts`, without the link base, which only the Radius shell gives): Apple's insets,
+// `apps/p4/plugins/host-bridge/bridge.ts`, without the link base, which only the Radius shell gives): Apple's insets,
 // the Window Controls Overlay's titlebar area and each control's rectangle by id. CSS pixels of the page's viewport,
 // which is the window's content area here (the web view fills the window, page zoom 1). The page applies them; the app
 // only measures and sends them.

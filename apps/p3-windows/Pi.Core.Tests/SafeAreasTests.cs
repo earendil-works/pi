@@ -1,5 +1,5 @@
 // The safe areas (SafeAreas.cs) and how the caption bar becomes them (`SafeAreas.Measure`): the JSON has the bridge's
-// shape (`Values` in `apps/p3/plugins/host-bridge/bridge.ts`), field for field; windowed, the titlebar area runs from
+// shape (`Values` in `apps/p4/plugins/host-bridge/bridge.ts`), field for field; windowed, the titlebar area runs from
 // the leading edge to the caption buttons less the gap, the top inset covers the bar, and the buttons are the
 // `window-controls` region; right to left, the buttons and the gap are at the leading edge; with buttons at both ends
 // the region ids stay unique (the trailing ones `window-controls-trailing`); with no bar (full screen) the page has the

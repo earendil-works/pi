@@ -31,7 +31,7 @@ The scheme's Test action starts a p3 from this checkout for the UI tests and sto
 start one. The tests take the screen while they run, and need an unlocked Mac in automation mode: once, `sudo
 automationmodetool enable-automationmode-without-authentication`. They choose the full-screen bar's mode in the Debug
 menu, which keeps it as the dev app's user default. The page's side of the bridge is tested in p3's browser tests
-(`apps/p3/plugins/host-bridge/test/`).
+(`apps/p4/plugins/host-bridge/test/`).
 
 ## Measure
 
@@ -76,8 +76,8 @@ frames back; `scripts/test-measure-interrupts.sh` checks that without the screen
   app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
   the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons
   as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire
-  format `apps/p3/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases
-  from `apps/p3/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`),
+  format `apps/p4/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases
+  from `apps/p4/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`),
   window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in
   `PagePointer.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
   `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs (`PageDialogs.swift`) and the keyboard held

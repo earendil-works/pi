@@ -5,7 +5,7 @@
 // unreachable cases and how they look (a connection lost, a hung page) are the fallback's (ERNDL-1185, ERNDL-1213).
 //
 // The cover follows the bridge's rules (ERNDL-1474, section 4, "The host"; the shared traces in
-// `apps/p3/plugins/host-bridge/test/fixture/conformance.json` run against this state and the bridge's numbers):
+// `apps/p4/plugins/host-bridge/test/fixture/conformance.json` run against this state and the bridge's numbers):
 //
 // - The window covers the page at each commit, at each page `hello` in any version and at each `bye`. A commit and a
 //   page `hello` in the app's version have the app send its `hello` (`Effect.hello`), whose number the state then

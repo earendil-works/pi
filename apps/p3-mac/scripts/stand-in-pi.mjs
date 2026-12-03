@@ -3,7 +3,7 @@
 // command channel at `<dir>/server.sock` as p3 does (`status`: running on its page server's port; the command
 // `owner-link`: a link with a fresh token, which makes the one before used up), takes the owner link's post with a
 // sign-in cookie for the current token only (403 otherwise), and serves, to a request with that cookie, the host
-// bridge's shared stand-in page at its root (`apps/p3/plugins/host-bridge/test/fixture/stand-in.html` and its script:
+// bridge's shared stand-in page at its root (`apps/p4/plugins/host-bridge/test/fixture/stand-in.html` and its script:
 // p3's real page bridge in a small page). The data directory must not exist yet. Runs until stopped.
 //
 //   node stand-in-pi.mjs <new data directory>
@@ -36,7 +36,7 @@ const signedIn = new Set();
  * The bridge's shared stand-in page (ERNDL-1474, section 8): p3's real page bridge in a small page, read once. The
  * page is served at the root, its script beside it.
  */
-const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../p3/plugins/host-bridge/test/fixture");
+const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../p4/plugins/host-bridge/test/fixture");
 const FILES = {
 	"/": { body: readFileSync(join(FIXTURE, "stand-in.html")), type: "text/html; charset=utf-8" },
 	"/stand-in.js": { body: readFileSync(join(FIXTURE, "stand-in.js")), type: "text/javascript; charset=utf-8" },
