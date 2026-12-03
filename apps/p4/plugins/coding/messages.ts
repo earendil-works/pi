@@ -1,5 +1,6 @@
 // The coding plugin's texts people see (decision 65): the workspace kinds' titles, the app's screens (start, project,
-// session frame, rail, sheets) and the refusals a person can cause. Imported by the kinds, the server and the page.
+// session frame, rail, sheets, settings) and the refusals a person can cause. Imported by the kinds, the server and
+// the page.
 
 import { defineMessages } from "@earendil-works/p4/v1";
 
@@ -37,5 +38,23 @@ export const messages = defineMessages("coding", {
 		folderLine: (folder: string) => `Folder: ${folder}`,
 		noFolder: "No folder of its own",
 		newSessionIn: (name: string) => `New session in ${name}`,
+		settings: "Settings",
+		settingsOf: (name: string) => `Settings of ${name}`,
+		allSettings: "All settings",
+		appliesHere: "Applies here",
+		nothingApplies: "Nothing that stacks applies here.",
+		hereSection: "Here",
+		nothingHere: "Nothing else here.",
+		add: "Add",
+		modelProviders: "Model providers",
+		noProviders: "No model provider reaches here.",
+		addProvider: "Add a model provider",
+		context: "From above",
+		nothingAbove: "Nothing comes down from above.",
+		shownHere: "Shown here",
+		notLetIn: "You can't open it",
+		people: "People",
+		overrideHere: "Override here",
+		useInherited: "Use inherited",
 	},
 });

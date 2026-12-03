@@ -1,7 +1,7 @@
 // The coding app's page tests' world: a test server with the built-in plugins (the coding plugin among them) and the
-// test model provider, a page signed in as the machine's owner (Anna) or a guest of Deploy fix (Kim), and Pi > Coding
-// (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus a session right in
-// Coding; the ids and the paths the cases open.
+// test model provider, a page signed in as the machine's owner (Anna), a guest of Deploy fix (Kim) or a member of p3
+// (Leo), and Pi > Coding (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus a
+// session right in Coding; the ids and the paths the cases open.
 
 import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
 import { type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -29,13 +29,13 @@ export type CodingWorld = {
 };
 
 /**
- * Opens the world at `viewport` in `colorScheme`, signed in as the machine's owner, or as Kim, a guest of Deploy fix
- * only (by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides.
+ * Opens the world at `viewport` in `colorScheme`, signed in as the machine's owner, as Kim, a guest of Deploy fix only,
+ * or as Leo, a member of p3 (each by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides.
  */
 export async function codingWorld(
 	viewport: Viewport,
 	colorScheme: "light" | "dark" = "light",
-	role: "owner" | "guest" = "owner",
+	role: "owner" | "guest" | "member" = "owner",
 	plugins: readonly string[] = [],
 ): Promise<CodingWorld> {
 	const ids = { pi: "", coding: "", p3: "", deployFix: "", loose: "" };
@@ -56,13 +56,12 @@ export async function codingWorld(
 					ids.loose = await make("sessions.session", ids.coding, "Loose ends", {});
 					const owner = (await store.machineOwner({}, ctx)).person;
 					if (role === "owner") return { kind: "person", id: owner, name: "Anna" } as const;
-					const link = await store.createInvite(
-						{ workspace: ids.deployFix, name: "Kim", role: "guest", by: { kind: "person", person: owner } },
-						ctx,
-					);
+					const invited =
+						role === "guest" ? { workspace: ids.deployFix, name: "Kim" } : { workspace: ids.p3, name: "Leo" };
+					const link = await store.createInvite({ ...invited, role, by: { kind: "person", person: owner } }, ctx);
 					const redeemed = await store.redeemInvite({ link }, ctx);
-					if (redeemed.kind !== "made") throw new Error(`a guest invite redeemed as ${redeemed.kind}`);
-					return { kind: "person", id: redeemed.person, name: "Kim" } as const;
+					if (redeemed.kind !== "made") throw new Error(`an invite redeemed as ${redeemed.kind}`);
+					return { kind: "person", id: redeemed.person, name: invited.name } as const;
 				}, ctx),
 		},
 		context,

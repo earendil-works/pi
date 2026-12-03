@@ -1,18 +1,20 @@
 // The project screen (ERNDL-1275): the main area for a project: its name, its folder (from its fixed Defaults, the
-// nearest defaults when linked right here), New session where its `makes` offers it, and the gear. Its sessions are
-// in the rail. A project that is gone or archived for the reader is "Not available" in place, the address kept.
+// nearest defaults when linked right here), New session where its `makes` offers it, and the gear (the project's
+// settings screen). Its sessions are in the rail. A project that is gone or archived for the reader is "Not
+// available" in place, the address kept.
 
 import { Button, Heading, Text } from "@earendil-works/elanor-react";
 import { mayMake, type PathRow, SessionWorkspace } from "@earendil-works/p4/v1";
-import { SettingsButton, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { Empty } from "./empty.tsx";
 import { FirstLogin } from "./first-login.tsx";
 import { messages } from "./messages.ts";
-import { useNearestDefaults } from "./nearest-defaults.ts";
 import { NewSession } from "./new-session.tsx";
+import { SettingsGear } from "./settings-gear.tsx";
 
 /** Project `project`'s screen (`path`: Pi down to it). */
 export function ProjectScreen({ project, path }: { readonly project: string; readonly path: readonly PathRow[] }) {
@@ -32,7 +34,7 @@ export function ProjectScreen({ project, path }: { readonly project: string; rea
 				<Heading className={styles.title} level={2}>
 					{info?.name ?? ""}
 				</Heading>
-				<SettingsButton workspace={project} />
+				<SettingsGear name={info?.name} />
 			</div>
 			<Text data-coding-project-folder="">{folder === undefined ? t("noFolder") : t("folderLine", folder)}</Text>
 			{makes !== undefined && mayMake(makes, SessionWorkspace) ? (

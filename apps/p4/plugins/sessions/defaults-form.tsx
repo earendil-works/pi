@@ -1,11 +1,12 @@
 // The session defaults' form (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field set
 // (`null` a value of each): the model new sessions start with (the model picker over the models a new session's agents
 // there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine the
-// person may use there), and whether people from above see them; the view they open with is kept as it is (none in a
-// new one). It shows the live value and keeps only what the person changed, so a save writes their changes over the
-// value as it is then (another editor's change to a field they left alone stays). The kind's make step (`DefaultsMake`:
-// Next hands the input on) and its Settings part (`DefaultsSettings`: shown to a reader, saved by an Edit holder). One
-// column, desktop and phone alike.
+// person may use there), and whether people from above see them; the view they open with is kept as it is (a new
+// one's from the nearest above). It shows the live value and keeps only what the person changed, so a save writes their
+// changes over the value as it is then (another editor's change to a field they left alone stays). The kind's make step
+// (`DefaultsMake`: prefilled from the nearest defaults above, Next hands the input on) and its Settings part
+// (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and phone
+// alike.
 
 import {
 	Button,
@@ -21,7 +22,7 @@ import { type ModelChoice, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	ModelPicker,
-	type ThingViewProps,
+	type ThingSettingsProps,
 	useAction,
 	useMachines,
 	useMessages,
@@ -31,27 +32,36 @@ import {
 import { useRef, useState } from "react";
 import type { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { useNearestDefaults } from "./nearest-defaults.ts";
 
-/** What a new defaults thing starts with: no model, a folder of its own, shared, the kind's own view. */
+/** What a defaults thing starts with where none is above: no model, a folder of its own, shared, the kind's own view. */
 const NEW_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
-/** The make step: the form, its Next handing the defaults on. */
+/**
+ * The make step: the form, starting from the nearest defaults the person sees at or above `workspace` (else the empty
+ * ones), so a thing made here ("Override here") carries every value from above; its Next hands the defaults on.
+ */
 export function DefaultsMake({ workspace, onReady }: MakeProps<{ readonly defaults: SessionDefaults }>) {
 	const { t } = useMessages(messages);
+	const { defaults, known } = useNearestDefaults(workspace);
+	if (!known) return null;
 	return (
 		<DefaultsForm
 			done={t("next")}
-			onDone={(defaults) => onReady({ defaults })}
-			value={NEW_DEFAULTS}
+			onDone={(chosen) => onReady({ defaults: chosen })}
+			value={defaults ?? NEW_DEFAULTS}
 			workspace={workspace}
 		/>
 	);
 }
 
-/** The Settings part: the defaults, shown to a reader (Read) and saved by a caller with Edit. */
-export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof SessionDefaultsKind>) {
+/**
+ * The Settings part: the defaults, shown to a reader (Read) and saved by a caller with Edit, unless the screen showing
+ * them writes elsewhere (`readOnly`: a level's settings screen showing defaults from above).
+ */
+export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
 	const value = useWatch(withTicks(ref, "read")?.defaults);
-	const edit = withTicks(ref, "edit");
+	const edit = readOnly ? undefined : withTicks(ref, "edit");
 	const action = useAction();
 	const { t } = useMessages(messages);
 	if (value === undefined) return null;

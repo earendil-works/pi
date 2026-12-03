@@ -8,9 +8,9 @@ import { Button, Dropdown, Field, Input, Stack } from "@earendil-works/elanor-re
 import type { ModelChoice } from "@earendil-works/p4/v1";
 import { type MakeProps, ModelPicker, useMachines, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
+import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
 import type { ProjectInput } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { useNearestDefaults } from "./nearest-defaults.ts";
 
 /** The machine choice's value for this device (no machine has this id): left out, the server takes this device. */
 const THIS_DEVICE = "";

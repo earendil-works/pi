@@ -1,14 +1,15 @@
 // The session frame's header (ERNDL-1278): on a phone the rail's ☰ first; the session's name and its status mark
-// (from its row facts in `info`), the model chip, the gear (the session's Settings face, outside the app), then the
+// (from its row facts in `info`), the model chip, the gear (the session's settings screen, in the app), then the
 // header items the coding app's registry holds, in plugin order.
 
 import { Heading } from "@earendil-works/elanor-react";
 import type { Workspace } from "@earendil-works/p4/v1";
-import { SessionMark, SettingsButton, type ThingHold, useWatch } from "@earendil-works/p4/v1/web";
+import { SessionMark, type ThingHold, useWatch } from "@earendil-works/p4/v1/web";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import type { CodingSessionPart } from "./contract.web.ts";
 import { ModelChip } from "./model-chip.tsx";
+import { SettingsGear } from "./settings-gear.tsx";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
@@ -34,7 +35,7 @@ export function SessionHeader({
 				{info?.name ?? ""}
 			</Heading>
 			<ModelChip session={session} />
-			<SettingsButton workspace={session} />
+			<SettingsGear name={info?.name} />
 			{items.map(({ id, Item }) => (
 				<span data-coding-header-item={id} key={id}>
 					<Item session={session} />
