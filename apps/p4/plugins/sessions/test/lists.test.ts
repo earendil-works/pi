@@ -93,7 +93,11 @@ function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>
 
 /** Selection `selection` under `scope` held on screen `view`, its list followed. */
 async function selection(ctx: Ctx<P4Principal>, selection: Selection, scope: string, view = "screen") {
-	const ref = await ctx.get(SelectionList, { view, selection: selection.name, scope }, { readyTimeout: 500 });
+	const ref = await ctx.get(
+		SelectionList,
+		{ view, selection: selection.name, scope, since: 0 },
+		{ readyTimeout: 500 },
+	);
 	(await ref.list.watch(ctx)).start(async () => {});
 	await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
 	return ref;

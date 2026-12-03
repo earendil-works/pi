@@ -81,8 +81,13 @@ const passes: number[] = [];
 let unread = 0;
 await s.n.host.root(
 	async (ctx: Ctx<P4Principal>) => {
-		const active = await ctx.get(SelectionList, { view: "a", selection: ActiveSessions.name, scope: team });
-		const here = await ctx.get(SelectionList, { view: "b", selection: ProjectSessions.name, scope: project });
+		const active = await ctx.get(SelectionList, { view: "a", selection: ActiveSessions.name, scope: team, since: 0 });
+		const here = await ctx.get(SelectionList, {
+			view: "b",
+			selection: ProjectSessions.name,
+			scope: project,
+			since: 0,
+		});
 		const levelRef = await ctx.get(Workspace, { workspace: project });
 		for (const list of [active.list, here.list]) (await list.watch(ctx)).start(async () => {});
 		(await levelRef.children.watch(ctx)).start(async () => {});
