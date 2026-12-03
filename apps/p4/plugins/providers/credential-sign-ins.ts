@@ -171,7 +171,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 				},
 			};
 		},
-		{ linger: KEPT_MS },
+		{ linger: KEPT_MS, untraced: true },
 	);
 
 	host.serve(

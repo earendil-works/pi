@@ -146,7 +146,7 @@ async function put(
 	workspace: string,
 	value: Uint8Array,
 	context: Context,
-): Promise<string> {
+): Promise<{ token: string; revision: string }> {
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
 		const token = newToken();
 		const tokenHash = hashToken(token);
@@ -171,7 +171,7 @@ async function put(
 		}
 		try {
 			const result = await things.add({ thing, workspace, tokenHash, reference, vault, vaultKind }, context);
-			if (result.kind === "added") return token;
+			if (result.kind === "added") return { token, revision };
 		} catch (error) {
 			// A cancelled delivery may hide an add queued for commit. Read behind it on the same Things object.
 			await things

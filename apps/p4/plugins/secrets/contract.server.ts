@@ -15,6 +15,9 @@ const SecretBytes = bytes({ max: MAX_SECRET_VALUE_BYTES });
 /** An opaque revision ID compared only for equality. */
 const Revision = str({ min: 1, max: 200 });
 
+/** The identifiers returned by a successful secret write. */
+const SecretWrite = obj({ token: SecretToken, revision: Revision });
+
 /**
  * Server-only secret storage. `thing` is the ordinary thing whose lifecycle controls the secret; workers and pages
  * cannot hold this contract.
@@ -23,8 +26,8 @@ export const Secrets = local("secrets.secrets", {
 	version: 1,
 	params: {},
 	members: {
-		/** Stores `value` for `thing` in the nearest eligible vault and returns its opaque token. */
-		put: method(obj({ thing: str(), workspace: str(), value: SecretBytes }), SecretToken),
+		/** Stores `value` for `thing` in the nearest eligible vault and returns its opaque token and initial revision. */
+		put: method(obj({ thing: str(), workspace: str(), value: SecretBytes }), SecretWrite),
 		/** Returns a fresh copy of the bytes and current revision only when `token` is bound to `thing`. */
 		get: method(obj({ thing: str(), token: SecretToken }), obj({ value: SecretBytes, revision: Revision })),
 		/** Replaces the bytes without moving their vault binding and returns the new revision. */

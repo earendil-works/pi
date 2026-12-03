@@ -1,5 +1,5 @@
-// The providers plugin's server-side contract: the model providers' store (`ModelProviderStore`: each one's credential
-// until the vault, its account's model ids, the refresh lease, its request auth), the sign-in flows (`CredentialFlows`,
+// The providers plugin's server-side contract: the model providers' store (`ModelProviderStore`: each one's opaque Secrets
+// token and revision, its account's model ids, the refresh lease, its request auth), the sign-in flows (`CredentialFlows`,
 // a registry: one entry per flow) and the people's attempts (`CredentialSignIns`, one object per person), pi-ai's
 // providers the built-in kinds sign in with, each loaded at its first use (`ModelProviderTypes`, this plugin's own
 // registry), one model provider's
@@ -50,39 +50,48 @@ export const ModelProviderRow = obj({
 /** A model provider as its many holders read it (see `ModelProviderRow`). */
 export type ModelProviderRow = Static<typeof ModelProviderRow>;
 
-/** What a write that holds a credential's version may change of its row. */
+/** Provider metadata that may be updated while the row remains at the Secrets revision the writer read. */
 export const ProviderChange = obj({
+	method: opt(SignInMethod),
 	holder: opt(str()),
 	failedAt: opt(int()),
-	credential: opt(unknown()),
 	models: opt(union([arr(str()), nul()])),
-	version: opt(str()),
 });
 
-/** What a write that holds a credential's version may change of its row (see `ProviderChange`). */
+/** A conditional provider metadata update (see `ProviderChange`). */
 export type ProviderChange = Static<typeof ProviderChange>;
 
 /**
- * Every model provider of a built-in kind, keyed by its thing's id: its credential (pi-ai's, until the vault), its
- * account's model ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
+ * Every model provider of a built-in kind, keyed by its thing's id: its Secrets token and revision, its account's model
+ * ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = local("providers.model-providers", {
 	version: 1,
 	params: {},
 	members: {
-		/** Model provider `thing`'s row, without its credential. */
+		/** Model provider `thing`'s row, without its Secrets token or revision. */
 		rows: queries(ModelProviderRow, { one: obj({ thing: str() }) }),
-		/** Stores a new model provider's credential (refused for a thing that has one). */
-		create: method(obj({ thing: str(), provider: str(), credential: unknown() })),
+		/** Stores a new model provider's credential in the vault selected for its workspace. */
+		create: method(obj({ thing: str(), workspace: str(), provider: str(), credential: unknown() })),
 		/** Replaces a model provider's credential, of the same provider (a sign-in again; another account allowed). */
 		replace: method(obj({ thing: str(), provider: str(), credential: unknown() })),
 		/** Removes a model provider's row. Safe to repeat. */
 		remove: method(obj({ thing: str() })),
 		/** One request's auth for model provider `thing`, refreshed here when it expired (one refresh at a time). */
 		authorize: method(obj({ thing: str() }), RequestAuth),
-		/** Changes model provider `thing`'s row while its credential is still of `version` (a refresh's late write). */
-		settle: method(obj({ thing: str(), version: str(), change: ProviderChange })),
+		/** Changes model provider `thing`'s metadata while its row is still at `expectedRevision`. */
+		settle: method(obj({ thing: str(), expectedRevision: str(), change: ProviderChange })),
+		/** Settles metadata for a credential write already committed as `revision` in Secrets. */
+		settleCredential: method(
+			obj({
+				kind: oneOf("signIn", "refresh"),
+				thing: str(),
+				expectedRevision: str(),
+				revision: str(),
+				change: ProviderChange,
+			}),
+		),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), str()),
 	},

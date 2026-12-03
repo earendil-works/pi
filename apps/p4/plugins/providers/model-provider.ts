@@ -1,9 +1,8 @@
 // A built-in model provider kind on the server (`serveBuiltInKind`): the kind's object over the model providers' store
 // (`info` from its row and its account, `authorize` under Use, `signInAgain` under Manage) and its hooks: `making`
-// adopts the maker's own finished sign-in of the kind's flow and stores its credential before the commit that makes
-// the thing; `deleted` removes the row (a refused make, the last unlink). A thing learns what it is from its attempt's
-// flow, never from a data field: each kind's hooks close over its pi-ai provider's id, the provider
-// itself loaded where it is used (the store, the account).
+// adopts the maker's own finished sign-in and stores its credential through Secrets before the make commits. A thing
+// learns what it is from its attempt's flow, never from a data field: each kind's hooks close over its pi-ai provider's id, the
+// provider itself loaded where it is used (the store, the account).
 
 import {
 	type Ctx,
@@ -43,12 +42,15 @@ export function serveBuiltInKind(
 				},
 			};
 		},
-		/** The maker's own finished sign-in, once: its credential stored before the commit that makes the thing. */
-		making: async ({ thing, input, by }, ctx) => {
+		/** Stores the adopted credential through Secrets, selecting its vault from the workspace. */
+		making: async ({ thing, workspace, input, by }, ctx) => {
 			const credential = await adopted(Kind.name, by, input.attempt, ctx);
-			await (await ctx.get(ModelProviderStore, {})).create({ thing, provider: provider.id, credential }, ctx);
+			await (await ctx.get(ModelProviderStore, {})).create(
+				{ thing, workspace, provider: provider.id, credential },
+				ctx,
+			);
 		},
-		/** Its credential goes with it (a refused make, the last unlink). `remove` is safe to repeat. */
+		/** Removes Provider-owned metadata; the credential follows the Thing's lifecycle. */
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(ModelProviderStore, {})).remove({ thing }, ctx);
 		},

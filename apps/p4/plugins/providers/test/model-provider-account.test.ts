@@ -67,11 +67,12 @@ describe("the account", () => {
 			],
 		);
 		const store = await s.host.get(ModelProviderStore, {}, context);
-		await store.create({ thing: "t1", provider: "test-gated", credential: KEY }, context);
+		const thing = await s.thing();
+		await store.create({ thing, workspace: s.pi, provider: "test-gated", credential: KEY }, context);
 		const before = loads;
 		gate = open.promise;
 		let account: unknown;
-		const read = s.host.get(ModelProviderAccount, { thing: "t1", provider: "test-gated" }, context).then((ref) => {
+		const read = s.host.get(ModelProviderAccount, { thing, provider: "test-gated" }, context).then((ref) => {
 			account = ref.account.value;
 		});
 		await turns();
@@ -95,12 +96,13 @@ describe("the account", () => {
 			{ flow: "test.other", provider: other },
 		]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
-		await store.create({ thing: "t1", provider: "test-gated", credential: KEY }, context);
-		const read = async (thing: string, of: string) =>
-			(await s!.host.get(ModelProviderAccount, { thing, provider: of }, context)).account.value;
-		assert.equal(await read("t2", "test-gated"), null);
-		assert.equal(await read("t1", "test-other"), null);
-		assert.notEqual(await read("t1", "test-gated"), null);
+		const thing = await s.thing();
+		await store.create({ thing, workspace: s.pi, provider: "test-gated", credential: KEY }, context);
+		const read = async (id: string, of: string) =>
+			(await s!.host.get(ModelProviderAccount, { thing: id, provider: of }, context)).account.value;
+		assert.equal(await read("no-row", "test-gated"), null);
+		assert.equal(await read(thing, "test-other"), null);
+		assert.notEqual(await read(thing, "test-gated"), null);
 	});
 
 	it("copies no model outside its cut, and shares its provider's definitions with the other accounts", async () => {
@@ -124,10 +126,12 @@ describe("the account", () => {
 		};
 		s = await providersServer([{ flow: "test.counted", provider: counted }]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
-		await store.create({ thing: "t1", provider: "test-counted", credential: KEY }, context);
-		await store.create({ thing: "t2", provider: "test-counted", credential: KEY }, context);
+		const things = [await s.thing(), await s.thing()];
+		for (const thing of things) {
+			await store.create({ thing, workspace: s.pi, provider: "test-counted", credential: KEY }, context);
+		}
 		const [one, two] = await Promise.all(
-			["t1", "t2"].map(
+			things.map(
 				async (thing) =>
 					(await s!.host.get(ModelProviderAccount, { thing, provider: "test-counted" }, context)).account.value,
 			),
@@ -158,9 +162,10 @@ describe("the account", () => {
 		});
 		s = await providersServer([{ flow: "test.counted", provider: counted }], [other()]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
-		await store.create({ thing: "t1", provider: "test-counted", credential: KEY }, context);
+		const thing = await s.thing();
+		await store.create({ thing, workspace: s.pi, provider: "test-counted", credential: KEY }, context);
 		await s.host.root(async (ctx) => {
-			const account = await ctx.get(ModelProviderAccount, { thing: "t1", provider: "test-counted" });
+			const account = await ctx.get(ModelProviderAccount, { thing, provider: "test-counted" });
 			assert.notEqual(account.account.value, null);
 			const before = catalogs;
 			await s!.w.reload("test-other", context, other().facet);
@@ -172,9 +177,10 @@ describe("the account", () => {
 	it("lets its provider's shared models go with the registry's entry", async () => {
 		s = await providersServer([{ flow: "test.gated", provider }]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
-		await store.create({ thing: "t1", provider: "test-gated", credential: KEY }, context);
+		const thing = await s.thing();
+		await store.create({ thing, workspace: s.pi, provider: "test-gated", credential: KEY }, context);
 		const kept = await s.host.root(async (ctx) => {
-			const account = await ctx.get(ModelProviderAccount, { thing: "t1", provider: "test-gated" });
+			const account = await ctx.get(ModelProviderAccount, { thing, provider: "test-gated" });
 			return new WeakRef(account.account.value!.infos[0]!);
 		}, context);
 		await s.close();

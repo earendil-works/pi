@@ -266,7 +266,7 @@ function secretMakingPlugin(
 				implement: () => ({}),
 				making: async ({ thing, workspace }, context) => {
 					const secrets = await context.get(Secrets, {});
-					const token = await secrets.put({ thing, workspace, value: FIRST }, context);
+					const { token } = await secrets.put({ thing, workspace, value: FIRST }, context);
 					await afterPut(thing, token);
 				},
 				deleted,
@@ -456,7 +456,7 @@ describe("Secrets operations", () => {
 	it("round trips bytes, revisions and removal without exposing another Thing's token", async (t) => {
 		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
 		const other = await things.make({ kind: Board.name, workspace, name: "Other", input: {}, by: BY }, context);
-		const token = await secrets.put({ thing, workspace, value: FIRST }, context);
+		const { token, revision: initialRevision } = await secrets.put({ thing, workspace, value: FIRST }, context);
 		const tokenHash = hashToken(token);
 		const binding = (await thingSecrets.secrets.one.page({ tokenHash, thing }, 1, context)).items[0]!;
 		// Things retains lifecycle authority and routing metadata, never the plaintext or opaque token.
@@ -474,6 +474,7 @@ describe("Secrets operations", () => {
 		probe.rotate("key-2");
 		// Rotation does not reinterpret existing ciphertext: reads request its retained version, while replacement uses active.
 		const revision = await readValue(secrets, thing, token, FIRST);
+		assert.equal(revision, initialRevision, "put returned the wrong initial revision");
 		const next = await secrets.replace({ thing, token, value: SECOND, expectedRevision: revision }, context);
 		assert.ok(next !== revision, "replacement reused its revision");
 		assert.ok((await readValue(secrets, thing, token, SECOND)) === next, "replacement returned the wrong revision");
@@ -531,7 +532,7 @@ describe("Secrets operations", () => {
 	for (const winner of ["conditional", "unconditional"] as const) {
 		it(`keeps the ${winner} winner when an older conditional replacement finishes later`, async (t) => {
 			const { probe, secrets, workspace, thing } = await setup(t);
-			const token = await secrets.put({ thing, workspace, value: FIRST }, context);
+			const { token } = await secrets.put({ thing, workspace, value: FIRST }, context);
 			const revision = await readValue(secrets, thing, token, FIRST);
 			const pause = probe.pauseNextActive();
 			const stale = secrets.replace({ thing, token, value: FIRST, expectedRevision: revision }, context);
@@ -564,7 +565,7 @@ describe("Secrets operations", () => {
 			await pause.started;
 			const nearer = await makeVault(workspace);
 			pause.release();
-			const token = await putting;
+			const { token } = await putting;
 			const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(token), thing }, 1, context))
 				.items[0]!;
 			assert.ok(binding.vault === nearer, "retry kept the stale vault");
@@ -625,7 +626,7 @@ describe("Secrets operations", () => {
 
 	it("does not fall back when the recorded vault key or backend is unavailable, but still removes locally", async (t) => {
 		const { running, probe, secrets, thingSecrets, workspace, thing } = await setup(t);
-		const token = await secrets.put({ thing, workspace, value: FIRST }, context);
+		const { token } = await secrets.put({ thing, workspace, value: FIRST }, context);
 		const tokenHash = hashToken(token);
 		probe.forget("key-1");
 		await refused(secrets.get({ thing, token }, context), "key_missing");
@@ -659,7 +660,7 @@ describe("Secrets operations", () => {
 	it("cleans every page of a deleted Thing without ciphertext, retained keys or a live vault backend", async (t) => {
 		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
 		HOOKS.length = 0;
-		const missingToken = await secrets.put({ thing, workspace, value: FIRST }, context);
+		const { token: missingToken } = await secrets.put({ thing, workspace, value: FIRST }, context);
 		for (let i = 0; i < 50; i++) await secrets.put({ thing, workspace, value: SECOND }, context);
 		const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(missingToken), thing }, 1, context))
 			.items[0]!;
