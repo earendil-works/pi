@@ -755,7 +755,7 @@ export function SettingsScreen({ level }: { level: string }) {
   const of = { level, rows, kinds, makes, ws };
   return (
     <>
-      <Button onClick={() => host.openTarget({ kind: "workspace", workspace: level }, "settings")}>
+      <Button onClick={() => host.openTarget({ kind: "workspace", workspace: level }, { kind: "settings" })}>
         {t("allSettings")}
       </Button>
       <AppliesHere {...of} />      {/* the effective thing of each kind that stacks nearest */}

@@ -2,7 +2,7 @@
 // settings screen of the level the main area shows, in the app's piece (`-/~settings`, a history entry: Back returns),
 // never the base's Settings face (the screen's "All settings" leads there); the app provides how to open it
 // (`SettingsOpener`), so every screen of the main area draws the same gear. A thing the app hosts has no level screen:
-// its gear opens the thing's own Settings face (`openTarget(target, "settings")`).
+// its gear opens the thing's own Settings face (`openTarget(target, { kind: "settings" })`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { SettingsIcon, type Target, useMessages, useViewHost } from "@earendil-works/p4/v1/web";
@@ -35,7 +35,7 @@ export function ThingSettingsGear({ target }: { readonly target: Extract<Target,
 		<IconButton
 			aria-label={t("settings")}
 			data-coding-thing-settings={target.thing}
-			onClick={() => host.openTarget(target, "settings")}
+			onClick={() => host.openTarget(target, { kind: "settings" })}
 		>
 			<SettingsIcon />
 		</IconButton>

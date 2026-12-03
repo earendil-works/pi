@@ -888,7 +888,7 @@ const above = useManagedThings(level, { from: "above" });
 - A fixed thing (a project's Defaults) offers no "Use inherited".
 - The screen's title reads the level's `info` in a component of its own: `info` changes with every activity report,
   and the lists shouldn't re-render with it.
-- A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, "settings")`.
+- A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, { kind: "settings" })`.
 
 See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
 [§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`); tutorial [ch12](tutorial/12-an-app.md).

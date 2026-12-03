@@ -276,8 +276,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a hosted thing's gear opens its own Settings face",
 		file: `${C}/settings-gear.tsx`,
-		find: 'host.openTarget(target, "settings")',
-		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, "settings")',
+		find: 'host.openTarget(target, { kind: "settings" })',
+		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, { kind: "settings" })',
 		tests: SCREEN,
 	},
 	{
@@ -402,7 +402,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "All settings opens the level's Settings face",
 		file: `${C}/settings-screen.tsx`,
-		find: 'host.openTarget({ kind: "workspace", workspace: level }, "settings")',
+		find: 'host.openTarget({ kind: "workspace", workspace: level }, { kind: "settings" })',
 		replace: 'host.openTarget({ kind: "workspace", workspace: level })',
 		tests: SCREEN,
 	},

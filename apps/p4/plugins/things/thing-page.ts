@@ -304,7 +304,9 @@ function holding<K extends AnyKind, R>(
 	follow?: Follow<K["contract"]>,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
-		return useHeldDraw(Kind, workspace, thing, follow, (ref) => createElement(View, { workspace, thing, ref, route }));
+		return useHeldDraw(Kind, workspace, thing, follow, (ref) =>
+			createElement(View, { workspace, thing, ref, route }),
+		);
 	};
 }
 

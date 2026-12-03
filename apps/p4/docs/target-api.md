@@ -2979,7 +2979,7 @@ Pi
   coding app's gears open its settings screen of that level in its piece
   (`/w/<pi>/…/<deploy-fix>/-/~settings?app=coding.app`, a history entry, Back returns; "Flat settings screens", below),
   whose "All settings" opens the base's Settings face; a thing the app hosts has no level screen, and its gear opens the
-  thing's own Settings face (`useViewHost().openTarget(target, "settings")`).
+  thing's own Settings face (`useViewHost().openTarget(target, { kind: "settings" })`).
 - **Super Admin** draws an app the same way, unanchored (the global app `admin.app`, section 21); inside its tabs no
   app is applied.
 

@@ -72,7 +72,7 @@ export function SettingsScreen({ level }: { readonly level: string }) {
 				<Button
 					data-coding-all-settings=""
 					hierarchy="secondary"
-					onClick={() => host.openTarget({ kind: "workspace", workspace: level }, "settings")}
+					onClick={() => host.openTarget({ kind: "workspace", workspace: level }, { kind: "settings" })}
 				>
 					{t("allSettings")}
 				</Button>
