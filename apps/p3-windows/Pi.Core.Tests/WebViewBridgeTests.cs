@@ -73,7 +73,7 @@ public sealed class WebViewBridgeTests
 	public void ScriptsRunOneAfterTheOtherInTheOrderSentAlsoAfterAFailure() => TestThread.Run(thread =>
 	{
 		SignIn();
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(1, new CssPoint(10, 10));
 		bridge.Update(Wider);
 		thread.Drain();
@@ -100,7 +100,7 @@ public sealed class WebViewBridgeTests
 		// download that started and ended while it waited, and its own failure was taken for an abort.
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1" }, Ran, "the hello waits behind the pointer");
 		navigations = 2;
@@ -123,7 +123,7 @@ public sealed class WebViewBridgeTests
 		{
 			navigations = 3;
 			refuseAtOnce = (new InvalidOperationException("refused"), throws);
-			bridge.Hello(bridge.TakeNumber()!.Value);
+			bridge.Hello();
 			navigations = 4;
 			thread.Drain();
 			var (called, failed) = observed[^1].Stamped!();
@@ -146,7 +146,7 @@ public sealed class WebViewBridgeTests
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
 		bridge.Pointer(2, new CssPoint(11, 10));
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(3, new CssPoint(12, 10));
 		bridge.Pointer(4, null);
 		thread.Drain();
@@ -217,7 +217,7 @@ public sealed class WebViewBridgeTests
 		thread.Drain();
 		Assert.IsFalse(observed[1].Sent.IsCompletedSuccessfully);
 		Assert.IsTrue(observed[1].Latest!(), "pointer 2: the latest");
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(3, null);
 		Assert.IsNull(observed[2].Latest, "the hello: the model's");
 	});
@@ -229,7 +229,7 @@ public sealed class WebViewBridgeTests
 		// waiting pointer took the next sign-in's origin.
 		SignIn();
 		bridge.Pointer(1, new CssPoint(10, 10));
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		bridge.Pointer(2, new CssPoint(11, 10));
 		// Signed out and in again, to the same Pi.
 		bridge.Trust(null);
@@ -240,7 +240,7 @@ public sealed class WebViewBridgeTests
 		Assert.IsTrue(observed[1].Sent.IsCompletedSuccessfully, "the hello: nowhere to fail");
 		// What this sign-in sends goes, a pointer first: the place the one before held is no more.
 		bridge.Pointer(3, null);
-		bridge.Hello(bridge.TakeNumber()!.Value);
+		bridge.Hello();
 		thread.Drain();
 		runs[1].Done.SetResult();
 		thread.Drain();
@@ -250,23 +250,26 @@ public sealed class WebViewBridgeTests
 	[TestMethod]
 	public void NumbersGrowWithEachHelloAndChangeAndNeverStartAgain() => TestThread.Run(thread =>
 	{
-		Assert.IsNull(bridge.TakeNumber(), "no values");
+		Assert.IsNull(bridge.Hello(), "no values");
 		bridge.Update(Values);
-		Assert.IsNull(bridge.TakeNumber(), "no Pi trusted");
+		Assert.IsNull(bridge.Hello(), "no Pi trusted");
 		bridge.Trust(Pi);
-		Assert.AreEqual(1, bridge.TakeNumber());
+		Assert.AreEqual(1, bridge.Hello());
+		thread.Drain();
+		runs[0].Done.SetResult();
+		thread.Drain();
 		bridge.Update(Wider);
+		thread.Drain();
+		runs[1].Done.SetResult();
+		thread.Drain();
 		// Signed out: nothing sent, no number; signed in again, the numbers go on.
 		bridge.Trust(null);
 		bridge.Update(Values);
 		bridge.Pointer(1, null);
-		Assert.IsNull(bridge.TakeNumber());
+		Assert.IsNull(bridge.Hello());
 		bridge.Trust(Pi);
-		bridge.Hello(bridge.TakeNumber()!.Value);
-		foreach (var run in runs.ToList()) run.Done.SetResult();
+		Assert.AreEqual(3, bridge.Hello());
 		thread.Drain();
-		foreach (var run in runs.ToList()) run.Done.TrySetResult();
-		thread.Drain();
-		CollectionAssert.AreEqual(new[] { "values 2", "hello 3" }, Ran);
+		CollectionAssert.AreEqual(new[] { "hello 1", "values 2", "hello 3" }, Ran);
 	});
 }

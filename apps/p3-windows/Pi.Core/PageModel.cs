@@ -320,8 +320,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			case RetryAsk.Replace:
 				SendHello();
 				break;
-			case RetryAsk.Retry when Say() is { } number:
-				retry = RetryStates.Next(retry, new RetryEvent.RetrySent(number), Now).State;
+			case RetryAsk.Retry:
+				if (Say() is { } number) retry = RetryStates.Next(retry, new RetryEvent.RetrySent(number), Now).State;
 				break;
 		}
 	}

@@ -3,10 +3,10 @@
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
 // version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
 // scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered
-// after each event, and which `hello` and `values` the app sends, by number (the pointer wired as PageHost wires it,
-// given again at each hello, its scripts in the same chain; the traces read none of them). The cases' host messages are
-// the page's to read (the app reads none), and its route keys the host's that speaks `route` (the app drops a route
-// once it fits).
+// after each event, and which `hello` and `values` the app sends, by number (the pointer wired through PageLink, as in
+// PageHost, given again at each hello, its scripts in the same chain; the traces read none of them). The cases' host
+// messages are the page's to read (the app reads none), and its route keys the host's that speaks `route` (the app
+// drops a route once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
 // model gets there as the app does: it signs in, is measured and loads the owner link, whose document commits; the
@@ -157,10 +157,23 @@ public sealed class ConformanceTests
 		/// <summary>The values of a window as wide as <see cref="width"/>.</summary>
 		SafeAreas Values() => SafeAreas.Measure(width, new CaptionBar(48, 0, 138));
 
-		/// <summary>Runs a script the bridge sent: its hellos and values recorded, pointers left out.</summary>
+		/// <summary>
+		/// Runs a script the bridge sent: its hellos and values recorded, pointers left out. One it cannot read is a
+		/// failure recorded here: a pointer's failure would go to the pointer, not to the link's sink (Astra, the fix
+		/// review of round 10).
+		/// </summary>
 		Task Run(string script)
 		{
-			string message = Scripts.Sent(script);
+			string message;
+			try
+			{
+				message = Scripts.Sent(script);
+			}
+			catch (Exception error)
+			{
+				Failures.Add($"a script the trace cannot read: {error.Message}");
+				return Task.CompletedTask;
+			}
 			if (!message.StartsWith("pointer ", StringComparison.Ordinal)) sent.Add(message);
 			return Task.CompletedTask;
 		}

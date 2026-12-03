@@ -99,13 +99,13 @@ public sealed class WindowStateTests
 	/// <summary>
 	/// A navigation ended while another may still commit (a replaced one's end, or the latest's before it).
 	/// </summary>
-	static readonly WindowEvent Replaced = new WindowEvent.NavigationEnded(Settled: false);
+	static readonly WindowEvent EndedUnsettled = new WindowEvent.NavigationEnded(Settled: false);
 
 	/// <summary>A document of the Pi, and no navigation may still commit (the latest's, as a rule).</summary>
-	static readonly WindowEvent LatestsDocument = new WindowEvent.Committed(PiDocument: true, Settled: true);
+	static readonly WindowEvent DocumentSettled = new WindowEvent.Committed(PiDocument: true, Settled: true);
 
 	/// <summary>A document of the Pi while another navigation may still commit (a replaced one's, as a rule).</summary>
-	static readonly WindowEvent ReplacedsDocument = new WindowEvent.Committed(PiDocument: true, Settled: false);
+	static readonly WindowEvent DocumentUnsettled = new WindowEvent.Committed(PiDocument: true, Settled: false);
 
 	/// <summary>
 	/// WebView2's error page or an <c>about:</c> page while another navigation may still commit.
@@ -147,10 +147,10 @@ public sealed class WindowStateTests
 			Loading(null, navigating: true, document: false), Loading(3, navigating: true, readyMeanwhile: true),
 			Shown(), Shown(navigating: true), Loading(2),
 		];
-		foreach (var state in states) AssertNext(state, LatestsDocument, Loading(null), Hello);
+		foreach (var state in states) AssertNext(state, DocumentSettled, Loading(null), Hello);
 		// The document of a sign-in given up, or an `about:` page before the sign-in answered: the window keeps signing
 		// in, and nothing is asked.
-		foreach (var state in BeforeADocument) AssertNext(state, LatestsDocument, state, Nothing);
+		foreach (var state in BeforeADocument) AssertNext(state, DocumentSettled, state, Nothing);
 	}
 
 	[TestMethod]
@@ -158,7 +158,7 @@ public sealed class WindowStateTests
 	{
 		// Another navigation may still commit (the latest, or a replaced one): its commit or end decides; a ready kept is
 		// dropped. Asked all the same: a document of the Pi that stays answers it.
-		foreach (var (commit, document) in new[] { (ReplacedsDocument, true), (ErrorPage, false) })
+		foreach (var (commit, document) in new[] { (DocumentUnsettled, true), (ErrorPage, false) })
 		{
 			AssertNext(Loading(3, navigating: true, readyMeanwhile: true), commit,
 				Loading(null, navigating: true, document: document), Hello);
@@ -172,7 +172,7 @@ public sealed class WindowStateTests
 		// An `about:` page with no navigation that may still commit: no document of the Pi, and the wait is over.
 		AssertNext(Loading(null, navigating: true), new WindowEvent.Committed(PiDocument: false, Settled: true),
 			Loading(null, document: false), Hello);
-		foreach (var (state, _, _) in Table) AssertNext(state, Replaced, state, Nothing);
+		foreach (var (state, _, _) in Table) AssertNext(state, EndedUnsettled, state, Nothing);
 	}
 
 	[TestMethod]
@@ -182,7 +182,7 @@ public sealed class WindowStateTests
 		var state = WindowStates.Next(Measuring, new WindowEvent.Measured()).State;
 		Assert.IsFalse(((WindowState.Loading)state).Document);
 		// Astra, review of the migration, round 2: one an earlier sign-in's navigation commits since is the Pi's too.
-		state = WindowStates.Next(state, ReplacedsDocument).State;
+		state = WindowStates.Next(state, DocumentUnsettled).State;
 		Assert.IsTrue(((WindowState.Loading)state).Document);
 		state = WindowStates.Next(state, ErrorPage).State;
 		Assert.IsFalse(((WindowState.Loading)state).Document, "an error page or an about: page never answers");
@@ -260,7 +260,7 @@ public sealed class WindowStateTests
 		AssertNext(kept, Ended, Shown(), Nothing);
 		// Another navigation may still commit (the latest, or a replaced one after the latest ended as a download): the
 		// ready stays kept (Astra, review of the migration, round 10: the cover lifted, and rose again at its commit).
-		AssertNext(kept, Replaced, kept, Nothing, "another navigation may still commit");
+		AssertNext(kept, EndedUnsettled, kept, Nothing, "another navigation may still commit");
 		// A navigation replacing the one under way keeps it: the page answers a hello once only (Astra, Fable, review of
 		// the state machine: it stayed covered for good).
 		AssertNext(kept, Started, kept, Nothing);
@@ -339,7 +339,7 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void OnlyTheLatestNavigationOfThisSignInCountsAndAFailureOfTheOneThatCommittedCutsTheDocumentOff()
+	public void NavigationsSettleOnceNoneMayStillCommitAndAFailureOfTheOneThatCommittedCutsTheDocumentOff()
 	{
 		var ids = new NavigationIds();
 		Assert.IsFalse(ids.Settled, "none started: the owner link's still to come");
@@ -385,7 +385,6 @@ public sealed class WindowStateTests
 		ids.Failed(3);
 		Assert.IsFalse(ids.LatestUnreachable, "3 is an earlier sign-in's");
 		Assert.IsFalse(ids.DocumentCutOff);
-		Assert.IsFalse(ids.LatestUnreachable);
 	}
 
 	[TestMethod]

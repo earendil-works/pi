@@ -2,9 +2,9 @@
 // without WebView2: it runs each script through the web view's runner (`Pi/PageHost.cs` gives it WebView2's
 // `ExecuteScriptAsync`). It numbers the values it sends: the number grows with each `hello` and `values` and never
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
-// Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
-// first (`TakeNumber`) so the window's model knows the `hello`'s number before its script is sent. A change goes to the
-// document there now as `values`. Each script with values is stamped (PageModel's `Stamp`) when its turn comes, right
+// Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, which
+// it returns (PageLink tells the pointer, the model the state machine). A change goes to the document there now as
+// `values`. Each script with values is stamped (PageModel's `Stamp`) when its turn comes, right
 // before WebView2 is called, and again when it failed, as soon as this thread can know: a navigation that started only
 // while it waited behind another script, or only after it failed, did not abort it.
 //
@@ -84,19 +84,25 @@ public sealed class WebViewBridge(
 	}
 
 	/// <summary>
-	/// Numbers the current values anew: the number, none before any values or while signed out. The next send carries
-	/// it (a change, or a <c>hello</c>: <see cref="Hello"/>).
+	/// Numbers the current values anew: the number, none before any values or while signed out. The send it is taken
+	/// for carries it (a change, or a <c>hello</c>).
 	/// </summary>
-	public long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
+	long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
 
 	/// <summary>The number taken last (0: none yet).</summary>
 	public long LatestNumber => sequence;
 
 	/// <summary>
-	/// Sends the document there the app's <c>hello</c>: the current values with <paramref name="number"/>, taken from
-	/// <see cref="TakeNumber"/> in this turn. The document's ready with that number or a later one answers it.
+	/// Sends the document there the app's <c>hello</c>: the current values with a new number, which it returns; none
+	/// before any values or while signed out (nothing sent). The document's ready with that number or a later one
+	/// answers it.
 	/// </summary>
-	public void Hello(long number) => Send(HostBridge.Hello(areas!, number, origin!), number);
+	public long? Hello()
+	{
+		if (TakeNumber() is not { } number) return null;
+		Send(HostBridge.Hello(areas!, number, origin!), number);
+		return number;
+	}
 
 	/// <summary>
 	/// Gives the page the pointer numbered <paramref name="ask"/> at <paramref name="at"/> (none: it left the area), in

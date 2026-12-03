@@ -1233,16 +1233,17 @@ public sealed class PageModelTests
 	[TestMethod]
 	public void ARedirectIsNoNewNavigation()
 	{
-		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, the Polish review).
+		// Navigation 1 is replaced by 2, then redirected: WebView2 raises it with 1's id (Astra, the Polish review). 2 is
+		// still the latest: its failure as if the Pi were gone, with no document, signs in once 1 ended too (Astra, the
+		// fix review of round 10: the test no longer told a redirect taken for a new navigation).
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		var redirect = new NavigationCause(UserInitiated: false, Redirected: true);
 		Assert.AreEqual(new Navigation.Allow(), model.NavigationStarting(1, LinkOf(5).ToString(), redirect));
-		model.ContentLoading(2, errorPage: false, PiPage);
-		// The redirect did not start a navigation of its own: 1 may still commit as it was.
-		Assert.AreEqual(Loading(view.Sequence, navigating: true), model.State, "1 may still commit");
+		model.NavigationCompleted(2, unreachable: true);
+		Assert.AreEqual(1, channel.Asked, "1 may still commit");
 		model.NavigationCompleted(1, unreachable: false);
-		Assert.AreEqual(Loading(view.Sequence), model.State);
+		Assert.AreEqual(2, channel.Asked, "2, the latest, failed: signed in again");
 	}
 
 	[TestMethod]

@@ -53,8 +53,7 @@ public sealed class PageLink
 	/// </summary>
 	public long? SendHello()
 	{
-		if (bridge.TakeNumber() is not { } number) return null;
-		bridge.Hello(number);
+		if (bridge.Hello() is not { } number) return null;
 		pointer.Hello(number);
 		return number;
 	}
