@@ -2,10 +2,11 @@
 // (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
 // prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app the app is
 // kept for a target at or below a root of its kind, no choice named above it; outside no choice is written and the page
-// host resolves it in place; a newer call drops a pending one, and so does Back (its late answer moves nothing), also
-// Back from a sheet over the same screen that asked it; a denied target shows "Not available" in place, with no history
-// move, until the next move to another screen, and Back or Forward to its entry shows the page again; `useOpenWorkspace` keeps no app, and a workspace denied or gone shows
-// "Not available" in place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// host resolves it in place; a newer call drops a pending one, and so do Back (its late answer moves nothing), Back
+// from a sheet over the same screen that asked it, and any first departure from its entry, even when the page comes
+// back to it; a denied target shows "Not available" in place, with no history move, until the next move to another
+// screen, and Back or Forward to its entry shows the page again; `useOpenWorkspace` keeps no app, and a workspace
+// denied or gone shows "Not available" in place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -205,6 +206,37 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 				throw new Error("the dropped open's Locate was never released");
 			});
 			// Two frames: whatever the answer would have done is done.
+			await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
+		});
+	});
+
+	// Astra, coding round-1 recheck: leaving the entry and coming back to it before the answer still drops the open.
+	it("drops a pending open at the first departure from its entry, also when the page comes back to it", async () => {
+		await paging("anna", async (page, { pi, A, C, N }) => {
+			await recordFrames(page);
+			const start = pathTo([pi, A, C], "?app=test-app.app");
+			await page.open(start);
+			await page.browser.wait(HAS_APP);
+			await gateFrames(page, "things.locate");
+			await page.browser.type("[data-open-id]", N);
+			await page.browser.click("[data-open-target]");
+			await gatedFrames(page);
+			const [pending] = await heldFrames(page);
+			if (pending?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
+			// A sheet over the same screen: another entry; Back returns to the open's own entry.
+			await page.browser.click("[data-probe-sheet-open]");
+			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
+			await page.browser.back();
+			await page.browser.wait(`document.querySelector("[data-probe-sheet]") === null`);
+			await at(page, start);
+			await releaseFrames(page);
+			await eventually(
+				() => sentFrames(page),
+				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === pending.id),
+			).catch(() => {
+				throw new Error("the dropped open's Locate was never released");
+			});
 			await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
 		});
