@@ -25,6 +25,23 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
+	it("leaves Pi to the view order without ?app= (no Super Admin view on Pi any more) (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open(`/w/${world.pi}`);
+			await page.browser.wait(`location.pathname + location.search !== "/w/${world.pi}"`);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-admin-app]")`), null);
+			assert.doesNotMatch(await page.browser.evaluate<string>("location.search"), /app=admin\.app/);
+		});
+	});
+
+	it("falls back to no tab, in place, from a malformed piece (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page) => {
+			await page.open("/-/nonsense~x?app=admin.app");
+			await at(page, "/?app=admin.app");
+			await shows(page, "[data-admin-app='desktop']");
+		});
+	});
+
 	it("opened on a path, opens the path's nodes and the focus's tab in place (desktop)", async () => {
 		await adminPage(
 			"anna",

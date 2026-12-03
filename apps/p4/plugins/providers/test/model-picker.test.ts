@@ -27,7 +27,8 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 		const phone = look.viewport === PHONE;
 		it(`picks a model, searching, with a thinking level for a reasoning model (${phone ? "phone" : "desktop"}, ${look.colorScheme})`, async () => {
 			const page = await openPage(
-				{ plugins: [PICKER_PAGE], as: { kind: "person", id: "ann", name: "Ann" }, ...look },
+				// Super Admin left out: home draws the picker page, the tests' one global app.
+				{ plugins: [PICKER_PAGE], leaveOut: ["admin"], as: { kind: "person", id: "ann", name: "Ann" }, ...look },
 				context,
 			);
 			try {

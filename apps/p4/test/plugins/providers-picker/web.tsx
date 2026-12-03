@@ -1,8 +1,8 @@
 // The model picker's page for its browser tests (test code): a global app with pickers in each state, on fixed rows: one
 // to choose with (its choice shown beside it), one read-only, one loading, one with no models, one whose value is not
-// offered. It is the only global app the tests load, so home draws it. With `localStorage`'s
-// `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer: `useNewSessionModels`
-// of the workspace from two components, and `useSessionModels` of the session.
+// offered. It is the only global app the tests load (they leave Super Admin out), so home draws it. With
+// `localStorage`'s `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer:
+// `useNewSessionModels` of the workspace from two components, and `useSessionModels` of the session.
 
 import { defineFacet, defineMessages, type ModelChoice, Translations } from "@earendil-works/p4/v1";
 import { appView, FolderIcon, ModelPicker, useNewSessionModels, useSessionModels } from "@earendil-works/p4/v1/web";
