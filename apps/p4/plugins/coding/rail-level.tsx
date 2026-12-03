@@ -1,57 +1,42 @@
-// One level of the rail (ERNDL-1277): a held workspace's `children`, whole and live: the workspaces that aren't
-// sessions as level rows by name, then its sessions by newest activity (`touchedAt`), both sorted on the page (whole
-// lists carry no sort key). A level row holds its workspace: inert (on the reader's path, not theirs) it is text,
-// expanded by itself; present, it has its fold, a link to its own screen and "+" where its `makes` offers a session,
-// its `children` followed only while expanded.
+// One level of the rail (ERNDL-1277): a level's `children` as the app's frame holds them (`rail-tree.tsx`): the
+// workspaces that aren't sessions as level rows by name, then its sessions by newest activity (`touchedAt`), both
+// sorted on the page (whole lists carry no sort key). A level row inert for the reader (on their path, not theirs) is
+// text, expanded by itself; a present one has its fold, a link to its own screen and "+" where its `makes` offers a
+// session, its rows below while expanded.
 
 import { IconButton, SideNavigation } from "@earendil-works/elanor-react";
-import type { Workspace } from "@earendil-works/p4/v1";
 import { mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
-import {
-	AddIcon,
-	compareNames,
-	ExpandLessIcon,
-	ExpandMoreIcon,
-	type ThingHold,
-	useMessages,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
-import { memo, useState } from "react";
+import { AddIcon, compareNames, ExpandLessIcon, ExpandMoreIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { memo, useMemo, useState } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { NewSession } from "./new-session.tsx";
 import { type Child, RowLink, SessionRow } from "./rail-row.tsx";
+import { type Level, useRailTree } from "./rail-tree.tsx";
 
-/** Which levels are expanded, how to fold or expand one, and the selected row (the address's workspace). */
-export type Expansion = {
-	readonly expanded: (id: string) => boolean;
-	readonly toggle: (id: string, open: boolean) => void;
-	readonly selected: string | undefined;
-};
-
-/** The rows of `workspace` (held), whose path from Pi is `ids`. */
-export function RailLevel({
-	workspace,
-	ids,
-	expansion,
-}: {
-	readonly workspace: ThingHold<typeof Workspace>;
-	readonly ids: readonly string[];
-	readonly expansion: Expansion;
-}) {
-	const children = useWatch(workspace.kind === "ready" ? workspace.ref.children : undefined);
+/** The rows of level `id`, whose path from Pi is `ids`. */
+export function RailLevel({ id, ids }: { readonly id: string; readonly ids: readonly string[] }) {
+	const { levels, expanded, toggle, selected } = useRailTree();
+	const children = levels.get(id)?.children;
 	if (children === undefined) return null;
-	const levels = children.rows.filter((row) => row.kind !== SessionWorkspace.name).sort(compareNames);
-	const sessions = children.rows.filter((row) => row.kind === SessionWorkspace.name).sort(byTouchedAtDesc);
+	const rows = children.filter((row) => row.kind !== SessionWorkspace.name).sort(compareNames);
+	const sessions = children.filter((row) => row.kind === SessionWorkspace.name).sort(byTouchedAtDesc);
 	return (
-		<SideNavigation.Root data-coding-level={ids.at(-1)}>
+		<SideNavigation.Root data-coding-level={id}>
 			<SideNavigation.List>
-				{levels.map((row) => (
-					<LevelRow expansion={expansion} ids={ids} key={row.id} row={row} />
+				{rows.map((row) => (
+					<LevelRow
+						ids={ids}
+						key={row.id}
+						level={levels.get(row.id)}
+						open={row.presence.kind === "inert" || expanded(row.id)}
+						row={row}
+						selected={row.id === selected}
+						toggle={toggle}
+					/>
 				))}
 				{sessions.map((row) => (
-					<SessionRow ids={ids} key={row.id} row={row} selected={row.id === expansion.selected} />
+					<SessionRow ids={ids} key={row.id} row={row} selected={row.id === selected} />
 				))}
 			</SideNavigation.List>
 		</SideNavigation.Root>
@@ -68,29 +53,29 @@ function touchedAt(row: Child): number {
 	return row.presence.kind === "present" ? row.presence.touchedAt : 0;
 }
 
-/**
- * A level row: its workspace held (its `makes` for "+"; its `children` followed only while expanded); text when inert
- * (always expanded), else its fold, a link to its screen and "+"; its rows below when expanded.
- */
+/** A level row: text when inert, else its fold, a link to its screen and "+"; its rows below while open. */
 const LevelRow = memo(function LevelRow({
 	row,
 	ids,
-	expansion,
+	level,
+	open,
+	selected,
+	toggle,
 }: {
 	readonly row: Child;
 	readonly ids: readonly string[];
-	readonly expansion: Expansion;
+	readonly level: Level | undefined;
+	readonly open: boolean;
+	readonly selected: boolean;
+	readonly toggle: (id: string, open: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
-	const held = useWorkspace(row.id);
-	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
 	const [making, setMaking] = useState(false);
-	const inert = row.presence.kind === "inert";
-	const open = inert || expansion.expanded(row.id);
-	const here = [...ids, row.id];
+	const here = useMemo(() => [...ids, row.id], [ids, row.id]);
+	const makes = level?.makes;
 	return (
 		<SideNavigation.Item data-coding-level-row={row.id}>
-			{inert ? (
+			{row.presence.kind === "inert" ? (
 				<span className={styles.inert} data-coding-inert={row.id}>
 					{row.name}
 				</span>
@@ -101,11 +86,11 @@ const LevelRow = memo(function LevelRow({
 						aria-label={row.name}
 						data-coding-fold={row.id}
 						hierarchy="tertiary"
-						onClick={() => expansion.toggle(row.id, !open)}
+						onClick={() => toggle(row.id, !open)}
 					>
 						{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
 					</IconButton>
-					<RowLink ids={ids} row={row} selected={row.id === expansion.selected} />
+					<RowLink ids={ids} row={row} selected={selected} />
 					{makes !== undefined && mayMake(makes, SessionWorkspace) ? (
 						<IconButton
 							aria-label={t("newSessionIn", row.name)}
@@ -120,7 +105,7 @@ const LevelRow = memo(function LevelRow({
 			)}
 			{open ? (
 				<div className={styles.nested}>
-					<RailLevel expansion={expansion} ids={here} workspace={held} />
+					<RailLevel id={row.id} ids={here} />
 				</div>
 			) : null}
 			{making ? <NewSession level={row.id} levelPath={here} onClose={() => setMaking(false)} /> : null}

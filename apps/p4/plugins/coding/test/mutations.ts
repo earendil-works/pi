@@ -75,8 +75,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "sessions aren't level rows",
 		file: `${C}/rail-level.tsx`,
-		find: "children.rows.filter((row) => row.kind !== SessionWorkspace.name)",
-		replace: "children.rows.filter(() => true)",
+		find: "children.filter((row) => row.kind !== SessionWorkspace.name).sort(compareNames)",
+		replace: "children.filter(() => true).sort(compareNames)",
 		tests: RAIL,
 	},
 	{
@@ -89,13 +89,13 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an inert level row is text",
 		file: `${C}/rail-level.tsx`,
-		find: 'const inert = row.presence.kind === "inert";',
-		replace: "const inert = false;",
+		find: '{row.presence.kind === "inert" ? (',
+		replace: "{false ? (",
 		tests: RAIL,
 	},
 	{
 		rule: "a level on the address's path is expanded",
-		file: `${C}/rail.tsx`,
+		file: `${C}/rail-tree.tsx`,
 		find: "toggled.get(id) ?? onPath.has(id)",
 		replace: "toggled.get(id) ?? false",
 		tests: [`${C}/test/rail-cost.test.ts`],

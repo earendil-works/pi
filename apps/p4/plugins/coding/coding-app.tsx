@@ -1,7 +1,8 @@
-// The coding app (`coding.app`, ERNDL-1275; target §20): anchored to Coding, it draws the rail beside the main area,
-// which follows the focus: the app's start (no focus: the path ends at Coding), a session's frame, a project's screen,
-// anything else below Coding (a plain workspace, a thing, a person, a group) in its own view by the order, hosted with
-// the rest of the app's piece. Named by `?app=` where no Coding is on the path, it draws its empty state.
+// The coding app (`coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's data for its whole
+// life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the app's start (no
+// focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a plain
+// workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece. Named
+// by `?app=` where no Coding is on the path, it draws its empty state.
 
 import type { PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
@@ -21,6 +22,7 @@ import { Empty } from "./empty.tsx";
 import { messages } from "./messages.ts";
 import { ProjectScreen } from "./project-screen.tsx";
 import { Rail } from "./rail.tsx";
+import { RailTreeProvider } from "./rail-tree.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { Start } from "./start.tsx";
 
@@ -30,9 +32,11 @@ export function CodingApp({ root, path, focus, route }: AppProps) {
 	if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;
 	const rootPath = path.slice(0, path.findIndex((row) => row.id === root) + 1);
 	return (
-		<AppFrame rail={<Rail focus={focus} path={path} rootPath={rootPath} />} start={focus === null}>
-			<Main focus={focus} path={path} root={root} route={route} />
-		</AppFrame>
+		<RailTreeProvider focus={focus} path={path} rootPath={rootPath}>
+			<AppFrame rail={<Rail />} start={focus === null}>
+				<Main focus={focus} path={path} root={root} route={route} />
+			</AppFrame>
+		</RailTreeProvider>
 	);
 }
 

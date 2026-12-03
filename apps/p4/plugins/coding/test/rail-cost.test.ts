@@ -1,14 +1,16 @@
 // The rail's cost (ERNDL-1277 test 8 and test 1's counted renders): opening the rail over a project of 20 sessions
 // holds no agent thing and no transcript (so no worker starts: a session's worker starts only for a hold routed to
-// it), and a session's report re-renders only its own row, the level re-sorting it to the top.
+// it), and a session's report re-renders only its own row and level, the level re-sorting it to the top; the rail's
+// data is held by the app's frame, so the phone's drawer reopened sends nothing and shows an expanded level at once.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { recordFrames, sentFrames, sentHolds } from "../../things/test/page-world.ts";
 import { beforeLoad } from "../../transcript/test/page-tools.ts";
+import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 
 /** Counts the renders of each rail row (by its row's id) per commit in `window.railRenders` (React's DevTools hook). */
@@ -90,7 +92,55 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-coding-level='${w.p3}'] [data-coding-session-row]")?.dataset.codingSessionRow === "${moved}"`,
 			);
 			const renders = await browser.evaluate<Record<string, number>>("window.railRenders");
-			assert.deepEqual(Object.keys(renders), [moved]);
+			// Only the moved row and its own level row re-render.
+			assert.deepEqual(Object.keys(renders).sort(), [moved, w.p3].sort());
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () => {
+	it("sends nothing when the drawer reopens, with an expanded level's rows shown at once (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			const alpha = await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: Project.name, workspace: w.coding, name: "alpha", input: { folder: "/a" }, by: BY },
+					ctx,
+				),
+			);
+			const inAlpha = await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: alpha, name: "Alpha work", input: {}, by: BY },
+					ctx,
+				),
+			);
+			await recordFrames(w.page);
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-fold='${alpha}']") !== null`);
+			await browser.click(`[data-coding-drawer] [data-coding-fold='${alpha}']`);
+			await browser.wait(
+				`document.querySelector("[data-coding-drawer] [data-coding-session-row='${inAlpha}']") !== null`,
+			);
+			await browser.back();
+			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
+			await browser.evaluate("void (window.sentFrames = [])");
+			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			// At once: the first frame that draws the drawer has the expanded level's rows.
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-coding-drawer] [data-coding-session-row='${inAlpha}']") !== null`,
+				),
+				true,
+			);
+			assert.deepEqual(await sentFrames(w.page), []);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
