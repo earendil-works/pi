@@ -636,8 +636,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 /**
  * Whether each of `workspaces` is archived now (target §8): its line on disk taken by an archive (a live line's
  * ancestors are live, so none is archived from above). Two keyed reads (the lines, then the ancestors they name),
- * never the World; ids of no workspace are left out, and so are those below a removed workspace (a removal cuts a
- * subtree's top line at once and sweeps the lines below later: such a line is no workspace any more).
+ * never the World; ids of no workspace are left out, and so are those below a removed workspace (`standing`).
  */
 async function archivedOf(
 	q: ReturnType<typeof namedQueries>,
@@ -645,6 +644,22 @@ async function archivedOf(
 	ctx: Context,
 ): Promise<ArchivedOf[]> {
 	const lines = await readAll(q.workspaces.ofIds, { workspaces: [...new Set(workspaces)] }, ctx);
+	return (await standing(q, lines, ctx)).map(({ workspace, archivedAt }) => ({
+		workspace,
+		archived: archivedAt !== 0,
+	}));
+}
+
+/**
+ * The lines of `lines` that stand: every ancestor on their paths still has its line (a removal cuts a subtree's top
+ * line at once and sweeps the lines below later: a line whose ancestor is gone is no workspace any more). One keyed
+ * read of the ancestors not among `lines`, none when there are none.
+ */
+async function standing<Line extends { readonly workspace: string; readonly path: readonly string[] }>(
+	q: ReturnType<typeof namedQueries>,
+	lines: readonly Line[],
+	ctx: Context,
+): Promise<Line[]> {
 	const found = new Set(lines.map(({ workspace }) => workspace));
 	const ancestors = new Set<string>();
 	for (const { path } of lines) for (const at of path.slice(0, -1)) if (!found.has(at)) ancestors.add(at);
@@ -653,9 +668,7 @@ async function archivedOf(
 			found.add(workspace);
 		}
 	}
-	return lines
-		.filter(({ path }) => path.slice(0, -1).every((at) => found.has(at)))
-		.map(({ workspace, archivedAt }) => ({ workspace, archived: archivedAt !== 0 }));
+	return lines.filter(({ path }) => path.slice(0, -1).every((at) => found.has(at)));
 }
 
 /** How many of a kind's lines `hasWorkspaceOfKind` reads at a time. */
@@ -663,24 +676,15 @@ const KIND_PAGE = 100;
 
 /**
  * Whether a workspace of workspace kind `kind` exists, live or archived, not removed (target §8): the kind's lines in
- * their index's order (`by_name`, led by the kind), a page at a time, each page's ancestors read by key, as
- * `archivedOf` reads them (a removal cuts a subtree's top line at once and sweeps the lines below later: a line whose
- * ancestor is gone is no workspace any more); it stops at the first line that stands. A Pi's lines of one kind under
- * removed workspaces are few, so this is one page and one read of its ancestors.
+ * their index's order (`by_name`, led by the kind), a page at a time, each page's ancestors read by key (`standing`);
+ * it stops at the first page with a line that stands. A Pi's lines of one kind under removed workspaces are few, so
+ * this is one page and one read of its ancestors.
  */
 async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: string, ctx: Context): Promise<boolean> {
 	let after: string | undefined;
 	do {
 		const page = await q.workspaces.ofKind.page({ kind }, KIND_PAGE, ctx, after === undefined ? {} : { after });
-		const ancestors = new Set(page.items.flatMap(({ path }) => path.slice(0, -1)));
-		const found = new Set(
-			ancestors.size === 0
-				? []
-				: (await readAll(q.workspaces.ofIds, { workspaces: [...ancestors] }, ctx)).map(
-						({ workspace }) => workspace,
-					),
-		);
-		if (page.items.some(({ path }) => path.slice(0, -1).every((at) => found.has(at)))) return true;
+		if ((await standing(q, page.items, ctx)).length > 0) return true;
 		after = page.next;
 	} while (after !== undefined);
 	return false;

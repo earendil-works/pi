@@ -164,8 +164,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Coding below a removed workspace doesn't count",
 		file: "plugins/things/store.ts",
-		find: "page.items.some(({ path }) => path.slice(0, -1).every((at) => found.has(at)))",
-		replace: "page.items.length > 0",
+		find: "if ((await standing(q, page.items, ctx)).length > 0) return true;",
+		replace: "if (page.items.length > 0) return true;",
 		tests: ["plugins/things/test/archive.test.ts", `${C}/test/starter.test.ts`],
 	},
 	{
