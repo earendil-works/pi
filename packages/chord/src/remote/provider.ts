@@ -268,10 +268,14 @@ export class ProviderSide implements EventSender {
 				// window). The downstream's ack of the empty message credits this one, in order.
 				const holds = this.#relayedOver<BoundEntry | StateEntry>(forwarded.holds, from);
 				if (forwarded.kind === "bound") {
-					// A relayed hold that had a `bound` is held upstream as a rebinding from now on. Every entry left was kept
-					// by `#relayedOver`: its hold is relayed over `from`.
+					// A relayed hold that had a `bound` is held upstream as a rebinding from now on, also when this one is
+					// filtered here (denied, or rebound on another link, while it travelled): its provider spent the hold's
+					// first answer on it, and the empty message carries it on (invariant 2). Only the entries left show.
 					let first = false;
-					for (const { hold } of holds) if (this.#relayedHold(hold, from)!.answered()) first = true;
+					for (const { hold: id } of forwarded.holds) {
+						const hold = this.#entries.get(id);
+						if (hold?.kind === "relayed" && hold.answered() && hold.heldOn(from)) first = true;
+					}
 					// A downstream's first answer goes after this host's own waiting state for the origin, as a call's answer
 					// does: else the consumer would see a commit of this host in the answer before the state that carries it.
 					if (first && this.#waiting.size > 0) this.#sendWaiting(this.link.context);

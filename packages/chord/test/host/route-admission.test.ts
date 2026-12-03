@@ -30,6 +30,7 @@ import type { Watchable } from "../../src/watch.ts";
 import {
 	EDITOR,
 	expectCollected,
+	forEachCodec,
 	grantOf,
 	instancesOf,
 	NOTES_GRANTED,
@@ -853,6 +854,73 @@ describe('a readmission is a rebinding (decision "Answers go past the window")',
 		}
 		expect(walked).toBe(0);
 		await server.close(context);
+	});
+});
+
+forEachCodec(() => {
+	describe('a first bound filtered at the relay (decision "Answers go past the window")', () => {
+		it("spends a hold's first answer even when the relay forwards it empty: every readmission after is a rebinding (Astra's round-8 case)", async () => {
+			const codec = testCodec();
+			// The worker's first bound of hold 17 is held back at the relay's end of the route link until the test lets it
+			// in; every upstream hold of 17 is recorded with its origin and mark.
+			let held: (() => void) | undefined;
+			const upstream: (readonly [number | undefined, boolean])[] = [];
+			const relay = await gated({
+				resolve: async (_address, made) => {
+					const resolved = made();
+					const listen = resolved.link.onMessage.bind(resolved.link);
+					const send = resolved.link.send.bind(resolved.link);
+					resolved.link.send = (bytes) => {
+						const message = codec.decode(bytes);
+						if (message.kind === "hold" && message.hold === 17) {
+							upstream.push([message.origin, message.rebind === true]);
+						}
+						send(bytes);
+					};
+					resolved.link.onMessage = (listener) =>
+						listen((bytes) => {
+							const message = codec.decode(bytes);
+							if (message.kind === "bound" && message.holds.some(({ hold }) => hold === 17)) {
+								held = () => listener(bytes);
+							} else {
+								listener(bytes);
+							}
+						});
+					return resolved;
+				},
+			});
+			// A guest's hold keeps the route's link to the worker.
+			await relay.set("yes", "guest");
+			const guest = rawTab(relay.server, { kind: "guest", session: "S1" });
+			holdPlaced(guest, 0);
+			await guest.next("bound");
+			await relay.set("yes");
+			const [a, b] = memoryLinkPair();
+			relay.server.accept(a, { principal: { kind: "owner" }, codec }, context);
+			// One hold of the tab, no call and no ack.
+			const tab = new RawPeer(b, { ack: false });
+			holdPlaced(tab, 17);
+			for (let round = 0; round < 5; round++) {
+				await transported();
+				// A rebinding may wait for the tab's acks at the worker: nothing in flight then.
+				if (held === undefined) break;
+				// Denied while the first bound travels; it arrives filtered, then the route admits the tab again.
+				if (round < 4) await relay.set("no");
+				const deliver = held;
+				held = undefined;
+				deliver();
+				await transported();
+				if (round < 4) await relay.set("yes");
+			}
+			expect(relay.resolves).toEqual(["session|S1"]);
+			// The first upstream hold is unmarked; every re-hold after its first bound was forwarded (empty) is a rebinding.
+			expect(upstream[0]).toEqual([upstream[0]![0], false]);
+			expect(upstream.slice(1).every(([, rebind]) => rebind)).toBe(true);
+			// Two slots of the window plus one first answer past it, at most, for one client hold.
+			const bounds = tab.received.filter(({ kind }) => kind === "bound");
+			expect(bounds.length).toBeLessThanOrEqual(3);
+			await relay.server.close(context);
+		});
 	});
 });
 

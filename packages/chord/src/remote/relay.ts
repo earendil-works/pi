@@ -135,8 +135,9 @@ export class RelayedHold {
 	/** What its downstream was told holds it back (`withheld`), until it is told that it is admitted again. */
 	#heldBack: FailureCause | undefined;
 	/**
-	 * Whether its downstream had its answer: a `bound` for it was forwarded, or its own `hold` came marked `rebind` (a
-	 * relay behind this one forwarded one). Every later upstream hold of it (a route admitting it again, the path's next
+	 * Whether its downstream had its answer: a `bound` for it was forwarded, with its entry or filtered away (denied, or
+	 * rebound on another link, while it travelled: the provider spent the answer all the same), or its own `hold` came
+	 * marked `rebind` (a relay behind this one forwarded one). Every later upstream hold of it (a route admitting it again, the path's next
 	 * link) is marked a rebinding, which the provider binds under its window (decision "Answers go past the window").
 	 */
 	#answered: boolean;
@@ -205,8 +206,9 @@ export class RelayedHold {
 	}
 
 	/**
-	 * A `bound` for it is forwarded downstream: its next upstream holds are rebindings. Whether this one is its
-	 * downstream's first (an answer, which goes after the relay's own waiting state).
+	 * A `bound` for it is forwarded downstream, with its entry or filtered away: its next upstream holds are rebindings.
+	 * Whether this one is its downstream's first (an answer, which goes after the relay's own waiting state when its
+	 * entry is left).
 	 */
 	answered(): boolean {
 		const first = !this.#answered;
