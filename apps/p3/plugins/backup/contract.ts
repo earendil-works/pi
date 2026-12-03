@@ -1,7 +1,7 @@
 // The backup plugin's contracts. Each store (the server's, and one per session) uploads its outbox to a backup target.
 //
 // Who uses which contract:
-// - the owner: `Backups` (whether sessions are backed up by default, where backups go, and an overview) and
+// - the owner: `Backups` (whether the Pi is backed up, where backups go, and an overview) and
 //   `BackupsList` (the sessions in one state);
 // - a session's worker: `SessionBackup` (whether to back up its store, and where its backup stands).
 //
@@ -110,30 +110,27 @@ export const ChosenTarget = obj({ id: str(), type: str(), settings: unknown() })
 export type ChosenTarget = Static<typeof ChosenTarget>;
 
 /**
- * The owner's overview: whether sessions are backed up by default, where backups go (`null` until chosen), the server
- * store's status (`null` until it first reports), and how many sessions are in each state.
- *
- * The default applies to every session that has no choice of its own. A session's own choice (on or off) stays when the
- * default changes.
+ * The owner's overview: whether the Pi is backed up (every session and the server's own store: whole or not at all),
+ * where backups go (`null` until chosen), the server store's status (`null` until it first reports), and how many
+ * sessions are in each state.
  */
 export const Backups = remote("backup.backups", {
-	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id.
-	version: 3,
+	// Version 2: where backups go (`target`, `setTarget`). Version 3: `target` carries its id. Version 4: the Pi backed up
+	// whole: `enabled`, `setEnabled`, no session's own choice.
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	// The owners' only: admitted by the things plugin's `admitOwner`.
 	admission: obj({}),
 	state: {
-		defaultEnabled: bool(),
+		enabled: bool(),
 		target: union([ChosenTarget, nul()]),
 		server: union([BackupStatus, nul()]),
 		counts: Counts,
 	},
 	methods: {
-		/** Sets whether sessions without a choice of their own are backed up. */
-		setDefault: method(bool()),
-		/** Sets session `session`'s own choice: on, off, or `null` to follow the default again. */
-		setSession: method(obj({ session: str(), enabled: union([bool(), nul()]) })),
+		/** Turns the Pi's backup on or off. */
+		setEnabled: method(bool()),
 		/**
 		 * Sets where backups go, or `null` for nowhere. A choice is checked against its target type's settings and opened
 		 * once: one that does not open now is refused with why (the folder not there, the machine not reachable).
@@ -203,8 +200,8 @@ export const INVALID_TARGET = "backup.invalidTarget";
 
 /**
  * For a session's worker, about its own session (the session comes from the worker's identity, not from params).
- * `enabled` says whether to back up the store: the session's own choice, else the default. The worker turns the store's
- * outbox on or off to match. `device` is this Pi server's device id, the one its slots carry (`device.ts`); `target` the
+ * `enabled` says whether to back up the store: whether the Pi is backed up. The worker turns the store's outbox on once
+ * it is. `device` is this Pi server's device id, the one its slots carry (`device.ts`); `target` the
  * chosen target's id, `null` while none is chosen: the worker keeps its upload bookmark per target id. `report` tells
  * the server where the backup stands, with the target an uploader's status is for (missing when none uploads): a
  * session `synced` with the current target is caught up (`catch-up.ts`).

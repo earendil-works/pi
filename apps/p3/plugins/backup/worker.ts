@@ -1,10 +1,10 @@
-// The backup plugin on a session's worker: it turns the store's outbox on once the session is backed up, and uploads the
-// store through the server (`SessionBackup`) to the owner's target while it is.
+// The backup plugin on a session's worker: it turns the store's outbox on once the session is backed up, and uploads
+// the store through the server (`SessionBackup`) to the owner's target while it is.
 //
-// The outbox: on once the session is backed up (`SessionBackup.enabled`: its own choice, else the default), so it
-// records every commit for the upload. It is never turned off: when backup is turned off the session is only paused,
-// the outbox keeping the commits it recorded, so turning backup on again uploads only those. Turning the outbox off would
-// drop them, and the next upload would have to be a full copy. Turning it off for good is a separate action, later.
+// The outbox: on once the Pi is backed up (`SessionBackup.enabled`), so it records every commit for the upload. It is
+// never turned off: when backup is turned off the session is only paused, the outbox keeping the commits it recorded,
+// so turning backup on again uploads only those. Turning the outbox off would drop them, and the next upload would have
+// to be a full copy. Turning it off for good is a separate action, later.
 //
 // The uploads (`StoreUploads`, as the server's own store's): one `BackupUploader` for the chosen target while the
 // session is backed up, paused when backup is turned off or no target is chosen. Every commit of the store starts an

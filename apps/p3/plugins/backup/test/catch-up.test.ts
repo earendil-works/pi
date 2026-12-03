@@ -164,7 +164,7 @@ describe("the wait for a session's report", () => {
 describe("a run", () => {
 	it("holds each session's worker once backup is on; one that does not start is failed", async () => {
 		await withSessions(async (world) => {
-			await world.t.root(async (ctx) => (await ctx.get(Backups, {})).setDefault(true, ctx), context, {
+			await world.t.root(async (ctx) => (await ctx.get(Backups, {})).setEnabled(true, ctx), context, {
 				principal: world.owner,
 			});
 			// No worker runs in the plugin tier: both fail, and wait for their next try.

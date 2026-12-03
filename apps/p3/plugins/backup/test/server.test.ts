@@ -1,10 +1,10 @@
 // The backup plugin on the server (plugin tier; restart and reload are in `e2e.test.ts`).
-// - The owner sets the default and each session's own choice, and a session's worker sees the result; a worker's
-//   reported state is stored only when it changes; the owner sees the counts by state and the sessions in one state;
-//   only the owner may use `Backups` and `BackupsList`, and only a session's worker `SessionBackup`.
+// - The owner turns the Pi's backup on or off, and a session's worker sees it; a worker's reported state is stored only
+//   when it changes; the owner sees the counts by state and the sessions in one state; only the owner may use `Backups`
+//   and `BackupsList`, and only a session's worker `SessionBackup`.
 // - A store version 1 wrote (596540d43) and one version 2 wrote (d725b9d53), each opened by this version (decision
-//   125): the choices and states stay, typed; a state reported now is there after the next start. A two-version
-//   restart is not possible in-tree: a stand-in of the older plugin writes the old rows.
+//   125): the states stay, typed, each session's own choice gone (version 6); a state reported now is there after the
+//   next start. A two-version restart is not possible in-tree: a stand-in of the older plugin writes the old rows.
 // - The store's work: a report in the same state writes nothing (counted), another reason or error in the same kind
 //   keeps `since`.
 // - Where backups go: the owner's choice is kept and cleared; one that does not open is refused with why, and the last
@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
@@ -109,7 +110,7 @@ async function withServerFacet(
 	}
 }
 
-describe("the default", () => {
+describe("the Pi's backup", () => {
 	it("starts off; once the owner turns it on, a session's worker sees it", async () => {
 		await withServerFacet(async (t, owner) => {
 			const before = await t.root(async (ctx) => (await ctx.get(SessionBackup, {})).enabled.value, context, {
@@ -119,9 +120,9 @@ describe("the default", () => {
 			await t.root(
 				async (ctx) => {
 					const backups = await ctx.get(Backups, {});
-					assert.equal(backups.defaultEnabled.value, false);
-					await backups.setDefault(true, ctx);
-					assert.equal(backups.defaultEnabled.value, true);
+					assert.equal(backups.enabled.value, false);
+					await backups.setEnabled(true, ctx);
+					assert.equal(backups.enabled.value, true);
 				},
 				context,
 				{ principal: owner },
@@ -130,75 +131,6 @@ describe("the default", () => {
 				principal: WORKER,
 			});
 			assert.equal(after, true);
-		});
-	});
-});
-
-/** Whether session `session`'s worker is told to back up its store. */
-async function enabledFor(t: Awaited<ReturnType<typeof testPlugin>>, session: string): Promise<boolean> {
-	return t.root(async (ctx) => (await ctx.get(SessionBackup, {})).enabled.value, context, {
-		principal: { kind: "worker", session },
-	});
-}
-
-describe("a session's own choice", () => {
-	it("wins over the default, and stays when the default is turned off and on again", async () => {
-		await withServerFacet(async (t, owner, [s1, s2]) => {
-			await t.root(
-				async (ctx) => {
-					const backups = await ctx.get(Backups, {});
-					await backups.setDefault(true, ctx);
-					await backups.setSession({ session: s1, enabled: false }, ctx);
-				},
-				context,
-				{ principal: owner },
-			);
-			assert.equal(await enabledFor(t, s1), false);
-			assert.equal(await enabledFor(t, s2), true);
-			await t.root(
-				async (ctx) => {
-					const backups = await ctx.get(Backups, {});
-					await backups.setDefault(false, ctx);
-					await backups.setDefault(true, ctx);
-				},
-				context,
-				{ principal: owner },
-			);
-			assert.equal(await enabledFor(t, s1), false);
-			assert.equal(await enabledFor(t, s2), true);
-		});
-	});
-
-	it("backs up only the sessions turned on while the default is off, until they follow it again", async () => {
-		await withServerFacet(async (t, owner, [s1, s2]) => {
-			const setSession = (session: string, enabled: boolean | null) =>
-				t.root(async (ctx) => (await ctx.get(Backups, {})).setSession({ session, enabled }, ctx), context, {
-					principal: owner,
-				});
-			await setSession(s2, true);
-			assert.equal(await enabledFor(t, s1), false);
-			assert.equal(await enabledFor(t, s2), true);
-			await setSession(s2, null);
-			assert.equal(await enabledFor(t, s2), false);
-			// A row with a choice only goes with it.
-			const { items } = await t.root(
-				async (ctx) => (await ctx.get(BackupStore, {})).choices.one.page({ session: s2 }, 1, ctx),
-				context,
-			);
-			assert.deepEqual(items, []);
-		});
-	});
-
-	it("refuses a choice for a session that does not exist", async () => {
-		await withServerFacet(async (t, owner) => {
-			await assert.rejects(
-				t.root(
-					async (ctx) => (await ctx.get(Backups, {})).setSession({ session: "nope", enabled: true }, ctx),
-					context,
-					{ principal: owner },
-				),
-				(error) => isChordError(error, "invalid"),
-			);
 		});
 	});
 });
@@ -251,25 +183,6 @@ describe("a session's reported state", () => {
 				isChordError(error, "invalid"),
 			);
 			assert.equal(await stateOf(t, "nope"), undefined);
-		});
-	});
-
-	it("and the session's own choice share a row: setting one keeps the other", async () => {
-		await withServerFacet(async (t, owner, [s1]) => {
-			const setSession = (enabled: boolean | null) =>
-				t.root(async (ctx) => (await ctx.get(Backups, {})).setSession({ session: s1, enabled }, ctx), context, {
-					principal: owner,
-				});
-			await setSession(true);
-			await report(t, s1, { state: { kind: "retrying", error: "offline" }, at: 4 });
-			assert.equal(await enabledFor(t, s1), true);
-			await setSession(null);
-			assert.deepEqual(await stateOf(t, s1), {
-				session: s1,
-				state: { kind: "retrying", error: "offline" },
-				since: 4,
-			});
-			assert.equal(await enabledFor(t, s1), false);
 		});
 	});
 });
@@ -328,14 +241,7 @@ describe("the owner's overview", () => {
 	});
 
 	it("is asked for a stored state's kind only: a session without a state is in no list", async () => {
-		await withServerFacet(async (t, owner, [s1]) => {
-			await t.root(
-				async (ctx) => (await ctx.get(Backups, {})).setSession({ session: s1, enabled: true }, ctx),
-				context,
-				{
-					principal: owner,
-				},
-			);
+		await withServerFacet(async (t) => {
 			// Reviewers' reproduction (Opus, Astra, Fable, 2026-11-27): `none` listed s1 with no state. The cast is the
 			// caller the types would stop: the query's argument check refuses it.
 			const none = "none" as StateKind;
@@ -399,7 +305,7 @@ const SessionsV2 = evolveTable(SessionsV1, (t) =>
 
 describe("a store version 1 wrote (decision 125)", () => {
 	// A store of 596540d43 was refused: version 1 had been edited in place (p3-base, 2026-11-27).
-	it("opens: the choices stay, no state until a report; a state reported now is there after the next start", async () => {
+	it("opens: no state until a report, the choices gone; a state reported now is there after the next start", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "p3-backup-v1-"));
 		try {
 			const path = join(dir, "v1.sqlite");
@@ -415,9 +321,8 @@ describe("a store version 1 wrote (decision 125)", () => {
 			const retrying = { session: "s1", state: { kind: "retrying", error: "offline" }, since: 4 } as const;
 			for (let start = 0; start < 2; start++) {
 				await opened(dir, path, async (backup) => {
-					const enabled = async (session: string) =>
-						(await backup.choices.one.page({ session }, 1, context)).items[0]?.enabled;
-					assert.deepEqual([await enabled("s1"), await enabled("s2")], [true, false]);
+					// Version 6 dropped each session's own choice: the Pi is backed up whole.
+					assert.equal(columnsOf(path, "backup.store:backup.sessions").includes("enabled"), false);
 					const state = (await backup.states.one.page({ session: "s1" }, 1, context)).items[0];
 					if (start === 0) {
 						assert.equal(state, undefined);
@@ -432,6 +337,19 @@ describe("a store version 1 wrote (decision 125)", () => {
 		}
 	});
 });
+
+/** The columns of table `table` in the store at `path`, as SQLite has them. */
+function columnsOf(path: string, table: string): string[] {
+	const database = new DatabaseSync(path, { readOnly: true });
+	try {
+		return database
+			.prepare(`PRAGMA table_info("${table}")`)
+			.all()
+			.map((column) => String(column.name));
+	} finally {
+		database.close();
+	}
+}
 
 /** The counts as the plugin stores them (version 1): what an older version wrote with its rows. */
 const CountsV1 = defineDocument("backup.counts", {
@@ -494,13 +412,9 @@ describe("a store version 2 wrote (decision 125)", () => {
 					}, ctx);
 			});
 			await opened(dir, path, async (backup) => {
-				const enabled = async (session: string) =>
-					(await backup.choices.one.page({ session }, 1, context)).items[0]?.enabled;
 				const state = async (session: string) => (await backup.states.one.page({ session }, 1, context)).items[0];
 				const inState = async (state: StateKind) =>
 					(await backup.states.inState.page({ state }, 10, context)).items;
-				// `default` follows the default: no choice of its own.
-				assert.deepEqual([await enabled("s1"), await enabled("s2"), await enabled("s3")], [true, false, null]);
 				assert.deepEqual(await state("s1"), {
 					session: "s1",
 					state: { kind: "stopped", reason: "diverged", error: "head moved" },

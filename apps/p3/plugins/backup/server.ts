@@ -1,11 +1,11 @@
-// The backup plugin on the server: its store (`store.ts`) and the doors to it, and the backup target types. The
-// owner sets the default, the choices and where backups go (`Backups`); each session's worker sees the result for its
-// session (its own choice, else the default) and reports its state (`SessionBackup`). The owner sees how many sessions
-// are in each state (`Backups.counts`) and the sessions in one state (`BackupsList`). The target types are a registry
-// (`BackupTargets`, `targets.ts`), the folder its first entry (`folder.ts`). A worker streams its store's slots through
-// `SessionBackup` to the target (`uploads.ts`). Sessions nobody opens are caught up: their workers started a few at a
-// time until each is uploaded once (`catch-up.ts`). The server's own store, the session index, is backed up too, and
-// goes before each session's slot (`server-backup.ts`).
+// The backup plugin on the server: its store (`store.ts`) and the doors to it, and the backup target types. The owner
+// turns the Pi's backup on or off and sets where backups go (`Backups`); each session's worker sees that and reports
+// its state (`SessionBackup`). The owner sees how many sessions are in each state (`Backups.counts`) and the sessions
+// in one state (`BackupsList`). The target types are a registry (`BackupTargets`, `targets.ts`), the folder its first
+// entry (`folder.ts`). A worker streams its store's slots through `SessionBackup` to the target (`uploads.ts`).
+// Sessions nobody opens are caught up: their workers started a few at a time until each is uploaded once
+// (`catch-up.ts`). The server's own store, the session index, is backed up too, and goes before each session's slot
+// (`server-backup.ts`).
 
 import { admitOwner, defineFacet, forbidden } from "@earendil-works/p3/v1";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
@@ -34,12 +34,11 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const store = self.get(BackupStore, {});
 			return {
-				defaultEnabled: store.defaultEnabled,
+				enabled: store.enabled,
 				target: store.target,
 				server: self.get(ServerBackup, {}).status,
 				counts: store.counts,
-				setDefault: (on, ctx) => store.setDefault(on, ctx),
-				setSession: (args, ctx) => store.setSession(args, ctx),
+				setEnabled: (on, ctx) => store.setEnabled(on, ctx),
 				setTarget: (choice, ctx) => store.setTarget(choice, ctx),
 			};
 		},
@@ -62,11 +61,10 @@ export default defineFacet((host) => {
 		const device = self.get(BackupDevice, {});
 		const catchUp = self.get(CatchUp, {});
 		const server = self.get(ServerBackup, {});
-		const own = self.liveQuery(store.choices.one, { session: principal.session }, { first: 1 });
 		// The session is the worker's own, never an argument: a worker uploads only its own store.
 		const session = principal.session;
 		return {
-			enabled: self.derive([own, store.defaultEnabled], ([{ rows }, byDefault]) => rows[0]?.enabled ?? byDefault),
+			enabled: store.enabled,
 			device: device.device,
 			target: self.derive([store.target], ([chosen]) => chosen?.id ?? null),
 			report: async ({ status, target }, ctx) => {

@@ -1,13 +1,13 @@
 // The backup's catch-up (ERNDL-1158): a session's worker uploads its store only while it runs, so a session nobody
 // opens after backup is turned on would never be uploaded. The catch-up starts the worker of every session backed up
-// (its own choice, else the default; archived ones too) that is not caught up with the current target, as the sessions
+// (the Pi's backup on: every session, archived ones too) that is not caught up with the current target, as the sessions
 // plugin's waker does: it holds the session's `SessionStart` until the worker reports a settled state, then lets go,
 // two at a time, so a Pi with thousands of sessions catches up in the background. Its first upload is one full copy.
 //
 // A session is caught up once its worker reports `synced` for the current target (`backup.caught-up`, one row per
 // session: a new target means a new catch-up). Nothing is kept in memory only: a run cut off (the server's restart)
 // goes on with the sessions not caught up, and waking one twice costs a worker start, its upload finding nothing new.
-// It runs when the server starts, when the target changes and when the default changes, and again every 30 minutes
+// It runs when the server starts, when the target changes and when backup is turned on, and again every 30 minutes
 // while sessions are left:
 // - `retrying` (the target unreachable) ends the run: every other session would wait out its bound too;
 // - a session that fails (`stopped`, its worker not starting or not settling within 2 minutes) is reported and tried
@@ -221,18 +221,19 @@ export function serveCatchUp(host: FacetHost<P3Principal>): void {
 			};
 			/** One pass over the sessions due: whether any is left for a later one. */
 			const run = async (runCtx: Context): Promise<"done" | "left"> => {
+				// Backup off: nothing to catch up; turning it on runs again.
+				if (!store.enabled.value) return "done";
 				const { due, waiting, givenUp } = await catchUp.pending({}, runCtx);
 				const sessions = retriedGivenUp ? due : [...due, ...givenUp];
 				let left = waiting > 0;
 				let unreachable = false;
 				const wake = async (session: string) => {
 					if (unreachable) return;
-					if (!(await backedUp(session, runCtx))) return;
 					const settled = await hold(session, runCtx);
 					switch (settled.kind) {
 						case "synced":
 						case "paused":
-							// Caught up; or no longer backed up (the next run skips it).
+							// Caught up; or backup turned off meanwhile (the run that follows does nothing).
 							return;
 						case "retrying":
 							unreachable = true;
@@ -249,9 +250,6 @@ export function serveCatchUp(host: FacetHost<P3Principal>): void {
 				if (runCtx.abortSignal?.aborted !== true) retriedGivenUp = true;
 				return left || unreachable ? "left" : "done";
 			};
-			/** Whether session `session` is backed up: its own choice, else the default. */
-			const backedUp = async (session: string, runCtx: Context) =>
-				(await store.choices.one.page({ session }, 1, runCtx)).items[0]?.enabled ?? store.defaultEnabled.value;
 			/**
 			 * Holds session `session`'s worker until it reports a settled state, at most `SESSION_MS`, and answers that
 			 * state's kind; `failed` with why when its worker did not start or settle in time, reported.
@@ -275,7 +273,7 @@ export function serveCatchUp(host: FacetHost<P3Principal>): void {
 					return { kind: "failed", error: why };
 				}
 			};
-			const watches = [await store.target.watch(ctx), await store.defaultEnabled.watch(ctx)];
+			const watches = [await store.target.watch(ctx), await store.enabled.watch(ctx)];
 			try {
 				// A watch calls back on changes only: the run at the start is this one.
 				for (const watch of watches) watch.start(async () => restart());

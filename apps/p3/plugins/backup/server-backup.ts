@@ -74,7 +74,7 @@ export function serveServerBackup(host: FacetHost<P3Principal>): void {
 			store,
 			dir: dataDir,
 			files,
-			on: () => backup.anyBackedUp.value,
+			on: () => backup.enabled.value,
 			target: () => backup.target.value?.id,
 			uploader: (bookmarks, report) => {
 				const name = `server-${device.device.value}`;
@@ -96,13 +96,13 @@ export function serveServerBackup(host: FacetHost<P3Principal>): void {
 			report: (now) => status.set(now),
 		});
 		// The outbox, as a session's worker turns its own on: once backed up, never off again.
-		self.on(backup.anyBackedUp, async ({ value }, ctx) => {
+		self.on(backup.enabled, async ({ value }, ctx) => {
 			if (value) await store.setOutbox(true, ctx);
 		});
 		self.onLive(async (ctx) => {
 			// The device id first: the store's name at the target.
 			await until(device.device, (id) => id !== "", ctx);
-			await uploads.run([backup.anyBackedUp, backup.target], ctx);
+			await uploads.run([backup.enabled, backup.target], ctx);
 		});
 		return {
 			status: self.derive([status], ([now]) => now),

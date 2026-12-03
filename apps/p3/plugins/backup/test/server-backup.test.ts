@@ -1,7 +1,7 @@
-// The server's own store backed up (`server-backup.ts`), plugin tier with a folder target: its outbox off until a
-// session is backed up (the default, or a session's own choice), then on; its slots at the target as
-// `server-<device id>`, its status in memory (the owner's `Backups.server`); its upload writes nothing to the store it
-// uploads; and the index first: a session's slot begins only once the server store's pending commits went up.
+// The server's own store backed up (`server-backup.ts`), plugin tier with a folder target: its outbox off until the Pi
+// is backed up, then on; its slots at the target as `server-<device id>`, its status in memory (the owner's
+// `Backups.server`); its upload writes nothing to the store it uploads; and the index first: a session's slot begins
+// only once the server store's pending commits went up.
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -19,9 +19,9 @@ async function serverStore({ t }: TargetWorld) {
 	return (await t.host.registry(ServerRuntime, context)).value.store;
 }
 
-/** Turns the default on, as the owner. */
-async function backUpByDefault({ t, owner }: TargetWorld) {
-	await t.root(async (ctx) => (await ctx.get(Backups, {})).setDefault(true, ctx), context, { principal: owner });
+/** Turns the Pi's backup on, as the owner. */
+async function backUp({ t, owner }: TargetWorld) {
+	await t.root(async (ctx) => (await ctx.get(Backups, {})).setEnabled(true, ctx), context, { principal: owner });
 }
 
 /** The server store's name at the target: `server-<device id>`. */
@@ -44,34 +44,22 @@ async function syncedHead({ dataDir }: TargetWorld, target: string, name: string
 }
 
 describe("the server store's backup", () => {
-	it("turns its outbox on once a session is backed up, by the default or by its own choice", async () => {
-		for (const by of ["default", "own choice"] as const) {
-			await withTargets(async (world) => {
-				const store = await serverStore(world);
-				assert.equal(store.outbox, undefined);
-				if (by === "default") await backUpByDefault(world);
-				else {
-					await world.t.root(async (ctx) => {
-						await (await ctx.get(SessionsStore, {})).insert({ id: "a", location: null, model: null }, ctx);
-					}, context);
-					await world.t.root(
-						async (ctx) => (await ctx.get(Backups, {})).setSession({ session: "a", enabled: true }, ctx),
-						context,
-						{ principal: world.owner },
-					);
-				}
-				await eventually(
-					() => store.outbox !== undefined,
-					(on) => on,
-				);
-			});
-		}
+	it("turns its outbox on once the Pi is backed up", async () => {
+		await withTargets(async (world) => {
+			const store = await serverStore(world);
+			assert.equal(store.outbox, undefined);
+			await backUp(world);
+			await eventually(
+				() => store.outbox !== undefined,
+				(on) => on,
+			);
+		});
 	});
 
 	it("uploads it to the target as server-<device id>, its status synced, without a commit of its own", async () => {
 		await withTargets(async (world) => {
 			await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
-			await backUpByDefault(world);
+			await backUp(world);
 			const name = await serverName(world);
 			const slots = await eventually(
 				() => readdir(join(world.folder, name, "slots")).catch(() => [] as string[]),
@@ -94,7 +82,7 @@ describe("the server store's backup", () => {
 	it("goes first: a session's slot begins once the server store's pending commits went up", async () => {
 		await withTargets(async (world) => {
 			await setTarget(world, { type: "folder", settings: { machine: world.machine, path: world.folder } });
-			await backUpByDefault(world);
+			await backUp(world);
 			const name = await serverName(world);
 			await eventually(
 				() => statusOf(world),
@@ -104,7 +92,7 @@ describe("the server store's backup", () => {
 			const target = (await world.t.root(async (ctx) => (await ctx.get(Backups, {})).target.value, context, {
 				principal: world.owner,
 			}))!.id;
-			// A commit of the index (a session's own choice), then at once a session's slot: the index's next upload
+			// A commit of the index (a new session's row), then at once a session's slot: the index's next upload
 			// would come seconds later on its own.
 			await world.t.root(async (ctx) => {
 				await (await ctx.get(SessionsStore, {})).insert({ id: "s1", location: null, model: null }, ctx);
