@@ -220,7 +220,8 @@ export function useThing<K extends AnyKind>(
 
 /**
  * Workspace `workspace`, Pi when left out: the page's one reference (`useHeld`) while it is mounted (anyone present
- * there is let in; inert on a path to where they are present), following what `follow` names (`children`) from its hold.
+ * there is let in; inert on a path to where they are present), following what `follow` names (`children`) from its
+ * hold.
  */
 export function useWorkspace(
 	workspace?: string,

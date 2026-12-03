@@ -96,13 +96,16 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// ERNDL-1476: a thing's address naming its view holds that view's object while `Locate` loads; `Locate` decides.
-	it("a thing's link naming its view, for a reader not let in on it: Not available, nothing of the view shown at any moment", async () => {
+	it("a thing's link naming its view, to a reader not let in: Not available, nothing of the view shown", async () => {
 		await paging("anna", async (page, tree, writes) => {
 			const secret = await writes.thing("Secret notes", { workspace: tree.A, without: { everyone: "all" } });
 			const mine = await writes.thing("Open notes", { workspace: tree.A });
 			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
-				source: `window.drawn = false; new MutationObserver(() => { if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true; }).observe(document, { subtree: true, childList: true, characterData: true });`,
+				source: `window.drawn = false;
+					new MutationObserver(() => {
+						if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true;
+					}).observe(document, { subtree: true, childList: true, characterData: true });`,
 			});
 			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=notes.notes`));
 			await notAvailable(page);
@@ -116,7 +119,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, round 2, should 4: a wrong ancestor path kept the address's own objects in use behind Not available.
-	it("a path Locate rejects lets go of the address's own objects: they linger, so the linger cap releases them", async () => {
+	it("a path Locate rejects lets go of the address's own objects: they linger, the cap releases them", async () => {
 		await paging(
 			"anna",
 			async (page, { pi, A, C }, writes) => {
@@ -138,7 +141,12 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`document.documentElement.dataset.heldFlood === "1"`);
 					// Its release frame: kind 2, then the hold's id (a varint).
 					await page.browser.wait(
-						`window.sentFrames.some((f) => { if ((f[0] & 0x1f) !== 2) return false; let v = 0, s = 1; for (let i = 1; i < f.length; i++) { v += (f[i] & 0x7f) * s; s *= 128; if (f[i] < 128) break; } return v === ${hold.id}; })`,
+						`window.sentFrames.some((f) => {
+							if ((f[0] & 0x1f) !== 2) return false;
+							let v = 0, s = 1;
+							for (let i = 1; i < f.length; i++) { v += (f[i] & 0x7f) * s; s *= 128; if (f[i] < 128) break; }
+							return v === ${hold.id};
+						})`,
 					);
 				}
 			},
@@ -147,7 +155,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, round 1, must 2: an unconfirmed `?view=` view rewrote the address's piece before `Locate` decided.
-	it("replacing a stale view id keeps the piece the confirmed view accepts: nothing commits before Locate decides", async () => {
+	it("a stale view id is replaced keeping the piece its view accepts: nothing commits before Locate", async () => {
 		await paging(
 			"anna",
 			async (page, { pi, A }, writes) => {

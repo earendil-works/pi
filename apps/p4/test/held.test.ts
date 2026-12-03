@@ -324,7 +324,7 @@ describe("a hold's follow", () => {
 		taken.give();
 	});
 
-	it("follows the union of what its takes named until it is released: a holder's give lets go of nothing", async (t) => {
+	it("follows the union of what its takes named until released: a holder's give lets go of nothing", async (t) => {
 		const { page, sent } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
 		const a = takeShown(store, ["shown"]);
@@ -343,7 +343,7 @@ describe("a hold's follow", () => {
 		b.give();
 	});
 
-	it("names added by later takers, one at a time, stay followed together (the lease is taken anew over the union)", async (t) => {
+	it("names added by later takers, one at a time, stay followed together (a lease anew over the union)", async (t) => {
 		const { page } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
 		const plain = takeShown(store);
@@ -378,7 +378,7 @@ describe("a hold's follow", () => {
 		assert.equal(taken.ref.shown.value, 2, "the lingering reference follows writes");
 	});
 
-	it("taken within the linger by a holder naming nothing (another face): reads at once, sends nothing, lets go of nothing", async (t) => {
+	it("taken in the linger by a holder naming nothing: reads at once, sends nothing, lets go of nothing", async (t) => {
 		const { page, sent } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
 		// Held naming nothing, then named by a later taker: the names a lease follows, not the hold's own.
@@ -400,7 +400,7 @@ describe("a hold's follow", () => {
 	});
 
 	// Astra, round 1, must 3: a refused follow left an unowned entry filed, outside the linger cap.
-	it("a follow naming no followed member is refused for its taker alone: nothing filed, another holder untouched", async (t) => {
+	it("a follow naming no followed member is refused for its taker alone: nothing filed, others kept", async (t) => {
 		const { page } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 0, cap: 0 });
 		// An untyped caller (a JavaScript plugin) naming a plain member.
@@ -429,7 +429,7 @@ describe("a hold's follow", () => {
 	});
 
 	// Astra, round 2, should 5: an entry following "all" let a later caller's invalid name through.
-	it("a follow naming no followed member is refused also when a holder follows all: the holder keeps its members", async (t) => {
+	it("a follow naming no followed member is refused also while one follows all: it keeps its members", async (t) => {
 		const { page, sent } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
 		const all = store.take(Shown, { id: "z" }, "z", "all");

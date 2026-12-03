@@ -3,9 +3,10 @@
 // `<selection>.selection`), and `SelectionList`, one list object per screen, admitted for a person present in its scope
 // (a Selection of thing kinds: an owner), its rows a Chord list (`self.list`) over the ordered member of its source
 // object (`SelectionSource`, one per key: registered name, scope, the person and the screen's `since`, a param of the
-// list). The source attaches to the World's view of that key, shared by every screen with an equal key; its rows are the
-// cached records themselves, projected only for what a window shows (Chord's ordered source over the owner's values). A
-// screen whose `since` changes holds another list object (rare: a screen's `since` moves when its person asks).
+// list). The source attaches to the World's view of that key, shared by every screen with an equal key; its rows are
+// the cached records themselves, projected only for what a window shows (Chord's ordered source over the owner's
+// values). A screen whose `since` changes holds another list object (rare: a screen's `since` moves when its person
+// asks).
 
 import {
 	type Admission,

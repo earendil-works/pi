@@ -122,7 +122,10 @@ type Held = {
 	all(): Promise<SelectionRow[]>;
 };
 
-/** Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `view` from `since`, its list followed. */
+/**
+ * Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `view` from `since`, its list
+ * followed.
+ */
 function holding(
 	principal: P4Principal,
 	{
@@ -207,7 +210,7 @@ describe("a screen's since", () => {
 		}
 	});
 
-	it("screens with equal keys share one World view; another since reads a view of its own, let go with its screen", async () => {
+	it("screens with equal keys share one World view; another since reads its own, let go with its screen", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		for (let i = 0; i < 6; i++) await session(team, `S${i}`, 10 * i);

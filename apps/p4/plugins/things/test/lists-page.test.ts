@@ -147,7 +147,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			] as const;
 			for (const [probe, contract] of cases) {
 				await w.probe("other", { next: probe, purpose: "people" });
-				// Everything from the list's hold on is held back: nothing answers it, so a follow sent now is the hold's own.
+				// Everything from the list's hold on is held back: nothing answers it, so a follow sent now is the
+				// hold's own.
 				await gateFrames(w.page, contract);
 				await w.page.browser.click("[data-go-next]");
 				await gatedFrames(w.page);
@@ -281,7 +282,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("useSelection: its registered Selection's rows from its `since` on, a param its hold sends (with its list), paged", async () => {
+	it("useSelection: a Selection's rows from its `since` on, a param its hold sends with its list, paged", async () => {
 		await probing(async (w) => {
 			for (let i = 0; i < 60; i += 1) {
 				const id = await w.workspace(`W${String(i).padStart(2, "0")}`, w.team);

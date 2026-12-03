@@ -73,7 +73,7 @@ export function useHeldOutcome<C extends Contract>(
 	const { follow } = options;
 	const follows = followKey(follow);
 	const [lease, setLease] = useState<Lease<C> | undefined>(undefined);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` and `follows` are `params` and `follow` by value: inline ones must not re-hold.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `key`, `follows` are `params`, `follow` by value.
 	useEffect(() => {
 		if (params === undefined || key === undefined) return;
 		const taken = store.take(Type, params, key, follow);
@@ -117,7 +117,7 @@ export function useHeldAll<C extends Contract>(
 		readonly store: HeldStore;
 		readonly refs: ReadonlyMap<string, Reference<C>>;
 	}>();
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined` and `follows` are `params` and `follow` by value: new ones must not re-hold.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `joined`, `follows`: `params`, `follow` by value.
 	useEffect(() => {
 		const refs = new Map<string, Reference<C>>();
 		const gives: (() => void)[] = [];
@@ -202,7 +202,8 @@ export class HeldStore {
 				// The follow set travels in the hold: the reference is live only with those members.
 				ref = this.#host.hold(Type, params, BACKGROUND_CONTEXT, follow === undefined ? undefined : { follow });
 			} catch (error) {
-				// A follow set naming no followed member is this taker's own mistake, not the object's: refused for it alone.
+				// A follow set naming no followed member is this taker's own mistake, not the object's: refused for it
+				// alone.
 				if (namesNoFollowedMember(error)) return refusedAlone(error);
 				const refusal: Refusal = { Type, key, error, readers: 0 };
 				const byKey = this.#refusals.get(Type) ?? new Map<string, Refusal>();
@@ -228,7 +229,8 @@ export class HeldStore {
 			try {
 				this.#followAlso(entry, follow);
 			} catch (error) {
-				// Only a name that is no followed member refuses (the entry is live): this taker alone, the entry untouched.
+				// Only a name that is no followed member refuses (the entry is live): this taker alone, the entry
+				// untouched.
 				return refusedAlone(error);
 			}
 		}
@@ -273,9 +275,9 @@ export class HeldStore {
 	}
 
 	/**
-	 * `entry` follows `follow` too, its reference held with a smaller set: when it names a member the entry doesn't follow
-	 * yet, one lease over the union is taken, then the one before it ends (in that order: nothing is let go in between).
-	 * A name that is no followed member throws, nothing changed.
+	 * `entry` follows `follow` too, its reference held with a smaller set: when it names a member the entry doesn't
+	 * follow yet, one lease over the union is taken, then the one before it ends (in that order: nothing is let go in
+	 * between). A name that is no followed member throws, nothing changed.
 	 */
 	#followAlso(entry: Entry, follow: Follow<Contract>): void {
 		const followed = entry.followed;
@@ -333,8 +335,8 @@ export class HeldStore {
 	}
 
 	/**
-	 * `entry` loses a user; with none left it lingers, still following what its takes named, or goes at once (its follows
-	 * with its release) when it ended or the cap is passed.
+	 * `entry` loses a user; with none left it lingers, still following what its takes named, or goes at once (its
+	 * follows with its release) when it ended or the cap is passed.
 	 */
 	#unuse(entry: Entry): void {
 		entry.users -= 1;

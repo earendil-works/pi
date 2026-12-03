@@ -227,7 +227,7 @@ const LOADING = { kind: "loading" } as const;
 
 const DENIED = { kind: "denied" } as const;
 
-/** Every list object's hold names its rows: the first answer carries them (one round trip, not a hold then a follow). */
+/** Every list object's hold names its rows: the first answer carries them (one round trip, not hold then follow). */
 const LIST = { follow: ["list"] } as const;
 
 /** The whole list objects of `lists.ts`: each has a `list` member of all its rows, given by no tick. */

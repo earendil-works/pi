@@ -128,8 +128,8 @@ function useDecided(): Decided {
 	// The address's own objects, held beside `Locate` until it rejects the path (denied, or another path than the
 	// target's real one: Not available, so they linger or go).
 	const rejected = rows.kind === "denied" || (rows.kind === "ready" && !real);
-	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from the
-	// first render, with the order's params, so the order finds it held; an app's face reads it never.
+	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from
+	// the first render, with the order's params, so the order finds it held; an app's face reads it never.
 	const own = target?.kind === "workspace" && route.kind === "target" && route.face.kind !== "app" && !rejected;
 	useHeld(Workspace, own ? { workspace: target.workspace } : undefined);
 	useHoldAskedView(rejected ? undefined : target, asked, pick);

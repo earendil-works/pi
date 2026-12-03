@@ -4427,7 +4427,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/held.ts",
 		find: "\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t}",
 		replace:
-			"\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t\tentry.lease?.();\n\t\tentry.lease = undefined;\n\t\tentry.followed = undefined;\n\t}",
+			"\t\tentry.timer = undefined;\n\t\tthis.#lingering.delete(entry);\n\t\tentry.lease?.();\n" +
+			"\t\tentry.lease = undefined;\n\t\tentry.followed = undefined;\n\t}",
 		tests: ["test/held.test.ts"],
 	},
 	{

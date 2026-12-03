@@ -35,13 +35,14 @@ const BY = { kind: "plugin", plugin: "test" } as const;
 const TICKS = ["link", "hide", "rename", "managePeople", "manageTicks"];
 
 /**
- * What the page runs before its own scripts: every link frame (but pings) logged with its kind and a time, each delayed
- * `DELAY` ms each way; `window.__last` is the time of the last frame or DOM change, so a test can wait until the page is
- * quiet.
+ * What the page runs before its own scripts: every link frame (but pings) logged with its kind and a time, each
+ * delayed `DELAY` ms each way; `window.__last` is the time of the last frame or DOM change, so a test can wait until
+ * the page is quiet.
  */
 const INSTRUMENT = `(() => {
 const D = ${DELAY};
-const KINDS = ["hello","hold","release","call","abort","bound","state","failed","result","error","gone","retry","loading","ack","closed","ping","pong","revoke","event","follow"];
+const KINDS = ["hello", "hold", "release", "call", "abort", "bound", "state", "failed", "result", "error", "gone",
+	"retry", "loading", "ack", "closed", "ping", "pong", "revoke", "event", "follow"];
 const log = window.__frames = [];
 window.__last = 0;
 const act = () => { window.__last = performance.now(); };
@@ -66,7 +67,8 @@ WebSocket.prototype.addEventListener = function (type, listener, options) {
 		if (kind !== "ping" && kind !== "pong") act();
 	}, D), options);
 };
-const watch = () => new MutationObserver(act).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+const ALL_CHANGES = { subtree: true, childList: true, attributes: true, characterData: true };
+const watch = () => new MutationObserver(act).observe(document, ALL_CHANGES);
 if (document.documentElement) watch(); else document.addEventListener("readystatechange", watch, { once: true });
 })();`;
 
@@ -80,8 +82,8 @@ type Tree = {
 };
 
 /**
- * A page as Anna at `viewport` over the link above: Team and Team 2 below Pi (Team with a child Project), five notebooks
- * and ten persons in each, Anna in both with the management ticks.
+ * A page as Anna at `viewport` over the link above: Team and Team 2 below Pi (Team with a child Project), five
+ * notebooks and ten persons in each, Anna in both with the management ticks.
  */
 async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: Tree }> {
 	let tree: Tree = { pi: "", team: "", project: "", team2: "", notes: [] };
@@ -189,9 +191,17 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			const workspace = (w: string) =>
-				`location.pathname.endsWith("${w}/settings") && ${present(`[data-things-what-is-here][data-things-held]`)} && ${present(`[data-things-who-is-here="${w}"][data-things-held]`)} && ${present("[data-things-who-may] [data-things-line]")}`;
+				[
+					`location.pathname.endsWith("${w}/settings")`,
+					present("[data-things-what-is-here][data-things-held]"),
+					present(`[data-things-who-is-here="${w}"][data-things-held]`),
+					present("[data-things-who-may] [data-things-line]"),
+				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
-			const whoMay = `${present('[data-things-settings="thing"]')} && ${present("[data-things-who-may] [data-things-line]")}`;
+			const whoMay = [
+				present('[data-things-settings="thing"]'),
+				present("[data-things-who-may] [data-things-line]"),
+			].join(" && ");
 			const team = pathTo([tree.pi, tree.team]);
 			await page.open("/");
 			await page.browser.wait(present("[data-frame]"));
@@ -218,8 +228,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				notebook: 1,
 				menu: 0,
 				whoMay: 1,
-				// The notebook's Settings face took it naming nothing; its entry still follows its list (the union of what its
-				// holders named).
+				// The notebook's Settings face took it naming nothing; its entry still follows its list (the union of what
+				// its holders named).
 				backToNotebook: 0,
 				backToTeam: 0,
 				another: 1,
@@ -237,8 +247,10 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 	it("phone: a workspace 2, a section 1, a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
+			const fields = `'[data-things-settings="workspace"] [data-things-section-fields="general"]'`;
 			const general = (w: string, name: string) =>
-				`location.pathname.endsWith("${w}/settings") && document.querySelector('[data-things-settings="workspace"] [data-things-section-fields="general"]')?.textContent.includes(${JSON.stringify(name)})`;
+				`location.pathname.endsWith("${w}/settings") && ` +
+				`document.querySelector(${fields})?.textContent.includes(${JSON.stringify(name)})`;
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			const toggle = (section: string) => click(`[data-things-section-toggle="${section}"]`);
 			await page.open("/");
@@ -271,8 +283,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				general(tree.team, "Team"),
 			);
 			assert.deepEqual(seen, {
-				// The workspace's `Locate` and `Workspace`, then its parent's `Workspace` (General's Rename and Archive need its
-				// ticks, its id from the workspace's `info`).
+				// The workspace's `Locate` and `Workspace`, then its parent's `Workspace` (General's Rename and Archive
+				// need its ticks, its id from the workspace's `info`).
 				link: 2,
 				what: 1,
 				who: 1,
