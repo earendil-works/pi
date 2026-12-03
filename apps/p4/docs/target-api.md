@@ -2834,9 +2834,10 @@ session frame.
   main area follows the focus: the app's start (no focus: the path ends at Coding), the session frame for a session,
   the project screen for a project, and anything else below Coding (a plain workspace, a thing, a person) in its own
   view by the order, hosted (`useViewOrder(focus, { where: "tab" })`, then `HostedView` with the rest of the app's
-  piece; where the order ends at Settings, a thing whose kind has no view, its `<Settings target />` face under the
-  header, as a page or a tab shows it). Named by `?app=` where no Coding is on the path, it draws its empty state. A focus the reader can't read
-  (archived) is "Not available" in place, the address kept. There is no registry of the workspace kinds the app shows,
+  piece; where the order ends at Settings, a thing whose kind has no view, its generic `<Settings target />` in the
+  app's piece, under the header (the base's Settings face stays full page)). Named by `?app=` where no Coding is on the
+  path, it draws its empty state. A focus the reader can't read (archived) is "Not available" in place, the address
+  kept. There is no registry of the workspace kinds the app shows,
   and the app never shows the Settings face inside itself. A tab never applies an app.
 - **A Pi comes with a Coding:** the coding plugin's server makes one in Pi, once (its starter pass: no record of having
   decided and no Coding anywhere, live or archived, not removed, `Things.hasWorkspaceOfKind`; then the record written
@@ -3128,7 +3129,7 @@ if (focus.kind === "workspace") {
   if (kind === SessionWorkspace.name) return <SessionFrame key={focus.workspace} session={focus.workspace} />;
   if (kind === Project.name) return <ProjectScreen key={focus.workspace} project={focus.workspace} path={path} />;
 }
-return <HostedFocus target={focus} route={route} />;            // useViewOrder(focus, { where: "tab" }), HostedView
+return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
 // coding/new-session.tsx: "+" on a level, shown only if mayMake(makes, SessionWorkspace); one make at a time, and its
 // address gone to only while the sheet that asked is open (useSheetMake: a make that finishes after Back moves nothing)
