@@ -401,9 +401,10 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * The object's state changed, or the hold took it: a pending hold binds once its object shows it live (when a slot
-	 * is free), sends each failure, and announces the attempt after a failure with `loading`. A bound hold (or one whose
-	 * `bound` waits for a slot) whose object no longer shows it live goes back to pending (slice 7b §6).
+	 * The object's state changed, or the hold took it: a pending hold binds once its object shows it live (its first
+	 * `bound` at the end of its turn, a rebinding's when a slot is free), sends each failure, and announces the attempt
+	 * after a failure with `loading`. A bound hold (or one whose `bound` waits) whose object no longer shows it live goes
+	 * back to pending (slice 7b §6).
 	 */
 	moved(): void {
 		const current = this.#state;
@@ -448,8 +449,8 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting for a slot,
-	 * pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies to a bound hold as a rebinding
+	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its
+	 * `bound` (for its turn's end or a slot), pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies to a bound hold as a rebinding
 	 * too, model §5) its calls in flight are rejected with its error, `forbidden/revoked` for a denial (slice 14 §2.2:
 	 * access withdrawn under a running call). Without (`loading`, which tells the consumer it rebinds) they stay,
 	 * and calls by the names it was bound with keep arriving (sent before its consumer learnt of the `loading`): each gets
@@ -499,7 +500,7 @@ export class Hold implements Holder, UnboundRequest {
 			// carries it; the object tells its holders once it has its first outcome.
 			if (!object.hydratedFor(this.contract.version)) return;
 			this.#state = BINDING;
-			if (this.#answered) this.#provider.rebind(this, this.#provider.link.context);
+			if (this.#answered) this.#provider.rebind(this);
 			else this.#provider.answer(this);
 		} else if (state.kind === "failed") {
 			// Each failure and each new cause (a parked object's blocker changed) is a message of its own.

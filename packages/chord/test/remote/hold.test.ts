@@ -2725,6 +2725,35 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		await world.close();
 	});
 
+	it("answers each newly followed member once: a follow of the list and its size, ready apart, two messages, then pushes wait (Astra's round-1 case)", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		await store.add({ board: "b", id: 1, author: "ann" }, context);
+		const [a, b] = memoryLinkPair();
+		world.server.accept(a, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+		const peer = new RawPeer(b, { ack: false });
+		await peer.next("hello");
+		// Two boards in two turns: two bounds fill the window.
+		for (const [hold, board] of ["b", "c"].entries()) {
+			peer.send(boardHold(hold, board));
+			await peer.next("bound");
+		}
+		// One follow of `list` and `size` (indexes 0 and 2 of the version's sorted state members): each starts fresh.
+		peer.send({ kind: "follow", hold: 0, members: [0, 2], n: 1 });
+		await transported();
+		const states = () => peer.received.filter((message) => message.kind === "state");
+		// Their first values are ready in two batches: each member's answer goes at once, one message each, never waiting
+		// for its sibling.
+		const fresh = states().flatMap(({ holds }) => holds.map(({ fresh }) => fresh.map(({ member }) => member)));
+		expect(fresh.flat().sort()).toEqual([0, 1]);
+		expect(fresh).toHaveLength(2);
+		// Answered, both: a commit is a push again, and the window is full.
+		await store.add({ board: "b", id: 2, author: "ann" }, context);
+		await transported();
+		expect(states()).toHaveLength(2);
+		await world.close();
+	});
+
 	it("answers a hold that joins a live board with its list paused: the bound, then the list's first rows, past the full window", async () => {
 		const world = await followedWorld();
 		const store = await world.server.get(Store, {}, context);

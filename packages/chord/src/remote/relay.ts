@@ -135,6 +135,11 @@ export class RelayedHold {
 	/** What its downstream was told holds it back (`withheld`), until it is told that it is admitted again. */
 	#heldBack: FailureCause | undefined;
 	/**
+	 * The link a route's denial released it from, while it is not held again: an allow holds it there again only as its
+	 * downstream origin's window there allows (`ProviderSide.reholdNow`).
+	 */
+	#releasedFrom: HostLink | undefined;
+	/**
 	 * The follow set its downstream sent last (ERNDL-1242), as its latest `hold` or `follow` named it: a hold upstream
 	 * on a later link carries it, with its consumer's number.
 	 */
@@ -175,8 +180,18 @@ export class RelayedHold {
 		return this.#upstream?.link === link;
 	}
 
-	/** Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link. */
+	/**
+	 * Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link. Admitted again
+	 * on the link a denial released it from, it is a rebinding there, paced by its downstream origin (`reholdNow`).
+	 */
 	attach(link: HostLink): void {
+		if (link === this.#releasedFrom && !this.#downstream.reholdNow(this, link)) return;
+		this.holdAgain(link);
+	}
+
+	/** Holds on `link` now (its downstream origin's window there allowed it). */
+	holdAgain(link: HostLink): void {
+		this.#releasedFrom = undefined;
 		const origin = this.#downstream.relayTo(link);
 		this.#upstream = { link, origin };
 		const trace = this.#holdTrace(link);
@@ -227,6 +242,9 @@ export class RelayedHold {
 	dropped(error: ChordError): void {
 		const upstream = this.#upstream;
 		this.#upstream = undefined;
+		// The next link is new: its provider keeps no window of the old one's messages.
+		this.#releasedFrom = undefined;
+		this.#downstream.unrehold(this);
 		if (upstream !== undefined) this.#downstream.upstreamDropped(this, error);
 	}
 
@@ -245,7 +263,11 @@ export class RelayedHold {
 	withheld(cause: FailureCause): void {
 		const upstream = this.#upstream;
 		this.#upstream = undefined;
-		upstream?.link.send({ kind: "release", origin: upstream.origin, hold: this.id });
+		this.#downstream.unrehold(this);
+		if (upstream !== undefined) {
+			upstream.link.send({ kind: "release", origin: upstream.origin, hold: this.id });
+			this.#releasedFrom = upstream.link;
+		}
 		this.#relayed("error", cause.error);
 		this.#heldBack = cause;
 		this.#downstream.withheld(this, cause);
@@ -369,6 +391,7 @@ export class RelayedHold {
 	drop(): void {
 		this.#relayed("aborted");
 		this.#upstream = undefined;
+		this.#downstream.unrehold(this);
 		this.#path.detach(this);
 	}
 

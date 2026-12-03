@@ -664,6 +664,75 @@ describe("the fence after a denial", () => {
 	});
 });
 
+describe('a readmission is a rebinding (decision "Answers go past the window")', () => {
+	/** An owner's raw tab that acknowledges nothing by itself, on a new link of `server`. */
+	function slowOwner(server: Host<TestPrincipal>): RawPeer {
+		const [a, b] = memoryLinkPair();
+		server.accept(a, { principal: { kind: "owner" }, codec: testCodec() }, context);
+		return new RawPeer(b, { ack: false });
+	}
+
+	it("holds a readmitted hold again on its link only below the window: the worker gets it after the tab's ack", async () => {
+		const raw: RawPeer[] = [];
+		const { server, set } = await gated({ resolve: rawWorkers(raw) });
+		await set("yes");
+		const owner = slowOwner(server);
+		holdPlaced(owner, 0);
+		await transported();
+		const worker = raw[0]!;
+		const held = worker.received.find((message) => message.kind === "hold") as Held;
+		// The worker's two messages for the tab's origin, unacknowledged: its window there is full.
+		worker.send(bound(held, 0));
+		worker.send(state(held, 1));
+		await transported();
+		expect(owner.kinds()).toEqual(["hello", "bound", "state"]);
+		await set("no");
+		await transported();
+		await set("yes");
+		await transported();
+		const seen = worker.received.length;
+		worker.send({ kind: "pong" });
+		await transported();
+		// Past the fence, but the worker would answer a new hold at once, past its window: the hold waits.
+		expect(since(worker, seen)).toEqual([]);
+		owner.ack();
+		await transported();
+		const again = worker.received.filter((message) => message.kind === "hold").at(-1) as Held;
+		expect(since(worker, seen)).toEqual(["ack", "hold"]);
+		expect([again.hold, again.origin]).toEqual([held.hold, held.origin]);
+		await server.close(context);
+	});
+
+	it("keeps a second readmission of the same tab hold under the window: its bound waits for an ack (Astra's round-1 case)", async () => {
+		const { server, set, resolves } = await gated();
+		await set("yes");
+		await set("yes", "guest");
+		// A guest's hold keeps the route's link to the worker: every readmission below is on that one link.
+		const guest = rawTab(server, { kind: "guest", session: "S1" });
+		holdPlaced(guest, 0);
+		await guest.next("bound");
+		const owner = slowOwner(server);
+		holdPlaced(owner, 0);
+		await owner.next("bound");
+		await set("no");
+		await owner.next("failed");
+		await set("yes");
+		// The first readmission: one slot was free.
+		await owner.next("bound");
+		await set("no");
+		await owner.next("failed");
+		await set("yes");
+		await owner.next("loading");
+		await transported();
+		expect(resolves).toEqual(["session|S1"]);
+		// Two bounds unacknowledged: the third is a push and waits.
+		expect(owner.kinds()).not.toContain("bound");
+		owner.ack();
+		await owner.next("bound");
+		await server.close(context);
+	});
+});
+
 describe("across reloads (test 21)", () => {
 	/** The server's facet again, as a new value: a reload restarts the gate's store. */
 	const again = (setup: (facet: FacetHost<TestPrincipal>) => void = serveGate) => [

@@ -2367,9 +2367,11 @@ At Mario's 35 ms round trip that is about 70 ms off a workspace open and 105 ms 
 (50 to 100 ms or more) proportionally more.
 
 **What else moves:** a first binding is sent at the end of its turn (a microtask) with the origin's other first
-bindings of that turn, not synchronously in the turn it bound in: `links.ts`, `relay.ts`, `shared-holds.ts` and
+bindings of that turn, after the origin's waiting state (a message more only while state waits), not synchronously in
+the turn it bound in: `links.ts`, `relay.ts`, `shared-holds.ts` and
 `state-binding.ts` time holds to live and may show that microtask; a burst of holds of live objects is one `bound`
 and one `ack` instead of one each. A served hold keeps one field more (whether its first `bound` went: about 8 B,
-`hold-heap.ts`); a provider side two (the turn's first bindings, made per turn, and the function that sends them).
+`hold-heap.ts`); a provider side three (the turn's first bindings, the function that sends them, and the relayed holds
+waiting to be held again, made by the first); a relayed hold one (the link a denial released it from).
 Pushes are as before: the throttled tab of `relay.ts` folds its commits exactly as it did. Their numbers come from the
 first daily run on main.

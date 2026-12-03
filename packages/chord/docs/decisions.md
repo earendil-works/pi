@@ -4794,26 +4794,40 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
   the bound is what keeps that cheap.
 
-## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him)
+## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, round 1's corrections included)
 
 - **The problem:** the window (decision "Flow control: an ack-clocked window", K = 2) held back every `bound` and
   `state` alike. A page opening a view sends several holds, then follows its lists; their answers filled the window
   and the third waited a round trip for an `ack`. Measured at 100 ms per round trip (perf-open, 2026-12-03): picking
-  a workspace from the switcher (5 holds, then 4 follows) bound at 216, 232 and 317 ms (the third waiting for an ack)
+  a workspace from the switcher (6 holds, 4 follows) bound at 216, 232 and 317 ms (the third waiting for an ack)
   and showed the lists' rows at 335, 421 and 437 ms (again): two round trips of 451 ms; a cold deep link three of
   768 ms. Phones pay it on every open (35 ms at home, 50 to 100 ms or more on mobile data).
-- **Taken: answers go past the window, pushes stay under it.** An answer is what the consumer asked for, one per
-  request: a hold's first `bound`, a followed member's fresh start (with the origin's waiting state in one message)
-  and a call's answer (after the waiting state, decision "A call's answer follows its state"). A push is what the
-  provider sends on its own: a commit's `state`, a rebinding's `bound` (reload, restart, failure, admission). Answers
-  are counted and acknowledged as before (fences, the relays' senders FIFO unchanged), so pushes wait until fewer than
-  K are in flight. The holds of an origin that bind for the first time in one turn share one `bound` (a microtask at
-  the end of the turn, no timer). No message, field or protocol change; no option; the consumer and the relays are
-  unchanged.
-- **Why it is safe:** the window keeps a slow consumer's unread state out of transport buffers, where it would go
-  stale, and folds the commits that wait; an answer folds nothing (the consumer waits for it), and what goes past is at
-  most one message per request, the snapshots and first values the window would have sent later, each once. A hostile
-  consumer gained nothing from the window either way: it can open it by acknowledging without reading.
+- **Taken: answers go past the window, pushes stay under it.** An answer is what the consumer asked for: a hold's
+  first `bound`, the fresh start of each member it newly followed (once per member, whether a `follow` or the `hold`
+  named it) and a call's answer (decision "A call's answer follows its state"). Every answer goes after the origin's
+  waiting state (one `state` message before it; a fresh start rides in it), so the consumer never shows one commit
+  torn across holds. A push is what the provider sends on its own: a commit's `state`, a rebinding's `bound` (reload,
+  restart, failure, admission). Answers are counted and acknowledged as before (fences, the relays' senders FIFO
+  unchanged), so pushes wait until fewer than K are in flight. The holds of an origin that bind for the first time in
+  one turn share one `bound` (a microtask at the end of the turn, no timer). No message, field or protocol change; no
+  option; the consumer is unchanged.
+- **The unit is a member, not a request:** a `follow` naming two members whose first values come in two batches is
+  answered by two messages. Rejected: one message per request (a member ready on its own would wait for its siblings,
+  a paused list holding back a ready count).
+- **K bounds pushes, not answers in flight.** Those are bounded by what the consumer itself asked (the holds it sent,
+  the members it named, its calls within N), each value sent once, no more bytes than the window would have sent
+  later; the provider keeps one small entry per unacknowledged message (its ack FIFO). A consumer that asks more than
+  it reads costs itself, as one that acknowledged without reading always could (the window never bounded a consumer
+  that lies about reading). Why it is safe: the window keeps a slow consumer's unread state out of transport buffers,
+  where it would go stale, and folds the commits that wait; an answer folds nothing (the consumer waits for it).
+- **A relay's readmission is a rebinding.** A route that denies, then allows a tab's hold again, has the relay release
+  it upstream and hold it again on the same link (behind the fence); the provider sees a new hold and would answer it
+  as a first `bound`, a message past K the tab never asked for (round 1, Astra). So the relay holds it again only while
+  fewer than K of that link's messages for the origin are unacknowledged downstream (the provider's window there, as
+  the relay's senders FIFO shows it), else when an `ack` brings them below; all holds waiting for that link go then
+  (one `bound` at the provider). Rejected: holding back the provider's `bound` at the relay (a snapshot encoded and
+  then delayed, folding nothing); a protocol field marking a re-hold. A hold held again on a new link after a drop goes
+  at once, as before: that link's provider has nothing in flight.
 - **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns, 16 ms apart: still
   three messages, still the stall, and the follows' first rows untouched); a larger K (a number with no reason, more
   stale state buffered for a slow consumer, and an open with more than K answers still stalls); every `bound` outside

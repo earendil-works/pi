@@ -665,6 +665,53 @@ const TitleDoc = defineDocument("title", { schema: obj({ n: int() }), version: 1
 
 const FEED = wireNames(Feed);
 
+/** A counter every object of `CounterA` and `CounterB` reads (Opus's round-1 case: two objects over one source). */
+const Counter = local("app.counter", {
+	version: 1,
+	params: {},
+	members: { n: obj({ n: int() }) },
+});
+
+const CounterDoc = defineDocument("counter", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+
+const CounterA = remote("app.counter-a", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	state: { n: obj({ n: int() }) },
+});
+
+const CounterB = remote("app.counter-b", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	state: { n: obj({ n: int() }) },
+});
+
+const COUNTER = wireNames(CounterA);
+
+/** A server serving the counter and both views of it, and a raw consumer that acknowledges nothing; `set` sets it. */
+async function counterServer() {
+	let set: ((n: number) => Promise<unknown>) | undefined;
+	const linked = await rawLinked(
+		(h) => {
+			h.serve(Counter, (_, self) => {
+				const doc = self.document(CounterDoc);
+				set = (n) =>
+					doc.change((draft) => {
+						draft.n = n;
+					}, context);
+				return { n: doc };
+			});
+			h.serve(CounterA, (_params, _principal, self) => ({ n: self.get(Counter, {}).n }));
+			h.serve(CounterB, (_params, _principal, self) => ({ n: self.get(Counter, {}).n }));
+		},
+		{ ack: false },
+	);
+	// The counter's object is made by its first reader: the test sets it once A is held.
+	return { ...linked, set: (n: number) => set!(n) };
+}
+
 /** A server serving `Feed` and a raw consumer that acknowledges nothing by itself; `titles` sets each feed's title. */
 async function feedServer() {
 	const titles = new Map<number, (n: number) => Promise<unknown>>();
@@ -770,7 +817,7 @@ forEachCodec(() => {
 			expect(windowed(peer)).toEqual([]);
 		});
 
-		it("answers a hold that binds while the window is full at once, its snapshot current; the window counts it", async () => {
+		it("answers a hold that binds while the window is full at once, after the waiting state; the window counts both", async () => {
 			const { server, peer } = await slowConsumer();
 			hold(peer, 0, Notes, { session: "S1" });
 			await peer.next("bound");
@@ -778,21 +825,50 @@ forEachCodec(() => {
 			await addNote(server, "S1", "b");
 			hold(peer, 1, Notes, { session: "S1" });
 			await transported();
-			// The window's two slots: the first bound and a's state; b's ops wait; hold 1's bound goes past them, with b.
-			expect(windowed(peer)).toEqual(["state", "bound"]);
+			// The window's two slots: the first bound and a's state. Hold 1's bound goes past them, after b's waiting ops.
+			expect(windowed(peer)).toEqual(["state", "state", "bound"]);
+			const [, waited] = statesOf(peer);
+			expect(waited!.holds.map(({ hold, members }) => [hold, EDITOR.named(members).count])).toEqual([
+				[0, [["r", 2]]],
+			]);
 			const bound = peer.received.find(({ kind }) => kind === "bound") as Extract<Message, { kind: "bound" }>;
 			expect(bound.holds.map(({ hold }) => hold)).toEqual([1]);
 			expect(EDITOR.named(bound.holds[0]!.members).count).toBe(2);
-			// Three in flight: one ack leaves the window full.
+			// Four in flight: a push waits until fewer than two are unacknowledged.
+			await addNote(server, "S1", "c");
+			peer.ack();
 			peer.ack();
 			await transported();
+			expect(statesOf(peer)).toHaveLength(2);
+			peer.ack();
+			await transported();
+			expect(statesOf(peer)).toHaveLength(3);
+		});
+
+		it("sends a first bound after the waiting state of the commit it shows: no commit torn across two holds", async () => {
+			const { server, peer, set } = await counterServer();
+			hold(peer, 0, CounterA, {});
+			await peer.next("bound");
+			await set(1);
+			// The window is full (A's bound, its state of 1); A's ops of 2 wait.
+			await peer.next("state");
+			await set(2);
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+			hold(peer, 1, CounterB, {});
+			await transported();
+			// A's 2 first, then B's snapshot of 2: the consumer never shows B at 2 while A shows 1.
 			expect(windowed(peer)).toEqual(["state", "bound"]);
-			peer.ack();
-			await transported();
-			const waited = statesOf(peer).at(-1)!;
-			expect(waited.holds.map(({ hold, members }) => [hold, EDITOR.named(members).count])).toEqual([
-				[0, [["r", 2]]],
+			const [waited] = statesOf(peer);
+			expect(waited!.holds.map(({ hold }) => hold)).toEqual([0]);
+			// A's member encoder interns the path on its second use: `n` set to 2.
+			expect(COUNTER.named(waited!.holds[0]!.members).n).toEqual([
+				["#", 0, ["n"]],
+				["s", 0, 2],
 			]);
+			const bound = peer.received.find(({ kind }) => kind === "bound") as Extract<Message, { kind: "bound" }>;
+			expect(COUNTER.named(bound.holds[0]!.members).n).toEqual({ n: 2 });
+			await server.close(context);
 		});
 
 		it("answers follows at once: four followed members' first values without an ack, each past the window", async () => {

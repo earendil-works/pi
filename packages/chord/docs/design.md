@@ -457,17 +457,21 @@ host.route(Session, {
   included, never queued behind them; `event` messages have a window of their own, below). The consumer sends `ack`
   (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in flight is ignored.
   - **Pushes and answers.** A push is what the provider sends on its own: a commit's `state`, and a rebinding's
-    `bound` (a hold whose object is live again after a reload's restart, a failure or an admission's change). An
-    answer is what the consumer asked for, one per request: a hold's first `bound` (its `hold`'s answer), a followed
-    member's fresh start (its `follow`'s answer, or the `hold`'s that named it) and a call's `result` or `error`
-    (below). An answer goes at once, past the window; it is counted and acknowledged like any other message (once, in
-    order; a `bound`'s binding fence is the same), so the window opens again only when fewer than K are in flight, and
-    pushes wait meanwhile. What goes past the window is at most one message per request the consumer sent: the
-    snapshots and first values the window would have sent later, each once, no more bytes. Why: the window keeps what
-    a slow consumer has not read out of transport buffers, where it would go stale, and folds the commits that wait;
-    holding back an answer folds nothing (the consumer waits for it) and costs a round trip per K messages: a page
-    that opens with several holds and follows waited one round trip for acks per wave (measured at 100 ms per round
-    trip: picking a workspace waited two, a deep link three, of 451 and 768 ms).
+    `bound` (a hold whose object is live again after a reload's restart, a failure or an admission's change; a hold a
+    relay holds again after its route admitted it again, "Relays"). An answer is what the consumer asked for: a hold's
+    first `bound`, the fresh start of each member it newly followed (once per member, whether a `follow` or the `hold`
+    named it) and a call's `result` or `error` (below). **An answer goes at once, past the window, after the origin's
+    waiting state** (one `state` message before it; a fresh start rides in that message): every commit made before
+    the answer reaches the consumer first, so it never shows one commit torn across holds. An answer is counted and
+    acknowledged like any other message (once, in order; a `bound`'s binding fence the same), so pushes wait until
+    fewer than K are in flight. **K bounds pushes, not answers in flight:** those are bounded by what the consumer
+    itself asked (the holds it sent, the members it named, its calls within N), each value sent once, no more bytes
+    than the window would have sent later; the provider keeps one small entry per unacknowledged message (its ack
+    FIFO). A consumer that asks more than it reads costs itself, as one that acknowledged without reading always
+    could. Why: the window keeps what a slow consumer has not read out of transport buffers, where it would go stale,
+    and folds the commits that wait; holding back an answer folds nothing (the consumer waits for it) and costs a round
+    trip per K messages: a page that opens with several holds and follows waited one round trip for acks per wave
+    (measured at 100 ms per round trip: picking a workspace waited two, a deep link three, of 451 and 768 ms).
   - while the window is full, each touched hold member keeps its ops in its **pending queue** (section 11: raw, never
     mutated, folded through the leaf index, at most 10,000 ops, then only "replace with the current value"); when an
     `ack` frees a slot, one `state` message carries every waiting hold's entry, its members' pending ops encoded once
@@ -475,9 +479,10 @@ host.route(Session, {
     consumer gets coarser updates, never stale ones (measured: a `bufferedAmount` cap alone left state 9.4 s old behind
     kernel and proxy buffers; acks kept it 0.0 s old);
   - **bindings:** a hold's snapshot and subscription are taken in one synchronous step when its `bound` is sent. Its
-    first `bound` goes at the end of the turn in which its object went live for it (a microtask, no timer), in one
-    message with every hold of the origin that bound for the first time in that turn: a page's holds of objects live
-    already arrive in one turn, a publication wakes several, an object going live binds all its holds of the origin.
+    first `bound` goes at the end of the turn in which its object went live for it (a microtask, no timer), after the
+    origin's waiting state, in one message with every hold of the origin that bound for the first time in that turn:
+    a page's holds of objects live already arrive in one turn, a publication wakes several, an object going live binds
+    all its holds of the origin.
     A rebinding waits for a slot; waiting rebindings share one `bound`, and they and the waiting state take turns when
     both wait, so neither starves;
   - a hold whose object leaves `live` while its `bound` waits (for its turn's end or for a slot) goes back to pending
@@ -485,8 +490,9 @@ host.route(Session, {
     one, unbound (§7, §22);
   - **a fresh start answers:** a followed member's first value or failure after its consumer followed it (the entry
     that lists it in `fresh`, §22) goes at once in one `state` message with the origin's waiting state, past the
-    window if it is full, as a call's answer goes after it; its later changes are pushes. At most one message per
-    member started fresh: the member leaves the fresh ones with the message that carries it. A fresh start comes from a
+    window if it is full; its later changes are pushes. One per newly followed member, when it is ready: a `follow`
+    naming two members whose first values come in two batches is answered by two messages, so a ready member never
+    waits for its sibling; the member leaves the fresh ones with the message that carries it. A fresh start comes from a
     `follow`, or from a binding at which the member had no value yet (a hold naming it that joined an object whose
     member was paused); a member its holders follow is read before its object goes live (a restart's successor opens
     what its holders read, §11), so a first binding made by the hold's own activation and a rebinding carry it in
@@ -573,13 +579,20 @@ drops, folds or resets.
   it, and a lost link forwards under the current decision on the next one. **The fence relies on `resolve`
   returning the link to the final provider that serves the address,** as the route contract requires: an
   intermediate relay would answer the `ping` before the final provider's old replies have drained through it.
+  **Held again there, it is a rebinding, paced at the relay** (decision "Answers go past the window"): the provider
+  sees a new hold and would answer it past its window, so the relay sends the hold only while fewer than K of that
+  link's messages for the origin are unacknowledged downstream, else when the downstream's `ack` of one of them brings
+  them below; every hold waiting for that link goes then, and the provider binds them in one turn, one `bound`. A
+  hold held again on a new link (after a drop) goes at once: that link's provider has none of the old one's messages
+  in flight.
 - **Nothing is parsed:** the relay routes by the hold's address and authorizes it; params, arguments, results,
   snapshots and ops travel as opaque parts. Cost per message: decode the envelope, swap the origin, encode the
   envelope; parts copied once into the outgoing buffer.
 - **What the relay keeps:** per relayed hold, its upstream link and its original `hold` message (params copied once),
   which routes `call`, `abort`, `retry` and `release` upstream at once and holds again on the next link; per
   downstream origin, the FIFO of the sender of each `bound`/`state` message in flight, its event tickets, the set of
-  upstream links it relayed to, and per upstream link the queue of its relayed calls past that link's window.
+  upstream links it relayed to, per upstream link the queue of its relayed calls past that link's window, and the
+  holds admitted again that wait to be held on the link a denial released them from.
 - **Forwarding up:** `hold`, `call`, `abort`, `retry`, `release` with the origin's number; a hold waiting for its
   route is sent when the link exists; a `release` before that drops it. With no upstream link a call is answered
   `unavailable` (it crossed the `loading` notice). **Relays honour each upstream window** (decision "Call windows only
@@ -3915,14 +3928,14 @@ validation, no clone of snapshots or ops.
   the members' pending queues and leave as one message when an `ack` frees a slot, or before a call's `result` or
   `error` of that origin, past the window (section 3, "a call's answer follows its state"; a relay sends its own before
   each answer it forwards), or with a followed member's fresh start, past the window. A hold's first `bound` goes at the
-  end of the turn it bound in, past the window, with the origin's other first bindings of that turn; a rebinding's when
-  a slot is free (section 3, "Pushes and answers"). No message kind or field changes. Events go at the event flush
-  (section 11), within the origin's event window (section 3); a consumer consumes an `event` message once its parts are
-  inflated and parsed and its entries delivered or deliberately dropped (no listener, an unknown or released hold, a
-  part over the limit) and acknowledges it then (`ack { events }`); an index outside the bound version is a protocol
-  error. A value nothing listens to (an unknown hold, one not live, a member without subscriptions) is dropped unopened:
-  neither inflated (the consumer resolves the index and the interest before it schedules an asynchronous inflate) nor
-  parsed.
+  end of the turn it bound in, past the window after the origin's waiting state, with the origin's other first bindings
+  of that turn; a rebinding's when a slot is free (section 3, "Pushes and answers"). No message kind or field changes.
+  Events go at the event flush (section 11), within the origin's event window (section 3); a consumer consumes an
+  `event` message once its parts are inflated and parsed and its entries delivered or deliberately dropped (no listener,
+  an unknown or released hold, a part over the limit) and acknowledges it then (`ack { events }`); an index outside the
+  bound version is a protocol error. A value nothing listens to (an unknown hold, one not live, a member without
+  subscriptions) is dropped unopened: neither inflated (the consumer resolves the index and the interest before it
+  schedules an asynchronous inflate) nor parsed.
 - **Relays** read and rewrite only envelopes (section 3, "Relays").
 - **Followed members on the wire** (ERNDL-1242): a hold subscribes a followed member of its version only while its
   consumer follows it (its `hold.follows`, then each `follow`), a plain one always (a version where the member is plain

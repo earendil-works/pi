@@ -11,6 +11,7 @@ import { constant } from "../../src/state/index.ts";
 import {
 	addNote,
 	assertGranted,
+	boundHolds,
 	countInflated,
 	EDITOR,
 	expectCollected,
@@ -439,9 +440,7 @@ forEachCodec(() => {
 			// The page's holds, in one turn: three served by the server, four by session S1's worker through it.
 			for (const [hold, session] of ["S1", "S2", "S3"].entries()) holdNotes(tab, hold, session);
 			for (const id of [0, 1, 2, 3]) holdFeed(tab, 10 + id, id);
-			const bound: number[] = [];
-			while (bound.length < 7) for (const { hold } of (await tab.next("bound")).holds) bound.push(hold);
-			expect(bound.sort((x, y) => x - y)).toEqual([0, 1, 2, 10, 11, 12, 13]);
+			expect((await boundHolds(tab, 7)).sort((x, y) => x - y)).toEqual([0, 1, 2, 10, 11, 12, 13]);
 			// Then its lists' follows, still without an ack: each first value comes back at once.
 			const items = wireNames(PlacedFeed).state.items!;
 			for (const id of [0, 1, 2, 3]) tab.send({ kind: "follow", hold: 10 + id, members: [items], n: 1 });
