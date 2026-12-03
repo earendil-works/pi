@@ -1,9 +1,9 @@
 // The person page (target §10, §21): the things plugin's view of persons, `things.person`, on a person's address
 // (`/w/<path>/p/<person>`) and in a host's tab. Its header is the person's row as Who is here shows it from the
-// workspace (`Locate`'s `people` row, the hold the page host reads too): their name, where they come from, the group they
-// are here through (a member of a group present here, for a reader who may see its members), "Hidden here" for a
-// Manage people holder, "You" on their own page. Then, for themself and the owners, `PersonDetails`; on their own
-// page a way to their sign-ins (`/me`). A person `Locate` denies never reaches this view: its host shows "Not available".
+// workspace (`Locate`'s `people` row, the hold the page host reads too): their name, where they come from, the group
+// they are here through (a member of a group present here, for a reader who may see its members), "Hidden here" for a
+// Manage people holder, "You" on their own page. Then, for themself and the owners, `PersonDetails`; on their own page
+// a way to their sign-ins (`/me`). A person `Locate` denies never reaches this view: its host shows "Not available".
 
 import { ButtonLink, Chip, Heading, PageHeader } from "@earendil-works/elanor-react";
 import {
@@ -63,7 +63,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 	);
 }
 
-/** The group a person is present through, named from its own row here (the reader sees it: they may see its members). */
+/** The group a person is present through, named from its row here (the reader sees it: they may see its members). */
 function Through({ group, workspace }: { readonly group: string; readonly workspace: string }) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, group });

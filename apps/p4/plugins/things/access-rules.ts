@@ -335,10 +335,11 @@ export class AccessRules implements Asks {
 	 * through a group share, for every principal: the server and its manager `change`; an agent that doesn't manage it
 	 * (it has no person's entries) `none`; a person who is an owner, a member, or one it is present for where they meet
 	 * and who sees people there `see` (a guest sees no group's members), else `none`. Where they meet is `meeting`'s:
-	 * `Group`'s view looks at its meetings (where their lines and the group's meet) and notes in `looked` where its answer
-	 * can change (the meeting that gave `see`, else every one); `Locate` has met them already (`met`: the group present
-	 * where the caller sees people): a person then sees the members with no scan of their groups, and the manager check
-	 * reads the counts `met` carries (each workspace counted once per `Locate`). `none` for a group that doesn't exist.
+	 * `Group`'s view looks at its meetings (where their lines and the group's meet) and notes in `looked` where its
+	 * answer can change (the meeting that gave `see`, else every one); `Locate` has met them already (`met`: the group
+	 * present where the caller sees people): a person then sees the members with no scan of their groups, and the
+	 * manager check reads the counts `met` carries (each workspace counted once per `Locate`). `none` for a group that
+	 * doesn't exist.
 	 */
 	groupAccess(group: string, who: Who, meeting: GroupMeeting): GroupAccess {
 		const managedBy = this.reads.groups.get({ group })?.managedBy;

@@ -3,8 +3,8 @@
 // in Team's people sees their name and where they come from; the person themself and the owners see their details
 // (`PersonDetails`); a guest, who sees no other members, gets "Not available" naming nothing; on their own page the
 // person gets "You", Rename (the header follows by key) and the way to `/me`; a hidden person shows "Hidden here" to a
-// Manage people holder only; the page holds `Person` only for the person themself or an owner. At both widths, light and
-// dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Manage people holder only; the page holds `Person` only for the person themself or an owner. At both widths, light
+// and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -72,7 +72,8 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			// Read at the document after the page's handler, then cancelled there so no tab opens.
 			const prevented = await w.page.browser.evaluate(`(() => {
 				let prevented;
-				document.addEventListener("click", (event) => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+				const read = (event) => { prevented = event.defaultPrevented; event.preventDefault(); };
+				document.addEventListener("click", read, { once: true });
 				document.querySelector(${JSON.stringify(link)}).dispatchEvent(
 					new MouseEvent("click", { button: 0, ctrlKey: true, bubbles: true, cancelable: true }),
 				);

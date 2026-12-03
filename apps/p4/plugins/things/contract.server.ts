@@ -179,7 +179,7 @@ export type PersonName = Static<typeof PersonName>;
 /** A group: its id, name, who changes its members, and whether it is outside. */
 export const GroupRow = obj({ group: str(), name: str(), managedBy: ManagedBy, outside: bool() });
 
-/** A member of a group with their name, as one source put them there (`Group.members`' row: the person's id as `id`). */
+/** A member of a group with their name, as one source put them there (`Group.members`' row: the person's id `id`). */
 const GroupMemberNamed = obj({ id: str(), name: str(), source: Source });
 
 /** A person in a group, as one source put them there, with whether the group is outside. */

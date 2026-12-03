@@ -304,7 +304,11 @@ export function GroupMembers({ group }: { group: string }) {
         {members?.rows.map((row) => (
           <li key={`${row.id} ${sourceKey(row.source)}`}>
             {row.name}
-            {change && <button onClick={() => action.run((ctx) => change.removeMember({ person: row.id }, ctx))}>{t("remove")}</button>}
+            {change && (
+              <button onClick={() => action.run((ctx) => change.removeMember({ person: row.id }, ctx))}>
+                {t("remove")}
+              </button>
+            )}
           </li>
         ))}
       </ul>

@@ -157,7 +157,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	);
 }
 
-/** The page of `party` seen from `workspace`, what its name in Who is here opens: a person's or a group's; none else. */
+/** The page of `party` seen from `workspace`, what its name in Who is here opens: a person's or group's, else none. */
 function pageOf(workspace: string, party: Party): Target | undefined {
 	switch (party.kind) {
 		case "person":

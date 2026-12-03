@@ -35,7 +35,7 @@
 	text-align: start;
 }
 
-/* A phone's touch target: at least 48 px high (Elanor's x-large size, 3rem); a compact button's own touch area is less. */
+/* A phone's touch target: at least 48 px high (Elanor's x-large size, 3rem); a compact button's own area is less. */
 .touch {
 	min-block-size: var(--semantic-dimension-size-x-large);
 }

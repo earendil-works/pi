@@ -21,7 +21,7 @@ export type PeopleTexts = {
 	sources(sources: readonly Source[]): string;
 };
 
-/** The texts of a people list, read once for the whole list (one subscription to the plugins' titles, not one a row). */
+/** The texts of a people list, read once for the whole list (one subscription to the plugins' titles, not a row's). */
 export function usePeopleTexts(): PeopleTexts {
 	const { t } = useMessages(page);
 	const titles = useRegistry(PluginTitles);

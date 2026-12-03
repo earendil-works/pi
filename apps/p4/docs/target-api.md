@@ -2172,8 +2172,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     present agent only where it manages the group): their row with `through` the group's id and `from` where that group
     was put in (of several such groups, the one put in nearest, then by key), so a group's page opens its members'
     pages; it follows live (leaving the group, the group taken out or hidden, turns it `denied`). A guest gets `denied`,
-    as for every other member; O(groups × depth); `"workspace"` (no thing, person or group asked) with the workspace's
-    own `PathRow` (the path's last).
+    as for every other member. It costs O(groups × depth). `"workspace"` (no thing, person or group asked) with the
+    workspace's own `PathRow` (the path's last).
   It follows live: a revoke turns it `denied`; a rename of any workspace on the path, inert ones too, or a presence
   change at one, reaches the answer.
 - **The management listing.** Problem: a manager must hide or set ticks on things they aren't let in on (coding tools,

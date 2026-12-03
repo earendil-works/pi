@@ -121,9 +121,8 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 				store.addToGroup({ group: kids, person: person.anna, source: { kind: "manual" } }, ctx),
 			);
 			await page.open("/me");
-			await page.browser.wait(
-				`document.querySelector('[data-things-person-group="${kids}"]')?.textContent === "KidsManaged by the owners · Added by hand"`,
-			);
+			const group = `document.querySelector('[data-things-person-group="${kids}"]')`;
+			await page.browser.wait(`${group}?.textContent === "KidsManaged by the owners · Added by hand"`);
 			await page.browser.type("[data-things-rename-input]", " Maria");
 			await page.browser.click("[data-things-rename]");
 			await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna Maria"`);

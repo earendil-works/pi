@@ -5,10 +5,9 @@
 // filtered by words, adds the pick live and closes, and Back closes it first; Remove takes a person's own rows, and a
 // person in only through a provider has none; a member's name opens their person page through the view host; the sheet
 // commits only one pick while its write is on its way, shows a stale pick's refusal and takes picks again; on a phone a
-// long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the plugins' titles once,
-// not per member; a hidden group shows a Manage people holder its header and that they can't see its members. At both
-// widths, light and dark.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the plugins' titles
+// once, not per member; a hidden group shows a Manage people holder its header and that they can't see its members. At
+// both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -52,7 +51,7 @@ describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a group's manager", { skip: BROWSER_SKIP }, () => {
-	it("adds a person from the sheet (persons only, by words), removes one, and has no Remove for a provider's only", async () => {
+	it("adds a person from the sheet (persons, by words), removes one; no Remove on a provider's only", async () => {
 		const w = await pageWorld({ role: "owner" });
 		try {
 			const { kids, leo } = await withKids(w);
@@ -73,7 +72,8 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-add-member-sheet] [data-things-pick="person/${kim}"]`);
 			assert.ok(
 				await w.page.browser.evaluate(
-					`[...document.querySelectorAll("[data-things-add-member-sheet] [data-things-pick]")].every((row) => row.dataset.thingsPick.startsWith("person/"))`,
+					`[...document.querySelectorAll("[data-things-add-member-sheet] [data-things-pick]")]
+						.every((row) => row.dataset.thingsPick.startsWith("person/"))`,
 				),
 				"no group offered",
 			);

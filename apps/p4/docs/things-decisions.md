@@ -1916,7 +1916,7 @@ builds it.
 
 ## The people pages (ERNDL-1273, 2026-12-03)
 
-209. DECIDED (the main session on [ERNDL-1273 p4: people pages reimplemented (person and group
+209. DECIDED (the main session on [ERNDL-1273 People pages (person and group
      views)](https://linear.app/earendil/issue/ERNDL-1273)'s plan, api-guide reviewing; Mario: "go" on the route
      through a group): **persons and groups have pages; a person renames themself; a name is a label; a member here
      through a group is found through it.**

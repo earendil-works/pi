@@ -1519,7 +1519,8 @@ See: target [§21 "Back, reload, links"](target-api.md#back-reload-links), [§18
 
 The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<WhatIsHere
 workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `<ThingPart workspace thing part />`,
-`<SettingsButton workspace />`, `<PersonDetails person />`. Each opens its sheets through `useSheet` and works at both widths.
+`<SettingsButton workspace />`, `<PersonDetails person />`. Each opens its sheets through `useSheet` and works at both
+widths.
 
 ```tsx
 // team/overview.tsx

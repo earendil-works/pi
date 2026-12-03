@@ -831,7 +831,7 @@ describe("what a change asks", () => {
 		view.stop();
 	});
 
-	it("a person renamed is a label: patched by key in each list and Locate showing them, nothing asked again", async (t) => {
+	it("a person renamed is a label: patched by key in each list and each Locate, none asked anew", async (t) => {
 		// ERNDL-1273 (moved from ERNDL-1247): names decide no access.
 		const { w, engine } = await worldWithEngine(context);
 		t.after(() => w.close(context));

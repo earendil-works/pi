@@ -149,7 +149,7 @@ function Probe({
 	}
 }
 
-/** A person's or group's view hosted as a host's tab: a target opened from inside replaces it (`[data-tab]` its kind). */
+/** A person's or group's view hosted as a host's tab: a target opened inside replaces it (`[data-tab]`: its kind). */
 function Tab({ target }: { readonly target: Target }) {
 	const [shown, setShown] = useState<Target>(target);
 	const host = useMemo(() => ({ openTarget: (next: Target) => setShown(next) }), []);

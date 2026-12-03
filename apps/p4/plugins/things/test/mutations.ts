@@ -931,7 +931,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
-		rule: "ERNDL-1273 r2: Locate's route through a group is Group's member judgement (a non-managing agent gets none)",
+		rule: "ERNDL-1273 r2: Locate's route through a group is Group's judgement (a non-managing agent gets none)",
 		file: `${T}/list-rows.ts`,
 		find: 'if (r.rules.groupAccess(group.group, here.who, met) === "none") continue;',
 		replace: "",

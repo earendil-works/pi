@@ -312,7 +312,7 @@ describe("Locate, served by the World", () => {
 		assert.equal(own.kind === "ready" && own.placement === "people" && own.through, null);
 	});
 
-	it("denies a person through a group to a reader who can't see its members, a hidden group, a person switched off", async () => {
+	it("denies a person through a group to a reader not seeing its members, hidden, or switched off", async () => {
 		const { team, ann, kids, leo } = await throughKids();
 		// A guest of Team (through its Guests group) sees no group's members.
 		const owner = (await store.machineOwner({}, context)).person;
@@ -405,8 +405,8 @@ describe("Locate, served by the World", () => {
 
 	/**
 	 * Pat in five groups put into Pi (made by `make`, in descending key order: each judged beats the one before, the
-	 * worst order), Jo in Pi with five groups of her own; `counted` mocked once the world is built. Answers the World and
-	 * the five groups' ids.
+	 * worst order), Jo in Pi with five groups of her own; `counted` mocked once the world is built. Answers the World
+	 * and the five groups' ids.
 	 */
 	async function fiveGroups(
 		t: TestContext,
@@ -478,7 +478,7 @@ describe("Locate, served by the World", () => {
 	});
 
 	// Astra, ERNDL-1273 round 2 (must): the route through a group is `Group`'s member judgement, for every principal.
-	it("locates a member through a group for a present agent only where it manages the group, as Group admits it", async () => {
+	it("locates a member through a group for a present agent only where it manages it, as Group admits it", async () => {
 		const team = await plain(pi, "Team");
 		const lab = await plain(team, "Lab");
 		const agent: Party = { kind: "agent", session: lab };

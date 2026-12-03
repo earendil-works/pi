@@ -288,7 +288,7 @@ describe("a group's members", () => {
 		});
 	});
 
-	it("members come whole, and a member added builds that member's row only: every other row keeps its object (cost audit)", async () => {
+	it("members come whole; a member added builds only their row, others keep their objects (cost audit)", async () => {
 		const owner = await store.machineOwner({}, context);
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
 		for (let i = 0; i < 120; i++) {

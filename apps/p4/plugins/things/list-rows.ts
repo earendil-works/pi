@@ -400,8 +400,8 @@ export function memberThrough(
 }
 
 /**
- * Party `key`'s row as seen from the caller's workspace (`undefined`: the party is gone), put in at `at` (its own member
- * row's workspace unless given: a person through a group, where the group was put in).
+ * Party `key`'s row as seen from the caller's workspace (`undefined`: the party is gone), put in at `at` (its own
+ * member row's workspace unless given: a person through a group, where the group was put in).
  */
 function partyRow(
 	r: ListReads,
