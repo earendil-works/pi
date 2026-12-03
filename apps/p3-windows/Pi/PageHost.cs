@@ -285,7 +285,7 @@ sealed class PageHost : IPageView
 	void ObserveScript(Task sent)
 	{
 		var to = model.Sending;
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, error => model.ScriptFailed(error, to)), App.End);
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () => model.ScriptFailed(to)), App.End);
 	}
 
 	/// <summary>
@@ -294,7 +294,7 @@ sealed class PageHost : IPageView
 	/// browser's end, if that was why, the model hears from WebView2's own events).
 	/// </summary>
 	void ObservePointer(Task sent, Func<bool> latest) =>
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, latest, _ => pointer.Lost()), App.End);
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, latest, pointer.Lost), App.End);
 
 	void OnNavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
 	{

@@ -26,9 +26,9 @@ namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="script">Observes each script sent to the document there but a pointer's.</param>
+/// <param name="scriptSent">Observes each script sent to the document there but a pointer's.</param>
 /// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
-public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script, Action<Task, Func<bool>> pointerSent)
+public sealed class WebViewBridge(Func<string, Task> run, Action<Task> scriptSent, Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
 	Uri? origin;
@@ -114,7 +114,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script, A
 	/// <summary>
 	/// Sends <paramref name="source"/> to the document there once the script before it was run; observed.
 	/// </summary>
-	void Send(string source) => script(Send(() => source));
+	void Send(string source) => scriptSent(Send(() => source));
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once

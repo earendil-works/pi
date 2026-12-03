@@ -1,13 +1,12 @@
 // Which of WebView2's navigations counts for the window's state machine (WindowState.cs): the latest started in the
-// current sign-in. A commit of it makes the document the window's (`WindowEvent.Committed`); a navigation that ends
-// while a newer one had started was replaced (`WindowEvent.NavigationEnded`). It also follows the navigation that
-// committed the document there now: when that one fails as if the Pi were gone before the document was shown, the
-// document is cut off (it may never say ready), also when a newer navigation had started by then, so the window signs
-// in again once no navigation is under way and the document is still covered (`WindowStates.LostThePi`). And whether
-// that document can be asked for `ready` again: one of the Pi committed since the sign-in (on its origin, no error
-// page), which a navigation other than the latest left there (a replaced one, or one an earlier sign-in started) when
-// the latest ended without a document of its own (`WindowEvent.Adopted`). A new sign-in forgets them all, so an earlier
-// sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
+// current sign-in. A commit of it ends the wait for it (`WindowEvent.Committed`); a navigation that ends while a newer
+// one had started was replaced (`WindowEvent.NavigationEnded`). It also follows the navigation that committed the
+// document there now: when that one fails as if the Pi were gone before the document was shown, the document is cut off
+// (it may never say ready), also when a newer navigation had started by then, so the window signs in again once no
+// navigation is under way and the document is still covered (`WindowStates.LostThePi`). And whether that document is
+// one of the Pi committed since the sign-in (on its origin, no error page), whichever navigation committed it: only its
+// `ready` counts, and with one there a failed navigation signs nothing in. A new sign-in forgets them all, so an
+// earlier sign-in's navigation can neither end the new one's wait nor cut off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>
@@ -31,17 +30,17 @@ public sealed class NavigationIds
 	public bool LatestUnreachable { get; private set; }
 
 	/// <summary>
-	/// Whether the document there now is one of the Pi that can be asked for <c>ready</c>: it committed since the
-	/// sign-in, on the Pi's origin, and it is no error page (which never answers, nor does an <c>about:</c> page). Only
-	/// its <c>ready</c> counts, and the window adopts it rather than signing in again when the latest navigation failed.
+	/// Whether the document there now is one of the Pi: it committed since the sign-in, on the Pi's origin, and it is no
+	/// error page (which never answers, nor does an <c>about:</c> page). Only its <c>ready</c> counts, and with it there
+	/// the window does not sign in again when the latest navigation failed.
 	/// </summary>
-	public bool DocumentAskable { get; private set; }
+	public bool PiDocument { get; private set; }
 
 	/// <summary>A sign-in starts: no navigation of the one before counts.</summary>
 	public void Forget()
 	{
 		latest = committed = null;
-		DocumentCutOff = LatestUnreachable = DocumentAskable = false;
+		DocumentCutOff = LatestUnreachable = PiDocument = false;
 	}
 
 	/// <summary>The navigation <paramref name="id"/> started: it is the latest.</summary>
@@ -62,7 +61,7 @@ public sealed class NavigationIds
 	{
 		committed = id;
 		DocumentCutOff = false;
-		DocumentAskable = piDocument;
+		PiDocument = piDocument;
 	}
 
 	/// <summary>

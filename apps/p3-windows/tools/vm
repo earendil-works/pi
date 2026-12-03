@@ -226,8 +226,9 @@ exit \$code"
 	"${SSH[@]}" "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(encode "$bootstrap"); exit \$LASTEXITCODE"
 }
 
-# The app's folder, without build output, and the fixture's files the projects take (overwritten, nothing else of that
-# folder touched); what is no longer on the Mac goes in the VM too (the build compiles every file it finds), the build
+# The app's folder, without build output, and the fixture's files the projects take (Pi.csproj's stand-in,
+# Pi.Core.Tests.csproj's conformance.json: a file one of them takes is named here too; overwritten, nothing else of
+# that folder touched); what is no longer on the Mac goes in the VM too (the build compiles every file it finds), the build
 # output stays.
 # Under the lock, held from here to the command's end unless this run holds it already.
 sync() {

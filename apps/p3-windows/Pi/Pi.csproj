@@ -45,7 +45,8 @@
   <ItemGroup>
     <Content Include="Assets\Pi.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- The stand-in Pi's page: the host bridge's shared stand-in (ERNDL-1474, section 8), taken from the page side's
-         fixture as it is (tools/vm sync copies it into the VM beside the app's folder), into the app's StandIn folder. -->
+         fixture as it is (tools/vm sync copies it into the VM beside the app's folder: a new file is named there too,
+         as is Pi.Core.Tests' conformance.json), into the app's StandIn folder. -->
     <Content Include="..\..\p4\plugins\host-bridge\test\fixture\stand-in.html;..\..\p4\plugins\host-bridge\test\fixture\stand-in.js"
              Link="StandIn\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

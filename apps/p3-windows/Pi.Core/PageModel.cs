@@ -1,5 +1,5 @@
-// The window's model of its page: what one web view hears, without WebView2 (`Pi/PageHost.cs` is the web view and
-// tells this model every event), taken through the window's state machine (WindowState.cs) and the navigation ids
+// The window's model of its page: what one web view hears, without WebView2 (`Pi/PageHost.cs` is the web view and tells
+// this model every event), taken through the window's state machine (WindowState.cs) and the navigation ids
 // (NavigationIds.cs), and what the web view does next (`IPageView`). It lives and dies with its web view: once closed
 // (the window closed, or WebView2's browser process ended) it changes nothing more, its late events are dropped and its
 // unfinished work ends quietly.
@@ -16,13 +16,15 @@
 //
 // A call into the web view that fails is decided by state, never by time, and heard on a later turn than the call that
 // sent it: a closed model drops it; one whose browser process ended is retired (the window makes a new web view:
-// WebView2 may report the failure before or after `ProcessFailed`, and either order retires it once); a script sent
-// before a later commit or sign-in had nowhere to run, and one a navigation aborted is the next document's business, or
-// asked again, spending nothing, if none comes. A script that failed for the current document is followed by a new
-// `hello` (once per document): the current values, and the pointer again. A failed load or a script failing twice
-// signs in again, which loads the page anew. Each recovery is made once until a page is on screen again, in this web
-// view and the ones that replace it (RecoveryBudget); needed again, the app ends (`IPageView.EndApp`): no loop of
-// sign-ins or web views.
+// WebView2 may report the failure before or after `ProcessFailed`, and either order retires it once). A script's
+// failure never signs in again: it can only leave the document there without the values or the `hello` it was sent,
+// and a fresh `hello` carries both (and has the pointer given again). So a script that failed for the document there,
+// while a handshake with it stands and no `hello` was sent since, is answered with one fresh `hello`, at the end of a
+// navigation under way (WebView2 aborts scripts then) if the document is still there; if anything sent with or after
+// that `hello` fails too, the page is left as it is: shown, or covered until the cover's fallback offers Reload
+// (ERNDL-1474, section 5; built with ERNDL-1214). A load WebView2 refuses signs in again. Each recovery that signs in
+// or replaces the web view is made once until a page is on screen again, in this web view and the ones that replace it
+// (RecoveryBudget); needed again, the app ends (`IPageView.EndApp`): no loop of sign-ins or web views.
 namespace Pi.Core;
 
 /// <summary>What the window's model asks of its web view (WebView2 in the app, a stand-in in the tests).</summary>
@@ -81,12 +83,11 @@ public interface IPageView
 }
 
 /// <summary>
-/// What a script was sent to: the document there then (<paramref name="Generation"/>), how many navigations had started
-/// (<paramref name="Navigations"/>) and whether one was under way (<paramref name="Navigating"/>), and how many
-/// <c>hello</c>s the model had sent (<paramref name="Hellos"/>), so its failure tells a document replaced since from a
-/// navigation that may have aborted it, and a script a later <c>hello</c> superseded from one that still counts.
+/// What a script was sent after: how many <c>hello</c>s the model had sent (<paramref name="Hellos"/>), so its failure
+/// tells a script a later <c>hello</c> superseded (every document the window asks gets one at its commit) from one that
+/// still matters.
 /// </summary>
-public readonly record struct ScriptSent(int Generation, int Navigations, bool Navigating, int Hellos);
+public readonly record struct ScriptSent(int Hellos);
 
 /// <summary>The window's model of the page in one web view.</summary>
 /// <param name="channel">The channel to the Pi.</param>
@@ -105,57 +106,20 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>How many sign-ins started.</summary>
 	int signIns;
 
-	/// <summary>
-	/// How many documents committed and sign-ins started in this web view: a script sent before the latest of them was
-	/// for a document replaced since.
-	/// </summary>
-	int generation;
-
-	/// <summary>How many navigations of the top-level document started in this web view.</summary>
-	int navigationsStarted;
-
 	/// <summary>How many <c>hello</c>s the model sent in this web view (the one being sent counted already).</summary>
 	int hellosSent;
 
 	/// <summary>
-	/// How many documents became the window's in this web view (<see cref="Handle"/>): at a commit that counts, at an
-	/// adoption, or by their own <c>ready</c> to the latest <c>hello</c>.
+	/// Whether the latest <c>hello</c> was sent for a script's failure: what fails with or after it is left to the
+	/// cover's fallback, so a document whose scripts keep failing is asked once, not in a loop.
 	/// </summary>
-	int documentsCounted;
+	bool retried;
 
 	/// <summary>
-	/// How many handshakes the page started in this web view (its <c>hello</c> in the app's version): a bridge that
-	/// started again in the same document, answered with the current values.
+	/// Whether a script failed while a navigation was under way and no <c>hello</c> was sent since: the document is
+	/// asked again once no navigation is under way, if it is still there.
 	/// </summary>
-	int handshakes;
-
-	/// <summary>
-	/// What a failure that asked the window to sign in again happened in, until that recovery ran (RecoverAsync): as
-	/// long as no sign-in started after it, no new document counted since and, for a script's failure, no document
-	/// committed since and the page neither started a new handshake nor ended its own, it is pending, also when a page
-	/// came on screen meanwhile (the failure is not repaired by that). A new document, or the page's bridge started
-	/// again, is a fresh start: the recovery would navigate away from it; a bridge removed leaves the page covered until
-	/// the person reloads.
-	/// </summary>
-	FailureCause? recoveryPending;
-
-	/// <summary>
-	/// The sign-ins started and the documents counted when a call failed, and, if a script failed (a load that failed
-	/// has none), the document there and the page's handshakes then.
-	/// </summary>
-	readonly record struct FailureCause(int SignIns, int Documents, ScriptCause? Script);
-
-	/// <summary>The document a failed script was for (its generation) and the page's handshakes then.</summary>
-	readonly record struct ScriptCause(int Generation, int Handshakes);
-
-	/// <summary>The generation in which a failed script made the model ask the document again, if any.</summary>
-	int? askedAfterFailure;
-
-	/// <summary>
-	/// The generation of a script that failed while a navigation was under way: its document is asked again at the
-	/// navigation's end if it is still there.
-	/// </summary>
-	int? missed;
+	bool missed;
 
 	/// <summary>What the window shows: changed only through <see cref="Handle"/>.</summary>
 	public WindowState State { get; private set; } = new WindowState.SigningIn();
@@ -164,7 +128,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public bool Closed => closed.IsCancellationRequested;
 
 	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
-	public ScriptSent Sending => new(generation, navigationsStarted, Navigating, hellosSent);
+	public ScriptSent Sending => new(hellosSent);
 
 	/// <summary>
 	/// Whether a handshake with the document there stands: shown, or a <c>hello</c> asked whose <c>ready</c> counts.
@@ -198,7 +162,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		var decision = PageNavigation.Decide(uri, cause, State.TrustedOrigin);
 		if (decision is not Navigation.Allow || cause.Redirected) return decision;
 		navigations.Started(id);
-		navigationsStarted++;
 		Handle(new WindowEvent.NavigationStarted());
 		return decision;
 	}
@@ -218,16 +181,13 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void ContentLoading(ulong id, bool errorPage, string uri)
 	{
 		if (Closed) return;
-		generation++;
 		// A document of the Pi: on its origin, and no error page (WebView2's never says ready, nor does an `about:` page,
 		// which the window lets load).
 		bool piDocument = !errorPage && PiOrigin.Contains(uri, State.TrustedOrigin);
 		navigations.Committed(id, piDocument);
-		// Only a document of the Pi the latest navigation committed is the window's, or one another navigation (a
-		// replaced one, or one an earlier sign-in started) committed after the latest ended without a document of its
-		// own (a download, a cancel), with no navigation under way: nothing else would ever show it. Asked once, by the
-		// commit's own `hello`.
-		Handle(new WindowEvent.Committed(piDocument && (navigations.IsLatest(id) || !Navigating)));
+		// Only the latest navigation's document of the Pi ends the wait for it; after another's (a replaced one, an error
+		// page), the latest navigation's end still counts.
+		Handle(new WindowEvent.Committed(piDocument && navigations.IsLatest(id)));
 	}
 
 	/// <summary>
@@ -251,15 +211,13 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			SignIn(budget.Spend(new Recovery.PiGone()) ? TimeSpan.Zero : askAgain);
 			return;
 		}
-		// A replaced navigation's document stays: it is the window's now.
-		if (WindowStates.Adopts(State, navigations)) Handle(new WindowEvent.Adopted());
-		// The document a script missed while the navigation was under way stays too: it gets a fresh `hello`, which
-		// spends nothing (the navigation aborted the script, nothing failed); only that `hello` failing counts. Not once
-		// the page ended the handshake (a `bye`, another version): nothing asks it then.
-		if (latest && missed == generation)
+		// The document a script missed while a navigation was under way stays once none is: it gets its fresh `hello`
+		// now (a commit's own would have sent one), unless the page ended the handshake meanwhile (a `bye`, another
+		// version) or a sign-in started.
+		if (missed && !Navigating)
 		{
-			missed = null;
-			if (Handshaking) SendHello();
+			missed = false;
+			if (Handshaking) Retry();
 		}
 	}
 
@@ -274,12 +232,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		{
 			case PageReading.Take { Message: PageMessage.Hello hello }:
 				view.Follow(hello.Appearance);
-				handshakes++;
 				Handle(new WindowEvent.Hello());
 				break;
 			// Only from a document of the Pi committed since the sign-in: the one before it may still be there, after an
 			// owner link's load that ended without a document, and say hello and ready.
-			case PageReading.Take { Message: PageMessage.Ready ready } when navigations.DocumentAskable:
+			case PageReading.Take { Message: PageMessage.Ready ready } when navigations.PiDocument:
 				Handle(new WindowEvent.Ready(ready.Sequence));
 				break;
 			case PageReading.Take { Message: PageMessage.AppearanceChanged changed }:
@@ -298,7 +255,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 				view.Report(report.Why);
 				break;
 			default:
-				// A route (a capability the app does not speak), or a message ignored quietly.
+				// A route (a capability the app does not speak), a ready of a document not of the Pi since the sign-in
+				// (above), or a message ignored quietly.
 				break;
 		}
 	}
@@ -322,10 +280,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void BrowserExited() => Retire();
 
 	/// <summary>
-	/// A script sent when the model was at <paramref name="sent"/> (<see cref="Sending"/> then) failed with
-	/// <paramref name="error"/>.
+	/// A script sent when the model was at <paramref name="sent"/> (<see cref="Sending"/> then) failed: a browser gone
+	/// retires the model; for the document there, while a handshake with it stands and no <c>hello</c> was sent since,
+	/// one fresh <c>hello</c>, at the end of a navigation under way.
 	/// </summary>
-	public void ScriptFailed(Exception error, ScriptSent sent)
+	public void ScriptFailed(ScriptSent sent)
 	{
 		if (Closed) return;
 		if (view.BrowserGone)
@@ -333,38 +292,21 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			Retire();
 			return;
 		}
-		// The document it was for went away meanwhile.
-		if (sent.Generation != generation) return;
-		// Sent before the latest `hello` to this document, whatever it was sent for: superseded by it (the `hello`
-		// carried the current values and gave the pointer again, and the page may have answered it since; its own
-		// failure counts), whatever navigation came between.
-		if (sent.Hellos < hellosSent) return;
-		// The page ended the handshake since (a `bye`, another version) or none began: nothing to ask again.
-		if (!Handshaking) return;
+		// A later `hello` carried what it carried (also the one a new document or a sign-in's got; the page may have
+		// answered it since, and its own failure counts); the page ended the handshake (a `bye`, another version) or none
+		// began; or the `hello` sent for a failure before failed too, or what was sent after it: left to the fallback.
+		if (sent.Hellos < hellosSent || !Handshaking || retried) return;
 		// WebView2 aborts a script when a navigation starts or while one is under way: the commit that comes asks its own
-		// document; a navigation that ends without one leaves this document, which is asked again then, or now if it
-		// ended before the failure came (one under way when the script was sent, or started since). Either way a fresh
-		// `hello`, which spends nothing: a navigation may have aborted the script, nothing else failed.
-		if (Navigating)
-		{
-			missed = generation;
-			return;
-		}
-		if (sent.Navigating || sent.Navigations != navigationsStarted)
-		{
-			SendHello();
-			return;
-		}
-		// The document there missed values or a `hello` it was to answer: it gets the current values again
-		// with a new number, whose ready counts for it as the one it missed would have, and the pointer again. Once per
-		// document; a second failure signs in again.
-		if (askedAfterFailure == generation)
-		{
-			Failed(error, new ScriptCause(generation, handshakes));
-			return;
-		}
-		askedAfterFailure = generation;
+		// document, and a navigation that ends without one leaves this document, which is asked then.
+		if (Navigating) missed = true;
+		else Retry();
+	}
+
+	/// <summary>Sends the document there a fresh <c>hello</c> for a script's failure: the last until another.</summary>
+	void Retry()
+	{
 		SendHello();
+		retried = true;
 	}
 
 	/// <summary>
@@ -376,51 +318,34 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	{
 		if (view.TakeNumber() is not { } number) return;
 		hellosSent++;
-		missed = null;
+		retried = false;
+		missed = false;
 		view.SendHello(number);
 		Handle(new WindowEvent.Said(number));
 	}
 
 	/// <summary>
-	/// A current call failed with <paramref name="error"/> (a <paramref name="script"/>, or a load: none): a browser
-	/// gone retires the model, anything else signs in again from the next turn (RecoverAsync). Failures while that
-	/// sign-in has not started are its own cause's (several scripts in flight, for the same sign-in and document).
+	/// The owner link's load was refused (<paramref name="error"/>): a browser gone retires the model, anything else
+	/// signs in again from the next turn, once the sign-in under way (whose load it was) is done, unless another
+	/// started meanwhile (the page's process ended). It spends the window's budget (RecoveryBudget): needed again before
+	/// a page was shown, the app ends instead.
 	/// </summary>
-	void Failed(Exception error, ScriptCause? script)
+	void LoadRefused(Exception error)
 	{
 		if (view.BrowserGone)
 		{
 			Retire();
 			return;
 		}
-		var cause = new FailureCause(signIns, documentsCounted, script);
-		if (recoveryPending == cause) return;
-		recoveryPending = cause;
-		Watch(RecoverAsync(cause, error));
+		Watch(SignInAgainAsync(signIns, error));
 	}
 
-	/// <summary>
-	/// Signs in again from the next turn for the failure <paramref name="error"/> of <paramref name="cause"/>: a failure
-	/// the sign-in under way met (its owner link's load) leaves it, and a sign-in under way would not start another. A
-	/// sign-in that started meanwhile (the page's process ended) is the recovery: no second one; so is a new document
-	/// that counted meanwhile, or, for a script, a document that committed meanwhile (the script's is gone), a handshake
-	/// the page started again (its bridge restarted and got the current values) or ended (its bridge removed), and a
-	/// later failure's recovery replaces this one. Only a recovery that signs in spends the window's budget
-	/// (RecoveryBudget): needed again before a page was shown, the app ends instead.
-	/// </summary>
-	async Task RecoverAsync(FailureCause cause, Exception error)
+	async Task SignInAgainAsync(int refusedIn, Exception error)
 	{
 		await Task.Yield();
 		await signingIn;
-		if (Closed || recoveryPending != cause) return;
-		recoveryPending = null;
-		if (cause.SignIns != signIns || cause.Documents != documentsCounted) return;
-		// A script's failure, once its document is gone, or the page started a handshake again or ended its own (a `bye`,
-		// another version: its bridge removed, covered until the person reloads, ERNDL-1474, section 5).
-		if (cause.Script is { } script &&
-			(script.Generation != generation || script.Handshakes != handshakes || !Handshaking))
-			return;
-		if (!budget.Spend(new Recovery.SignInAgain()))
+		if (Closed || refusedIn != signIns) return;
+		if (!budget.Spend(new Recovery.LoadRefused()))
 		{
 			End(error);
 			return;
@@ -465,11 +390,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	void Handle(WindowEvent @event)
 	{
 		var (next, effects) = WindowStates.Next(State, @event);
-		if (@event is WindowEvent.Committed { Counts: true } ||
-			(State is WindowState.Loading { Counts: false } &&
-				next is WindowState.Loading { Counts: true } or WindowState.Shown))
-			documentsCounted++;
-		// An event that leaves a page shown is no new page, and a recovery pending still runs.
+		// An event that leaves a page shown is no new page.
 		if (next is WindowState.Shown && State is not WindowState.Shown) budget.PageShown();
 		State = next;
 		if (State is WindowState.Shown) navigations.DocumentShown();
@@ -503,7 +424,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		catch (Exception error)
 		{
 			// WebView2 refuses at once once its browser ended, maybe before it said so.
-			Failed(error, null);
+			LoadRefused(error);
 		}
 	}
 
@@ -525,7 +446,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	async Task SignInAsync(TimeSpan first)
 	{
 		signIns++;
-		generation++;
 		navigations.Forget();
 		view.Trust(null);
 		Handle(new WindowEvent.SignInStarted());

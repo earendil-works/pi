@@ -110,14 +110,15 @@ public sealed class ConformanceTests
 			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
 			model.ContentLoading(navigation, errorPage: false, PiPage);
 			model.NavigationCompleted(navigation, unreachable: false);
-			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
+			Assert.AreEqual(new WindowState.Loading(Pi, null, new NavigationState.None()), model.State);
 			started = true;
 			bridge.Trust(trusted);
 		}
 
 		public WindowState State => model.State;
 
-		public bool Covered => model.State is not WindowState.Shown;
+		/// <summary>Whether the window was last told to show the cover (every state but shown).</summary>
+		public bool Covered { get; private set; } = true;
 
 		/// <summary>Takes a trace's <paramref name="event"/>; what the app sent for it, as the trace writes it.</summary>
 		public List<string> Take(JsonElement @event)
@@ -164,9 +165,7 @@ public sealed class ConformanceTests
 		public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
 			Task.FromResult(new PiConnection(Pi, new Uri(Pi, "stand-in.html")));
 
-		public void Show(WindowState state)
-		{
-		}
+		public void Show(WindowState state) => Covered = state is not WindowState.Shown;
 
 		public void Trust(Uri? origin)
 		{

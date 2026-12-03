@@ -9,20 +9,20 @@ namespace Pi.Core;
 public static class ScriptFailure
 {
 	/// <summary>
-	/// Calls <paramref name="failed"/> with <paramref name="sent"/>'s failure, if it fails and still
+	/// Calls <paramref name="failed"/> if <paramref name="sent"/> fails and still
 	/// <paramref name="counts"/> then (a pointer a newer one replaced meanwhile fails no one: WebViewBridge), on a later
 	/// turn of the calling thread's synchronization context: never inside this call.
 	/// </summary>
-	public static async Task ObserveAsync(Task sent, Func<bool> counts, Action<Exception> failed)
+	public static async Task ObserveAsync(Task sent, Func<bool> counts, Action failed)
 	{
 		try
 		{
 			await sent.ConfigureAwait(
 				ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
 		}
-		catch (Exception error) when (counts())
+		catch (Exception) when (counts())
 		{
-			failed(error);
+			failed();
 		}
 		catch (Exception)
 		{

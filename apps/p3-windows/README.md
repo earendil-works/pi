@@ -69,8 +69,9 @@ check` does not cover C#.
   page hears of and where the window may drag, the window's caption and what a resize makes anew, when the page is shown
   (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's
   recoveries, the crash log's line, and the model of the page driven with WebView2's events in their orders (the sign-in
-  and its channel, the page's messages, a document a replaced navigation left, a Pi gone, a failed call into the web
-  view and the browser gone, either first, each recovery once until a page is shown, across web views). The model's
+  and its channel, the page's messages, a document a replaced navigation left, a Pi gone, a failed script (one fresh
+  `hello`, never a sign-in), a refused load, the browser gone before or after a failure, each recovery once until a
+  page is shown, across web views). The model's
   later work runs on the test's own thread (`TestThread.cs`), never waited for with a sleep.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
   - the page loads and shows the values the app measured; its top bar stays clear of the caption buttons;
