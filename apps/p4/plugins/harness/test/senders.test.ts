@@ -104,7 +104,7 @@ describe("an input's entry", () => {
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-author", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 		const inputs = (await entries(harness)).filter(({ kind }) => kind !== "pi.system" && kind !== "pi.assistant");
-		assert.deepEqual(inputs.map(inputOf), [placed("hi")]);
+		assert.deepEqual(inputs.map(inputOf), [placed("hi")], "placed as harness.input with its author, the block first");
 	});
 
 	it("keeps its entry while it waits behind a run, and is placed as it", async () => {
@@ -160,6 +160,7 @@ describe("the senders section", () => {
 		assert.deepEqual(
 			keys.filter((key) => ["codemode", "senders", "held"].includes(key)),
 			["codemode", "senders", "held"],
+			"code mode's section, then the senders section, then a part's",
 		);
 		assert.ok(sections.senders?.includes(SENDERS_TEXT), sections.senders ?? "no senders section");
 	});
