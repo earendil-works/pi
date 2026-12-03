@@ -1469,7 +1469,7 @@ problem and recommendation.
      with Write given, ✕ on Read leaves Read in effect ("given by Write"). Defaults keep the reading tick beside the
      editing one where withholding the editing tick should leave a reader. Ticks that change plain state or manage (the
      agent thing's Configure and Archive) are not editing ticks of what Read shows and give no Read: the agents' default
-     Configure must not open every session's transcripts to them (amended by 207: Configure gives Read, as at a session
+     Configure must not open every session's transcripts to them (amended by 208: Configure gives Read, as at a session
      the Agents party is its own agents only). Rejected: listing Read's members again under Write
      (two lists that drift); leaving Write without Read possible (a writer adding notes they can't see).
 
