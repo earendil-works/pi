@@ -66,14 +66,25 @@ export function providerOrder(
 
 const byName = (a: ListedModel, b: ListedModel): number => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
-/** The groups before anything is typed: each provider's models by name, the providers in `order`. */
+/**
+ * The groups before anything is typed: each provider's models by name, the providers in `order`. The models are
+ * bucketed by provider in one pass (p4; Astra, round 2: p3 filtered the whole list once per provider).
+ */
 export function groupedModels(
 	models: readonly ListedModel[],
 	order: readonly string[],
 ): readonly { readonly provider: string; readonly models: readonly ListedModel[] }[] {
-	return order
-		.map((provider) => ({ provider, models: models.filter((model) => model.provider === provider).sort(byName) }))
-		.filter((group) => group.models.length > 0);
+	const byProvider = new Map<string, ListedModel[]>();
+	for (const model of models) {
+		const provider = model.provider;
+		const bucket = byProvider.get(provider);
+		if (bucket === undefined) byProvider.set(provider, [model]);
+		else bucket.push(model);
+	}
+	return order.flatMap((provider) => {
+		const bucket = byProvider.get(provider);
+		return bucket === undefined ? [] : [{ provider, models: bucket.sort(byName) }];
+	});
 }
 
 /** Text as it is compared: lower case, without accents. */

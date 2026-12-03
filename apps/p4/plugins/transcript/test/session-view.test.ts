@@ -1,20 +1,25 @@
 // The session's own view and the extension points' one entry per name (ERNDL-1267 tests 12, 13 and 15): a session opens
-// in `transcript.session` (`?view=transcript.session`, with the chrome): its transcript above its composer (Super
-// Admin's tab comes with ERNDL-1274, which builds Super Admin); a second
-// plugin's card for a tool name and renderer for an entry kind are reported, the first by plugin name kept.
+// in `transcript.session` (`?view=transcript.session`, with the chrome): its transcript above its composer, an answer's
+// Quote into it for a reader who may write and none for one who may not (Super Admin's tab comes with ERNDL-1274,
+// which builds Super Admin); a second plugin's card for a tool name and renderer for an entry kind are reported, the
+// first by plugin name kept.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { AgentStore } from "../../sessions/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { pageWorld } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));
+/** A test plugin that writes an answer, without a page root (the probe's would replace the chrome's pages). */
+const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
 
 /** Who makes the sessions: the test. */
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -26,7 +31,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 			let session = "";
 			const page = await openPage(
 				{
-					plugins: [],
+					plugins: [ANSWER],
 					viewport,
 					colorScheme: viewport.phone ? "dark" : "light",
 					as: (server, ctx) =>
@@ -49,6 +54,44 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,
+				);
+				// Astra, round 2 (must 5) and Opus (should 4): the view's own host gave its answers no Quote.
+				await page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(TranscriptAnswer, { session })).answer({ text: "A finished answer." }, ctx),
+					context,
+				);
+				await page.browser.wait(
+					`document.querySelector("[data-transcript-session] [data-transcript-quote]") !== null`,
+				);
+				await page.browser.click("[data-transcript-quote]");
+				await page.browser.wait(
+					`document.querySelector("[data-transcript-session] [data-message]")?.textContent.includes("> A finished answer.")`,
+				);
+				// A reader who may not write gets no composer, and no Quote.
+				await page.server.host.root(async (rctx) => {
+					const store = await rctx.get(ThingsStore, {});
+					const agent = (await rctx.get(AgentStore, {})).agents;
+					const [row] = (await agent.ofSession.page({ session }, 1, rctx)).items;
+					await store.setTicks(
+						{
+							source: BY,
+							ticks: [
+								{
+									workspace: session,
+									thing: row!.agent,
+									party: { kind: "everyone" },
+									tick: "send",
+									gives: false,
+								},
+							],
+						},
+						rctx,
+					);
+				}, context);
+				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") === null`);
+				await page.browser.wait(
+					`document.querySelector("[data-transcript-session] [data-transcript-quote]") === null`,
 				);
 				assert.deepEqual(page.browser.errors, []);
 				assert.deepEqual(page.server.errors, []);

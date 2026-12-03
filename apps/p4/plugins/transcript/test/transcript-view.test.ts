@@ -90,18 +90,30 @@ async function rested(w: SessionWorld): Promise<Scrolled> {
 }
 
 /**
- * Records, after each painted frame once the composer shows (a task posted from the frame's animation callback runs
- * after its paint), how far the end of the transcript is below the viewport, in `window.paintedGaps`.
+ * Records, for each frame once the composer shows, how far the end of the transcript is below the viewport as the frame
+ * is painted, in `window.paintedGaps`. Read in a ResizeObserver callback (they run after layout, right before paint)
+ * of a 1 px probe whose width changes each frame; the observer is made after the list's, so it runs after the list's
+ * own callback in the same delivery (the list pins the end there), and sees what is painted (Opus, round 2: a task
+ * posted from the frame read React's later commit instead).
  */
 const PAINTED_GAPS = `(() => {
 	window.paintedGaps = [];
-	const after = new MessageChannel();
-	after.port1.onmessage = () => {
+	let probe;
+	const frame = () => {
+		requestAnimationFrame(frame);
 		const s = document.querySelector("[data-transcript-scroller]");
 		if (s === null || document.querySelector("[data-composer]") === null || s.querySelector("[data-row-key]") === null) return;
-		window.paintedGaps.push(Math.round(s.scrollHeight - s.clientHeight - s.scrollTop));
+		if (probe === undefined) {
+			probe = document.createElement("div");
+			probe.style.cssText = "position: fixed; left: 0; top: 0; height: 1px; width: 1px; pointer-events: none;";
+			document.body.append(probe);
+			new ResizeObserver(() => {
+				const now = document.querySelector("[data-transcript-scroller]");
+				if (now !== null) window.paintedGaps.push(Math.round(now.scrollHeight - now.clientHeight - now.scrollTop));
+			}).observe(probe);
+		}
+		probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
 	};
-	const frame = () => { after.port2.postMessage(0); requestAnimationFrame(frame); };
 	requestAnimationFrame(frame);
 })()`;
 
@@ -290,6 +302,18 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					[],
 					`rows drawn before rendered again: ${JSON.stringify(rendered)}`,
 				);
+				// Opus, round 2 (must 1): the composer growing (lines typed, a notice, the phone's keyboard) left the list a
+				// frame short of the end: the viewport's shrink is pinned before the frame paints.
+				await read(w, "window.paintedGaps = []");
+				await w.page.browser.click("[data-message]");
+				await w.page.browser.call("Input.insertText", { text: "a\nb\nc\nd\ne" });
+				await frames(w.page.browser, 10);
+				assert.deepEqual(await shortFrames(w), [], "the composer grows: frames short of the end (px)");
+				// The draft is kept on the device: the next opening starts without it.
+				await read(
+					w,
+					`for (const key of Object.keys(localStorage)) if (key.startsWith("p4.transcript.composer.")) localStorage.removeItem(key)`,
+				);
 				await read(w, "window.paintedGaps = []");
 				// Its own text: the cases after it wait for LONG's last paragraph.
 				const painted = LONG.replaceAll("Paragraph", "Painted paragraph");
@@ -313,8 +337,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					w,
 					"({ renders: window.rowRenders, drawn: window.frameCount })",
 				);
-				// The streamed answer is the last row; rows its growth brings into the drawn band mount, and none drawn
-				// before renders again.
+				// The streamed answer is the last row, and none drawn before renders again. Rows may mount: the streaming row
+				// is laid out first at an answer's estimate and then measured at its first, short text, so the end comes up
+				// and the band takes in rows above (seen at the desktop's viewport: the answer and the activity row above
+				// the drawn ones). Mounting them is the list's work; rendering one drawn before would be a leak.
 				const streamed = (await scrolled(w.page.browser)).rows.at(-1)!.key;
 				assert.ok(streamed.startsWith("a:") && !before.has(streamed), `the streamed answer last: ${streamed}`);
 				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));

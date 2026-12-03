@@ -34,14 +34,14 @@ export function RunFailedRow() {
 	const { t } = useMessages(messages);
 	const failure = useLiveSlice("failure");
 	if (failure === undefined) return null;
-	return <Notice detail={failure.detail ?? failure.reason}>{t("runFailed")}</Notice>;
+	return <Notice notice={{ kind: "event", text: t("runFailed"), detail: failure.detail ?? failure.reason }} />;
 }
 
 /** An answer that failed: its error. */
 export function FailedRow({ entry }: { readonly entry: EntryRecord }) {
 	const { t } = useMessages(messages);
 	const message = entry.model![0] as AssistantMessage;
-	return <Notice detail={message.errorMessage}>{t("answerFailed")}</Notice>;
+	return <Notice notice={{ kind: "event", text: t("answerFailed"), detail: message.errorMessage }} />;
 }
 
 /** The thinking of a step that wrote no text. */

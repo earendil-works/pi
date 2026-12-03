@@ -144,6 +144,7 @@ describe("the entry points", () => {
 			"Source",
 			"StartLocation",
 			"SystemEntry",
+			"THINKING_LEVELS",
 			"TOKEN_PROTOCOL",
 			"ThingListRow",
 			"ThingRowOrder",

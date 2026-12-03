@@ -7,7 +7,7 @@
 // models", disabled; a `value` no longer offered shows with a warning mark; no models: the no-models line.
 
 import { Button, Popover, Search, Stack, Text } from "@earendil-works/elanor-react";
-import type { ModelChoice } from "@earendil-works/p4/v1";
+import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1";
 import { SheetFrame, useMessages, useNarrowViewport, useSheet, WarningIcon } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { ModelInfo, ProviderRows } from "./contract.ts";
@@ -18,9 +18,6 @@ import { filtered } from "./search.ts";
 
 /** A thinking level (the harness's). */
 type ThinkingLevel = ModelChoice["thinking"];
-
-/** Every thinking level, in order (the harness clamps a level to the model at each request). */
-const LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /** The level a reasoning model starts with when the choice had none for it. */
 const DEFAULT_LEVEL: ThinkingLevel = "medium";
@@ -169,7 +166,7 @@ function PickerBody({
 				<Stack data-providers-thinking gap="xSmall">
 					<Text className={styles.groupName}>{t("thinking")}</Text>
 					<Stack direction="row" gap="xSmall" wrap="wrap">
-						{LEVELS.map((each) => (
+						{THINKING_LEVELS.map((each) => (
 							<Button
 								aria-pressed={each === level}
 								data-providers-level={each}

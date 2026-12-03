@@ -5,9 +5,12 @@
 // back into the draft, before what was written since. After a reload of the plugin, an open draft keeps the old code's
 // store until the page loads again. Every change is written to localStorage at once: a 400 KB draft (a 5,000-line
 // paste) takes 1 ms to write, 2 ms with the CPU four times slower (Chrome), well inside a frame, so no write is
-// deferred and none is lost when the page goes. An emptied draft is removed from localStorage.
+// deferred and none is lost when the page goes. An emptied draft is removed from localStorage. A message sent but not
+// yet gone out (waiting behind a model pick) stays in localStorage too, until it is dispatched: a page load before
+// then finds it back in the draft (Astra, round 2; p3 dropped it at Send). Refused sends come back in the order they
+// were sent, before what was written since.
 
-import { checkValue } from "@earendil-works/p4/v1";
+import { arr, checkValue } from "@earendil-works/p4/v1";
 import { usePageState } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { Message } from "./chips.tsx";
@@ -26,13 +29,19 @@ export type DraftStore = {
 	readonly read: () => Draft;
 	readonly subscribe: (changed: () => void) => () => void;
 	readonly edit: (value: Message) => void;
-	/** After a send: empties the draft and clears the failure. */
-	readonly sent: () => void;
+	/**
+	 * After a send of `message`: empties the draft and clears the failure; `message` is kept until `dispatched` (or
+	 * `refused`) with the id this answers, so a page load before it goes out finds it back.
+	 */
+	readonly sent: (message: Message) => number;
+	/** Send `id` went out (or was taken): it is no longer kept. */
+	readonly dispatched: (id: number) => void;
 	/**
 	 * A send refused for `reason` (`undefined`: the placing view's notice says why): puts `message` back before the
-	 * current draft, on a line of its own.
+	 * current draft, on a line of its own, after the refused sends put back before it since the last edit (so they
+	 * come back in the order they were sent). With `id`, the kept send of that id is given up.
 	 */
-	readonly refused: (message: Message, reason: string | undefined) => void;
+	readonly refused: (message: Message, reason: string | undefined, id?: number) => void;
 	/** A stop failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
@@ -56,9 +65,22 @@ const EMPTY: Message = [];
  * store that page state does not keep (a remount's) never reads it.
  */
 function draftStore(storageKey: string): DraftStore {
+	const sendingKey = `${storageKey}.sending`;
 	let kept: Draft | undefined;
+	/** The sends not gone out yet, by id, in the order they were sent. */
+	const sending = new Map<number, Message>();
+	let nextId = 1;
+	/** Where the next refused send goes back: after those put back since the last edit. */
+	let restoreAt = 0;
 	const current = (): Draft => {
-		kept ??= { value: storedDraft(storageKey) ?? EMPTY, unsaved: false, failure: undefined };
+		if (kept === undefined) {
+			// Sends a page load interrupted before they went out come back first, in the order they were sent.
+			const left = storedSending(sendingKey);
+			let value = storedDraft(storageKey) ?? EMPTY;
+			for (const message of [...left].reverse()) value = lines(message, value);
+			kept = { value, unsaved: left.length > 0 && !stored(storageKey, value), failure: undefined };
+			if (left.length > 0) storeSending(sendingKey, sending);
+		}
 		return kept;
 	};
 	const subscribers = new Set<() => void>();
@@ -77,13 +99,31 @@ function draftStore(storageKey: string): DraftStore {
 			};
 		},
 		edit: (value) => {
-			if (value !== current().value) change(withValue(value));
+			if (value === current().value) return;
+			restoreAt = 0;
+			change(withValue(value));
 		},
-		sent: () => change({ ...withValue(EMPTY), failure: undefined }),
-		refused: (message, reason) => {
+		sent: (message) => {
+			const id = nextId++;
+			sending.set(id, message);
+			const saved = storeSending(sendingKey, sending);
+			restoreAt = 0;
+			const draft = withValue(EMPTY);
+			change({ ...draft, failure: undefined, unsaved: draft.unsaved || !saved });
+			return id;
+		},
+		dispatched: (id) => {
+			if (sending.delete(id)) storeSending(sendingKey, sending);
+		},
+		refused: (message, reason, id) => {
+			if (id !== undefined && sending.delete(id)) storeSending(sendingKey, sending);
 			const now = current().value;
-			// Adjacent words are not merged here: Elanor merges them when it shows the value.
-			change({ ...withValue(now.length === 0 ? message : [...message, "\n", ...now]), failure: reason });
+			// Adjacent words are not merged here: Elanor merges them when it shows the value. The sends put back since the
+			// last edit end at `restoreAt` (the line break after them, if any, starts the rest).
+			const lead = lines(now.slice(0, restoreAt), message);
+			const value = restoreAt === 0 ? lines(lead, now) : [...lead, ...now.slice(restoreAt)];
+			restoreAt = lead.length;
+			change({ ...withValue(value), failure: reason });
 		},
 		failed: (reason) => change({ ...current(), failure: reason }),
 		dismiss: () => {
@@ -106,6 +146,38 @@ function stored(key: string, value: Message): boolean {
 	} catch {
 		// Storage full or refused (a private window): the composer says so.
 		return false;
+	}
+}
+
+/** `first` and `second` on lines of their own (either may be empty). */
+function lines(first: Message, second: Message): Message {
+	if (first.length === 0) return second;
+	return second.length === 0 ? first : [...first, "\n", ...second];
+}
+
+/** Writes the sends not gone out yet under `key` (none: removed); `false` when localStorage refused it. */
+function storeSending(key: string, sending: ReadonlyMap<number, Message>): boolean {
+	try {
+		if (sending.size === 0) localStorage.removeItem(key);
+		else localStorage.setItem(key, JSON.stringify([...sending.values()]));
+		return true;
+	} catch {
+		// Storage full or refused (a private window): the composer says so.
+		return false;
+	}
+}
+
+/** The sends a page load interrupted before they went out, stored under `key`, if readable ones are there. */
+function storedSending(key: string): readonly Message[] {
+	try {
+		const text = localStorage.getItem(key);
+		if (text === null) return [];
+		const value: unknown = JSON.parse(text);
+		// A trust boundary: what the browser's storage holds (another version's, a person's edit).
+		return checkValue(arr(Message), value) === undefined ? (value as Message[]) : [];
+	} catch {
+		// Storage refused (a `SecurityError`) or invalid JSON: none.
+		return [];
 	}
 }
 

@@ -55,7 +55,13 @@ export type SessionComposerProps = {
  */
 export const SessionComposer = defineComponent<SessionComposerProps>("transcript.session-composer");
 
-/** What the composer is placed with. */
+/**
+ * What the composer is placed with. Layout for the placing view (p3's notes): the field fills its place. Set
+ * `--transcript-composer-hang: 1` (inherited) on a place with room at its sides: the field then hangs out of it by its
+ * text inset (Elanor's `--composer-text-inset`), so its text lines up with the content around it; unset (0), it stays
+ * inside. Attributes for the placing view's own rules: `data-composer` on the panel, `data-composer-field` on the
+ * field (the frame around the text and its buttons) and `data-composer-footer` on the row below it.
+ */
 export type ComposerProps = {
 	/**
 	 * The draft's key, chosen by the placing view: a conversation's (`<session>/<conversation>`) or a key of its own
@@ -65,11 +71,13 @@ export type ComposerProps = {
 	/** The workspace whose people (and, in a session, its agent) `@` suggests. */
 	readonly workspace: string;
 	/**
-	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since,
-	 * with the reason above the field (for `REFUSED_WITH_NOTICE`, `notice` gives the reason). Read at send time: a new
-	 * function each render is fine.
+	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since
+	 * (several in the order they were sent), with the reason above the field (for `REFUSED_WITH_NOTICE`, `notice` gives
+	 * the reason). The placing view calls `dispatched` as the message goes out (it may wait first, behind a model
+	 * pick): until then, or until `send` settles, the message is kept, so a page load finds it back in the draft. Read
+	 * at send time: a new function each render is fine.
 	 */
-	readonly send: (text: string, context: Context) => Promise<unknown>;
+	readonly send: (text: string, context: Context, dispatched: () => void) => Promise<unknown>;
 	/**
 	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
 	 * stops then (not while something is written). Read when pressed, as `send`.

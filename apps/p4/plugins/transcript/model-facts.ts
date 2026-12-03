@@ -3,14 +3,10 @@
 // them, the choice as a picker value, the name to show and the thinking levels on offer. Plain TypeScript, so tests
 // import it.
 
-import type { ModelChoice } from "@earendil-works/p4/v1";
-import type { ModelInfo, ProviderRows } from "../providers/contract.ts";
+import { type ModelChoice, type ModelInfo, type ProviderRows, THINKING_LEVELS } from "@earendil-works/p4/v1";
 import type { ListedModel } from "./model-list.ts";
 
 type ThinkingLevel = ModelChoice["thinking"];
-
-/** The thinking levels, in the agent thing's order. */
-const THINKING_LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /** The separator in a picker value: a model provider's thing id holds no NUL. */
 const SEP = "\u0000";

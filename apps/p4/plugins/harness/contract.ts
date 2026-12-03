@@ -34,8 +34,11 @@ export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: str({ 
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;
 
+/** The thinking levels, in order (Durable's): what a picker offers. */
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
 /** How hard the model thinks (Durable's levels). */
-export const ThinkingLevel = oneOf("off", "minimal", "low", "medium", "high", "xhigh", "max");
+export const ThinkingLevel = oneOf(...THINKING_LEVELS);
 
 /**
  * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and

@@ -11,7 +11,6 @@ import {
 	SessionComposer,
 	Transcript,
 	toolCard,
-	useMe,
 } from "@earendil-works/p4/v1/web";
 import { useRef, useState } from "react";
 import { ProbeNote } from "./contract.ts";
@@ -49,7 +48,7 @@ export default defineFacet((_host, self) => {
 /**
  * The page: the conversation the address names, or the `other` session's main one after the switch; the transcript
  * hidden (`display: none`, as a phone pane not shown) after its button; no composer with `composer=0` (a host drawing
- * the transcript alone).
+ * the transcript alone); with `twins`, a second composer of the same conversation (two placements of one draft).
  */
 function ProbePage() {
 	const params = new URLSearchParams(location.search);
@@ -58,9 +57,6 @@ function ProbePage() {
 	const conversation = params.get("conversation") ?? "1";
 	const other = params.get("other") ?? "";
 	const composer = useRef<ComposerHandle>(null);
-	// The page knows who is signed in from the start, as the chrome's pages do: the composer (whose draft is the
-	// person's) shows with the transcript, not a moment later, which would shorten the list under its end.
-	useMe();
 	window.transcriptShown ??= [];
 	return (
 		<main data-probe-page="" style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
@@ -88,6 +84,11 @@ function ProbePage() {
 			{params.get("composer") === "0" ? null : (
 				<SessionComposer session={session} conversation={conversation} ref={composer} />
 			)}
+			{params.has("twins") ? (
+				<div data-second-composer="">
+					<SessionComposer session={session} conversation={conversation} />
+				</div>
+			) : null}
 		</main>
 	);
 }

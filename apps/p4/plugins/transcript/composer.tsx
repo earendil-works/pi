@@ -7,15 +7,9 @@
 // comes back before what was written since, with the reason above the field (also for a send started elsewhere:
 // `sending`).
 
-import {
-	announce,
-	Composer,
-	type ComposerActions,
-	type ComposerSubmitDetails,
-	IconButton,
-} from "@earendil-works/elanor-react";
+import { Composer, type ComposerActions, type ComposerSubmitDetails } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
-import { CloseIcon, ErrorIcon, useErrorText, useMe, useMessages, WarningIcon } from "@earendil-works/p4/v1/web";
+import { useErrorText, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	memo,
 	type ReactNode,
@@ -43,6 +37,7 @@ import styles from "./composer.module.css";
 import { type ComposerProps, REFUSED_WITH_NOTICE } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { messages } from "./messages.ts";
+import { Notice } from "./stand-ins/notice.tsx";
 import { MessageSuggestions } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
 
@@ -85,13 +80,16 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 				else actions.current?.focus({ at: "end" });
 			}
 			actions.current?.clearHistory();
-			store.sent();
+			// Kept until it goes out (p4: p3 dropped it here), so a page load while it waits behind a pick finds it back.
+			const id = store.sent(message);
 			const { props, errorText } = latest.current;
 			props.notice?.onClose();
 			void props
-				.send(text, BACKGROUND_CONTEXT)
-				.catch((error: unknown) =>
-					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error)),
+				.send(text, BACKGROUND_CONTEXT, () => store.dispatched(id))
+				.then(
+					() => store.dispatched(id),
+					(error: unknown) =>
+						store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error), id),
 				);
 		},
 		[store, touch],
@@ -224,7 +222,8 @@ const DraftRoot = memo(function DraftRoot(props: {
 /**
  * The composer's panel, where Escape stops the run under Stop's own rule: only when `stop` is given (the agent works,
  * the holder has Stop) and the field is empty (Elanor's `empty`, the same the button reads: a space is something
- * written). An open popup (the suggestions) takes Escape first: it is handled on bubbling.
+ * written). An open popup (the suggestions) takes Escape first: it is handled on bubbling. An input method's Escape is
+ * its own (it cancels the composition, Astra, round 2): a composing key event is left to it, as Elanor's editor does.
  */
 function StoppingPanel({ stop, children }: { readonly stop: (() => void) | undefined; readonly children: ReactNode }) {
 	const { empty } = Composer.useStatus();
@@ -233,7 +232,8 @@ function StoppingPanel({ stop, children }: { readonly stop: (() => void) | undef
 			className={styles.panel}
 			data-composer=""
 			onKeyDown={(event) => {
-				if (event.key !== "Escape" || event.defaultPrevented || stop === undefined || !empty) return;
+				if (event.key !== "Escape" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+				if (stop === undefined || !empty) return;
 				event.preventDefault();
 				stop();
 			}}
@@ -264,45 +264,5 @@ function DraftNotices({ store, onClose }: { readonly store: DraftStore; readonly
 			{unsaved ? <Notice notice={{ kind: "state", text: t("draftNotSaved") }} /> : null}
 			{failure === undefined ? null : <Notice notice={{ kind: "event", text: failure, onClose }} />}
 		</>
-	);
-}
-
-/**
- * A notice above the field, standing in for a Notice Elanor does not have yet. An event (a refused send) is negative,
- * has a × and stays until closed or the next send; a state (the draft not saved) is a warning without a × and stays
- * while the state holds.
- */
-type NoticeOf =
-	| { readonly kind: "event"; readonly text: string; readonly onClose: () => void }
-	| { readonly kind: "state"; readonly text: string };
-
-/** One notice: an event is an alert, announced at once; a state is announced politely after it renders. */
-function Notice({ notice }: { readonly notice: NoticeOf }) {
-	const { t } = useMessages(messages);
-	const element = useRef<HTMLDivElement>(null);
-	const { kind, text } = notice;
-	useEffect(() => {
-		// Most screen readers skip a live region that mounts with its text, so the state is announced after it renders.
-		if (kind === "state" && element.current !== null) announce(text, element.current, "polite");
-	}, [kind, text]);
-	return (
-		<div
-			className={styles.notice}
-			data-composer-notice={notice.kind === "event" ? "negative" : "warning"}
-			ref={element}
-			role={notice.kind === "event" ? "alert" : undefined}
-		>
-			{notice.kind === "event" ? (
-				<ErrorIcon className={styles.noticeIcon} />
-			) : (
-				<WarningIcon className={styles.noticeIcon} />
-			)}
-			<span className={styles.noticeText}>{text}</span>
-			{notice.kind === "event" ? (
-				<IconButton aria-label={t("close")} className={styles.noticeClose} onClick={notice.onClose}>
-					<CloseIcon />
-				</IconButton>
-			) : null}
-		</div>
 	);
 }

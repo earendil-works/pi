@@ -1,7 +1,7 @@
 // What a transcript's rows share, given once per transcript (a stable value, so no row re-renders when the transcript
 // does): the conversation's model (its live slices and its feed), where it is, the open activities' toggle, the
-// tracker of answers on screen and the host's quote (when it quotes into a composer); and the hook a row reads one live slice with (it re-renders at the frames that change
-// that slice alone).
+// tracker of answers on screen and the host's quote (when it quotes into a composer); and the hook a row reads one
+// live slice with (it re-renders at the frames that change that slice alone).
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Quote } from "./contract.web.ts";

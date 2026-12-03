@@ -29,8 +29,8 @@ coding app's list of sessions) lists Deploy fix but not Rotate keys, and reading
 
 ## What Anna sees
 
-*Deploy fix in Anna's browser: the header's chips are the agent thing's settings, the transcript shows tool calls as
-cards.*
+*Deploy fix in Anna's browser: the header's chip and the composer's model pickers are the agent thing's settings, the
+transcript shows tool calls as cards.*
 
 ```mock
 <div class="win">
@@ -452,38 +452,34 @@ AgentKind })` (A is fixed, the one thing of its kind there) and reads what was c
 appears only with its tick.
 
 ```tsx
-// coding/session-header.tsx: a session's header (model, location, settings) above its transcript.
-// The model and location chips show what was chosen for the main conversation, else the session's default.
+// coding/session-header.tsx: a session's header (location, settings) above its transcript; the model is picked in the
+// composer's footer (`SessionComposer`). The location chip shows what was chosen for the main conversation, else the
+// session's default.
 
 import { useState } from "react";
 import { AgentKind, type Location, MAIN_CONVERSATION, withTicks } from "@earendil-works/p4/v1";
 import {
-  ModelPicker, SettingsButton, useAction, useMessages, useSessionModels, useThing, useThings, useWatch,
+  SettingsButton, useAction, useHeld, useLive, useMessages, useThings, useWatch,
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 
-/** The session's header: model, location, settings, each with its tick (chapter 12 puts it in the app). */
+/** The session's header: location and settings, each with its tick (chapter 12 puts it in the app). */
 export function SessionHeader({ session }: { session: string }) {
   const agents = useThings(session, { of: AgentKind });
-  const held = useThing(AgentKind, session, agents.kind === "ready" ? agents.rows[0]?.id : undefined);
-  const agent = held.kind === "ready" ? held : undefined;
-  const settings = useWatch(agent?.ref.settings);                  // a whole list: { rows, moreAfter: false }
-  const sessionModel = useWatch(agent?.ref.model);
-  const sessionLocation = useWatch(agent?.ref.location);
-  const models = useSessionModels(session);
+  // The session's own agent thing: its kind's last row, linked right here (useThing once ERNDL-1484 makes its id the session's).
+  const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
+  const agent = useLive(useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined));
+  const read = withTicks(agent, "read");
+  const settings = useWatch(read?.settings);                       // a whole list: { rows, moreAfter: false }
+  const sessionLocation = useWatch(read?.location);
   const action = useAction();
   const main = settings?.rows.find((chosen) => chosen.conversation === MAIN_CONVERSATION);
-  const model = main?.model !== undefined ? main.model : sessionModel;
   const location = main?.location !== undefined ? main.location : sessionLocation;
-  const settable = agent && withTicks(agent.ref, "configure");                // absent without Configure
+  const settable = withTicks(agent, "configure");                  // absent without Configure
   return (
     <>
       <header>
-        {models && (
-          <ModelPicker models={models} value={model ?? null}
-            onChange={settable && ((next) => action.run((ctx) => settable.setModel({ conversation: MAIN_CONVERSATION, model: next }, ctx)))} />
-        )}
         {settable && location !== undefined && (
           <LocationChip session={session} value={location}
             onMove={(next) => action.run((ctx) => settable.moveLocation({ conversation: MAIN_CONVERSATION, location: next }, ctx))} />
@@ -513,9 +509,9 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 }
 ```
 
-- **Every hook runs on every render.** `useWatch(agent?.ref.model)` reads `undefined` until A is found.
-- **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no Configure (`configure`), so
-  no menu.
+- **Every hook runs on every render.** `useWatch(read?.location)` reads `undefined` until A is found.
+- **The model is picked in the composer's footer**, not here: `SessionComposer`'s model and thinking pickers read and
+  set the same agent thing (one source); without Configure they show the choice, disabled (Leo).
 - **Below the header, `Transcript { session, conversation }` and `SessionComposer { session, conversation, ref? }`**
   draw a conversation with its tool cards and, below it, the composer (inside the session view, chapter 12). Both
   hold the conversation's `TranscriptFeed` on the worker, which admits the viewer by their Read, Send and Stop on A

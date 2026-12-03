@@ -45,7 +45,6 @@ export const messages = defineMessages("transcript", {
 		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */
 		joined: (parts: readonly string[]) => parts.join(", "),
 		running: (tool: string) => `Running ${tool}`,
-		called: (tool: string) => tool,
 		statusRunning: "Running",
 		statusParked: "Waiting",
 		statusError: "Failed",

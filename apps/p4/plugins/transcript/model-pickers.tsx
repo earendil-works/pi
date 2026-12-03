@@ -3,7 +3,7 @@
 // in place of max-roam's): ghost triggers, each a direct child of `Composer.Footer`. The model list groups the models
 // by provider (the provider in use first, then by when each was last chosen on this device), a search ranks them; the
 // thinking levels show for a reasoning model. A pick or a close puts the focus back in the composer's text (not on a
-// touch screen, where that would raise the keyboard).
+// touch screen, where that would raise the keyboard). Each list takes `usePopup` (p4's), so Back closes it.
 
 import {
 	announce,
@@ -14,7 +14,7 @@ import {
 	type SearchableDropdownRootChangeEventReason,
 	Skeleton,
 } from "@earendil-works/elanor-react";
-import { CheckIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { CheckIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { useMemo, useRef, useState } from "react";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
@@ -61,6 +61,9 @@ export function ModelPickers({
 	const foundIds = useMemo(() => found.map((each) => each.id), [found]);
 	const modelFocus = useBackToText();
 	const thinkingFocus = useBackToText();
+	// Target §21 (p4; Astra, round 2): an open list never follows Back or Forward onto the entry the page lands on.
+	const modelPopup = usePopup();
+	const thinkingPopup = usePopup();
 	return (
 		<>
 			<SearchableDropdown.Root
@@ -72,7 +75,9 @@ export function ModelPickers({
 				onInputValueChange={setQuery}
 				value={facts.value}
 				disabled={disabled || loading}
+				open={modelPopup.open}
 				onOpenChange={(open, details) => {
+					modelPopup.onOpenChange(open);
 					if (open) setRecent(recentProviders());
 					else modelFocus.closed(details.reason);
 				}}
@@ -158,7 +163,9 @@ export function ModelPickers({
 				<Dropdown.Root
 					value={facts.thinkingLevel ?? null}
 					disabled={disabled || loading || facts.value === null}
+					open={thinkingPopup.open}
 					onOpenChange={(open, details) => {
+						thinkingPopup.onOpenChange(open);
 						if (!open) thinkingFocus.closed(details.reason);
 					}}
 					onValueChange={(next) => {
