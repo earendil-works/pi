@@ -13,19 +13,19 @@
 // the window, is on one of the window's buttons or under another window, a menu tracks, a sheet is on the window (a
 // page dialog's holds the page's script, which answers nothing meanwhile: Opus, review round 23), or the area went, as
 // while the page is covered; given as it enters, also with no move after; where it is now once the window moved or
-// resized under it or a menu closed), and again to each new document and each new bridge in one (`giveAgain`). A visit
-// ends where it left: a drag or a release under another window ends it, so does another window's event away from it (a
-// drag it captured), and the pointer back at the same point is a new visit, asked anew. A mouse-down in the area at a
-// point the page answered with no control for starts the window's drag and never reaches the page; any other is the
-// page's, also when it moves: the window is not movable while the pointer is in the area at such a point (`isMovable`,
-// set as the pointer moves, drags or is released and as the area or the answer change: macOS decides before the app
-// sees the mouse-down; only then, since a window that is not movable also ignores Window › Center and the tiling
-// commands, so it is movable again while a menu tracks and while a key, which may be such a command's shortcut, is
-// dispatched). A press on a window button is AppKit's, also while the buttons fade and the area reaches under them
-// (`NSWindow.windowButton(at:)`). A point the page has not answered for yet counts as a control: a click there is never
-// lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the answer's way old at
-// most: a control painted in that time can lose a press to a drag. In full screen, where a window does not move, every
-// click goes to the page and the page is asked nothing.
+// resized under it or a menu closed), and again after each `hello` the app sends and at each `bye` (`giveAgain`). A
+// visit ends where it left: a drag or a release under another window ends it, so does another window's event away from
+// it (a drag it captured), and the pointer back at the same point is a new visit, asked anew. A mouse-down in the area
+// at a point the page answered with no control for starts the window's drag and never reaches the page; any other is
+// the page's, also when it moves: the window is not movable while the pointer is in the area at such a point
+// (`isMovable`, set as the pointer moves, drags or is released and as the area or the answer change: macOS decides
+// before the app sees the mouse-down; only then, since a window that is not movable also ignores Window › Center and
+// the tiling commands, so it is movable again while a menu tracks and while a key, which may be such a command's
+// shortcut, is dispatched). A press on a window button is AppKit's, also while the buttons fade and the area reaches
+// under them (`NSWindow.windowButton(at:)`). A point the page has not answered for yet counts as a control: a click
+// there is never lost to a drag, at most a drag waits for the answer. What the page answered is a frame and the
+// answer's way old at most: a control painted in that time can lose a press to a drag. In full screen, where a window
+// does not move, every click goes to the page and the page is asked nothing.
 import AppKit
 
 @MainActor
@@ -134,7 +134,7 @@ final class TitlebarDrag {
 		followPointer()
 	}
 
-	/// Gives the page the pointer again, where it is now: a new document, or a new bridge in it, has not heard of it.
+	/// Gives the page the pointer again, where it is now: after a `hello` the page answers anew (ERNDL-1474, §6).
 	func giveAgain() {
 		let point = pointerOnPage()
 		pointer.giveAgain(point)

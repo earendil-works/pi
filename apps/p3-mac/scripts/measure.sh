@@ -1,6 +1,6 @@
 #!/bin/sh
-# Measures the app's memory and its time to the page on screen, as ERNDL-1084 decided ("How it is measured"): builds
-# the Release app, starts the two Pis it is measured on (a blank page from scripts/stand-in-pi.mjs, and p3 from this
+# Measures the app's memory and its time to the page on screen, as ERNDL-1084 decided ("How it is measured"): builds the
+# Release app, starts the two Pis it is measured on (the stand-in page from scripts/stand-in-pi.mjs, and p3 from this
 # checkout with a fresh data directory), runs scripts/measure.swift and stops them again; once it succeeded, removes
 # them and their data stores in the app's WebKit data. Takes the screen for a few minutes: windows open and close; the
 # Mac should be otherwise idle.

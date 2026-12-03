@@ -32,9 +32,9 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		return .cancel
 	}
 
-	/// Whether `url` is on `origin`; a URL naming no port has http's, 80 (the Pi's origin is http).
+	/// Whether `url` is on `origin` (Origin.swift: a missing port is the scheme's default).
 	nonisolated static func sameOrigin(_ url: URL, _ origin: URL?) -> Bool {
-		guard let origin, url.scheme == origin.scheme, url.host() == origin.host() else { return false }
-		return (url.port ?? 80) == (origin.port ?? 80)
+		guard let origin, let piOrigin = Origin(origin) else { return false }
+		return Origin(url) == piOrigin
 	}
 }

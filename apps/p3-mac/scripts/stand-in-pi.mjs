@@ -1,19 +1,18 @@
-// A stand-in Pi for measuring the app with a blank page (scripts/measure.sh; owner, 2026-11-28: the app's memory is
-// measured with a blank page, p3's page apart). It answers the command channel at `<dir>/server.sock` as p3 does
-// (`status`: running on its page server's port; the command `owner-link`: a link with a fresh token, which makes the
-// one before used up), takes the owner link's post with a sign-in cookie for the current token only (403 otherwise),
-// and serves, to a request with that cookie, a blank page whose script speaks the host bridge's page side: `hello` in
-// version 1, then `ready` at its start and for each `show`, with the number of the values applied last, once the first
-// contentful paint was reported and the frame with those values is on screen: a copy of the rule of
-// `apps/p3/plugins/host-bridge/page-bridge.ts`, to keep in step with it. The data directory must not exist yet. Runs
-// until stopped.
+// A stand-in Pi for measuring the app with the stand-in page (scripts/measure.sh; owner, 2026-11-28: the app's memory
+// is measured with a blank page, p3's page apart; since ERNDL-1474 the host bridge's shared stand-in). It answers the
+// command channel at `<dir>/server.sock` as p3 does (`status`: running on its page server's port; the command
+// `owner-link`: a link with a fresh token, which makes the one before used up), takes the owner link's post with a
+// sign-in cookie for the current token only (403 otherwise), and serves, to a request with that cookie, the host
+// bridge's shared stand-in page at its root (`apps/p3/plugins/host-bridge/test/fixture/stand-in.html` and its script:
+// p3's real page bridge in a small page). The data directory must not exist yet. Runs until stopped.
 //
 //   node stand-in-pi.mjs <new data directory>
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const [dir] = process.argv.slice(2);
 if (dir === undefined) {
@@ -33,63 +32,15 @@ let token;
 /** The cookies of the sign-ins made. */
 const signedIn = new Set();
 
-/** The blank page, with the bridge's page side in one script. */
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pi</title></head>
-<body style="margin:0;background:#f8f8f8"><div id="root"><p style="font:13px -apple-system;padding:60px 20px">Blank page.</p></div>
-<script>
-const send = (message) => window.webkit?.messageHandlers?.piHost?.postMessage(message);
-// The bridge's rule, a copy of page-bridge.ts's (keep it in step): ready at the start and for each show, with the
-// number of the values applied last, once the first frame with content and the frame with those values are on screen.
-// afterFrames is page-bridge.ts's: a frame begun, then a task after it (after that frame's paint), count times.
-let sequence = window.piHost?.sequence ?? 0;
-let owed = true;
-let shown = false;
-let settled = false;
-let cancelSettle = () => {};
-const afterFrames = (count, done) => {
-	let frame = 0;
-	let timer;
-	const step = (left) => {
-		frame = requestAnimationFrame(() => {
-			timer = setTimeout(() => (left > 1 ? step(left - 1) : done()), 0);
-		});
-	};
-	step(count);
-	return () => {
-		cancelAnimationFrame(frame);
-		clearTimeout(timer);
-	};
+/**
+ * The bridge's shared stand-in page (ERNDL-1474, section 8): p3's real page bridge in a small page, read once. The
+ * page is served at the root, its script beside it.
+ */
+const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../p3/plugins/host-bridge/test/fixture");
+const FILES = {
+	"/": { body: readFileSync(join(FIXTURE, "stand-in.html")), type: "text/html; charset=utf-8" },
+	"/stand-in.js": { body: readFileSync(join(FIXTURE, "stand-in.js")), type: "text/javascript; charset=utf-8" },
 };
-const answer = () => {
-	if (!shown || !settled) return;
-	owed = false;
-	send({ kind: "ready", version: 1, sequence });
-};
-const settle = () => {
-	settled = false;
-	cancelSettle();
-	cancelSettle = afterFrames(2, () => {
-		settled = true;
-		answer();
-	});
-};
-send({ kind: "hello", version: 1 });
-settle();
-addEventListener("pi-host", (event) => {
-	if (event.detail.kind === "show") owed = true;
-	if (event.detail.sequence > sequence) sequence = event.detail.sequence;
-	else if (event.detail.kind !== "show") return;
-	if (owed) settle();
-});
-new PerformanceObserver((list, observer) => {
-	if (list.getEntriesByName("first-contentful-paint").length === 0) return;
-	observer.disconnect();
-	afterFrames(1, () => {
-		shown = true;
-		answer();
-	});
-}).observe({ type: "paint", buffered: true });
-</script></body></html>`;
 
 /** The stand-in's sign-in cookie a request came with, if it is one it gave. */
 function cookieOf(request) {
@@ -124,11 +75,12 @@ const http = createServer((request, response) => {
 		});
 		return;
 	}
-	if (path === "/" && cookieOf(request) !== undefined) {
-		response.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
+	const file = FILES[path];
+	if (file !== undefined && cookieOf(request) !== undefined) {
+		response.writeHead(200, { "content-type": file.type }).end(file.body);
 		return;
 	}
-	response.writeHead(path === "/" ? 403 : 404).end();
+	response.writeHead(file !== undefined ? 403 : 404).end();
 });
 
 http.listen(0, "127.0.0.1", () => {

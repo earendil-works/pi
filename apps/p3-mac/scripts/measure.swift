@@ -1,17 +1,19 @@
 // Measures the app as ERNDL-1084 decided ("How it is measured", owner 2026-11-28): one idle window's memory and the
-// time from start to the page on screen, on two pages under the same conditions: a blank page (a stand-in Pi, the app's
-// own budget) and p3's page (p3's budget is its total minus the blank run's). Memory is phys_footprint (what Xcode's
-// gauge and Activity Monitor show), summed over the app's process and the WebKit processes it started (found by their
-// responsible process), read with `footprint` once settled: at least 30 s after launch and every process within 0.25
-// MiB of its sample 4 s before. The page processes' footprint categories explain the difference between the pages. The
-// time is from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page: a first
-// launch, whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The blank
-// page's first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's processes
-// and the app's files in memory already. The window has its default size, checked: the saved frames are removed before
-// each launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts the two Pis; a
-// run that goes wrong (the app gone, memory never settled) stops the measurement.
+// time from start to the page on screen, on two pages under the same conditions: the stand-in page (a stand-in Pi
+// serving the host bridge's shared stand-in page, a top bar and its values: the app's own budget; until ERNDL-1474 a
+// blank page with only the bridge's handshake inline, so earlier measurements of it are not directly comparable) and
+// p3's page (p3's budget is its total minus the stand-in page's). Memory is phys_footprint (what Xcode's gauge and
+// Activity Monitor show), summed over the app's process and the WebKit processes it started (found by their responsible
+// process), read with `footprint` once settled: at least 30 s after launch and every process within 0.25 MiB of its
+// sample 4 s before. The page processes' footprint categories explain the difference between the pages. The time is
+// from the process's start to the app's log line "window: shown" (PiWindowModel.swift). Each page: a first launch,
+// whose time is printed apart and counts for no median, then `runs` launches; medians and ranges. The stand-in page's
+// first launch is a cold start when the run follows a restart; p3's page comes after it, with WebKit's processes and
+// the app's files in memory already. The window has its default size, checked: the saved frames are removed before each
+// launch and put back at the end. Release build, windowed. Run by scripts/measure.sh, which starts the two Pis; a run
+// that goes wrong (the app gone, memory never settled) stops the measurement.
 //
-//   swift scripts/measure.swift <Pi.app> <blank Pi's data directory> <p3's data directory> [runs]
+//   swift scripts/measure.swift <Pi.app> <stand-in Pi's data directory> <p3's data directory> [runs]
 import AppKit
 import CoreGraphics
 import Darwin
@@ -23,11 +25,11 @@ func responsibleProcess(_ pid: pid_t) -> pid_t
 let arguments = CommandLine.arguments
 let runs = arguments.count > 4 ? Int(arguments[4]) : 5
 guard arguments.count == 4 || arguments.count == 5, let runs, runs > 0 else {
-	FileHandle.standardError.write(Data("usage: swift measure.swift <Pi.app> <blank Pi> <p3 Pi> [runs > 0]\n".utf8))
+	FileHandle.standardError.write(Data("usage: swift measure.swift <Pi.app> <stand-in Pi> <p3 Pi> [runs > 0]\n".utf8))
 	exit(2)
 }
 let app = URL(filePath: arguments[1])
-let pages = [("blank page", arguments[2]), ("p3's page", arguments[3])]
+let pages = [("stand-in page", arguments[2]), ("p3's page", arguments[3])]
 let mib = 1024.0 * 1024.0
 // Nothing changed in the app's preferences until its frames are read (Astra, review round 25).
 guard let savedFrame = SavedFrame() else {
@@ -460,9 +462,9 @@ func report(_ results: [String: [Run]]) {
 		print("| \(name) | \(cell(measured.map(\.ready), 1, 2)) | \(cell(measured.map(\.total), mib, 1)) | \(kinds.joined(separator: " | ")) |")
 	}
 	let blank = results[pages[0].0]!, page = results[pages[1].0]!
-	print(String(format: "\nThe app's budget (blank page): %.1f MiB. p3's page: %.1f MiB more.", median(blank.map(\.total)) / mib,
+	print(String(format: "\nThe app's budget (stand-in page): %.1f MiB. p3's page: %.1f MiB more.", median(blank.map(\.total)) / mib,
 		(median(page.map(\.total)) - median(blank.map(\.total))) / mib))
-	print("\nThe page processes by category (MiB, medians), the largest differences:\n| Category | Blank page | p3's page | Difference |\n| --- | --- | --- | --- |")
+	print("\nThe page processes by category (MiB, medians), the largest differences:\n| Category | Stand-in page | p3's page | Difference |\n| --- | --- | --- | --- |")
 	let names = Set(blank.flatMap(\.categories.keys)).union(page.flatMap(\.categories.keys))
 	let rows = names.map { name in
 		(name, median(blank.map { $0.categories[name] ?? 0 }), median(page.map { $0.categories[name] ?? 0 }))

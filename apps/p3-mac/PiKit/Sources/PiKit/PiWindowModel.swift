@@ -3,12 +3,13 @@
 // It signs in: it asks the Pi's command channel for an owner link (again every second while no Pi answers: the app
 // never starts one), redeems it itself (OwnerSignIn.swift; a link used up meanwhile is replaced by a fresh one) into
 // the Pi's own data store (PiDataStore.swift), and loads the Pi's root once the window's safe areas are measured, so
-// the page's first layout already has them. What the window shows is one explicit state (WindowState.swift), which the
-// model moves with what happens and whose effects it runs: the page shows only once it said `ready` in the app's
-// version with the number of the values the app sent it after its commit, or a later one (the values with it are on
-// screen); until then, and again for each new document (a reload, a page restored from the back-forward cache), the
-// window shows the cover in the page's background colour, so nothing flashes. When the page's process ends or the Pi
-// goes away it signs in again, once at a time (a sign-in under way loads the root, which ends the document shown
+// the app has values to answer the page's `hello` with. What the window shows is one explicit state
+// (WindowState.swift), which the model moves with what happens and whose effects it runs (the app's `hello` sent
+// through the bridge, HostBridge.swift): the page shows only once it said `ready` to the latest `hello` the app sent
+// (the values with it are on screen); until then, and again for each new document (a reload, a page restored from the
+// back-forward cache) and each page `hello` or `bye`, the window shows the cover in the page's background colour, so
+// nothing flashes. The window and its cover follow the page's light or dark preference. When the page's process ends or
+// the Pi goes away it signs in again, once at a time (a sign-in under way loads the root, which ends the document shown
 // before): a Pi started again may have another port and another sign-in key. The Pi counts as gone only when a load
 // could not reach it (no connection, the connection lost, no answer in time); a load that ended otherwise (the page's
 // own redirect loop, an answer WebKit cannot show) ends that navigation only. The safe areas go to the page, the
@@ -28,13 +29,13 @@ final class PiWindowModel {
 	/// How many runs started: only the latest changes the window. One given up (its view's task ended and another
 	/// started) may still get an answer it asked for before, which belongs to no window any more.
 	@ObservationIgnored private var runs = 0
-	/// The document whose load failed after its commit, if any (`WindowState.lostThePi`).
-	@ObservationIgnored private var cutOff: Int?
 	/// The run whose sign-in is under way, if any: a load failing meanwhile (one a run given up started, say) starts no
 	/// second sign-in in that run; the one under way loads the root.
 	@ObservationIgnored private var signingIn: Int?
 	/// The run whose last sign-in has shown no page yet.
 	@ObservationIgnored private var unshown: Int?
+	/// The page's light or dark preference, as it said last.
+	@ObservationIgnored private(set) var appearance = Appearance.system
 
 	let page: WebPage
 	/// The Pi's own data store, and its cookies.
@@ -94,6 +95,7 @@ final class PiWindowModel {
 		// off before its first window (PiApp.swift: windows tabbed before their model is attached stay so, Opus, review
 		// round 26); this window never joins one either.
 		window.tabbingMode = .disallowed
+		window.appearance = Self.look(of: appearance)
 		// The window keeps the system's background: one of its own (the page's colour) makes AppKit paint the bar's row
 		// opaque over a full-screen window, also in the transparent mode (measured, 2026-11-28). The cover hides the
 		// window until the page is ready.
@@ -145,7 +147,6 @@ final class PiWindowModel {
 		signingIn = run
 		defer { if signingIn == run { signingIn = nil } }
 		apply(.signInStarted)
-		cutOff = nil
 		bridge.origin = nil
 		navigation.origin = nil
 		// The Pi answered the last sign-in but its page never came (unreachable though the channel answers): asked
@@ -201,6 +202,8 @@ final class PiWindowModel {
 		for effect in effects {
 			switch effect {
 			case .load(let root): _ = page.load(root)
+			// None before the window was measured (the root loads only then; a hello owed meanwhile is sent then).
+			case .hello: if let hello = bridge.hello() { apply(.said(hello: hello)) }
 			case .askAgain: drag?.giveAgain()
 			}
 		}
@@ -219,11 +222,7 @@ final class PiWindowModel {
 					case .committed:
 						// The document before is gone, with its dialogs.
 						dialogs.cancelOpen()
-						// Asks the document for `ready`, with a new number only it can answer with, which the state
-						// waits for. None before the window was measured, and no document commits before that.
-						guard let document = bridge.show() else { break }
-						cutOff = nil
-						apply(.committed(document: document))
+						apply(.committed)
 					case .receivedServerRedirect, .finished:
 						break
 					@unknown default:
@@ -243,11 +242,9 @@ final class PiWindowModel {
 				// commit: WebPage throws the URL error itself then (one before the commit is caught above), and the
 				// document it cut off may never say `ready`.
 				guard run == runs else { return }
-				if Self.unreachable(error), case .loading(let loading) = state {
-					cutOff = loading.document
-				}
+				if Self.unreachable(error) { apply(.cutOff) }
 				apply(.navigationEnded(replaced: page.isLoading))
-				if !page.isLoading, state.lostThePi(cutOff: cutOff) { await signIn(run) }
+				if !page.isLoading, state.lostThePi { await signIn(run) }
 			}
 		}
 	}
@@ -266,11 +263,33 @@ final class PiWindowModel {
 
 	private func received(_ message: PageMessage) {
 		switch message {
-		case .hello(let version): apply(.hello(version: version))
+		case .hello(let preference):
+			follow(preference)
+			apply(.hello)
+		case .foreignHello: apply(.foreignHello)
+		case .appearance(let preference): follow(preference)
 		case .bye: apply(.bye)
 		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let ask, let control):
 			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }
+		case .route: break
+		}
+	}
+
+	/// Follows the page's light or dark preference with the window and its cover: `system` follows macOS, a scheme the
+	/// page forces is forced. The preference, not the scheme it resolves to: a page that follows the system follows the
+	/// window's look, which then never loops back into it (ERNDL-1474, section 4, the host's rule 6).
+	private func follow(_ preference: Appearance) {
+		appearance = preference
+		window?.appearance = Self.look(of: preference)
+	}
+
+	/// The window's look for the page's preference: none of its own for `system`.
+	static func look(of preference: Appearance) -> NSAppearance? {
+		switch preference {
+		case .system: nil
+		case .light: NSAppearance(named: .aqua)
+		case .dark: NSAppearance(named: .darkAqua)
 		}
 	}
 
@@ -285,7 +304,7 @@ final class PiWindowModel {
 		keyboard?.follow(shown: state.isShown)
 		switch state {
 		case .shown: dialogs.window = window
-		case .loading(let loading): dialogs.window = loading.document == nil ? nil : window
+		case .loading(let loading): dialogs.window = loading.committed ? window : nil
 		case .signingIn, .waitingForPi, .measuring: dialogs.window = nil
 		}
 	}

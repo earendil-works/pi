@@ -3,7 +3,7 @@
 // window buttons and the top inset covers the bar; with no bar on screen the page has the whole top edge; under an
 // opaque full-screen bar the page keeps out of its row; a bar sliding in from above the viewport gives no negative
 // lengths; as the buttons fade in, the titlebar area makes room for them in step, on their side, also on the right (a
-// right-to-left layout).
+// right-to-left layout); a titlebar area of no height is quarter-rounded too.
 import Foundation
 import Testing
 @testable import PiKit
@@ -14,7 +14,7 @@ import Testing
 		areas.insets.top = 32
 		areas.titlebarArea = CGRect(x: 76, y: 0, width: 1024, height: 32)
 		areas.regions = [.init(id: "window-controls", rect: CGRect(x: 9, y: 9, width: 54, height: 14))]
-		let json = try #require(JSONSerialization.jsonObject(with: Data(areas.json.utf8)) as? [String: Any])
+		let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(areas)) as? [String: Any])
 		// The bridge's version is the message's, not the safe areas'.
 		#expect(Set(json.keys) == ["insets", "titlebarArea", "regions"])
 		#expect(json["insets"] as? [String: Double] == ["top": 32, "right": 0, "bottom": 0, "left": 0])
@@ -91,5 +91,14 @@ import Testing
 
 	@Test func rectsAreQuantizedToQuarterPoints() {
 		#expect(CGRect(x: 10.13, y: 0.6, width: 99.9, height: 36.01).quantized == CGRect(x: 10.25, y: 0.5, width: 100, height: 36))
+	}
+
+	@Test func fullWidthTitlebarAreasAreQuarterRoundedToo() {
+		// Astra, review round 29: with no bar and under the opaque bar the width went out as measured (ERNDL-1474,
+		// section 3).
+		let viewport = CGSize(width: 900.2, height: 720)
+		#expect(SafeAreas.measured(viewport: viewport, bar: nil, buttons: nil, shown: 0).titlebarArea.width == 900.25)
+		let shown = SafeAreas.measured(viewport: viewport, bar: CGRect(x: 0, y: 24, width: 900.2, height: 52), buttons: nil, shown: 1)
+		#expect(shown.underOpaqueBar(width: viewport.width).titlebarArea.width == 900.25)
 	}
 }

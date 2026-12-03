@@ -1,8 +1,9 @@
-// The safe areas the app gives the page: where its native controls cover the page, and how they follow from the
-// window's frames. The shape is the host bridge's (`apps/p3/plugins/host-bridge/bridge.ts`, `SafeAreas`): Apple's
-// insets, the Window Controls Overlay's titlebar area and each control's rectangle by id. CSS pixels of the page's
-// viewport, which is the window's content area here (the web view fills the window, page zoom 1). The page applies
-// them; the app only measures and sends them.
+// The safe areas the app gives the page (the host bridge's `values`, ERNDL-1474, section 3): where its native controls
+// cover the page, and how they follow from the window's frames. The shape is the bridge's (`Values` in
+// `apps/p3/plugins/host-bridge/bridge.ts`, without the link base, which only the Radius shell gives): Apple's insets,
+// the Window Controls Overlay's titlebar area and each control's rectangle by id. CSS pixels of the page's viewport,
+// which is the window's content area here (the web view fills the window, page zoom 1). The page applies them; the app
+// only measures and sends them.
 import CoreGraphics
 import Foundation
 
@@ -48,12 +49,6 @@ struct SafeAreas: Equatable, Encodable {
 
 	private enum Keys: String, CodingKey { case insets, titlebarArea, regions }
 
-	/// The JSON the page gets.
-	var json: String {
-		// Encoding plain numbers and strings cannot fail.
-		String(decoding: try! JSONEncoder().encode(self), as: UTF8.self)
-	}
-
 	/// The gap between the window buttons and the titlebar area the page gets.
 	static let gap: CGFloat = 8
 
@@ -67,7 +62,7 @@ struct SafeAreas: Equatable, Encodable {
 		guard let bar, bar.height > 0 else {
 			// No bar on screen (its view hidden, faded out, or in a window that is not): the whole top edge is the
 			// page's, as the Window Controls Overlay has it for a window without an overlay (full width, no height).
-			areas.titlebarArea = CGRect(x: 0, y: 0, width: viewport.width, height: 0)
+			areas.titlebarArea = CGRect(x: 0, y: 0, width: viewport.width, height: 0).quantized
 			return areas
 		}
 		let bottom = max(0, bar.maxY)
@@ -95,7 +90,7 @@ struct SafeAreas: Equatable, Encodable {
 	func underOpaqueBar(width: CGFloat) -> SafeAreas {
 		guard titlebarArea.height > 0 else { return self }
 		var areas = self
-		areas.titlebarArea = CGRect(x: 0, y: titlebarArea.maxY, width: width, height: 0)
+		areas.titlebarArea = CGRect(x: 0, y: titlebarArea.maxY, width: width, height: 0).quantized
 		return areas
 	}
 }

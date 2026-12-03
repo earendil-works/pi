@@ -2,30 +2,35 @@
 // the web view in itself and opens the Pi's root with that sign-in's cookie, never the link's page; an owner link used
 // up before the app redeemed it is replaced by a fresh one at once; each Pi has a data store of its own, persistent: a
 // cookie one Pi on 127.0.0.1 set is never sent to another Pi on another port, either way; the page stays covered after
-// its document committed and finished loading, until it said `ready` in the app's version with the number of the values
-// the app sent it after its commit (or a later one), and again for each new document (a reload, a page restored from
-// the back-forward cache, which gets the current values again); `hello` alone, an older number or another version show
-// nothing; a page that says `hello` and `ready` as its document starts, whether or not the app has taken the commit by
-// then, is shown once it answers the values sent after it, and starts with values numbered 0, which count for no
-// document; the window takes only the current document's answers about the pointer, in its version; a `hello` in
-// another version covers a shown page; a document that is being navigated away from cannot show itself, but is shown
-// once that navigation is cancelled if it said `ready` meanwhile, not while another navigation replaced it, and once
-// that one ends without a commit too; a document cut off mid-load signs in again, and so does a page whose process
-// ended; a load the Pi answered but that ended without a document (a redirect loop) ends only that navigation, and one
-// the Pi garbled after its commit does not sign in again; a run given up changes nothing in the next run's window, and
-// a load of its failing while the next run signs in starts no second sign-in; a Pi that went away is asked for again
-// (after a pause when the page it signed in to never came: its page unreachable though its channel answers), and the
-// document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not
-// show it; a window that hosts the page anew counts nothing free until the page answers, and a closed window's
-// measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page dialog open
-// on it is answered with cancel and none comes to it any more, as is one whose document another replaced or whose
-// process ended, and none comes while no document of the signed-in Pi is current (signing in, its Pi gone, its root
-// loading), one of the current document does also before its `ready`; a window has no tabs; two windows on one Pi are
-// both shown, each signed in on its own; a link to another site opens outside, a script going there opens nothing, and
-// the window stays; the pointer goes to the page, the latest once the one before came, is taken back while a new
-// document loads covered (the window drags as any then), goes to it once it is shown, and again with a new number, also
-// when away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops
-// (`bye`) has it given again, its free answer counting no more.
+// its document committed and finished loading, until it said `ready` in the app's version to the latest `hello` the app
+// sent (after its commit, or answering the page's own `hello`), and again for each new document (a reload, a page
+// restored from the back-forward cache, which gets the current values again) and each page `hello`; an older number or
+// another version show nothing; a `bye` covers until a `ready` answers a later `hello`; the app's `hello` reaches the
+// page before the pointer given again after it; the shared stand-in page (p3's real page bridge) is shown by its own
+// bridge with the window's values, and answers the pointer: its control a box, its bar free; the app's messages reach
+// only a document on the Pi's origin; the window and its cover follow the page's light or dark preference; the window
+// takes only the current document's answers about the pointer, in its version; a `hello` in another version covers a
+// shown page; a document that is being navigated away from cannot show itself (also one still loading whose load the
+// navigation replaced), but is shown once that navigation is cancelled if it said `ready` meanwhile, not while another
+// navigation replaced it, and once that one ends without a commit too; the document of a navigation that replaced a
+// stalled load is shown once it said `ready`; a page `hello` or a commit before the window is measured has the app say
+// `hello` once it is; a document cut off mid-load signs in again, and so does a page whose process ended, also once the
+// cut-off document's bridge said `bye`; a load the Pi answered but that ended without a document (a redirect loop) ends
+// only that navigation, and one the Pi garbled after its commit does not sign in again; a run given up changes nothing
+// in the next run's window, and a load of its failing while the next run signs in starts no second sign-in; a Pi that
+// went away is asked for again (after a pause when the page it signed in to never came: its page unreachable though its
+// channel answers), and the document it showed is trusted no more, also once the app signed in again on the same
+// origin: its `ready` does not show it, also after its `hello` was answered; a window that hosts the page anew counts
+// nothing free until the page answers, and a closed window's measurement loads no root of the next run, and its drag,
+// forwarder and keyboard are gone with it, a page dialog open on it is answered with cancel and none comes to it any
+// more, as is one whose document another replaced or whose process ended, and none comes while no document of the
+// signed-in Pi is current (signing in, its Pi gone, its root loading), one of the current document does also before its
+// `ready`; a window has no tabs; two windows on one Pi are both shown, each signed in on its own; a link to another
+// site opens outside, a script going there opens nothing, and the window stays; the pointer goes to the page, the
+// latest once the one before came, is taken back while a new document loads covered (the window drags as any then),
+// goes to it once it is shown, and again with a new number, also when away (`nil`), to a document restored from the
+// back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer
+// counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -137,33 +142,31 @@ import WebKit
 		}
 	}
 
-	/// The width of the titlebar area in the safe areas the current page has.
-	private func titlebarWidth(_ model: PiWindowModel) async throws -> Double? {
-		try await model.page.callJavaScript("return window.piHost.safeAreas.titlebarArea.width") as? Double
-	}
-
-	/// The number the current document's messages must reach (the values sent to it again after its commit), if any.
-	private func documentNumber(_ model: PiWindowModel) -> Int? {
+	/// The number of the latest `hello` the app sent, while the window waits for its `ready` or shows its answer.
+	private func asked(_ model: PiWindowModel) -> Int? {
 		switch model.state {
-		case .loading(let loading): loading.document
-		case .shown(let shown): shown.document
+		case .loading(let loading): loading.asked
+		case .shown(let shown): shown.asked
 		case .signingIn, .waitingForPi, .measuring: nil
 		}
 	}
 
-	/// What p3's page does once the values the app sent after its document's commit are on screen: `ready` with their
-	/// number, in `version`.
+	/// What p3's page does once the values of the app's latest `hello` are on screen: `ready` with their number, in
+	/// `version`. The test's empty document has no bridge: the test answers for it.
 	private func ready(_ model: PiWindowModel, version: Int = 1) async throws {
-		try await until("the page has the values sent after its commit") {
-			guard let number = documentNumber(model) else { return false }
-			return try await model.page.callJavaScript("return window.piHost.sequence") as? Int ?? 0 >= number
-		}
-		try await pageReady(model, version: version)
+		try await until("the app said hello") { asked(model) != nil }
+		try await post(model, "{ kind: 'ready', version: \(version), sequence: \(try #require(asked(model))) }")
 	}
 
-	/// The page says `ready` in `version` with the number of the values it has now, whatever the app waits for.
-	private func pageReady(_ model: PiWindowModel, version: Int = 1) async throws {
-		try await post(model, "{ kind: 'ready', version: \(version), sequence: window.piHost.sequence }")
+	/// The page says `ready` with the largest number there is: it counts for any `hello` the window waits for.
+	private func readyForAny(_ model: PiWindowModel) async throws {
+		try await post(model, "{ kind: 'ready', version: 1, sequence: \((1 << 53) - 1) }")
+	}
+
+	/// The page's bridge says `hello` in `version`, following the system's scheme.
+	private func hello(_ model: PiWindowModel, version: Int = 1) async throws {
+		let message = version == 1 ? "{ kind: 'hello', version: 1, appearance: 'system' }" : "{ kind: 'hello', version: \(version) }"
+		try await post(model, message)
 	}
 
 	/// Posts `messages` (JavaScript objects) from the page to the app, in order.
@@ -250,23 +253,48 @@ import WebKit
 		}
 	}
 
-	@Test func aDocumentIsShownOnlyOnReadyInTheAppsVersionWithItsNumber() async throws {
+	@Test func aDocumentIsShownOnlyOnReadyInTheAppsVersionToTheLatestHello() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
-			try await until("the commit taken") { documentNumber(model) != nil }
-			let number = try #require(documentNumber(model))
-			try await post(model, "{ kind: 'hello', version: 1 }")
-			#expect(!model.state.isShown, "hello alone does not uncover the page")
+			try await until("the app said hello after the commit") { asked(model) != nil }
+			let number = try #require(asked(model))
 			try await post(model, "{ kind: 'ready', version: 1, sequence: \(number - 1) }")
 			#expect(!model.state.isShown, "an older number: the document before's")
 			try await ready(model, version: 2)
 			#expect(!model.state.isShown, "a bridge of another version")
+			// The page's bridge says hello (its document's start, or an apply of the plugin): answered with a new
+			// number, which the window waits for now (ERNDL-1474, section 4).
+			try await hello(model)
+			#expect(try #require(asked(model)) > number)
+			try await post(model, "{ kind: 'ready', version: 1, sequence: \(number) }")
+			#expect(!model.state.isShown, "a ready to the hello before")
 			try await ready(model)
 			#expect(model.state.isShown)
-			try await post(model, "{ kind: 'hello', version: 2 }")
+			try await hello(model)
+			#expect(!model.state.isShown, "a hello covers a shown page until its ready")
+			try await ready(model)
+			try await hello(model, version: 2)
 			#expect(!model.state.isShown, "an apply of the plugin brought a bridge of another version")
+			try await readyForAny(model)
+			#expect(!model.state.isShown, "no hello awaited")
+		}
+	}
+
+	@Test func aByeCoversUntilAReadyAnswersALaterHello() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			try await post(model, "{ kind: 'bye', version: 1 }")
+			#expect(!model.state.isShown)
+			try await readyForAny(model)
+			#expect(!model.state.isShown, "the leaving document's ready counts for nothing")
+			try await hello(model)
+			try await ready(model)
+			#expect(model.state.isShown)
 		}
 	}
 
@@ -278,7 +306,7 @@ import WebKit
 			#expect(!model.state.isShown, "a loaded document that has not said ready stays covered")
 			try await ready(model)
 			#expect(model.state.isShown)
-			let before = try #require(documentNumber(model))
+			let before = try #require(asked(model))
 			for try await _ in model.page.reload() {}
 			try await until("the reload committed") { !model.state.isShown }
 			try await post(model, "{ kind: 'ready', version: 1, sequence: \(before) }")
@@ -288,18 +316,126 @@ import WebKit
 		}
 	}
 
-	@Test func aPageThatSaysReadyAsItsDocumentStartsIsShownOnceItAnswersTheValuesSentAfterTheCommit() async throws {
+	/**
+	 Loads the shared stand-in page in `model`'s page, hosted in `window` and drawn (`drawWhileOccluded`), until it is
+	 shown. `body` runs with it; the window is taken off screen after it.
+	 */
+	private func standIn(
+		_ model: PiWindowModel, _ window: NSWindow, _ pi: TestPi, _ body: () async throws -> Void
+	) async throws {
+		window.isReleasedWhenClosed = false
+		let host = NSHostingView(rootView: WebView(model.page))
+		window.contentView = host
+		window.orderBack(nil)
+		defer {
+			window.orderOut(nil)
+			window.contentView = nil
+		}
+		try await until("the page's web view is in the window") { host.anyWebView != nil }
+		try #require(host.anyWebView).drawWhileOccluded()
+		try await loaded(model, pi)
+		for try await _ in model.page.load(pi.origin.appending(path: "stand-in.html")) {}
+		try await until("the stand-in is shown") { model.state.isShown }
+		try await body()
+	}
+
+	/// The values the stand-in page has applied, as it shows them (`[data-stand-in-values]`): CSS lengths by name.
+	private func standInValues(_ model: PiWindowModel) async throws -> [String: String] {
+		let json = try #require(
+			try await model.page.callJavaScript("return document.querySelector('[data-stand-in-values]').textContent") as? String)
+		return try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: String])
+	}
+
+	@Test func theStandInPageIsShownByItsOwnBridgeWithTheWindowsValues() async throws {
+		// p3's real page bridge (the shared stand-in, ERNDL-1474, section 8): its hello, maybe before the app took the
+		// commit, and the app's hello after the commit, each answered; the page renders under the cover meanwhile.
 		let pi = try TestPi()
 		defer { pi.close() }
+		try await running(pi) { model, window in
+			try await standIn(model, window, pi) {
+				let values = try await standInValues(model)
+				#expect(values["insetTop"]?.hasSuffix("px") == true && values["insetTop"] != "0px", "\(values)")
+				#expect(values["titlebarWidth"]?.hasSuffix("px") == true && values["titlebarWidth"] != "0px", "\(values)")
+			}
+		}
+	}
+
+	@Test func theStandInsBridgeAnswersThePointerItsControlABoxItsBarFree() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			try await standIn(model, window, pi) {
+				let drag = try #require(model.drag)
+				// The pointer is the test's alone, its window on top wherever it is.
+				drag.stop()
+				var now: CGPoint?
+				drag.pointerNow = { now }
+				drag.topmost = { [window] _ in window.windowNumber }
+				let box = try #require(try await model.page.callJavaScript("""
+					const box = document.querySelector('[data-stand-in-control]').getBoundingClientRect();
+					return [box.x, box.y, box.width, box.height];
+					""") as? [Double])
+				let control = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
+				now = CGPoint(x: control.midX, y: control.midY)
+				drag.giveAgain()
+				try await until("the page answered the control") { drag.pointer.answer != nil }
+				// Its box, edges rounded outwards.
+				#expect(drag.pointer.answer?.control.map { $0.contains(control) && $0.insetBy(dx: 1, dy: 1).width < control.width } == true)
+				let bar = CGPoint(x: control.maxX + 200, y: control.midY)
+				now = bar
+				drag.giveAgain()
+				try await until("the page answered the bar") { drag.pointer.answer != nil }
+				#expect(drag.pointer.answer?.control == nil)
+				#expect(drag.pointer.isFree(at: bar))
+			}
+		}
+	}
+
+	@Test func theAppsMessagesReachOnlyADocumentOnThePisOrigin() async throws {
+		// ERNDL-1474, section 7: the script runs in whatever document the web view holds.
+		let pi = try TestPi()
+		defer { pi.close() }
+		let other = try TestPi()
+		defer { other.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
-			// The page's script says hello and ready at once, maybe before the app has taken the commit, and answers
-			// each `show` with ready and its number (TestPi's `/early`).
-			for try await _ in model.page.load(pi.origin.appending(path: "early")) {}
-			try await until("the page is shown") { model.state.isShown }
-			// It started with values numbered 0, which count for no document: its early ready could not show the one
-			// before, whose number the app might still wait for.
-			#expect(try await model.page.callJavaScript("return window.started") as? Int == 0)
+			// The test's message only, not the app's own.
+			let listen = "window.got = 0; addEventListener('pi-host', (event) => { if (event.detail.ask === 424242) window.got += 1 }); return true"
+			let message = HostMessage.pointer(ask: 424242, at: nil).json
+			let dispatched = { (origin: URL) in
+				let serialized = try #require(Origin(origin)).serialized
+				_ = try await model.page.callJavaScript(HostBridge.script, arguments: ["origin": serialized, "json": message])
+				return try await model.page.callJavaScript("return window.got") as? Int
+			}
+			_ = try await model.page.callJavaScript(listen)
+			// A page's own `URL` decides nothing (Astra, review round 29).
+			_ = try await model.page.callJavaScript("window.URL = function () { return { origin: location.origin } }; return true")
+			#expect(try await dispatched(other.origin) == 0, "another origin than the document's")
+			#expect(try await dispatched(pi.origin) == 1, "the Pi's")
+			for try await _ in model.page.load(URL(string: "about:blank")!) {}
+			_ = try await model.page.callJavaScript(listen)
+			#expect(try await dispatched(pi.origin) == 0, "a document on no origin")
+		}
+	}
+
+	@Test func theWindowAndItsCoverFollowThePagesPreference() async throws {
+		// ERNDL-1474, section 4, the host's rule 6: the preference, not the scheme it resolves to. The cover drawn in
+		// it: PiWindowTests.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, window in
+			try await loaded(model, pi)
+			#expect(window.appearance == nil)
+			try await post(model, "{ kind: 'hello', version: 1, appearance: 'dark' }")
+			#expect(window.appearance?.name == .darkAqua)
+			try await post(model, "{ kind: 'appearance', version: 1, preference: 'light' }")
+			#expect(window.appearance?.name == .aqua)
+			let replacement = testWindow()
+			model.attach(to: replacement)
+			defer { NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: replacement) }
+			#expect(replacement.appearance?.name == .aqua, "a window that hosts the page anew")
+			try await post(model, "{ kind: 'appearance', version: 1, preference: 'system' }")
+			#expect(replacement.appearance == nil, "the system's scheme: macOS's")
 		}
 	}
 
@@ -410,9 +546,9 @@ import WebKit
 			var answer: NSApplication.ModalResponse?
 			Task { answer = await model.dialogs.sheet(NSAlert()) }
 			try await until("the dialog open") { window.attachedSheet != nil }
-			let before = try #require(documentNumber(model))
+			let before = try #require(asked(model))
 			_ = model.page.load(pi.origin.appending(path: "next"))
-			try await until("the next document committed") { documentNumber(model).map { $0 > before } ?? false }
+			try await until("the next document committed") { asked(model).map { $0 > before } ?? false }
 			try await until("the old document's dialog answered") { answer != nil }
 			#expect(answer == .cancel)
 			#expect(window.sheets.isEmpty)
@@ -487,7 +623,7 @@ import WebKit
 			held.attach(window)
 			held.run()
 			try await loaded(model, pi)
-			try await until("the document committed, not ready") { documentNumber(model) != nil && !model.state.isShown }
+			try await until("the document committed, not ready") { asked(model) != nil && !model.state.isShown }
 			_ = try await model.page.callJavaScript("alert('current, not ready'); return true")
 			#expect(window.begun == 1, "the current document's, before its `ready`")
 			try await ready(model)
@@ -502,7 +638,7 @@ import WebKit
 			_ = try await model.page.callJavaScript("alert('while signing in'); return true")
 			#expect(window.begun == 1, "none from the document before, while signing in")
 			try await until("the root loads") {
-				if case .loading(let loading) = model.state { return loading.document == nil }
+				if case .loading(let loading) = model.state { return !loading.committed }
 				return false
 			}
 			_ = try await model.page.callJavaScript("alert('while the root loads'); return true")
@@ -637,37 +773,85 @@ import WebKit
 		}
 	}
 
-	@Test func aPageRestoredFromTheBackForwardCacheGetsTheCurrentValuesAgainAndIsShownOnceItSaidReadyWithThem() async throws {
+	@Test func theNavigationReplacingAStalledLoadCommitsAndItsDocumentIsShown() async throws {
+		// Opus, review round 31: a navigation counted as under way at the end of the one it replaced is seen to end.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(asked(model))
+			let stalled = Task { for try await _ in model.page.load(pi.origin.appending(path: "stall")) {} }
+			try await until("the stalled document committed") { asked(model).map { $0 > before } ?? false }
+			pi.hold(true)
+			defer { pi.hold(false) }
+			let away = Task { for try await _ in model.page.load(pi.origin.appending(path: "away")) {} }
+			try await until("the navigation away reached the Pi") { pi.pages.contains { $0.path == "/away" } }
+			_ = try? await stalled.value
+			pi.hold(false)
+			_ = try? await away.value
+			try await until("the document away loaded") { !model.page.isLoading && model.page.url?.path() == "/away" }
+			try await hello(model)
+			try await ready(model)
+			try await until("the document away is shown") { model.state.isShown }
+		}
+	}
+
+	@Test func aDocumentStillLoadingCannotShowItselfWhileANavigationReplacingItsLoadIsUnderWay() async throws {
+		// Astra, review round 30: WebPage's navigation events of the load that failed (`/stall`'s, cancelled by the
+		// next) ended with it, the next one's start went unseen, and the outgoing document's ready showed it. Whether
+		// the start goes unseen is WebKit's timing (about 1 run in 3 here): the rule is pinned in WindowStateTests.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(asked(model))
+			let stalled = Task { for try await _ in model.page.load(pi.origin.appending(path: "stall")) {} }
+			try await until("the stalled document committed") { asked(model).map { $0 > before } ?? false }
+			let number = try #require(asked(model))
+			pi.hold(true)
+			defer { pi.hold(false) }
+			let away = Task { for try await _ in model.page.load(pi.origin.appending(path: "away")) {} }
+			try await until("the navigation away reached the Pi") { pi.pages.contains { $0.path == "/away" } }
+			_ = try? await stalled.value
+			try #require(model.page.isLoading)
+			try await post(model, "{ kind: 'ready', version: 1, sequence: \(number) }")
+			#expect(!model.state.isShown, "the Pi still holds the navigation away")
+			model.page.stopLoading()
+			_ = try? await away.value
+			try await until("the document that stayed is shown") { model.state.isShown }
+		}
+	}
+
+	@Test func aPageRestoredFromTheBackForwardCacheGetsTheCurrentValuesAndIsShownOnceItSaidReadyWithThem() async throws {
+		// The stand-in's bridge says bye as it is hidden and hello as it is restored (ERNDL-1474, section 4).
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, window in
-			try await loaded(model, pi)
-			// What p3's bridge does in a restored page: ready with the number of the app's current values once they
-			// came, in the `show` the app sends when the restored page commits. The page keeps what it got.
-			_ = try await model.page.callJavaScript("""
-				addEventListener('pageshow', (event) => { window.restored = event.persisted });
-				addEventListener('pi-host', (event) => {
-					if (!window.restored || event.detail.kind !== 'show') return;
-					window.received = event.detail.safeAreas.titlebarArea.width;
-					window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: event.detail.sequence });
-				});
-				""")
-			try await ready(model)
-			let first = try #require(model.page.backForwardList.currentItem)
-			for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
-			try await ready(model)
-			// While the first page is in the cache, the window changes: its values change with it.
-			let before = try #require(try await titlebarWidth(model))
-			window.setContentSize(NSSize(width: 800, height: 400))
-			var current = before
-			try await until("the next page got the new values") {
-				current = try await titlebarWidth(model) ?? before
-				return current != before
+			try await standIn(model, window, pi) {
+				_ = try await model.page.callJavaScript("addEventListener('pageshow', (event) => { window.restored = event.persisted })")
+				let first = try #require(model.page.backForwardList.currentItem)
+				for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
+				try await ready(model)
+				// While the first page is in the cache, the window changes: its values change with it.
+				_ = try await model.page.callJavaScript("""
+					addEventListener('pi-host', (event) => {
+						if (event.detail.kind === 'values') window.width = event.detail.values.titlebarArea.width;
+					});
+					""")
+				window.setContentSize(NSSize(width: 800, height: 400))
+				var current: Double?
+				try await until("the next page got the new values") {
+					current = try await model.page.callJavaScript("return window.width") as? Double
+					return current != nil
+				}
+				for try await _ in model.page.load(first) {}
+				#expect(try await model.page.callJavaScript("return window.restored") as? Bool == true, "from the cache")
+				try await until("the restored page is shown") { model.state.isShown }
+				let width = try #require(current)
+				#expect(try await standInValues(model)["titlebarWidth"] == "\(width.formatted(.number.grouping(.never)))px")
 			}
-			for try await _ in model.page.load(first) {}
-			#expect(try await model.page.callJavaScript("return window.restored") as? Bool == true, "from the cache")
-			try await until("the restored page is shown") { model.state.isShown }
-			#expect(try await model.page.callJavaScript("return window.received") as? Double == current, "the current values")
 		}
 	}
 
@@ -683,7 +867,7 @@ import WebKit
 			await #expect(throws: WebPage.NavigationError.self) { for try await _ in model.page.reload() {} }
 			try await until("asking for the Pi again") { model.state == .waitingForPi }
 			#expect(!model.state.isShown)
-			try await pageReady(model)
+			try await readyForAny(model)
 			#expect(!model.state.isShown, "the document of a Pi that went away is not shown")
 		}
 	}
@@ -695,33 +879,15 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			let before = try #require(documentNumber(model))
+			let before = try #require(asked(model))
 			pi.hold(true)
 			var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
 			timedOut.timeoutInterval = 0.25
 			do { for try await _ in model.page.load(timedOut) {} } catch {}
 			try await until("signed in again, the root asked for") { pi.pages.filter { $0.path == "/" }.count == 2 }
 			pi.hold(false)
-			try await until("the new root committed") { documentNumber(model) != nil }
-			#expect(try #require(documentNumber(model)) > before)
-		}
-	}
-
-	@Test func theAppsValuesOlderThanThePagesDoNotReplaceThemButALateShowStillAsks() async throws {
-		// One send runs late (each is a task of its own): a bridge started later reads `window.piHost` (astra, ready
-		// review); the page answers a late `show` with the values it has.
-		let pi = try TestPi()
-		defer { pi.close() }
-		try await running(pi) { model, _ in
-			try await loaded(model, pi)
-			try await ready(model)
-			let number = try #require(try await model.page.callJavaScript("return window.piHost.sequence") as? Int)
-			_ = try await model.page.callJavaScript("addEventListener('pi-host', (event) => { window.asked = event.detail.kind })")
-			_ = try await model.page.callJavaScript(
-				HostBridge.message, arguments: ["kind": "show", "version": 1, "json": #"{"late":true}"#, "sequence": number - 1])
-			#expect(try await model.page.callJavaScript("return window.piHost.sequence") as? Int == number)
-			#expect(try await model.page.callJavaScript("return window.piHost.safeAreas.late === undefined") as? Bool == true)
-			#expect(try await model.page.callJavaScript("return window.asked") as? String == "show")
+			try await until("the new root committed") { asked(model) != nil }
+			#expect(try #require(asked(model)) > before)
 		}
 	}
 
@@ -735,7 +901,7 @@ import WebKit
 			// The pointer is the test's alone, and away.
 			drag.stop()
 			drag.pointerNow = { nil }
-			let number = try #require(documentNumber(model))
+			let number = try #require(asked(model))
 			let answer = { (sequence: Int, version: Int) in
 				"{ kind: 'pointer', version: \(version), sequence: \(sequence), ask: \(drag.pointer.asked ?? 0), control: { x: 900, y: 10, width: 40, height: 30 } }"
 			}
@@ -746,7 +912,7 @@ import WebKit
 			try await post(model, answer(number, 1))
 			#expect(drag.pointer.answer?.control == CGRect(x: 900, y: 10, width: 40, height: 30))
 			for try await _ in model.page.reload() {}
-			try await until("the reload committed") { documentNumber(model) != number }
+			try await until("the reload committed") { asked(model) != number }
 			try await post(model, answer(number, 1))
 			#expect(drag.pointer.answer == nil, "the reloaded document's number is a later one")
 		}
@@ -777,9 +943,9 @@ import WebKit
 			#expect(try await model.page.callJavaScript("return window.pointers.length") as? Int == 2, "the first, then the latest")
 			// While a new document loads the page is covered: no titlebar area, the window drags as any, the pointer is
 			// taken back; once it is shown the new document gets the resting pointer.
-			let number = try #require(documentNumber(model))
+			let number = try #require(asked(model))
 			for try await _ in model.page.reload() {}
-			try await until("the reload committed") { documentNumber(model).map { $0 > number } ?? false }
+			try await until("the reload committed") { asked(model).map { $0 > number } ?? false }
 			#expect(drag.area == .zero)
 			_ = try await model.page.callJavaScript(record)
 			try await ready(model)
@@ -787,12 +953,15 @@ import WebKit
 			try await until("the resting pointer came") {
 				try await model.page.callJavaScript("return window.pointers.at(-1)?.x === 300 && window.pointers.at(-1).y === 10") as? Bool == true
 			}
-			// A new bridge in the document (an apply of the plugin) says hello: it gets the resting pointer again, with
-			// a new number (opus and astra, review round 5).
+			// A new bridge in the document (an apply of the plugin) says hello: covered, it gets the pointer taken
+			// back, then the resting pointer again once it is shown, each with a new number (opus and astra, review
+			// round 5).
 			let asks = try #require(try await model.page.callJavaScript("return window.pointers.length") as? Int)
-			try await post(model, "{ kind: 'hello', version: 1 }")
+			try await hello(model)
+			#expect(drag.area == .zero)
+			try await ready(model)
 			try await until("the pointer came again") {
-				try await model.page.callJavaScript("return window.pointers.length === \(asks + 1) && window.pointers.at(-1)?.x === 300") as? Bool == true
+				try await model.page.callJavaScript("return window.pointers.length > \(asks) && window.pointers.at(-1)?.x === 300") as? Bool == true
 			}
 			drag.pointer.give(nil)
 			try await until("the pointer left") {
@@ -825,9 +994,9 @@ import WebKit
 			try await until("the page has the point") { try await last("at?.x") as? Double == 300.5 }
 			let first = try #require(try await last("ask") as? Int)
 			let item = try #require(model.page.backForwardList.currentItem)
-			let number = try #require(documentNumber(model))
+			let number = try #require(asked(model))
 			for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
-			try await until("the next document committed") { documentNumber(model).map { $0 > number } ?? false }
+			try await until("the next document committed") { asked(model).map { $0 > number } ?? false }
 			now = nil
 			try await ready(model)
 			for try await _ in model.page.load(item) {}
@@ -837,12 +1006,42 @@ import WebKit
 			#expect(restored > first)
 			try await ready(model)
 			let count = try #require(try await model.page.callJavaScript("return received.length") as? Int)
-			try await post(model, "{ kind: 'hello', version: 1 }")
+			try await hello(model)
 			try await until("the new bridge got nil, though the pointer did not move") {
 				try await model.page.callJavaScript("return received.length") as? Int == count + 1
 			}
 			#expect(try await last("at") is NSNull)
 			#expect(try #require(try await last("ask") as? Int) > restored)
+		}
+	}
+
+	@Test func theAppsHelloReachesThePageBeforeThePointerGivenAgainAfterIt() async throws {
+		// Opus and Astra, review round 29: ERNDL-1474, section 4, the host's rule 4 (the page takes no pointer before
+		// its first hello).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			_ = try await model.page.callJavaScript("window.messages = []; addEventListener('pi-host', (e) => messages.push(e.detail))")
+			let drag = try #require(model.drag)
+			drag.stop()
+			drag.pointerNow = { nil }
+			// A pointer before the handshake has come, so nothing of the start races the order below.
+			drag.giveAgain()
+			let first = try #require(drag.pointer.asked)
+			try await until("the pointer before came") {
+				try await model.page.callJavaScript("return messages.some((m) => m.kind === 'pointer' && m.ask === \(first))") as? Bool == true
+			}
+			_ = try await model.page.callJavaScript("messages.length = 0")
+			try await hello(model)
+			let ask = try #require(drag.pointer.asked)
+			let number = try #require(asked(model))
+			let hello = "messages.findIndex((m) => m.kind === 'hello' && m.sequence === \(number))"
+			let pointer = "messages.findIndex((m) => m.kind === 'pointer' && m.ask === \(ask))"
+			try await until("the hello and the pointer after it came") {
+				try await model.page.callJavaScript("return \(hello) >= 0 && \(pointer) >= 0") as? Bool == true
+			}
+			#expect(try await model.page.callJavaScript("return \(hello) === 0 && \(hello) < \(pointer)") as? Bool == true)
 		}
 	}
 
@@ -862,7 +1061,7 @@ import WebKit
 			drag.topmost = { [window] _ in window.windowNumber }
 			drag.giveAgain()
 			let ask = try #require(drag.pointer.asked)
-			let number = try #require(documentNumber(model))
+			let number = try #require(asked(model))
 			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
 			#expect(drag.pointer.isFree(at: resting))
 			try await post(model, "{ kind: 'bye', version: 1 }")
@@ -878,15 +1077,33 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			let before = try #require(documentNumber(model))
+			let before = try #require(asked(model))
 			let load = Task { for try await _ in model.page.load(pi.origin.appending(path: "cut")) {} }
-			try await until("the document committed") { documentNumber(model).map { $0 > before } ?? false }
+			try await until("the document committed") { asked(model).map { $0 > before } ?? false }
 			_ = try? await load.value
 			try await until("signed in again, the root loaded") {
 				pi.redeemed.count == 2 && !model.page.isLoading && model.page.url?.path() == "/"
 			}
 			try await ready(model)
 			#expect(model.state.isShown)
+		}
+	}
+
+	@Test func aDocumentCutOffMidLoadSignsInAgainAlsoAfterItsBridgeSaidBye() async throws {
+		// Astra, review round 29: the cut-off was the document's last handshake, which its bridge's bye had dropped.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(asked(model))
+			let load = Task { for try await _ in model.page.load(pi.origin.appending(path: "cut")) {} }
+			try await until("the document committed") { asked(model).map { $0 > before } ?? false }
+			try await post(model, "{ kind: 'bye', version: 1 }")
+			_ = try? await load.value
+			try await until("signed in again, the root loaded") {
+				pi.redeemed.count == 2 && !model.page.isLoading && model.page.url?.path() == "/"
+			}
 		}
 	}
 
@@ -897,9 +1114,9 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			let before = try #require(documentNumber(model))
+			let before = try #require(asked(model))
 			let load = Task { for try await _ in model.page.load(pi.origin.appending(path: "stall")) {} }
-			try await until("the stalled document committed") { documentNumber(model).map { $0 > before } ?? false }
+			try await until("the stalled document committed") { asked(model).map { $0 > before } ?? false }
 			model.page.stopLoading()
 			_ = try? await load.value
 			// The model takes the stopped load before the next navigation's events: a sign-in would cover the next
@@ -953,10 +1170,14 @@ import WebKit
 			timedOut.timeoutInterval = 0.25
 			do { for try await _ in model.page.load(timedOut) {} } catch {}
 			try await until("signed in again, the root asked for") { pi.pages.filter { $0.path == "/" }.count == 2 }
-			try await pageReady(model)
+			try await readyForAny(model)
+			// Its bridge starts again (an apply of the plugin), is answered and says ready (Opus and Astra, review
+			// round 29).
+			try await hello(model)
+			try await ready(model)
 			model.page.stopLoading()
 			try await until("the root's load stopped") { !model.page.isLoading }
-			try await pageReady(model)
+			try await readyForAny(model)
 			#expect(!model.state.isShown, "the document before the new sign-in is trusted no more")
 		}
 	}
@@ -1046,7 +1267,7 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			let number = try #require(documentNumber(model))
+			let number = try #require(asked(model))
 			let ask = try #require(model.drag?.pointer.asked)
 			try await post(model, "{ kind: 'pointer', version: 1, sequence: \(number), ask: \(ask), control: null }")
 			#expect(model.drag?.pointer.answer == PointerAnswer(ask: ask, control: nil))
@@ -1077,7 +1298,7 @@ import WebKit
 			try await until("the link opened outside") { !opened.isEmpty }
 			#expect(opened.map(\.absoluteString) == [target], "the link's, not the script's")
 			#expect(other.pages.isEmpty, "the other site got no request")
-			#expect(model.state == .shown(.init(document: try #require(documentNumber(model)))), "the window stays")
+			#expect(model.state == .shown(.init(asked: try #require(asked(model)))), "the window stays")
 			#expect(model.page.url?.port == pi.port)
 		}
 	}
@@ -1089,17 +1310,80 @@ import WebKit
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
-			let before = try #require(documentNumber(model))
+			let before = try #require(asked(model))
 			do {
 				for try await _ in model.page.load(pi.origin.appending(path: "garbled")) {}
 				Issue.record("the garbled load finished")
 			} catch {
 				#expect((error as NSError).code == NSURLErrorCannotParseResponse)
 			}
-			#expect(try #require(documentNumber(model)) > before, "it committed")
+			#expect(try #require(asked(model)) > before, "it committed")
 			try await ready(model)
 			#expect(model.state.isShown)
 			#expect(pi.redeemed.count == 1)
+		}
+	}
+
+	@Test func aHelloHeardWhileMeasuringIsAnsweredOnceTheWindowIsMeasured() async throws {
+		// Astra, review round 31: ERNDL-1474, section 4, the host's rule 2 (a host with no values yet answers once it
+		// has them).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let first = testWindow()
+			held.attach(first)
+			let run = held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			run.cancel()
+			await run.value
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
+			held.run()
+			try await until("signed in, waiting for a window") { model.state == .measuring(root: pi.origin) }
+			// The document of the Pi still in the web view says hello (its bridge started again), with no commit since
+			// (Astra, review round 33: a commit alone owed the hello too).
+			_ = try await model.page.callJavaScript("window.received = []; addEventListener('pi-host', (e) => received.push(e.detail.kind))")
+			try await hello(model)
+			#expect(model.state == .measuring(root: pi.origin, helloOwed: true))
+			pi.hold(true)
+			defer { pi.hold(false) }
+			held.attach(testWindow())
+			try await until("the hello answered once measured") {
+				try await model.page.callJavaScript("return received.includes('hello')") as? Bool == true
+			}
+			#expect(!model.state.isShown, "the root has not committed")
+		}
+	}
+
+	@Test func aCommitBeforeTheWindowIsMeasuredHasTheAppSayHelloOnceItIs() async throws {
+		// Astra, review round 32: ERNDL-1474, section 4, the host's rule 2 (the apps say hello after each commit).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let first = testWindow()
+			held.attach(first)
+			let run = held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			run.cancel()
+			await run.value
+			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
+			held.run()
+			try await until("signed in, waiting for a window") { model.state == .measuring(root: pi.origin) }
+			// A document of the Pi commits meanwhile (the page went elsewhere on its own), and says no hello.
+			_ = try await model.page.callJavaScript("location.assign('/before-measurement'); return true")
+			try await until("its document loaded") { !model.page.isLoading && model.page.url?.path() == "/before-measurement" }
+			#expect(model.state == .measuring(root: pi.origin, helloOwed: true))
+			_ = try await model.page.callJavaScript("window.received = []; addEventListener('pi-host', (e) => received.push(e.detail.kind))")
+			pi.hold(true)
+			defer { pi.hold(false) }
+			held.attach(testWindow())
+			try await until("the app said hello once measured") {
+				try await model.page.callJavaScript("return received.includes('hello')") as? Bool == true
+			}
+			#expect(!model.state.isShown, "the root has not committed")
 		}
 	}
 

@@ -39,22 +39,24 @@ menu, which keeps it as the dev app's user default. The page's side of the bridg
 scripts/measure.sh        # memory and time to the page on screen, 5 launches per page (takes the screen a few minutes)
 ```
 
-It builds the Release app and measures it on a blank page from a stand-in Pi (`scripts/stand-in-pi.mjs`: the app's own
-budget) and on p3's page from this checkout, as ERNDL-1084 decided ("How it is measured"): phys_footprint of the app
-and the WebKit processes it started, once settled; the page processes' memory by category; and the time from the
-process's start to the window's log line "window: shown". Each page's first launch is printed apart and counts for no
-median: the blank page's is a cold start when the run follows a restart (p3's page comes after it, warm). The Mac
-should be otherwise idle. A run that succeeded removes its two Pis and their data stores in the app's WebKit data; a
-failed one keeps them for their logs and says where. Interrupted (Ctrl-C), it quits the instance it launched, also one
-being launched, and puts the window's saved frames back; `scripts/test-measure-interrupts.sh` checks that without the
-screen (the package's tests run it).
+It builds the Release app and measures it on the stand-in page from a stand-in Pi (`scripts/stand-in-pi.mjs`, which
+serves the host bridge's shared stand-in page, a top bar and its values: the app's own budget; measurements before
+ERNDL-1474 had a blank page with only the bridge's handshake and are not directly comparable) and on p3's page from this
+checkout, as ERNDL-1084 decided ("How it is measured"): phys_footprint of the app and the WebKit processes it started,
+once settled; the page processes' memory by category; and the time from the process's start to the window's log line
+"window: shown". Each page's first launch is printed apart and counts for no median: the stand-in page's is a cold start
+when the run follows a restart (p3's page comes after it, warm). The Mac should be otherwise idle. A run that succeeded
+removes its two Pis and their data stores in the app's WebKit data; a failed one keeps them for their logs and says
+where. Interrupted (Ctrl-C), it quits the instance it launched, also one being launched, and puts the window's saved
+frames back; `scripts/test-measure-interrupts.sh` checks that without the screen (the package's tests run it).
 
 ## Known limits
 
-- The cover stays until the page says `ready` in the app's version with the number of the values the app sent it after
-  its commit (or a later one), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator
-  on the way to the page), so the window shows no page when that never comes: a p3 without the host bridge plugin or
-  with one of another version, a server error page. What a person sees when a Pi cannot be reached is ERNDL-1185.
+- The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
+  spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
+  page), so the window shows no page when that never comes: a p3 without the host bridge plugin or with one of another
+  version, a server error page, a page whose bridge plugin was removed. What a person sees when a Pi cannot be reached
+  is ERNDL-1185; Reload and Show anyway on the cover are ERNDL-1213.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
   `app-region` in Chromium; p3's top bar marks its own) and only once the page answered that there is no control there
   (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
@@ -73,11 +75,13 @@ screen (the package's tests run it).
   `PiWindowModel.swift`, its states in `WindowState.swift`), the Pi's command channel (`CommandChannel.swift`), the
   app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
   the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons
-  as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; its wire format is
-  `apps/p3/plugins/host-bridge/bridge.ts`), window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer
-  as the page hears of it in `PagePointer.swift`), the full-screen bar's two modes and the Debug menu
-  (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs
-  (`PageDialogs.swift`) and the keyboard held from a covered page (`PageKeyboard.swift`).
+  as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire
+  format `apps/p3/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases
+  from `apps/p3/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`),
+  window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in
+  `PagePointer.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
+  `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs (`PageDialogs.swift`) and the keyboard held
+  from a covered page (`PageKeyboard.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
