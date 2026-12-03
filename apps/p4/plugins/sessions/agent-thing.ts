@@ -1,6 +1,6 @@
-// The agent thing on the server (`thingServer`, target §9, "A is served on the server"): the session's agents, its
-// desired model and location and each conversation's own choices, read from the agent thing's store for whoever is let
-// in on it, people and agents alike; reading it never starts the worker. Configure gives the choices' writes, which
+// The agent thing on the server (`thingServer`, target §9, "A is served on the server"): the session's conversations,
+// its desired model and location and each conversation's own choices, read from the agent thing's store for whoever is
+// let in on it, people and agents alike; reading it never starts the worker. Configure gives the choices' writes, which
 // check a model the session's providers offer and a move the machine rule allows (`choice-checks.ts`). Its `making`
 // writes A's row and makes the session's own folder before the one commit of the session and A; its `deleted` (A went
 // with its session, or the session's make was refused after A's `making`) stops the session's worker and deletes what
@@ -22,7 +22,7 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 			const chosen = self.liveQuery(store.settings.of, { agent: thing }, WHOLE);
 			return {
 				// The main conversation and the subagents, newest first, whole: followed only while watched.
-				agents: self.list("agents", [[store.conversations.of, { agent: thing }]], WHOLE).value,
+				conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]], WHOLE).value,
 				model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
 				location: self.derive([row], ([{ rows }]) => rows[0]?.location ?? null),
 				settings: self.derive([chosen], ([{ rows }]) => rows),

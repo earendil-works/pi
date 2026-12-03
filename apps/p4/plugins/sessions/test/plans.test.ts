@@ -75,7 +75,7 @@ describe("the plans of the agent thing's store's reads", () => {
 							seq: 1,
 							run: { kind: "busy" },
 							busy: 1,
-							agents: ["1", "2"].map((conversation) => ({
+							conversations: ["1", "2"].map((conversation) => ({
 								conversation,
 								name: conversation,
 								model: null,

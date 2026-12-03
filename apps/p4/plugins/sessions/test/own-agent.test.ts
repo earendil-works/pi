@@ -35,7 +35,7 @@ const whole = (seq: number, busy = 0): Report => ({
 	seq,
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
 	busy,
-	agents: [],
+	conversations: [],
 	lastMessage: 0,
 	answeredAt: 0,
 	wakeAt: null,
@@ -168,7 +168,7 @@ describe("reports", () => {
 			run: { kind: "idle" },
 			lastActivity: 9,
 		} as const;
-		await reports(session, [{ kind: "changes", seq: 2, agents: [agent] }]);
+		await reports(session, [{ kind: "changes", seq: 2, conversations: [agent] }]);
 		// One commit: the report's own (none on the things store).
 		assert.equal(s.n.count("chord.store.commits") - before, 1);
 	});

@@ -38,7 +38,7 @@ import {
 	SessionSettings,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { type AgentInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
+import { type ConversationInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
 import { SessionAgents, type SessionAgentsMap } from "./contract.worker.ts";
 
 /** Serves the reporter on `host`. */
@@ -98,7 +98,7 @@ type Followed = { readonly seen: Seen; readonly detach: () => void };
 type Applied = {
 	readonly run: RunState;
 	readonly busy: number;
-	readonly agents: ReadonlyMap<ConversationKey, AgentInfo>;
+	readonly conversations: ReadonlyMap<ConversationKey, ConversationInfo>;
 	readonly lastMessage: number;
 	readonly answeredAt: number;
 	/** The earliest sleep's deadline (`null`: none). */
@@ -254,7 +254,7 @@ class Reporter {
 	#now(): Now | undefined {
 		const harness = this.#harness;
 		if (harness === undefined) return undefined;
-		const agents = new Map<ConversationKey, AgentInfo>();
+		const conversations = new Map<ConversationKey, ConversationInfo>();
 		let busy = 0;
 		let lastMessage = 0;
 		let answeredAt = 0;
@@ -264,7 +264,7 @@ class Reporter {
 				lastMessage = Math.max(lastMessage, seen.lastActivity);
 				answeredAt = Math.max(answeredAt, seen.answeredAt);
 			}
-			agents.set(seen.key, {
+			conversations.set(seen.key, {
 				conversation: seen.key,
 				name: seen.name,
 				model: seen.model,
@@ -275,7 +275,7 @@ class Reporter {
 		}
 		const run = this.#followed.get(MAIN_CONVERSATION)?.seen.run ?? IDLE;
 		const wakeAt = harness.deadline.value.at ?? null;
-		return { harness, run, busy, agents, lastMessage, answeredAt, wakeAt };
+		return { harness, run, busy, conversations, lastMessage, answeredAt, wakeAt };
 	}
 
 	/** Sends reports while something changed, one at a time (see the file's head). */
@@ -332,19 +332,19 @@ class Reporter {
 
 	/** `now` with each conversation's location (where it works now, the harness's resolution). */
 	async #located(now: Now): Promise<Now> {
-		const agents = new Map<ConversationKey, AgentInfo>();
-		for (const [key, info] of now.agents) {
+		const conversations = new Map<ConversationKey, ConversationInfo>();
+		for (const [key, info] of now.conversations) {
 			const location = (await now.harness.location(key, this.#context)) ?? null;
-			const before = this.#applied?.agents.get(key);
+			const before = this.#applied?.conversations.get(key);
 			// An unchanged location keeps the object the last applied report had: compared by its fields.
 			const same =
 				before?.location !== null &&
 				location !== null &&
 				before?.location?.machine === location.machine &&
 				before.location.folder === location.folder;
-			agents.set(key, { ...info, location: same ? before!.location : location });
+			conversations.set(key, { ...info, location: same ? before!.location : location });
 		}
-		return { ...now, agents };
+		return { ...now, conversations };
 	}
 
 	/** The report of `now` (whole, or what changed since the last applied); `undefined`: nothing to send. */
@@ -356,21 +356,21 @@ class Reporter {
 				seq: ++this.#seq,
 				run: now.run,
 				busy: now.busy,
-				agents: [...now.agents.values()],
+				conversations: [...now.conversations.values()],
 				lastMessage: now.lastMessage,
 				answeredAt: now.answeredAt,
 				wakeAt: now.wakeAt,
 			};
 		}
-		const changed = [...now.agents.values()].filter(
-			(info) => !sameAgent(applied.agents.get(info.conversation), info),
+		const changed = [...now.conversations.values()].filter(
+			(info) => !sameConversation(applied.conversations.get(info.conversation), info),
 		);
-		const ended = [...applied.agents.keys()].filter((key) => !now.agents.has(key));
+		const ended = [...applied.conversations.keys()].filter((key) => !now.conversations.has(key));
 		const report = {
 			kind: "changes" as const,
 			...(sameRun(applied.run, now.run) ? {} : { run: now.run }),
 			...(applied.busy === now.busy ? {} : { busy: now.busy }),
-			...(changed.length === 0 ? {} : { agents: changed }),
+			...(changed.length === 0 ? {} : { conversations: changed }),
 			...(ended.length === 0 ? {} : { ended }),
 			...(applied.lastMessage === now.lastMessage ? {} : { lastMessage: now.lastMessage }),
 			...(applied.answeredAt === now.answeredAt ? {} : { answeredAt: now.answeredAt }),
@@ -463,8 +463,8 @@ function sameNames(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((name, i) => name === b[i]);
 }
 
-/** Whether `before` (the last applied) and `now` are the same agent, field by field. */
-function sameAgent(before: AgentInfo | undefined, now: AgentInfo): boolean {
+/** Whether `before` (the last applied) and `now` are the same conversation, field by field. */
+function sameConversation(before: ConversationInfo | undefined, now: ConversationInfo): boolean {
 	if (before === undefined) return false;
 	return (
 		before.name === now.name &&

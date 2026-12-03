@@ -14,7 +14,7 @@ import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, withCancel } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
-import type { AgentInfo, Report, RunState } from "../contract.ts";
+import type { ConversationInfo, Report, RunState } from "../contract.ts";
 import { fence } from "../store.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -30,7 +30,7 @@ const IDLE: RunState = { kind: "idle" };
 const BUSY: RunState = { kind: "busy" };
 
 /** A conversation as a report names it. */
-const conversation = (key: string, run: RunState = IDLE, lastActivity = 1): AgentInfo => ({
+const conversation = (key: string, run: RunState = IDLE, lastActivity = 1): ConversationInfo => ({
 	conversation: key,
 	name: key === MAIN_CONVERSATION ? "main" : `sub ${key}`,
 	model: null,
@@ -45,7 +45,7 @@ const whole = (seq: number, more: Partial<Extract<Report, { kind: "whole" }>> = 
 	seq,
 	run: IDLE,
 	busy: 0,
-	agents: [conversation(MAIN_CONVERSATION)],
+	conversations: [conversation(MAIN_CONVERSATION)],
 	lastMessage: 0,
 	answeredAt: 0,
 	wakeAt: null,
@@ -275,11 +275,15 @@ describe("applying a report", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
-		await report(session, "w1", whole(1, { agents: [conversation("1", IDLE, 1), conversation("7", IDLE, 2)] }));
+		await report(
+			session,
+			"w1",
+			whole(1, { conversations: [conversation("1", IDLE, 1), conversation("7", IDLE, 2)] }),
+		);
 		await s.store.setModel({ agent, conversation: "7", model: null }, context);
 		assert.deepEqual(await conversations(agent), ["7", "1"]);
 		s.current.set(session, "w2");
-		await report(session, "w2", whole(1, { agents: [conversation("1", IDLE, 3)] }));
+		await report(session, "w2", whole(1, { conversations: [conversation("1", IDLE, 3)] }));
 		assert.deepEqual(await conversations(agent), ["1"]);
 		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, []);
 	});
@@ -289,7 +293,7 @@ describe("applying a report", () => {
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
 		await report(session, "w1", whole(1));
-		await report(session, "w1", changes(2, { agents: [conversation("9", BUSY, 5)] }));
+		await report(session, "w1", changes(2, { conversations: [conversation("9", BUSY, 5)] }));
 		await s.store.setCompaction({ agent, conversation: "9", compaction: null }, context);
 		assert.deepEqual(await conversations(agent), ["9", "1"]);
 		await report(session, "w1", changes(3, { ended: ["9"] }));

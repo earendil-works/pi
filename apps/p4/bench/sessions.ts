@@ -53,7 +53,7 @@ const report = (seq: number, busy: number): Report =>
 				seq,
 				run: { kind: "idle" },
 				busy: 0,
-				agents: [],
+				conversations: [],
 				lastMessage: 0,
 				answeredAt: 0,
 				wakeAt: null,

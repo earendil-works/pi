@@ -29,8 +29,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import {
-	AgentInfo,
 	CompactionOrNull,
+	ConversationInfo,
 	ConversationSetting,
 	LocationOrNull,
 	ModelChoiceOrNull,
@@ -87,7 +87,7 @@ export const AgentStore = local("sessions.store", {
 		/** An agent thing's conversations with a choice of their own. */
 		settings: queries(ConversationSetting, { of: obj({ agent: str() }) }),
 		/** An agent thing's reported conversations, newest first. */
-		conversations: queries(AgentInfo, { of: obj({ agent: str() }) }),
+		conversations: queries(ConversationInfo, { of: obj({ agent: str() }) }),
 		/**
 		 * Writes agent thing `agent`'s row for session `session` (before the commit that makes it): the start location
 		 * resolved (`ownFolder`: `<workRoot>/<Pi's id>/<session>` on that machine, made on disk first, mode 0700).
@@ -328,7 +328,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		async function apply(tx: Tx, row: AgentLine, incarnation: string, report: Report): Promise<void> {
 			const { agent } = row;
 			if (report.kind === "whole") {
-				const kept = new Set(report.agents.map(({ conversation }) => conversation));
+				const kept = new Set(report.conversations.map(({ conversation }) => conversation));
 				for await (const old of tx.rows(
 					conversations,
 					query(Conversations).where((r) => eq(r.agent, agent)),
@@ -336,7 +336,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					if (!kept.has(old.conversation)) ended(tx, agent, old.conversation);
 				}
 			} else for (const conversation of report.ended ?? []) ended(tx, agent, conversation);
-			for (const reported of report.agents ?? []) tx.put(conversations, { agent, ...reported });
+			for (const reported of report.conversations ?? []) tx.put(conversations, { agent, ...reported });
 			const busy = report.busy ?? row.busy;
 			const wakeAt = report.wakeAt === undefined ? row.wakeAt : (report.wakeAt ?? 0);
 			tx.update(

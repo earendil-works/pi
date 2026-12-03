@@ -1,8 +1,8 @@
 // The agent thing (target §9; ERNDL-1250 tests 1, 2, 9): its ticks (Read; Send and Stop including Read; Configure
 // giving the choices' writes and no Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
-// private session's agent thing without Everyone's); reading it (model, location, choices, the agents) starts no
-// worker; the agents list is whole and live (a reported subagent appears, an ended one leaves), newest first; the
-// choices' writes go through Configure.
+// private session's agent thing without Everyone's); reading it (model, location, choices, the conversations) starts no
+// worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
+// the choices' writes go through Configure.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,7 +11,7 @@ import { testModelProvider } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
 import { refused } from "../../things/test/kind-server.ts";
-import { type AgentInfo, AgentKind, type Report } from "../contract.ts";
+import { AgentKind, type ConversationInfo, type Report } from "../contract.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -23,7 +23,7 @@ beforeEach(async () => {
 afterEach(() => s.close());
 
 /** A conversation as a report names it. */
-const conversation = (key: string, lastActivity: number): AgentInfo => ({
+const conversation = (key: string, lastActivity: number): ConversationInfo => ({
 	conversation: key,
 	name: key,
 	model: null,
@@ -82,7 +82,7 @@ describe("reading it", () => {
 		assert.deepEqual(s.starts, []);
 	});
 
-	it("lists the agents whole and live, newest first: a reported subagent appears, an ended one leaves", async () => {
+	it("lists the conversations whole and live, newest first: a reported subagent appears, an ended one leaves", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
@@ -93,19 +93,24 @@ describe("reading it", () => {
 			seq: 1,
 			run: { kind: "idle" },
 			busy: 0,
-			agents: [conversation(MAIN_CONVERSATION, 1)],
+			conversations: [conversation(MAIN_CONVERSATION, 1)],
 			lastMessage: 0,
 			answeredAt: 0,
 			wakeAt: null,
 		});
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
-			const keys = (value: { rows: readonly AgentInfo[] }) => value.rows.map((row) => row.conversation).join();
-			await until(ref.agents, (value) => keys(value) === MAIN_CONVERSATION, within("the main one", ctx));
-			await report({ kind: "changes", seq: 2, agents: [conversation("7", 5)] });
-			await until(ref.agents, (value) => keys(value) === `7,${MAIN_CONVERSATION}`, within("the subagent", ctx));
-			assert.equal(ref.agents.value.moreAfter, false);
+			const keys = (value: { rows: readonly ConversationInfo[] }) =>
+				value.rows.map((row) => row.conversation).join();
+			await until(ref.conversations, (value) => keys(value) === MAIN_CONVERSATION, within("the main one", ctx));
+			await report({ kind: "changes", seq: 2, conversations: [conversation("7", 5)] });
+			await until(
+				ref.conversations,
+				(value) => keys(value) === `7,${MAIN_CONVERSATION}`,
+				within("the subagent", ctx),
+			);
+			assert.equal(ref.conversations.value.moreAfter, false);
 			await report({ kind: "changes", seq: 3, ended: ["7"] });
-			await until(ref.agents, (value) => keys(value) === MAIN_CONVERSATION, within("its end", ctx));
+			await until(ref.conversations, (value) => keys(value) === MAIN_CONVERSATION, within("its end", ctx));
 		});
 	});
 });
@@ -207,29 +212,30 @@ describe("cost and memory", () => {
 			seq: 1,
 			run: { kind: "idle" },
 			busy: 0,
-			agents: [],
+			conversations: [],
 			lastMessage: 0,
 			answeredAt: 0,
 			wakeAt: null,
 		});
-		const names = (list: { readonly rows: readonly AgentInfo[] }) => list.rows.map((row) => row.conversation).join();
+		const names = (list: { readonly rows: readonly ConversationInfo[] }) =>
+			list.rows.map((row) => row.conversation).join();
 		const entered = Promise.withResolvers<void>();
 		let live = 0;
 		const reported = Promise.withResolvers<void>();
 		const holders = people.map((person) =>
 			s.n.holding(person, session, agent, async (ref, ctx) => {
-				await until(ref.agents, (list) => list !== undefined, within("the agents", ctx));
+				await until(ref.conversations, (list) => list !== undefined, within("the conversations", ctx));
 				if (++live === people.length) entered.resolve();
 				await reported.promise;
 				return names(
-					await until(ref.agents, (list) => names(list) === MAIN_CONVERSATION, within("the report", ctx)),
+					await until(ref.conversations, (list) => names(list) === MAIN_CONVERSATION, within("the report", ctx)),
 				);
 			}),
 		);
 		await entered.promise;
 		const runs = () => s.n.world.count("chord.query.runs");
 		const before = runs();
-		await report({ kind: "changes", seq: 2, agents: [conversation(MAIN_CONVERSATION, 2)] });
+		await report({ kind: "changes", seq: 2, conversations: [conversation(MAIN_CONVERSATION, 2)] });
 		reported.resolve();
 		assert.deepEqual(
 			await Promise.all(holders),

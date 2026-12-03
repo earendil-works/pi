@@ -42,7 +42,7 @@ const whole = (seq: number, busy: number, wakeAt: number | null): Report => ({
 	seq,
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
 	busy,
-	agents: [],
+	conversations: [],
 	lastMessage: 0,
 	answeredAt: 0,
 	wakeAt,

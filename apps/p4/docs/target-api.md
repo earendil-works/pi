@@ -1359,8 +1359,8 @@ export const AgentKind = defineThing("sessions.agent", {
   workspaces: "one",
   input: obj({ model: ModelChoiceOrNull, location: StartLocation }),   // S's resolved start values, named in S's `making`
   state: {
-    agents: listOf(AgentInfo),         // observed: the main conversation and the subagents, newest first, whole
-    // archivedAgents: listOf(AgentInfo), the archived subagents (ERNDL-1266, planned)
+    conversations: listOf(ConversationInfo),   // observed: the main conversation, the subagents', newest first, whole
+    // archivedConversations: listOf(ConversationInfo), the archived subagents' (ERNDL-1266, planned)
     model: ModelChoiceOrNull,          // desired: new top-level conversations are made with it
     location: LocationOrNull,          // desired: where new top-level conversations work (null: nowhere)
     settings: arr(ConversationSetting),// desired, per conversation; an entry goes when its conversation ends
@@ -1380,7 +1380,7 @@ export const AgentKind = defineThing("sessions.agent", {
   },
   defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },   // "archive": ERNDL-1266
 });
-export const AgentInfo = obj({ conversation: ConversationKey, name: str(), model: ModelChoiceOrNull,
+export const ConversationInfo = obj({ conversation: ConversationKey, name: str(), model: ModelChoiceOrNull,
   location: LocationOrNull, run: RunState, lastActivity: int() });
 export const ConversationSetting = obj({ conversation: ConversationKey, model: opt(ModelChoiceOrNull),
   location: opt(LocationOrNull), compaction: opt(union([CompactionSettings, nul()])) });   // absent: never set; null: cleared
@@ -1400,14 +1400,14 @@ export const RunState = union([
 - **Configure (`configure`) gives the session's settings, no Read:** the methods that choose models, locations and a
   conversation's compaction. The agents hold it by default to switch their own model or move, which must not open
   every session's transcripts to them.
-- **The agents list is whole:** a session has tens of conversations, not thousands, so `agents` comes whole and live,
-  with no `more`: A's server object reads it through `self.list` with no end (Chord's `{ first:
+- **The conversations list is whole:** a session has tens of conversations, not thousands, so `conversations` comes
+  whole and live, with no `more`: A's server object reads it through `self.list` with no end (Chord's `{ first:
   Number.MAX_SAFE_INTEGER }` until [ERNDL-1411 Chord: a list read whole (self.list without
   first)](https://linear.app/earendil/issue/ERNDL-1411) lets `self.list(name, source)` read whole).
 - **Archiving the session itself is the parent's** (section 8), never a tick on A.
 - **Archive subagents (`archive`)** (ERNDL-1266, planned) gives `archiveAgent`: an archived subagent leaves
-  `agents` for the fold `archivedAgents` and stops its work on the worker (its queued messages kept); a send to it
-  restores it; the main conversation can't be archived. Defaults: the agents (added to their `configure`), and as
+  `conversations` for the fold `archivedConversations` and stops its work on the worker (its queued messages kept); a
+  send to it restores it; the main conversation can't be archived. Defaults: the agents (added to their `configure`), and as
   every people tick the maker and the owner, not Everyone: archiving stops work, Stop's level.
 - `RunState`, `ModelChoiceOrNull`, `LocationOrNull` and `StartLocation` are declared here and promised in `/v1`;
   `ConversationKey`, `MAIN_CONVERSATION`, `Location` and `ModelChoice` stay where they are on main (the harness
@@ -1520,8 +1520,8 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
 ```
 
 - **Desired and observed stay apart.** `settings`, `model`, `location` are what people and agents chose, on the server.
-  `agents` is what the worker reported (run states, the model each conversation actually used). A report never writes a
-  setting (nor, with ERNDL-1266, the `archived` flag); the worker follows the settings.
+  `conversations` is what the worker reported (run states, the model each conversation actually used). A report never
+  writes a setting (nor, with ERNDL-1266, the `archived` flag); the worker follows the settings.
 - **Reports** go through `OwnAgent { session }`, an object admitted for worker S only (p3's `SessionFacts`):
   `report({ kind: "whole", ... })` or `report({ kind: "changes", ... })`, carrying run states, the conversations,
   the newest message's and newest answer's times (`lastMessage`, `answeredAt`: only forward) and the next wake

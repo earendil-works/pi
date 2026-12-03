@@ -253,8 +253,8 @@ export const AgentKind = defineThing("sessions.agent", {
   workspaces: "one",
   input: obj({ model: ModelChoiceOrNull, location: StartLocation }),   // S's resolved start values, from S's `making`
   state: {
-    agents: listOf(AgentInfo),         // main and subagents not archived: name, model, location, run state, ...
-    archivedAgents: listOf(AgentInfo), // the archived subagents: a fold, read only while open
+    conversations: listOf(ConversationInfo),         // main and subagents' not archived: name, model, run state, ...
+    archivedConversations: listOf(ConversationInfo), // the archived subagents': a fold, read only while open
     model: ModelChoiceOrNull,          // new top-level conversations start with it
     location: LocationOrNull,          // and work there
     settings: arr(ConversationSetting),// chosen per conversation: model, location, compaction
@@ -279,9 +279,9 @@ export const AgentKind = defineThing("sessions.agent", {
 
 - **A's input is what S resolved:** the model and the start location reach A through S's `making` (below), so A's own
   `making` writes its row with them and makes the session's own folder before the one commit.
-- **`agents` is observed, the rest desired.** `settings`, `model`, `location` are what people and agents chose.
-  `agents` is what the worker last reported, through `OwnAgent`, an object only worker S may hold, fenced so a report
-  from an old worker is refused. A report never writes a setting; the worker follows the settings.
+- **`conversations` is observed, the rest desired.** `settings`, `model`, `location` are what people and agents chose.
+  `conversations` is what the worker last reported, through `OwnAgent`, an object only worker S may hold, fenced so a
+  report from an old worker is refused. A report never writes a setting; the worker follows the settings.
 - **`settings` per conversation:** with `conversation`, `setModel` and `moveLocation` change that conversation (it wins
   over the session's default; `null` location undoes a move); without, the default for new top-level conversations.
 - **How the worker follows them:** it makes each conversation's agent in Durable match the settings as they change,

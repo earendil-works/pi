@@ -95,10 +95,10 @@ export const RunState = union([
 export type RunState = Static<typeof RunState>;
 
 /**
- * One of the session's agents as the worker reported it: its conversation, its name, the model and location it uses,
- * its run, and its newest entry's time.
+ * One of the session's conversations as the worker reported it (the main one or a subagent's): its key, its name, the
+ * model and location it uses, its run, and its newest entry's time.
  */
-export const AgentInfo = obj({
+export const ConversationInfo = obj({
 	conversation: ConversationKey,
 	name: str({ max: 200 }),
 	model: ModelChoiceOrNull,
@@ -107,8 +107,8 @@ export const AgentInfo = obj({
 	lastActivity: int({ min: 0 }),
 });
 
-/** One of the session's agents (see `AgentInfo`). */
-export type AgentInfo = Static<typeof AgentInfo>;
+/** One of the session's conversations (see `ConversationInfo`). */
+export type ConversationInfo = Static<typeof ConversationInfo>;
 
 /**
  * One conversation's own choices: each absent when never set, `null` when cleared (it follows its owner, or the run
@@ -149,8 +149,8 @@ export const AgentKind = defineThing("sessions.agent", {
 	/** The session's resolved start values, named in the session's `making`. */
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
 	state: {
-		/** The main conversation and the subagents, newest first, whole: what the worker reported. */
-		agents: listOf(AgentInfo),
+		/** The main conversation and the subagents' conversations, newest first, whole: what the worker reported. */
+		conversations: listOf(ConversationInfo),
 		/** The model new top-level conversations are made with. */
 		model: ModelChoiceOrNull,
 		/** Where new top-level conversations work. */
@@ -274,7 +274,7 @@ const WholeReport = obj({
 	seq: int({ min: 1 }),
 	run: RunState,
 	busy: int({ min: 0 }),
-	agents: arr(AgentInfo),
+	conversations: arr(ConversationInfo),
 	lastMessage: int({ min: 0 }),
 	answeredAt: int({ min: 0 }),
 	wakeAt: union([int({ min: 0 }), nul()]),
@@ -286,7 +286,7 @@ const ChangesReport = obj({
 	seq: int({ min: 1 }),
 	run: opt(RunState),
 	busy: opt(int({ min: 0 })),
-	agents: opt(arr(AgentInfo)),
+	conversations: opt(arr(ConversationInfo)),
 	ended: opt(arr(ConversationKey)),
 	lastMessage: opt(int({ min: 0 })),
 	answeredAt: opt(int({ min: 0 })),
@@ -330,7 +330,7 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
  * archived or removed, it is denied): the settings its agents follow (`null` until the agent thing's row is there),
  * and its reports, fenced by the worker's incarnation and `seq`. A report's count is the worker's own: `busy` the
- * reported conversations with a run, the main one included; a conversation's run changing names it in `agents`, and
+ * reported conversations with a run, the main one included; a conversation's run changing names it in `conversations`, and
  * the main one's is `run` too.
  */
 export const OwnAgent = remote("sessions.own-agent", {

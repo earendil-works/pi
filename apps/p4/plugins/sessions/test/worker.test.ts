@@ -247,7 +247,7 @@ describe("the reporter", () => {
 
 describe("the reporter's locations", () => {
 	// Astra, ERNDL-1250 non-core round: a move of an idle conversation reached the harness, but the agent thing's
-	// `agents` kept the old folder until something else was reported.
+	// `conversations` kept the old folder until something else was reported.
 	it("reports a move of an idle conversation, with nothing else happening", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -384,7 +384,7 @@ describe("reloads while in use", () => {
 			seq: far,
 			run: { kind: "idle" },
 			busy: 0,
-			agents: [],
+			conversations: [],
 			lastMessage: 0,
 			answeredAt: 0,
 			wakeAt: null,
