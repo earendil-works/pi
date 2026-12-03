@@ -245,6 +245,20 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "conversations = new Map(",
 		tests: [`${S}/test/worker.test.ts`],
 	},
+	{
+		rule: "a denial while OwnAgent's members open is no failure of the settings follower",
+		file: `${S}/settings.ts`,
+		find: 'if (context.abortSignal?.aborted !== true && own.state.value.kind === "live") throw error;',
+		replace: "throw error;",
+		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
+		rule: "the settings follower follows OwnAgent's members again after a restore",
+		file: `${S}/settings.ts`,
+		find: "for (;;) {",
+		replace: "for (let spells = 0; spells < 1; spells++) {",
+		tests: [`${S}/test/worker.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

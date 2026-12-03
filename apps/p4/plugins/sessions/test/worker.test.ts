@@ -8,7 +8,8 @@
 
 import assert from "node:assert/strict";
 import { StatementSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import { binaryCodec } from "@earendil-works/chord";
 import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
@@ -37,7 +38,7 @@ import {
 import { eventually, within } from "../../../test/until.ts";
 import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
-import { type Report, SessionStart } from "../contract.ts";
+import { OwnAgent, type Report, SessionStart } from "../contract.ts";
 import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
@@ -160,6 +161,114 @@ describe("the settings", () => {
 		await until(settings, (value) => value?.conversations.size === 0, within("the move dropped", context));
 	});
 });
+
+describe("the settings while their members open", () => {
+	// Astra, ERNDL-1250 keeper delta: archived while the worker's first follow of OwnAgent's members was under way, the
+	// denial rejected the follow and was never seen: no `ended`, and the harness ran a pending task after its readiness
+	// bound.
+	it("publish ended when the session is archived before its members' first follow is answered, and follow again once restored", async (t) => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const gate = holdMembersFollow(t);
+		const starting = workerOf(session);
+		await gate.reached;
+		try {
+			const worker = await starting;
+			const settings = await worker.host.registry(SessionSettings, context);
+			const harness = await worker.harness(context);
+			await harness.durable.commit(
+				(tx) =>
+					tx.createTask(FixedSleeper, null, {
+						ownership: { kind: "conversation" },
+						conversationId: ROOT_CONVERSATION_ID,
+					}),
+				context,
+			);
+			const own = worker.host.hold(OwnAgent, { session }, context);
+			try {
+				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await until(own.state, (state) => state.kind === "failed", within("the denial", context));
+				gate.release();
+				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness bound).
+				const first = await Promise.race([
+					until(settings, (value) => value?.ended === true, within("the end", context, 15_000)).then(
+						() => "ended",
+					),
+					until(harness.deadline, (value) => value.at === AT, within("the sleep", context, 15_000)).then(
+						() => "the archived session's work ran",
+					),
+				]);
+				assert.equal(first, "ended");
+				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+				await until(settings, (value) => value?.ended === false, within("the restore", context));
+				const location = { machine: "box", folder: "/w" };
+				await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+				await until(
+					settings,
+					(value) => value?.conversations.get(MAIN_CONVERSATION)?.location?.folder === "/w",
+					within("a choice after the restore", context),
+				);
+				// The denial while the members opened is no failure of the follower.
+				assert.deepEqual(
+					worker.errors.filter((error) => error.kind === "routine_failed"),
+					[],
+				);
+			} finally {
+				own.release();
+			}
+		} finally {
+			gate.release();
+		}
+	});
+});
+
+/**
+ * Holds back every frame the worker sends the server from its first follow of an `OwnAgent` member on, in order, until
+ * `release`; the server's frames still reach the worker (a denial among them).
+ */
+function holdMembersFollow(t: TestContext): { readonly reached: Promise<void>; release(): void } {
+	const reached = Promise.withResolvers<void>();
+	let release = () => {};
+	const accept = s.n.host.accept.bind(s.n.host);
+	t.mock.method(
+		s.n.host,
+		"accept",
+		(to: Link, ...rest: Parameters<typeof accept> extends [Link, ...infer R] ? R : never) => {
+			const gated: Link = {
+				send: (bytes) => to.send(bytes),
+				onMessage: (listener) => {
+					/** The worker's holds of `OwnAgent`. */
+					const holds = new Set<number>();
+					const held: Uint8Array[] = [];
+					let state: "open" | "holding" | "released" = "open";
+					release = () => {
+						state = "released";
+						for (const bytes of held.splice(0)) listener(bytes);
+					};
+					to.onMessage((bytes) => {
+						const message = binaryCodec.decode(bytes);
+						if (message.kind === "hold" && message.type === OwnAgent.name) holds.add(message.hold);
+						if (
+							state === "open" &&
+							message.kind === "follow" &&
+							holds.has(message.hold) &&
+							message.members.length > 0
+						) {
+							state = "holding";
+							reached.resolve();
+						}
+						if (state === "holding") held.push(bytes);
+						else listener(bytes);
+					});
+				},
+				onClose: (listener) => to.onClose(listener),
+				close: () => to.close(),
+			};
+			return accept(gated, ...rest);
+		},
+	);
+	return { reached: reached.promise, release: () => release() };
+}
 
 describe("the reporter", () => {
 	it("sends a whole first report fenced by the worker's incarnation, then a run's failure, published", async () => {
