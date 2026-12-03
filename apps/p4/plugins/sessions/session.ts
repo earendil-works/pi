@@ -5,14 +5,11 @@
 // made with it in one commit with what was resolved as its input. A session writes no data of its own (its agent
 // thing's `making` does), so it has no `deleted`.
 
-import { type Ctx, type FacetHost, type P4Principal, ThingsList } from "@earendil-works/p4/v1";
+import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
-import { AgentKind, type SessionDefaults, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
-import { DefaultsStore } from "./defaults.ts";
+import { AgentKind, SessionWorkspace } from "./contract.ts";
+import { nearestDefaults } from "./defaults.ts";
 import { startLocation } from "./start-location.ts";
-
-/** What a session starts with when no defaults are found (none made, or none at or above). */
-const NO_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
 /** Serves the session workspace kind on `host`. */
 export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
@@ -42,20 +39,4 @@ export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 			};
 		},
 	});
-}
-
-/**
- * The nearest session defaults at or above `workspace`, read as the server (every thing there is given to it): the last
- * row of the server's `ThingsList` of the kind (nearest last, the World's order) that isn't hidden there, its values
- * from its store.
- */
-async function nearestDefaults(workspace: string, ctx: Ctx<P4Principal>): Promise<SessionDefaults> {
-	const things = await ctx.get(ThingsList, { workspace, of: SessionDefaultsKind.name, from: "" });
-	// The list is sent only while followed: one look, then let go.
-	const listed = await things.list.watch(ctx);
-	const nearest = listed.value.rows.findLast((row) => !row.hidden);
-	await listed.stop();
-	if (nearest === undefined) return NO_DEFAULTS;
-	const store = await ctx.get(DefaultsStore, {});
-	return (await store.defaults.of.page({ thing: nearest.id }, 1, ctx)).items[0] ?? NO_DEFAULTS;
 }
