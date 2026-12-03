@@ -10,7 +10,7 @@
 // marked `fixed`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -23,9 +23,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
+import type { Asker } from "../callers.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { locatedOf } from "../located.ts";
+import type { World as Engine } from "../world.ts";
 import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
@@ -401,8 +403,15 @@ describe("Locate, served by the World", () => {
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, kids);
 	});
 
-	// Astra, ERNDL-1273 round 3 (should): the route judges each group met here, counting the reader there no more.
-	it("counts the reader once at the workspace however many of the person's groups are judged", async (t) => {
+	/**
+	 * Pat in five groups put into Pi (made by `make`, in descending key order: each judged beats the one before, the
+	 * worst order), Jo in Pi with five groups of her own; `counted` mocked once the world is built. Answers the World and
+	 * the five groups' ids.
+	 */
+	async function fiveGroups(
+		t: TestContext,
+		make: (s: Reference<typeof ThingsStore>, root: string, name: string) => Promise<string>,
+	) {
 		const { w: counted, engine } = await worldWithEngine(context);
 		t.after(() => counted.close(context));
 		const s = await counted.host.get(ThingsStore, {}, context);
@@ -412,26 +421,58 @@ describe("Locate, served by the World", () => {
 		await s.putParty({ workspace: root, party: { kind: "person", person: jo }, source: BY }, context);
 		const groups: string[] = [];
 		for (let i = 0; i < 5; i++) {
-			const group = await s.makeGroup(
-				{ name: `Target ${i}`, managedBy: { kind: "people" }, outside: false },
-				context,
-			);
-			groups.push(group);
-			await s.putParty({ workspace: root, party: { kind: "group", group }, source: BY }, context);
+			groups.push(await make(s, root, `Target ${i}`));
 			const own = await s.makeGroup({ name: `Reader ${i}`, managedBy: { kind: "people" }, outside: false }, context);
 			await s.addToGroup({ group: own, person: jo, source: BY }, context);
 		}
-		// Descending keys: each group judged beats the one before (the worst order).
 		for (const group of [...groups].sort().reverse()) await s.addToGroup({ group, person: pat, source: BY }, context);
-		const counts = t.mock.method(engine.rules, "counted");
-		const answer = locatedOf(engine.listReads(), {
-			workspace: root,
-			asker: { kind: "person", person: jo },
-			person: pat,
-			group: "",
-			thing: "",
-			under: "",
+		return { s, engine, root, pat, jo, groups };
+	}
+
+	/** Where `person` sits from `workspace` for `asker`, computed now over the World's caches (not held). */
+	const locatedNow = (engine: Engine, workspace: string, asker: Asker, person: string) =>
+		locatedOf(engine.listReads(), { workspace, asker, person, group: "", thing: "", under: "" });
+
+	// Astra, ERNDL-1273 rounds 3 and 4 (should): Locate's route counts the reader once at a workspace, whatever kind of
+	// group it judges and however many.
+	it("counts the reader once at the workspace however many people-managed groups are judged", async (t) => {
+		const { engine, root, pat, jo, groups } = await fiveGroups(t, async (s, _root, name) => {
+			const group = await s.makeGroup({ name, managedBy: { kind: "people" }, outside: false }, context);
+			await s.putParty({ workspace: _root, party: { kind: "group", group }, source: BY }, context);
+			return group;
 		});
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
+		assert.equal(counts.mock.callCount(), 1);
+	});
+
+	it("counts the reader once at the workspace however many workspace-managed groups are judged", async (t) => {
+		const { engine, root, pat, jo, groups } = await fiveGroups(t, (s, at, name) =>
+			s.makeWorkspaceGroup({ workspace: at, name, source: BY }, context),
+		);
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
+		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
+		assert.equal(counts.mock.callCount(), 1);
+	});
+
+	it("counts a managing agent once at the workspace however many groups it manages there are judged", async (t) => {
+		const { s, engine, root, pat, groups } = await fiveGroups(t, (store, at, name) =>
+			store.makeWorkspaceGroup({ workspace: at, name, source: BY }, context),
+		);
+		const lab = await s.makeWorkspace(
+			{ kind: "things.plain", workspace: root, name: "Lab", input: {}, by: BY },
+			context,
+		);
+		const agent: Party = { kind: "agent", session: lab };
+		await s.putParty({ workspace: root, party: agent, source: BY }, context);
+		await s.setTicks(
+			{ source: BY, ticks: [{ workspace: root, thing: root, party: agent, tick: "managePeople", gives: true }] },
+			context,
+		);
+		const counts = t.mock.method(engine.rules, "counted");
+		const answer = locatedNow(engine, root, { kind: "agent", session: lab }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
 		assert.equal(counts.mock.callCount(), 1);
 	});

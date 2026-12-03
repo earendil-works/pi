@@ -933,7 +933,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r2: Locate's route through a group is Group's member judgement (a non-managing agent gets none)",
 		file: `${T}/list-rows.ts`,
-		find: 'if (r.rules.groupAccess(group.group, here.who, MET) === "none") continue;',
+		find: 'if (r.rules.groupAccess(group.group, here.who, met) === "none") continue;',
 		replace: "",
 		tests: [`${T}/test/locate.test.ts`],
 	},
@@ -958,6 +958,13 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		find: 'if (who.asker.kind === "server") return "change";',
 		replace: "",
 		tests: [`${T}/test/locate.test.ts`, `${T}/test/group-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273 r4: Locate's route counts each workspace once (the manager check reads the counts met carries)",
+		file: `${T}/access-rules.ts`,
+		find: "(counts?.get(workspace) ?? this.counted(access, who))",
+		replace: "this.counted(access, who)",
+		tests: [`${T}/test/locate.test.ts`],
 	},
 ];
 

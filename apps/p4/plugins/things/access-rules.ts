@@ -42,13 +42,14 @@ import {
 export type GroupAccess = "change" | "see" | "none";
 
 /**
- * Where `AccessRules.groupAccess` finds a person meeting the group: at `meetings` (`Group`'s view, noting in `looked`
- * where its answer can change), or `met` (the caller has found the group present where the person sees people:
- * `Locate`'s route, its `Here`).
+ * Where `AccessRules.groupAccess` finds a caller meeting the group: at `meetings` (`Group`'s view, noting in `looked`
+ * where its answer can change), or `met` (the caller has found the group present where they see people: `Locate`'s
+ * route, its `Here`), with whom the caller counts as at each workspace counted so far in that `Locate` (`counts`, its
+ * own workspace's from `Here`).
  */
 export type GroupMeeting =
 	| { readonly kind: "meetings"; readonly meetings: ReadonlySet<string>; readonly looked: Set<string> }
-	| { readonly kind: "met" };
+	| { readonly kind: "met"; readonly counts: Map<string, Counted> };
 
 /**
  * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
@@ -304,9 +305,11 @@ export class AccessRules implements Asks {
 
 	/**
 	 * The manager check (target §10): for a workspace-managed group, Manage people at the managing workspace itself;
-	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes where it looked.
+	 * for one `people` manage, an owner; for a share's, a provider's or a plugin's, nobody here. Notes where it looked;
+	 * with `counts`, reads whom `who` counts as at a workspace from it, adding what it counts (a caller judging several
+	 * groups counts each workspace once).
 	 */
-	manages(managedBy: ManagedBy, who: Who, looked: Set<string>): boolean {
+	manages(managedBy: ManagedBy, who: Who, looked: Set<string>, counts?: Map<string, Counted>): boolean {
 		switch (managedBy.kind) {
 			case "workspace": {
 				const { workspace } = managedBy;
@@ -314,7 +317,8 @@ export class AccessRules implements Asks {
 				const access = this.accessOf(workspace);
 				if (access.own === undefined) return false;
 				const line = this.reads.workspaces.get({ workspace })!;
-				const counted = who.everything ? NOBODY : this.counted(access, who);
+				const counted = who.everything ? NOBODY : (counts?.get(workspace) ?? this.counted(access, who));
+				counts?.set(workspace, counted);
 				// The ticks alone, keyed: a check at each workspace of a path stays O(depth) (no walk above it).
 				const guests = this.#s.catalog().workspaceKind(line.kind)?.guests ?? NO_GUESTS;
 				return this.#ownTicks(access.own, line, who, counted, guests)?.ticks.includes("managePeople") === true;
@@ -333,15 +337,18 @@ export class AccessRules implements Asks {
 	 * and who sees people there `see` (a guest sees no group's members), else `none`. Where they meet is `meeting`'s:
 	 * `Group`'s view looks at its meetings (where their lines and the group's meet) and notes in `looked` where its answer
 	 * can change (the meeting that gave `see`, else every one); `Locate` has met them already (`met`: the group present
-	 * where the person sees people), so nothing is counted or scanned again. `none` for a group that doesn't exist.
+	 * where the caller sees people): a person then sees the members with no scan of their groups, and the manager check
+	 * reads the counts `met` carries (each workspace counted once per `Locate`). `none` for a group that doesn't exist.
 	 */
 	groupAccess(group: string, who: Who, meeting: GroupMeeting): GroupAccess {
 		const managedBy = this.reads.groups.get({ group })?.managedBy;
 		if (managedBy === undefined) return "none";
 		if (who.asker.kind === "server") return "change";
-		// `met` keeps no notes: the manager check's go to a set of its own (a shared one would grow).
-		const looked = meeting.kind === "meetings" ? meeting.looked : new Set<string>();
-		if (this.manages(managedBy, who, looked)) return "change";
+		// `met` keeps no notes (the manager check's go to a set of its own: a shared one would grow), and counts each
+		// workspace once per `Locate` through the counts it carries.
+		const [looked, counts] =
+			meeting.kind === "met" ? [new Set<string>(), meeting.counts] : [meeting.looked, undefined];
+		if (this.manages(managedBy, who, looked, counts)) return "change";
 		const entries = who.entries;
 		if (entries === undefined) return "none";
 		if (meeting.kind === "met") return "see";
