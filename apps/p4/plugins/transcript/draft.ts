@@ -127,14 +127,14 @@ function lines(first: Message, second: Message): Message {
 
 /**
  * What follows `value`'s start when it is `restored`'s messages, each on a line of its own, else `undefined`. Words are
- * compared character by character (Elanor merges adjacent words), chips by identity (the editor keeps the objects it
+ * compared unit by unit (Elanor merges adjacent words), chips by identity (the editor keeps the objects it
  * was given).
  */
 function afterLines(value: Message, restored: readonly Restored[]): Message | undefined {
 	if (restored.length === 0) return value;
 	let item = 0;
 	let offset = 0;
-	/** Whether `value` has `char` at the cursor; moves past it if so. */
+	/** Whether `value` has `char` (one UTF-16 unit) at the cursor; moves past it if so. */
 	const word = (char: string): boolean => {
 		const at = value[item];
 		if (typeof at !== "string" || at[offset] !== char) return false;
@@ -148,7 +148,10 @@ function afterLines(value: Message, restored: readonly Restored[]): Message | un
 			if (typeof segment !== "string") {
 				if (offset > 0 || value[item] !== segment) return undefined;
 				item++;
-			} else for (const char of segment) if (!word(char)) return undefined;
+			} else {
+				// UTF-16 units, as `word` reads them: a code point outside the BMP (an emoji) is two.
+				for (let index = 0; index < segment.length; index++) if (!word(segment.charAt(index))) return undefined;
+			}
 		}
 	}
 	if (item === value.length) return EMPTY;

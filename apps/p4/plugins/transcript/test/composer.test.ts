@@ -210,6 +210,10 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-transcript-user]")?.textContent.includes("hello agent")`,
 				);
 				assert.equal((await field(w.world)).trim(), "");
+				// A sent message lives only in the page: a page load never brings it back as a draft.
+				await w.reload();
+				await w.world.shows("[data-composer] [data-message]");
+				assert.equal((await field(w.world)).trim(), "", "a sent message came back after a page load");
 				await w.world.page.browser.type("[data-message]", "first line");
 				await shiftEnter(w.world);
 				await w.world.page.browser.call("Input.insertText", { text: "second line" });
@@ -506,31 +510,63 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first.
-			it("an edit between refusals keeps them in the order sent", async () => {
+			/**
+			 * Sends `first` and TWO through the controlled composer, types THREE, refuses `first`, types `typed` at the caret
+			 * `caret` (a page script) puts, refuses TWO: the field's text then.
+			 */
+			const refusalsAroundEdit = async (
+				first: string,
+				caret: string,
+				typed: string,
+				edited: string,
+			): Promise<string> => {
 				await w.show("&controlled=1");
 				const b = w.world.page.browser;
 				await w.world.shows("[data-composer] [data-message]");
-				for (const text of ["ONE", "TWO"]) {
+				for (const text of [first, "TWO"]) {
 					await b.type("[data-message]", text);
 					await b.click("[data-composer-send]");
 					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
 				}
 				await b.type("[data-message]", "THREE");
-				await b.evaluate("window.answerSend.ONE(true)");
-				await b.wait(`document.querySelector("[data-message]").innerText.includes("ONE")`);
-				// An edit after THREE (the caret put at the end), touching neither refused text.
-				await b.evaluate(
-					`(() => { const field = document.querySelector("[data-message]"); field.focus(); const end = document.createRange(); end.selectNodeContents(field); end.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(end); })()`,
-				);
-				await b.call("Input.insertText", { text: "!" });
-				await b.wait(`document.querySelector("[data-message]").innerText.includes("THREE!")`);
+				await b.evaluate(`window.answerSend[${JSON.stringify(first)}](true)`);
+				await b.wait(`document.querySelector("[data-message]").innerText.includes(${JSON.stringify(first)})`);
+				await b.evaluate(caret);
+				await b.call("Input.insertText", { text: typed });
+				await b.wait(`document.querySelector("[data-message]").innerText.includes(${JSON.stringify(edited)})`);
 				await b.evaluate("window.answerSend.TWO(true)");
 				await b.wait(`document.querySelector("[data-message]").innerText.includes("TWO")`);
+				return b.evaluate<string>(`document.querySelector("[data-message]").innerText.trim()`);
+			};
+
+			/** A page script putting the caret at the end of the field. */
+			const atEnd = `(() => { const field = document.querySelector("[data-message]"); field.focus(); const end = document.createRange(); end.selectNodeContents(field); end.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(end); })()`;
+
+			// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first.
+			it("an edit between refusals keeps them in the order sent", async () => {
 				assert.equal(
-					await b.evaluate(`document.querySelector("[data-message]").innerText.trim()`),
+					await refusalsAroundEdit("ONE", atEnd, "!", "THREE!"),
 					"ONE\nTWO\nTHREE!",
 					"an edit kept the refusals in the order sent",
+				);
+			});
+
+			// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16 units).
+			it("a refused send with an emoji keeps its place across an edit", async () => {
+				assert.equal(
+					await refusalsAroundEdit("ONE🚀", atEnd, "!", "THREE!"),
+					"ONE🚀\nTWO\nTHREE!",
+					"an emoji kept the refusals in the order sent",
+				);
+			});
+
+			// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes before.
+			it("an edit of a refused send makes it the person's text: the next refusal goes before it, nothing twice", async () => {
+				const afterOne = `(() => { const field = document.querySelector("[data-message]"); field.focus(); const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT); let node; while ((node = walker.nextNode()) && !node.data.includes("ONE")); const at = document.createRange(); at.setStart(node, node.data.indexOf("ONE") + 3); at.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(at); })()`;
+				assert.equal(
+					await refusalsAroundEdit("ONE", afterOne, "x", "ONEx"),
+					"TWO\nONEx\nTHREE",
+					"an edited refused send became the person's text",
 				);
 			});
 

@@ -214,6 +214,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an edit kept the refusals in the order sent",
 	},
 	{
+		rule: "the edit rule compares UTF-16 units on both sides",
+		file: `${T}/draft.ts`,
+		find: "for (let index = 0; index < segment.length; index++) if (!word(segment.charAt(index))) return undefined;",
+		replace: "for (const char of segment) if (!word(char)) return undefined;",
+		tests: [`${T}/test/composer.test.ts`],
+		fails: "an emoji kept the refusals in the order sent",
+	},
+	{
+		rule: "an edit that changed a refused send drops the order kept",
+		file: `${T}/draft.ts`,
+		find: "if (after === undefined) restored = [];",
+		replace: "",
+		tests: [`${T}/test/composer.test.ts`],
+		fails: "an edited refused send became the person's text",
+	},
+	{
 		rule: "an open model list closes when the page traverses",
 		file: `${T}/model-pickers.tsx`,
 		find: "\t\t\t\topen={modelPopup.open}\n",

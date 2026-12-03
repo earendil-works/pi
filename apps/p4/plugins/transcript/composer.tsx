@@ -80,13 +80,13 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 				else actions.current?.focus({ at: "end" });
 			}
 			actions.current?.clearHistory();
-			const send = store.sent();
+			const sendNumber = store.sent();
 			const { props, errorText } = latest.current;
 			props.notice?.onClose();
 			void props
 				.send(text, BACKGROUND_CONTEXT)
 				.catch((error: unknown) =>
-					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error), send),
+					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error), sendNumber),
 				);
 		},
 		[store, touch],
