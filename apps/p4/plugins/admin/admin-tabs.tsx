@@ -14,7 +14,6 @@ import {
 	closePanes,
 	ExpandMoreIcon,
 	HostedView,
-	LockIcon,
 	type OnPiece,
 	type Pane,
 	PaneLayout,
@@ -47,6 +46,7 @@ import {
 } from "./admin-grid.ts";
 import { type AdminPiece, keyText, type TabFace, type TabKey, tabOf } from "./admin-route.ts";
 import { messages } from "./messages.ts";
+import { NotAvailable } from "./not-available.tsx";
 import { PluginsTab } from "./plugins-tab.tsx";
 
 /** Super Admin's tabs over its stored grid and its route (see `useAdminTabs`). */
@@ -407,23 +407,6 @@ function TabName({
 		if (name !== undefined) onName(tabKey, name);
 	}, [tabKey, name, onName]);
 	return null;
-}
-
-/** "Not available": a lock and one neutral line, naming nothing of the target. */
-function NotAvailable() {
-	const { t } = useMessages(messages);
-	return (
-		<EmptyState.Root data-admin-not-available="">
-			<EmptyState.Illustration>
-				<LockIcon aria-hidden />
-			</EmptyState.Illustration>
-			<EmptyState.Body>
-				<EmptyState.Copy>
-					<EmptyState.Title level={2}>{t("notAvailable")}</EmptyState.Title>
-				</EmptyState.Copy>
-			</EmptyState.Body>
-		</EmptyState.Root>
-	);
 }
 
 /** An empty state with one line of text. */

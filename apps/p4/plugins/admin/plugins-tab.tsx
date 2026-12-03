@@ -20,6 +20,7 @@ import { type LiveRef, useAction, useHeld, useLive, useMessages, useWatch } from
 import styles from "./admin.module.css";
 import { useAdmin } from "./admin-context.ts";
 import { messages } from "./messages.ts";
+import { NotAvailable } from "./not-available.tsx";
 
 /** The Plugins tab: the owner's live view of plugins and Apply. */
 export function PluginsTab() {
@@ -27,7 +28,8 @@ export function PluginsTab() {
 	// Only an owner asks: the object admits nobody else.
 	const held = useHeld(ControlPlugins, owner ? {} : undefined);
 	const ref = useLive(held as (Reference<typeof ControlPlugins> & LiveRef) | undefined);
-	if (!owner || ref === undefined) return null;
+	if (!owner) return <NotAvailable />;
+	if (ref === undefined) return null;
 	return <Plugins plugins={ref} />;
 }
 

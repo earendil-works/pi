@@ -65,7 +65,8 @@
 }
 
 .name[data-admin-focused] {
-	background: var(--semantic-color-background-fill-selected);
+	background: var(--semantic-color-background-fill-ghost-hover);
+	font-weight: var(--semantic-font-weight-ui-selected);
 }
 
 .name[data-admin-inert] {
