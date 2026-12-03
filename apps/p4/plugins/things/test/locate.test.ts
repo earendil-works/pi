@@ -1,5 +1,5 @@
 // `Locate` (`locate.ts`, served by the World: `located.ts`'s `locatedOf`; target §14): its answer is tagged by
-// `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own child row
+// `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own path row
 // (a row of another form refused); the path is every workspace from Pi down, each named and marked present or not
 // (inert ancestors above a presence gap and between gaps), `under` only checked (a present row of the path); a hidden
 // thing shows to a Hide holder, a bare row to a Link holder; a person or group as Who is here shows them; one identical
@@ -27,7 +27,6 @@ import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
-const child = { id: "w", kind: "things.plain", name: "W" };
 const managed = {
 	id: "t",
 	kind: "notes.notes",
@@ -58,7 +57,7 @@ describe("Locate's answer", () => {
 			{ kind: "denied" },
 			{ kind: "ready", placement: "here", path: [step], row: managed },
 			{ kind: "ready", placement: "people", path: [step], row: party },
-			{ kind: "ready", placement: "workspace", path: [step], row: child },
+			{ kind: "ready", placement: "workspace", path: [step], row: step },
 		])
 			assert.equal(checkValue(LocateAnswer, answer), undefined, JSON.stringify(answer));
 		assert.notEqual(
