@@ -18,6 +18,7 @@ import {
 	Secrets,
 	SecretVaultKinds,
 	ServerRuntime,
+	ThingSecretCleanup,
 	ThingSecrets,
 	thingInterface,
 	thingServer,
@@ -37,6 +38,7 @@ import {
 } from "./vault-backends.ts";
 
 const PUT_ATTEMPTS = 4;
+const CLEANUP_PAGE = 50;
 
 type ThingSecretStore = Reference<typeof ThingSecrets>;
 type ValueStore = Reference<typeof EncryptedValueStore>;
@@ -77,6 +79,11 @@ export default defineFacet((host) => {
 	contribute(host, "secrets.vault-kinds", (self) => {
 		const backends = self.registry(VaultBackends);
 		self.contribute(SecretVaultKinds, () => backends.value.keys());
+	});
+	contribute(host, "secrets.thing-cleanup", (self) => {
+		const things = self.get(ThingSecrets, {});
+		const values = self.get(EncryptedValueStore, {});
+		self.contribute(ThingSecretCleanup, (thing, context) => clearThingSecrets(things, values, thing, context));
 	});
 	host.serve(
 		Secrets,
@@ -262,6 +269,20 @@ async function bindingByHash(things: ThingSecretStore, thing: string, tokenHash:
 /** The encrypted-value store does not carry the concrete backend kind. */
 function valueBinding({ tokenHash, thing, vault, reference }: BoundValue) {
 	return { tokenHash, thing, vault, reference };
+}
+
+/** Retires all values controlled by a Thing after its kind's `deleted` hook, without using a vault backend. */
+async function clearThingSecrets(
+	things: ThingSecretStore,
+	values: ValueStore,
+	thing: string,
+	context: Context,
+): Promise<void> {
+	for (;;) {
+		const page = await things.secrets.ofThing.page({ thing }, CLEANUP_PAGE, context);
+		if (page.items.length === 0) return;
+		for (const binding of page.items) await removeValue(things, values, binding, context);
+	}
 }
 
 /** Deletes local ciphertext before releasing its Things row. Either deletion may already have happened. */

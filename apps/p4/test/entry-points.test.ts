@@ -185,6 +185,7 @@ describe("the entry points", () => {
 			"SignInFlow",
 			"SignInProviders",
 			"SignIns",
+			"ThingSecretCleanup",
 			"ThingSecrets",
 			"Things",
 			"VaultBackends",

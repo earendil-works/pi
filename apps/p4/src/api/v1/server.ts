@@ -84,6 +84,7 @@ export {
 	OwnerAccess,
 	People,
 	SecretVaultKinds,
+	ThingSecretCleanup,
 	ThingSecrets,
 	Things,
 } from "../../../plugins/things/contract.server.ts";

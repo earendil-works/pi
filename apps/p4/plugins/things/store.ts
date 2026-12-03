@@ -5,10 +5,10 @@
 // `access-rules.ts`), and the World follows every commit before the write answers, so a caller's next admission sees
 // it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the registries
 // now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the commit: the
-// `deleted` hooks of what it removed (`lifecycle.ts`), the sign-ins of the persons it removed (`sign-outs.ts`), a
-// kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the first start. The writes
-// themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's (`people.ts`), the cleanup's
-// (`cleanup.ts`), Things-owned secrets' (`thing-secrets.ts`) and the make path's (`make.ts`); the tables are
+// `deleted` hooks and secret cleanup of what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
+// (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the first
+// start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's (`people.ts`),
+// the cleanup's (`cleanup.ts`), Things-owned secrets' (`thing-secrets.ts`) and the make path's (`make.ts`); the tables are
 // `tables.ts`'s.
 
 import {
@@ -25,6 +25,7 @@ import {
 	type StoreSelf,
 	type TableItem,
 	type Tx,
+	until,
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ArchiveWrites } from "./archive.ts";
@@ -55,6 +56,7 @@ import {
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
+	ThingSecretCleanup,
 	ThingsStore,
 	WorkspaceKinds,
 } from "./contract.server.ts";
@@ -134,6 +136,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		const kinds = self.registry(ThingKinds);
 		const hooks = self.registry(KindHooks);
+		const secretCleanup = self.registry(ThingSecretCleanup);
 		const secretVaultKinds = self.registry(SecretVaultKinds);
 		const workspaceKinds = self.registry(WorkspaceKinds);
 		const interfaces = self.registry(ThingInterfaces);
@@ -373,6 +376,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const lifecycle = serveLifecycle(self, {
 			hooks,
 			deleteOf: (row) => deleteOf(hooks.value, row),
+			clearThingSecrets: async (thing, ctx) => {
+				const found = await q.secrets.ofThing.page({ thing }, 1, ctx);
+				if (found.items.length === 0) return;
+				const clear = await until(secretCleanup, (now) => now !== undefined, ctx);
+				await clear!(thing, ctx);
+			},
 			incarnation,
 		});
 		const pendingRun = new PendingMakesRun(self, {

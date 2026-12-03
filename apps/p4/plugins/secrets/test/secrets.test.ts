@@ -28,8 +28,9 @@ import {
 	type VaultBackend,
 	VaultBackends,
 } from "@earendil-works/p4/v1/server";
+import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { Board } from "../../things/test/kinds.ts";
+import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { ThingSecretWrites } from "../../things/thing-secrets.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
@@ -156,9 +157,11 @@ async function setup(t: TestContext, vaultAt: "parent" | "workspace" = "workspac
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const probe = custodian();
-	const running = await world(context, [runtime(dataDir), SECRETS, probe.plugin]);
+	const plugins = [runtime(dataDir), SECRETS, probe.plugin];
+	const running = await world(context, plugins);
+	const opened = [running];
 	t.after(async () => {
-		await running.close(context);
+		for (const instance of [...opened].reverse()) await instance.close(context);
 		await rm(root, { recursive: true, force: true });
 	});
 	const things = await running.host.get(ThingsStore, {}, context);
@@ -178,7 +181,26 @@ async function setup(t: TestContext, vaultAt: "parent" | "workspace" = "workspac
 	const makeVault = (at: string) =>
 		things.make({ kind: TestVault.name, workspace: at, name: "Vault", input: {}, by: BY }, context);
 	const vault = await makeVault(vaultAt === "parent" ? parent : workspace);
-	return { running, probe, things, secrets, thingSecrets, values, pi, parent, workspace, thing, vault, makeVault };
+	const reopen = async () => {
+		const next = await world(context, plugins, { at: running.path });
+		opened.push(next);
+		return next;
+	};
+	return {
+		running,
+		reopen,
+		probe,
+		things,
+		secrets,
+		thingSecrets,
+		values,
+		pi,
+		parent,
+		workspace,
+		thing,
+		vault,
+		makeVault,
+	};
 }
 
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES): Promise<void> {
@@ -425,5 +447,133 @@ describe("Secrets operations", () => {
 		await refused(secrets.put({ thing, workspace, value: FIRST }, context), "vault_failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
+	});
+
+	it("cleans every page of a deleted Thing without ciphertext, retained keys or a live vault backend", async (t) => {
+		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
+		HOOKS.length = 0;
+		const missingToken = await secrets.put({ thing, workspace, value: FIRST }, context);
+		for (let i = 0; i < 50; i++) await secrets.put({ thing, workspace, value: SECOND }, context);
+		const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(missingToken), thing }, 1, context))
+			.items[0]!;
+		const row = await values.read(
+			{ reference: binding.reference, tokenHash: binding.tokenHash, thing, vault: binding.vault },
+			context,
+		);
+		assert.ok(row !== null);
+		await values.discard({ reference: row.reference, revision: row.revision }, context);
+		probe.forget("key-1");
+		await running.reload(probe.plugin.name, context, probe.kindOnly);
+		const calls = probe.calls.length;
+
+		await things.unlink({ workspace, thing }, context);
+		await eventually(
+			() => running.runs("things.retire"),
+			(count) => count === 0,
+		);
+
+		assert.ok(HOOKS.includes(`deleted ${thing}`), "the kind's deleted hook did not run");
+		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(encryptedValueCount(running), 0);
+		assert.equal(probe.calls.length, calls, "Thing cleanup requested a vault key");
+		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.ok(probe.issued.every(cleared), "a key copy was retained");
+	});
+
+	it("retries failed secret cleanup without rerunning the kind's deleted hook", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const { running, things, secrets, thingSecrets, workspace, thing } = await setup(t);
+		HOOKS.length = 0;
+		await secrets.put({ thing, workspace, value: FIRST }, context);
+		const remove = ThingSecretWrites.prototype.remove;
+		let removals = 0;
+		t.mock.method(
+			ThingSecretWrites.prototype,
+			"remove",
+			async function (this: ThingSecretWrites, ...args: Parameters<typeof remove>) {
+				removals++;
+				if (removals === 1) throw new Error("retry secret cleanup");
+				return remove.apply(this, args);
+			},
+		);
+
+		await things.unlink({ workspace, thing }, context);
+		await eventually(
+			() => running.runs("things.retire"),
+			(count) => count === 0,
+		);
+
+		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
+		assert.equal(removals, 2);
+		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(encryptedValueCount(running), 0);
+	});
+
+	it("waits for Secrets without rerunning the deleted hook and resumes when Secrets returns", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const { running, probe, things, secrets, thingSecrets, workspace, thing, vault } = await setup(t);
+		HOOKS.length = 0;
+		await secrets.put({ thing, workspace, value: FIRST }, context);
+		const calls = probe.calls.length;
+		await running.reload(
+			SECRETS.name,
+			context,
+			defineFacet(() => {}),
+		);
+
+		await things.unlink({ workspace, thing }, context);
+		await eventually(
+			async () => ({
+				deleted: HOOKS.filter((hook) => hook === `deleted ${thing}`).length,
+				rows: (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length,
+			}),
+			(state) => state.deleted === 1 && state.rows === 1,
+		);
+		await running.reload(SECRETS.name, context, secretsServer);
+		await eventually(
+			() => thingSecrets.secrets.ofThing.page({ thing }, 1, context),
+			(page) => page.items.length === 0,
+		);
+
+		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
+		assert.equal(encryptedValueCount(running), 0);
+		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");
+		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+	});
+
+	it("leaves retirement pending without Secrets and resumes cleanup after restart", async (t) => {
+		const { running, reopen, probe, things, secrets, thingSecrets, workspace, thing, vault } = await setup(t);
+		HOOKS.length = 0;
+		await secrets.put({ thing, workspace, value: FIRST }, context);
+		const calls = probe.calls.length;
+		await running.reload(
+			SECRETS.name,
+			context,
+			defineFacet(() => {}),
+		);
+
+		await things.unlink({ workspace, thing }, context);
+		await eventually(
+			async () => ({
+				deleted: HOOKS.includes(`deleted ${thing}`),
+				rows: (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length,
+				runs: running.runs("things.retire"),
+			}),
+			(state) => state.deleted && state.rows === 1 && state.runs > 0,
+		);
+		assert.equal(encryptedValueCount(running), 1);
+
+		await running.stop(context);
+		const next = await reopen();
+		await eventually(
+			() => next.runs("things.retire"),
+			(count) => count === 0,
+		);
+		const nextThings = await next.host.get(ThingsStore, {}, context);
+		const nextThingSecrets = await next.host.get(ThingSecrets, {}, context);
+		assert.equal((await nextThingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(encryptedValueCount(next), 0);
+		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");
+		assert.equal((await nextThings.things.one.page({ thing: vault }, 1, context)).items.length, 1);
 	});
 });

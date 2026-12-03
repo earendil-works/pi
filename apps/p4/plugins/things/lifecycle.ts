@@ -1,11 +1,11 @@
-// A removed thing's or workspace's `deleted` hook (clearing what its kind keeps in it, target §4, §22): a persisted
-// job of the things store, `things.retire`, started in the commit that removed it (`retireIn`), one run per thing (its
-// key). Its run waits until a plugin registers the kind (`untilRegistered`), then runs its hook, the kind kept even
-// after an uninstall; a hook that throws is tried again with backoff until it succeeds (`retrying`), and a run cut off
-// by crashes waits for new code before it runs again (`jobs.ts`). A crash or a reload resumes the run (`rerun`: the
-// hook is safe to repeat). (A new thing's `making` runs before the commit that makes it: see `make.ts`; what it
-// prepared for an id that does not stand is cleared the same way, `retire`.) Deletion R's run again after calls under
-// way is ERNDL-1251's.
+// A removed thing's or workspace's `deleted` hook followed by its secret cleanup (target §4, §22): a persisted job
+// of the things store, `things.retire`, started in the commit that removed it (`retireIn`), one run per thing (its
+// key). Its run waits until a plugin registers the kind (`untilRegistered`), then runs its hook and clears its secrets;
+// the kind is kept even after an uninstall. A failure is tried again with backoff until it succeeds (`retrying`), and
+// a run cut off by crashes waits for new code before it runs again (`jobs.ts`). A crash or a reload resumes the run
+// (`rerun`: both steps are safe to repeat). (A new thing's `making` runs before the commit that makes it: see
+// `make.ts`; what it prepared for an id that does not stand is cleared the same way, `retire`.) Deletion R's run again
+// after calls under way is ERNDL-1251's.
 
 import {
 	type Ctx,
@@ -39,7 +39,7 @@ export const RetireArgs = obj({ thing: str(), kind: str(), ...CHAINED });
 /** What a `things.retire` run clears (see `RetireArgs`). */
 export type RetireArgs = Static<typeof RetireArgs>;
 
-/** A removed thing's delete hook, one run per thing (see the file's head). */
+/** A removed thing's retirement, one run per thing (see the file's head). */
 export const Retire = defineJob("things.retire", {
 	version: 1,
 	args: RetireArgs,
@@ -60,16 +60,18 @@ export type DeleteOf =
 	| { readonly kind: "none" }
 	| { readonly kind: "wait" };
 
-/** What the lifecycle reads of the store: the hooks registry, the hook a row's kind has now, the incarnation. */
+/** What the lifecycle reads of the store: registered hooks, secret cleanup and the process incarnation. */
 export type LifecycleStore = {
 	readonly hooks: HooksRegistry;
 	/** What clears `row` as registered now (see `DeleteOf`). */
 	deleteOf(row: RetireArgs): DeleteOf;
+	/** Clears every secret controlled by `thing`, after its kind's delete hook. Safe to repeat. */
+	clearThingSecrets(thing: string, context: Ctx<P4Principal>): Promise<void>;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
 
-/** Starts a removed thing's delete hook: in a transaction, with its commit, or on its own. */
+/** Starts a removed thing's retirement: in a transaction, with its commit, or on its own. */
 export type Lifecycle = {
 	/** In `tx`: the run starts with its commit (both or neither). */
 	retireIn(tx: Tx, row: RetireArgs): void;
@@ -97,6 +99,11 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 					);
 					if (now.kind === "hook") await now.deleted(row.thing, once);
 				},
+				ctx,
+			);
+			await retrying(
+				`things: the secret cleanup for ${row.thing}`,
+				(once) => store.clearThingSecrets(row.thing, once),
 				ctx,
 			);
 			return {};
