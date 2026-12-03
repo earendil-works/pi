@@ -3,9 +3,10 @@
 // by focus, a thing with no view's own Settings face, the first-login condition, the rail's levels and sessions and
 // their orders, inert rows as text, a level on the path opened and then kept, the rows' full-path address with the app
 // kept, a level's own sort, the rail kept while the page loads, an archived focus shown in the app, the sheets' one
-// make and their late makes, an open from a sheet that Back left, the drawer closed on widening, the registry's slot
-// rule and header order, the read mark written by the frame with the rise refusal taken as done, the chip's Configure
-// gate and its refusal, and code mode's card with its result.
+// make and their late makes, an open dropped at its entry's first departure, an app kept only at the address it drew,
+// what counts as a Coding for the starter, the drawer closed on widening, the registry's slot rule and header order,
+// the read mark written by the frame with the rise refusal taken as done, the chip's Configure gate and its refusal,
+// and code mode's card with its result.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -146,11 +147,32 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/sheet-make.test.ts`],
 	},
 	{
-		rule: "an open asked from a sheet that Back left moves nothing",
+		rule: "an open is dropped at the first departure from the entry it was asked from",
 		file: "plugins/things/view-host.ts",
-		find: "if (currentEntry() !== from) return;",
+		find: `window.navigation.addEventListener("currententrychange", left, { signal: stop.signal });`,
 		replace: "",
 		tests: ["plugins/things/test/view-host.test.ts", `${C}/test/rail-active.test.ts`],
+	},
+	{
+		rule: "an app is kept for its target only at the address it drew",
+		file: "plugins/things/page-view.tsx",
+		find: `if (route.face.kind !== "app" || route.face.app !== page.app.app) return false;`,
+		replace: "",
+		tests: ["plugins/things/test/page-view.test.ts"],
+	},
+	{
+		rule: "a Coding below a removed workspace doesn't count",
+		file: "plugins/things/store.ts",
+		find: "page.items.some(({ path }) => path.slice(0, -1).every((at) => found.has(at)))",
+		replace: "page.items.length > 0",
+		tests: ["plugins/things/test/archive.test.ts", `${C}/test/starter.test.ts`],
+	},
+	{
+		rule: "an archived Coding counts",
+		file: "plugins/things/store.ts",
+		find: ".where((w) => eq(w.kind, kind))",
+		replace: ".where((w) => and(eq(w.kind, kind), eq(w.archivedAt, 0)))",
+		tests: ["plugins/things/test/archive.test.ts", `${C}/test/starter.test.ts`],
 	},
 	{
 		rule: "widening the viewport closes the drawer",

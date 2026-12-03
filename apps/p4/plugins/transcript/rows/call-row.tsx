@@ -1,7 +1,7 @@
-// One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card (its
-// words `cardWords`' generic ones, its detail the arguments and the result, `CallResult`, which a card's own detail may
-// show too), also for a missing plugin. Its fields live
-// from the call's slot while it runs, settled from its result; it re-renders at the frames that change its own slot.
+// One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card
+// (its words `cardWords`' generic ones, its detail the arguments and the result, `CallResult`, which a card's own
+// detail may show too), also for a missing plugin. Its fields live from the call's slot while it runs, settled from
+// its result; it re-renders at the frames that change its own slot.
 
 import { CodeSnippet, Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";

@@ -1355,7 +1355,7 @@ device's). Server code finds it with `OneThing { kind }` (`/v1/server`): its `th
 |---|---|---|---|
 | `things.pi` (the root, never made) | no | none (kinds make their `one` things) | none: by the view order (its Settings), like any workspace; Super Admin is a global app (section 21) |
 | `things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills). A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no live Coding and no record of having decided (`Things.hasWorkspaceOf`); the record stays, so a removed or archived Coding never comes back | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
+| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills). A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a removed Coding never comes back | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
 | `coding.project` | no | its Defaults, from its make input (the start folder); people make its project rules | none: below Coding, the coding app draws it |
 | `sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app |
 
@@ -2836,9 +2836,10 @@ session frame.
   (archived) is "Not available" in place, the address kept. There is no registry of the workspace kinds the app shows,
   and the app never shows the Settings face inside itself. A tab never applies an app.
 - **A Pi comes with a Coding:** the coding plugin's server makes one in Pi, once (its starter pass: no record of having
-  decided and no live Coding anywhere, `Things.hasWorkspaceOf`, then the record written in every case), made by the
-  plugin with Coding's default ticks, so a fresh Pi's owner finds the coding app in the switcher; a Pi that has a Coding
-  gets none, and one removed or archived never comes back.
+  decided and no Coding anywhere, live or archived, not removed, `Things.hasWorkspaceOfKind`; then the record written
+  in every case), made by the plugin with Coding's default ticks, so a fresh Pi's owner finds the coding app in the
+  switcher; a Pi that has a Coding gets none, one removed never comes back, and a failed record write after the make
+  makes no second (the next pass finds that Coding, archived or not).
 - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** whatever stays on screen
   across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's drawer) is held by
   the app's frame, not by the component that draws it, so a drawer closed and reopened, or a sidebar re-rendered by a
@@ -3123,10 +3124,13 @@ if (focus.kind === "workspace") {
 }
 return <HostedFocus target={focus} route={route} />;            // useViewOrder(focus, { where: "tab" }), HostedView
 
-// coding/new-session.tsx: "+" on a level, shown only if mayMake(makes, SessionWorkspace)
-const { workspace: session } = await maker.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
-const app = { kind: "app", app: "coding.app" } as const;
-navigate(targetPath([...levelPath, session], { kind: "workspace", workspace: session }, app));
+// coding/new-session.tsx: "+" on a level, shown only if mayMake(makes, SessionWorkspace); one make at a time, and its
+// address gone to only while the sheet that asked is open (useSheetMake: a make that finishes after Back moves nothing)
+making.run(async (ctx) => {
+  const { workspace: session } = await maker.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
+  const face = { kind: "app", app: "coding.app" } as const;
+  return targetPath([...levelPath, session], { kind: "workspace", workspace: session }, face);
+});
 
 // what the composer's pickers show and set (SessionComposer, section 18): what was chosen (desired), not what last ran
 const agents = useThings(session, { of: AgentKind });             // the session's own agent thing: its kind's last row
@@ -3305,9 +3309,10 @@ shows the session's own view, no app. **Rule,** first match wins (`app-order.ts`
 **While the next address loads** (its path rows, its pick), the app the page showed last stays drawn as it was, the
 same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
 the next address shows before it is decided, and an app whose plugin went is not kept. **A target an app shows that
-turns unreadable at the same address** (archived while shown) stays in that app, which shows it "Not available" in
-place itself and again once restored; a cold link to an unreadable target, and an open the view host found denied, are
-the page's "Not available" as before.
+turns unreadable at the address the app drew it at** (target, path, app and piece: archived while shown) stays in that
+app, which shows it "Not available" in place itself and again once restored; any other address of it (its Settings
+face, another app or view), a cold link to an unreadable target, and an open the view host found denied are the page's
+"Not available" as before.
 
 An unregistered `?app=` is passed over as if absent. The Settings face (`/settings`) is no app's: it carries neither
 `?app=` nor `?view=`. **Home** (`/`) is drawn by an app with no path and no focus: `?app=` naming a registered app (an

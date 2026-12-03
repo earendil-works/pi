@@ -402,8 +402,8 @@ export const ThingsStore = local("things.store", {
 		),
 		/** Whether each of `workspaces` is archived now (see `Things.archivedOf`). */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
-		/** Whether a live workspace of workspace kind `kind` exists (see `Things.hasWorkspaceOf`). */
-		hasWorkspaceOf: method(obj({ kind: str() }), bool()),
+		/** Whether a workspace of workspace kind `kind` exists, not removed (see `Things.hasWorkspaceOfKind`). */
+		hasWorkspaceOfKind: method(obj({ kind: str() }), bool()),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -596,11 +596,12 @@ export const Things = local("things.things", {
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
 		/**
-		 * Whether a live workspace of workspace kind `kind` exists in this Pi (a plugin's check before it makes the one
-		 * workspace a fresh Pi comes with, target §8): one keyed read, the kind's first live line by name. Server code
-		 * only.
+		 * Whether a workspace of workspace kind `kind` exists in this Pi, live or archived, not removed (one below a
+		 * removed workspace counts as removed): a plugin's check before it makes the one workspace a fresh Pi comes with
+		 * (target §8). Reads the kind's lines by its index, a page at a time, and their ancestors by key, stopping at the
+		 * first that stands: in practice one page and one read. Server code only.
 		 */
-		hasWorkspaceOf: method(obj({ kind: str() }), bool()),
+		hasWorkspaceOfKind: method(obj({ kind: str() }), bool()),
 		/**
 		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
 		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's

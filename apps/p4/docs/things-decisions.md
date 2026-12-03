@@ -2172,11 +2172,13 @@ builds it.
      - **Coding's fixed coding tools and subagents come with their kinds** (ERNDL-1268, ERNDL-1266): a fixed thing whose
        kind isn't registered refuses the make, so each entry lands with its kind's item.
      - **A Pi comes with a Coding** (Mario): the coding plugin's server makes one in Pi once, as the plugin (Coding's
-       default ticks), when its starter pass finds no record of having decided and no live Coding anywhere
-       (`Things.hasWorkspaceOf`, a keyed read by kind); the record is written in every case, so a Pi that has a Coding
-       gets none and a removed or archived one never comes back. Rejected: ERNDL-1408's starter things (they ride a
+       default ticks), when its starter pass finds no record of having decided and no Coding anywhere, live or archived,
+       not removed (one below a removed workspace counts as removed: `Things.hasWorkspaceOfKind`, the kind's lines by
+       its index and their ancestors by key); the record is written in every case, so a Pi that has a Coding gets none,
+       a removed one never comes back, and a failed record write after the make makes no second. Rejected: ERNDL-1408's starter things (they ride a
        workspace's own make, and Pi is never made); a kind's `one` (made again whenever deleted); "no workspace below Pi"
        as the test of a fresh Pi (it would depend on what other plugins made first).
      - **The page keeps the app it showed while the next address loads**, and an app's target that turns unreadable at the
-       same address stays in the app, which shows it unavailable itself: an app's frame (its rail) survives every move
-       inside it. A pending open the view host was asked from a sheet is dropped when Back leaves that sheet's entry.
+       address the app drew it at (target, path, app and piece) stays in the app, which shows it unavailable itself: an
+       app's frame (its rail) survives every move inside it. A pending open of the view host is dropped at the first
+       departure from the entry it was asked from (Back from a sheet included; a return doesn't revive it).

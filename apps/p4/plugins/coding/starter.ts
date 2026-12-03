@@ -1,9 +1,10 @@
 // Coding in a fresh Pi (target §8, the built-in workspace kinds): a Pi comes with one Coding, made once by the coding
-// plugin. At its server facet's start (and once more after a failed pass, with backoff) one pass reads its own record;
-// with none, it asks whether a live Coding is anywhere below Pi (`Things.hasWorkspaceOf`: one keyed read) and makes one
-// in Pi, as the plugin, when there is none; then it writes the record, in every case. So a Pi that already has a
-// Coding gets nothing, one without gets exactly one, and a Coding removed or archived later never comes back (the record stays).
-// A crash between the make and the record is safe: the next pass finds the Coding and only writes the record.
+// plugin. At its server facet's start (and again after a failed pass, with backoff) one pass reads its own record;
+// with none, it asks whether a Coding exists anywhere below Pi, live or archived, not removed
+// (`Things.hasWorkspaceOfKind`), and makes one in Pi, as the plugin, when none does; then it writes the record, in
+// every case. So a Pi that has a Coding gets nothing, one without gets exactly one, and a Coding removed later never
+// comes back (the record stays). A crash or a failed write between the make and the record is harmless: the next pass
+// finds that Coding, also once archived, and only writes the record.
 
 import {
 	type Ctx,
@@ -11,7 +12,6 @@ import {
 	defineTable,
 	eq,
 	type FacetHost,
-	int,
 	local,
 	method,
 	obj,
@@ -32,7 +32,7 @@ const NAME = "Coding";
 /** The record that Pi's starter Coding was decided (made, or not needed): one row per Pi. */
 const Rows = defineTable("coding.starter", {
 	version: 1,
-	columns: { pi: str(), at: int() },
+	columns: { pi: str() },
 	key: ["pi"],
 });
 
@@ -42,7 +42,7 @@ export const StarterStore = local("coding.starter-store", {
 	params: {},
 	members: {
 		/** Pi `pi`'s record (none: not decided yet). */
-		decided: queries(obj({ pi: str(), at: int() }), { of: obj({ pi: str() }) }),
+		decided: queries(obj({ pi: str() }), { of: obj({ pi: str() }) }),
 		/** Records that Pi `pi`'s starter Coding was decided. */
 		decide: method(obj({ pi: str() })),
 	},
@@ -55,19 +55,19 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 		return {
 			decided: self.queries(
 				rows,
-				{ map: ({ pi, at }) => ({ pi, at }) },
+				{ map: ({ pi }) => ({ pi }) },
 				{ of: ({ pi }: { pi: string }) => query(Rows).where((row) => eq(row.pi, pi)) },
 			),
 			decide: ({ pi }, ctx) =>
 				self.tx(async (tx) => {
-					tx.put(rows, { pi, at: Date.now() });
+					tx.put(rows, { pi });
 					return null;
 				}, ctx),
 		};
 	});
 	contribute(host, "coding.starter", (self) => {
-		// One pass at the start: a pass that fails runs again after its backoff.
-		self.on(self.writable(true), (_start, ctx) => starterPass(ctx));
+		// Once at the start; a pass that throws runs again after the backoff.
+		self.onLive((ctx) => starterPass(ctx));
 		return {};
 	});
 }
@@ -78,7 +78,7 @@ async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
 	const store = await ctx.get(StarterStore, {});
 	const pi = await things.pi({}, ctx);
 	if ((await store.decided.of.page({ pi }, 1, ctx)).items.length > 0) return;
-	if (!(await things.hasWorkspaceOf({ kind: Coding.name }, ctx)))
+	if (!(await things.hasWorkspaceOfKind({ kind: Coding.name }, ctx)))
 		await makeWorkspace(things, Coding, { workspace: pi, name: NAME, input: {}, by: PLUGIN }, ctx);
 	await store.decide({ pi }, ctx);
 }

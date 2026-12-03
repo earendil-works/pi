@@ -1,7 +1,8 @@
 // A fresh Pi's one Coding (`starter.ts`): a fresh Pi gets exactly one, made by the coding plugin, with Coding's default
 // ticks and the record written; another start makes no second; one removed doesn't come back at the next start; a Pi
 // that already has a Coding when the plugin first starts gets none (the record written); one with only other
-// workspaces gets one; on a fresh Pi's page the owner's switcher lists it and opens the coding app.
+// workspaces gets one; a Coding below a removed workspace (its sweep pending) doesn't count, one archived does, and a
+// failed record write after the make makes no second once that Coding is archived; on a fresh Pi's page the owner's switcher lists it and opens the coding app.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -12,6 +13,7 @@ import { eventually } from "../../../test/until.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY } from "../../things/test/kind-server.ts";
+import { TreeWrites } from "../../things/tree.ts";
 import { Coding } from "../contract.ts";
 import { serveProject } from "../project.ts";
 import codingServer from "../server.ts";
@@ -94,6 +96,61 @@ describe("a fresh Pi's Coding", () => {
 		);
 		await startCoding(server);
 		assert.equal((await codingsIn(server.n.things, server.n.pi, context)).length, 1);
+	});
+});
+
+// Astra, coding round-1 recheck: what counts as a Coding (live or archived, not removed) and a failed record write.
+describe("a fresh Pi's Coding and the Codings already there", () => {
+	it("is made when the only Coding is below a removed workspace whose sweep hasn't run", async (t) => {
+		const server = await serverWith(KINDS_ONLY);
+		const outer = await server.n.things.makeWorkspace(
+			{ kind: "things.plain", workspace: server.n.pi, name: "Outer", input: {}, by: BY },
+			context,
+		);
+		await server.n.things.makeWorkspace(
+			{ kind: Coding.name, workspace: outer, name: "Inner", input: {}, by: BY },
+			context,
+		);
+		t.mock.method(TreeWrites.prototype, "clear", async () => {
+			throw new Error("the removal's sweep held");
+		});
+		t.mock.method(console, "error", () => {});
+		await server.n.things.removeWorkspace({ workspace: outer }, context);
+		await startCoding(server);
+		assert.equal((await codingsIn(server.n.things, server.n.pi, context)).length, 1);
+	});
+
+	it("isn't made where a Coding stands below another workspace, nor after it is archived", async () => {
+		const server = await serverWith(KINDS_ONLY);
+		const outer = await server.n.things.makeWorkspace(
+			{ kind: "things.plain", workspace: server.n.pi, name: "Outer", input: {}, by: BY },
+			context,
+		);
+		const inner = await server.n.things.makeWorkspace(
+			{ kind: Coding.name, workspace: outer, name: "Mine", input: {}, by: BY },
+			context,
+		);
+		await startCoding(server);
+		assert.deepEqual(await codingsIn(server.n.things, server.n.pi, context), []);
+		await server.n.things.setArchived({ parent: outer, thing: inner, archived: true }, context);
+		await startCoding(server);
+		assert.deepEqual(await codingsIn(server.n.things, server.n.pi, context), []);
+	});
+
+	it("isn't made again when its record's write failed and the person archived it before the next pass", async () => {
+		// The state a failed record write leaves: the plugin's Coding made, no record; then the person archives it.
+		const server = await serverWith(KINDS_ONLY);
+		const made = await server.n.things.makeWorkspace(
+			{ kind: Coding.name, workspace: server.n.pi, name: "Coding", input: {}, by: { kind: "plugin", plugin: NAME } },
+			context,
+		);
+		await server.n.things.setArchived({ parent: server.n.pi, thing: made, archived: true }, context);
+		await startCoding(server);
+		const codings = server.n.world
+			.rows("workspaces")
+			.filter((row) => row.kind === Coding.name)
+			.map((row) => (row.archivedAt === 0 ? "live" : "archived"));
+		assert.deepEqual(codings, ["archived"]);
 	});
 });
 

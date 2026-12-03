@@ -25,6 +25,7 @@ import { serveMarks, workspaceServer } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import { type Party, partyKey, type Source } from "../contract.ts";
+import { TreeWrites } from "../tree.ts";
 import type { World as TheWorld } from "../world.ts";
 import { Board, FIXED_FACET, Fixture, resetFixed, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
@@ -612,13 +613,29 @@ describe("a fixed thing archived with its workspace", () => {
 	});
 });
 
-describe("whether a live workspace of a kind exists", () => {
-	it("answers for a live one, and not once it is archived or for a kind with none", async () => {
+describe("whether a workspace of a kind exists, not removed", () => {
+	it("counts a live one and an archived one, not a kind with none", async () => {
 		const team = await workspace(pi, "Team");
 		const cohort = await workspace(team, "Cohort", AgentContainer.name);
-		assert.equal(await store.hasWorkspaceOf({ kind: AgentContainer.name }, context), true);
+		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
 		await archive(team, cohort);
-		assert.equal(await store.hasWorkspaceOf({ kind: AgentContainer.name }, context), false);
-		assert.equal(await store.hasWorkspaceOf({ kind: "test.none" }, context), false);
+		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
+		assert.equal(await store.hasWorkspaceOfKind({ kind: "test.none" }, context), false);
+	});
+
+	// Astra, coding round-1 recheck: a line below a removed workspace, its subtree cut and not swept yet, is no workspace.
+	it("doesn't count one below a removed workspace before the sweep, and finds a later one that stands", async (t) => {
+		const team = await workspace(pi, "Team");
+		const gone = await workspace(team, "Gone", AgentContainer.name);
+		await workspace(gone, "Inner", AgentContainer.name);
+		t.mock.method(TreeWrites.prototype, "clear", async () => {
+			throw new Error("the removal's sweep held");
+		});
+		t.mock.method(console, "error", () => {});
+		await store.removeWorkspace({ workspace: team }, context);
+		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), false);
+		// A standing one sorting after the cut ones is still found.
+		await workspace(pi, "Zed", AgentContainer.name);
+		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
 	});
 });

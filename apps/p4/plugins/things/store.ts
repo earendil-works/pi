@@ -486,7 +486,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				);
 			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
-			hasWorkspaceOf: async ({ kind }, ctx) => (await q.workspaces.ofKind.page({ kind }, 1, ctx)).items.length > 0,
+			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
@@ -658,6 +658,34 @@ async function archivedOf(
 		.map(({ workspace, archivedAt }) => ({ workspace, archived: archivedAt !== 0 }));
 }
 
+/** How many of a kind's lines `hasWorkspaceOfKind` reads at a time. */
+const KIND_PAGE = 100;
+
+/**
+ * Whether a workspace of workspace kind `kind` exists, live or archived, not removed (target §8): the kind's lines in
+ * their index's order (`by_name`, led by the kind), a page at a time, each page's ancestors read by key, as
+ * `archivedOf` reads them (a removal cuts a subtree's top line at once and sweeps the lines below later: a line whose
+ * ancestor is gone is no workspace any more); it stops at the first line that stands. A Pi's lines of one kind under
+ * removed workspaces are few, so this is one page and one read of its ancestors.
+ */
+async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: string, ctx: Context): Promise<boolean> {
+	let after: string | undefined;
+	do {
+		const page = await q.workspaces.ofKind.page({ kind }, KIND_PAGE, ctx, after === undefined ? {} : { after });
+		const ancestors = new Set(page.items.flatMap(({ path }) => path.slice(0, -1)));
+		const found = new Set(
+			ancestors.size === 0
+				? []
+				: (await readAll(q.workspaces.ofIds, { workspaces: [...ancestors] }, ctx)).map(
+						({ workspace }) => workspace,
+					),
+		);
+		if (page.items.some(({ path }) => path.slice(0, -1).every((at) => found.has(at)))) return true;
+		after = page.next;
+	} while (after !== undefined);
+	return false;
+}
+
 /**
  * Whether the `made` hook of what a pending make makes can run now (target §4, §8): `absent` while no plugin registers
  * its kind (its hooks); for a thing, `unfit` while the code registered can't read the stored input (its `input` refuses
@@ -783,10 +811,10 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(Workspaces)
 						.where((w) => prefix(w.pathText, pathPrefix))
 						.orderBy((w) => w.pathText, "asc"),
-				// Index `by_name`: a kind's live lines by folded name (`Things.hasWorkspaceOf` reads the first).
+				// Index `by_name`: a kind's lines, live and archived, by folded name (`Things.hasWorkspaceOfKind`).
 				ofKind: ({ kind }: { kind: string }) =>
 					query(Workspaces)
-						.where((w) => and(eq(w.kind, kind), eq(w.archivedAt, 0)))
+						.where((w) => eq(w.kind, kind))
 						.orderBy((w) => w.sort, "asc"),
 			},
 		),
