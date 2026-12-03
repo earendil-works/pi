@@ -138,8 +138,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public bool Closed => closed.IsCancellationRequested;
 
 	/// <summary>
-	/// The script with the values numbered <paramref name="number"/>, sent now (PageHost hands it back with the script's
-	/// failure).
+	/// The script with the values numbered <paramref name="number"/> as the model is now: stamped by the bridge when
+	/// WebView2 is called for it and when it failed (PageHost hands both back with the failure).
 	/// </summary>
 	public ScriptSent Sending(long number) => new(number, navigationsStarted, Navigating);
 
@@ -289,10 +289,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	public void BrowserExited() => Retire();
 
 	/// <summary>
-	/// The script <paramref name="sent"/> failed: a browser gone retires the model; anything else goes to the retries
-	/// (RetryState), aborted if a navigation was under way when it was sent or started since.
+	/// A script failed, stamped (<see cref="Sending"/>) when WebView2 was called (<paramref name="called"/>) and when it
+	/// failed (<paramref name="failed"/>): a browser gone retires the model; anything else goes to the retries
+	/// (RetryState), aborted if a navigation was under way at the call or started before the failure.
 	/// </summary>
-	public void ScriptFailed(ScriptSent sent)
+	public void ScriptFailed(ScriptSent called, ScriptSent failed)
 	{
 		if (Closed) return;
 		if (view.BrowserGone)
@@ -300,7 +301,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			Retire();
 			return;
 		}
-		Take(new RetryEvent.Failed(sent.Number, sent.Navigating || sent.Navigations != navigationsStarted));
+		Take(new RetryEvent.Failed(called.Number, called.Navigating || failed.Navigations != called.Navigations));
 	}
 
 	/// <summary>

@@ -165,6 +165,11 @@ public sealed class PageModelTests
 	/// </summary>
 	ScriptSent Change() => model.Sending(view.TakeNumber()!.Value);
 
+	/// <summary>
+	/// The script stamped <paramref name="called"/> failed now: its failure stamped as the test hears it.
+	/// </summary>
+	void Fail(ScriptSent called) => model.ScriptFailed(called, model.Sending(called.Number));
+
 	/// <summary>The model of a web view the window made next: the same window's budget and channel.</summary>
 	PageModel Next() => new(channel, view, budget, TimeSpan.FromMilliseconds(1));
 
@@ -367,12 +372,12 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.ContentLoading(1, errorPage: false, PiPage);
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		model.Message(Pi.ToString(), Message("bye"));
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(Loading(null), model.State, "nothing asked");
-		model.ScriptFailed(Change());
-		model.ScriptFailed(Change());
+		Fail(Change());
+		Fail(Change());
 		thread.Drain();
 		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos, "no hello since the commit's");
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
@@ -408,7 +413,7 @@ public sealed class PageModelTests
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(Loading(sequence, document: false), model.State);
 		Assert.AreEqual(sequence, view.Sequence, "no hello sent again");
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		Assert.AreEqual(sequence, view.Sequence, "nor for a failure: it has no handshake");
 
 		// Navigation 9 started before this sign-in, and commits on the Pi after the owner link's load ended without a
@@ -524,7 +529,7 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.BrowserExited();
 		view.BrowserGone = true;
-		model.ScriptFailed(model.Sending(1));
+		Fail(model.Sending(1));
 		Assert.AreEqual(1, view.Gone);
 		Assert.IsTrue(model.Closed);
 	}
@@ -535,7 +540,7 @@ public sealed class PageModelTests
 		// Read from the process (Opus, Astra, review round 1: a timer decided it).
 		view.BrowserGone = true;
 		model.Start();
-		model.ScriptFailed(model.Sending(1));
+		Fail(model.Sending(1));
 		model.BrowserExited();
 		Assert.AreEqual(1, view.Gone);
 	}
@@ -572,12 +577,12 @@ public sealed class PageModelTests
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		model.ContentLoading(2, errorPage: false, PiPage);
 		int hellos = view.Hellos.Count;
-		model.ScriptFailed(sentTo);
+		Fail(sentTo);
 		// A sign-in since (the page's process ended): a script sent before it is the document before's (Astra, review
 		// round 2).
 		sentTo = Change();
 		model.RendererExited();
-		model.ScriptFailed(sentTo);
+		Fail(sentTo);
 		thread.Drain();
 		Assert.AreEqual(hellos, view.Hellos.Count, "nothing asked");
 		Assert.AreEqual(2, channel.Asked, "the renderer's sign-in only");
@@ -592,23 +597,23 @@ public sealed class PageModelTests
 		// order in which that navigated away from a page that was fine; a fresh hello carries everything a script
 		// carries, and a page that still does not answer is the cover's fallback's (ERNDL-1474, section 5).
 		SignInAndShow();
-		model.ScriptFailed(Change());
+		Fail(Change());
 		Assert.AreEqual(2, view.Hellos.Count, "a fresh hello");
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State, "still shown");
 		// Its own failure ends the asking, also for what fails after it: no loop.
-		model.ScriptFailed(view.Asked[^1]);
-		model.ScriptFailed(Change());
+		Fail(view.Asked[^1]);
+		Fail(Change());
 		thread.Drain();
 		Assert.AreEqual(2, view.Hellos.Count);
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		Assert.AreEqual(0, view.Ended.Count);
 		// A hello of the page's own (its bridge started again) is answered, and a failure since gets its fresh hello.
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
-		model.ScriptFailed(Change());
+		Fail(Change());
 		Assert.AreEqual(4, view.Hellos.Count);
 		// Still covered while it does not answer: never shown by a timer, never signed in again.
 		model.Message(Pi.ToString(), Message("bye"));
-		model.ScriptFailed(Change());
+		Fail(Change());
 		thread.Drain();
 		Assert.AreEqual(4, view.Hellos.Count, "the page ended the handshake: nothing asked");
 		Assert.AreEqual(1, channel.Asked);
@@ -623,13 +628,13 @@ public sealed class PageModelTests
 		var older = Change();
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
 		int hellos = view.Hellos.Count;
-		model.ScriptFailed(older);
+		Fail(older);
 		Assert.AreEqual(hellos, view.Hellos.Count);
 		// A change failed while the next reached the page: its ready shows it, with nothing sent between (Astra, the
 		// fixes' review of round 7: a hello then waited for its own ready, and its failure left the page covered).
 		var five = Change();
 		var six = Change();
-		model.ScriptFailed(five);
+		Fail(five);
 		Assert.AreEqual(hellos, view.Hellos.Count);
 		model.Message(Pi.ToString(), Ready(six.Number));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
@@ -637,7 +642,7 @@ public sealed class PageModelTests
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
 		var hello = view.Asked[^1];
 		Change();
-		model.ScriptFailed(hello);
+		Fail(hello);
 		Assert.AreEqual(hellos + 2, view.Hellos.Count);
 	}
 
@@ -648,14 +653,14 @@ public sealed class PageModelTests
 		// A change in flight when a navigation starts: WebView2 aborts it (Opus, the Polish review).
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		int hellos = view.Hellos.Count;
-		model.ScriptFailed(Change());
+		Fail(Change());
 		Assert.AreEqual(hellos, view.Hellos.Count, "nothing sent while the navigation is under way");
 		// It ends as a download: the document stays, and is asked again.
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(hellos + 1, view.Hellos.Count);
 		// One that commits asks its own document; the failure is forgotten.
 		model.NavigationStarting(3, Link.ToString(), ByPage);
-		model.ScriptFailed(Change());
+		Fail(Change());
 		model.ContentLoading(3, errorPage: false, PiPage);
 		hellos = view.Hellos.Count;
 		model.NavigationCompleted(3, unreachable: false);
@@ -676,7 +681,7 @@ public sealed class PageModelTests
 			// Sent before the navigation started, heard while it is under way: nothing sent now, it would be aborted too.
 			model.NavigationStarting(download, Link.ToString(), ByPage);
 			int hellos = view.Hellos.Count;
-			model.ScriptFailed(view.Asked[^1]);
+			Fail(view.Asked[^1]);
 			Assert.AreEqual(hellos, view.Hellos.Count);
 			model.NavigationCompleted(download, unreachable: false);
 		}
@@ -688,19 +693,19 @@ public sealed class PageModelTests
 		foreach (ulong download in new ulong[] { 4, 5 })
 		{
 			model.NavigationStarting(download, Link.ToString(), ByPage);
-			model.ScriptFailed(Change());
+			Fail(Change());
 			model.NavigationCompleted(download, unreachable: false);
 			model.Message(Pi.ToString(), Ready(view.Sequence));
 		}
 		Assert.AreEqual(5, view.Hellos.Count);
-		model.ScriptFailed(Change());
+		Fail(Change());
 		Assert.AreEqual(6, view.Hellos.Count, "the retry");
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		// A failure heard only after the navigation that aborted it ended is asked again at once.
 		model.NavigationStarting(6, Link.ToString(), ByPage);
 		var aborted = Change();
 		model.NavigationCompleted(6, unreachable: false);
-		model.ScriptFailed(aborted);
+		Fail(aborted);
 		Assert.AreEqual(7, view.Hellos.Count);
 		Assert.AreEqual(1, channel.Asked);
 	}
@@ -713,15 +718,15 @@ public sealed class PageModelTests
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
-		model.ScriptFailed(Change());
+		Fail(Change());
 		var retry = view.Asked[^1];
 		var four = Change();
 		model.Message(Pi.ToString(), Ready(four.Number));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
-		model.ScriptFailed(retry);
+		Fail(retry);
 		Assert.AreEqual(2, view.Hellos.Count, "no hello since the retry");
 		// A later change's failure still counts.
-		model.ScriptFailed(Change());
+		Fail(Change());
 		Assert.AreEqual(3, view.Hellos.Count);
 		// A ready above anything sent covers no later document's hello (Astra, the re-review of the explicit machine:
 		// document A said ready 6 when 4 was the last number; document B's hello 6 failed and was dropped).
@@ -731,8 +736,23 @@ public sealed class PageModelTests
 		model.NavigationCompleted(2, unreachable: false);
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
 		int hellos = view.Hellos.Count;
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		Assert.AreEqual(hellos + 1, view.Hellos.Count, "document B's failed hello gets the retry");
+	}
+
+	[TestMethod]
+	public void ARetryThatFailedBeforeANavigationStartedIsNoAbort()
+	{
+		// Astra, the fix review of round 8: the retry failed at once, a download started before its failure was heard,
+		// and the download was taken for its cause: another hello at its end, instead of the stop.
+		SignInAndShow();
+		Fail(Change());
+		var retry = view.Asked[^1];
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ScriptFailed(retry, retry);
+		int hellos = view.Hellos.Count;
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.AreEqual(hellos, view.Hellos.Count, "stopped");
 	}
 
 	[TestMethod]
@@ -744,12 +764,12 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(1, unreachable: false);
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(2, view.Hellos.Count, "in place of the aborted one");
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		Assert.AreEqual(3, view.Hellos.Count, "the first failure for the document: the retry");
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		Assert.AreEqual(3, view.Hellos.Count, "the retry failed: stopped");
 		// The page's hello and a download aborting its answer and a change, while a later change goes out: the page still
 		// gets a hello (Astra, the same review: the later change superseded both).
@@ -757,8 +777,8 @@ public sealed class PageModelTests
 		var hello = view.Asked[^1];
 		model.NavigationStarting(3, Link.ToString(), ByPage);
 		var change = Change();
-		model.ScriptFailed(hello);
-		model.ScriptFailed(change);
+		Fail(hello);
+		Fail(change);
 		Change();
 		int hellos = view.Hellos.Count;
 		model.NavigationCompleted(3, unreachable: false);
@@ -768,9 +788,9 @@ public sealed class PageModelTests
 		// A change sent while a download is under way, aborted by it, is no failure for the document either: the hello in
 		// its place is plain, and its own failure still gets the retry.
 		model.NavigationStarting(4, Link.ToString(), ByPage);
-		model.ScriptFailed(Change());
+		Fail(Change());
 		model.NavigationCompleted(4, unreachable: false);
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		Assert.AreEqual(hellos + 3, view.Hellos.Count, "in its place, then the retry");
 		Assert.AreEqual(1, channel.Asked);
 	}
@@ -784,11 +804,11 @@ public sealed class PageModelTests
 		{
 			Make();
 			SignInAndShow();
-			model.ScriptFailed(Change());
+			Fail(Change());
 			long retry = view.Sequence;
 			var after = Change();
 			if (readyFirst) model.Message(Pi.ToString(), Ready(retry));
-			model.ScriptFailed(after);
+			Fail(after);
 			if (!readyFirst)
 			{
 				Assert.AreEqual(2, view.Hellos.Count, "nothing while the retry is unanswered");
@@ -807,7 +827,7 @@ public sealed class PageModelTests
 		model.NavigationCompleted(1, unreachable: false);
 		model.NavigationStarting(2, Link.ToString(), ByPage);
 		var five = Change();
-		model.ScriptFailed(five);
+		Fail(five);
 		var six = Change();
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(1, view.Hellos.Count);
@@ -821,7 +841,7 @@ public sealed class PageModelTests
 		SignInAndShow();
 		// A replaced navigation's end: the latest is still under way, and would abort the hello too.
 		model.NavigationStarting(2, Link.ToString(), ByPage);
-		model.ScriptFailed(Change());
+		Fail(Change());
 		model.NavigationStarting(3, Link.ToString(), ByPage);
 		int hellos = view.Hellos.Count;
 		model.NavigationCompleted(2, unreachable: false);
@@ -831,7 +851,7 @@ public sealed class PageModelTests
 		// The page's own hello meanwhile was answered: it carried what the script did.
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		model.NavigationStarting(4, Link.ToString(), ByPage);
-		model.ScriptFailed(Change());
+		Fail(Change());
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
 		hellos = view.Hellos.Count;
 		model.NavigationCompleted(4, unreachable: false);
@@ -845,9 +865,9 @@ public sealed class PageModelTests
 		// during the navigation, and its failure got a free retry.
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false, PiPage);
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		Assert.AreEqual(2, view.Asked.Count, "asked again once");
-		model.ScriptFailed(view.Asked[^1]);
+		Fail(view.Asked[^1]);
 		thread.Drain();
 		Assert.AreEqual(2, view.Asked.Count, "then left to the fallback");
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
@@ -859,7 +879,7 @@ public sealed class PageModelTests
 		SignInAndShow();
 		model.Close();
 		int hellos = view.Hellos.Count;
-		model.ScriptFailed(Change());
+		Fail(Change());
 		thread.Drain();
 		Assert.AreEqual(hellos, view.Hellos.Count);
 		Assert.AreEqual(1, channel.Asked);
@@ -904,20 +924,20 @@ public sealed class PageModelTests
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 		// An earlier navigation's document of the Pi commits while a later one is under way: decided at that one's end
 		// (Astra, review of the migration, round 8: the sign-in again navigated away from it meanwhile).
-		foreach (bool download in new[] { true, false })
+		foreach (bool earlierDocument in new[] { true, false })
 		{
 			Make();
 			view.LoadFailures.Enqueue(new InvalidOperationException("refused"));
 			model.Start();
 			model.Measured();
 			model.NavigationStarting(2, Link.ToString(), ByPage);
-			if (download) model.ContentLoading(1, errorPage: false, PiPage);
+			if (earlierDocument) model.ContentLoading(1, errorPage: false, PiPage);
 			thread.Drain();
-			Assert.AreEqual(1, channel.Asked, $"nothing while it is under way (download: {download})");
+			Assert.AreEqual(1, channel.Asked, $"nothing while it is under way (earlier document: {earlierDocument})");
 			model.NavigationCompleted(2, unreachable: false);
 			thread.Drain();
 			// Left with no document of the Pi, the window signs in again.
-			Assert.AreEqual(download ? 1 : 2, channel.Asked, $"download: {download}");
+			Assert.AreEqual(earlierDocument ? 1 : 2, channel.Asked, $"earlier document: {earlierDocument}");
 		}
 		// The document before merely saying hello cancels nothing either.
 		Make();

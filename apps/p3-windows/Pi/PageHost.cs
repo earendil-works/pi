@@ -284,12 +284,16 @@ sealed class PageHost : IPageView
 	public void EndApp(Exception error) => App.End(error);
 
 	/// <summary>
-	/// Tells the model if the script <paramref name="sent"/> fails, with its stamp (<paramref name="stamped"/>, taken
-	/// when WebView2 was called), on a later turn of the dispatcher (ScriptFailure): never in the middle of the event
-	/// that sent it.
+	/// Tells the model if the script <paramref name="sent"/> fails, with its <paramref name="stamps"/> (when WebView2
+	/// was called, and when it failed), on a later turn of the dispatcher (ScriptFailure): never in the middle of the
+	/// event that sent it.
 	/// </summary>
-	void ObserveScript(Task sent, Func<ScriptSent> stamped) =>
-		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () => model.ScriptFailed(stamped())), App.End);
+	void ObserveScript(Task sent, Func<(ScriptSent Called, ScriptSent Failed)> stamps) =>
+		Unawaited.Run(ScriptFailure.ObserveAsync(sent, () => true, () =>
+		{
+			var (called, failed) = stamps();
+			model.ScriptFailed(called, failed);
+		}), App.End);
 
 	/// <summary>
 	/// Tells the pointer if its script <paramref name="sent"/> fails while it is still the <paramref name="latest"/>

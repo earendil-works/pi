@@ -5,10 +5,10 @@
 // 100 ms otherwise (also while the window is minimized), until the window closes. Measured in the VM (Parallels, a
 // Debug build), the app's own CPU with the cursor resting over the page: 0.26 % of a core, against 0.94 % when it
 // looked every frame over the whole window, hence the frames only where the page hears of the pointer (ERNDL-1474,
-// section 6). A press within 100 ms of the cursor entering the bar
-// goes to the page, as one while it moves does. The cursor counts as over the window only where the window is the one
-// under it (not another window in front of it), in physical pixels of its client area. A failure in a tick ends the app
-// (App.End), as work queued on the dispatcher does.
+// section 6). A press within 100 ms of the cursor entering the bar goes to the page, as one while it moves does. The
+// cursor counts as over the window only where the window is the one under it (not another window in front of it), in
+// physical pixels of its client area. A failure in a tick ends the app (App.End), as work queued on the dispatcher
+// does.
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;

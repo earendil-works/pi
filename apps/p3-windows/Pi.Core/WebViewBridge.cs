@@ -5,7 +5,8 @@
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
 // first (`TakeNumber`) so the window's model knows the `hello`'s number before its script is sent. A change goes to the
 // document there now as `values`. Each script with values is stamped (PageModel's `Sending`) when its turn comes, right
-// before WebView2 is called: a navigation while it waited behind another script did not abort it.
+// before WebView2 is called, and again when it failed, as soon as this thread can know: a navigation that started only
+// while it waited behind another script, or only after it failed, did not abort it.
 //
 // The pointer in the titlebar area goes as `pointer`, in its place among the messages:
 //
@@ -27,16 +28,16 @@ namespace Pi.Core;
 
 /// <summary>The bridge to the page in one web view: the app's messages in.</summary>
 /// <param name="run">Runs a script in the document there (WebView2's <c>ExecuteScriptAsync</c>).</param>
-/// <param name="stamp">Stamps the script with the values numbered by its argument when WebView2 is called for
-/// it.</param>
+/// <param name="stamp">Stamps the script with the values numbered by its argument, now.</param>
 /// <param name="scriptSent">
-/// Observes each script with values sent to the document there, with its stamp (read once it failed: it ran).
+/// Observes each script with values sent to the document there, with its stamps when WebView2 was called and when it
+/// failed (read once it failed).
 /// </param>
 /// <param name="pointerSent">Observes each pointer's script, with whether it is still the latest pointer.</param>
 public sealed class WebViewBridge(
 	Func<string, Task> run,
 	Func<long, ScriptSent> stamp,
-	Action<Task, Func<ScriptSent>> scriptSent,
+	Action<Task, Func<(ScriptSent Called, ScriptSent Failed)>> scriptSent,
 	Action<Task, Func<bool>> pointerSent)
 {
 	SafeAreas? areas;
@@ -125,26 +126,28 @@ public sealed class WebViewBridge(
 
 	/// <summary>
 	/// Sends <paramref name="source"/>, with the values numbered <paramref name="number"/>, to the document there once
-	/// the script before it was run, stamped then; observed.
+	/// the script before it was run, stamped then and when it failed; observed.
 	/// </summary>
 	void Send(string source, long number)
 	{
-		ScriptSent stamped = default;
-		var sent = Send(() =>
-		{
-			stamped = stamp(number);
-			return source;
-		});
-		scriptSent(sent, () => stamped);
+		ScriptSent called = default, failed = default;
+		var sent = Send(
+			() =>
+			{
+				called = stamp(number);
+				return source;
+			},
+			() => failed = stamp(number));
+		scriptSent(sent, () => (called, failed));
 	}
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once
-	/// the script before it was run; its task, to observe.
+	/// the script before it was run, <paramref name="failed"/> told if it fails; its task, to observe.
 	/// </summary>
-	Task Send(Func<string?> source)
+	Task Send(Func<string?> source, Action? failed = null)
 	{
-		var sent = RunAfterAsync(last, source, connection);
+		var sent = RunAfterAsync(last, source, connection, failed);
 		last = sent;
 		return sent;
 	}
@@ -153,7 +156,7 @@ public sealed class WebViewBridge(
 	/// Runs the script <paramref name="source"/> makes once <paramref name="before"/> was run, whether it failed or not,
 	/// if the Pi trusted is still the one of <paramref name="sentIn"/>.
 	/// </summary>
-	async Task RunAfterAsync(Task before, Func<string?> source, int sentIn)
+	async Task RunAfterAsync(Task before, Func<string?> source, int sentIn, Action? failed)
 	{
 		try
 		{
@@ -164,7 +167,17 @@ public sealed class WebViewBridge(
 			// Observed with its own script.
 		}
 		if (sentIn != connection || source() is not { } made) return;
-		// WebView2 may refuse at once (a closed web view): the same failure as a task's.
-		await run(made);
+		try
+		{
+			// WebView2 may refuse at once (a closed web view): the same failure as a task's.
+			await run(made);
+		}
+		catch (Exception)
+		{
+			// Told as soon as this thread can know: inline for a call that failed at once, so a navigation that starts
+			// before the failure is heard (a later turn: ScriptFailure) is not taken for its cause.
+			failed?.Invoke();
+			throw;
+		}
 	}
 }

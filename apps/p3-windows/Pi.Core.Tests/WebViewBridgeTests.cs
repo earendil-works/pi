@@ -23,13 +23,16 @@ public sealed class WebViewBridgeTests
 	/// </summary>
 	readonly List<(string Sent, string Script, TaskCompletionSource Done)> runs = [];
 	/// <summary>
-	/// Each script sent, as observed: its task and, for one with values (whose failure goes to the model), its stamp,
+	/// Each script sent, as observed: its task and, for one with values (whose failure goes to the model), its stamps,
 	/// for a pointer's (whose failure goes to the pointer), whether it is still the latest pointer.
 	/// </summary>
-	readonly List<(Task Sent, Func<ScriptSent>? Stamped, Func<bool>? Latest)> observed = [];
+	readonly List<(Task Sent, Func<(ScriptSent Called, ScriptSent Failed)>? Stamped, Func<bool>? Latest)> observed = [];
 
 	/// <summary>How many navigations started, as the model would stamp them: the test moves it.</summary>
 	int navigations;
+
+	/// <summary>What the next script run fails with at once, as WebView2 may (none: it runs as the test says).</summary>
+	Exception? refuseAtOnce;
 
 	WebViewBridge bridge = null!;
 
@@ -39,7 +42,7 @@ public sealed class WebViewBridgeTests
 		{
 			var done = new TaskCompletionSource();
 			runs.Add((Scripts.Sent(script), script, done));
-			return done.Task;
+			return refuseAtOnce is { } refused ? Task.FromException(refused) : done.Task;
 		},
 		number => new ScriptSent(number, navigations, Navigating: false),
 		(sent, stamped) => observed.Add((sent, stamped, null)),
@@ -81,7 +84,7 @@ public sealed class WebViewBridgeTests
 		Assert.IsTrue(observed[1].Sent.IsFaulted);
 		// Each script with values observed with its number, for the model to tell a superseded failure.
 		CollectionAssert.AreEqual(
-			new long?[] { 1, null, 2 }, observed.Select(script => script.Stamped?.Invoke().Number).ToArray());
+			new long?[] { 1, null, 2 }, observed.Select(script => script.Stamped?.Invoke().Called.Number).ToArray());
 		Assert.AreEqual(2, bridge.LatestNumber);
 	});
 
@@ -100,7 +103,30 @@ public sealed class WebViewBridgeTests
 		thread.Drain();
 		runs[1].Done.SetException(new InvalidOperationException("refused"));
 		thread.Drain();
-		Assert.AreEqual(2, observed[1].Stamped!().Navigations, "stamped when WebView2 was called");
+		Assert.AreEqual(2, observed[1].Stamped!().Called.Navigations, "stamped when WebView2 was called");
+	});
+
+	[TestMethod]
+	public void AScriptsFailureIsStampedWhenItFailedNotWhenItIsHeard() => TestThread.Run(thread =>
+	{
+		// Astra, the fix review of round 8: a script WebView2 refused at once was taken for one a navigation aborted,
+		// when the navigation started before its failure was heard (a later turn).
+		SignIn();
+		refuseAtOnce = new InvalidOperationException("refused");
+		bridge.Hello(bridge.TakeNumber()!.Value);
+		navigations = 1;
+		thread.Drain();
+		var (called, failed) = observed[0].Stamped!();
+		Assert.AreEqual(0, called.Navigations);
+		Assert.AreEqual(0, failed.Navigations, "stamped as it failed, before the navigation");
+		// One that fails later is stamped then.
+		refuseAtOnce = null;
+		bridge.Update(Wider);
+		thread.Drain();
+		navigations = 2;
+		runs[^1].Done.SetException(new InvalidOperationException("aborted"));
+		thread.Drain();
+		Assert.AreEqual(2, observed[^1].Stamped!().Failed.Navigations);
 	});
 
 	[TestMethod]
