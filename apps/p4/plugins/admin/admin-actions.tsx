@@ -4,14 +4,7 @@
 // offered and then refused. Confirms name no counts; a refusal shows as the server words it, at the top of the tree.
 
 import { Button, ContextMenu, Field, IconButton, Input, Menu, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	BACKGROUND_CONTEXT,
-	type Context,
-	type Reference,
-	type ThingListRow,
-	type Workspace,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { type Context, type Reference, type ThingListRow, type Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	AddThing,
 	Invite,
@@ -21,7 +14,6 @@ import {
 	type Sheet,
 	SheetFrame,
 	useAction,
-	useErrorText,
 	useMessages,
 	usePopup,
 	useSheet,
@@ -152,7 +144,7 @@ function PhoneActions({
 				{children}
 				<IconButton
 					aria-label={t("actions", name)}
-					className={styles.more}
+					className={`${styles.more} ${styles.touch}`}
 					data-admin-more=""
 					hierarchy="tertiary"
 					onClick={() => sheet.open(ACTIONS)}
@@ -165,6 +157,7 @@ function PhoneActions({
 					<Stack data-admin-sheet="" gap="xSmall">
 						{items.map((item) => (
 							<Button
+								className={styles.touch}
 								data-admin-action={item.id}
 								hierarchy="tertiary"
 								key={item.id}
@@ -250,7 +243,6 @@ type WorkspaceDialog =
 export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
-	const errorText = useErrorText();
 	const [dialog, setDialog] = useState<WorkspaceDialog | undefined>(undefined);
 	const makes = useWatch(node.ws?.makes);
 	const { id, name, ws, parent } = node;
@@ -273,11 +265,7 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 			id: "archive",
 			label: t("archive"),
 			kind: "do",
-			run: () =>
-				parentLink.archiveWorkspace({ workspace: id, archived: true }, BACKGROUND_CONTEXT).then(
-					() => admin.notify(undefined),
-					(failure: unknown) => admin.notify(errorText(failure)),
-				),
+			run: () => admin.run((ctx) => parentLink.archiveWorkspace({ workspace: id, archived: true }, ctx)),
 		});
 		items.push({ id: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
 	}
@@ -286,10 +274,9 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 		items.push({ id: "invite", label: t("invite"), kind: "do", run: opened({ kind: "invite" }) });
 		items.push({ id: "makeGroup", label: t("makeGroup"), kind: "do", run: opened({ kind: "makeGroup" }) });
 	}
-	return { items, dialog: dialog === undefined ? null : workspaceDialog() };
+	return { items, dialog: dialog === undefined ? null : workspaceDialog(dialog) };
 
-	function workspaceDialog(): ReactNode {
-		const shown = dialog!;
+	function workspaceDialog(shown: WorkspaceDialog): ReactNode {
 		const close = ended(shown);
 		switch (shown.kind) {
 			case "add":
@@ -298,9 +285,14 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 						part={shown.part}
 						workspace={id}
 						onClose={close}
-						onAdded={(made) => {
+						// The made or linked one's tab opens at once, whichever level shows (its row follows).
+						onAdded={(made, what) => {
 							close();
-							admin.reveal({ workspace: id, id: made });
+							admin.open(
+								what === "workspace"
+									? { kind: "workspace", workspace: made }
+									: { kind: "thing", workspace: id, thing: made },
+							);
 						}}
 					/>
 				);
@@ -321,7 +313,7 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 						text={t("confirmDeleteWorkspace", name)}
 						confirm={t("delete")}
 						onClose={close}
-						onConfirm={(ctx) => parentLink.removeWorkspace({ workspace: id }, ctx)}
+						onConfirm={(ctx) => parentLink.removeWorkspace({ workspace: id }, ctx).then((): Confirmed => "done")}
 					/>
 				) : null;
 			case "whoMay":
@@ -413,10 +405,10 @@ export function useThingActions({ workspace, ws, row, onlyHere }: ThingRowRef): 
 						}
 						confirm={shown.expect === "delete" ? t("delete") : t("remove")}
 						onClose={close}
-						onConfirm={async (ctx) => {
+						onConfirm={async (ctx): Promise<Confirmed> => {
 							try {
 								const answer = await link.unlinkThing({ thing: row.id, expect: shown.expect }, ctx);
-								admin.notify(answer.kind === "deleted" ? t("deleted", row.name) : t("removed", row.name));
+								admin.marks.say(answer.kind === "deleted" ? t("deleted", row.name) : t("removed", row.name));
 								return "done";
 							} catch (failure) {
 								// What was the second link is the last one now: ask again, with Delete.
@@ -443,7 +435,6 @@ export function useArchivedActions({
 }): Actions {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
-	const errorText = useErrorText();
 	const [deleting, setDeleting] = useState(false);
 	const link = withTicks(ws, "link");
 	if (!link) return { items: [], dialog: null };
@@ -452,11 +443,7 @@ export function useArchivedActions({
 			id: "restore",
 			label: t("restore"),
 			kind: "do",
-			run: () =>
-				link.archiveWorkspace({ workspace: row.id, archived: false }, BACKGROUND_CONTEXT).then(
-					() => admin.notify(undefined),
-					(failure: unknown) => admin.notify(errorText(failure)),
-				),
+			run: () => admin.run((ctx) => link.archiveWorkspace({ workspace: row.id, archived: false }, ctx)),
 		},
 		{ id: "delete", label: t("delete"), kind: "do", run: () => setDeleting(true) },
 	];
@@ -468,7 +455,7 @@ export function useArchivedActions({
 				text={t("confirmDeleteWorkspace", row.name)}
 				confirm={t("delete")}
 				onClose={() => setDeleting(false)}
-				onConfirm={(ctx) => link.removeWorkspace({ workspace: row.id }, ctx)}
+				onConfirm={(ctx) => link.removeWorkspace({ workspace: row.id }, ctx).then((): Confirmed => "done")}
 			/>
 		) : null,
 	};
@@ -544,6 +531,9 @@ function NameDialog({
 	);
 }
 
+/** What a confirm's call answers: done (the sheet closes), or asked (another dialog took its place). */
+type Confirmed = "done" | "asked";
+
 /**
  * A confirm (Delete, Remove from here): its text, naming no counts, and the button; `onConfirm` answers `done` (the
  * sheet closes) or `asked` (another dialog took its place); a refusal shown as the server words it.
@@ -558,7 +548,7 @@ function ConfirmDialog({
 	readonly title: string;
 	readonly text: string;
 	readonly confirm: string;
-	readonly onConfirm: (ctx: Context) => Promise<unknown>;
+	readonly onConfirm: (ctx: Context) => Promise<Confirmed>;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -577,7 +567,7 @@ function ConfirmDialog({
 						semantic="negative"
 						onClick={() =>
 							action.run(async (ctx) => {
-								if ((await onConfirm(ctx)) !== "asked") sheet.close();
+								if ((await onConfirm(ctx)) === "done") sheet.close();
 							})
 						}
 					>

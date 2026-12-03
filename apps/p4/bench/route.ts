@@ -20,7 +20,7 @@ const ADDRESSES: readonly string[] = [
 	"/",
 	"/me",
 	"/w/pi-0a1e/ws-7b1c",
-	"/w/pi-0a1e/ws-7b1c?app=things.admin",
+	"/w/pi-0a1e/ws-7b1c?app=admin.app",
 	"/w/pi-0a1e/ws-7b1c/settings",
 	"/w/pi-0a1e/ws-7b1c/t/th-3f2a?view=notes.notes",
 	"/w/pi-0a1e/ws-7b1c/t/th-3f2a/settings",
@@ -28,7 +28,7 @@ const ADDRESSES: readonly string[] = [
 	"/w/pi-0a1e/ws-7b1c/g/ops?view=people.group",
 	"/w/pi-0a1e/coding/p3/deploy-fix?app=coding.app",
 	"/w/pi-0a1e/coding/p3/deploy-fix/-/checklist/item-4?app=coding.app",
-	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=things.admin",
+	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=admin.app",
 	"/w/pi-0a1e/ws%207b1c/t/th%2F3f2a?view=notes.notes",
 	"/elsewhere/entirely",
 ];

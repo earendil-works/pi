@@ -269,11 +269,11 @@ describe("a workspace kind's declared views", () => {
 		leaf: false,
 		makers: "people",
 		input: obj({}),
-		views: ["test.own", "things.admin"],
+		views: ["test.own", "test.named"],
 	});
 	const Plain = defineWorkspace("test.plain", { leaf: false, makers: "people", input: obj({}) });
 	const own = { view: "test.own", title: title("own"), View } as const;
-	const admin = { view: "things.admin" } as const;
+	const admin = { view: "test.named" } as const;
 
 	it("workspacePage registers exactly the declared ids in their order, a named view counting: the load refuses others", async () => {
 		for (const [Kind, views] of [
@@ -289,7 +289,7 @@ describe("a workspace kind's declared views", () => {
 			const tried = createHost<P4Principal>({ readyTimeout: 2000, onError: () => {} });
 			try {
 				const loaded = await tried.load([{ name: "test-views", facet }], context);
-				const declared = Kind === Declaring ? "test\\.own, things\\.admin" : "";
+				const declared = Kind === Declaring ? "test\\.own, test\\.named" : "";
 				assert.match(
 					String(loaded.failed[0]?.error),
 					new RegExp(
@@ -308,7 +308,7 @@ describe("a workspace kind's declared views", () => {
 		const entry = (await page.registry(WorkspacePages, context)).value.get(Declaring.name)?.value;
 		assert.deepEqual(
 			entry?.views.map((view) => (view.kind === "own" ? view.entry.view : `named ${view.view}`)),
-			["test.own", "named things.admin"],
+			["test.own", "named test.named"],
 		);
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {

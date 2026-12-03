@@ -32,6 +32,9 @@ export const adminRoute: RouteShape<AdminPiece> = {
 	format: (piece) => (piece === undefined ? [] : [segmentOf(piece)]),
 };
 
+/** The Plugins tab's key. */
+const PLUGINS = "plugins";
+
 /** `tab`'s key as text: the pane id the grid keeps it under, and the front of its segment. */
 export function keyText(tab: TabKey): string {
 	switch (tab.kind) {
@@ -67,9 +70,6 @@ export function tabOf(text: string): TabKey | undefined {
 	}
 }
 
-/** The Plugins tab's key. */
-const PLUGINS = "plugins";
-
 /** An id's characters (ids are UUIDs; never a `.` or a `~`, which separate the segment's parts). */
 const ID = /^[A-Za-z0-9_-]+$/;
 
@@ -85,15 +85,13 @@ function pieceOf(segment: string): Exclude<AdminPiece, undefined> | undefined {
 	const face = segment.slice(at + 1);
 	if (tab.kind === "plugins") return undefined;
 	if (face === "tree") return tab.kind === "workspace" ? { kind: "level", workspace: tab.workspace } : undefined;
-	if (face === "settings") return tab.kind === "person" || tab.kind === "group" ? undefined : settings(tab);
+	if (face === "settings")
+		return tab.kind === "person" || tab.kind === "group"
+			? undefined
+			: { kind: "tab", tab, face: { kind: "settings" } };
 	if (!face.startsWith("v.")) return undefined;
 	const view = face.slice(2);
 	return VIEW.test(view) ? { kind: "tab", tab, face: { kind: "view", view } } : undefined;
-}
-
-/** `tab` on its Settings face. */
-function settings(tab: TabKey): Exclude<AdminPiece, undefined> {
-	return { kind: "tab", tab, face: { kind: "settings" } };
 }
 
 /** Super Admin's piece as its segment. */

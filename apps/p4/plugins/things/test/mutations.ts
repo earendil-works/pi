@@ -81,7 +81,7 @@ const APPS: readonly Mutation[] = [
 		find: 'if (asked !== undefined) return { kind: "app", app: asked, root: rootOf(asked, path) };',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'things.admin@-'",
+		fails: "expected: 'admin.app@-'",
 	},
 	{
 		rule: "ERNDL-1409 pickApp: `?view=` means no app",
@@ -145,7 +145,7 @@ const APPS: readonly Mutation[] = [
 		find: "const app = byId(installDefault) ?? apps.firstGlobal;",
 		replace: "const app = byId(installDefault);",
 		tests: [`${T}/test/app-order.test.ts`],
-		fails: "expected: 'things.admin@-'",
+		fails: "expected: 'admin.app@-'",
 	},
 	{
 		rule: "ERNDL-1409 home: the picked app is written into the address in place (in a browser)",

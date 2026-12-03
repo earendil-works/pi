@@ -1,7 +1,8 @@
 // Super Admin's actions (admin-actions.tsx): each shows exactly when its member is granted and its row allows it, and
 // calls its method: Rename, Archive and Restore (the row moving live), Delete with its confirm, Remove from here with a
-// `last_link` refusal asking again with Delete and the answer shown; right click on a desktop, a long press's sheet on
-// a phone.
+// `last_link` refusal asking again with Delete and the answer shown, New opening what it made in its tab (from a phone's
+// child row too), a fixed thing Rename only, Make group, Invite and Who may called, an archived tab Not available; right
+// click on a desktop, a long press's sheet on a phone.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -145,6 +146,73 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-admin-notice]")?.textContent === "“Recipes” was deleted."`,
 			);
 			assert.ok(await gone(page, row));
+		});
+	});
+
+	it("opens a thing New made from a phone's child row in its tab, whichever level shows (phone)", async () => {
+		// Astra, ERNDL-1274 round 1, must 4.
+		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "new");
+			await press(page, `[data-things-add-thing][data-things-held] [data-things-make="notes.notes"]`);
+			await press(page, "[data-things-make-go]");
+			await page.browser.wait(`location.pathname.startsWith("/-/t.${world.family}.")`);
+			await shows(page, "[data-admin-tab-view='notes.notes']");
+		});
+	});
+
+	it("offers a fixed thing Rename and no Remove or Delete (desktop)", async () => {
+		await adminPage(
+			"anna",
+			{ viewport: DESKTOP, plugins: ["test/plugins/fixed-probe"] },
+			async (page, world, writes) => {
+				const crew = await writes.workspace("Crew", world.coding, "fixed-probe.crew");
+				await page.open("/?app=admin.app");
+				await press(page, `[data-admin-toggle='${world.coding}']`);
+				await press(page, `[data-admin-toggle='${crew}']`);
+				await shows(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
+				await menuOf(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
+				assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "whoMay"]);
+			},
+		);
+	});
+
+	it("calls Make group, Invite and Who may (desktop)", async () => {
+		// Opus, ERNDL-1274 round 1, should 6: each action called, not only offered.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "makeGroup");
+			await saveName(page, "Cousins");
+			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+			await press(page, `[data-admin-toggle='${world.family}']`);
+			await press(page, `[data-admin-fold='people.${world.family}']`);
+			await page.browser.wait(
+				`[...document.querySelectorAll("[data-admin-people='${world.family}'] [data-admin-party]")].some((p) => p.textContent === "Cousins")`,
+			);
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "invite");
+			await shows(page, "[data-sheet-frame]");
+			await page.browser.back();
+			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "whoMay");
+			await shows(page, "[data-things-manage='share']");
+		});
+	});
+
+	it("shows an archived tab Not available and moves its node into the Archived fold (desktop)", async () => {
+		// Opus, ERNDL-1274 round 1, should 6 (the issue's trace, step 7).
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open(`/-/w.${world.family}~settings?app=admin.app`);
+			await shows(page, "[data-admin-tab-settings]");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "archive");
+			await shows(page, "[data-admin-not-available]");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${world.family}']") === null`);
+			await press(page, `[data-admin-fold='archived.${world.pi}']`);
+			await shows(page, `[data-admin-archived-row='${world.family}']`);
 		});
 	});
 

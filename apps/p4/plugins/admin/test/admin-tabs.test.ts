@@ -2,12 +2,15 @@
 // (a replace); View | Settings keeps the tab and restores the view's piece; Back and Forward render the address's face;
 // reload restores the grid; an unfocused tab renders its stored piece and a push from it focuses it; a copied address
 // opens its focused tab for another reader present on its path; a target the reader may not open shows "Not
-// available" naming nothing; a hosted part's `openTarget` opens that target's tab.
+// available" naming nothing (its chip and close label too); a hosted part's `openTarget` opens that target's tab; a
+// path's saved grid survives Back to it; a face is resolved in place (View from a copied Settings face, an asked view no
+// longer offered); a tab the address named stays closed once closed; a closed tab's name goes with it; the phone's View
+// sheet holds the tab's View | Settings, and shows only with a choice.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { adminPage, at, press, shows } from "./admin-page.ts";
+import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The open tabs' pane ids, as the pane grid shows them. */
 const TABS = `[...document.querySelectorAll("[data-pane-tab]")].map((tab) => tab.dataset.paneTab)`;
@@ -186,6 +189,126 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("keeps a path's saved grid when Back returns to it: the record as stored (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1, must 1: the grid's record was written over before it was read.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			const path = `/w/${world.pi}/${world.family}`;
+			await page.open(`${path}?app=admin.app`);
+			await at(page, `${path}/-/w.${world.family}~settings?app=admin.app`);
+			await press(page, `[data-admin-node='${world.coding}']`);
+			await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
+			await press(page, `[data-crumb='${world.pi}']`);
+			await at(page, `/w/${world.pi}/-/w.${world.pi}~settings?app=admin.app`);
+			await page.browser.back();
+			await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
+			await page.browser.wait(`${TABS}.length === 2`);
+			await page.browser.evaluate(PAINTED);
+			const record = `p4.grid.${world.person.anna}.admin.${world.family}`;
+			assert.deepEqual(
+				await page.browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(record)})).grid.tree.tabs`),
+				[`w.${world.family}`, `w.${world.coding}`],
+			);
+		});
+	});
+
+	it("switches a copied Settings face to View on a fresh grid (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1, must 2.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			const base = `/-/t.${world.pi}.${world.recipes}`;
+			await page.open(`${base}~settings?app=admin.app`);
+			await shows(page, "[data-admin-tab-settings]");
+			await press(page, "[data-admin-face='view']");
+			await at(page, `${base}~v.notes.notes?app=admin.app`);
+			await shows(page, "[data-admin-tab-view='notes.notes']");
+		});
+	});
+
+	it("replaces an asked view no longer offered with the one shown, in place (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1, must 6; Opus should 1.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			const base = `/-/t.${world.pi}.${world.recipes}`;
+			await page.open(`${base}~v.uninstalled.old?app=admin.app`);
+			await shows(page, "[data-admin-tab-view='notes.notes']");
+			await at(page, `${base}~v.notes.notes?app=admin.app`);
+			const { urls } = await page.browser.history();
+			assert.ok(
+				urls.every((url) => !url.includes("uninstalled.old")),
+				urls.join("\n"),
+			);
+		});
+	});
+
+	it("closes a tab a copied path address named, and it stays closed (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1, must 3.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			const path = `/w/${world.pi}/${world.family}`;
+			await page.open(`${path}/-/w.${world.family}~settings?app=admin.app`);
+			await shows(page, "[data-admin-tab-settings]");
+			await press(page, `[data-pane-close='w.${world.family}']`);
+			await at(page, `${path}?app=admin.app`);
+			await page.browser.evaluate(PAINTED);
+			assert.equal(await page.browser.evaluate(`${TABS}.length`), 0);
+			await at(page, `${path}?app=admin.app`);
+		});
+	});
+
+	it("names a denied tab Not available in its chip and its close label (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1, must 5: a Link holder's bare row, its tab denied.
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
+			const secret = await writes.thing("Private notebook", {
+				workspace: world.coding,
+				without: { everyone: "all" },
+			});
+			await writes.tick(world.coding, "link", {
+				workspace: world.coding,
+				party: { kind: "person", person: world.person.leo },
+			});
+			await page.open(`/-/t.${world.coding}.${secret}?app=admin.app`);
+			await shows(page, "[data-admin-not-available]");
+			await page.browser.wait(
+				`document.querySelector("[data-pane-tab] [role='tab']")?.textContent === "Not available"`,
+			);
+			const labels = await page.browser.evaluate<string>(
+				`[...document.querySelectorAll("[data-pane-tab] [aria-label]")].map((e) => e.getAttribute("aria-label")).join()`,
+			);
+			assert.ok(!labels.includes("Private notebook"), labels);
+		});
+	});
+
+	it("drops a closed tab's name with the tab (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1, must 9: the current map of names, held through a WeakRef, collected.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await shows(page, `[data-admin-node='${world.family}']`);
+			await page.browser.evaluate(`(() => {
+				const set = Map.prototype.set;
+				Map.prototype.set = function (key, value) {
+					if ((key === "w.${world.family}" && value === "Family") || (key === "w.${world.coding}" && value === "Coding"))
+						window.nameMap = new WeakRef(this);
+					return set.call(this, key, value);
+				};
+			})()`);
+			await press(page, `[data-admin-node='${world.family}']`);
+			await page.browser.wait("window.nameMap?.deref() !== undefined");
+			await press(page, `[data-pane-close='w.${world.family}']`);
+			await page.browser.wait(`${TABS}.length === 0`);
+			await press(page, `[data-admin-node='${world.coding}']`);
+			await page.browser.wait(`window.nameMap?.deref()?.get("w.${world.coding}") === "Coding"`);
+			await page.browser.call("HeapProfiler.collectGarbage");
+			assert.equal(await page.browser.evaluate(`window.nameMap.deref()?.has("w.${world.family}")`), false);
+		});
+	});
+
+	it("offers no View sheet on a phone with nothing to choose: the Plugins tab at home (phone)", async () => {
+		// Astra, ERNDL-1274 round 1, should 3.
+		await adminPage("anna", { viewport: PHONE }, async (page) => {
+			await page.open("/-/plugins?app=admin.app");
+			await shows(page, "[data-admin-plugins]");
+			await page.browser.evaluate(PAINTED);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-button]") === null`), true);
+		});
+	});
+
 	it("shows a tab under the chips, its View | Settings in the View sheet (phone)", async () => {
 		await adminPage(
 			"anna",
@@ -198,6 +321,11 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 					await page.browser.evaluate(`document.querySelector("[data-pane-chips] [data-admin-tab-header]")`),
 					null,
 				);
+				// Opus, ERNDL-1274 round 1, should 6: the tab's View | Settings is in the View sheet's "This tab".
+				await press(page, "[data-view-button]");
+				await shows(page, "[data-view-sheet-tab] [data-admin-face='settings']");
+				await press(page, "[data-view-sheet-tab] [data-admin-face='settings']");
+				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=admin.app`);
 			},
 			"tab-phone",
 		);

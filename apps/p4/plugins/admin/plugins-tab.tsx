@@ -28,6 +28,8 @@ export function PluginsTab() {
 	// Only an owner asks: the object admits nobody else.
 	const held = useHeld(ControlPlugins, owner ? {} : undefined);
 	const ref = useLive(held as (Reference<typeof ControlPlugins> & LiveRef) | undefined);
+	// Nothing while the person loads: an owner's cold load never shows "Not available" first.
+	if (owner === undefined) return null;
 	if (!owner) return <NotAvailable />;
 	if (ref === undefined) return null;
 	return <Plugins plugins={ref} />;
@@ -112,7 +114,7 @@ function Failing({ failures }: { readonly failures: readonly HostFailures[] }) {
 		<Stack gap="xSmall" data-admin-failing="">
 			<Heading level={3}>{t("failingNow")}</Heading>
 			{failing.map(({ host, failed }) => (
-				<Stack gap="xSmall" key={hostKey(host)}>
+				<Stack gap="xSmall" key={host.kind === "session" ? `session:${host.session}` : host.kind}>
 					<Text>
 						<HostText host={host} />
 					</Text>
@@ -206,9 +208,4 @@ function HostText({ host }: { readonly host: RunningHost }) {
 		case "session":
 			return t("hostSession", host.session);
 	}
-}
-
-/** A running host's key among its siblings. */
-function hostKey(host: RunningHost): string {
-	return host.kind === "session" ? `session:${host.session}` : host.kind;
 }

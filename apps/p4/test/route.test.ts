@@ -26,10 +26,10 @@ function pathOf(route: Route): string {
 describe("routeOf", () => {
 	it("reads home with the app `?app=` names and its piece after `-`", () => {
 		assert.deepEqual(routeOf("/"), { kind: "home", app: undefined, piece: [] });
-		assert.deepEqual(routeOf("/?app=things.admin"), { kind: "home", app: "things.admin", piece: [] });
-		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=things.admin"), {
+		assert.deepEqual(routeOf("/?app=admin.app"), { kind: "home", app: "admin.app", piece: [] });
+		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=admin.app"), {
 			kind: "home",
-			app: "things.admin",
+			app: "admin.app",
 			piece: ["w.coding~v.notes.notes", "n1"],
 		});
 	});
@@ -104,10 +104,10 @@ describe("routeOf", () => {
 	it("round-trips every address the formatters write, ids with any characters", () => {
 		for (const path of [
 			"/",
-			"/?app=things.admin",
-			"/-/w.coding~v.notes.notes?app=things.admin",
+			"/?app=admin.app",
+			"/-/w.coding~v.notes.notes?app=admin.app",
 			"/me",
-			"/w/pi?app=things.admin",
+			"/w/pi?app=admin.app",
 			"/w/pi/coding/p3/deploy-fix?app=coding.app",
 			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=coding.app",
 			"/w/pi/f/settings",

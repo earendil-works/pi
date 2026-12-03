@@ -1,35 +1,70 @@
-// What Super Admin's parts share (target §21, "Super Admin"): opening a target's tab, which tab is focused, which tree
-// nodes the address opens (the path's and the focused tab's), a just-made node to select once its row shows, and the
-// line at the top of the tree where an action's answer or refusal shows. The
-// app provides it (`admin-app.tsx`); the tree, the action menus and the tabs read it.
+// What Super Admin's parts share (target §21, "Super Admin"): opening a target's tab, running a tree action whose
+// answer or refusal shows at the top of the tree, whether the reader is an owner and whether the page shows its phone
+// form; one value for the app's life (its functions stable), so a tab focus re-renders no tree node. What changes with
+// the address (the focused tab, the nodes the address opens) and the notice live in `AdminMarks`, which a node reads
+// through `useAdminMark`: only the nodes whose answer changed render again.
 
-import { createContext, useContext } from "react";
+import type { Context } from "@earendil-works/p4/v1";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import type { TabKey } from "./admin-route.ts";
-
-/** A node made from the tree: the workspace it was made in and its id, until its row shows there and its tab opens. */
-export type Revealed = { readonly workspace: string; readonly id: string };
 
 /** What Super Admin's parts share (see the file's head). */
 export type AdminHost = {
 	/** Opens `tab`'s tab or focuses it (a history step), on its view (by the order, or the one it shows) or Settings. */
 	open(tab: TabKey, face?: "view" | "settings"): void;
-	/** The focused tab's key text (`keyText`), if a tab is focused. */
-	readonly focused: string | undefined;
-	/** The workspaces the address opens in the tree: the path's and the focused tab's path. */
-	readonly opened: ReadonlySet<string>;
-	/** The node just made, until its row shows. */
-	readonly revealed: Revealed | undefined;
-	/** Selects `revealed` once its row shows (`undefined`: done). */
-	reveal(revealed: Revealed | undefined): void;
-	/** The line at the top of the tree: an action's answer or refusal, as the server words it. */
-	readonly notice: string | undefined;
-	/** Shows `notice` at the top of the tree (`undefined`: clears it). */
-	notify(notice: string | undefined): void;
-	/** Whether the page is signed in as an owner (the Plugins node and tab are theirs only). */
-	readonly owner: boolean;
+	/** Runs a tree action's call: its refusal, as the server words it, or `done` shows at the top of the tree. */
+	run(call: (context: Context) => Promise<unknown>, done?: string): void;
+	/** The marks that follow the address and the last action (see `AdminMarks`). */
+	readonly marks: AdminMarks;
+	/** Whether the page is signed in as an owner (the Plugins node and tab are theirs only); `undefined` while it loads. */
+	readonly owner: boolean | undefined;
 	/** Whether the page shows its phone form (below 48rem of the viewport). */
 	readonly narrow: boolean;
 };
+
+/**
+ * What the tree marks from the address and the last action: the focused tab's key text (`keyText`), the workspaces
+ * the address opens (the path's and the focused tab's path), and the line at the top of the tree. Set by the app after
+ * each render that changes them; each reader follows only its own answer.
+ */
+export class AdminMarks {
+	focused: string | undefined = undefined;
+	opened: ReadonlySet<string> = new Set();
+	notice: string | undefined = undefined;
+	readonly #listeners = new Set<() => void>();
+
+	/** Follows every change. */
+	readonly subscribe = (listener: () => void): (() => void) => {
+		this.#listeners.add(listener);
+		return () => this.#listeners.delete(listener);
+	};
+
+	/** The focused tab and the opened workspaces, as the address names them now. */
+	follow(focused: string | undefined, opened: ReadonlySet<string>): void {
+		if (focused === this.focused && opened === this.opened) return;
+		this.focused = focused;
+		this.opened = opened;
+		this.#told();
+	}
+
+	/** The line at the top of the tree (`undefined`: none). */
+	say(notice: string | undefined): void {
+		if (notice === this.notice) return;
+		this.notice = notice;
+		this.#told();
+	}
+
+	#told(): void {
+		for (const listener of this.#listeners) listener();
+	}
+}
+
+/** `select` of Super Admin's marks, followed: the component renders again only when its answer changes. */
+export function useAdminMark<T>(select: (marks: AdminMarks) => T): T {
+	const { marks } = useAdmin();
+	const read = () => select(marks);
+	return useSyncExternalStore(marks.subscribe, read, read);
+}
 
 const AdminContext = createContext<AdminHost | undefined>(undefined);
 

@@ -35,7 +35,7 @@ function workspaceEntry(view: string, kinds?: readonly string[], nests = true): 
 	return { ...entry<never>(view, nests), kinds } as WorkspaceEntry;
 }
 
-const ADMIN = workspaceEntry("things.admin", undefined, false);
+const ADMIN = workspaceEntry("test.solo", undefined, false);
 const WIDE = workspaceEntry("test.wide");
 const FOR_KIND = workspaceEntry("test.for-kind", ["test.kind"]);
 const ELSEWHERE = workspaceEntry("test.elsewhere", ["test.other"]);
@@ -65,14 +65,14 @@ function picked(ordered: { readonly kind: string; readonly entry?: { readonly vi
 
 describe("the order of a workspace at the page level", () => {
 	it("takes each step over the ones after it", () => {
-		const all = facts({ asked: "test.wide", opensWith: "things.admin" });
+		const all = facts({ asked: "test.wide", opensWith: "test.solo" });
 		assert.equal(picked(orderWorkspace(all, "page")), "test.wide");
-		assert.equal(picked(orderWorkspace({ ...all, asked: undefined }, "page")), "things.admin");
+		assert.equal(picked(orderWorkspace({ ...all, asked: undefined }, "page")), "test.solo");
 		assert.equal(picked(orderWorkspace(facts(), "page")), "test.own");
 		assert.equal(picked(orderWorkspace(facts({ own: [] }), "page")), "test.for-kind");
 		assert.equal(
 			picked(orderWorkspace(facts({ own: [], wide: wideOf([ADMIN, WIDE, ELSEWHERE]) }), "page")),
-			"things.admin",
+			"test.solo",
 		);
 		assert.equal(picked(orderWorkspace(facts({ own: [], wide: wideOf([]) }), "page")), "settings");
 	});
@@ -85,7 +85,7 @@ describe("the order of a workspace at the page level", () => {
 
 describe("the order inside a host", () => {
 	it("skips a view that never nests at every step", () => {
-		const admin = facts({ asked: "things.admin", opensWith: "things.admin", own: [ADMIN, OWN] });
+		const admin = facts({ asked: "test.solo", opensWith: "test.solo", own: [ADMIN, OWN] });
 		assert.equal(picked(orderWorkspace(admin, "tab")), "test.own");
 		assert.equal(picked(orderWorkspace(facts({ own: [ADMIN], wide: wideOf([ADMIN]) }), "tab")), "settings");
 	});
@@ -96,7 +96,7 @@ describe("the View menu's list", () => {
 		const offered = workspaceChoices(facts({ own: [OWN, WIDE] }), "page");
 		assert.deepEqual(
 			offered.map(({ view }) => view),
-			["test.own", "test.wide", "test.for-kind", "things.admin"],
+			["test.own", "test.wide", "test.for-kind", "test.solo"],
 		);
 		assert.deepEqual(
 			workspaceChoices(facts(), "tab").map(({ view }) => view),

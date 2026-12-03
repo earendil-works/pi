@@ -51,8 +51,9 @@
 	min-inline-size: 0;
 }
 
-.level .row {
-	min-block-size: 48px;
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
 }
 
 .name {

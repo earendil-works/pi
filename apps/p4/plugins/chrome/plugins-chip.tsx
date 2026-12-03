@@ -44,7 +44,8 @@ const PLUGINS_TAB = homePath(["plugins"], "admin.app");
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
- * on both (a status takes its name from its label, not from its text); a click opens the Plugins tab (a history step).
+ * on both (a status takes its name from its label, not from its text, and the link around it takes the status's);
+ * a click opens the Plugins tab (a history step).
  */
 export function PluginsChip(props: {
 	readonly state: Exclude<ChipState, { readonly kind: "none" }>;
@@ -60,12 +61,7 @@ export function PluginsChip(props: {
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
 	return (
-		<Link
-			aria-label={text}
-			data-plugins-link=""
-			href={PLUGINS_TAB}
-			onClick={(event) => followLink(event, PLUGINS_TAB)}
-		>
+		<Link data-plugins-link="" href={PLUGINS_TAB} onClick={(event) => followLink(event, PLUGINS_TAB)}>
 			<Chip.Root
 				aria-label={text}
 				data-plugins-chip={state.kind}

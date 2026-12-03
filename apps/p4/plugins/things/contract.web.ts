@@ -148,13 +148,14 @@ export const WhoIsHere = defineComponent<{ readonly workspace: string }>("things
 
 /**
  * The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface;
- * `part` is the one it opens on (Make by default).
+ * `part` is the one it opens on (Make by default). Done, `onAdded` gets the new id and whether it is a thing (made or
+ * linked) or a workspace (made right below).
  */
 export const AddThing = defineComponent<{
 	readonly workspace: string;
 	readonly of?: ListOf;
 	readonly part?: "make" | "link";
-	readonly onAdded: (thing: string) => void;
+	readonly onAdded: (made: string, what: "thing" | "workspace") => void;
 	readonly onClose: () => void;
 }>("things.add-thing");
 

@@ -1,6 +1,7 @@
 // The owner's Plugins tab (plugins-tab.tsx) on p4's real `control.plugins`: the Plugins node and tab for the owner only;
 // the top bar's Plugins chip opens the tab (a history step, Back returns); each plugin's state, Apply, and a failed
-// build's lines; anyone else gets "Not available" and never holds the object.
+// build's lines with the chip's "Apply failed" above every tab; anyone else gets "Not available" and never holds the
+// object.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -40,6 +41,8 @@ describe("the Plugins tab", { skip: BROWSER_SKIP }, () => {
 				await press(page, "[data-admin-apply]");
 				await page.browser.wait(`${PROBE_STATE}.includes("failed")`);
 				await shows(page, "[data-admin-failing]");
+				// The error above every tab for the owner: the top bar's chip (Opus, ERNDL-1274 round 1, should 6).
+				await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "Apply failed"`);
 				assert.match(
 					await page.browser.evaluate<string>(`document.querySelector("[data-admin-failing]").innerText`),
 					/probe/,

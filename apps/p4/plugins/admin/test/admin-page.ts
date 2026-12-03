@@ -142,3 +142,6 @@ export function address(page: OpenedPage): Promise<string> {
 export async function at(page: OpenedPage, path: string): Promise<void> {
 	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
 }
+
+/** Resolves once the page has painted its next frame. */
+export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";

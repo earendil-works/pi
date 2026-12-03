@@ -56,9 +56,14 @@ export function sameFace(a: TabFace | undefined, b: TabFace | undefined): boolea
 	return a.kind === "settings" ? b.kind === "settings" : b.kind === "view" && a.view === b.view;
 }
 
-/** Whether two piece lists are the same, segment by segment. */
-function samePiece(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((segment, at) => segment === b[at]);
+/** A tab whose face is not resolved yet. */
+const UNRESOLVED: TabState = { settings: false, view: undefined, piece: [] };
+
+/** `state` showing `face` with `piece`: the Settings face keeps the last view and its piece, a view takes `piece`. */
+export function withFace(state: TabState, face: TabFace, piece: readonly string[]): TabState {
+	return face.kind === "settings"
+		? { settings: true, view: state.view, piece: state.piece }
+		: { settings: false, view: face.view, piece };
 }
 
 /**
@@ -68,11 +73,7 @@ function samePiece(a: readonly string[], b: readonly string[]): boolean {
 export function withFocused(grid: AdminGrid, focused: FocusedTab): AdminGrid {
 	const old = grid.tabs[focused.key];
 	const state: TabState =
-		focused.face === undefined
-			? (old ?? { settings: false, view: undefined, piece: [] })
-			: focused.face.kind === "settings"
-				? { settings: true, view: old?.view, piece: old?.piece ?? [] }
-				: { settings: false, view: focused.face.view, piece: focused.piece };
+		focused.face === undefined ? (old ?? UNRESOLVED) : withFace(old ?? UNRESOLVED, focused.face, focused.piece);
 	const group = groupOf(grid.tree, focused.key);
 	// A new tab goes into the first group (the layout's `openPane` with no anchor).
 	const tree =
@@ -85,7 +86,8 @@ export function withFocused(grid: AdminGrid, focused: FocusedTab): AdminGrid {
 		old !== undefined &&
 		old.settings === state.settings &&
 		old.view === state.view &&
-		samePiece(old.piece, state.piece);
+		old.piece.length === state.piece.length &&
+		old.piece.every((segment, at) => segment === state.piece[at]);
 	if (tree === grid.tree && same) return grid;
 	return { tree, tabs: { ...grid.tabs, [focused.key]: state } };
 }

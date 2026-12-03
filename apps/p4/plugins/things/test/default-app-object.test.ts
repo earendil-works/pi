@@ -75,7 +75,7 @@ describe("the install's default app", () => {
 	});
 
 	it("takes an app id's characters only", async () => {
-		const taken = ["things.admin", "a", "x".repeat(64), "test-home.launcher", "a_b-c.d"];
+		const taken = ["admin.app", "a", "x".repeat(64), "test-home.launcher", "a_b-c.d"];
 		const refused = ["Not a view", "", "a/b", "-a", ".a", "x".repeat(65), "Things.admin"];
 		for (const view of [...taken, ...refused]) {
 			const answer = await setAsOwner(view).then(
@@ -93,8 +93,8 @@ describe("the install's default app", () => {
 		await setAsOwner("test.launcher");
 		await holding(leo, async (ref, ctx) => {
 			await w.reload(THINGS.name, context);
-			await setAsOwner("things.admin");
-			assert.equal(await until(ref.app, (view) => view === "things.admin", ctx), "things.admin");
+			await setAsOwner("admin.app");
+			assert.equal(await until(ref.app, (view) => view === "admin.app", ctx), "admin.app");
 		});
 		assert.deepEqual(w.errors, []);
 	});

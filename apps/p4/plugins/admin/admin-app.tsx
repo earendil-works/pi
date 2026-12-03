@@ -5,18 +5,20 @@
 // one tree level per address (`w.<ws>~tree`) or the focused tab under the grid's chips, with a way back to the tree.
 
 import { IconButton } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
 	AccountTreeIcon,
 	type AppProps,
+	useErrorText,
 	useMe,
 	useMessages,
 	useNarrowViewport,
 	usePathRows,
 	type ViewHost,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./admin.module.css";
-import { type AdminHost, AdminProvider, type Revealed } from "./admin-context.ts";
+import { type AdminHost, AdminMarks, AdminProvider } from "./admin-context.ts";
 import { type AdminPiece, keyText } from "./admin-route.ts";
 import { type AdminTabs, TabsArea, useAdminTabs } from "./admin-tabs.tsx";
 import { AdminTree, TreeLevel } from "./admin-tree.tsx";
@@ -26,11 +28,11 @@ import { messages } from "./messages.ts";
 export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const narrow = useNarrowViewport();
 	const me = useMe();
-	const owner = me?.kind === "person" && me.owner;
+	const owner = me === undefined ? undefined : me.kind === "person" && me.owner;
+	const errorText = useErrorText();
 	// The grid is the person's per device and per path Super Admin is opened on (home its own).
 	const tabs = useAdminTabs(`admin.${path.at(-1)?.id ?? "home"}`, route);
-	const [revealed, reveal] = useState<Revealed | undefined>(undefined);
-	const [notice, notify] = useState<string | undefined>(undefined);
+	const [marks] = useState(() => new AdminMarks());
 	const [pinned, setPinned] = useState<string | undefined>(undefined);
 	const value = route.value;
 	const focusedTarget =
@@ -43,6 +45,8 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 		() => new Set([...path, ...(locatedRows ?? []), ...(pinnedPath ?? [])].map(({ id }) => id)),
 		[path, locatedRows, pinnedPath],
 	);
+	const focused = tabs.focused?.key;
+	useLayoutEffect(() => marks.follow(focused, opened), [marks, focused, opened]);
 	useOpenFocus(focus, route);
 	// A phone's tree level opened at desktop width: no tab, that node opened (replaced: no Back step).
 	const level = !narrow && value?.kind === "level" ? value.workspace : undefined;
@@ -51,17 +55,23 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 		setPinned(level);
 		route.replace(undefined);
 	}, [level, route]);
-	const admin: AdminHost = {
-		open: tabs.open,
-		focused: tabs.focused?.key,
-		opened,
-		revealed,
-		reveal,
-		notice,
-		notify,
-		owner,
-		narrow,
-	};
+	// The tabs' functions change with each address; the parts get one stable `open` for the app's life.
+	const latest = useRef({ tabs, errorText });
+	latest.current = { tabs, errorText };
+	const admin = useMemo<AdminHost>(
+		() => ({
+			open: (tab, face) => latest.current.tabs.open(tab, face),
+			run: (call, done) =>
+				call(BACKGROUND_CONTEXT).then(
+					() => marks.say(done),
+					(failure: unknown) => marks.say(latest.current.errorText(failure)),
+				),
+			marks,
+			owner,
+			narrow,
+		}),
+		[marks, owner, narrow],
+	);
 	const host: ViewHost = { openTarget: (target, face) => tabs.open(target, face) };
 	return (
 		<AdminProvider value={admin}>
@@ -84,17 +94,17 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 }
 
 /**
- * Opens the focus's tab when Super Admin is opened on a path with no tab named, once per focus (closing it later
- * doesn't bring it back): the key written in place, its face resolved by the tabs.
+ * Opens the focus's tab when Super Admin is opened on a path with no tab named, once per focus: closing it later, or
+ * closing a tab the address named, doesn't bring it back. The key is written in place, its face resolved by the tabs.
  */
 function useOpenFocus(focus: AppProps<AdminPiece>["focus"], route: AppProps<AdminPiece>["route"]): void {
 	const done = useRef<string | undefined>(undefined);
 	const key = focus === null ? undefined : keyText(focus);
 	const named = route.value !== undefined;
 	useEffect(() => {
-		if (named || focus === null || key === undefined || done.current === key) return;
+		if (focus === null || key === undefined || done.current === key) return;
 		done.current = key;
-		route.replace({ kind: "tab", tab: focus, face: undefined });
+		if (!named) route.replace({ kind: "tab", tab: focus, face: undefined });
 	}, [named, focus, key, route]);
 }
 
@@ -132,10 +142,5 @@ function PhoneAdmin({
 			</>
 		);
 	}
-	return (
-		<TreeLevel
-			workspace={value?.kind === "level" ? value.workspace : undefined}
-			onLevel={(workspace) => route.go({ kind: "level", workspace })}
-		/>
-	);
+	return <TreeLevel workspace={value?.kind === "level" ? value.workspace : undefined} route={route} />;
 }

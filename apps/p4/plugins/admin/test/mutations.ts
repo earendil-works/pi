@@ -72,6 +72,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${A}/test/admin-tabs.test.ts`],
 		fails: "closing a tab adds no history entry",
 	},
+	{
+		rule: "ERNDL-1274 round 1: a stored grid shows from the render that meets its key (never written over unread)",
+		file: "plugins/layout/grid-store.ts",
+		find: "(stored ?? options.initial), set, drop]",
+		replace: "options.initial, set, drop]",
+		tests: [`${A}/test/admin-tabs.test.ts`],
+		fails: "keeps a path's saved grid when Back returns to it",
+	},
+	{
+		rule: "ERNDL-1274 round 1: People in Who is here's order, hidden last",
+		file: `${A}/admin-tree.tsx`,
+		find: "if (a.hidden !== b.hidden) return a.hidden ? 1 : -1;",
+		replace: "",
+		tests: [`${A}/test/admin-tree.test.ts`],
+		fails: "orders People as Who is here does",
+	},
+	{
+		rule: "ERNDL-1274 round 1: a denied tab names nothing, by its own admission",
+		file: `${A}/admin-tabs.tsx`,
+		find: ': pick.kind === "denied"\n\t\t\t\t? t("notAvailable")',
+		replace: ': false\n\t\t\t\t? t("notAvailable")',
+		tests: [`${A}/test/admin-tabs.test.ts`],
+		fails: "names a denied tab Not available",
+	},
+	{
+		rule: "ERNDL-1274 round 1: the face a tab shows is written in place",
+		file: `${A}/admin-tabs.tsx`,
+		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
+		replace: "const changed = resolved !== undefined && written === undefined;",
+		tests: [`${A}/test/admin-tabs.test.ts`],
+		fails: "replaces an asked view no longer offered",
+	},
 ];
 
 await mutate(MUTATIONS);

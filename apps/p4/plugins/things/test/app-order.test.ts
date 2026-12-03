@@ -41,7 +41,7 @@ const row = (id: string, kind: string, present = true): PathRow => ({ id, kind, 
 const CODING = app("coding.app", "coding.coding");
 const SECOND = app("other.coding", "coding.coding");
 const NESTED = app("nested.app", "nested.kind");
-const ADMIN = app("things.admin");
+const ADMIN = app("admin.app");
 const LAUNCHER = app("test.launcher");
 const APPS = registered(ADMIN, CODING, SECOND, NESTED, LAUNCHER);
 
@@ -60,7 +60,7 @@ function named(pick: ReturnType<typeof pickApp>): string {
 
 describe("which app draws a target", () => {
 	it("takes each step over the ones after it", () => {
-		assert.equal(named(pickApp({ kind: "app", app: "things.admin" }, PATH, APPS)), "things.admin@-");
+		assert.equal(named(pickApp({ kind: "app", app: "admin.app" }, PATH, APPS)), "admin.app@-");
 		assert.equal(named(pickApp({ kind: "view", view: "notes.notes" }, PATH, APPS)), "none");
 		assert.equal(named(pickApp({ kind: "none" }, PATH, APPS)), "coding.app@coding");
 		assert.equal(named(pickApp({ kind: "none" }, [row("pi", "things.pi"), row("f", "things.plain")], APPS)), "none");
@@ -90,8 +90,8 @@ describe("which app draws home", () => {
 	it("takes `?app=`, then the install's default, then the first global app, each where registered", () => {
 		assert.equal(named(pickHomeApp("test.launcher", "coding.app", APPS)), "test.launcher@-");
 		assert.equal(named(pickHomeApp(undefined, "test.launcher", APPS)), "test.launcher@-");
-		assert.equal(named(pickHomeApp("gone.app", "gone.too", APPS)), "things.admin@-");
-		assert.equal(named(pickHomeApp(undefined, null, APPS)), "things.admin@-");
+		assert.equal(named(pickHomeApp("gone.app", "gone.too", APPS)), "admin.app@-");
+		assert.equal(named(pickHomeApp(undefined, null, APPS)), "admin.app@-");
 		assert.equal(named(pickHomeApp(undefined, null, registered(CODING))), "none");
 	});
 

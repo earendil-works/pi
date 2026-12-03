@@ -6,8 +6,10 @@
 // history step); tabs close only by hand (a replace: no Back step). A tab shows its target's view by the view order
 // inside a host (never an app), through `HostedView`, or its Settings face, inside a `ViewHostProvider` whose
 // `openTarget` opens or focuses that target's tab; a target this reader may not open shows "Not available", naming
-// nothing (its title too). Each tab's header has View | Settings and View ▾ (on a phone the top bar's View sheet,
-// "This tab").
+// nothing (its title and close label too, by the tab's own admission). Each tab's face is written once resolved, in
+// place: a key without one, an asked view no longer offered, the order's pick (a denied target keeps its address).
+// Each tab's header has View | Settings and View ▾ (on a phone the top bar's View sheet, "This tab", only with a
+// choice to make).
 
 import { Button, EmptyState, Menu, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
@@ -42,6 +44,8 @@ import {
 	SETTINGS,
 	sameFace,
 	storedFace,
+	type TabState,
+	withFace,
 	withFocused,
 } from "./admin-grid.ts";
 import { type AdminPiece, keyText, type TabFace, type TabKey, tabOf } from "./admin-route.ts";
@@ -66,8 +70,8 @@ export type AdminTabs = {
 	pieceOf(key: string): OnPiece;
 	/** The tree's change (a drag, a split, a resize): the arrangement only, never the focus. */
 	arrange(tree: PaneNode): void;
-	/** Writes the focused tab's resolved face (and its piece) into the address in place. */
-	resolve(tab: TabKey, face: TabFace, piece: readonly string[]): void;
+	/** Writes the tab `key`'s resolved face and its piece in place: the address's for the focused tab, else its state. */
+	resolve(key: string, face: TabFace, piece: readonly string[]): void;
 };
 
 /** Super Admin's tabs: the grid stored under `gridKey`, the focused tab from `route` (see the file's head). */
@@ -139,7 +143,13 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
 			else setStored({ ...grid, tabs: { ...grid.tabs, [key]: { ...state, piece } } });
 		},
 		arrange: (tree) => setStored({ ...grid, tree }),
-		resolve: (tab, face, piece) => route.replace({ kind: "tab", tab, face }, piece),
+		resolve: (key, face, piece) => {
+			const tab = tabOf(key);
+			const state = grid.tabs[key];
+			if (tab === undefined || state === undefined) return;
+			if (focused?.key === key) route.replace({ kind: "tab", tab, face }, piece);
+			else setStored({ ...grid, tabs: { ...grid.tabs, [key]: withFace(state, face, piece) } });
+		},
 	};
 }
 
@@ -157,47 +167,57 @@ export function TabsArea({
 	readonly narrow: boolean;
 }) {
 	const { t } = useMessages(messages);
+	// Each open tab's title, as its `TabFacts` reports it; a tab's entry goes with the tab.
 	const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
 	const named = useCallback(
-		(key: string, name: string) =>
-			setNames((known) => (known.get(key) === name ? known : new Map(known).set(key, name))),
+		(key: string, name: string | undefined) =>
+			setNames((known) => {
+				if (known.get(key) === name) return known;
+				const next = new Map(known);
+				if (name === undefined) next.delete(key);
+				else next.set(key, name);
+				return next;
+			}),
 		[],
 	);
 	const { grid, focused } = tabs;
 	const keys = Object.keys(grid.tabs);
-	const panes: Pane[] = keys.flatMap((key) => {
+	const shown = keys.flatMap((key) => {
 		const tab = tabOf(key);
-		const state = grid.tabs[key]!;
-		if (tab === undefined) return [];
-		const here = key === focused?.key;
-		const face = here ? focused.face : storedFace(state).face;
-		const piece = here ? focused.piece : storedFace(state).piece;
-		return [
-			{
-				id: key,
-				title: names.get(key) ?? t("loading"),
-				closable: true,
-				header: narrow ? undefined : <TabHeader tab={tab} face={face} tabs={tabs} />,
-				render: () => (
-					<ViewHostProvider value={host}>
-						<TabBody tab={tab} face={face} piece={piece} onPiece={tabs.pieceOf(key)} />
-					</ViewHostProvider>
-				),
-			},
-		];
+		return tab === undefined ? [] : [{ key, tab, ...faceOf(key, grid.tabs[key]!, focused) }];
 	});
+	const panes: Pane[] = shown.map(({ key, tab, face, piece }) => ({
+		id: key,
+		title: names.get(key) ?? t("loading"),
+		closable: true,
+		header: narrow ? undefined : <TabHeader tab={tab} face={face} tabs={tabs} slot={false} />,
+		render: () => (
+			<ViewHostProvider value={host}>
+				<TabBody tab={tab} face={face} piece={piece} onPiece={tabs.pieceOf(key)} />
+			</ViewHostProvider>
+		),
+	}));
 	return (
 		<div className={styles.tabs} data-admin-tabs={focused?.key ?? ""}>
-			{keys.map((key) => (
-				<TabName key={key} tabKey={key} onName={named} />
+			{shown.map(({ key, tab, face, piece, written }) => (
+				<TabFacts
+					key={key}
+					tabKey={key}
+					tab={tab}
+					face={face}
+					written={written}
+					piece={piece}
+					tabs={tabs}
+					onName={named}
+				/>
 			))}
-			{focused !== undefined && focused.face === undefined && focused.tab.kind !== "plugins" ? (
-				<ResolveFace focused={focused} tabs={tabs} />
-			) : null}
 			{narrow && focused !== undefined ? (
-				<TopBarSlot>
-					<TabHeader tab={focused.tab} face={focused.face} tabs={tabs} />
-				</TopBarSlot>
+				<TabHeader
+					tab={focused.tab}
+					face={faceOf(focused.key, grid.tabs[focused.key]!, focused).face}
+					tabs={tabs}
+					slot
+				/>
 			) : null}
 			{panes.length === 0 ? (
 				<Empty text={t("nothingOpen")} />
@@ -213,6 +233,30 @@ export function TabsArea({
 			)}
 		</div>
 	);
+}
+
+/**
+ * The face a tab shows and its piece: the focused tab's from the address (a key without a face asks for its last view,
+ * else the order's pick), an unfocused one's from its stored state.
+ */
+function faceOf(
+	key: string,
+	state: TabState,
+	focused: FocusedTab | undefined,
+): {
+	readonly face: TabFace | undefined;
+	readonly piece: readonly string[];
+	/** The face the address (or the stored state) names: `undefined` until written. */
+	readonly written: TabFace | undefined;
+} {
+	if (focused?.key !== key) {
+		const stored = storedFace(state);
+		return { ...stored, written: stored.face };
+	}
+	const written = focused.face;
+	if (written !== undefined || state.view === undefined) return { face: written, piece: focused.piece, written };
+	const piece = focused.piece.length > 0 ? focused.piece : state.piece;
+	return { face: { kind: "view", view: state.view }, piece, written };
 }
 
 /** What a tab shows: the Plugins tab, its target's Settings face, or its view (`face`'s, else the order's pick). */
@@ -274,42 +318,22 @@ function SettingsFace({ target }: { readonly target: Target }) {
 }
 
 /**
- * Writes the focused tab's face into the address in place once it is resolved: its stored face where the grid has
- * one, else the view order's pick inside a host (a denied target keeps none).
+ * A tab's header: View | Settings (a workspace or a thing) and View ▾ (more than one view); none while denied or with
+ * nothing to choose; with `slot`, in the top bar's slot (the phone's View sheet, "This tab").
  */
-function ResolveFace({ focused, tabs }: { readonly focused: FocusedTab; readonly tabs: AdminTabs }) {
-	const stored = tabs.grid.tabs[focused.key];
-	const target = focused.tab.kind === "plugins" ? undefined : focused.tab;
-	const pick = useViewOrder(target, { where: "tab" });
-	const face: TabFace | undefined = stored?.settings
-		? SETTINGS
-		: stored?.view !== undefined
-			? { kind: "view", view: stored.view }
-			: pick.kind === "view"
-				? { kind: "view", view: pick.shown.entry.view }
-				: pick.kind === "settings"
-					? SETTINGS
-					: undefined;
-	const restore = stored !== undefined && !stored.settings && stored.view !== undefined;
-	const piece = focused.piece.length > 0 || !restore ? focused.piece : stored.piece;
-	useEffect(() => {
-		if (face !== undefined) tabs.resolve(focused.tab, face, piece);
-	});
-	return null;
-}
-
-/** A tab's header: View | Settings (a workspace or a thing) and View ▾ (more than one view); none while denied. */
 function TabHeader({
 	tab,
 	face,
 	tabs,
+	slot,
 }: {
 	readonly tab: TabKey;
 	readonly face: TabFace | undefined;
 	readonly tabs: AdminTabs;
+	readonly slot: boolean;
 }) {
 	if (tab.kind === "plugins") return null;
-	return <TargetHeader target={tab} face={face} tabs={tabs} />;
+	return <TargetHeader target={tab} face={face} tabs={tabs} slot={slot} />;
 }
 
 /** A target's tab header (see `TabHeader`). */
@@ -317,10 +341,12 @@ function TargetHeader({
 	target,
 	face,
 	tabs,
+	slot,
 }: {
 	readonly target: Target;
 	readonly face: TabFace | undefined;
 	readonly tabs: AdminTabs;
+	readonly slot: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -330,7 +356,8 @@ function TargetHeader({
 	const views = choices.flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const hasSettings = choices.some((choice) => choice.kind === "settings");
 	const onSettings = face?.kind === "settings";
-	return (
+	if (!(hasSettings && views.length > 0) && views.length <= 1) return null;
+	const header = (
 		<Stack align="center" direction="row" gap="small" data-admin-tab-header={keyText(target)}>
 			{hasSettings && views.length > 0 ? (
 				<SegmentedControl.Root
@@ -381,31 +408,66 @@ function TargetHeader({
 			) : null}
 		</Stack>
 	);
+	return slot ? <TopBarSlot>{header}</TopBarSlot> : header;
 }
 
-/** Reports the tab `tabKey`'s title: its target's name, "Not available" while denied, "Plugins" for that tab. */
-function TabName({
+/**
+ * A tab's facts, for its title and its address: it reports the tab's title (its target's name; "Not available" while
+ * the tab's own admission denies it, so a denied tab names nothing; "Plugins" for that tab) and drops it when the tab
+ * goes; and it writes the face the tab shows in place once resolved (a key without one, an asked view no longer
+ * offered: the order's pick, with its piece only where it is the face's own).
+ */
+function TabFacts({
 	tabKey,
+	tab,
+	face,
+	written,
+	piece,
+	tabs,
 	onName,
 }: {
 	readonly tabKey: string;
-	readonly onName: (key: string, name: string) => void;
+	readonly tab: TabKey;
+	/** The face it shows, and the one its address or state names (`undefined`: none yet). */
+	readonly face: TabFace | undefined;
+	readonly written: TabFace | undefined;
+	readonly piece: readonly string[];
+	readonly tabs: AdminTabs;
+	readonly onName: (key: string, name: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
-	const tab = tabOf(tabKey);
-	const target = tab === undefined || tab.kind === "plugins" ? undefined : tab;
-	const rows = usePathRows(target);
+	const target = tab.kind === "plugins" ? undefined : tab;
+	const pick = useViewOrder(target, { where: "tab", asked: face?.kind === "view" ? face.view : undefined });
+	const rows = usePathRows(pick.kind === "loading" || pick.kind === "denied" ? undefined : target);
 	const name =
-		tab?.kind === "plugins"
+		tab.kind === "plugins"
 			? t("plugins")
-			: rows.kind === "denied"
+			: pick.kind === "denied"
 				? t("notAvailable")
 				: rows.kind === "ready"
 					? (rows.end ?? rows.rows.at(-1)?.name)
 					: undefined;
+	useEffect(() => onName(tabKey, name), [tabKey, name, onName]);
+	useEffect(() => () => onName(tabKey, undefined), [tabKey, onName]);
+	const resolved: TabFace | undefined =
+		target === undefined || face?.kind === "settings"
+			? face
+			: pick.kind === "view"
+				? { kind: "view", view: pick.shown.entry.view }
+				: pick.kind === "settings"
+					? SETTINGS
+					: face;
+	const changed = resolved !== undefined && !sameFace(resolved, written);
+	// The resolved face as text: what the write below depends on (the face objects are new at each render).
+	const view = resolved?.kind === "view" ? resolved.view : resolved === undefined ? "" : "~settings";
+	// Written once per resolved face (the address or the state names it then, and this settles); the piece stays where
+	// the face is the one shown or none was named (a key typed without one keeps what follows it), else the new face
+	// starts empty.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `view` is `resolved` as text; the piece is read as it was.
 	useEffect(() => {
-		if (name !== undefined) onName(tabKey, name);
-	}, [tabKey, name, onName]);
+		if (changed && resolved !== undefined)
+			tabs.resolve(tabKey, resolved, face === undefined || sameFace(face, resolved) ? piece : []);
+	}, [changed, tabKey, view]);
 	return null;
 }
 

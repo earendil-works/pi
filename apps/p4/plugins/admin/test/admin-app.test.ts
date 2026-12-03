@@ -1,6 +1,7 @@
 // Super Admin as a global app (admin-app.tsx): home shows it, `?app=admin.app` opens it on any path with its
-// `AppProps`, opened on a path it opens the path's nodes and the focus's tab with its face written in place, and on a
-// phone it shows one tree level or one tab at a time.
+// `AppProps`, the app switcher lists it under Apps (its pick keeping the path), opened on a path it opens the path's
+// nodes and the focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a
+// time.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -40,6 +41,24 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			await at(page, "/?app=admin.app");
 			await shows(page, "[data-admin-app='desktop']");
 		});
+	});
+
+	it("is listed in the app switcher under Apps, its pick keeping the path (desktop, dark)", async () => {
+		// Opus, ERNDL-1274 round 1, should 6: the switcher with Super Admin installed; a dark case.
+		await adminPage(
+			"anna",
+			{ viewport: DESKTOP, colorScheme: "dark" },
+			async (page, world) => {
+				await page.open(`/w/${world.pi}/${world.coding}`);
+				await press(page, "[data-switcher]");
+				await press(page, "[data-switcher-popup] [data-switcher-app='admin.app']");
+				await page.browser.wait(
+					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=admin.app"`,
+				);
+				await shows(page, "[data-admin-app='desktop']");
+			},
+			"switcher-dark-desktop",
+		);
 	});
 
 	it("opened on a path, opens the path's nodes and the focus's tab in place (desktop)", async () => {
