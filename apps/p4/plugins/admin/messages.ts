@@ -42,7 +42,8 @@ export const messages = defineMessages("admin", {
 		cancel: "Cancel",
 		make: "Make",
 		confirmDeleteWorkspace: (name: string) =>
-			`Delete “${name}”? It goes with everything in it: the workspaces and sessions below, and every thing linked only there, including ones you can't see. Things also linked elsewhere stay there. This can't be undone.`,
+			`Delete “${name}”? It goes with everything in it: the workspaces and sessions below, and every thing ` +
+			"linked only there, including ones you can't see. Things also linked elsewhere stay there. This can't be undone.",
 		confirmDeleteThing: (name: string) => `Delete “${name}”? This was its last place: it goes for everyone.`,
 		confirmRemoveThing: (name: string) => `Remove “${name}” from here? It stays where else it is linked.`,
 		removed: (name: string) => `“${name}” was removed from here.`,

@@ -1,15 +1,15 @@
 // Super Admin's tabs (target §21, "Super Admin"): one tab per target in the layout plugin's pane grid, keyed by the
 // target only, so View | Settings or another view keeps the tab. Each tab's face and the last piece of its view face
 // are its state in the stored grid (`useStoredGrid`: per person, device and the path Super Admin is opened on); the
-// focused tab's face and piece come from the address (Back and Forward render what the entry names) and its stored state
-// follows the address; an unfocused tab renders its stored piece. A click opens the target's tab or focuses it (a
+// focused tab's face and piece come from the address (Back and Forward render what the entry names) and its stored
+// state follows the address; an unfocused tab renders its stored piece. A click opens the target's tab or focuses it (a
 // history step); tabs close only by hand (a replace: no Back step). A tab shows its target's view by the view order
 // inside a host (never an app), through `HostedView`, or its Settings face, inside a `ViewHostProvider` whose
 // `openTarget` opens or focuses that target's tab; a target this reader may not open shows "Not available", naming
 // nothing (its title and close label too, by the tab's own admission). Each tab's face is written once resolved, in
-// place: a key without one, an asked view no longer offered, the order's pick (a denied target keeps its address).
-// Each tab's header has View | Settings and View ▾ (on a phone the top bar's View sheet, "This tab", only with a
-// choice to make).
+// place: a key without one, an asked view no longer offered, the order's pick (a denied target keeps its address). Each
+// tab's header has View | Settings and View ▾ (on a phone the top bar's View sheet, "This tab", only with a choice to
+// make).
 
 import { Button, EmptyState, Menu, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {

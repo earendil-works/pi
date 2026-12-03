@@ -1,8 +1,8 @@
 // Super Admin's actions (admin-actions.tsx): each shows exactly when its member is granted and its row allows it, and
 // calls its method: Rename, Archive and Restore (the row moving live), Delete with its confirm, Remove from here with a
-// `last_link` refusal asking again with Delete and the answer shown, New opening what it made in its tab (from a phone's
-// child row too), a fixed thing Rename only, Make group, Invite and Who may called, an archived tab Not available; right
-// click on a desktop, a long press's sheet on a phone.
+// `last_link` refusal asking again with Delete and the answer shown, New opening what it made in its tab (from a
+// phone's child row too), a fixed thing Rename only, Make group, Invite and Who may called, an archived tab Not
+// available; right click on a desktop, a long press's sheet on a phone.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,7 +10,11 @@ import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p
 import { adminPage, gone, press, shows } from "./admin-page.ts";
 
 /** The ids of the actions the open menu offers. */
-const OFFERED = `[...document.querySelectorAll("[data-admin-menu] [data-admin-action], [data-admin-context-menu] [data-admin-action], [data-admin-sheet] [data-admin-action]")].map((item) => item.dataset.adminAction)`;
+const OFFERED = `[...document.querySelectorAll([
+	"[data-admin-menu] [data-admin-action]",
+	"[data-admin-context-menu] [data-admin-action]",
+	"[data-admin-sheet] [data-admin-action]",
+].join())].map((item) => item.dataset.adminAction)`;
 
 /** Opens the ⋯ menu of the row holding `selector`. */
 async function menuOf(page: OpenedPage, selector: string): Promise<void> {
@@ -189,7 +193,8 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await press(page, `[data-admin-toggle='${world.family}']`);
 			await press(page, `[data-admin-fold='people.${world.family}']`);
 			await page.browser.wait(
-				`[...document.querySelectorAll("[data-admin-people='${world.family}'] [data-admin-party]")].some((p) => p.textContent === "Cousins")`,
+				`[...document.querySelectorAll("[data-admin-people='${world.family}'] [data-admin-party]")]
+					.some((p) => p.textContent === "Cousins")`,
 			);
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "invite");
@@ -223,7 +228,9 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await page.browser.evaluate(`(() => {
 				const node = document.querySelector("[data-admin-node='${world.coding}']");
 				const { x, y } = node.getBoundingClientRect();
-				node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x + 4, clientY: y + 4, button: 2 }));
+				node.dispatchEvent(new MouseEvent("contextmenu", {
+					bubbles: true, cancelable: true, clientX: x + 4, clientY: y + 4, button: 2,
+				}));
 			})()`);
 			await page.browser.wait(
 				`document.querySelectorAll("[data-admin-context-menu] [data-admin-action]").length > 0`,
@@ -240,7 +247,8 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				const before = await page.browser.evaluate<string>("location.href");
 				const { x, y } = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
-					const { x, y, width, height } = document.querySelector("[data-admin-node='${world.coding}']").getBoundingClientRect();
+					const node = document.querySelector("[data-admin-node='${world.coding}']");
+					const { x, y, width, height } = node.getBoundingClientRect();
 					return { x: x + width / 2, y: y + height / 2 };
 				})()`);
 				await page.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });

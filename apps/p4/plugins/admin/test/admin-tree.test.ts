@@ -1,10 +1,10 @@
-// Super Admin's tree (admin-tree.tsx): Pi at the top as the reader sees it, inert nodes named with no actions, nodes off
-// the reader's paths absent; an open node watches its children (a closed one holds nothing) and lists them live and by
-// name, then the Archived fold, the things (from above folded, the management listing's bare rows for a manager, fixed
-// things locked) and the People fold (Who is here's order, hidden marked; a guest sees only herself); the fold holding
-// the focused tab opens and marks it; a tab switch sorts no unchanged list; a closed Archived fold holds nothing; a
-// collapsed node's holds are released once the page's linger ends; a phone level archived while shown says Not
-// available; the phone's controls are 48 px targets.
+// Super Admin's tree (admin-tree.tsx): Pi at the top as the reader sees it, inert nodes named with no actions, nodes
+// off the reader's paths absent; an open node watches its children (a closed one holds nothing) and lists them live and
+// by name, then the Archived fold, the things (from above folded, the management listing's bare rows for a manager,
+// fixed things locked) and the People fold (Who is here's order, hidden marked; a guest sees only herself); the fold
+// holding the focused tab opens and marks it; a tab switch sorts no unchanged list; a closed Archived fold holds
+// nothing; a collapsed node's holds are released once the page's linger ends; a phone level archived while shown says
+// Not available; the phone's controls are 48 px targets.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,7 +16,8 @@ import { adminPage, at, gone, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The names of the nodes the content of workspace `id` lists, in order. */
 const childNames = (id: string) =>
-	`[...document.querySelectorAll("[data-admin-content='${id}'] > div > div > [data-admin-node]")].map((n) => n.textContent)`;
+	`[...document.querySelectorAll("[data-admin-content='${id}'] > div > div > [data-admin-node]")]
+		.map((n) => n.textContent)`;
 
 describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("lists a workspace's groups for the owner: things, from above folded, people (desktop)", async () => {
@@ -55,7 +56,8 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				// Pi inert: its row has no menu; and no Plugins node for a member.
 				assert.ok(
 					await page.browser.evaluate(
-						`document.querySelector("[data-admin-node='${world.pi}']").parentElement.querySelector("[data-admin-more]") === null`,
+						`document.querySelector("[data-admin-node='${world.pi}']")
+							.parentElement.querySelector("[data-admin-more]") === null`,
 					),
 					"an inert node has no menu",
 				);
@@ -73,7 +75,8 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await shows(page, `[data-admin-people='${world.deploy}'] [data-admin-party]`);
 			assert.deepEqual(
 				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-admin-people='${world.deploy}'] [data-admin-party]")].map((p) => p.textContent)`,
+					`[...document.querySelectorAll("[data-admin-people='${world.deploy}'] [data-admin-party]")]
+						.map((p) => p.textContent)`,
 				),
 				["kim"],
 			);
@@ -171,7 +174,9 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await page.open("/?app=admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await press(page, `[data-admin-fold='people.${world.coding}']`);
-			const rows = `[...document.querySelector("[data-admin-people='${world.coding}']").children].map((row) => row.firstElementChild.textContent + (row.querySelector("[data-admin-hidden]") === null ? "" : " (hidden)"))`;
+			const rows = `[...document.querySelector("[data-admin-people='${world.coding}']").children]
+				.map((row) => row.firstElementChild.textContent
+					+ (row.querySelector("[data-admin-hidden]") === null ? "" : " (hidden)"))`;
 			await page.browser.wait(`${rows}.length === 4`);
 			assert.deepEqual(
 				await page.browser.evaluate(rows),
@@ -273,7 +278,10 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await shows(page, `[data-admin-fold='people.${world.pi}']`);
 			await shows(page, `[data-admin-node='${world.family}']`);
 			const heights = await page.browser.evaluate<Record<string, number>>(
-				`Object.fromEntries(["[data-admin-fold]", "[data-admin-node='${world.family}']", "[data-admin-more]", "[data-admin-thing]"].map((s) => [s, document.querySelector(s).getBoundingClientRect().height]))`,
+				`Object.fromEntries(
+					["[data-admin-fold]", "[data-admin-node='${world.family}']", "[data-admin-more]", "[data-admin-thing]"]
+						.map((s) => [s, document.querySelector(s).getBoundingClientRect().height]),
+				)`,
 			);
 			// Astra, ERNDL-1274 round 1 recheck, should 18: the Plugins node and a tab's way back to the tree too.
 			const height = (selector: string) =>

@@ -2,8 +2,8 @@
 // everyone else, its `children` then only the branches toward the reader's presence), one component per node whose
 // hooks are the tree's whole data. An open node watches its `children` (expansion is page state; a closed node holds
 // nothing) and lists, each whole and live and sorted by name on the page, no counts anywhere: the workspaces right
-// below, the Archived fold (`useArchived`, paged, read only while open; Restore and Delete only), the things here (for a
-// Hide, Link or Manage ticks holder the management listing, bare rows marked) with those from above folded under From
+// below, the Archived fold (`useArchived`, paged, read only while open; Restore and Delete only), the things here (for
+// a Hide, Link or Manage ticks holder the management listing, bare rows marked) with those from above folded under From
 // above, and the People fold (target §14's order: named parties, then unnamed agents, hidden ones last; hidden marked).
 // Inert nodes are named, open toward presence, and offer no actions and no tab. Fixed things carry a lock. The nodes
 // the address opens (its path, the focused tab's path) are opened, the focused tab's row highlighted, and the fold

@@ -1,8 +1,9 @@
 // Super Admin, the global app `admin.app` (target §21, "Super Admin"): the whole tree on the left, what is opened on
-// the right in a pane grid, for any reader, at home or on any path. It gets `AppProps` (`root: null`; the path rows from
-// Pi to the focus, inert ancestors included; the focus; its piece, `adminRoute`). Opened on a path, the tree opens the
-// path's nodes and the focus's tab opens, its face written into the address in place. On a phone (below 48rem) it shows
-// one tree level per address (`w.<ws>~tree`) or the focused tab under the grid's chips, with a way back to the tree.
+// the right in a pane grid, for any reader, at home or on any path. It gets `AppProps` (`root: null`; the path rows
+// from Pi to the focus, inert ancestors included; the focus; its piece, `adminRoute`). Opened on a path, the tree opens
+// the path's nodes and the focus's tab opens, its face written into the address in place. On a phone (below 48rem) it
+// shows one tree level per address (`w.<ws>~tree`) or the focused tab under the grid's chips, with a way back to the
+// tree.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";

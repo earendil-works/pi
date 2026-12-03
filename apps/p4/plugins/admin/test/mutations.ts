@@ -75,8 +75,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274 round 1: a stored grid shows from the render that meets its key (never written over unread)",
 		file: "plugins/layout/grid-store.ts",
-		find: "(stored ?? options.initial), set, drop]",
-		replace: "options.initial, set, drop]",
+		find: "(meeting?.stored ?? options.initial)",
+		replace: "options.initial",
 		tests: [`${A}/test/admin-tabs.test.ts`],
 		fails: "a path's grid kept as stored",
 	},

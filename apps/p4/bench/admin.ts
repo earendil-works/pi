@@ -172,6 +172,8 @@ function openNodes(page: OpenedPage): Promise<number> {
 async function clearStorage(page: OpenedPage): Promise<void> {
 	await page.open("/?app=admin.app");
 	await page.browser.evaluate(
-		`Object.keys(localStorage).filter((key) => key.startsWith("p4.grid.")).forEach((key) => localStorage.removeItem(key))`,
+		`Object.keys(localStorage)
+			.filter((key) => key.startsWith("p4.grid."))
+			.forEach((key) => localStorage.removeItem(key))`,
 	);
 }

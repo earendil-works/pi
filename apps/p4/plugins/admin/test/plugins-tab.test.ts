@@ -1,7 +1,7 @@
-// The owner's Plugins tab (plugins-tab.tsx) on p4's real `control.plugins`: the Plugins node and tab for the owner only;
-// the top bar's Plugins chip opens the tab (a history step, Back returns); each plugin's state, Apply, and a failed
-// build's lines with the chip's "Apply failed" above every tab; anyone else gets "Not available" and never holds the
-// object.
+// The owner's Plugins tab (plugins-tab.tsx) on p4's real `control.plugins`: the Plugins node and tab for the owner
+// only; the top bar's Plugins chip opens the tab (a history step, Back returns); each plugin's state, Apply, and a
+// failed build's lines with the chip's "Apply failed" above every tab; anyone else gets "Not available" and never holds
+// the object.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

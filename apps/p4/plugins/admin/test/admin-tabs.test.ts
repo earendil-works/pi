@@ -1,11 +1,11 @@
-// Super Admin's tabs (admin-tabs.tsx): one tab per target, opened or focused by a click (a history step), closed by hand
-// (a replace); View | Settings keeps the tab and restores the view's piece; Back and Forward render the address's face;
-// reload restores the grid; an unfocused tab renders its stored piece and a push from it focuses it; a copied address
-// opens its focused tab for another reader present on its path; a target the reader may not open shows "Not
+// Super Admin's tabs (admin-tabs.tsx): one tab per target, opened or focused by a click (a history step), closed by
+// hand (a replace); View | Settings keeps the tab and restores the view's piece; Back and Forward render the address's
+// face; reload restores the grid; an unfocused tab renders its stored piece and a push from it focuses it; a copied
+// address opens its focused tab for another reader present on its path; a target the reader may not open shows "Not
 // available" naming nothing (its chip and close label too); a hosted part's `openTarget` opens that target's tab; a
-// path's saved grid survives Back to it; a face is resolved in place (View from a copied Settings face, an asked view no
-// longer offered); a tab the address named stays closed once closed; a closed tab's name goes with it; the phone's View
-// sheet holds the tab's View | Settings, and shows only with a choice.
+// path's saved grid survives Back to it; a face is resolved in place (View from a copied Settings face, an asked view
+// no longer offered); a tab the address named stays closed once closed; a closed tab's name goes with it; the phone's
+// View sheet holds the tab's View | Settings, and shows only with a choice.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -21,7 +21,11 @@ import { workspaceView } from "@earendil-works/p4/v1/web";
 const messages = defineMessages("wide-probe", { en: { wide: "Wide" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	workspaceView(self, { view: "wide-probe.wide", title: messages.message("wide"), View: () => <p data-wide-probe="" /> });
+	workspaceView(self, {
+		view: "wide-probe.wide",
+		title: messages.message("wide"),
+		View: () => <p data-wide-probe="" />,
+	});
 });
 `;
 const GONE = `import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n`;
@@ -268,7 +272,10 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			}
 			await press(page, "[data-admin-plugins-node]");
 			await shows(page, "[data-admin-plugins]");
-			const states = `Object.entries(JSON.parse(localStorage.getItem(${JSON.stringify(`p4.grid.${world.person.anna}.admin.home`)})).grid.tabs).filter(([key]) => key.startsWith("w.")).map(([, state]) => state.settings)`;
+			const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
+			const states = `Object.entries(JSON.parse(localStorage.getItem(${record})).grid.tabs)
+				.filter(([key]) => key.startsWith("w."))
+				.map(([, state]) => state.settings)`;
 			await writeFile(plugin, GONE);
 			await page.server.apply(context);
 			await page.browser.wait(`(${states}).every((settings) => settings)`);

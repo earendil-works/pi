@@ -16,7 +16,10 @@ export type AdminHost = {
 	run(call: (context: Context) => Promise<unknown>, done?: string): void;
 	/** The marks that follow the address and the last action (see `AdminMarks`). */
 	readonly marks: AdminMarks;
-	/** Whether the page is signed in as an owner (the Plugins node and tab are theirs only); `undefined` while it loads. */
+	/**
+	 * Whether the page is signed in as an owner (the Plugins node and tab are theirs only); `undefined` while the person
+	 * loads.
+	 */
 	readonly owner: boolean | undefined;
 	/** Whether the page shows its phone form (below 48rem of the viewport). */
 	readonly narrow: boolean;

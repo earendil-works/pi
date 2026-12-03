@@ -1,7 +1,7 @@
 // Super Admin's actions (target §21, "Super Admin": the action table): each in a node's ⋯ menu and right click on a
 // desktop, or a sheet on a long press (and its ⋯) on a phone. An action shows only when the reference has the member
-// its tick gives (`withTicks` on the node's `Workspace` reference, its parent's, or the row's own fields), so nothing is
-// offered and then refused. Confirms name no counts; a refusal shows as the server words it, at the top of the tree.
+// its tick gives (`withTicks` on the node's `Workspace` reference, its parent's, or the row's own fields), so nothing
+// is offered and then refused. Confirms name no counts; a refusal shows as the server words it, at the top of the tree.
 
 import { Button, ContextMenu, Field, IconButton, Input, Menu, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, type Reference, type ThingListRow, type Workspace, withTicks } from "@earendil-works/p4/v1";
