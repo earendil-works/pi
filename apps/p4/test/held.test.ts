@@ -5,7 +5,12 @@
 // other params hold apart; a reference that ended is left to its users and the next take holds anew; the store of a
 // host goes with its host; an ended reference (released, its host closed) leaves at once, a lingering one released and
 // another's live lease untouched; a hold the host refuses is a refusal: readers that come while one reads it share
-// it (one attempt, one fresh refusal), and once none reads it the next reader attempts anew (each episode fresh). In a
+// it (one attempt, one fresh refusal), and once none reads it the next reader attempts anew (each episode fresh). A
+// take's `follow` leaves with its hold (the reference goes live with the member); a reference follows the union of what
+// its takes named until it is released (a holder's give, a take naming nothing let go of nothing; a take naming more,
+// one `follow` for the union); lingering, it keeps following with no message, writes reaching it; a take within the
+// linger reads at once and sends nothing; a member a reader watched without naming it goes with the screen; released,
+// nothing is kept. In a
 // browser, on the base probe (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld`
 // share one object; both unmounted and mounted again within the linger, the page holds no new one; a reader moved
 // under another host never shows the first host's reference; two readers of one refused hold make one attempt and
@@ -13,16 +18,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	binaryCodec,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
 	int,
+	memoryLinkPair,
+	method,
 	type P4Principal,
 	remote,
 	Server,
 	str,
 	until,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
 import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/held.ts";
@@ -225,6 +234,157 @@ describe("held references", () => {
 			return new WeakRef(heldStoreOf(host));
 		})();
 		assert.ok(await collected([store]));
+	});
+});
+
+/** An object per `id` with followed members `shown` (a writable `set` changes) and `other`, and a plain `label`. */
+const Shown = remote("test.shown", {
+	version: 1,
+	params: { id: str() },
+	hostAddress: () => Server(),
+	state: { shown: whileFollowed(int()), other: whileFollowed(int()), label: str() },
+	methods: { set: method(int()) },
+});
+
+/** A page's host linked to a server serving `Shown`, and the kinds of the messages the page sent so far. */
+async function linked(t: { after(fn: () => unknown): void }) {
+	const server = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+	t.after(() => server.close(context));
+	const facet = defineFacet((served) =>
+		served.serve(Shown, ({ id }, _principal, self) => {
+			const value = self.writable(1);
+			return {
+				shown: self.derive([value], ([n]) => n),
+				other: constant(7),
+				label: constant(id),
+				set: async (next) => {
+					value.set(next);
+					return null;
+				},
+			};
+		}),
+	);
+	await server.load([{ name: "shown", facet }], context);
+	const page = createHost<P4Principal>({ onError: () => {} });
+	t.after(() => page.close(context));
+	await page.load([], context);
+	const [toPage, toServer] = memoryLinkPair();
+	const sent: string[] = [];
+	const up = toServer.send.bind(toServer);
+	toServer.send = (message: Uint8Array) => {
+		sent.push(binaryCodec.decode(message).kind);
+		return up(message);
+	};
+	server.accept(toPage, { principal: { kind: "person", id: "anna", name: "Anna" } }, context);
+	page.connect(toServer, { principal: { kind: "server" } }, context);
+	return { page, sent };
+}
+
+/** What a followed member nothing follows throws on a read. */
+const NOT_FOLLOWED = /a followed member has a value only while something follows it/;
+
+/** Lets the memory link's messages and the microtasks behind them run. */
+const transported = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+/** Takes `Shown { id: "x" }` from `store` following `follow`. */
+function takeShown(store: HeldStore, follow?: readonly ("shown" | "other")[]) {
+	const taken = store.take(Shown, { id: "x" }, "x", follow);
+	if (taken.kind !== "held") throw taken.error;
+	return taken;
+}
+
+describe("a hold's follow", () => {
+	it("leaves with its hold: the reference goes live with the member, one wave", async (t) => {
+		const { page, sent } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const before = sent.length;
+		const taken = takeShown(store, ["shown"]);
+		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
+		assert.equal(taken.ref.shown.value, 1, "live with the member");
+		assert.deepEqual(sent.slice(before, before + 2), ["hold", "follow"]);
+		assert.throws(() => taken.ref.other.value, NOT_FOLLOWED);
+		taken.give();
+	});
+
+	it("follows the union of what its takes named until it is released: a holder's give lets go of nothing", async (t) => {
+		const { page, sent } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const a = takeShown(store, ["shown"]);
+		await until(a.ref.state, (state) => state.kind === "live", within("x live", context));
+		const before = sent.length;
+		const b = takeShown(store, ["other"]);
+		assert.equal(a.ref, b.ref);
+		await transported();
+		const follows = () => sent.slice(before).filter((kind) => kind === "follow");
+		assert.deepEqual(follows(), ["follow"], "one follow for the union");
+		assert.deepEqual([a.ref.shown.value, a.ref.other.value], [1, 7]);
+		a.give();
+		await transported();
+		assert.deepEqual([b.ref.shown.value, b.ref.other.value], [1, 7]);
+		assert.deepEqual(follows(), ["follow"], "nothing let go");
+		b.give();
+	});
+
+	it("lingering, keeps following: no message, writes still reach it", async (t) => {
+		const { page, sent } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const taken = takeShown(store, ["shown"]);
+		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
+		taken.give();
+		await transported();
+		assert.deepEqual(
+			sent.filter((kind) => kind === "follow"),
+			["follow"],
+			"followed once, never let go",
+		);
+		await taken.ref.set(2, context);
+		await transported();
+		assert.equal(taken.ref.shown.value, 2, "the lingering reference follows writes");
+	});
+
+	it("taken within the linger by a holder naming nothing (another face): reads at once, sends nothing, lets go of nothing", async (t) => {
+		const { page, sent } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const first = takeShown(store, ["shown", "other"]);
+		await until(first.ref.state, (state) => state.kind === "live", within("x live", context));
+		first.give();
+		await transported();
+		const before = sent.length;
+		const face = takeShown(store);
+		assert.equal(face.ref.label.value, "x");
+		face.give();
+		const back = takeShown(store, ["shown"]);
+		assert.deepEqual([back.ref.shown.value, back.ref.other.value], [1, 7]);
+		await transported();
+		assert.deepEqual(sent.slice(before), [], "Back sends nothing");
+		back.give();
+	});
+
+	it("a member a reader watched without naming it goes with its screen", async (t) => {
+		const { page } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const taken = takeShown(store);
+		const watch = await taken.ref.shown.watch(context);
+		assert.equal(watch.value, 1);
+		void watch.stop();
+		taken.give();
+		await transported();
+		assert.throws(() => taken.ref.shown.value, NOT_FOLLOWED);
+	});
+
+	it("released past the linger, keeps nothing", async (t) => {
+		const { page, sent } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 50, cap: 4 });
+		const taken = takeShown(store, ["shown"]);
+		await until(taken.ref.state, (state) => state.kind === "live", within("x live", context));
+		taken.give();
+		await eventually(
+			() => taken.ref.state.value.kind,
+			(kind) => kind === "ended",
+		);
+		assert.equal(store.lingering, 0);
+		await transported();
+		assert.deepEqual(sent.slice(-1), ["release"], "its follows went with its release");
 	});
 });
 
