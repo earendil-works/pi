@@ -158,6 +158,7 @@ public abstract record PageReading
 				: null,
 			"bye" => Closed(fields) ? new PageMessage.Bye() : null,
 			"pointer" => ReadPointer(fields),
+			// The last of `Kinds`: route.
 			_ => IsRoute(fields) ? new PageMessage.Route() : null,
 		};
 		return read is null ? new Report($"a {kind} that does not fit the bridge") : new Take(read);

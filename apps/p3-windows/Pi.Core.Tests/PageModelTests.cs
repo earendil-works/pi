@@ -730,6 +730,25 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
+	public void ARecoveryTheDocumentsBridgeStartingAgainOvertookIsDropped() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 5: the document's scripts failed twice, then its bridge said bye and
+		// hello (an apply of the plugin) and got the current values; the recovery still signed in and navigated away.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("the document's"));
+		model.Message(Pi.ToString(), Message("bye"));
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
+		// Its own failures since still recover.
+		FailTwice(new InvalidOperationException("again"));
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked);
+	});
+
+	[TestMethod]
 	public void ANewDocumentsFailureReplacesTheRecoveryStillPendingForTheOneBefore() => TestThread.Run(thread =>
 	{
 		// Astra, the fixes' re-review of round 7: document A fails twice, B commits and fails twice before A's recovery

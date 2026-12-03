@@ -19,7 +19,10 @@ public sealed class TitlebarLayoutTests
 	TitlebarLayout layout = null!;
 
 	[TestInitialize]
-	public void Make() => layout = new TitlebarLayout(areas.Add, captions.Add);
+	public void Make() => layout = new TitlebarLayout(areas.Add, captions.Add, () => left++);
+
+	/// <summary>How many times the page was told the pointer left.</summary>
+	int left;
 
 	/// <summary>
 	/// A window 1100 DIPs wide at 150 %, its tall bar 72 physical pixels high, buttons 207 pixels wide.
@@ -131,17 +134,36 @@ public sealed class TitlebarLayoutTests
 	[TestMethod]
 	public void ANewMeasureTakesBackTheAnsweredPixelAtOnce()
 	{
-		// Astra, review of the migration, round 1: in full screen, or at a new scale, the pixel answered before stayed
-		// caption until the next look at the cursor.
-		foreach (var next in new[] { Windowed with { Bar = null }, Windowed with { RasterizationScale = 2 } })
+		// Astra, review of the migration, rounds 1 and 5: in full screen, or at a new scale, the pixel answered before
+		// stayed caption until the next look at the cursor; and after a new width the next look at the same point gave
+		// it back without the page answering anew.
+		var nexts = new[]
+		{
+			Windowed with { Bar = null }, Windowed with { RasterizationScale = 2 }, Windowed with { Width = 1000 },
+		};
+		foreach (var next in nexts)
 		{
 			Make();
+			left = 0;
 			layout.Measure(Windowed);
 			layout.Cover(false);
 			layout.Drag(layout.Pointer(new PhysicalPoint(600, 30)));
 			CollectionAssert.AreEqual(new[] { new PhysicalRect(600, 30, 1, 1) }, captions[^1]);
 			layout.Measure(next);
 			CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], next.ToString());
+			Assert.AreEqual(1, left, $"the page told the pointer left: {next}");
+			// The next look at the same pixel: the page's until it answers anew.
+			var again = layout.Pointer(new PhysicalPoint(600, 30));
+			CollectionAssert.AreEqual(Array.Empty<PhysicalRect>(), captions[^1], next.ToString());
+			if (again is null) continue;
+			layout.Drag(again);
+			CollectionAssert.AreEqual(new[] { new PhysicalRect(600, 30, 1, 1) }, captions[^1], next.ToString());
 		}
+		// A measure with no point given tells the page nothing.
+		Make();
+		left = 0;
+		layout.Measure(Windowed);
+		layout.Measure(Windowed with { Width = 1000 });
+		Assert.AreEqual(0, left);
 	}
 }

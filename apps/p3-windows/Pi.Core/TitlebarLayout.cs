@@ -33,7 +33,10 @@ public readonly record struct PhysicalPoint(int X, int Y);
 /// <summary>The window's safe areas, the pointer in its titlebar area and its caption.</summary>
 /// <param name="areasChanged">Takes safe areas that differ from those before.</param>
 /// <param name="captionChanged">Takes a caption that differs from the one before.</param>
-public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<PhysicalRect[]> captionChanged)
+/// <param name="pointerLeft">The point given to the page last is no more (a new measure): the page hears that the
+/// pointer left, so the next look gives it anew with a new number.</param>
+public sealed class TitlebarLayout(
+	Action<SafeAreas> areasChanged, Action<PhysicalRect[]> captionChanged, Action pointerLeft)
 {
 	/// <summary>What the safe areas were made from last.</summary>
 	WindowMeasure? measure;
@@ -68,10 +71,14 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 		bool changed = !areas.Equals(Areas);
 		if (changed) Areas = areas;
 		pixels = scale;
-		// The point given last was the cursor's in the titlebar area before (in full screen there is none): the next look
-		// gives it anew, and until the page answered it, it is the page's.
+		// The point given last, and the page's answer for it, were of the layout before (in full screen there is no
+		// titlebar area): the pointer leaves, the next look gives it anew, and until the page answered that, it is the
+		// page's (also a point the same in CSS pixels: a control may have moved there).
+		bool given = pointer is not null;
 		pointer = null;
+		drag = null;
 		MarkCaption();
+		if (given) pointerLeft();
 		if (changed) areasChanged(areas);
 	}
 

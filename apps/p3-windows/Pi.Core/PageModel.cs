@@ -124,12 +124,25 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	int documentsCounted;
 
 	/// <summary>
-	/// The sign-ins started and the documents counted when a failure asked the window to sign in again, until that
-	/// recovery ran (RecoverAsync): as long as no sign-in started after it and no new document counted since, it is
-	/// pending, also when a page came on screen meanwhile (the failure is not repaired by it). A new document is the
-	/// window's own fresh start: the recovery would navigate away from it.
+	/// How many handshakes the page started in this web view (its <c>hello</c> in the app's version): a bridge that
+	/// started again in the same document, answered with the current values.
 	/// </summary>
-	(int SignIns, int Documents)? recoveryPending;
+	int handshakes;
+
+	/// <summary>
+	/// What a failure that asked the window to sign in again happened in, until that recovery ran (RecoverAsync): as
+	/// long as no sign-in started after it, no new document counted since and, for a script's failure, the page started
+	/// no new handshake since, it is pending, also when a page came on screen meanwhile (the failure is not repaired by
+	/// that). A new document, or the page's bridge started again, is a fresh start: the recovery would navigate away
+	/// from it.
+	/// </summary>
+	FailureCause? recoveryPending;
+
+	/// <summary>
+	/// The sign-ins started and the documents counted when a call failed, and the page's handshakes then if a script
+	/// failed (a load that failed has none).
+	/// </summary>
+	readonly record struct FailureCause(int SignIns, int Documents, int? Handshakes);
 
 	/// <summary>The generation in which a failed script made the model ask the document again, if any.</summary>
 	int? askedAfterFailure;
@@ -257,6 +270,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		{
 			case PageReading.Take { Message: PageMessage.Hello hello }:
 				view.Follow(hello.Appearance);
+				handshakes++;
 				Handle(new WindowEvent.Hello());
 				break;
 			// Only from a document of the Pi committed since the sign-in: the one before it may still be there, after an
@@ -342,7 +356,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// document; a second failure signs in again.
 		if (askedAfterFailure == generation)
 		{
-			Failed(error);
+			Failed(error, handshakes);
 			return;
 		}
 		askedAfterFailure = generation;
@@ -364,38 +378,41 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	}
 
 	/// <summary>
-	/// A current call failed with <paramref name="error"/>: a browser gone retires the model, anything else signs in
-	/// again from the next turn (RecoverAsync). Failures while that sign-in has not started are its own cause's (several
+	/// A current call failed with <paramref name="error"/> (a script in the page's handshake numbered
+	/// <paramref name="handshake"/>, or a load: none): a browser gone retires the model, anything else signs in again
+	/// from the next turn (RecoverAsync). Failures while that sign-in has not started are its own cause's (several
 	/// scripts in flight, for the same sign-in and document).
 	/// </summary>
-	void Failed(Exception error)
+	void Failed(Exception error, int? handshake)
 	{
 		if (view.BrowserGone)
 		{
 			Retire();
 			return;
 		}
-		var cause = (signIns, documentsCounted);
+		var cause = new FailureCause(signIns, documentsCounted, handshake);
 		if (recoveryPending == cause) return;
 		recoveryPending = cause;
 		Watch(RecoverAsync(cause, error));
 	}
 
 	/// <summary>
-	/// Signs in again from the next turn for the failure <paramref name="error"/> of <paramref name="cause"/> (the
-	/// sign-ins started and the documents counted then): a failure the sign-in under way met (its owner link's load)
-	/// leaves it, and a sign-in under way would not start another. A sign-in that started meanwhile (the page's process
-	/// ended) is the recovery: no second one; so is a new document that counted meanwhile, and a later failure's
-	/// recovery replaces this one. Only a recovery that signs in spends the window's budget (RecoveryBudget): needed
+	/// Signs in again from the next turn for the failure <paramref name="error"/> of <paramref name="cause"/>: a failure
+	/// the sign-in under way met (its owner link's load) leaves it, and a sign-in under way would not start another. A
+	/// sign-in that started meanwhile (the page's process ended) is the recovery: no second one; so is a new document
+	/// that counted meanwhile, or, for a script, a handshake the page started again meanwhile (its bridge restarted and
+	/// got the current values), and a later failure's recovery replaces this
+	/// one. Only a recovery that signs in spends the window's budget (RecoveryBudget): needed
 	/// again before a page was shown, the app ends instead.
 	/// </summary>
-	async Task RecoverAsync((int SignIns, int Documents) cause, Exception error)
+	async Task RecoverAsync(FailureCause cause, Exception error)
 	{
 		await Task.Yield();
 		await signingIn;
 		if (Closed || recoveryPending != cause) return;
 		recoveryPending = null;
-		if (cause != (signIns, documentsCounted)) return;
+		if (cause.SignIns != signIns || cause.Documents != documentsCounted) return;
+		if (cause.Handshakes is { } then && then != handshakes) return;
 		if (!budget.Spend(new Recovery.SignInAgain()))
 		{
 			End(error);
@@ -479,7 +496,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		catch (Exception error)
 		{
 			// WebView2 refuses at once once its browser ended, maybe before it said so.
-			Failed(error);
+			Failed(error, null);
 		}
 	}
 

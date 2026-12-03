@@ -66,7 +66,7 @@ public sealed partial class PiWindow : Window
 		windowed.PreferredMinimumWidth = 480;
 		windowed.PreferredMinimumHeight = 360;
 		AppWindow.SetPresenter(windowed);
-		layout = new TitlebarLayout(areas => page?.Update(areas), MarkCaption);
+		layout = new TitlebarLayout(areas => page?.Update(areas), MarkCaption, () => page?.PointerAt(null));
 		Place();
 		ApplyTheme();
 		var messages = new WindowSubclass(this);

@@ -94,11 +94,15 @@ public sealed class ConformanceTests
 		ulong navigation = 1;
 		/// <summary>The bridge's hellos and values for the event under way, as the trace writes them.</summary>
 		readonly List<string> sent = [];
+		/// <summary>
+		/// Every script the bridge sent: each ran (a failed one would be a script the trace does not read).
+		/// </summary>
+		readonly List<Task> scripts = [];
 
 		/// <summary>The host at a trace's start: covered, nothing asked, the values measured.</summary>
 		public Host()
 		{
-			bridge = new WebViewBridge(Run, (_, _) => { });
+			bridge = new WebViewBridge(Run, (sent, _) => scripts.Add(sent));
 			bridge.Update(Values());
 			model = new PageModel(this, this, new RecoveryBudget(), TimeSpan.FromSeconds(1));
 			model.Measured();
@@ -138,6 +142,7 @@ public sealed class ConformanceTests
 					Assert.Fail($"an event the app does not know: {kind}");
 					break;
 			}
+			Assert.IsTrue(scripts.All(script => script.IsCompletedSuccessfully), "every script the bridge sent ran");
 			return [.. sent];
 		}
 

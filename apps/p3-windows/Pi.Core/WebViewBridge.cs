@@ -96,6 +96,7 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task, Func<bool
 		pointer = (ask, at);
 		if (waiting is not null && last == waitingPlace) return;
 		long place = ++places;
+		// Set before the place is sent, and its task kept after: with nothing in flight, the place runs inside `Send`.
 		waiting = place;
 		long sent = 0;
 		Send(
