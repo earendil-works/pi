@@ -92,7 +92,7 @@ public abstract record PageReading
 	/// <summary>
 	/// The longest length or position, in CSS pixels: a number past it is no length but a page's mistake.
 	/// </summary>
-	public const double MaxLength = 100_000;
+	const double MaxLength = 100_000;
 
 	/// <summary>The longest route key and title, in code points (as JSON Schema counts a text's length).</summary>
 	const int MaxKey = 2_048, MaxTitle = 256;
@@ -322,10 +322,10 @@ public static class HostBridge
 	public const int Version = 1;
 
 	/// <summary>The event the app dispatches in the page with each message (the bridge's <c>HOST_EVENT</c>).</summary>
-	public const string Event = "pi-host";
+	const string Event = "pi-host";
 
 	/// <summary>The capability the app speaks: the page answers its pointer in the titlebar area.</summary>
-	public const string Capability = "pointer";
+	const string Capability = "pointer";
 
 	/// <summary>
 	/// The script that gives the top-level document on <paramref name="origin"/> the app's <c>hello</c>:

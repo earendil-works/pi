@@ -4,17 +4,18 @@
 // the asking); each commit and each page hello in the app's version is answered with the app's hello, and the page
 // shown on a ready to the latest; a bye and a hello in another version cover and ask nothing; the page's appearance is
 // followed, its answers about the pointer handed on and the pointer given again after each hello, a message that does
-// not fit reported, a route dropped; a document a replaced navigation committed is asked again once the latest
+// not fit reported, a route dropped; a document a replaced navigation committed is the window's once the latest
 // navigation ended without a document of its own (a download), in either order of that end and the commit, and shown on
-// its answer, as is one an earlier sign-in's navigation commits, but an error page is not; a document cut off before it
-// said ready signs in once no navigation is under way, in either order of its failure and the end of a navigation away
-// from it, and a Pi gone again before a page was shown is asked for after the wait for a Pi; the page's messages are
-// taken from the Pi's origin only; only a person opens another app; a failed call into the web view is dropped for a
-// closed model or a document a commit or a sign-in replaced, retires the model once when the browser process ended
-// (before or after WebView2 said so), and otherwise signs in again; after the page's process ended the window signs in
-// again and loads at once; each recovery is made once until a page is shown, across web views, then the app ends; a
-// redirect is no new navigation. The work the model goes on with later runs on the test's own thread (TestThread), when
-// the test drains it.
+// its answer to the hello it was asked, also once the latest failed, or when it answered before; once the page ended
+// the handshake (a bye), nothing asks it again, not an adoption, a script missed nor a failure; as is one an earlier
+// sign-in's navigation commits, but an error page is not; a document cut off before it said ready signs in once no
+// navigation is under way, in either order of its failure and the end of a navigation away from it, and a Pi gone again
+// before a page was shown is asked for after the wait for a Pi; the page's messages are taken from the Pi's origin
+// only; only a person opens another app; a failed call into the web view is dropped for a closed model or a document a
+// commit or a sign-in replaced, retires the model once when the browser process ended (before or after WebView2 said
+// so), and otherwise signs in again; after the page's process ended the window signs in again and loads at once; each
+// recovery is made once until a page is shown, across web views, then the app ends; a redirect is no new navigation.
+// The work the model goes on with later runs on the test's own thread (TestThread), when the test drains it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -271,7 +272,7 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void ADocumentAReplacedNavigationLeftIsAskedAgainWhenTheLatestEndsWithoutADocumentInEitherOrder()
+	public void ADocumentAReplacedNavigationLeftIsShownWhenTheLatestEndsWithoutADocumentInEitherOrder()
 	{
 		// Astra, review round 1: navigation 1 commits while 2 is the latest, then 2 ends as a download; 1's document
 		// stayed covered for good at "loading: no document".
@@ -281,9 +282,11 @@ public sealed class PageModelTests
 		Assert.AreEqual(Loading(false, view.Sequence, navigating: true), model.State, "asked, not the window's");
 		long first = view.Sequence;
 		model.NavigationCompleted(2, unreachable: false);
-		Assert.AreEqual(Loading(true, first + 1), model.State, "asked anew with a hello");
+		// Adopted, its ask kept: nothing asked anew (Astra, review of the migration, round 4).
+		Assert.AreEqual(Loading(true, first), model.State, "the window's, its ask kept");
+		CollectionAssert.AreEqual(new[] { first }, view.Hellos);
 		model.NavigationCompleted(1, unreachable: false);
-		model.Message(Pi.ToString(), Ready(view.Sequence));
+		model.Message(Pi.ToString(), Ready(first));
 		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 
 		// The download's end first, then the replaced navigation's commit.
@@ -323,7 +326,7 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void AReplacedNavigationsDocumentIsAskedAgainWhenTheLatestFailsBeforeItsReady()
+	public void AReplacedNavigationsDocumentIsAdoptedWhenTheLatestFailsBeforeItsReady()
 	{
 		// Astra, review of the migration, round 3: the latest navigation failing as if the Pi were gone signed in again
 		// and navigated away from it.
@@ -332,7 +335,7 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: false, PiPage);
 		model.NavigationCompleted(2, unreachable: true);
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
-		Assert.AreEqual(2, view.Hellos.Count, "adopted and asked anew");
+		Assert.AreEqual(1, view.Hellos.Count, "adopted, its ask kept");
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
 	}
@@ -353,6 +356,30 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: false, "about:blank");
 		Assert.AreEqual(Loading(false, view.Sequence, navigating: true), model.State);
 	}
+
+	[TestMethod]
+	public void NothingAsksADocumentAgainOnceItSaidBye() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 4: adopting it at the latest navigation's end, a script it missed and a
+		// failure heard after its bye each sent a hello it never asked for.
+		SignInAndLoad();
+		view.Stamp = () => model.Sending;
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.ContentLoading(1, errorPage: false, PiPage);
+		model.ScriptFailed(new OperationCanceledException("aborted"), view.Asked[^1]);
+		model.Message(Pi.ToString(), Message("bye"));
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.AreEqual(Loading(true, null), model.State, "adopted, nothing asked");
+		model.ScriptFailed(new InvalidOperationException("a change after the bye"), model.Sending);
+		model.ScriptFailed(new InvalidOperationException("another"), model.Sending);
+		thread.Drain();
+		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos, "no hello since the commit's");
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
+		// Its bridge back (an apply of the plugin): its hello is answered, and the page shown on its ready.
+		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.AreEqual(new WindowState.Shown(Pi, false), model.State);
+	});
 
 	[TestMethod]
 	public void TheDocumentBeforeASignInIsNotShownByItsReady() => TestThread.Run(thread =>

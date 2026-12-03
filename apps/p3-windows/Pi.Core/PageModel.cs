@@ -149,6 +149,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>What a script sent now was sent to (PageHost hands it back with the script's failure).</summary>
 	public ScriptSent Sending => new(generation, navigationsStarted, Navigating, hellosSent);
 
+	/// <summary>
+	/// Whether a handshake with the document there stands: shown, or a <c>hello</c> asked whose <c>ready</c> counts.
+	/// </summary>
+	bool Handshaking => State is WindowState.Shown or WindowState.Loading { Asked: not null };
+
 	/// <summary>Whether a navigation away from the document there is under way.</summary>
 	bool Navigating =>
 		State is WindowState.Loading { Navigation: NavigationState.UnderWay } or WindowState.Shown { Navigating: true };
@@ -229,17 +234,15 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			SignIn(budget.Spend(new Recovery.PiGone()) ? TimeSpan.Zero : askAgain);
 			return;
 		}
-		// A replaced navigation's document stays: nothing else would ever ask it.
-		if (WindowStates.AsksAgain(State, navigations))
-		{
-			Handle(new WindowEvent.Adopted());
-		}
+		// A replaced navigation's document stays: it is the window's now.
+		if (WindowStates.Adopts(State, navigations)) Handle(new WindowEvent.Adopted());
 		// The document a script missed while the navigation was under way stays too: it gets a fresh `hello`, which
-		// spends nothing (the navigation aborted the script, nothing failed); only that `hello` failing counts.
-		else if (latest && missed == generation)
+		// spends nothing (the navigation aborted the script, nothing failed); only that `hello` failing counts. Not once
+		// the page ended the handshake (a `bye`, another version): nothing asks it then.
+		if (latest && missed == generation)
 		{
 			missed = null;
-			SendHello();
+			if (Handshaking) SendHello();
 		}
 	}
 
@@ -318,6 +321,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// carried the current values and gave the pointer again, and the page may have answered it since; its own
 		// failure counts), whatever navigation came between.
 		if (sent.Hellos < hellosSent) return;
+		// The page ended the handshake since (a `bye`, another version) or none began: nothing to ask again.
+		if (!Handshaking) return;
 		// WebView2 aborts a script when a navigation starts or while one is under way: the commit that comes asks its own
 		// document; a navigation that ends without one leaves this document, which is asked again then, or now if it
 		// ended before the failure came (one under way when the script was sent, or started since). Either way a fresh

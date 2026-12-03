@@ -30,16 +30,20 @@
 // - The page is given the pointer again after each `hello` the app sends and at each `bye` (`WindowEffect.GiveAgain`),
 //   its answers before forgotten.
 //
-// Trust: the document there is the window's (`Loading.Counts`) when the latest navigation started in this sign-in
-// committed it and it is no error page (WebView2's never says ready), when another navigation (a replaced one, or one
-// an earlier sign-in started) committed it where the latest ended without a document of its own (at its commit, or at
-// that end: `WindowEvent.Adopted`), or once it answered the latest `hello` with `ready`, kept while the latest
-// navigation is under way (ERNDL-1474, section 4; only a document of the Pi committed since the sign-in is heard: no
-// error page, nor the document before the sign-in, PageModel). The latest navigation failing as if the Pi were gone
-// signs in again only when no document of the Pi is there (the owner link's load failed, an error page); a navigation
-// another replaced is not the one whose end counts (`NavigationIds`), except that its failure cuts off the document it
-// committed (`LostThePi`). A Pi that went away, or a web view whose process ended, starts over at SigningIn: the
-// document it showed is trusted no more: its `ready` counts for nothing until a document commits since.
+// Trust. A document of the Pi is one on its origin, no error page and no `about:` page, committed since the sign-in;
+// only its `ready` is heard (PageModel). It is the window's (`Loading.Counts`):
+//
+// - when the latest navigation of this sign-in committed it;
+// - when another navigation (a replaced one, or one an earlier sign-in started) committed it where the latest ended
+//   without a document of its own: at its commit, or at that end (`WindowEvent.Adopted`);
+// - once it answered the latest `hello` with `ready`, kept while the latest navigation is under way (ERNDL-1474,
+//   section 4).
+//
+// The latest navigation failing as if the Pi were gone signs in again only when no document of the Pi is there (the
+// owner link's load failed, an error page). A navigation another replaced is not the one whose end counts
+// (`NavigationIds`), except that its failure cuts off the document it committed (`LostThePi`). A Pi that went away, or
+// a web view whose process ended, starts over at SigningIn: the document it showed is trusted no more, and its `ready`
+// counts for nothing until a document commits since.
 namespace Pi.Core;
 
 /// <summary>What the window shows.</summary>
@@ -154,7 +158,7 @@ public abstract record WindowEvent
 
 	/// <summary>
 	/// The latest navigation ended without a document of its own, and the document a replaced navigation committed
-	/// there becomes the window's (<see cref="WindowStates.AsksAgain"/>).
+	/// there becomes the window's (<see cref="WindowStates.Adopts"/>).
 	/// </summary>
 	public sealed record Adopted : WindowEvent;
 
@@ -236,13 +240,13 @@ public static class WindowStates
 				WindowState.Shown shown => shown with { Navigating = false },
 				_ => state,
 			}, []),
-			WindowEvent.Adopted => state switch
+			WindowEvent.Adopted => (state switch
 			{
-				// Asked anew: the document may have answered the commit's `hello` while it was not the window's.
+				// What was asked stays asked, also nothing (a `bye`): its `ready` counts whenever it comes.
 				WindowState.Loading { Counts: false, Navigation: NavigationState.None } loading =>
-					(loading with { Counts = true, Asked = null }, [new WindowEffect.Hello()]),
-				_ => (state, []),
-			},
+					loading with { Counts = true },
+				_ => state,
+			}, []),
 			WindowEvent.Hello => Cover(state, new WindowEffect.Hello()),
 			WindowEvent.ForeignHello or WindowEvent.Bye => Cover(state, new WindowEffect.GiveAgain()),
 			WindowEvent.Ready ready => (Ready(state, ready.Sequence), []),
@@ -260,7 +264,7 @@ public static class WindowStates
 	/// Whether the window lost its Pi after a navigation ended, in <paramref name="state"/>, and signs in again: covered
 	/// with no navigation under way, and either no document of the Pi is there (the owner link's load failed with no
 	/// commit, or WebView2's error page committed: not <see cref="NavigationIds.DocumentAskable"/>; another navigation's
-	/// document there is adopted and asked instead, <see cref="AsksAgain"/>) and the latest navigation failed as if the
+	/// document there is adopted instead, <see cref="Adopts"/>) and the latest navigation failed as if the
 	/// Pi were gone (<see cref="NavigationIds.LatestUnreachable"/>), or the document there was cut off before it was
 	/// shown (<see cref="NavigationIds.DocumentCutOff"/>), in whichever order its failure and the end of a navigation
 	/// away from it came. A navigation that ends in a download commits nothing and leaves the window's
@@ -274,12 +278,13 @@ public static class WindowStates
 	/// <summary>
 	/// Whether the window adopts the document there (<see cref="WindowEvent.Adopted"/>), in <paramref name="state"/>
 	/// after a navigation's end: covered with no navigation under way and the document there not the window's (the
-	/// latest navigation ended without a document of its own), the document one that can be asked
-	/// (<see cref="NavigationIds.DocumentAskable"/>: committed since the sign-in, no error page, by a navigation other
-	/// than the latest before the latest ended; one that commits after is the window's at its commit, PageModel). Else
-	/// nothing would ever show it.
+	/// latest navigation ended without a document of its own), the document one of the Pi
+	/// (<see cref="NavigationIds.DocumentAskable"/>: committed since the sign-in, by a navigation other than the latest
+	/// before the latest ended; one that commits after is the window's at its commit, PageModel). It is the window's
+	/// fresh start then: a recovery the document before still had pending goes nowhere (PageModel). Its <c>ready</c> to
+	/// the latest <c>hello</c>, before or after, shows it; nothing is asked anew.
 	/// </summary>
-	public static bool AsksAgain(WindowState state, NavigationIds navigations) =>
+	public static bool Adopts(WindowState state, NavigationIds navigations) =>
 		state is WindowState.Loading { Counts: false, Navigation: NavigationState.None } &&
 		navigations.DocumentAskable;
 
@@ -307,9 +312,9 @@ public static class WindowStates
 			WindowState.Shown shown => (
 				new WindowState.Loading(shown.Origin, counts, null, Navigation(shown.Navigating)),
 				[new WindowEffect.Hello()]),
-			// The document of a sign-in given up, or of none yet (an `about:` page): the window is signing in anew, and
-			// the bridge sends nothing (no values, or no Pi trusted).
-			_ => (state, [new WindowEffect.GiveAgain()]),
+			// The document of a sign-in given up, or of none yet (an `about:` page): the window is signing in anew or
+			// measuring, covered; nothing is asked until the owner link's document commits.
+			_ => (state, []),
 		};
 	}
 

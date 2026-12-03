@@ -17,8 +17,10 @@ public sealed class WebViewBridgeTests
 	static readonly SafeAreas Values = SafeAreas.Measure(1000, new CaptionBar(48, 0, 138));
 	static readonly SafeAreas Wider = SafeAreas.Measure(1100, new CaptionBar(48, 0, 138));
 
-	/// <summary>The scripts run so far, as kind and number, and the run of each, to finish as the test says.</summary>
-	readonly List<(string Sent, TaskCompletionSource Done)> runs = [];
+	/// <summary>
+	/// The scripts run so far, as kind and number and as written, and the run of each, to finish as the test says.
+	/// </summary>
+	readonly List<(string Sent, string Script, TaskCompletionSource Done)> runs = [];
 	readonly List<Task> observed = [];
 	WebViewBridge bridge = null!;
 
@@ -27,12 +29,19 @@ public sealed class WebViewBridgeTests
 		script =>
 		{
 			var done = new TaskCompletionSource();
-			runs.Add((Scripts.Sent(script), done));
+			runs.Add((Scripts.Sent(script), script, done));
 			return done.Task;
 		},
 		observed.Add);
 
 	string[] Ran => [.. runs.Select(run => run.Sent)];
+
+	/// <summary>The point the <paramref name="run"/>-th script run gave, as JSON.</summary>
+	string At(int run)
+	{
+		using var detail = Scripts.Split(runs[run].Script).Detail;
+		return detail.RootElement.GetProperty("at").GetRawText();
+	}
 
 	/// <summary>Values in place and the Pi trusted: numbers to give.</summary>
 	void SignIn()
@@ -80,6 +89,7 @@ public sealed class WebViewBridgeTests
 		runs[1].Done.SetResult();
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1", "hello 1", "pointer 4" }, Ran);
+		Assert.AreEqual("null", At(2), "pointer 4's own point");
 		runs[2].Done.SetException(new OperationCanceledException("aborted"));
 		thread.Drain();
 		// A pointer that failed lets the next go all the same.
@@ -116,6 +126,23 @@ public sealed class WebViewBridgeTests
 		runs[0].Done.SetResult();
 		thread.Drain();
 		CollectionAssert.AreEqual(new[] { "pointer 1", "pointer 100" }, Ran);
+		Assert.AreEqual("""{"x":100,"y":10}""", At(1), "pointer 100's own point");
+	});
+
+	[TestMethod]
+	public void APointerThatFailedAfterANewerOneWasGivenFailsNoOne() => TestThread.Run(thread =>
+	{
+		// Astra, review of the migration, round 4: such failures asked the page again and then signed in again.
+		SignIn();
+		bridge.Pointer(1, new CssPoint(10, 10));
+		bridge.Pointer(2, new CssPoint(11, 10));
+		runs[0].Done.SetException(new OperationCanceledException("aborted"));
+		thread.Drain();
+		Assert.IsTrue(observed[0].IsCompletedSuccessfully, "pointer 1: 2 replaced it");
+		// The latest one's failure is the page's.
+		runs[1].Done.SetException(new OperationCanceledException("aborted"));
+		thread.Drain();
+		Assert.IsFalse(observed[1].IsCompletedSuccessfully, "pointer 2: the latest");
 	});
 
 	[TestMethod]

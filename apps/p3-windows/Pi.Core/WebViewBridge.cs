@@ -4,11 +4,15 @@
 // starts again for this web view, also not at a sign-in, so a number of the document before never counts for the next.
 // Each new document is asked for `ready` with the app's `hello` (`Hello`): the current values with a new number, taken
 // first (`TakeNumber`) so the window's model has counted the `hello` before its script is sent and observed (what a
-// script's failure was sent to: PageModel's `Sending`). A change goes to the document there now as `values`. The
-// pointer in the titlebar area goes as `pointer`, in its place among the messages; one place waits at a time, which a
-// newer pointer takes over while nothing was sent behind it (else the newer one takes a place at the end and the one
-// before goes nowhere): the latest pointer once the one before was run, in order with the rest, and no more work
-// waiting than one place however fast the pointer moves.
+// script's failure was sent to: PageModel's `Sending`). A change goes to the document there now as `values`.
+//
+// The pointer in the titlebar area goes as `pointer`, in its place among the messages:
+//
+// - One pointer's place waits in the queue at a time, however fast the pointer moves.
+// - A newer pointer takes that place over while nothing was sent behind it.
+// - Else the newer pointer takes a place at the end, and the one before goes nowhere when its turn comes.
+//
+// So the latest pointer goes once the one before was run, in order with the other messages.
 //
 // The scripts go out one after the other, in the order sent: each is run once the one before was (WebView2 promises
 // no order between scripts in flight), so a pointer given again after a `hello` reaches the page after it, and the page
@@ -92,36 +96,42 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 		if (waiting is not null && last == waitingPlace) return;
 		long place = ++places;
 		waiting = place;
-		Send(() =>
-		{
-			if (waiting != place) return null;
-			waiting = null;
-			return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
-		});
+		long sent = 0;
+		Send(
+			() =>
+			{
+				if (waiting != place) return null;
+				waiting = null;
+				sent = pointer.Ask;
+				return HostBridge.Pointer(pointer.Ask, pointer.At, trusted);
+			},
+			// A pointer a newer one replaced while it ran: its failure leaves the page missing nothing it needs.
+			() => pointer.Ask == sent);
 		waitingPlace = last;
 	}
 
 	/// <summary>
 	/// Sends <paramref name="source"/> to the document there once the script before it was run; observed.
 	/// </summary>
-	void Send(string source) => Send(() => source);
+	void Send(string source) => Send(() => source, () => true);
 
 	/// <summary>
 	/// Sends the script <paramref name="source"/> makes, when its turn comes (none: nothing), to the document there once
-	/// the script before it was run; observed.
+	/// the script before it was run; observed, its failure as a failure while <paramref name="counts"/> holds then.
 	/// </summary>
-	void Send(Func<string?> source)
+	void Send(Func<string?> source, Func<bool> counts)
 	{
-		var sent = RunAfterAsync(last, source, connection);
+		var sent = RunAfterAsync(last, source, counts, connection);
 		last = sent;
 		script(sent);
 	}
 
 	/// <summary>
 	/// Runs the script <paramref name="source"/> makes once <paramref name="before"/> was run, whether it failed or not,
-	/// if the Pi trusted is still the one of <paramref name="sentIn"/>.
+	/// if the Pi trusted is still the one of <paramref name="sentIn"/>; fails as it did while <paramref name="counts"/>
+	/// holds.
 	/// </summary>
-	async Task RunAfterAsync(Task before, Func<string?> source, int sentIn)
+	async Task RunAfterAsync(Task before, Func<string?> source, Func<bool> counts, int sentIn)
 	{
 		try
 		{
@@ -132,7 +142,14 @@ public sealed class WebViewBridge(Func<string, Task> run, Action<Task> script)
 			// Observed with its own script.
 		}
 		if (sentIn != connection || source() is not { } made) return;
-		// WebView2 may refuse at once (a closed web view): the same failure as a task's.
-		await run(made);
+		try
+		{
+			// WebView2 may refuse at once (a closed web view): the same failure as a task's.
+			await run(made);
+		}
+		catch (Exception) when (!counts())
+		{
+			// No one's failure.
+		}
 	}
 }

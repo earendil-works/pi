@@ -69,7 +69,7 @@ sealed class PageHost : IPageView
 		this.events = events;
 		this.prepare = prepare;
 		key = channel.Key;
-		pointer = new PagePointer((ask, at) => bridge?.Pointer(ask, at), at => events.Drag(at));
+		pointer = new PagePointer((ask, at) => bridge?.Pointer(ask, at), events.Drag);
 		model = new PageModel(channel, this, budget, TimeSpan.FromSeconds(1));
 	}
 

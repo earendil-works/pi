@@ -72,7 +72,12 @@ public sealed partial class PiWindow : Window
 		var messages = new WindowSubclass(this);
 		FirstFrame.Paint(this, messages, PageColor);
 		FullScreenKey.Attach(this, messages, ToggleFullScreen);
-		CursorWatch.Start(this, messages.Window, cursor => page?.PointerAt(layout.Pointer(cursor)));
+		CursorWatch.Start(this, messages.Window, cursor =>
+		{
+			var at = layout.Pointer(cursor);
+			page?.PointerAt(at);
+			return at is not null;
+		});
 		Root.Loaded += OnLoaded;
 		Root.SizeChanged += OnSizeChanged;
 		Root.ActualThemeChanged += OnThemeChanged;

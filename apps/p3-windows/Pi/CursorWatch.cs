@@ -1,14 +1,18 @@
 // Where the cursor is over the window, for the pointer the page hears of in the titlebar area (PagePointer and
 // TitlebarLayout in Pi.Core; ERNDL-1474, section 6). The window gets no mouse message while the cursor is over the
 // page: WebView2's own input window takes them (and the caption, Windows' drag region, takes those over it), so the
-// window asks Windows where the cursor is instead: every frame (16 ms) while the cursor is over the window, every 100
-// ms otherwise (also while the window is minimized), until the window closes. The cursor counts as over the window only
+// window asks Windows where the cursor is instead: every frame (16 ms) while the cursor is in the titlebar area, every
+// 100 ms otherwise (also while the window is minimized), until the window closes. Measured in the VM (Parallels, a
+// Debug build), the app's own CPU at rest: 0.3 % of a core with the cursor away; every frame over the whole window cost
+// 1 %, hence the frames only where the page hears of the pointer. A press within 100 ms of the cursor entering the bar
+// goes to the page, as one while it moves does. The cursor counts as over the window only
 // where the window is the one under it (not another window in front of it), in physical pixels of its client area. A
 // failure in a tick ends the app (App.End), as work queued on the dispatcher does.
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Pi.Core;
+using Windows.Foundation;
 
 namespace Pi;
 
@@ -19,24 +23,29 @@ static partial class CursorWatch
 
 	/// <summary>
 	/// Tells <paramref name="moved"/> the cursor's pixel in <paramref name="window"/>'s client area (its handle
-	/// <paramref name="hwnd"/>; none: not over it) on each look, until the window closes.
+	/// <paramref name="hwnd"/>; none: not over it) on each look, until the window closes; it says whether to look again
+	/// in a frame (the cursor is in the titlebar area).
 	/// </summary>
-	public static void Start(Window window, nint hwnd, Action<PhysicalPoint?> moved)
+	public static void Start(Window window, nint hwnd, Func<PhysicalPoint?, bool> moved)
 	{
 		var timer = window.DispatcherQueue.CreateTimer();
 		timer.Interval = Away;
-		timer.Tick += (_, _) => Tick(timer, hwnd, moved);
+		TypedEventHandler<DispatcherQueueTimer, object> tick = (_, _) => Tick(timer, hwnd, moved);
+		timer.Tick += tick;
 		timer.Start();
-		window.Closed += (_, _) => timer.Stop();
+		window.Closed += (_, _) =>
+		{
+			timer.Stop();
+			// The timer holds what it calls until its handler goes.
+			timer.Tick -= tick;
+		};
 	}
 
-	static void Tick(DispatcherQueueTimer timer, nint window, Action<PhysicalPoint?> moved)
+	static void Tick(DispatcherQueueTimer timer, nint window, Func<PhysicalPoint?, bool> moved)
 	{
 		try
 		{
-			var cursor = Look(window);
-			moved(cursor);
-			var next = cursor is null ? Away : Frame;
+			var next = moved(Look(window)) ? Frame : Away;
 			if (timer.Interval != next) timer.Interval = next;
 		}
 		catch (Exception error)

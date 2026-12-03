@@ -8,10 +8,10 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 **For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
 `stand-in.js` from `apps/p3/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
 folder by the build), answered by `Pi/StandInChannel.cs`. The page is p3's real page bridge in a small page: a top bar
-marked for dragging with a control in it, and the values it applied. Remote Pis come first
-(owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its
-Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command
-channel to be safe on Windows (ERNDL-1059).
+marked for dragging with a control in it, and the values it applied. Remote Pis come first (owner, 2026-12-01): the
+channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its Windows part ERNDL-1227;
+`IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command channel to be safe on
+Windows (ERNDL-1059).
 
 ## Build, run and test from a Mac
 
@@ -34,15 +34,14 @@ tools/vm input hittest 400,24 70,24   # by hand: what Windows answers there (cap
 ```
 
 `tools/vm sync` also copies the fixture's files the projects take (the stand-in, `conformance.json`) to
-`C:\dev\p3\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments
-lists everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both
-do). SSH commands run in Windows' service session, where windows are invisible, so the app and the UI tests start in the
-signed-in user's session through a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened
-by WebView2's own environment variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the
-app, and reached through an SSH tunnel; any process in the VM can reach that port, which is harmless with the stand-in
-but gives it the owner's page once the window shows a real Pi (ERNDL-1227). Under QEMU, WebView2 renders on the CPU, so
-numbers need Parallels (with its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the
-window's first frames come late.
+`C:\dev\p3\plugins\host-bridge\test\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
+everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both do). SSH commands run in Windows'
+service session, where windows are invisible, so the app and the UI tests start in the signed-in user's session through
+a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened by WebView2's own environment
+variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the app, and reached through an SSH
+tunnel; any process in the VM can reach that port, which is harmless with the stand-in but gives it the owner's page
+once the window shows a real Pi (ERNDL-1227). Under QEMU, WebView2 renders on the CPU, so numbers need Parallels (with
+its GPU) or a PC; the flash test, though, catches more without a GPU (QEMU), where the window's first frames come late.
 
 On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64 -p:Platform=x64`, `dotnet test
 Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests` on the desktop (`tools/vm` passes
@@ -110,10 +109,11 @@ check` does not cover C#.
   `ready` and that number (or a later one), so the window shows no page when that never comes (a page without the host
   bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since). The fallback
   screen is ERNDL-1185 (on ERNDL-1474's section 5: ERNDL-1214).
-- The window learns where the pointer is by asking Windows (every frame while the cursor is over the window, every
-  100 ms otherwise): WebView2 gives it no mouse message over the page (measured). The window drags only from the pixel
-  the pointer rests on once the page answered it free, so a press while the pointer moves goes to the page (ERNDL-1474,
-  section 6).
+- The window learns where the pointer is by asking Windows (every frame while the cursor is in the titlebar area,
+  every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). At rest that costs the app 0.3 %
+  of a core (measured in the VM; every frame over the whole window cost 1 %). The window drags only from the pixel the
+  pointer rests on once the page answered it free, so a press while the pointer moves goes to the page (ERNDL-1474,
+  section 6), as does one within 100 ms of the cursor entering the bar.
 - The flash test reads the screen about every 25 to 40 ms, so a flash of a single frame can pass it; it catches the
   flashes the window had before `FirstFrame.cs` (in the VM without a GPU, in most runs), and Chromium's empty canvas
   that showed when the page said it was ready right after its paint, before WebView2 presented it (with a GPU, 2 of 20

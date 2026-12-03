@@ -6,7 +6,7 @@
 // with nothing asked shows nothing; a ready during a navigation away is kept and shows the document when the latest
 // navigation ends without a commit, also when another replaced the first; a page hello covers and has the app say hello
 // again, a hello in another version and a bye cover and ask nothing (both drop what was asked and a ready kept); a
-// document a replaced navigation left there becomes the window's, asked anew, once no navigation is under way; the
+// document a replaced navigation left there becomes the window's, its ask kept, once no navigation is under way; the
 // window lost its Pi, and signs in again, once no navigation is under way, when the latest navigation failed as if the
 // Pi were gone and left no document of the window's, or when the document there was cut off before it was shown; a
 // download does not itself sign in; each reachable state's debug string and progress indicator, in the macOS app's
@@ -122,7 +122,7 @@ public sealed class WindowStateTests
 		foreach (var state in states) AssertNext(state, new WindowEvent.Committed(true), Loading(true, null), Hello);
 		// The document of a sign-in given up, or an `about:` page before the sign-in answered: the window keeps signing
 		// in, and nothing is asked.
-		foreach (var state in BeforeADocument) AssertNext(state, new WindowEvent.Committed(true), state, Again);
+		foreach (var state in BeforeADocument) AssertNext(state, new WindowEvent.Committed(true), state, Nothing);
 	}
 
 	[TestMethod]
@@ -137,7 +137,7 @@ public sealed class WindowStateTests
 		AssertNext(Shown(), commit, Loading(false, null), Hello);
 		AssertNext(Loading(true, 4), commit, Loading(false, null), Hello);
 		AssertNext(Loading(false, null, navigating: true), commit, Loading(false, null, navigating: true), Hello);
-		foreach (var state in BeforeADocument) AssertNext(state, commit, state, Again);
+		foreach (var state in BeforeADocument) AssertNext(state, commit, state, Nothing);
 		foreach (var (state, _, _) in Table) AssertNext(state, Replaced, state, Nothing);
 	}
 
@@ -270,12 +270,13 @@ public sealed class WindowStateTests
 	}
 
 	[TestMethod]
-	public void ADocumentAReplacedNavigationLeftIsAdoptedAndAskedAnewOnceNoNavigationIsUnderWay()
+	public void ADocumentAReplacedNavigationLeftIsAdoptedOnceNoNavigationIsUnderWayItsAskKept()
 	{
 		var adopted = new WindowEvent.Adopted();
-		AssertNext(Loading(false, null), adopted, Loading(true, null), Hello);
-		// What it answered while it was not the window's counts for nothing: it is asked anew.
-		AssertNext(Loading(false, 3), adopted, Loading(true, null), Hello);
+		// What was asked stays asked, also nothing after a bye: adopting reopens no handshake the page ended (Astra,
+		// review of the migration, round 4).
+		AssertNext(Loading(false, null), adopted, Loading(true, null), Nothing);
+		AssertNext(Loading(false, 3), adopted, Loading(true, 3), Nothing);
 		// Anywhere else nothing changes: a navigation under way decides, the window's document is its own already.
 		WindowState[] others = [.. Table.Select(row => row.State).Where(state =>
 			state is not WindowState.Loading { Counts: false, Navigation: NavigationState.None })];
@@ -286,13 +287,13 @@ public sealed class WindowStateTests
 		askable.Started(1);
 		askable.Started(2);
 		askable.Committed(1, piDocument: true);
-		Assert.IsTrue(WindowStates.AsksAgain(Loading(false, null), askable));
-		Assert.IsTrue(WindowStates.AsksAgain(Loading(false, 3), askable));
-		Assert.IsFalse(WindowStates.AsksAgain(Loading(false, null, navigating: true), askable));
-		Assert.IsFalse(WindowStates.AsksAgain(Loading(true, 4), askable));
-		Assert.IsFalse(WindowStates.AsksAgain(Shown(), askable));
-		foreach (var before in BeforeADocument) Assert.IsFalse(WindowStates.AsksAgain(before, askable));
-		Assert.IsFalse(WindowStates.AsksAgain(Loading(false, null), new NavigationIds()), "nothing committed");
+		Assert.IsTrue(WindowStates.Adopts(Loading(false, null), askable));
+		Assert.IsTrue(WindowStates.Adopts(Loading(false, 3), askable));
+		Assert.IsFalse(WindowStates.Adopts(Loading(false, null, navigating: true), askable));
+		Assert.IsFalse(WindowStates.Adopts(Loading(true, 4), askable));
+		Assert.IsFalse(WindowStates.Adopts(Shown(), askable));
+		foreach (var before in BeforeADocument) Assert.IsFalse(WindowStates.Adopts(before, askable));
+		Assert.IsFalse(WindowStates.Adopts(Loading(false, null), new NavigationIds()), "nothing committed");
 	}
 
 	[TestMethod]
