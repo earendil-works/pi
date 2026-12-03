@@ -2,7 +2,8 @@
 // pickers in every state (`test/plugins/providers-picker`): a popover on a wide viewport, a sheet on a phone that Back
 // closes first; the nearest model provider's group on top (the rows come nearest last); a search by model and provider
 // name; a model without reasoning chosen at once, a reasoning one after its thinking level; a read-only chip without
-// `onChange`; "Loading models" while there are no rows yet; the no-models line; a value no longer offered marked.
+// `onChange`; "Loading models" while there are no rows yet; the no-models line; a value no longer offered marked, also
+// with no models at all (plain text then).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -49,6 +50,13 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 					"No models here: a model provider in this workspace or above gives them",
 				);
 				assert.ok((await page.browser.text(`[data-picker="gone"]`)).includes("Not available here"));
+				// A choice with no models at all still shows, marked, as plain text (nothing to open).
+				const goneNone = await page.browser.text(`[data-picker="gone-none"]`);
+				assert.ok(goneNone.includes("gone") && goneNone.includes("Not available here"), goneNone);
+				assert.equal(
+					await page.browser.evaluate(`document.querySelector('[data-picker="gone-none"] button') === null`),
+					true,
+				);
 				// A model without reasoning, found by its provider's name: chosen at once.
 				await page.browser.click(CHIP);
 				await page.browser.wait(`document.querySelector(${JSON.stringify(BODY)}) !== null`);

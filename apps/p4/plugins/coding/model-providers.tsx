@@ -1,13 +1,14 @@
 // Model providers, on a level's settings screen (ERNDL-1279; target §20, "Flat settings screens"): the things
-// implementing `ModelProviderV1` at or above the level (a login: the models new sessions here are offered), by name,
-// each with where it comes from; Add opens the add dialog over the interface (the provider kinds, then the chosen
-// kind's sign-in, its make step; or Link of one the reader may link), offered where the reader may make such a kind
-// here or holds Link.
+// implementing `ModelProviderV1` that reach the level (at or above it, not hidden there: a login whose models new
+// sessions here are offered), by name, each with where it comes from (one hidden here shows, with its switch, in From
+// above); Add opens the add dialog over the interface (the provider kinds, then the chosen kind's sign-in, its make
+// step; or Link of one the reader may link), offered where the reader may make such a kind here or holds Link.
 
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Stack, Text } from "@earendil-works/elanor-react";
 import { ModelProviderV1, withTicks } from "@earendil-works/p4/v1";
-import { AddIcon, AddThing, compareNames, FromLabel, useMessages, useNames } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { compareNames, FromLabel, useMessages, useNames } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
+import { AddButton } from "./add-button.tsx";
 import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
@@ -15,9 +16,12 @@ import type { LevelThings } from "./settings-screen.tsx";
 export function ModelProviders({ level, rows, kinds, makes, ws }: LevelThings) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const [adding, setAdding] = useState(false);
-	if (rows === undefined || kinds === undefined) return null;
-	const providers = rows.filter((row) => row.implements === ModelProviderV1.name).sort(compareNames);
+	// Filtered and sorted again only when the rows (a new array per change) change.
+	const providers = useMemo(
+		() => rows?.filter((row) => !row.hidden && row.implements === ModelProviderV1.name).sort(compareNames),
+		[rows],
+	);
+	if (providers === undefined || kinds === undefined) return null;
 	const mayAdd =
 		makes?.some((name) => kinds[name]?.implements === ModelProviderV1.name) ||
 		(ws !== undefined && withTicks(ws, "link") !== undefined);
@@ -30,26 +34,7 @@ export function ModelProviders({ level, rows, kinds, makes, ws }: LevelThings) {
 					<FromLabel from={row.from} />
 				</Stack>
 			))}
-			{mayAdd ? (
-				<div>
-					<Button
-						data-coding-add-provider=""
-						hierarchy="secondary"
-						iconStart={<AddIcon />}
-						onClick={() => setAdding(true)}
-					>
-						{t("addProvider")}
-					</Button>
-				</div>
-			) : null}
-			{adding ? (
-				<AddThing
-					of={ModelProviderV1}
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					workspace={level}
-				/>
-			) : null}
+			{mayAdd ? <AddButton label={t("addProvider")} level={level} marker="provider" of={ModelProviderV1} /> : null}
 		</>
 	);
 }

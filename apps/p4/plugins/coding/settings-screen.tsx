@@ -52,7 +52,6 @@ export function SettingsScreen({ level }: { readonly level: string }) {
 	const host = useViewHost();
 	const held = useWorkspace(level);
 	const ws = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ws?.info);
 	const makes = useWatch(ws?.makes);
 	const listed = useThings(level);
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
@@ -64,14 +63,12 @@ export function SettingsScreen({ level }: { readonly level: string }) {
 			data-coding-settings={level}
 			// Set once the level's reference, its `makes`, its things and the kinds are in: what the controls come from.
 			data-coding-held={
-				info === undefined || makes === undefined || rows === undefined || kinds === undefined ? undefined : ""
+				ws === undefined || makes === undefined || rows === undefined || kinds === undefined ? undefined : ""
 			}
 		>
 			<div className={styles.header}>
 				<RailButton />
-				<Heading className={styles.title} level={2}>
-					{info === undefined ? "" : t("settingsOf", info.name)}
-				</Heading>
+				<LevelName ws={ws} />
 				<Button
 					data-coding-all-settings=""
 					hierarchy="secondary"
@@ -89,13 +86,27 @@ export function SettingsScreen({ level }: { readonly level: string }) {
 			<Section marker="providers" title={t("modelProviders")}>
 				<ModelProviders kinds={kinds} level={level} makes={makes} rows={rows} ws={ws} />
 			</Section>
-			<Section marker="context" title={t("context")}>
+			<Section marker="from-above" title={t("fromAbove")}>
 				<ContextList level={level} ws={ws} />
 			</Section>
 			<Section marker="people" title={t("people")}>
 				<WhoIsHere workspace={level} />
 			</Section>
 		</div>
+	);
+}
+
+/**
+ * The screen's title, the level's name: the one part reading the level's `info`, which every report of a session's
+ * activity changes, so a report re-renders the title and not the sections.
+ */
+function LevelName({ ws }: { readonly ws: Reference<typeof Workspace> | undefined }) {
+	const { t } = useMessages(messages);
+	const info = useWatch(ws?.info);
+	return (
+		<Heading className={styles.title} level={2}>
+			{info === undefined ? "" : t("settingsOf", info.name)}
+		</Heading>
 	);
 }
 

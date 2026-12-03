@@ -3,10 +3,11 @@
 // (written here, with the thing's own ticks), but those of nearest-stacking kinds (Applies here shows them); Add opens
 // the add dialog where the reader may make or link anything here.
 
-import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
-import { AddIcon, AddThing, compareNames, ThingPart, useMessages, useNames } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { compareNames, ThingPart, useMessages, useNames } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
+import { AddButton } from "./add-button.tsx";
 import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
@@ -14,9 +15,15 @@ import type { LevelThings } from "./settings-screen.tsx";
 export function HereThings({ level, rows, kinds, makes, ws }: LevelThings) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const [adding, setAdding] = useState(false);
-	if (rows === undefined || kinds === undefined) return null;
-	const here = rows.filter((row) => row.from === null && kinds[row.kind]?.stacking !== "nearest").sort(compareNames);
+	// Filtered and sorted again only when the rows (a new array per change) or the kinds change.
+	const here = useMemo(
+		() =>
+			rows === undefined || kinds === undefined
+				? undefined
+				: rows.filter((row) => row.from === null && kinds[row.kind]?.stacking !== "nearest").sort(compareNames),
+		[rows, kinds],
+	);
+	if (here === undefined) return null;
 	const mayAdd =
 		(makes !== undefined && makes.length > 0) || (ws !== undefined && withTicks(ws, "link") !== undefined);
 	return (
@@ -28,16 +35,7 @@ export function HereThings({ level, rows, kinds, makes, ws }: LevelThings) {
 					<ThingPart part="Settings" thing={row.id} workspace={level} />
 				</Stack>
 			))}
-			{mayAdd ? (
-				<div>
-					<Button data-coding-add="" hierarchy="secondary" iconStart={<AddIcon />} onClick={() => setAdding(true)}>
-						{t("add")}
-					</Button>
-				</div>
-			) : null}
-			{adding ? (
-				<AddThing onAdded={() => setAdding(false)} onClose={() => setAdding(false)} workspace={level} />
-			) : null}
+			{mayAdd ? <AddButton label={t("add")} level={level} marker="here" /> : null}
 		</>
 	);
 }

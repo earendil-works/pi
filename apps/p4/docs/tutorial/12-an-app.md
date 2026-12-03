@@ -738,18 +738,20 @@ export function SettingsScreen({ level }: { level: string }) {
 ```
 
 ```tsx
-// coding/applies-here.tsx (excerpt): per kind that stacks nearest, its last row not hidden is what applies
-const nearest = new Map<string, ThingListRow>();
+// coding/applies-here.tsx (excerpt): per kind that stacks nearest, its last row not hidden is what applies; a kind
+// the reader may make here with none applying is listed too (row undefined), so Override here stays offered
+const nearest = new Map<string, ThingListRow | undefined>();
 for (const row of rows) if (!row.hidden && kinds[row.kind]?.stacking === "nearest") nearest.set(row.kind, row);
+for (const kind of makes ?? []) if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);
 
-// one kind's row
-const here = row.from === null;
+// one kind's entry: row undefined says "None applies here."
+const here = row !== undefined && row.from === null;
 const link = here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : undefined;   // a fixed thing stays
-<FromLabel from={row.from} />
-<ThingPart workspace={level} thing={row.id} part="Settings" readOnly={!here} />          // from above: values only
-{!here && mayMake(makes, { name: row.kind }) && <Button onClick={() => setOverriding(true)}>{t("overrideHere")}</Button>}
+{row && <FromLabel from={row.from} />}
+{row && <ThingPart workspace={level} thing={row.id} part="Settings" readOnly={!here} />}  // from above: values only
+{!here && mayMake(makes, { name: kind }) && <Button onClick={() => setOverriding(true)}>{t("overrideHere")}</Button>}
 {link && <Button onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.id }, ctx))}>{t("useInherited")}</Button>}
-{overriding && <AddThing workspace={level} of={{ of: "thing", name: row.kind }} onAdded={close} onClose={close} />}
+{overriding && <AddThing workspace={level} of={{ of: "thing", name: kind }} onAdded={close} onClose={close} />}
 ```
 
 ```tsx
@@ -762,6 +764,7 @@ export function DefaultsMake({ workspace, onReady }: MakeProps<{ readonly defaul
 // its Settings part gets readOnly with the other ThingSettingsProps: no Save then
 export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
   const edit = readOnly ? undefined : withTicks(ref, "edit");
+  // ... <DefaultsForm key={edit === undefined ? "read" : "edit"} ... />: turned read-only, it drops the unsaved edits
 ```
 
 - **The nearest and the one here come from `useThings`:** its rows always come nearest last, ordered by the World (from
@@ -798,7 +801,9 @@ const hide = ws === undefined ? undefined : withTicks(ws, "hide");
   this level only.
 - **A kind stacking `nearest` hides farther ones itself:** p3 has Defaults of its own, so Pi's stop coming down there;
   hiding p3's at Deploy fix leaves no defaults applying in Deploy fix (a new session there starts with the kind's
-  empty defaults) until the switch is turned back on.
+  empty defaults) until the switch is turned back on. The defaults row stays, saying none applies, with "Override
+  here" for whoever may make defaults there (its form starts from the empty ones): no defaults applying never means
+  none may be made.
 
 ### A third-party sidebar: "Active sessions"
 

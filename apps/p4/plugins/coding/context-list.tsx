@@ -7,6 +7,7 @@
 import { SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
 import { compareNames, FromLabel, useAction, useManagedThings, useMessages, useNames } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
@@ -17,8 +18,10 @@ export function ContextList({ level, ws }: Pick<LevelThings, "level" | "ws">) {
 	const action = useAction();
 	const above = useManagedThings(level, { from: "above" });
 	const hide = ws === undefined ? undefined : withTicks(ws, "hide");
-	if (above.kind !== "ready") return null;
-	const rows = [...above.rows].sort(compareNames);
+	// Sorted again only when the rows (a new array per change) change: the hold's answer is a new object each render.
+	const listed = above.kind === "ready" ? above.rows : undefined;
+	const rows = useMemo(() => (listed === undefined ? undefined : [...listed].sort(compareNames)), [listed]);
+	if (rows === undefined) return null;
 	return (
 		<>
 			{rows.length === 0 ? <Text>{t("nothingAbove")}</Text> : null}

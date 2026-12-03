@@ -6,8 +6,10 @@
 // entry's first departure, an app kept only at the address it drew, what counts as a Coding for the starter, the drawer
 // closed on widening, the registry's slot rule and header order, the read mark written by the frame with the rise
 // refusal taken as done, the chip's Configure gate and its refusal, code mode's card with its result, and the flat
-// settings screens (ERNDL-1279: the gear in the app's piece, a hosted thing's gear its own Settings face, the effective
-// thing, read-only from above, Override here and its prefill, Use inherited's ticks, From above's Hide switches).
+// settings screens (ERNDL-1279: the gears in the app's piece, the phone start's, a hosted thing's its own Settings face,
+// All settings, `~settings` on a thing, the effective thing, read-only from above and its drafts, Override here where
+// none applies and its prefill, Use inherited's ticks, From above's Hide switches, the Adds, hidden providers, the
+// picker with no models left).
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -18,7 +20,11 @@ const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
 const RAIL = [`${C}/test/rail.test.ts`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
-const SETTINGS = [`${C}/test/settings-screen.test.ts`];
+const SCREEN = [`${C}/test/settings-screen.test.ts`];
+const APPLIES = [`${C}/test/applies-here.test.ts`];
+const READ_ONLY = [`${C}/test/read-only-defaults.test.ts`];
+const FROM_ABOVE = [`${C}/test/context-list.test.ts`];
+const SECTIONS = [`${C}/test/here-and-providers.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -258,70 +264,140 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: 'value={() => route.go("settings")}',
 		replace: "value={() => {}}",
-		tests: SETTINGS,
+		tests: SCREEN,
 	},
 	{
 		rule: "a hosted thing's gear opens its own Settings face",
 		file: `${C}/settings-gear.tsx`,
 		find: 'host.openTarget(target, "settings")',
 		replace: 'host.openTarget({ kind: "workspace", workspace: target.workspace }, "settings")',
-		tests: SETTINGS,
+		tests: SCREEN,
 	},
 	{
 		rule: "what applies is the last row not hidden",
 		file: `${C}/applies-here.tsx`,
 		find: 'if (!row.hidden && kinds[row.kind]?.stacking === "nearest")',
 		replace: 'if (kinds[row.kind]?.stacking === "nearest")',
-		tests: SETTINGS,
+		tests: APPLIES,
 	},
 	{
 		rule: "a thing from above shows read-only",
 		file: `${C}/applies-here.tsx`,
 		find: "readOnly={!here}",
 		replace: "readOnly={false}",
-		tests: SETTINGS,
+		tests: SCREEN,
 	},
 	{
 		rule: "Override here needs Make",
 		file: `${C}/applies-here.tsx`,
-		find: "mayOverride={makes !== undefined && mayMake(makes, { name: row.kind })}",
-		replace: "mayOverride",
-		tests: SETTINGS,
+		find: "const override = !here && makes !== undefined && mayMake(makes, { name: kind });",
+		replace: "const override = !here;",
+		tests: APPLIES,
 	},
 	{
 		rule: "Use inherited needs Link and a thing that isn't fixed",
 		file: `${C}/applies-here.tsx`,
 		find: 'here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : undefined',
 		replace: 'here && ws !== undefined ? withTicks(ws, "read") : undefined',
-		tests: SETTINGS,
+		tests: APPLIES,
 	},
 	{
 		rule: "Override here starts from the values above",
 		file: "plugins/sessions/defaults-form.tsx",
 		find: "value={defaults ?? NEW_DEFAULTS}",
 		replace: "value={NEW_DEFAULTS}",
-		tests: SETTINGS,
+		tests: APPLIES,
 	},
 	{
 		rule: "a from-above Settings part offers no Save",
 		file: "plugins/sessions/defaults-form.tsx",
 		find: 'readOnly ? undefined : withTicks(ref, "edit")',
 		replace: 'withTicks(ref, "edit")',
-		tests: SETTINGS,
+		tests: SCREEN,
 	},
 	{
 		rule: "From above lists bare rows for a Hide holder",
 		file: `${C}/context-list.tsx`,
-		find: "const rows = [...above.rows].sort(compareNames);",
-		replace: "const rows = above.rows.filter((row) => row.letIn).sort(compareNames);",
-		tests: SETTINGS,
+		find: "[...listed].sort(compareNames)",
+		replace: "listed.filter((row) => row.letIn).sort(compareNames)",
+		tests: FROM_ABOVE,
 	},
 	{
 		rule: "a Hide switch needs Hide",
 		file: `${C}/context-list.tsx`,
 		find: "disabled={hide === undefined}",
 		replace: "disabled={false}",
-		tests: SETTINGS,
+		tests: APPLIES,
+	},
+	{
+		rule: "Override here stays offered where none applies",
+		file: `${C}/applies-here.tsx`,
+		find: 'if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);',
+		replace: "if (false) nearest.set(kind, undefined);",
+		tests: APPLIES,
+	},
+	{
+		rule: "a form turned read-only drops the unsaved edits",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: 'key={edit === undefined ? "read" : "edit"}',
+		replace: 'key="form"',
+		tests: READ_ONLY,
+	},
+	{
+		rule: "a choice with no models left still shows",
+		file: "plugins/providers/model-picker.tsx",
+		find: "if (models.length === 0 && value === null)",
+		replace: "if (models.length === 0)",
+		tests: READ_ONLY,
+	},
+	{
+		rule: "the picker's sheet goes with the chip once nothing is left to pick",
+		file: "plugins/providers/model-picker.tsx",
+		find: "if (onChange === undefined || models.length === 0) {",
+		replace: "if (onChange === undefined) {",
+		tests: READ_ONLY,
+	},
+	{
+		rule: "the phone start shows Coding's gear above the rail",
+		file: `${C}/app-frame.tsx`,
+		find: "{startActions}",
+		replace: "{null}",
+		tests: SCREEN,
+	},
+	{
+		rule: "a provider hidden at the level is not listed as reaching it",
+		file: `${C}/model-providers.tsx`,
+		find: "!row.hidden && row.implements === ModelProviderV1.name",
+		replace: "row.implements === ModelProviderV1.name",
+		tests: SECTIONS,
+	},
+	{
+		rule: "Here's Add needs Make or Link",
+		file: `${C}/here-things.tsx`,
+		find: "(makes !== undefined && makes.length > 0) ||",
+		replace: "true ||",
+		tests: SECTIONS,
+	},
+	{
+		rule: "Model providers' Add needs a provider kind to make or Link",
+		file: `${C}/model-providers.tsx`,
+		find: "makes?.some((name) => kinds[name]?.implements === ModelProviderV1.name) ||",
+		replace: "true ||",
+		tests: SECTIONS,
+	},
+	{
+		rule: "All settings opens the level's Settings face",
+		file: `${C}/settings-screen.tsx`,
+		find: 'host.openTarget({ kind: "workspace", workspace: level }, "settings")',
+		replace: 'host.openTarget({ kind: "workspace", workspace: level })',
+		tests: SCREEN,
+	},
+	{
+		rule: "~settings on a thing falls back to the main area",
+		file: `${C}/coding-app.tsx`,
+		find: 'if (settings) route.replace("main");',
+		replace: 'if (false) route.replace("main");',
+		tests: SCREEN,
 	},
 ];
 

@@ -69,6 +69,9 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 		<Stack gap="xSmall">
 			<DefaultsForm
 				done={edit === undefined ? undefined : t("save")}
+				// A form that turns read-only (Edit revoked, the thing now from above) drops the person's unsaved edits:
+				// it shows the stored value. Keyed by the mode only, so edits survive the value's live updates.
+				key={edit === undefined ? "read" : "edit"}
 				onDone={(defaults, saved) =>
 					action.run(async (ctx) => {
 						// `done` is given only with Edit.

@@ -16,6 +16,7 @@ import {
 	useViewOrder,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import { useEffect } from "react";
 import { AppFrame, RailButton } from "./app-frame.tsx";
 import type { CodingRoute } from "./app-route.ts";
 import styles from "./coding.module.css";
@@ -28,7 +29,7 @@ import { RailTreeProvider } from "./rail-tree.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SettingsGear, SettingsOpener, ThingSettingsGear } from "./settings-gear.tsx";
 import { SettingsScreen } from "./settings-screen.tsx";
-import { Start } from "./start.tsx";
+import { Start, StartGear } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
 export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
@@ -38,11 +39,15 @@ export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
 	return (
 		// One rail per root: another Coding's starts afresh.
 		<RailTreeProvider focus={focus} key={root} path={path} rootPath={rootPath}>
-			<AppFrame rail={<Rail />} start={focus === null && route.value === "main"}>
-				<SettingsOpener.Provider value={() => route.go("settings")}>
+			<SettingsOpener.Provider value={() => route.go("settings")}>
+				<AppFrame
+					rail={<Rail />}
+					start={focus === null && route.value === "main"}
+					startActions={<StartGear root={root} />}
+				>
 					<Main focus={focus} path={path} root={root} route={route} />
-				</SettingsOpener.Provider>
-			</AppFrame>
+				</AppFrame>
+			</SettingsOpener.Provider>
 		</RailTreeProvider>
 	);
 }
@@ -76,11 +81,18 @@ function Main({
 /**
  * The focus's own view by the order, as a tab resolves it, hosted with the rest of the app's piece, under a header with
  * its gear: a workspace's opens its settings screen in the app, a thing's its own Settings face; a person or a group
- * has none. A target whose order ends at Settings (no view) shows the gear alone.
+ * has none. A target whose order ends at Settings (no view) shows the gear alone. Asked with `~settings` (a workspace's
+ * piece), it replaces it with the main area's.
  */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
 	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
+	// `~settings` names a level's screen: a thing, a person or a group has none, so the address falls back to the main
+	// area in place (target §21: a piece that names nothing is replaced by the start).
+	const settings = route.value === "settings";
+	useEffect(() => {
+		if (settings) route.replace("main");
+	}, [settings, route]);
 	return (
 		<div className={styles.screen} data-coding-hosted="">
 			<div className={styles.header}>
