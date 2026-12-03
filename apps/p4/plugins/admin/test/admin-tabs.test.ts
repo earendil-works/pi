@@ -1,7 +1,8 @@
 // Super Admin's tabs (admin-tabs.tsx): one tab per target, opened or focused by a click (a history step), closed by hand
 // (a replace); View | Settings keeps the tab and restores the view's piece; Back and Forward render the address's face;
-// reload restores the grid; a target the reader may not open shows "Not available" naming nothing; a hosted part's
-// `openTarget` opens that target's tab.
+// reload restores the grid; an unfocused tab renders its stored piece and a push from it focuses it; a copied address
+// opens its focused tab for another reader present on its path; a target the reader may not open shows "Not
+// available" naming nothing; a hosted part's `openTarget` opens that target's tab.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -85,6 +86,67 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await shows(page, "[data-admin-tab-view='notes.notes']");
 			await page.browser.wait(`${TABS}.length === 2`);
 			assert.deepEqual(await page.browser.evaluate(TABS), [`w.${world.coding}`, `t.${world.pi}.${world.recipes}`]);
+		});
+	});
+
+	it("renders an unfocused tab's stored piece, and a push from it focuses that tab (desktop)", async () => {
+		await adminPage(
+			"anna",
+			{ viewport: DESKTOP, plugins: ["test/plugins/test-app"] },
+			async (page, world) => {
+				const family = `w.${world.family}`;
+				const coding = `w.${world.coding}`;
+				// This device's stored grid: Family's tab beside Coding's, Family's items view last on its pane p2.
+				const grid = {
+					tree: {
+						kind: "split",
+						direction: "row",
+						children: [
+							{ kind: "group", id: "g1", tabs: [family], active: family },
+							{ kind: "group", id: "g2", tabs: [coding], active: coding },
+						],
+						sizes: [0.5, 0.5],
+					},
+					tabs: {
+						[family]: { settings: false, view: "test-app.items", piece: ["p2"] },
+						[coding]: { settings: true, piece: [] },
+					},
+				};
+				await page.open("/?app=admin.app");
+				await shows(page, "[data-admin-app]");
+				await page.browser.evaluate(
+					`localStorage.setItem(${JSON.stringify(`p4.grid.${world.person.anna}.admin.home`)}, ${JSON.stringify(
+						JSON.stringify({ lastUse: 1, grid }),
+					)})`,
+				);
+				await page.open(`/-/${coding}~settings?app=admin.app`);
+				await shows(page, `[data-items='${world.family}'][data-focused='p2']`);
+				await shows(page, "[data-admin-tab-settings]");
+				// The items' own grid shows p1 active (its stored tree); a pick of p2 there is the items view's push.
+				await page.browser.click(`[data-items='${world.family}'] [data-pane-tab='p2'] [role='tab']`);
+				await at(page, `/-/${family}~v.test-app.items/p2?app=admin.app`);
+				await page.browser.back();
+				await at(page, `/-/${coding}~settings?app=admin.app`);
+			},
+			"tabs-unfocused-desktop",
+		);
+	});
+
+	it("opens a copied address's focused tab for another reader present on its path (desktop)", async () => {
+		const copied = (world: { readonly p3: string; readonly plan: string }) =>
+			`/-/t.${world.p3}.${world.plan}~v.notes.notes?app=admin.app`;
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
+			await page.open(copied(world));
+			await shows(page, "[data-admin-tab-view='notes.notes']");
+			await shows(page, `[data-admin-focused][data-admin-thing='${world.plan}']`);
+			assert.deepEqual(await page.browser.evaluate(TABS), [`t.${world.p3}.${world.plan}`]);
+		});
+		// Kim isn't present in p3: the same address names nothing for her.
+		await adminPage("kim", { viewport: DESKTOP }, async (page, world) => {
+			await page.open(copied(world));
+			await shows(page, "[data-admin-not-available]");
+			const text = await page.browser.evaluate<string>("document.body.innerText");
+			assert.ok(!text.includes("Plan"), text);
 		});
 	});
 

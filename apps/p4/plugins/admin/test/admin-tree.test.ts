@@ -1,12 +1,15 @@
 // Super Admin's tree (admin-tree.tsx): Pi at the top as the reader sees it, inert nodes named with no actions, nodes off
 // the reader's paths absent; an open node watches its children (a closed one holds nothing) and lists them live and by
 // name, then the Archived fold, the things (from above folded, the management listing's bare rows for a manager, fixed
-// things locked) and the People fold (a guest sees only herself).
+// things locked) and the People fold (a guest sees only herself); a collapsed node's holds are released once the
+// page's linger ends.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
+import { eventually } from "../../../test/until.ts";
+import { LONG_TIMERS } from "../../things/test/hooks-world.ts";
+import { recordFrames, sentFrames, sentHolds } from "../../things/test/page-world.ts";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
 
 /** The names of the nodes the content of workspace `id` lists, in order. */
@@ -93,6 +96,40 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`${childNames(world.coding)}.join() === "Apple,éclair,p3"`);
 			await writes.rename(world.p3, "Banana");
 			await page.browser.wait(`${childNames(world.coding)}.join() === "Apple,Banana,éclair"`);
+		});
+	});
+
+	it("releases a collapsed node's holds once the page's linger ends, and none before (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: LONG_TIMERS });
+			await recordFrames(page);
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${world.coding}']`);
+			await press(page, `[data-admin-fold='people.${world.coding}']`);
+			await shows(page, `[data-admin-people='${world.coding}'] [data-admin-party]`);
+			await shows(page, `[data-admin-things='${world.coding}']`);
+			const held = (contract: string) => async () =>
+				(await sentHolds(page)).filter((hold) => hold.contract === contract && hold.params.includes(world.coding));
+			const [things] = await held("things.managed-things-list")();
+			const [people] = await held("things.people-list")();
+			assert.ok(things !== undefined && people !== undefined, "the open node holds its things and its people");
+			const released = async () =>
+				(await sentFrames(page)).flatMap((frame) => (frame.kind === "release" ? [frame.id] : []));
+			const before = await page.browser.evaluate<number>("window.longTimers.length");
+			await press(page, `[data-admin-toggle='${world.coding}']`);
+			await page.browser.wait(`window.longTimers.slice(${before}).filter((t) => t.state === "armed").length >= 2`);
+			const armed = await page.browser.evaluate<{ id: number; ms: number }[]>(
+				`window.longTimers.slice(${before}).filter((t) => t.state === "armed").map(({ id, ms }) => ({ id, ms }))`,
+			);
+			assert.ok(
+				armed.every(({ ms }) => ms === 30_000),
+				"the page's 30 s linger",
+			);
+			assert.ok(!(await released()).includes(things.id), "kept until the linger ends");
+			for (const { id } of armed) await page.browser.evaluate(`window.fireLongTimer(${id})`);
+			await eventually(released, (ids) => ids.includes(things.id) && ids.includes(people.id)).catch(() => {
+				throw new Error("a collapsed node's lists were never released");
+			});
 		});
 	});
 
