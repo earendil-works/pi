@@ -58,6 +58,7 @@ export {
 	createRegistry,
 	defineDoc,
 	defineExtension,
+	defineSignal,
 	defineTask,
 	type EntryId,
 	type Extension,

@@ -281,6 +281,7 @@ describe("the entry points", () => {
 			"createRegistry",
 			"defineDoc",
 			"defineExtension",
+			"defineSignal",
 			"defineTask",
 			"defineTool",
 			"fauxAssistantMessage",
