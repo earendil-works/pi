@@ -62,6 +62,29 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("leaves a modified click on Sign-ins and account to the browser", async () => {
+		// Astra, ERNDL-1273 round 2: Ctrl-click navigated this tab.
+		const w = await pageWorld();
+		try {
+			await w.probe("person", { p: w.page.as.id });
+			const link = "[data-things-person-account]";
+			await w.shows(link);
+			// Read at the document after the page's handler, then cancelled there so no tab opens.
+			const prevented = await w.page.browser.evaluate(`(() => {
+				let prevented;
+				document.addEventListener("click", (event) => { prevented = event.defaultPrevented; event.preventDefault(); }, { once: true });
+				document.querySelector(${JSON.stringify(link)}).dispatchEvent(
+					new MouseEvent("click", { button: 0, ctrlKey: true, bubbles: true, cancelable: true }),
+				);
+				return prevented;
+			})()`);
+			assert.equal(prevented, false);
+			assert.notEqual(await w.page.browser.evaluate("location.pathname"), "/me");
+		} finally {
+			await w.close();
+		}
+	});
+
 	it("marks a hidden person for a Manage people holder; from above named", async () => {
 		const w = await pageWorld({ ticks: ["managePeople"] });
 		try {

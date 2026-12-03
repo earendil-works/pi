@@ -8,7 +8,7 @@
 import { ButtonLink, Chip, Heading, PageHeader } from "@earendil-works/elanor-react";
 import {
 	FromLabel,
-	navigate,
+	followLink,
 	PersonDetails,
 	type PersonViewProps,
 	useLocate,
@@ -52,11 +52,8 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 						data-things-person-account=""
 						hierarchy="secondary"
 						href="/me"
-						onClick={(event) => {
-							// A link (copied, opened elsewhere) whose plain click the page's history takes.
-							event.preventDefault();
-							navigate("/me");
-						}}
+						// A plain pick through the page's history; Ctrl, Cmd, Shift, Alt or the middle button the browser's.
+						onClick={(event) => followLink(event, "/me")}
 					>
 						{t("account")}
 					</ButtonLink>

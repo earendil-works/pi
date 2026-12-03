@@ -60,7 +60,7 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 	it("ends with a person's or a thing's name, and is hidden at home", async () => {
 		await chromePage("anna", async (page, { pi, A }, writes) => {
 			const pat = await writes.person("Pat");
-			await page.open(pathTo([pi, A], `/p/${pat}?view=test-app.person`));
+			await page.open(pathTo([pi, A], `/p/${pat}?view=things.person`));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Pat"`);
 			const plans = await writes.thing("Plans");
 			await page.open(pathTo([pi, A], `/t/${plans}?view=notes.notes`));

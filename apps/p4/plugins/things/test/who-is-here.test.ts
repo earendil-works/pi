@@ -160,11 +160,12 @@ describe("Who is here's names", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-party-open="${kids}"]`);
 			assert.ok(await w.gone(`[data-things-party="agent/${w.team}"] [data-things-party-open]`));
 			await w.page.browser.click(`[data-things-party-open="${kids}"]`);
-			await w.page.browser.wait(`location.pathname === "/w/${w.team}/g/${kids.slice("group/".length)}"`);
+			// The full path from Pi (the page's view host resolves it).
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/g/${kids.slice("group/".length)}"`);
 			await w.page.browser.back();
 			await w.shows(`[data-things-party-open="person/${w.page.as.id}"]`);
 			await w.page.browser.click(`[data-things-party-open="person/${w.page.as.id}"]`);
-			await w.page.browser.wait(`location.pathname === "/w/${w.team}/p/${w.page.as.id}"`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/p/${w.page.as.id}"`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
