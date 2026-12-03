@@ -2,9 +2,9 @@
 // (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
 // prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app the app is
 // kept for a target at or below a root of its kind, no choice named above it; outside no choice is written and the page
-// host resolves it in place; a newer call drops a pending one, and so does Back (its late answer moves nothing); a
-// denied target shows "Not available" in place, with no history move, until the next move to another screen, and Back
-// or Forward to its entry shows the page again; `useOpenWorkspace` keeps no app, and a workspace denied or gone shows
+// host resolves it in place; a newer call drops a pending one, and so does Back (its late answer moves nothing), also
+// Back from a sheet over the same screen that asked it; a denied target shows "Not available" in place, with no history
+// move, until the next move to another screen, and Back or Forward to its entry shows the page again; `useOpenWorkspace` keeps no app, and a workspace denied or gone shows
 // "Not available" in place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -174,6 +174,54 @@ describe("the page's view host across history moves", { skip: BROWSER_SKIP }, ()
 			// The forward entry stays: nothing pushed over it.
 			const { urls } = await page.browser.history();
 			assert.ok(urls.at(-1)?.endsWith(pathTo([pi, A, C], "/-/t2?app=test-app.app")), urls.join());
+		});
+	});
+});
+
+describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKIP }, () => {
+	// A sheet shares its screen's id, so Back from it is no move to another screen: the entry it was asked from goes.
+	it("drops a pending open asked from a sheet at Back: its late answer moves nothing", async () => {
+		await paging("anna", async (page, { pi, A, C, N }) => {
+			await recordFrames(page);
+			const start = pathTo([pi, A, C], "?app=test-app.app");
+			await page.open(start);
+			await page.browser.wait(HAS_APP);
+			await page.browser.click("[data-probe-sheet-open]");
+			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
+			await gateFrames(page, "things.locate");
+			await page.browser.type("[data-probe-sheet] [data-open-id]", N);
+			await page.browser.click("[data-probe-sheet] [data-open-target]");
+			await gatedFrames(page);
+			const [pending] = await heldFrames(page);
+			if (pending?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
+			await page.browser.back();
+			await page.browser.wait(`document.querySelector("[data-probe-sheet]") === null`);
+			await at(page, start);
+			await releaseFrames(page);
+			await eventually(
+				() => sentFrames(page),
+				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === pending.id),
+			).catch(() => {
+				throw new Error("the dropped open's Locate was never released");
+			});
+			// Two frames: whatever the answer would have done is done.
+			await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
+		});
+	});
+
+	it("opens a target asked from a sheet once its path is in, the sheet's entry taken", async () => {
+		await paging("anna", async (page, { pi, A, C, N }) => {
+			const start = pathTo([pi, A, C], "?app=test-app.app");
+			await page.open(start);
+			await page.browser.wait(HAS_APP);
+			const before = (await page.browser.history()).index;
+			await page.browser.click("[data-probe-sheet-open]");
+			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
+			await page.browser.type("[data-probe-sheet] [data-open-id]", N);
+			await page.browser.click("[data-probe-sheet] [data-open-target]");
+			await at(page, pathTo([pi, A, N], "?app=test-app.app"));
+			assert.equal((await page.browser.history()).index, before + 1);
 		});
 	});
 });

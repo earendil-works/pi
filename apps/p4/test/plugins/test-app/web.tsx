@@ -148,6 +148,7 @@ function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined
 			data-tab={tab ?? ""}
 		>
 			<OpenProbe />
+			<SheetProbe />
 			<button data-tab-go="t1" type="button" onClick={() => route.go("t1")}>
 				t1
 			</button>
@@ -158,6 +159,23 @@ function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined
 				<HostedView target={focus} view="test-app.items" piece={route.inner} onPiece={onItems} />
 			) : null}
 		</section>
+	);
+}
+
+/** A sheet over the app with the opening probe in it (`data-probe-sheet`), as a phone's drawer opens a target. */
+function SheetProbe() {
+	const sheet = useSheet();
+	return (
+		<>
+			<button data-probe-sheet-open="" type="button" onClick={() => sheet.open("probe")}>
+				sheet
+			</button>
+			{sheet.isOpen("probe") ? (
+				<div data-probe-sheet="">
+					<OpenProbe />
+				</div>
+			) : null}
+		</>
 	);
 }
 

@@ -6,15 +6,15 @@
 // the page's host answers: one per Chord host, navigating from what the page shows (`PageHostBinding`, a page hold,
 // binds it). It goes to the target's full path from Pi: a prefix of the shown path where the target's workspace is on
 // it, at once; otherwise the path `Locate` answers for it (one hold for the call, released at once). One open is
-// pending at a time: a newer one, and any move to another screen (Back, Forward, a navigation), drops it, so a late
-// answer never moves the page. Inside an app it keeps the app (`?app=`) where the app draws the target (`keepsApp`: a
-// global app, or the target's path has a workspace of the app's root kind); elsewhere it names the view asked, or no
-// choice, which the page host resolves in place. The Settings face never keeps an app, and a person or group, which has
-// none, opens naming no choice. Leaving for a workspace's own address (`useOpenWorkspace`) is the same resolution
-// naming no choice. A target `Locate` denies moves nothing: the page shows "Not available" in place until the next
-// move. Named apart from Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host
-// (where code runs). Browser only: the base bundle carries this file through `/v1/web`, the one copy the page's view
-// and every part share.
+// pending at a time: a newer one, any move to another screen (Back, Forward, a navigation), and leaving the history
+// entry it was asked from (Back from a sheet over the same screen: a drawer's pick) drop it, so a late answer never
+// moves the page. Inside an app it keeps the app (`?app=`) where the app draws the target (`keepsApp`: a global app, or
+// the target's path has a workspace of the app's root kind); elsewhere it names the view asked, or no choice, which the
+// page host resolves in place. The Settings face never keeps an app, and a person or group, which has none, opens
+// naming no choice. Leaving for a workspace's own address (`useOpenWorkspace`) is the same resolution naming no choice.
+// A target `Locate` denies moves nothing: the page shows "Not available" in place until the next move. Named apart from
+// Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host (where code runs).
+// Browser only: the base bundle carries this file through `/v1/web`, the one copy the page's view and every part share.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -165,10 +165,13 @@ class PageHost implements ViewHost {
 		}
 		const stop = new AbortController();
 		this.#pending = stop;
+		// The entry it was asked from: a sheet's shares its screen, so leaving it (Back) moves no screen.
+		const from = currentEntry();
 		pathOf(this.#chord, target, stop.signal).then(
 			(path) => {
 				if (stop.signal.aborted) return;
 				this.#pending = undefined;
+				if (currentEntry() !== from) return;
 				if (path === undefined) this.#refuse(shown.screen);
 				else navigate(addressOf(target, path, opening, shown.app));
 			},
@@ -189,6 +192,11 @@ class PageHost implements ViewHost {
 		this.#pending?.abort();
 		this.#pending = undefined;
 	}
+}
+
+/** The key of the history entry the page is on. */
+function currentEntry(): string | undefined {
+	return window.navigation.currentEntry?.key;
 }
 
 /** `target`'s address at `path` (its rows from Pi) as `opening` names it, from a page `app` draws (if any). */
