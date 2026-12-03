@@ -118,6 +118,9 @@ Radius still titles both with p3, their names from before the move to p4.
   the ticker (first version).
 - [Marker component spec](https://radius.earendil.com/artifact/01m8s6qjdhfmcrpvreeg5vrz51), Max: design spec for
   markers (branch links both ways, Cancel while compacting).
+- [Windows app shell: design rationale (ERNDL-1085)](https://radius.earendil.com/artifact/01m8wetbv1f1m8baksdegf99jc),
+  Christian: why the Windows app of Pi Roam (`apps/p3-windows`) is built on WinUI 3, WebView2 and C# .NET (AOT), with
+  its updater, MSIX and signing; the macOS twin is ERNDL-1084.
 - [Super Admin, views and the pane grid](https://radius.earendil.com/artifact/01m8mankstfk3txxsta8x0175c): the UX
   target for Super Admin, views, routes and the pane grid (interactive sketches, desktop and phone); the issues are the
   reference: [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane
