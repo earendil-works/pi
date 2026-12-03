@@ -1243,13 +1243,14 @@ sessions plugin's `ReadAt` is one; a plugin of yours declares its own the same w
 export const SeenAt = defineMark("tally.seen-at", int({ min: 0 }), 0, { rises: true });
 // tally/server.ts
 serveMarks(host, [SeenAt]);
-// the page, whatever shows the tally: the newest value shown
+// the page, whatever shows the tally: the newest value shown. A lower one is refused as invalid with the message key
+// "markBelow" (`messageOf` from /v1/web; no text to match): another tab saw further, so it is done, not an error
 const marks = useHeld(MyMarks, {});
-action.run((ctx) => marks!.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx));
-// a lower value is refused: invalid, with the message key "markBelow" in its details (no text to match)
-const below = (error: unknown) =>
-  isChordError(error, "invalid") &&
-  (error.details as { message?: { key?: string } } | undefined)?.message?.key === "markBelow";
+action.run((ctx) =>
+  marks!.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx).catch((error: unknown) => {
+    if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
+  }),
+);
 ```
 
 - `rises` is for number schemas only (`int()`, `num()`); on any other the declaration throws.
@@ -1270,16 +1271,21 @@ row. `markOf` and `SessionMark` from `/v1/web` do it for sessions.
 export const ProjectSessions = defineSelection("acme.project-sessions", {
   kinds: [SessionWorkspace], depth: "here", sort: [{ by: "touchedAt", dir: "desc" }],
 });
+const Mark = useComponent(SessionMark);         // once for the list, before any early return: one registry read
 const rows = useSelection(ProjectSessions, { under: project });
 rows.kind === "ready" && rows.rows.map((row) => (
   <button key={row.id} className={markOf(row) === "unread" ? styles.bold : undefined}>
-    <SessionMark row={row} /> {row.name}
+    {Mark && <Mark row={row} />} {row.name}
   </button>
 ));
 // a level's children: the same, from each present child's presence
-children?.rows.map((child) => child.presence.kind === "present" && <SessionMark row={child.presence} />);
+children?.rows.map(
+  (child) => child.presence.kind === "present" && Mark && <Mark key={child.id} row={child.presence} />,
+);
 ```
 
+- Take the component once per list (`useComponent(SessionMark)`): the token `<SessionMark row />` reads the components'
+  registry where it mounts, once per row.
 - A row never marked is never unread: no mark is written when a session is made.
 - To list only the unread ones, filter on the server: `where: unread(ReadAt, SessionSummary.field("answeredAt"))`.
 

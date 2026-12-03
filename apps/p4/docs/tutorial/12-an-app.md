@@ -4,8 +4,8 @@ This chapter teaches the coding app as decided: no seeds, Coding's coding tools 
 own commit (target §8, "Things a workspace is made with"), everything else people make ([ERNDL-1275 p4: Coding app: the
 coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned); the rail
 over Selections, with read marks and pins as marks and no shell rows (the read mark and the status mark built by
-[ERNDL-1276 p4: sessions in lists: read marks, unread and status marks over World
-views](https://linear.app/earendil/issue/ERNDL-1276); the rail [ERNDL-1277 p4: Coding app: the
+[ERNDL-1276 Sessions in lists: marks, unread, status over
+Selections](https://linear.app/earendil/issue/ERNDL-1276); the rail [ERNDL-1277 p4: Coding app: the
 rail](https://linear.app/earendil/issue/ERNDL-1277), planned); and kinds that declare no view ids ([ERNDL-1404 p4:
 kinds declare no view ids; the page's registration is the one list](https://linear.app/earendil/issue/ERNDL-1404),
 planned). Neither the coding app nor its rail is built yet; target §8 and §20 hold the design.
@@ -497,7 +497,7 @@ import { useState } from "react";
 import { mayMake, SessionWorkspace, type PathRow } from "@earendil-works/p4/v1";
 import {
   type AppProps, compareNames, HostedView, SessionMark, SettingsButton, SheetFrame, type Target, type ViewRoute,
-  useAction, useMessages, useSelection, useSheet, useViewHost, useWatch, useWorkspace,
+  useAction, useComponent, useMessages, useSelection, useSheet, useViewHost, useWatch, useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -582,6 +582,7 @@ function ProjectRow({ workspace, name, onOpen }: { workspace: string; name: stri
 /** The live sessions right in `workspace` (the registered view, depth "here"), with "+" where `makes` offers one. */
 function SessionGroup({ workspace, onOpen }: { workspace: string; onOpen: OnOpen }) {
   const { t } = useMessages(messages);
+  const Mark = useComponent(SessionMark);                         // once for the list: one read of the registry
   const rows = useSelection(ProjectSessions, { under: workspace });   // PagedHold<SelectionRow>: the viewer is the caller
   const action = useAction();
   if (rows.kind !== "ready") return null;
@@ -590,7 +591,7 @@ function SessionGroup({ workspace, onOpen }: { workspace: string; onOpen: OnOpen
       <NewSession workspace={workspace} onOpen={onOpen} />
       <ul>
         {rows.rows.map((row) => (                            // a session line's row: its id is the session's
-          <li key={row.id}><button onClick={() => onOpen(row.id)}><SessionMark row={row} /> {row.name}</button></li>
+          <li key={row.id}><button onClick={() => onOpen(row.id)}>{Mark && <Mark row={row} />} {row.name}</button></li>
         ))}
       </ul>
       {rows.moreAfter && <button onClick={() => action.run((ctx) => rows.more(ctx))}>{t("moreSessions")}</button>}
@@ -653,8 +654,10 @@ entry goes with it; the frame never closes itself.
 - **`SessionMark { row }`** draws a row's status mark, `markOf(row)`'s answer, in priority: failed (red, its reason as
   the tooltip), unread (blue: the reader's `sessions.read-at` mark before the summary's newest answer; the row may
   draw the name bold with `markOf(row) === "unread"`), working, idle. It takes a Selection's row as it is, a level's
-  child by `child.presence` when present, and holds nothing interactive, so it sits inside the row's button. Marks
-  are for real sessions only: a contributed workspace's row has none.
+  child by `child.presence` when present, and holds nothing interactive, so it sits inside the row's button. The
+  list takes the component once (`useComponent(SessionMark)`, before any early return) and draws it per row: the
+  token itself would read the components' registry once per row. Marks are for real sessions only: a contributed
+  workspace's row has none.
 
 ### `coding/settings-screens.tsx`: one screen per level
 
@@ -875,9 +878,10 @@ export default defineFacet((_host, self) => {
 ```tsx
 // acme-active/active-sessions.tsx: the sessions below a workspace that are working or failed, beside the
 // transcript of the one selected.
-import { MAIN_CONVERSATION, MyMarks, ReadAt } from "@earendil-works/p4/v1";
+import { isChordError, MAIN_CONVERSATION, MyMarks, ReadAt } from "@earendil-works/p4/v1";
 import {
-  type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useHeld, useMessages, useSelection,
+  messageOf, type WorkspaceViewProps, type RouteShape, SessionMark, Transcript, useAction, useComponent, useHeld,
+  useMessages, useSelection,
 } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { ActiveSessionsView } from "./views.ts";
@@ -897,8 +901,16 @@ export function ActiveSessions({ workspace, route }: WorkspaceViewProps<string |
   const action = useAction();
   const marks = useHeld(MyMarks, {});
   // What shows a session marks it read: the newest answer the transcript reports shown (a transcript sets no mark).
+  // A lower value than the stored one (another device read further) is refused with `markBelow`: done, not an error.
   const markRead = (session: string) => (answeredAt: number) =>
-    action.run((ctx) => marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx));
+    action.run((ctx) =>
+      marks!
+        .set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx)
+        .catch((error: unknown) => {
+          if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
+        }),
+    );
+  const Mark = useComponent(SessionMark);
   if (rows.kind !== "ready") return null;
   return (
     <div className="active">
@@ -907,7 +919,7 @@ export function ActiveSessions({ workspace, route }: WorkspaceViewProps<string |
         <ul>
           {rows.rows.map((row) => (
             <li key={row.id}>
-              <button onClick={() => route.go(row.id)}><SessionMark row={row} /> {row.name}</button>
+              <button onClick={() => route.go(row.id)}>{Mark && <Mark row={row} />} {row.name}</button>
             </li>
           ))}
         </ul>
@@ -938,7 +950,8 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 - **Read marks:** what shows a session marks it read, never the transcript: the view passes `onShown`, and writes the
   reader's `sessions.read-at` mark (`ReadAt`) with the newest answer the transcript reports shown, so opening a session
   here clears its unread mark everywhere, on every device. The mark only rises: a stale tab's lower value is refused
-  (`markBelow` in its details) and the stored one kept; the coding app's session frame does the same.
+  with the message key `markBelow` (`messageOf(error)?.key`), which the view takes as done, not as an error; the
+  stored one is kept. The coding app's session frame does the same.
 - **Nothing private:** the plugin reads only `/v1`, `/v1/server` and `/v1/web`, as the coding app does, and starts no
   worker. Its arrangement is its own; pins, if it wants them, are a mark of its own plugin read by a view of its own.
 - **The View menu offers it** on every workspace, like Super Admin (chapter 13); Anna's choice is remembered per
