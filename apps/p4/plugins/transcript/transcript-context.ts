@@ -1,9 +1,10 @@
 // What a transcript's rows share, given once per transcript (a stable value, so no row re-renders when the transcript
-// does): the conversation's model (its live slices and its feed), where it is, the open activities' toggle and the
-// tracker of answers on screen; and the hook a row reads one live slice with (it re-renders at the frames that change
+// does): the conversation's model (its live slices and its feed), where it is, the open activities' toggle, the
+// tracker of answers on screen and the host's quote (when it quotes into a composer); and the hook a row reads one live slice with (it re-renders at the frames that change
 // that slice alone).
 
 import { createContext, useContext, useSyncExternalStore } from "react";
+import type { Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import type { SliceKey, SliceOf } from "./live-store.ts";
 import type { ShownTracker } from "./shown.ts";
@@ -16,6 +17,8 @@ export type TranscriptShared = {
 	/** Opens or closes the activity of `key`. */
 	readonly toggle: (key: string, open: boolean) => void;
 	readonly shown: ShownTracker;
+	/** Quotes into the host's composer (`TranscriptProps.onQuote`); none when the host gave none. */
+	readonly quote: ((quote: Quote) => void) | undefined;
 };
 
 /** The transcript's shared parts, for its rows. */

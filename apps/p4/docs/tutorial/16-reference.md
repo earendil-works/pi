@@ -156,7 +156,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `useSelection`, `useSessionModels`, `useNewSessionModels`, `useMachines` | the rail and an app's pins (Selections; sessions in them drawn with `markOf` and `SessionMark`), pickers | [9](09-interfaces-machines.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `useRegistry`, `useOpenWorkspace`, `useScreenId`\* | a registry's value, leave for a workspace's own address (inside an app: `route.go`), the screen's id | [11](11-sessions.md), [12](12-an-app.md) |
 | `Settings`, `ThingPart`, `KindMake`\*, `AddThing` (`part`: the side it opens on; `onAdded(made, what)`), `WhatIsHere`, `WhoIsHere`, `Invite`, `ShareAndTicks`, `ManageDialog` (`"what"`, `"share"`), `PersonDetails` | built-in parts | [4](04-making-things.md)–[7](07-who-may.md), [13](13-super-admin.md) |
-| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript` (`onShown`), `SessionComposer`, `Composer` (`ComposerProps`), `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
+| `ModelPicker`, `FromLabel`, `SettingsButton`, `Transcript` (`onShown`, `onQuote`), `SessionComposer` (`ref`), `Composer` (`ComposerProps`, `ComposerHandle`, `Quote`, `REFUSED_WITH_NOTICE`), `FilesBrowser`\*, `Terminal`\*, `SessionMark`, `markOf`, `WorkspaceSwitcher`\*, `AppShell`\* | app building blocks | [5](05-workspaces.md), [11](11-sessions.md), [12](12-an-app.md) |
 | `PaneLayout` | the pane grid every view uses, nested | [13](13-super-admin.md) |
 | `defineComponent`\*, `Components`\* | replaceable components | |
 

@@ -122,6 +122,8 @@ export default defineFacet((host, self) => {
 										],
 									});
 									written++;
+									// Every call of the turn gets its result, also past `count`: a call cut from its result would show
+									// pending while a run goes on, so a run's start would draw its row again.
 									for (const id of ids) {
 										await result(
 											tx,

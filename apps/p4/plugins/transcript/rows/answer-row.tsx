@@ -1,14 +1,16 @@
 // The agent's answer (Max's Answer spec): Elanor's `Message` without a bubble, its Markdown (the stand-in, by block),
-// its thinking folded under "Thought", and below a finished answer one quiet row: Copy answer and its time. A note
+// its thinking folded under "Thought", and below a finished answer one quiet row: Copy answer, Quote (when the host
+// quotes into its composer: `onQuote`) and its time. A note
 // between steps has no footer. The streaming answer is the same row, keyed as its committed entry will be, its text
 // from the live slice: only it re-renders per frame, and its Markdown lexes only its open block.
 
-import { Collapsible, CopyButton, Message } from "@earendil-works/elanor-react";
-import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
+import { Collapsible, CopyButton, IconButton, Message } from "@earendil-works/elanor-react";
+import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
 import { answerOf } from "../content.ts";
 import { messages } from "../messages.ts";
+import { answerKey } from "../rows.ts";
 import type { ShownTracker } from "../shown.ts";
 import { Markdown } from "../stand-ins/markdown.tsx";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
@@ -20,9 +22,18 @@ export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; reado
 	const { text, thinking } = useMemo(() => answerOf(message), [message]);
 	const blocks = useMemo(() => blocksOf(text), [text]);
 	// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
-	const { shown } = useTranscript();
+	const { shown, quote } = useTranscript();
+	const key = answerKey(message);
 	return (
-		<Answer tracker={shown} blocks={blocks} text={text} thinking={thinking} at={message.timestamp} final={final} />
+		<Answer
+			tracker={shown}
+			blocks={blocks}
+			text={text}
+			thinking={thinking}
+			at={message.timestamp}
+			final={final}
+			onQuote={quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
+		/>
 	);
 }
 
@@ -52,6 +63,8 @@ function Answer(props: {
 	readonly thinking: string;
 	readonly at: number;
 	readonly final: boolean;
+	/** Quotes the answer into the host's composer (a finished answer's footer action). */
+	readonly onQuote?: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const { tracker, at } = props;
@@ -77,6 +90,11 @@ function Answer(props: {
 				<Message.Footer>
 					<Message.Actions>
 						<CopyButton value={props.text} aria-label={t("copyAnswer")} copiedLabel={t("copied")} />
+						{props.onQuote === undefined ? null : (
+							<IconButton aria-label={t("quote")} data-transcript-quote="" onClick={props.onQuote}>
+								<ReplyIcon />
+							</IconButton>
+						)}
 					</Message.Actions>
 					<Message.Time dateTime={new Date(props.at).toISOString()} />
 				</Message.Footer>

@@ -17,7 +17,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { answerOf, contentOf, imagesOf, textOf } from "./content.ts";
 import { TranscriptFeed } from "./contract.ts";
-import type { TranscriptProps } from "./contract.web.ts";
+import type { Quote, TranscriptProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
@@ -117,6 +117,11 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 	const onShown = useRef(props.onShown);
 	onShown.current = props.onShown;
 	const shown = useMemo(() => new ShownTracker((at) => onShown.current?.(at)), []);
+	// The host's quote, read when pressed: a new function each render of the host re-renders no row.
+	const onQuote = useRef(props.onQuote);
+	onQuote.current = props.onQuote;
+	const quoting = props.onQuote !== undefined;
+	const quote = useMemo(() => (quoting ? (q: Quote) => onQuote.current?.(q) : undefined), [quoting]);
 	useEffect(() => () => shown.close(), [shown]);
 	const toggle = useCallback(
 		(key: string, opened: boolean) => {
@@ -128,8 +133,8 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 		[open, setOpen],
 	);
 	const shared = useMemo<TranscriptShared>(
-		() => ({ model, session, conversation, toggle, shown }),
-		[model, session, conversation, toggle, shown],
+		() => ({ model, session, conversation, toggle, shown, quote }),
+		[model, session, conversation, toggle, shown, quote],
 	);
 	const heights = useMemo(
 		() => parts.heights.of(`${session}/${conversation}`),

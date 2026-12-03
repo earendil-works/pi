@@ -1,15 +1,20 @@
-// The composer on a page (ERNDL-1267 test 14; `composer.tsx` and `session-composer.tsx`): Enter sends and Shift+Enter
-// adds a line, an input method's Enter never sends; a refused send comes back with its reason above the field and its
-// text in it; Stop takes Send's place only for a holder with Stop, only while the field is empty, and Escape stops a
-// run;
-// no composer for a reader without Send (Kim, a guest: Read only); Leo, given Send alone, writes and reads.
+// The composer on a page (ERNDL-1267 test 14; `composer.tsx` and `session-composer.tsx`, the composer ported from p3's
+// transcript plugin): Enter sends and Shift+Enter adds a line, an input method's Enter never sends (on a phone Enter
+// adds a line and only Send sends); a refused send comes back with its reason above the field and its text in it; the
+// draft is kept across a page load; a long paste goes in as a chip and is sent as its text; `@` suggests the
+// workspace's people and inserts a mention; an answer's Quote quotes it into the composer; Stop takes Send's place only
+// for a holder with Stop, only while the field is empty, and Escape stops a run; the model picker in the footer sets
+// the main conversation's model for a holder of Configure, a refused pick says why beside it; no composer for a reader
+// without Send (Kim, a guest: Read only); Leo, given Send alone, writes and reads.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
 	MAIN_CONVERSATION,
+	type P4Principal,
 	type Party,
 	type Reference,
 	type Source,
@@ -18,14 +23,24 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { SessionAgent } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	PHONE,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import type { ConversationView } from "@earendil-works/p4/v1/worker";
 import { ProbeProvider, TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { AgentStore } from "../../sessions/store.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { gatedFrames, gateFrames, type PageWorld, pageWorld, releaseFrames } from "../../things/test/page-world.ts";
 import { frames } from "./page-tools.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
+
+/** A person, as the test model provider is made by one. */
+type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who makes the sessions: the test. */
 const BY: Source = { kind: "plugin", plugin: "test" };
@@ -37,7 +52,14 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 
 /** A world as `role`, a session in Team and its agent thing; the probe's page open on it. */
 async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "guest", name: string) {
-	const world = await pageWorld({ plugins: [PROBE], viewport: look.viewport, colorScheme: look.scheme, role, name });
+	const world = await pageWorld({
+		plugins: [PROBE, TEST_MODEL_PROVIDER],
+		viewport: look.viewport,
+		colorScheme: look.scheme,
+		role,
+		name,
+	});
+	await world.recordFrames();
 	const session = await world.store((store, ctx) =>
 		store.makeWorkspace(
 			{ kind: "sessions.session", workspace: world.team, name: "Deploy fix", input: {}, by: BY },
@@ -52,7 +74,23 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		world.tick(agent, tick, { party, workspace: session, gives });
 	const writer = <T>(fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>) =>
 		world.page.server.host.root(async (ctx) => fn(await ctx.get(TranscriptProbe, { session })), context);
-	return { world, session, agent, tick, writer, show: () => world.page.open(`/probe?session=${session}`) };
+	const at = `/probe?session=${session}`;
+	return {
+		world,
+		session,
+		agent,
+		tick,
+		writer,
+		// The draft is kept on the device (localStorage, beside the page's sign-in): each case starts from an empty one.
+		show: async () => {
+			await world.page.open(at);
+			await world.page.browser.evaluate(
+				`for (const key of Object.keys(localStorage)) if (key.startsWith("p4.transcript.composer.")) localStorage.removeItem(key)`,
+			);
+			await world.page.open(at);
+		},
+		reload: () => world.page.open(at),
+	};
 }
 
 /** Closes `world` once its page and server reported no error. */
@@ -88,6 +126,24 @@ function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
 	}, context);
 }
 
+/** The main conversation's own model on agent thing `agent`, as the agent thing's store has it. */
+async function mainModel(world: PageWorld, agent: string): Promise<unknown> {
+	return world.page.server.host.root(async (ctx) => {
+		const store = await ctx.get(AgentStore, {});
+		const { items } = await store.settings.of.page({ agent }, 100, ctx);
+		return items.find((row) => row.conversation === MAIN_CONVERSATION)?.model;
+	}, context);
+}
+
+/** Waits until agent thing `agent`'s main conversation's own model is `expected` (looked at once a frame, 600 times). */
+async function modelBecomes(world: PageWorld, agent: string, expected: unknown): Promise<void> {
+	for (let tries = 0; tries < 600; tries++) {
+		if (isDeepStrictEqual(await mainModel(world, agent), expected)) return;
+		await frames(world.page.browser, 1);
+	}
+	assert.deepEqual(await mainModel(world, agent), expected, "the main conversation's model");
+}
+
 /** Presses Backspace in the focused element. */
 async function backspace(world: PageWorld): Promise<void> {
 	for (const type of ["rawKeyDown", "keyUp"] as const) {
@@ -117,6 +173,12 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows("[data-composer] [data-message]");
 				await w.world.page.browser.type("[data-message]", "hello agent");
 				await w.world.page.browser.enter();
+				if (look.viewport.phone) {
+					// A touch screen: Enter adds a line; only Send sends.
+					await w.world.page.browser.wait(`document.querySelector("[data-message]").innerText.includes("\\n")`);
+					assert.equal(await w.world.gone("[data-transcript-user]"), true, "Enter sent nothing on a phone");
+					await w.world.page.browser.click("[data-composer-send]");
+				}
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-transcript-user]")?.textContent.includes("hello agent")`,
 				);
@@ -142,9 +204,64 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.click("[data-message]");
 				// Longer than a message may be (1,000,000 characters): the feed's schema refuses it.
 				await w.world.page.browser.call("Input.insertText", { text: "x".repeat(1_000_001) });
-				await w.world.page.browser.enter();
-				await w.world.shows("[data-composer] [data-transcript-notice]");
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.shows('[data-composer] [data-composer-notice="negative"]');
 				assert.ok((await field(w.world)).length >= 1_000_001, "the text came back");
+			});
+
+			it("keeps the draft across a page load", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.type("[data-message]", "half a thought");
+				await w.reload();
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-message]")?.textContent.includes("half a thought")`,
+				);
+			});
+
+			it("a long paste goes in as a chip and is sent as its text", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.click("[data-message]");
+				const pasted = Array.from({ length: 12 }, (_, i) => `pasted line ${i}`).join("\n");
+				await w.world.page.browser.evaluate(`(() => {
+					const data = new DataTransfer();
+					data.setData("text/plain", ${JSON.stringify(pasted)});
+					document.querySelector("[data-message]").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+				})()`);
+				await w.world.shows('[data-message] [data-chip-kind="paste"]');
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.page.browser.wait(`document.body.textContent.includes("pasted line 11")`);
+			});
+
+			it("@ suggests the workspace's people and inserts a mention, sent as @name", async () => {
+				await w.show();
+				await w.world.shows("[data-composer] [data-message]");
+				await w.world.page.browser.type("[data-message]", "ask @An");
+				await w.world.shows('[data-suggestions] [data-suggestion="Anna"]');
+				// The list lays out over a frame or two (its popup positioned): pick once it rests.
+				await frames(w.world.page.browser, 3);
+				await w.world.page.browser.click('[data-suggestion="Anna"]');
+				await w.world.shows('[data-message] [data-chip-kind="mention"]');
+				await w.world.page.browser.click("[data-composer-send]");
+				await w.world.page.browser.wait(`document.body.textContent.includes("ask @Anna")`);
+			});
+
+			it("an answer's Quote quotes it into the composer: a short one in the text, a long one as a chip", async () => {
+				await w.writer((probe) => probe.stream({ text: "Short answer.", deltas: 1 }, context));
+				await w.show();
+				await w.world.shows("[data-transcript-quote]");
+				await w.world.page.browser.click("[data-transcript-quote]");
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-message]")?.textContent.includes("> Short answer.")`,
+				);
+				const long = Array.from({ length: 8 }, (_, i) => `Line ${i} of a long answer.`).join("\n\n");
+				await w.writer((probe) => probe.stream({ text: long, deltas: 1 }, context));
+				await w.world.page.browser.wait(`document.querySelectorAll("[data-transcript-quote]").length === 2`);
+				await w.world.page.browser.evaluate(
+					`[...document.querySelectorAll("[data-transcript-quote]")].at(-1).click()`,
+				);
+				await w.world.shows('[data-message] [data-chip-kind="quote"]');
 			});
 
 			it("Stop only with Stop, while the agent works and the field is empty; Escape stops", async () => {
@@ -199,7 +316,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.tick(agent, "stop", { party: w.world.party, workspace: running, gives: true });
 				await w.world.page.open(`/probe?session=${running}`);
 				await w.world.page.browser.type("[data-message]", "run until stopped");
-				await w.world.page.browser.enter();
+				await w.world.page.browser.click("[data-composer-send]");
 				await w.world.shows("[data-composer-stop]");
 				// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of
 				// one space (the button shows Send then); Stop's rule is the field Elanor calls empty.
@@ -220,6 +337,41 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(`document.querySelector("[data-composer-stop]") === null`);
 				await w.world.shows("[data-composer-send]");
 				assert.equal(await runGoesOn(w.world, running), false);
+			});
+
+			it("the pickers set the main conversation's model for a holder of Configure; a refused pick says why", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.show();
+				// Without Configure the pickers show the choice, disabled.
+				await w.world.shows("[data-composer-footer] [data-composer-model][data-disabled]");
+				await w.tick(w.world.party, "configure", true);
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`,
+				);
+				await w.world.page.browser.click("[data-composer-model]");
+				await w.world.page.browser.click('[data-composer-model-item="faux-1"]');
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1")`,
+				);
+				await modelBecomes(w.world, w.agent, { provider, model: "faux-1", thinking: "medium" });
+				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
+				// showed at once, and the previous choice comes back with a notice above the field.
+				await gateFrames(w.world.page, '"faux-thinking"');
+				await w.world.page.browser.click("[data-composer-model]");
+				await w.world.page.browser.click('[data-composer-model-item="faux-thinking"]');
+				await w.world.page.browser.wait(
+					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-thinking")`,
+				);
+				await gatedFrames(w.world.page);
+				await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+				await releaseFrames(w.world.page);
+				await w.world.shows('[data-composer-notice="negative"]');
+				assert.match(await w.world.page.browser.text('[data-composer-notice="negative"]'), /faux-thinking/);
+				assert.deepEqual(await mainModel(w.world, w.agent), { provider, model: "faux-1", thinking: "medium" });
 			});
 		});
 	}

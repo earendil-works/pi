@@ -132,6 +132,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "shrunk: the end",
 	},
 	{
+		rule: "following, each layout pins the end",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "\t\tif (s.following) pin();\n\t\telse if (byHand",
+		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
+		tests: PAGE,
+		fails: "frames short of the end",
+	},
+	{
 		rule: "Escape stops only while nothing is written",
 		file: `${T}/composer.tsx`,
 		find: "|| stop === undefined || !empty) return;",

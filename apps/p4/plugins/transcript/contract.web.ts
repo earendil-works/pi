@@ -18,42 +18,113 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import { defineComponent, type EntryRecord } from "@earendil-works/p4/v1/web";
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactNode, Ref } from "react";
 import { collect } from "../things/collect.ts";
 import type { ImageReference } from "./contract.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
- * (its model message's) whenever a newer answer than the last reported has been on screen with the page visible.
+ * (its model message's) whenever a newer answer than the last reported has been on screen with the page visible. With
+ * `onQuote`, each answer has a Quote action that hands its Markdown to the host (which quotes it into its composer
+ * through `ComposerHandle.quote`, in the press's handler).
  */
 export type TranscriptProps = {
 	readonly session: string;
 	readonly conversation: ConversationKey;
 	readonly onShown?: (answeredAt: number) => void;
+	readonly onQuote?: (quote: Quote) => void;
 };
 
 /** A conversation's transcript: the rows only, with tool cards and entry renderers (the transcript plugin's). */
 export const Transcript = defineComponent<TranscriptProps>("transcript.transcript");
 
-/** What the session's composer takes: the conversation it writes to. */
-export type SessionComposerProps = { readonly session: string; readonly conversation: ConversationKey };
-
-/** The composer wired to the conversation's `submit` and `abort`; nothing for a reader without Send. */
-export const SessionComposer = defineComponent<SessionComposerProps>("transcript.session-composer");
-
 /**
- * What the composer's field takes: the key its draft is kept under for the page's life, `send` (a refusal comes back
- * with its reason above the field, the text with it), `stop` while the agent works for a holder with Stop, and a
- * footer below the field.
+ * What the session's composer takes: the conversation it writes to, and `ref`, which receives the composer's handle
+ * (to quote into it).
  */
-export type ComposerProps = {
-	readonly draft: string;
-	readonly send: (text: string, ctx: Context) => Promise<void>;
-	readonly stop?: (ctx: Context) => Promise<void>;
-	readonly footer?: ReactNode;
+export type SessionComposerProps = {
+	readonly session: string;
+	readonly conversation: ConversationKey;
+	readonly ref?: Ref<ComposerHandle> | undefined;
 };
 
-/** The composer's field, on Elanor's `Composer`. */
+/**
+ * The composer wired to the conversation's `submit` and `abort`, with the model and thinking pickers of the session's
+ * agent in its footer (a holder of Configure picks; anyone else sees them disabled); nothing for a reader without
+ * Send.
+ */
+export const SessionComposer = defineComponent<SessionComposerProps>("transcript.session-composer");
+
+/** What the composer is placed with. */
+export type ComposerProps = {
+	/**
+	 * The draft's key, chosen by the placing view: a conversation's (`<session>/<conversation>`) or a key of its own
+	 * (a new-session screen's). The draft is per person and device, and a page load keeps it.
+	 */
+	readonly draft: string;
+	/** The workspace whose people (and, in a session, its agent) `@` suggests. */
+	readonly workspace: string;
+	/**
+	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since,
+	 * with the reason above the field (for `REFUSED_WITH_NOTICE`, `notice` gives the reason). Read at send time: a new
+	 * function each render is fine.
+	 */
+	readonly send: (text: string, context: Context) => Promise<unknown>;
+	/**
+	 * Given while the agent works and the person may stop it: Stop replaces Send while the field is empty, and Escape
+	 * stops then (not while something is written). Read when pressed, as `send`.
+	 */
+	readonly stop?: ((context: Context) => Promise<unknown>) | undefined;
+	/**
+	 * A send of this draft started elsewhere (a new session's first message, written on a new-session screen). If it is
+	 * refused, its text comes back into the field (chips were sent as text) with the reason. Taken once per `sent`.
+	 */
+	readonly sending?: { readonly text: string; readonly sent: Promise<unknown> } | undefined;
+	/**
+	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
+	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
+	 * root again.
+	 */
+	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
+	/**
+	 * Items for the row below the field that are not sent (model pickers, figures). Memoize it: a new element renders
+	 * the composer's root again.
+	 */
+	readonly footer?: ReactNode;
+	/** Receives this composer's own handle (not another composer's of the same draft), to quote into it. */
+	readonly ref?: Ref<ComposerHandle> | undefined;
+};
+
+/** What a placing view can do with the composer it placed. */
+export type ComposerHandle = {
+	/**
+	 * Inserts `quote` at the caret (at the end if the text never had one) and focuses the text after it, also on a touch
+	 * screen, as the person asked to reply. Call it in the press's handler: iOS raises the keyboard only for a focus made
+	 * there.
+	 */
+	readonly quote: (quote: Quote) => void;
+};
+
+/** What a placing view quotes into the composer (`ComposerHandle.quote`). */
+export type Quote =
+	/** Markdown quoted in the text (a selection, its code fenced; a note): on its own line, then a new paragraph. */
+	| { readonly kind: "text"; readonly markdown: string }
+	/**
+	 * A whole answer, named by `key`: in the text when short (the composer's rule), else as a quote chip, once per
+	 * `key`.
+	 */
+	| { readonly kind: "answer"; readonly key: string; readonly markdown: string };
+
+/**
+ * What a placing view's `send` rejects with when its `notice` says why (a model pick refused before the message could
+ * go): the text comes back, with no second notice. A string, so it compares equal across plugin bundles.
+ */
+export const REFUSED_WITH_NOTICE = "transcript.composer.refused-with-notice";
+
+/**
+ * The composer (see `ComposerProps`), on Elanor's `Composer`: words and chips (mentions, long pastes, quoted answers)
+ * in one field.
+ */
 export const Composer = defineComponent<ComposerProps>("transcript.composer");
 
 /** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */

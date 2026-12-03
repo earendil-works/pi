@@ -1,10 +1,19 @@
 // The probe's page: the page's one slot showing a session's conversation (`?session=<id>&conversation=<key>`): the
-// transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`); a card for the
+// transcript above the composer, its `onShown` reports kept for the test (`window.transcriptShown`), an answer's Quote
+// quoting into the composer; a card for the
 // probe's tool and a renderer for its entry kind.
 
 import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
-import { entryRenderer, PageRoot, SessionComposer, Transcript, toolCard } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import {
+	type ComposerHandle,
+	entryRenderer,
+	PageRoot,
+	SessionComposer,
+	Transcript,
+	toolCard,
+	useMe,
+} from "@earendil-works/p4/v1/web";
+import { useRef, useState } from "react";
 import { ProbeNote } from "./contract.ts";
 
 declare global {
@@ -48,6 +57,10 @@ function ProbePage() {
 	const [hidden, setHidden] = useState(false);
 	const conversation = params.get("conversation") ?? "1";
 	const other = params.get("other") ?? "";
+	const composer = useRef<ComposerHandle>(null);
+	// The page knows who is signed in from the start, as the chrome's pages do: the composer (whose draft is the
+	// person's) shows with the transcript, not a moment later, which would shorten the list under its end.
+	useMe();
 	window.transcriptShown ??= [];
 	return (
 		<main data-probe-page="" style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
@@ -69,9 +82,12 @@ function ProbePage() {
 					session={session}
 					conversation={conversation}
 					onShown={(at) => window.transcriptShown.push(at)}
+					onQuote={(quote) => composer.current?.quote(quote)}
 				/>
 			</div>
-			{params.get("composer") === "0" ? null : <SessionComposer session={session} conversation={conversation} />}
+			{params.get("composer") === "0" ? null : (
+				<SessionComposer session={session} conversation={conversation} ref={composer} />
+			)}
 		</main>
 	);
 }

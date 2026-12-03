@@ -359,6 +359,7 @@ describe("the entry points", () => {
 				"PageView",
 				"PaneLayout",
 				"PersonDetails",
+				"REFUSED_WITH_NOTICE",
 				"SessionComposer",
 				"SessionMark",
 				"Settings",

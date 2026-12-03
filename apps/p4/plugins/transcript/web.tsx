@@ -8,7 +8,7 @@
 import { defineFacet, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, workspaceView } from "@earendil-works/p4/v1/web";
 import { collectedByKey } from "../things/collect.ts";
-import { ComposerField } from "./composer.tsx";
+import { MessageComposer } from "./composer.tsx";
 import {
 	Composer,
 	type EntryRendererEntry,
@@ -41,7 +41,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Components, [
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
-		componentOf(Composer, ComposerField),
+		componentOf(Composer, MessageComposer),
 	]);
 	workspaceView(self, {
 		view: "transcript.session",

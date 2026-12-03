@@ -89,6 +89,43 @@ async function rested(w: SessionWorld): Promise<Scrolled> {
 	return scrolled(w.page.browser);
 }
 
+/**
+ * Records, after each painted frame once the composer shows (a task posted from the frame's animation callback runs
+ * after its paint), how far the end of the transcript is below the viewport, in `window.paintedGaps`.
+ */
+const PAINTED_GAPS = `(() => {
+	window.paintedGaps = [];
+	const after = new MessageChannel();
+	after.port1.onmessage = () => {
+		const s = document.querySelector("[data-transcript-scroller]");
+		if (s === null || document.querySelector("[data-composer]") === null || s.querySelector("[data-row-key]") === null) return;
+		window.paintedGaps.push(Math.round(s.scrollHeight - s.clientHeight - s.scrollTop));
+	};
+	const frame = () => { after.port2.postMessage(0); requestAnimationFrame(frame); };
+	requestAnimationFrame(frame);
+})()`;
+
+/**
+ * Waits until the opened list settled: the answer shown, no earlier page loading, the position at rest and the rows
+ * drawn the same over three frames (looked at 100 times at most).
+ */
+async function settled(w: SessionWorld): Promise<void> {
+	await w.shows("[data-transcript-answer]");
+	for (let tries = 0; tries < 100; tries++) {
+		await w.page.browser.wait(
+			`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
+		);
+		await rest(w.page.browser);
+		const drawn = (await scrolled(w.page.browser)).rows.map((row) => `${row.key}:${row.height}`).join();
+		await frames(w.page.browser, 3);
+		if ((await scrolled(w.page.browser)).rows.map((row) => `${row.key}:${row.height}`).join() === drawn) return;
+	}
+	assert.fail("the list never settled");
+}
+
+/** The painted frames recorded since the last reset that were more than 4 px short of the end (their gaps). */
+const shortFrames = (w: SessionWorld) => read<number[]>(w, "window.paintedGaps.filter((gap) => gap > 4)");
+
 /** The rows drawn that lie wholly outside 1.5 viewports each way of the viewport. */
 function outsideBand(state: Scrolled): readonly string[] {
 	return state.rows
@@ -232,9 +269,42 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
+			// Mario, D817: the list jumped and redrew when an entry came. Each painted frame is sampled (after its paint:
+			// a task posted from its animation frame) once the composer shows: at the end on opening, as an entry arrives,
+			// while an answer streams; and the new entry renders its own row and those newly drawn, no other.
+			it("stays at the end on every painted frame (opening, a new entry, streaming); a new entry renders only its row", async () => {
+				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
+				await w.show(deploy);
+				await settled(w);
+				assert.deepEqual(await shortFrames(w), [], "opening: frames short of the end (px)");
+				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
+				await read(w, "(window.rowRenders = {}, window.paintedGaps = [])");
+				await w.writer(deploy, (probe) => probe.say({ text: "one new entry" }, context));
+				await w.page.browser.wait(`document.body.textContent.includes("one new entry")`);
+				await frames(w.page.browser, 10);
+				assert.deepEqual(await shortFrames(w), [], "a new entry: frames short of the end (px)");
+				const rendered = Object.keys(await read<Record<string, number>>(w, "window.rowRenders"));
+				assert.ok(rendered.length > 0, "the new row rendered");
+				assert.deepEqual(
+					rendered.filter((key) => before.has(key)),
+					[],
+					`rows drawn before rendered again: ${JSON.stringify(rendered)}`,
+				);
+				await read(w, "window.paintedGaps = []");
+				// Its own text: the cases after it wait for LONG's last paragraph.
+				const painted = LONG.replaceAll("Paragraph", "Painted paragraph");
+				await w.writer(deploy, (probe) => probe.stream({ text: painted, deltas: 30 }, context));
+				await w.page.browser.wait(`document.body.textContent.includes("Painted paragraph 23")`);
+				await frames(w.page.browser, 10);
+				assert.deepEqual(await shortFrames(w), [], "streaming: frames short of the end (px)");
+				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
+			});
+
 			it("a streamed answer renders its own row once per frame at most, and no committed row", async () => {
 				await w.show(deploy);
-				await frames(w.page.browser);
+				// Settled first (measured, any earlier page in): what streaming renders is counted, not the opening's.
+				await settled(w);
+				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
 				await read(w, "(window.rowRenders = {}, window.frameCount = 0)");
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 500 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
@@ -243,11 +313,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					w,
 					"({ renders: window.rowRenders, drawn: window.frameCount })",
 				);
-				const streamed = Object.keys(renders).filter((key) => key.startsWith("a:"));
-				assert.equal(streamed.length, 1, `one answer row rendered: ${JSON.stringify(renders)}`);
-				const others = Object.entries(renders).filter(([key]) => key !== streamed[0]);
-				assert.deepEqual(others, [], "no committed row rendered");
-				assert.ok(renders[streamed[0]!]! <= drawn + 2, `${renders[streamed[0]!]} renders in ${drawn} frames`);
+				// The streamed answer is the last row; rows its growth brings into the drawn band mount, and none drawn
+				// before renders again.
+				const streamed = (await scrolled(w.page.browser)).rows.at(-1)!.key;
+				assert.ok(streamed.startsWith("a:") && !before.has(streamed), `the streamed answer last: ${streamed}`);
+				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
+				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
+				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 			});
 
 			it("follows the end; scrolled away it stays; Jump to latest brings it back; the end holds its room", async () => {
