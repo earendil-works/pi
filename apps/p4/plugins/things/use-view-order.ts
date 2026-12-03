@@ -238,7 +238,10 @@ export function useOpenThing(): (workspace: string, thing: string, row: ThingRow
 	};
 }
 
-/** What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, its follow set. */
+/**
+ * What the page host holds for an address's thing view while `Locate` decides: the view's kind's contract, its follow
+ * set.
+ */
 export type AskedThingHold = { readonly contract: Contract; readonly follow: Follow<Contract> | undefined };
 
 /**

@@ -128,9 +128,9 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 }
 
 /**
- * One thing's row: its kind's icon, its name (opening it, `onOpen`; or a bare row's Share dialog for a Manage ticks
- * holder), a lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes from, and
- * its Hide switch where it comes from above and the reader holds Hide.
+ * One thing's row: its kind's icon, its name (opening it, `onOpen`; or a bare row's Share dialog for a Manage
+ * ticks holder), a lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes
+ * from, and its Hide switch where it comes from above and the reader holds Hide.
  */
 function ThingRow({
 	row,
@@ -146,7 +146,7 @@ function ThingRow({
 	/** Its name as the reader sees it. */
 	readonly name: string;
 	readonly narrow: boolean;
-	readonly onOpen: (() => void) | undefined;
+	readonly onOpen: () => void;
 	readonly onHide: ((shown: boolean) => void) | undefined;
 	readonly onShare: (() => void) | undefined;
 }) {

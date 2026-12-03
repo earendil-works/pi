@@ -4447,9 +4447,23 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a workspace's address holds its Workspace beside Locate (in a browser)",
 		file: `${T}/page-view.ts`,
-		find: "useThingHold(Workspace, own ? { workspace: target.workspace } : undefined);",
+		find: "useHeld(Workspace, own ? { workspace: target.workspace } : undefined);",
 		replace: "",
 		tests: ["test/open-request-waves.test.ts"],
+	},
+	{
+		rule: "ERNDL-1476: a path Locate rejects lets go of the address's own objects (in a browser)",
+		file: `${T}/page-view.ts`,
+		find: 'const rejected = rows.kind === "denied" || (rows.kind === "ready" && !real);',
+		replace: "const rejected = false;",
+		tests: [`${T}/test/page-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1476: a follow naming no followed member is refused also while a holder follows all",
+		file: "src/api/v1/held.ts",
+		find: 'if (follow !== "all") followMembers(entry.ref, follow)();',
+		replace: "",
+		tests: ["test/held.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: a follow naming no followed member is refused for its taker alone",

@@ -1,12 +1,12 @@
 // The page's held objects (target §18): one reference per contract and params for the whole page, shared by every
 // component of every plugin that asks for it with `useHeld`. A holder names the followed members it reads (`follow`):
-// they are followed from its take, so the hold's first answer carries them (Chord's `followMembers`), and the reference
-// follows every member its holders named until it is released. A reference no component uses any more lingers
-// `HELD_LINGER_MS`, still following them, so Back, Forward and a switch between tabs or screens within that time reopen
-// what was shown with no message; at most `HELD_LINGER_CAP` references linger at once, the oldest released first,
-// so a person paging through many screens leaves a bounded number of objects followed. References in use never count toward the cap and
-// are never released. Browser only: `/v1/web` re-exports it; Chord's `useHold` stays for a reference a component must
-// own alone.
+// the first holder's set travels in the hold (Chord's `host.hold` `follow`), so its first answer carries them; a later
+// holder naming more adds them (Chord's `followMembers`), and the reference follows every member its holders named
+// until it is released. A reference no component uses any more lingers `HELD_LINGER_MS`, still following them, so Back,
+// Forward and a switch between tabs or screens within that time reopen what was shown with no message; at most
+// `HELD_LINGER_CAP` references linger at once, the oldest released first, so a person paging through many screens
+// leaves a bounded number of objects followed. References in use never count toward the cap and are never released.
+// Browser only: `/v1/web` re-exports it; Chord's `useHold` stays for a reference a component must own alone.
 
 import { useHost } from "@earendil-works/chord/react";
 import { useEffect, useRef, useState } from "react";
@@ -182,10 +182,10 @@ export class HeldStore {
 
 	/**
 	 * Takes `Type(params)`: the held reference (held now if there is none, or the one held ended) with one more user,
-	 * following what `follow` names from now on (in the hold's turn for a new one: its first answer carries them) until
-	 * the reference is released; `give` takes the user back, once. A hold the
-	 * host refuses (it throws: params its schema refuses) is a refusal, shared by the readers that come while it has one,
-	 * attempted anew once none reads it.
+	 * following what `follow` names until the reference is released (a new one holds with it: its first answer carries
+	 * them; a held one adds what it lacks); `give` takes the user back, once. A hold the host refuses (it throws: params
+	 * its schema refuses) is a refusal, shared by the readers that come while it has one, attempted anew once none reads
+	 * it; a follow naming no followed member is refused for this taker alone.
 	 */
 	take<C extends Contract>(Type: C, params: ParamsOf<C>, key: string, follow?: Follow<C>): Taken<C> {
 		const standing = this.#refusals.get(Type)?.get(key);
@@ -279,7 +279,12 @@ export class HeldStore {
 	 */
 	#followAlso(entry: Entry, follow: Follow<Contract>): void {
 		const followed = entry.followed;
-		if (followed === "all") return;
+		if (followed === "all") {
+			// Chord checks the names (an untyped caller's may name no followed member): a lease taken and ended at once,
+			// each name followed already, so nothing is sent.
+			if (follow !== "all") followMembers(entry.ref, follow)();
+			return;
+		}
 		let union: Set<string> | "all";
 		if (follow === "all") union = "all";
 		else {

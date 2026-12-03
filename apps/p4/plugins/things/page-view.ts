@@ -125,11 +125,14 @@ function useDecided(): Decided {
 	const ordered = route.kind === "target" && real && (route.face.kind === "settings" || app.kind === "none");
 	const asked = route.kind === "target" && route.face.kind === "view" ? route.face.view : undefined;
 	const pick = useViewOrder(ordered ? target : undefined, { where: "page", asked });
+	// The address's own objects, held beside `Locate` until it rejects the path (denied, or another path than the
+	// target's real one: Not available, so they linger or go).
+	const rejected = rows.kind === "denied" || (rows.kind === "ready" && !real);
 	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from the
-	// first render beside `Locate`, with the order's params, so the order finds it held; an app's face reads it never.
-	const own = target?.kind === "workspace" && route.kind === "target" && route.face.kind !== "app";
-	useThingHold(Workspace, own ? { workspace: target.workspace } : undefined);
-	useHoldAskedView(target, asked, pick);
+	// first render, with the order's params, so the order finds it held; an app's face reads it never.
+	const own = target?.kind === "workspace" && route.kind === "target" && route.face.kind !== "app" && !rejected;
+	useHeld(Workspace, own ? { workspace: target.workspace } : undefined);
+	useHoldAskedView(rejected ? undefined : target, asked, pick);
 	return decide(route, rows, real, app, pick);
 }
 

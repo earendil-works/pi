@@ -428,6 +428,24 @@ describe("a hold's follow", () => {
 		valid.give();
 	});
 
+	// Astra, round 2, should 5: an entry following "all" let a later caller's invalid name through.
+	it("a follow naming no followed member is refused also when a holder follows all: the holder keeps its members", async (t) => {
+		const { page, sent } = await linked(t);
+		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });
+		const all = store.take(Shown, { id: "z" }, "z", "all");
+		assert.equal(all.kind, "held");
+		if (all.kind !== "held") return;
+		await until(all.ref.state, (state) => state.kind === "live", within("z live", context));
+		const before = sent.length;
+		const bad = store.take(Shown, { id: "z" }, "z", ["label" as never]);
+		assert.equal(bad.kind, "refused");
+		await transported();
+		assert.equal(all.ref.shown.value, 1);
+		assert.deepEqual(sent.slice(before), [], "the check sent nothing");
+		bad.give();
+		all.give();
+	});
+
 	it("a member a reader watched without naming it goes with its screen", async (t) => {
 		const { page } = await linked(t);
 		const store = new HeldStore(page, { lingerMs: 30_000, cap: 4 });

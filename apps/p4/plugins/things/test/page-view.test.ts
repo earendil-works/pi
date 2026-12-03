@@ -10,13 +10,15 @@
 // with no root, at the phone's and the desktop's width, light and dark; the tabs host keeps the focused tab's piece in
 // the address and the others' in storage, a reload restoring them; a thing's link naming its view shows nothing of it
 // to a reader not let in (Not available) and the view to one who is, and a stale view id is replaced keeping the piece
-// the confirmed view accepts. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the confirmed view accepts; a path `Locate` rejects lets go of the address's own objects (the held-flood probe,
+// `test/plugins/held-flood/`, shows them lingering). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
+import { recordFrames, sentHolds } from "./page-world.ts";
 import { at, paging, pathTo, personOf } from "./test-app-page.ts";
 
 /** Waits until the shown app's `data-` attribute `name` is `value`. */
@@ -111,6 +113,37 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.body.textContent.includes("No notes yet")`);
 			await at(page, open);
 		});
+	});
+
+	// Astra, round 2, should 4: a wrong ancestor path kept the address's own objects in use behind Not available.
+	it("a path Locate rejects lets go of the address's own objects: they linger, so the linger cap releases them", async () => {
+		await paging(
+			"anna",
+			async (page, { pi, A, C }, writes) => {
+				const notes = await writes.thing("Accessible notes", { workspace: A });
+				await recordFrames(page);
+				const cases = [
+					{ wrong: pathTo([pi, C]), contract: "things.workspace", id: C },
+					{ wrong: pathTo([A], `/t/${notes}?view=notes.notes`), contract: "notes.notes", id: notes },
+				];
+				for (const { wrong, contract, id } of cases) {
+					await page.open(wrong);
+					await notAvailable(page);
+					await page.browser.wait(`document.documentElement.dataset.heldFlood === "0"`);
+					const hold = (await sentHolds(page)).find(
+						(frame) => frame.contract === contract && frame.params.includes(id),
+					);
+					assert.ok(hold !== undefined, `${contract} held beside Locate`);
+					await page.browser.evaluate(`void window.dispatchEvent(new Event("held-flood.run"))`);
+					await page.browser.wait(`document.documentElement.dataset.heldFlood === "1"`);
+					// Its release frame: kind 2, then the hold's id (a varint).
+					await page.browser.wait(
+						`window.sentFrames.some((f) => { if ((f[0] & 0x1f) !== 2) return false; let v = 0, s = 1; for (let i = 1; i < f.length; i++) { v += (f[i] & 0x7f) * s; s *= 128; if (f[i] < 128) break; } return v === ${hold.id}; })`,
+					);
+				}
+			},
+			{ plugins: ["test/plugins/held-flood"] },
+		);
 	});
 
 	// Astra, round 1, must 2: an unconfirmed `?view=` view rewrote the address's piece before `Locate` decided.
