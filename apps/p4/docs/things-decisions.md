@@ -1758,8 +1758,8 @@ builds it.
      that no longer comes down are left as they are and read as unavailable until re-picked; a pre-move report
      (`moveReport`, under the same check) says what the move takes: the lost things (named where the caller is let in on
      them), who loses the workspace (named where the caller sees people), the group uses, and the stored choices naming
-     a lost thing in its live sessions, counted by each plugin's own index (`ThingReferences`); archived sessions are
-     left out of the counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that
+     a lost thing in its live sessions and the things linked there (a Defaults), counted by each plugin's own index
+     (`ThingReferences`); archived sessions are left out of the counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that
      takes nothing and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's
      options (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that
      showed a target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path

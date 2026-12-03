@@ -1163,9 +1163,11 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
   the caller is let in on them there, else counted; `parties`: who is present at the parent and not at `to`, with no
   entry of their own in the workspace, named where the caller's people list there shows them, else counted;
   `groupUses`: what the move would remove; `choices`: each plugin's stored choices naming a lost thing in the live
-  sessions below, counted through its own index (`ThingReferences`, section 19, `{ thing, what: MessageData, count }`);
-  archived sessions are left out of the counts and `archivedLeftOut` says so. Cost: two answers of the World and the
-  cheaper of each plugin's two reads (its choices by the thing, or the subtree's sessions by key).
+  sessions below and in the things linked there (the sessions plugin's: each session's location and model and its
+  conversations' own, and the Defaults linked in the subtree), counted through its own index (`ThingReferences`,
+  section 19, `{ thing, what: MessageData, count }`); archived sessions are left out of the counts and `archivedLeftOut`
+  says so. Cost: two answers of the World and the cheaper of each plugin's two reads (its choices by the thing, or what
+  the subtree holds by key).
 - **The page:** `MoveDialog` (a token; a destination picked level by level over `useWorkspace(x).children`, enabled
   where the caller has Link, the kind may go and it isn't the moved workspace or below it; the report; the kinds'
   options; Move) and `useMoveDrop()` → `{ drop, view, error }`, the one drop rule for apps that drag workspaces: a drop

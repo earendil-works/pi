@@ -5,7 +5,8 @@
 // the worker is replaced between the body and the commit's step), a new worker starts whole, the same one applies only
 // the next change, a whole report replaces what it no longer names, a report writes only the fence and the observed
 // columns (the worker's count as given; pending while at work or a wake is set), the times only move forward, an ended
-// conversation's row and choices go, and a report after A went is `gone`.
+// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a location's
+// machine, a model's provider) follow every write of either and go with their rows, read by the thing and by the session.
 
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
@@ -367,5 +368,72 @@ describe("choices", () => {
 		]);
 		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
 		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, []);
+	});
+});
+
+describe("the things a choice names", () => {
+	const at = (machine: string) => ({ machine, folder: "/w" });
+	const model = (provider: string) => ({ provider, model: "m", thinking: "off" as const });
+	/** The stored choices naming one of `things`, sorted, and their count. */
+	const naming = async (things: string[]) => {
+		const found = await s.store.choicesNaming({ things }, context);
+		const sorted = found.map(({ session, thing, what }) => `${session} ${what} ${thing}`).sort();
+		return { count: await s.store.choiceCount({ things }, context), found: sorted };
+	};
+
+	it("follow every write of a model or a location: A's insert, the defaults, a conversation's own, a drop", async () => {
+		await s.store.insert(
+			{ agent: "a1", session: "s1", model: model("p1"), location: { kind: "at", location: at("m1") } },
+			context,
+		);
+		assert.deepEqual(await naming(["m1", "p1"]), { count: 2, found: ["s1 location m1", "s1 model p1"] });
+		await s.store.setModel({ agent: "a1", model: model("p2") }, context);
+		await s.store.moveLocation({ agent: "a1", location: at("m2") }, context);
+		assert.deepEqual(await naming(["m1", "p1"]), { count: 0, found: [] });
+		assert.deepEqual(await naming(["m2", "p2"]), { count: 2, found: ["s1 location m2", "s1 model p2"] });
+		// A conversation's own choices: a compaction set later keeps the names its location and model stored.
+		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: at("m1") }, context);
+		await s.store.setModel({ agent: "a1", conversation: MAIN_CONVERSATION, model: model("p1") }, context);
+		await s.store.setCompaction({ agent: "a1", conversation: MAIN_CONVERSATION, compaction: null }, context);
+		assert.deepEqual(await naming(["m1", "p1"]), { count: 2, found: ["s1 location m1", "s1 model p1"] });
+		// A dropped move and a cleared model name nothing.
+		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: null }, context);
+		await s.store.setModel({ agent: "a1", conversation: MAIN_CONVERSATION, model: null }, context);
+		await s.store.setModel({ agent: "a1", model: null }, context);
+		assert.deepEqual(await naming(["m1", "p1", "p2"]), { count: 0, found: [] });
+		assert.deepEqual(await naming(["m2"]), { count: 1, found: ["s1 location m2"] });
+	});
+
+	it("are gone with A's rows and with an ended conversation", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		s.current.set(session, "w1");
+		const conversations = [conversation(MAIN_CONVERSATION), conversation("2")];
+		assert.equal(await report(session, "w1", whole(1, { conversations })), "applied");
+		await s.store.moveLocation({ agent, conversation: "2", location: at("m1") }, context);
+		assert.deepEqual(await naming(["m1"]), { count: 1, found: [`${session} location m1`] });
+		assert.equal(await report(session, "w1", changes(2, { ended: ["2"] })), "applied");
+		assert.deepEqual(await naming(["m1"]), { count: 0, found: [] });
+		await s.store.moveLocation({ agent, location: at("m1") }, context);
+		await s.store.remove({ agent }, context);
+		assert.deepEqual(await naming(["m1"]), { count: 0, found: [] });
+	});
+
+	it("are counted by session too: A's defaults and its conversations' own choices, by kind and thing", async () => {
+		await s.store.insert(
+			{ agent: "a1", session: "s1", model: model("p1"), location: { kind: "at", location: at("m1") } },
+			context,
+		);
+		await s.store.insert(
+			{ agent: "a2", session: "s2", model: model("p1"), location: { kind: "at", location: at("m2") } },
+			context,
+		);
+		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: at("m1") }, context);
+		const tallies = await s.store.choicesOf({ sessions: ["s1", "s2", "elsewhere"], things: ["m1", "p1"] }, context);
+		assert.deepEqual(tallies.map(({ thing, what, count }) => `${what} ${thing} ${count}`).sort(), [
+			"location m1 2",
+			"model p1 2",
+		]);
+		assert.deepEqual(await s.store.choicesOf({ sessions: ["s2"], things: ["m1"] }, context), []);
 	});
 });
