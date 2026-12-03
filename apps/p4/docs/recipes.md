@@ -32,7 +32,9 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [a workspace view](#i-want-a-view-for-a-workspace) · [a global app (home)](#i-want-a-global-app-home) ·
   [phone and desktop](#i-want-it-right-on-a-phone-and-a-desktop) · [a sheet and Back](#i-want-a-sheet-that-back-closes) ·
   [the built-in components](#i-want-the-built-in-settings-who-is-here-and-what-is-here) ·
-  [texts](#i-want-texts-in-the-readers-language)
+  [texts](#i-want-texts-in-the-readers-language) ·
+  [a card for a tool](#i-want-a-card-for-my-tool) ·
+  [an entry kind in the transcript](#i-want-to-draw-my-entry-kind-in-the-transcript)
 - Tests: [a kind's server side](#i-want-to-test-my-kinds-server-side) · [an agent tool](#i-want-to-test-an-agent-tool)
 
 **Coming with their items** (each recipe lands with its item's code):
@@ -47,7 +49,6 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
 - [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250): the session's agent
   thing as a fixed thing, owning a session's data in its kind's own store; a worker's fenced reports; the start pass;
   an interface-wide part held at the binding of its version.
-- [ERNDL-1267 p4: transcript reimplemented](https://linear.app/earendil/issue/ERNDL-1267): a tool card.
 - [ERNDL-1280 p4: Requests: thing_request and the inbox](https://linear.app/earendil/issue/ERNDL-1280): asking a person
   for a thing.
 - [ERNDL-1283 p4: Preferences](https://linear.app/earendil/issue/ERNDL-1283): a preference.
@@ -1744,6 +1745,55 @@ it("has every text", () => checkCatalog(messages));
 See: target [§2, §5](target-api.md#5-a-things-page-side-thingpage); [`kind-pattern.md`](kind-pattern.md) §10.
 
 ---
+
+### I want a card for my tool
+
+A tool call shows in the transcript as a card; without one of its own it gets the generic card (the tool's name and its
+first short string argument; its arguments and output when opened). A plugin gives its tools cards from its page facet
+with `toolCard`, one per tool name; the card's words come from `describe`, the activity row's from `summary`.
+
+```tsx
+// tally/web.tsx
+toolCard(self, "tally_count", {
+  describe: (call) => ({
+    label: { kind: "edit", verb: messages.message("cardCounted"),
+      object: call.args.kind === "object" ? String(call.args.value.tally) : undefined },
+  }),
+  // "Counted 3 times": a message without parameters is given the count.
+  summary: (count) => ({ message: messages.message("cardCountedTimes"), count }),
+  hasResult: (call) => (call.status === "done" ? "after" : false),
+  Result: ({ call }) => <p>{call.output}</p>,
+});
+```
+
+- `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
+  `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
+- The first card by plugin name wins a tool name; a second is reported.
+- The transcript draws `Result` and `Detail` only when the call's activity row is open; keep them cheap.
+
+Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
+(`apps/p4/test/plugins/transcript-probe/web.tsx`). See: target [§18](target-api.md#tool-cards).
+
+### I want to draw my entry kind in the transcript
+
+A plugin that writes entries of its own kind (a message another person sent, a note) declares the kind with Durable's
+`defineEntry<D>` in its contract (`/v1`) and draws it with `entryRenderer`: the entry's data is typed by the kind and
+never checked at run time, so a changed shape is a new entry kind.
+
+```tsx
+// tally/contract.ts
+export const TallyNote = defineEntry<{ from: string; text: string }>("tally.note");
+
+// tally/web.tsx
+entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
+```
+
+- One renderer per entry kind: the first by plugin name wins, a second is reported. A kind with none renders its model
+  message as a person's message if it carries one, else nothing.
+- The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
+
+Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another plugin's entry kind". See: target
+[§18](target-api.md#18-reusing-built-ins).
 
 ## Tests
 

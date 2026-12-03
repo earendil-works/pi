@@ -2105,3 +2105,34 @@ builds it.
      "vault in use" refusal. `VaultV1` stays the marker interface for the built-in key-custodian role, not an extension
      mechanism in the MVP. Multiple, removable, pluggable, workspace-specific and per-person vaults require a later
      decision.
+
+206. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
+     Mario's ask that the transcript perform, taking p2's and Max roam's lessons): **what the transcript's rows, live
+     state and list promise.**
+     - **The worker serves a conversation once:** `TranscriptFeed { session, conversation }` is admitted by the caller's
+       answer on the agent thing (`admitByAgent`; its ticks named like A's: `read`, `send`, `stop`, giving `view`,
+       `entries`, `image`; `submit`; `abort`, since a tick is never a member's name); one local object per conversation
+       follows Durable's view across the harnesses (Chord's follow over a changing source) for every reader, and maps it
+       once to images as references (an unchanged entry stays the same object). Rejected: an HTTP route for image bytes
+       (a second access path to check).
+     - **Committed rows only per commit:** the page merges every view into Durable's `ConversationTranscript` (a value
+       adding no entry keeps the items array) and builds rows only when the items change; each row comes from an
+       identity cache (its inputs compared by identity), so an unchanged row is the same object and its memoized
+       component never renders. A turn's consecutive calls are one activity row; opened, its calls are rows of their
+       own, virtualized like any. Rejected: rebuilding every row per update (Max roam's).
+     - **Live state by key, once per frame:** `pi.live` and `pi.inbox` are cut into slices (the streaming answer, the
+       run, each call's slot, queued inputs, a failure, compactions); a value marks only the slices whose object
+       changed, and listeners hear once per animation frame. A token re-renders the streaming row alone.
+     - **Markdown by block:** settled blocks are lexed once and drawn once (memoized by their source); only the open
+       last block is lexed again as text arrives.
+     - **Only rows near the viewport:** those within 1.5 viewports each way, between two spacers; heights measured by one
+       `ResizeObserver` per list (a row leaving the DOM unobserved; a hidden list observing nothing), kept per
+       conversation for the 8 shown last by the plugin's page facet (no module-level map), estimated per row kind
+       before that. Following the end only until the reader's own input scrolls away (the browser's anchoring as rows
+       grow is not the reader's); the end holds its room while the agent writes; content above keeps the first
+       visible row in place (`overflow-anchor`, or by hand where the browser lacks it); a range change back to the one
+       before keeps the last (no oscillation at an edge); earlier pages load within 3 viewports of the loaded start,
+       or while following with less than a viewport above.
+     - **Stand-ins until Elanor has the parts:** Markdown (Marked's lexer onto Elanor's parts), Marker, Ticker and
+       Notice live in `transcript/stand-ins/`, each naming the Elanor component that replaces it; the answer is
+       Elanor's `Message` without a bubble. Elanor's Markdown must take one block at a time with the same memo.

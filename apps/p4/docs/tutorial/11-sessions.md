@@ -516,9 +516,12 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 - **Every hook runs on every render.** `useWatch(agent?.ref.model)` reads `undefined` until A is found.
 - **`ModelPicker` without `onChange` is read-only:** Leo sees which model runs, but has no Configure (`configure`), so
   no menu.
-- **Below the header, `Transcript { session, conversation }`** draws a conversation with its composer and tool cards
-  (inside the session view, chapter 12). It asks the worker, which checks the viewer's Read, Send and Stop on A for
-  each call: Kim gets the transcript without a composer; Leo gets the composer but no Stop button.
+- **Below the header, `Transcript { session, conversation }` and `SessionComposer { session, conversation }`**
+  draw a conversation with its tool cards and, below it, the composer (inside the session view, chapter 12). Both
+  hold the conversation's `TranscriptFeed` on the worker, which admits the viewer by their Read, Send and Stop on A
+  (`admitByAgent`): Kim gets the transcript and no composer (`SessionComposer` renders nothing without Send); Leo gets
+  the composer but no Stop button. The transcript writes no read mark: it reports the newest answer shown
+  (`onShown`), and whoever hosts it writes the mark.
 - **No archive button here:** archiving a session is its parent's Archive, like any workspace's (the Settings view,
   Super Admin: chapter 13). The worker's work freezes with it (Durable closed, the worker stopped) and resumes where it
   was once the session is restored; an archived session is unreadable until then.
@@ -645,7 +648,7 @@ Everyone's Read and Send, in the same commit. Leo isn't present in S: it isn't i
 | `ModelPicker { models, value, onChange? }` | picks a `ModelChoice`; read-only without `onChange` |
 | `useThings(session, { of: AgentKind })` | the session's agent thing (its one row) |
 | `MAIN_CONVERSATION`, `conversationKey(id)` | the main conversation's key; a Durable conversation id as the agent thing's key |
-| `Transcript { session, conversation }` | a conversation with its composer and tool cards, checked against the viewer's ticks on A |
+| `Transcript { session, conversation, onShown? }`, `SessionComposer { session, conversation }` | a conversation with its tool cards; the composer below it (nothing without Send); each checked against the viewer's ticks on A |
 | `session.things(Kind)` | the agent's held things of another kind (its own agent thing) |
 | `toolCard(self, toolName, card)` | a tool's card in the transcript: `describe`, `summary`, `Detail`, ... |
 

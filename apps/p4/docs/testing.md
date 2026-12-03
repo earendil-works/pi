@@ -422,6 +422,12 @@ try {
   frames recorder; it drops the page's links as a revoke would (`dropLinks`), so a reference loads
   again after it was live, and with `scheduleLongTimers` holds the page's timers of 10 s and more for the test to see
   and fire (a lingering reference's release: its delay and the moment it is armed, never a wait of its length).
+- **A row's renders, counted:** React's Profiler reports nothing in the page's production build, so a test that pins
+  what re-renders (a streamed token renders its row alone) counts commits through React's DevTools hook, installed
+  before the page loads: each commit's fibers that are new in the committed tree and performed work, under each row's
+  component (`COUNT_RENDERS` of `plugins/transcript/test/page-tools.ts`, with the frames drawn; beside it the
+  `ResizeObserver` callbacks about rows, the page's visibility as a test sets it, and Safari's missing
+  `overflow-anchor`).
 - **Every case** looks at the phone's viewport (`PHONE`, 390x844, touch emulated) and the desktop's (`DESKTOP`,
   1280x900), light and dark. The exception is a test of a hook's logic, which draws nothing of its own (the things
   layer's page hooks: `useThing`, `useNames`, `useAgentName`, `useAction`, the texts, `useEvents`): it runs at
