@@ -400,7 +400,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${H}/runtime.ts`,
 		find: "shutting = acquired.promise.then((value) => (value === undefined ? undefined : shut(value)));",
 		replace:
-			"shutting = awaitWithContext(acquired.promise.then((value) => (value === undefined ? undefined : shut(value))), context);",
+			"shutting = awaitWithContext(" +
+			"acquired.promise.then((value) => (value === undefined ? undefined : shut(value))), context);",
 		tests: ["plugins/sessions/test/worker.test.ts"],
 	},
 	{

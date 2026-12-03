@@ -189,8 +189,8 @@ async function server(
 /**
  * A copy of the built-in plugins, without their tests and without the sessions plugin, that a case edits and applies;
  * removed after it. These cases hold made-up session ids as the server: the sessions plugin's sweep, run when a case
- * replaces the runner, deletes what a runner keeps of a session with no agent thing's row, and its worker part stops the
- * worker of a session that is no workspace (target §9).
+ * replaces the runner, deletes what a runner keeps of a session with no agent thing's row, and its worker part stops
+ * the worker of a session that is no workspace (target §9).
  */
 async function builtInCopy(t: TestContext): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-builtin-"));

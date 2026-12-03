@@ -5,9 +5,9 @@
 // leaves it out, so an inherited compaction stays). The choices' map is made again only when the list changes, so a
 // change of the defaults alone keeps it and the harness applies no conversation's entry again. `ended` once `OwnAgent`
 // is denied: the session is no workspace of the World (archived or removed), so its work ends, keeping the choices last
-// followed, and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it; admitted again
-// (restored), it follows them again for whoever reads them, while the session's next worker does the work. `undefined` until the agent thing's row is there and
-// both are known.
+// followed, and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it. This worker then
+// only stops; once the session is admitted again (restored), its next worker follows the choices and does the work.
+// `undefined` until the agent thing's row is there and both are known.
 
 import {
 	type Context,

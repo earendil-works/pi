@@ -48,7 +48,8 @@ describe("the kind", () => {
 		});
 	});
 
-	it("gives a person present Read and Send, the session's agents Configure (and the Read it gives); a private session's outsider nothing", async () => {
+	// The session's agents get Configure and the Read it gives; a private session's outsider gets nothing.
+	it("gives a person present Read and Send, the session's agents Configure; an outsider nothing", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");

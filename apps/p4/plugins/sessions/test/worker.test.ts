@@ -142,7 +142,7 @@ function holdingAnew(): void {
 /** The effect the interface-wide part gives once it holds a device (a case sets it; none by default). */
 let deviceEffect: HarnessPart["effect"];
 
-/** A task whose phase runs until its invocation is stopped, then holds its cleanup until released (a close joins it). */
+/** A task whose phase runs until its invocation is stopped, then holds its cleanup until released (a close joins). */
 const Holder = defineTask<null, { phase: "run" }, null>({
 	name: "test.holder",
 	version: 1,
@@ -222,7 +222,7 @@ describe("the settings", () => {
 		await until(settings, (value) => value?.ended === false, within("the restore", context));
 	});
 
-	it("follow the conversations' choices, a choice set and dropped; a change of the defaults alone keeps their map", async () => {
+	it("follow the conversations' choices, set and dropped; a change of the defaults alone keeps their map", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const worker = await workerOf(session);
@@ -247,7 +247,7 @@ describe("the settings", () => {
 });
 
 describe("an archive freezes the session's work", () => {
-	it("closes Durable and stops the worker; the worker after the restore resumes a background sleep due meanwhile", async () => {
+	it("closes Durable and stops the worker; the next worker resumes a background sleep due meanwhile", async () => {
 		const session = await s.session("Robot");
 		const worker = await workerOf(session);
 		const settings = await worker.host.registry(SessionSettings, context);
@@ -282,7 +282,7 @@ describe("an archive freezes the session's work", () => {
 
 	// Astra, ERNDL-1250 keeper delta recheck: the end's abort enabled scheduling on a harness not resumed yet, and a
 	// pending background task ran while the session stayed archived.
-	it("runs nothing after the end on a worker not resumed yet: a pending background task waits for the restore", async (t) => {
+	it("runs nothing after the end on a worker not resumed yet: a background task waits for the restore", async (t) => {
 		const session = await s.session("Robot");
 		const gate = holdMembersFollow(t);
 		const starting = workerOf(session);
@@ -486,7 +486,7 @@ describe("an archive freezes the session's work", () => {
 
 	// Astra, ERNDL-1250 close recheck: a restore during the close gave a part a device, and its effect started on the
 	// closed Durable.
-	it("starts no part effect on a worker whose Durable closes, a device given after an early restore included", async () => {
+	it("starts no part effect on a worker whose Durable closes, a device given after a restore included", async () => {
 		holdingAnew();
 		const ran: boolean[] = [];
 		deviceEffect = async () => void ran.push(true);
@@ -667,7 +667,7 @@ describe("an archive freezes the session's work", () => {
 
 	// Astra, ERNDL-1250 worker-end registration recheck: a reload's close of Durable took the end's step back before it
 	// joined the task, so an archive then stopped the worker before the join.
-	it("waits for Durable's join before it stops, an archive coming while a harness reload already closes Durable", async () => {
+	it("waits for Durable's join before it stops, an archive coming while a reload already closes Durable", async () => {
 		holdingAnew();
 		const session = await s.session("Robot");
 		const worker = await workerOf(session);
@@ -700,7 +700,7 @@ describe("an archive freezes the session's work", () => {
 
 	// Astra, ERNDL-1250 end-join recheck: the shared close ran under the reload's teardown context, which Chord's native
 	// close deadline aborts; the end took that rejection as the settled close and stopped the worker before the join.
-	it("waits for the join past the reload's native close deadline: the close is owed whole, not its first waiter's", async () => {
+	it("waits for the join past the reload's native close deadline: the close is owed whole", async () => {
 		holdingAnew();
 		const session = await s.session("Robot");
 		// Whether Durable had closed at each stop the worker asked for.
@@ -883,7 +883,7 @@ describe("an archive freezes the session's work", () => {
 
 	// Astra, ERNDL-1250 worker-end registration recheck: an end while `Harness.open` answered (Durable acquired) stopped
 	// the worker before that Durable closed.
-	it("waits for the Durable an open under way acquired to close before it stops, the end coming during the open", async (t) => {
+	it("waits for the Durable an open under way acquired to close, the end coming during the open", async (t) => {
 		const session = await s.session("Robot");
 		const acquired = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -956,7 +956,7 @@ describe("the settings while their members open", () => {
 	// Astra, ERNDL-1250 keeper delta: archived while the worker's first follow of OwnAgent's members was under way, the
 	// denial rejected the follow and was never seen: no `ended`, and the harness ran a pending task after its readiness
 	// bound.
-	it("publish ended when the session is archived before its members' first follow is answered, and follow again once restored", async (t) => {
+	it("publish ended when archived before the members' first follow is answered; follow once restored", async (t) => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const gate = holdMembersFollow(t);

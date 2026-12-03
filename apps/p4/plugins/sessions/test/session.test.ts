@@ -81,7 +81,7 @@ describe("making a session", () => {
 		assert.equal((await rowOf(none))?.model, null);
 	});
 
-	it("takes the nearest defaults from the things list: a nearer one wins; hidden where the session is made, none", async () => {
+	it("takes the nearest defaults from the things list: a nearer one wins; hidden where made, none", async () => {
 		const ann = await s.n.person("Ann");
 		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
 		const far = { provider, model: "faux-1", thinking: "medium" } as const;

@@ -1123,7 +1123,7 @@ describe("the local runner with the real worker", () => {
 		assert.ok(Date.now() - began >= FORCED_EXIT_MS - 100);
 		assert.deepEqual(t.runner.state().a, { status: "failed", reason: "exited (code 1)" });
 	});
-	it("an ending worker takes no reload while its end's step runs, then stops cleanly: a rollout finds it stopped", async () => {
+	it("an ending worker takes no reload while its end's step runs, then stops: a rollout finds it stopped", async () => {
 		const ending = only(await workerScripts(WORKERS, context), "p4-runner-test-ending");
 		t.scripts = async () => ending;
 		await t.runner.start(Session({ id: "a" }), context);
@@ -1148,7 +1148,7 @@ describe("the local runner with the real worker", () => {
 	// ran under the reload's teardown context, and the runner's idle stop saw the ending worker idle: each stopped the
 	// worker before the join, which then exited 1 at the forced exit, its log left. (The native close deadline cutting a
 	// caller's wait short is the sessions worker test's linked case, with a short deadline.)
-	it("an end while a harness reload's Durable close joins a task waits for the join past the forced exit and the idle time", async () => {
+	it("an end during a reload's Durable close waits for its join past the forced exit and the idle time", async () => {
 		const own = await rig(WORKER, IDLE_MS);
 		try {
 			const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);

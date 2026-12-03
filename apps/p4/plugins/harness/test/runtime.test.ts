@@ -495,7 +495,8 @@ describe("interface-wide parts", () => {
 });
 
 describe("the session's work ended", () => {
-	it("freezes the work: Durable closed, the worker stopped, sends refused; restored, a new worker resumes the run mid-tool and the queued input", async () => {
+	// Restored, a new worker resumes the run mid-tool and the queued input.
+	it("freezes the work: Durable closed, the worker stopped, sends refused; a new worker resumes", async () => {
 		const first = await toolsWorld();
 		world = first;
 		const harness = await first.harness(context);
@@ -529,7 +530,7 @@ describe("the session's work ended", () => {
 		}
 	});
 
-	it("runs nothing after the end on a harness not resumed yet: a pending background task waits for the restore", async () => {
+	it("runs nothing after the end on a harness not resumed yet: a background task waits for the restore", async () => {
 		const plugin = {
 			name: "test.napping",
 			facet: defineFacet((_host, self) =>
@@ -628,7 +629,7 @@ describe("the session's work ended", () => {
 	// Astra, ERNDL-1250 close delta: a restore while the close waited for a tool's cleanup made the settings follower
 	// commit to the closed Durable.
 	for (const replay of ["safe", "unsafe"] as const) {
-		it(`stays ended for this Durable's life: a restore during the close writes nothing to it (${replay} tool)`, async () => {
+		it(`stays ended for this Durable's life: a restore during the close writes nothing (${replay} tool)`, async () => {
 			let calls = 0;
 			const entered = Promise.withResolvers<void>();
 			const cancelled = Promise.withResolvers<void>();
@@ -1398,7 +1399,7 @@ const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, nul
 describe("the runner's idle stop", () => {
 	// Astra, ERNDL-1250 worker-end recheck: the idle stop's timer, armed before the worker started ending, fired and
 	// stopped it while its end still owed a step; an idle worker that isn't ending still stops.
-	it("never stops an ending worker, a timer armed before the end included: the end stops it; an idle one stops", async () => {
+	it("never stops an ending worker, a timer armed before the end included; an idle one stops", async () => {
 		const idleMs = 100;
 		world = await harnessWorld(context, { session: false, idleMs, facets: [RUNNER] });
 		await world.harness(context);
