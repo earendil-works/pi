@@ -13,7 +13,8 @@ namespace Pi.Core;
 /// <summary>
 /// Which navigation is the one that counts: the latest started in the current sign-in. WebView2 names each navigation
 /// by an id; a commit of the latest ends the wait for it, the end of another was replaced. And whether the document
-/// there now was cut off (the navigation that committed it failed).
+/// there now was cut off (the navigation that committed it failed), and whether one of this sign-in's navigations may
+/// still commit (<see cref="Pending"/>).
 /// </summary>
 public sealed class NavigationIds
 {

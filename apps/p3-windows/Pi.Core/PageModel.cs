@@ -192,7 +192,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// <summary>
 	/// The navigation <paramref name="id"/> committed a new document at <paramref name="uri"/> (WebView2's error page if
 	/// <paramref name="errorPage"/>): it is covered and asked with the app's <c>hello</c>, and shown once it said ready
-	/// with that number or a later one (kept while the latest navigation is under way).
+	/// with that number or a later one (kept while the latest navigation is under way). The last navigation that could
+	/// still commit having committed, the window may sign in again for a Pi gone or a refused load.
 	/// </summary>
 	public void ContentLoading(ulong id, bool errorPage, string uri)
 	{
@@ -204,7 +205,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		Handle(new WindowEvent.Committed(piDocument, navigations.IsLatest(id)));
 		// The last navigation that could still commit did, with no document of the Pi (an `about:` page) after the latest
 		// had failed: the recoveries decide now, not at its end, which may come late.
-		if (!LostThePi()) Recover();
+		if (!SignInIfLostThePi()) Recover();
 	}
 
 	/// <summary>
@@ -222,7 +223,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// error page's or a replaced navigation's commit, which left the navigation under way, the latest navigation's
 		// end ends it; and for a navigation within the document, which commits nothing.
 		Handle(new WindowEvent.NavigationEnded(!latest));
-		if (LostThePi()) return;
+		if (SignInIfLostThePi()) return;
 		// The document a navigation aborted a script of stays once none is under way: it is given what it is owed now (a
 		// commit's own `hello` would have carried it).
 		Take(new RetryEvent.NavigationEnded());
@@ -234,7 +235,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 	/// end; whether it did. Gone again before a page was shown, the channel is asked after the wait for a Pi that does
 	/// not answer, not at once, so a Pi whose page cannot be reached does not cost an owner link per load.
 	/// </summary>
-	bool LostThePi()
+	bool SignInIfLostThePi()
 	{
 		if (!WindowStates.LostThePi(State, navigations)) return false;
 		SignIn(budget.Spend(new Recovery.PiGone()) ? TimeSpan.Zero : askAgain);

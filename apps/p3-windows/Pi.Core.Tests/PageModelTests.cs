@@ -348,7 +348,7 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void AReplacedNavigationThatMayStillCommitHoldsBackTheSignInUntilItEnded() => TestThread.Run(thread =>
+	public void AReplacedNavigationHoldsBackSignInOnlyWhileItCanStillCommit() => TestThread.Run(thread =>
 	{
 		// Astra, review of the migration, round 9: A and B start, B fails as if the Pi were gone with no commit, and A's
 		// document of the Pi commits after: the sign-in at B's end navigated away from it.
