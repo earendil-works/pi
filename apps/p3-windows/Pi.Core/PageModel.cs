@@ -131,10 +131,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// What a failure that asked the window to sign in again happened in, until that recovery ran (RecoverAsync): as
-	/// long as no sign-in started after it, no new document counted since and, for a script's failure, the page started
-	/// no new handshake since, it is pending, also when a page came on screen meanwhile (the failure is not repaired by
-	/// that). A new document, or the page's bridge started again, is a fresh start: the recovery would navigate away
-	/// from it.
+	/// long as no sign-in started after it, no new document counted since and, for a script's failure, the page neither
+	/// started a new handshake nor ended its own since, it is pending, also when a page came on screen meanwhile (the
+	/// failure is not repaired by that). A new document, or the page's bridge started again, is a fresh start: the
+	/// recovery would navigate away from it; a bridge removed leaves the page covered until the person reloads.
 	/// </summary>
 	FailureCause? recoveryPending;
 
