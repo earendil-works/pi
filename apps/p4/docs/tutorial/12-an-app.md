@@ -9,8 +9,8 @@ level's `children` and a Selection, held by the app's frame, with the read mark 
 sessions in lists: read marks, unread and status marks over World views](https://linear.app/earendil/issue/ERNDL-1276);
 the session frame with the app's own registry of session parts. Coding's fixed coding tools and subagents come with
 their kinds ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268),
-[ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned); the flat settings screens are [ERNDL-1279 p4:
-Coding app: flat settings screens](https://linear.app/earendil/issue/ERNDL-1279) (planned), and kinds that declare no
+[ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned); the flat settings screens come with [ERNDL-1279 p4:
+Coding app: flat settings screens](https://linear.app/earendil/issue/ERNDL-1279); kinds that declare no
 view ids [ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404) (planned).
 
 ## The use case
@@ -19,8 +19,9 @@ Anna wants one place for coding: a **Coding** workspace that holds what every co
 coding tools, base instructions, subagents, skills, session defaults), with a **project** per repository below it (p3,
 pi-mono), each with its own folder, model and rules, and the sessions inside the projects. She wants a rail on the left
 listing projects and their sessions with live status, and one settings screen per level: Coding, a project, a session.
-She sets Coding's default model to gpt-5.5; p3 keeps defaults of its own, pi-mono should simply follow Coding. In Deploy
-fix she switches the skills from above off for that session only.
+She gives Coding its own session defaults with the model gpt-5.5 (until then Pi's apply), and later lets Coding follow
+Pi again; each project keeps defaults of its own (its folder). In Deploy fix she switches the skills from above off for
+that session only.
 
 ## What you'll learn
 
@@ -35,38 +36,38 @@ fix she switches the skills from above off for that session only.
   third-party sidebar, "Active sessions", built from the same public API.
 - **The session frame:** the app's own registry of session parts (`CodingSessionParts`), a contributed header item,
   and the read mark the frame writes from the transcript's `onShown`.
-- **Flat settings screens:** `SessionDefaultsKind`, reading the nearest, `useThings`' last row (met in chapter 11),
-  writing to the one here, "Override here" and "Use inherited"; the management listing (`useManagedThings`) for the
-  Context switches.
+- **Flat settings screens:** one generic screen per level in the app's piece (`-/~settings`): every kind that stacks
+  `nearest` (session defaults among them) read as `useThings`' last row not hidden (met in chapter 11), its Settings
+  part embedded (`ThingPart`, `readOnly` from above), "Override here" through `AddThing` and "Use inherited"; the
+  management listing (`useManagedThings`) for the From above switches.
 
 ## What Anna sees
 
-*The coding app on pi-mono: the rail lists projects and their sessions; the main area is pi-mono's settings screen.*
+*The coding app on Coding's settings screen (the start's gear): the rail beside it; Pi's defaults apply, read-only.*
 
 ```mock
 <div class="win">
-  <div class="bar"><span class="crumbs">Pi › Coding › <b>pi-mono</b></span><span class="who">Anna · View: Coding ▾</span></div>
+  <div class="bar"><span class="crumbs">Pi › <b>Coding</b></span><span class="who">Anna · Coding ▾</span></div>
   <div class="body cols">
     <div class="rail">
       <div class="h">Projects</div>
       <div class="row"><span class="badge k-workspace">p</span> p3 <span class="btn">+</span></div>
       <div class="row"><span class="dot run"></span> Deploy fix</div>
-      <div class="row"><span class="dot"></span> <b>ERNDL-1193</b></div>
-      <div class="row on"><span class="badge k-workspace">p</span> pi-mono <span class="btn">+</span></div>
-      <div class="row"><span class="dot fail"></span> Hello world</div>
-      <div class="row"><span class="badge k-workspace">p</span> docs</div>
+      <div class="row"><span class="badge k-workspace">p</span> pi-mono <span class="btn">+</span></div>
       <div class="h">Sessions</div>
       <div class="row"><span class="dot"></span> Scratch</div>
-      <div class="h">Archive</div>
     </div>
     <div class="main">
-      <div class="h">pi-mono · session defaults <span class="muted">from Coding</span></div>
-      <div class="row">Model <span class="input">gpt-5.5 ▾</span> <span class="btn">Override here</span></div>
-      <div class="row">Where <span class="chip">none: a folder of its own</span> Shared <span class="switch on"></span></div>
-      <div class="h">pi-mono · instructions</div>
-      <div class="row"><span class="badge k-notes">I</span> Project rules <span class="muted">set here</span></div>
-      <div class="row"><span class="badge k-notes">I</span> Base instructions <span class="muted">from Coding</span></div>
-      <div class="note">pi-mono's own Defaults were unlinked ("Use inherited"): the whole row now comes from Coding.</div>
+      <div class="h">Settings of Coding <span class="btn">All settings</span></div>
+      <div class="h">Applies here · Session defaults</div>
+      <div class="row">Defaults <span class="muted">from Pi</span></div>
+      <div class="row">Model <span class="chip">none</span> Where <span class="chip">a folder of its own</span> Shared <span class="switch on"></span></div>
+      <div class="row"><span class="btn">Override here</span></div>
+      <div class="h">Here</div>
+      <div class="row"><span class="badge k-notes">I</span> Base instructions</div>
+      <div class="h">Model providers</div>
+      <div class="row">OpenAI (anna@…) <span class="muted">set here</span> <span class="btn">Add a model provider</span></div>
+      <div class="note">From above and People follow; a session's screen is the same, at its level (next mock).</div>
     </div>
   </div>
 </div>
@@ -76,9 +77,9 @@ fix she switches the skills from above off for that session only.
 
 ```mock
 <div class="win">
-  <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b> › Settings</span><span class="who">Anna</span></div>
+  <div class="bar"><span class="crumbs">Pi › Coding › p3 › <b>Deploy fix</b></span><span class="who">Anna · Coding ▾</span></div>
   <div class="body">
-    <div class="h">Context · things from above</div>
+    <div class="h">From above</div>
     <div class="row"><span class="switch on"></span> Coding tools <span class="muted">· from Coding</span></div>
     <div class="row"><span class="switch on"></span> Base instructions <span class="muted">· from Coding</span></div>
     <div class="row"><span class="switch"></span> Skills <span class="muted">· from Coding · hidden here</span></div>
@@ -230,50 +231,55 @@ context: no cache of its own.
 
 ### Flat settings screens
 
-**Problem.** A project wants its own defaults, but should start from Coding's, and going back must be one click. And a
-session should be able to switch off something that comes from above without touching it for everyone else.
+**Problem.** Coding wants its own session defaults, but should start from Pi's, and going back must be one click. And
+a session should be able to switch off something that comes from above without touching it for everyone else.
 
-**Example.** Anna gave p3 Defaults of its own (its folder and model), so p3's row reads "set here" and edits p3's
-thing. On pi-mono's screen Anna presses "Use inherited": pi-mono's Defaults are unlinked, and the row reads "gpt-5.5,
-from Coding" with "Override here". Picking gpt-5.4-mini
-there, another model of Coding's OpenAI login (the only login at or above pi-mono; chapter 10's Anthropic login serves
-Deploy fix only), makes pi-mono a new Defaults thing with every field (location and shared copied from what the row
-showed). In Deploy fix's Context list, Anna switches Skills off: that hides the skills thing in Deploy fix only.
+**Example.** Anna presses the gear on the app's start: the app's piece becomes `-/~settings` (a history entry; Back
+returns) and the main area shows Coding's settings screen. Its session defaults read "from Pi", read-only: they are
+Pi's, edited on Pi's screen. "Override here" opens the add dialog on the defaults kind; its form starts with Pi's
+values, Anna picks gpt-5.5 and makes Coding's own Defaults, with every field. The row now reads "set here", with Save
+and "Use inherited", which unlinks them again. On p3's screen the defaults are p3's own and fixed (its folder, made
+with the project): Save for whoever holds Edit, no "Use inherited". On Deploy fix's screen they read "from p3"; in its
+From above, Anna switches Skills off: that hides the skills thing in Deploy fix only.
 
 **Rule.** Each control on a level's screen maps to a thing:
-1. **Read the nearest** thing of that kind at or above, labelled by where it comes from ("from Coding"). A nearer one
-   the person isn't let in on doesn't show in `useThings`, so the screen shows the next one up (the server's own
-   resolution, a session make's defaults, is unaffected).
+1. **Read the nearest** thing of that kind at or above that isn't hidden there, labelled by where it comes from ("from
+   Pi"). A nearer one the person isn't let in on doesn't show in `useThings`, so the screen shows the next one up (the
+   server's own resolution, a session make's defaults, is unaffected).
 2. **Write to the thing here.** With none here, "Override here" makes one, prefilled with the values from above.
-   "Use inherited" unlinks the one here.
+   "Use inherited" unlinks the one here. A thing from above shows read-only.
 3. **Session defaults are one whole thing:** model, location, shared and opensWith are all set; no per-field mixing.
    Their kind stacks `nearest` ([chapter 8](08-contributions.md)): one per workspace, and only the nearest applies.
 4. **Switches on things from above are Hide switches** at that level.
-5. **Each control needs its tick:** editing needs the thing's `set`, "Override here" Make, "Use inherited" Link, a
+5. **Each control needs its tick:** saving needs the thing's Edit, "Override here" Make, "Use inherited" Link, a
    switch Hide.
 
-*"Override here" on pi-mono: the page reads the nearest defaults, makes pi-mono's own with every field, and the
-nearest moves.*
+The screen is generic: it imports no kind. Session defaults show because their kind stacks `nearest`; a plugin's own
+nearest-stacking kind shows the same way, with its own Settings part.
+
+*"Override here" on Coding: the page reads the nearest defaults, makes Coding's own with every field, and the nearest
+moves.*
 
 ```mermaid
 sequenceDiagram
-  participant P as Anna's page (pi-mono screen)
-  participant W as Server: Workspace (pi-mono)
+  participant P as Anna's page (Coding's screen)
+  participant W as Server: Workspace (Coding)
   participant S as Server: things store
-  P->>S: useThings(pi-mono, { of: SessionDefaultsKind })
-  S-->>P: rows: Coding's Defaults last, the nearest (from: Coding); defaults { gpt-5.5, ... }
+  P->>S: useThings(coding)
+  S-->>P: rows nearest last: Pi's Defaults (from: Pi), This device (from: Pi), Coding's own things (here)
+  P->>P: the defaults' make step (AddThing): its form starts from Pi's values
   rect rgb(255,244,229)
-  P->>W: makeIn(pi-mono, SessionDefaultsKind, { input: { defaults: { ...shown, model } } })
-  W->>S: commit: pi-mono's Defaults (one per workspace)
+  P->>W: makeThing({ kind: "sessions.defaults", input: { defaults: { ...Pi's, model: gpt-5.5 } } })
+  W->>S: commit: Coding's Defaults (one per workspace)
   end
-  S-->>P: live update: pi-mono's own comes last (from: null)
+  S-->>P: live update: Coding's own comes last (from: null)
   P->>W: later, "Use inherited": unlinkThing({ thing })
 ```
 
 ## The code
 
 The coding plugin: `contract.ts`, `server.ts`, `web.tsx`, the project's make step, the app with its rail and session
-frame, and the settings screens (planned with ERNDL-1279). The transcript and its composer are the transcript plugin's
+frame, and the settings screen. The transcript and its composer are the transcript plugin's
 (chapter 11).
 
 ### `coding/contract.ts`: the two workspace kinds
@@ -619,8 +625,10 @@ const path = targetPath([...ids, row.id], { kind: "workspace", workspace: row.id
   first; a pick navigates while it is open, which takes the sheet's entry, so one Back from the session returns where
   Anna was. At the app's start the rail is the main area itself, with no history entry. On a desktop it is a sidebar.
 - **The start is an empty state,** "Pick a project or a session", with New project and New session where `makes`
-  offers them, the first-login ask while no model reaches a new session, and the `SettingsButton` for Coding. The gear
-  opens the base's Settings face, full page, outside the app (the Settings face never stays inside an app).
+  offers them, the first-login ask while no model reaches a new session, and the gear, which opens Coding's settings
+  screen in the app's piece. Every gear in the app does the same for its level (`settings-screen.tsx`, below); a thing
+  the app hosts has its own Settings face behind its gear, and the screen's "All settings" opens the level's (full
+  page, outside the app: the Settings face never stays inside an app).
 - **The new-session form is a sheet** (`useSheet`, `SheetFrame`: a modal on desktop, a full-screen sheet on a phone;
   Back, Escape, the backdrop and the close button close it). Making the session navigates to it while the form is
   open, whose entry takes the open sheets' history entry (target §21), so Back from the new session lands where Anna
@@ -679,153 +687,118 @@ export default defineFacet((_host, self) => {
 - **What renders inside the transcript** (tool cards, entry renderers) is the transcript's own extension points
   (chapter 11); this registry says only which transcript and composer a coding session uses, and adds header items.
 
-### `coding/settings-screens.tsx`: one screen per level
+### `coding/settings-screen.tsx`: one screen per level
+
+Every gear inside the app opens the settings screen of the level the main area shows, in the app's piece. The app
+declares its piece's shape: none is its main area (the hosted view's piece follows), `~settings` the screen.
+
+```ts
+// coding/app-route.ts: the app's piece; registered with appView(self, { ..., route: codingRoute })
+export type CodingRoute = "main" | "settings";
+export const codingRoute: RouteShape<CodingRoute> = {
+  parse: (segments) => {
+    if (segments[0] !== "~settings") return { value: "main", inner: segments };
+    return segments.length === 1 ? { value: "settings", inner: [] } : undefined;   // more after it: malformed
+  },
+  format: (value) => (value === "settings" ? ["~settings"] : []),
+};
+
+// coding/coding-app.tsx: every gear in the main area opens its level's screen (a history entry; Back returns)
+<SettingsOpener.Provider value={() => route.go("settings")}>
+  <Main focus={focus} path={path} root={root} route={route} />
+</SettingsOpener.Provider>
+// in Main: the screen of the focused workspace, Coding at the app's start
+if (route.value === "settings" && (focus === null || focus.kind === "workspace"))
+  return <SettingsScreen key={level} level={focus === null ? root : focus.workspace} />;
+```
+
+The screen reads one whole list of what is at or above its level and the kinds' data, and hands them to its sections:
 
 ```tsx
-// coding/settings-screens.tsx: the flat settings screens: Coding (defaults, logins) and a project (name, defaults).
-// Each control reads the nearest thing and writes the one at its level.
-
-import { useState } from "react";
-import { mayMake, ModelProviderV1, SessionDefaultsKind, withTicks } from "@earendil-works/p4/v1";
-import {
-  AddThing, FromLabel, ModelPicker, useAction, useMakeIn, useMessages, useNewSessionModels, useThing, useThings, useWatch, useWorkspace,
-} from "@earendil-works/p4/v1/web";
-import { AskForLogin } from "./ask-for-login.tsx";
-import { messages } from "./messages.ts";
-
-/** Coding's screen: its session defaults and its logins. */
-export function CodingScreen({ coding }: { coding: string }) {
-  return (
-    <section>
-      <DefaultsRow level={coding} />
-      <LoginsRow coding={coding} />
-    </section>
-  );
-}
-
-/** A project's screen: its session defaults (renaming a project is Coding's Rename, in its Settings view). */
-export function ProjectScreen({ project }: { project: string }) {
-  const held = useWorkspace(project);
-  const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-  return (
-    <section>
-      <h2>{info?.name}</h2>
-      <DefaultsRow level={project} />
-    </section>
-  );
-}
-
-/** The session defaults row: the nearest defaults' model, edited here, overridden here, or inherited. */
-function DefaultsRow({ level }: { level: string }) {
-  const { t } = useMessages(messages);
-  const listed = useThings(level, { of: SessionDefaultsKind });              // whole, live, nearest last
-  const found = (listed.kind === "ready" ? listed.rows : []).at(-1);         // the nearest
-  const own = found?.from === null ? found : undefined;                       // the one here
-  const nearest = useThing(SessionDefaultsKind, level, found?.id);
-  const defaults = useWatch(nearest.kind === "ready" ? withTicks(nearest.ref, "read")?.defaults : undefined);
-  const held = useWorkspace(level);                 // loading | denied | ready { ref }
+// coding/settings-screen.tsx (excerpt): generic, it imports no kind
+export function SettingsScreen({ level }: { level: string }) {
+  const held = useWorkspace(level);
   const ws = held.kind === "ready" ? held.ref : undefined;
   const makes = useWatch(ws?.makes);
-  const models = useNewSessionModels(level);
-  const makeIn = useMakeIn();
-  const action = useAction();
-  if (found === undefined || defaults === undefined) return <p>{t("defaults")}: {t("noDefaults")}</p>;
-  const set = own && nearest.kind === "ready" ? withTicks(nearest.ref, "edit") : undefined;  // Edit on the one here
-  const override = listed.kind === "ready" && own === undefined && makes !== undefined && mayMake(makes, SessionDefaultsKind);   // not while loading
-  const unlink = own && ws && withTicks(ws, "link");                                      // Link here
-  const write = (next: typeof defaults) =>
-    action.run((ctx) =>
-      set !== undefined
-        ? set.set({ defaults: next }, ctx)
-        : makeIn(level, SessionDefaultsKind, { name: t("defaults"), input: { defaults: next } }, ctx));   // Override here
-  const editable = set !== undefined || override;
+  const listed = useThings(level);                                   // whole, live, nearest last
+  const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);        // each kind's stacking, interface, ...
+  const rows = listed.kind === "ready" ? listed.rows : undefined;
+  const of = { level, rows, kinds, makes, ws };
   return (
-    <section>
-      <h3>{t("defaults")} <small><FromLabel from={found.from} /></small></h3>
-      {models && <ModelPicker models={models} value={defaults.model} onChange={editable ? (model) => write({ ...defaults, model }) : undefined} />}
-      <label>
-        <input type="checkbox" checked={defaults.shared} disabled={!editable} onChange={(event) => write({ ...defaults, shared: event.target.checked })} />
-        {t("sharedSessions")}
-      </label>
-      {override && <small>{t("overrideHint")}</small>}
-      {unlink && own && <button onClick={() => action.run((ctx) => unlink.unlinkThing({ thing: own.id }, ctx))}>{t("useInherited")}</button>}
-      {action.error && <p role="alert">{action.error}</p>}
-    </section>
+    <>
+      <Button onClick={() => host.openTarget({ kind: "workspace", workspace: level }, "settings")}>{t("allSettings")}</Button>
+      <AppliesHere {...of} />      {/* the effective thing of each kind that stacks nearest */}
+      <HereThings {...of} />       {/* the other things linked here, each with its Settings part; Add */}
+      <ModelProviders {...of} />   {/* the rows implementing ModelProviderV1, with FromLabel; AddThing over the interface */}
+      <ContextList level={level} ws={ws} />   {/* From above: the management listing, a Hide switch each */}
+      <WhoIsHere workspace={level} />
+    </>
   );
 }
+```
 
-/** Coding's logins: add one through a model provider kind's sign-in, or ask someone who may. */
-function LoginsRow({ coding }: { coding: string }) {
-  const { t } = useMessages(messages);
-  const held = useWorkspace(coding);                // loading | denied | ready { ref }
-  const ws = held.kind === "ready" ? held.ref : undefined;
-  const makes = useWatch(ws?.makes);
-  const [adding, setAdding] = useState(false);
-  const mayAdd = (makes !== undefined && mayMake(makes, ModelProviderV1)) || (ws !== undefined && withTicks(ws, "link") !== undefined);
-  return (
-    <section>
-      <h3>{t("logins")}</h3>
-      {mayAdd ? <button onClick={() => setAdding(true)}>{t("addLogin")}</button> : <AskForLogin workspace={coding} />}
-      {adding && <AddThing workspace={coding} of={ModelProviderV1} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} />}
-    </section>
-  );
+```tsx
+// coding/applies-here.tsx (excerpt): per kind that stacks nearest, its last row not hidden is what applies
+const nearest = new Map<string, ThingListRow>();
+for (const row of rows) if (!row.hidden && kinds[row.kind]?.stacking === "nearest") nearest.set(row.kind, row);
+
+// one kind's row
+const here = row.from === null;
+const link = here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : undefined;   // a fixed thing stays
+<FromLabel from={row.from} />
+<ThingPart workspace={level} thing={row.id} part="Settings" readOnly={!here} />          // from above: values only
+{!here && mayMake(makes, { name: row.kind }) && <Button onClick={() => setOverriding(true)}>{t("overrideHere")}</Button>}
+{link && <Button onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.id }, ctx))}>{t("useInherited")}</Button>}
+{overriding && <AddThing workspace={level} of={{ of: "thing", name: row.kind }} onAdded={close} onClose={close} />}
+```
+
+```tsx
+// sessions/defaults-form.tsx (excerpt): the defaults' make step starts from the nearest defaults above
+export function DefaultsMake({ workspace, onReady }: MakeProps<{ readonly defaults: SessionDefaults }>) {
+  const { defaults, known } = useNearestDefaults(workspace);         // useThings' last row not hidden, read with Read
+  if (!known) return null;
+  return <DefaultsForm value={defaults ?? NEW_DEFAULTS} done={t("next")} onDone={(chosen) => onReady({ defaults: chosen })} workspace={workspace} />;
 }
-
+// its Settings part gets readOnly with the other ThingSettingsProps: no Save then
+export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
+  const edit = readOnly ? undefined : withTicks(ref, "edit");
 ```
 
 - **The nearest and the one here come from `useThings`:** its rows always come nearest last, ordered by the World (from
-  the top of the path down, the things linked here last, as the harness holds them; a page sorts them by name for
-  display; by each row's `level`, its workspace's depth), so the last row is the nearest; it is the one here when its
-  `from` is `null` (else the id of the workspace above). A nearer thing the person isn't let in on doesn't show.
-- **The one here** is where writing goes; "Override here" makes it, offered only when the rows have loaded and none
-  is here.
-  Because the kind allows one per workspace, two pages racing to override make one: the second make is refused in the
-  store's commit.
-- **"Override here" copies every field:** `{ ...defaults, model }` takes location, shared and opensWith from what is
-  shown and changes one.
-- **`FromLabel { from }`** says "Set here" or "from Coding", naming the workspace above through its own hold
+  the top of the path down, the things linked here last, as the harness holds them; by each row's `level`, its
+  workspace's depth), so the last row of a kind not hidden there is what applies; it is the one here when its `from`
+  is `null` (else the id of the workspace above). A nearer thing the person isn't let in on doesn't show. A Hide
+  holder's list carries the rows hidden there, which apply to nobody, so the screen skips them as the server does.
+- **From above is read-only:** the screen writes only at its level, so a thing from above shows its values through its
+  Settings part with `readOnly`, and is edited on its own level's screen.
+- **"Override here" is the kind's own make step,** through `AddThing` narrowed to the kind: the defaults' form starts
+  from the values above, so the thing made carries every field. Because the kind allows one per workspace, two pages
+  racing to override make one: the second make is refused in the store's commit ("There is one here already").
+- **`FromLabel { from }`** says "Set here" or "from p3", naming the workspace above through its own hold
   ([chapter 5](05-workspaces.md)).
-- The coding plugin's `messages.ts` gains the texts used here.
 
-### The Context list: the management listing
+### From above: the management listing
 
-Deploy fix's Context list must show the coding tools, which give people no tick, so `useThings` (chapter 5) leaves them
-out. The coding app adds no list of its own: the pane's `SettingsButton` opens the session's Settings view, whose
-built-in `<WhatIsHere>` lists things from above with their Hide switches, managers' bare rows included, as §14 of the
-target API requires. Chapter 5's `ContextList` is how such a list is built; for an app that draws its own (the sessions
-plugin in its own screens), here it is upgraded to the management listing. A plugin never imports another plugin's
-files, so the coding app couldn't reuse it by import anyway.
+Deploy fix's From above must show the coding tools, which give people no tick, so `useThings` (chapter 5) leaves them
+out. The screen lists the management listing instead: a Hide, Link or Manage ticks holder gets a bare row for each
+thing they can't open; anyone else gets the rows they may use.
 
 ```tsx
-// excerpt: sessions/context-list.tsx
-// add useManagedThings to the imports; in ContextList, where the one useThings was:
-const things = useThings(workspace, { from: "above" });
-const managed = useManagedThings(workspace, { from: "above" });   // denied unless Hide, Link or Manage ticks here
-const above = managed.kind === "ready" ? managed : things;        // a manager sees bare rows too; others what they may use
-
-// after `ws` and chapter 7's `share` state are declared, before the ready check:
-const manageTicks = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;   // Who may opens on a bare row only so
-// The open Share modal's row, if it is still listed.
-const shared = above.kind === "ready" ? above.rows.find((row) => row.id === share) : undefined;
-
-// per row: a bare row says so, and Who may shows only where its table would open
-{row.name} {row.letIn ? "" : <small>{t("bareRow")}</small>} <small><FromLabel from={row.from} /></small>
-{(row.letIn || manageTicks) && <button onClick={() => setShare(row.id)}>{t("whoMay")}</button>}
-
-// after the map, instead of chapter 7's condition: the modal shows only while its row stays eligible
-{shared !== undefined && (shared.letIn || manageTicks) &&
-  <ManageDialog workspace={workspace} part="share" thing={shared.id} onClose={() => setShare(undefined)} />}
+// coding/context-list.tsx (excerpt)
+const above = useManagedThings(level, { from: "above" });            // bare rows too, for a Hide holder
+const hide = ws === undefined ? undefined : withTicks(ws, "hide");
+<Switch.Root checked={!row.hidden} disabled={hide === undefined}
+  onCheckedChange={(shown) => hide && action.run((ctx) => hide.hideThing({ thing: row.id, shown }, ctx))} />
+{names.thing(row.kind, row.name)} <FromLabel from={row.from} /> {row.letIn ? null : t("notLetIn")}
 ```
 
 - **The management listing** gives Hide, Link and Manage ticks holders a bare row for everything here, `{ id, kind,
   implements, name, view, from, level, hidden, available, letIn, fixed, onlyHere }`, also for things they aren't let in
-  on. A bare row carries no
-  members and opens no reference; `Workspace.hideThing` is the write.
-- **Both lists are held:** hooks can't be called conditionally, and `useManagedThings` answers `denied` for a caller
-  without those ticks, who keeps chapter 5's list. Both come whole.
-- **Who may on a bare row:** only Manage ticks admits to a bare thing's `WhoMay` (chapter 13), so a Hide holder gets
-  the switch but no Who may button there. An open modal shows only while its row stays eligible; the selection stays, so
-  it would show again if the right came back, until the person closes it.
+  on. A bare row carries no members and opens no reference; `Workspace.hideThing` is the write, and hides the thing at
+  this level only.
+- **A kind stacking `nearest` hides farther ones itself:** p3 has Defaults of its own, so Pi's stop coming down there;
+  hiding p3's at Deploy fix leaves no defaults applying in Deploy fix (a new session there starts with the kind's
+  empty defaults) until the switch is turned back on.
 
 ### A third-party sidebar: "Active sessions"
 
@@ -1006,12 +979,15 @@ turns read in her rail, on every device. Back returns to where she was. (Panes b
 focused in the app's piece, come with the session grid: ERNDL-1428, ERNDL-1429, planned.) In a Super Admin tab no app
 is applied: Deploy fix's tab shows its own view by the order (chapter 13).
 
-**Anna lets pi-mono follow Coding, then overrides it again.** pi-mono had Defaults of its own, so its row read "set
-here" and edits called `set`. "Use inherited" unlinks them (Anna has Link in pi-mono). The row now reads "from Coding"
-with Override here; picking gpt-5.4-mini (Coding's OpenAI login offers it) makes pi-mono new Defaults with every field.
-A session started in pi-mono afterwards starts with pi-mono's whole Defaults again.
+**Anna gives Coding defaults of its own, then lets it follow Pi again.** The start's gear pushes `-/~settings`; the
+defaults row reads "from Pi", read-only. "Override here" opens the add dialog on the defaults kind (Anna made Coding:
+she has Make there); its form starts with Pi's values, she picks gpt-5.5, and Make commits Coding's own Defaults with
+every field. The row reads "set here" with Save (her Edit) and "Use inherited" (her Link). A session made right in
+Coding now starts with gpt-5.5, and so does a new project's fixed Defaults when its form leaves the model out. "Use
+inherited" unlinks Coding's: the row reads "from Pi" again. (A session can override too, but it is a leaf: its own
+defaults change no session below it.)
 
-**Anna switches Skills off in Deploy fix.** The Context list's switch calls `hideThing({ thing: skills, shown: false })`
+**Anna switches Skills off in Deploy fix.** From above's switch calls `hideThing({ thing: skills, shown: false })`
 on Deploy fix's `Workspace`. Deploy fix's agent no longer holds the skills thing; its part is called with an empty list
 and its prompt section goes. Every other session keeps the skills.
 
@@ -1037,5 +1013,7 @@ and its prompt section goes. Every other session keeps the skills.
 | `workspaceView(self, { view, title, View, kinds?, route })` | a view on every workspace, of any workspace kind, or on `kinds` only (a third-party sidebar) |
 | `useThings(workspace, { of: Kind })` | its rows nearest last: the last is the one here (`from === null`), else the nearest above |
 | `useManagedThings(workspace, filter)` | the management listing: bare rows for Hide, Link and Manage ticks holders |
+| `ThingPart { workspace, thing, part: "Settings", readOnly }`, `ThingSettingsProps` | a kind's Settings part embedded; `readOnly` where the screen writes elsewhere (a thing from above) |
+| `ThingKindsView` (`kinds[name].stacking`) | every kind's data on the page: which kinds stack `nearest` |
 
 Next: [13 · Super Admin](13-super-admin.md), one view on every workspace, and setup agents.
