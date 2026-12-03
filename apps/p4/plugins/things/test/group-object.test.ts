@@ -275,6 +275,19 @@ describe("who changes a group's members", () => {
 });
 
 describe("a group's members", () => {
+	it("follow a member's rename (the join reads the person's row)", async () => {
+		// Opus, ERNDL-1273 round 1: the plan's claim that a rename reaches Group.members.
+		const owner = await store.machineOwner({}, context);
+		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
+		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		await store.addToGroup({ group: kids, person: leo, source: BY }, context);
+		await holding({ kind: "person", id: owner.person, name: owner.name }, kids, async (ref, ctx) => {
+			await until(ref.members, (list) => list.rows.length === 1, within("Leo", ctx));
+			await store.renamePerson({ person: leo, name: "Leonardo" }, context);
+			await until(ref.members, (list) => list.rows[0]?.name === "Leonardo", within("the new name", ctx));
+		});
+	});
+
 	it("members come whole, and a member added builds that member's row only: every other row keeps its object (cost audit)", async () => {
 		const owner = await store.machineOwner({}, context);
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);

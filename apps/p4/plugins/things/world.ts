@@ -666,7 +666,7 @@ export class World {
 		for (const { before, after } of persons) {
 			const { person } = (after ?? before)!;
 			pending.labels.add(partyKey({ kind: "person", person }));
-			// Names decide no access (target §10): a renamed person is only a label, patched by key where shown.
+			// A name decides nobody's access: a renamed person is only a label, patched by key where shown.
 			if (before !== undefined && after !== undefined && before.owner === after.owner) continue;
 			pending.persons.add(person);
 			pending.presence = true;

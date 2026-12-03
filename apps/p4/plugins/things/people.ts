@@ -23,7 +23,14 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import { THINGS } from "./callers.ts";
-import { ManagedBy, managedByKey, type Source, Source as SourceSchema, sourceKey } from "./contract.ts";
+import {
+	ManagedBy,
+	managedByKey,
+	type Source,
+	Source as SourceSchema,
+	sourceKey,
+	takenByRemoveMember,
+} from "./contract.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
 export const PersonColumns = defineColumns("things.person-columns", {
@@ -193,9 +200,8 @@ export class PeopleWrites {
 	async removeMember(tx: Tx, { group, person }: { group: string; person: string }): Promise<null> {
 		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
-			if (row.source.kind !== "provider" && row.source.kind !== "thing") {
+			if (takenByRemoveMember(row.source))
 				tx.delete(this.#t.groupMembers, { group, person, sourceKey: row.sourceKey });
-			}
 		}
 		return null;
 	}

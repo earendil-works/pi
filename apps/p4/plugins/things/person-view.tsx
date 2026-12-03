@@ -1,10 +1,11 @@
 // The person page (target §10, §21): the things plugin's view of persons, `things.person`, on a person's address
 // (`/w/<path>/p/<person>`) and in a host's tab. Its header is the person's row as Who is here shows it from the
-// workspace (`Locate`'s `people` row, the hold the page host reads too): their name, where they come from, "Hidden here"
-// for a Manage people holder, "You" on their own page. Then, for themself and the owners, `PersonDetails`; on their own
+// workspace (`Locate`'s `people` row, the hold the page host reads too): their name, where they come from, the group they
+// are here through (a member of a group present here, for a reader who may see its members), "Hidden here" for a
+// Manage people holder, "You" on their own page. Then, for themself and the owners, `PersonDetails`; on their own
 // page a way to their sign-ins (`/me`). A person `Locate` denies never reaches this view: its host shows "Not available".
 
-import { Button, Chip, Heading, PageHeader } from "@earendil-works/elanor-react";
+import { ButtonLink, Chip, Heading, PageHeader } from "@earendil-works/elanor-react";
 import {
 	FromLabel,
 	navigate,
@@ -23,7 +24,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 	const located = useLocate({ workspace, person });
 	const me = useMe();
 	if (located.kind !== "ready" || located.placement !== "people") return null;
-	const { row } = located;
+	const { row, through } = located;
 	const own = me?.kind === "person" && me.id === person;
 	return (
 		<div className={styles.page} data-things-person={person}>
@@ -35,22 +36,42 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 						{row.hidden ? <Mark marker="hidden" text={t("hiddenHere")} /> : null}
 					</span>
 				</Heading>
-				{row.from === null ? null : (
+				{row.from === null && through === null ? null : (
 					<PageHeader.Description>
-						<FromLabel from={row.from} />
+						<span className={styles.title}>
+							{through === null ? null : <Through group={through} workspace={workspace} />}
+							{row.from === null ? null : <FromLabel from={row.from} />}
+						</span>
 					</PageHeader.Description>
 				)}
 			</PageHeader.Root>
 			<PersonDetails person={person} />
 			{own ? (
 				<div>
-					<Button data-things-person-account="" hierarchy="secondary" onClick={() => navigate("/me")}>
+					<ButtonLink
+						data-things-person-account=""
+						hierarchy="secondary"
+						href="/me"
+						onClick={(event) => {
+							// A link (copied, opened elsewhere) whose plain click the page's history takes.
+							event.preventDefault();
+							navigate("/me");
+						}}
+					>
 						{t("account")}
-					</Button>
+					</ButtonLink>
 				</div>
 			) : null}
 		</div>
 	);
+}
+
+/** The group a person is present through, named from its own row here (the reader sees it: they may see its members). */
+function Through({ group, workspace }: { readonly group: string; readonly workspace: string }) {
+	const { t } = useMessages(page);
+	const located = useLocate({ workspace, group });
+	if (located.kind !== "ready" || located.placement !== "people") return null;
+	return <span data-things-person-through={group}>{t("throughGroup", located.row.name)}</span>;
 }
 
 /** A chip beside the name. */

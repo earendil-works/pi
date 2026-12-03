@@ -16,26 +16,34 @@ import { usePartyLabel } from "./party-label.ts";
 /**
  * The persons and groups (`people`), the sessions' agents (`agents`) or the invite groups (`inviteGroup`) offered in
  * `workspace`, searched; `parties: "persons"` keeps only the persons (a group's members: a group is never one);
- * `onPick` gets the one chosen.
+ * `onPick` gets the one chosen; while `disabled` (a single choice's write on its way) no row takes a pick.
  */
 export function PartyPicker({
 	workspace,
 	purpose,
 	parties,
 	label,
+	disabled = false,
 	onPick,
 }: {
 	readonly workspace: string;
 	readonly purpose: "people" | "agents" | "inviteGroup";
 	readonly parties?: "persons";
 	readonly label: string;
+	readonly disabled?: boolean;
 	readonly onPick: (row: PickerRow) => void;
 }) {
 	const [query, setQuery] = useState("");
 	const partyLabel = usePartyLabel();
 	const render = (row: PickerRow) => (
 		<li className={styles.row} key={row.id}>
-			<Button data-things-pick={row.id} density="compact" hierarchy="tertiary" onClick={() => onPick(row)}>
+			<Button
+				data-things-pick={row.id}
+				density="compact"
+				disabled={disabled}
+				hierarchy="tertiary"
+				onClick={() => onPick(row)}
+			>
 				{partyLabel(row.party, row.name)}
 			</Button>
 		</li>

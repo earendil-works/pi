@@ -190,6 +190,7 @@ function AddPerson({
 		<SheetFrame onClose={sheet.close} title={t("addPerson")}>
 			<div className={styles.fields} data-things-add-person-sheet="">
 				<PartyPicker
+					disabled={action.pending}
 					label={t("search")}
 					onPick={(row) =>
 						action.run(async (ctx) => {

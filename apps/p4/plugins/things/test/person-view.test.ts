@@ -8,8 +8,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { onEveryPage, pageWorld } from "./page-world.ts";
+import { gatedFrames, onEveryPage, pageWorld, releaseFrames } from "./page-world.ts";
 
 describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("person-page", async (w, role) => {
@@ -29,7 +31,7 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 			assert.ok(!(await w.holds()).some(({ contract }) => contract === "things.person"));
 		}
 		// Only Leo renames Leo.
-		assert.ok(await w.gone("[data-things-person-rename-input]"));
+		assert.ok(await w.gone("[data-things-rename-input]"));
 		assert.ok(await w.gone("[data-things-person-account]"));
 	});
 });
@@ -42,8 +44,8 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await w.probe("person", { p: me });
 			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="you"]`);
 			await w.shows("[data-things-person-account]");
-			await w.page.browser.type("[data-things-person-rename-input]", " Maria");
-			await w.page.browser.click("[data-things-person-rename]");
+			await w.page.browser.type("[data-things-rename-input]", " Maria");
+			await w.page.browser.click("[data-things-rename]");
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-person] h1")?.textContent.startsWith("Anna Maria")`,
 			);
@@ -69,6 +71,75 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-person="${leo}"] [data-things-person-mark="hidden"]`);
 			await w.shows(`[data-things-person="${leo}"] [data-things-from="above"]`);
 			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("follows a rename made while its Person hold is on its way, and one made after its link dropped", async () => {
+		// Astra, ERNDL-1273 round 1 (held up; kept as a test).
+		const w = await pageWorld({ role: "owner" });
+		try {
+			const leo = await w.person("Leo");
+			const browser = w.page.browser;
+			const heading = `document.querySelector("[data-things-person] h1")?.textContent`;
+			await w.recordFrames();
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: `window.gate.match = "things.person"` });
+			await w.probe("person", { p: leo });
+			await gatedFrames(w.page);
+			await w.store((store, ctx) => store.renamePerson({ person: leo, name: "Leonardo" }, ctx));
+			await releaseFrames(w.page);
+			await w.shows(`[data-things-person-details="${leo}"]`);
+			await browser.wait(`${heading} === "Leonardo"`);
+			const signIn = await w.page.server.host.root(
+				async (ctx) =>
+					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: w.page.as.id }, 10, ctx))
+						.items[0]!.id,
+				context,
+			);
+			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
+			await w.store((store, ctx) => store.renamePerson({ person: leo, name: "Leo again" }, ctx));
+			await browser.wait(`${heading} === "Leo again"`);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
+	/** Kids put into Team, Leo in it and put in nowhere himself: their ids. */
+	async function throughKids(w: Awaited<ReturnType<typeof pageWorld>>) {
+		const kids = await w.group("Kids");
+		const leo = await w.store((store, ctx) => store.createPerson({ name: "Leo", madeBy: { kind: "manual" } }, ctx));
+		await w.store((store, ctx) => store.addToGroup({ group: kids, person: leo, source: { kind: "manual" } }, ctx));
+		return { kids, leo };
+	}
+
+	it("opens for a member of Team, through Kids, and goes Not available live as he leaves Kids", async () => {
+		const w = await pageWorld();
+		try {
+			const { kids, leo } = await throughKids(w);
+			await w.probe("person", { p: leo });
+			await w.page.browser.wait(`document.querySelector("[data-things-person] h1")?.textContent === "Leo"`);
+			await w.shows(`[data-things-person-through="${kids}"]`);
+			await w.store((store, ctx) =>
+				store.removeFromGroup({ group: kids, person: leo, source: { kind: "manual" } }, ctx),
+			);
+			await w.shows("[data-things-not-available]");
+			assert.ok(await w.gone("[data-things-person]"));
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("is Not available to a guest, who sees no group's members", async () => {
+		const w = await pageWorld({ role: "guest" });
+		try {
+			const { leo } = await throughKids(w);
+			await w.probe("person", { p: leo });
+			await w.shows("[data-things-not-available]");
+			assert.equal(await w.page.browser.evaluate(`document.body.textContent.includes("Leo")`), false);
 		} finally {
 			await w.close();
 		}

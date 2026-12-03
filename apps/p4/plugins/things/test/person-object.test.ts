@@ -111,6 +111,15 @@ describe("a person's info and rename", () => {
 		assert.equal((await store.persons.one.page({ person: leo.id }, 1, context)).items[0]?.name, "Leonardo");
 	});
 
+	it("keeps the name as sent: the page trims, the method doesn't", async () => {
+		// Astra, ERNDL-1273 round 1: the method's comment said it trims.
+		const leo = await person("Leo");
+		await holding(leo, leo.id, async (ref, ctx) => {
+			await ref.renamePerson!({ name: " Leo " }, ctx);
+		});
+		assert.equal((await store.persons.one.page({ person: leo.id }, 1, context)).items[0]?.name, " Leo ");
+	});
+
 	it("refuses an empty name and one of more than 200 characters", async () => {
 		const leo = await person("Leo");
 		await holding(leo, leo.id, async (ref, ctx) => {

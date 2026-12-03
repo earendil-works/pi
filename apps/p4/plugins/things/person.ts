@@ -35,7 +35,7 @@ export const Person = remote("things.person", {
 		groups: listOf(PersonGroup),
 	},
 	methods: {
-		/** Renames the person (trimmed; 1 to 200 characters, as every name). */
+		/** Renames the person: the name as sent, 1 to 200 characters as every name (the page trims it). */
 		renamePerson: method(obj({ name: str({ min: 1, max: 200 }) })),
 	},
 	ticks: { rename: { label: messages.message("tickRename"), gives: ["renamePerson"] } },

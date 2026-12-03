@@ -11,9 +11,7 @@ import {
 	Button,
 	Collapsible,
 	Dropdown,
-	Field,
 	Heading,
-	Input,
 	SelectionControlAndLabel,
 	Stack,
 	Switch,
@@ -47,6 +45,7 @@ import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { RenameField } from "./rename-field.tsx";
 import { messageOf } from "./texts.ts";
 import { WorkspacePages } from "./thing-page.ts";
 
@@ -299,7 +298,6 @@ function GeneralView({
 	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const text = useMessageText();
 	const action = useAction();
-	const [draft, setDraft] = useState<string | undefined>(undefined);
 	const shown = names.thing(kind, name);
 	return (
 		<Stack data-things-general={parentHeld ? "held" : "loading"} gap="small">
@@ -308,29 +306,7 @@ function GeneralView({
 					{shown}
 				</Heading>
 			) : (
-				<Stack align="end" direction="row" gap="small" wrap="wrap">
-					<Field.Root>
-						<Field.Label>{t("name")}</Field.Label>
-						<Input
-							data-things-rename-input=""
-							onValueChange={(value: string) => setDraft(value)}
-							value={draft ?? name}
-						/>
-					</Field.Root>
-					<Button
-						data-things-rename=""
-						disabled={draft === undefined || draft.trim() === "" || draft.trim() === name || action.pending}
-						hierarchy="secondary"
-						onClick={() =>
-							action.run(async (ctx) => {
-								await renamed(rename, (draft ?? name).trim(), ctx);
-								setDraft(undefined);
-							})
-						}
-					>
-						{t("rename")}
-					</Button>
-				</Stack>
+				<RenameField name={name} onRename={(next, ctx) => renamed(rename, next, ctx)} />
 			)}
 			{rename === undefined || choices.length === 0 ? null : (
 				<Dropdown.Root

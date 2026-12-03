@@ -120,6 +120,12 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["groupMembers.of", first(things.groupMembers.of, { group, person: ann }), undefined],
+				// Astra, ERNDL-1273 round 1: `Person.groups`' read, its first page and a bookmark.
+				[
+					"personGroups.ofPerson",
+					pages(things.personGroups.ofPerson, { person: ann }),
+					`${T}.group-members:by_person`,
+				],
 				["home.one", first(things.home.one, {}), undefined],
 				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
 				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],

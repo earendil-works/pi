@@ -5,6 +5,7 @@
 // its browser's name ("A browser" for one named neither), how it signed in (its provider's title) and its times, with
 // End (its row goes live); nothing wider than the window. A Sign out clicked twice while its answer is on its way sends
 // one request, and its failure shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
@@ -123,8 +124,8 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(
 				`document.querySelector('[data-things-person-group="${kids}"]')?.textContent === "KidsManaged by the owners · Added by hand"`,
 			);
-			await page.browser.type("[data-things-person-rename-input]", " Maria");
-			await page.browser.click("[data-things-person-rename]");
+			await page.browser.type("[data-things-rename-input]", " Maria");
+			await page.browser.click("[data-things-rename]");
 			await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna Maria"`);
 			// The sign-ins stay below them.
 			await page.browser.wait(`document.querySelector("[data-sign-in-out]") !== null`);

@@ -90,6 +90,7 @@ export const page = defineMessages("things-page", {
 		owner: "Owner",
 		you: "You",
 		hiddenHere: "Hidden here",
+		throughGroup: (name: string) => `through ${name}`,
 		groups: "Groups",
 		noGroups: "Not in any group.",
 		members: "Members",

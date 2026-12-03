@@ -75,6 +75,14 @@ export const Source = union([
 export type Source = Static<typeof Source>;
 
 /**
+ * Whether a membership row of `source` is one `Group.removeMember` takes: every source's but a provider's and a share's
+ * (theirs to rewrite). The store's write and the group page's Remove ask the same.
+ */
+export function takenByRemoveMember(source: Source): boolean {
+	return source.kind !== "provider" && source.kind !== "thing";
+}
+
+/**
  * Whom a grant names: everyone here (every person who counts as here; never an agent), the agents (of every session
  * here and below), one person, one group, or one session's agents by name.
  */
