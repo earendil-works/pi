@@ -2,8 +2,9 @@
 // paused, with the root conversation; work resumes once what the agent holds is applied and ready (no holding given:
 // at once); a submit reaches the model the session chose; the always-installed extensions are in every conversation;
 // the worker counts busy while a sleep is armed; tool results' images are fitted before they are stored; a kind's hooks
-// apply while one of its things is held (a block, target §12's gate as a part, a let go waking a parked call, an image
-// an `afterTool` returns fitted, a throwing hook reported).
+// apply while one of its things is held (a block, target §12's gate as a part, a let go waking a parked call to be
+// checked again, install order, a running phase keeping its hooks, an image an `afterTool` returns fitted, a throwing
+// `afterTool` reported, a throwing `beforeTool` a block).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -20,6 +21,8 @@ import {
 	isChordError,
 	local,
 	obj,
+	type P4Principal,
+	type PluginFacet,
 	type Reference,
 	str,
 	until,
@@ -1014,13 +1017,32 @@ const deployBash = defineTool({
 });
 const deployFacet = partFacet("test.deploy", Deploy, () => ({ tools: [deployBash], hooks: APPROVALS }));
 
+/** A held thing `thing` (the hook cases' parts read only whether they hold any). */
+const held = (thing: string): HeldThing => ({ thing }) as unknown as HeldThing;
+
 /** A world holding the model provider and `Kind`'s `things`, with `facets`. */
-const hookWorld = (Kind: { readonly name: string }, things: readonly HeldThing[], facets: WorldOptions["facets"]) =>
+const hookWorld = (
+	Kind: { readonly name: string },
+	things: readonly HeldThing[],
+	facets: readonly PluginFacet<P4Principal>[],
+) =>
 	harnessWorld(context, {
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Kind.name]: things }),
 		settings: SETTINGS,
-		facets: facets ?? [],
+		facets,
 	});
+
+/** A plugin whose `HarnessPlugins` contribution the test sets after open (`set`). */
+function latePlugin() {
+	let given: Writable<readonly Extension[]> | undefined;
+	const facet = defineFacet((host) =>
+		contribute(host, "test.late", (object) => {
+			given = object.writable<readonly Extension[]>([]);
+			object.contribute(HarnessPlugins, given);
+		}),
+	);
+	return { plugin: { name: "test.late", facet }, set: (extensions: readonly Extension[]) => given!.set(extensions) };
+}
 
 /** Submits a turn whose model calls `tool` with `args`, then answers. */
 async function submitCall(
@@ -1054,7 +1076,7 @@ describe("a kind's hooks", () => {
 	it("block a call while a thing is held (the model's tool result says so); let go, the call runs", async () => {
 		world = await hookWorld(
 			Guard,
-			[{ thing: "g1" } as unknown as HeldThing],
+			[held("g1")],
 			[partFacet("test.guard", Guard, () => ({ tools: [guardRun], hooks: GUARD_HOOKS }))],
 		);
 		const harness = await world.harness(context);
@@ -1066,7 +1088,7 @@ describe("a kind's hooks", () => {
 	});
 
 	it("give target §12's gate as a part: a parked call runs once approved, is blocked once denied", async () => {
-		world = await hookWorld(Deploy, [{ thing: "d1" } as unknown as HeldThing], [deployFacet]);
+		world = await hookWorld(Deploy, [held("d1")], [deployFacet]);
 		const harness = await world.harness(context);
 		for (const allow of [true, false]) {
 			const command = allow ? "rm -rf build" : "rm -rf dist";
@@ -1080,8 +1102,8 @@ describe("a kind's hooks", () => {
 		}
 	});
 
-	it("let a parked call run once the kind's last thing is let go: woken, it runs without the gate", async () => {
-		world = await hookWorld(Deploy, [{ thing: "d1" } as unknown as HeldThing], [deployFacet]);
+	it("check a parked call again at the let go: without the gate, its tool still offered, it runs", async () => {
+		world = await hookWorld(Deploy, [held("d1")], [deployFacet]);
 		const harness = await world.harness(context);
 		const id = await submitCall(harness, "bash", { command: "rm -rf build" }, "r-parked");
 		await parked(harness);
@@ -1101,11 +1123,7 @@ describe("a kind's hooks", () => {
 		});
 		const image = [{ type: "image" as const, data: png(3000, 2000).toString("base64"), mimeType: "image/png" }];
 		const hooks = [hook(ToolTask, { afterTool: (_call, result) => ({ ...result, output: image }) })];
-		world = await hookWorld(
-			Shots,
-			[{ thing: "s1" } as unknown as HeldThing],
-			[partFacet("test.shots", Shots, () => ({ tools: [plain], hooks }))],
-		);
+		world = await hookWorld(Shots, [held("s1")], [partFacet("test.shots", Shots, () => ({ tools: [plain], hooks }))]);
 		const harness = await world.harness(context);
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name).slice(-2),
@@ -1117,7 +1135,125 @@ describe("a kind's hooks", () => {
 		assert.ok(await fittedImage(root, "shots_plain"), "the hook's image fitted");
 	});
 
-	it("report a throwing hook naming its kind, and go on", async () => {
+	// Astra's repro (round 1): the recipe's part gives its tool and its gate only while held.
+	it("end a parked call tool_unavailable when the let go takes its tool with the gate", async () => {
+		const hooks = [hook(ToolTask, { beforeTool: () => ({ sleep: { signals: [Approval.key("count")] } }) })];
+		world = await hookWorld(
+			Guard,
+			[held("tally")],
+			[partFacet("test.guard", Guard, (things) => (things.length > 0 ? { tools: [guardRun], hooks } : {}))],
+		);
+		const harness = await world.harness(context);
+		const id = await submitCall(harness, "guard_run", {}, "r-withdraw");
+		await parked(harness);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Guard.name]: [] }));
+		assert.equal(await settled(harness, id), "done");
+		assert.match((await lastResult(harness)) ?? "", /Tool guard_run is not available/);
+	});
+
+	// Astra's repro (round 1): hooks run in install order, and an extension contributed after open is appended.
+	it("dispatch a late always-installed hook after an already-held kind's: install order", async () => {
+		const order: string[] = [];
+		const observe = (who: string) =>
+			hook(ToolTask, {
+				beforeTool: () => {
+					order.push(who);
+					return undefined;
+				},
+			});
+		const late = latePlugin();
+		world = await hookWorld(
+			Guard,
+			[held("g")],
+			[partFacet("test.guard", Guard, () => ({ tools: [guardRun], hooks: [observe("kind")] })), late.plugin],
+		);
+		const harness = await world.harness(context);
+		late.set([defineExtension({ name: "test.late-hook", hooks: [observe("plugin")] })]);
+		await eventually(
+			() => extensions(harness),
+			(installed) => installed.some(({ name }) => name === "test.late-hook"),
+		);
+		assert.equal(await settled(harness, await submitCall(harness, "guard_run", {}, "r-late")), "done");
+		assert.deepEqual(order, ["kind", "plugin"], "the kind's hook first, the late plugin's after it");
+	});
+
+	// Astra's probe (round 1): an append (with image fitting's two publications) wakes a parked gate once.
+	it("wake a parked gate once for an append, then decide it by the kind's replacement hook", async () => {
+		let calls = 0;
+		const late = latePlugin();
+		const gate = [
+			hook(ToolTask, {
+				beforeTool: () => {
+					calls++;
+					return { sleep: { signals: [Approval.key("color")] } };
+				},
+			}),
+		];
+		const changed = [hook(ToolTask, { beforeTool: () => ({ block: "changed my mind" }) })];
+		world = await hookWorld(
+			Guard,
+			[held("first")],
+			[
+				partFacet("test.guard", Guard, (things) => ({
+					tools: [guardRun],
+					hooks: things[0]?.thing === "first" ? gate : changed,
+				})),
+				late.plugin,
+			],
+		);
+		const harness = await world.harness(context);
+		const id = await submitCall(harness, "guard_run", {}, "r-append");
+		await parked(harness);
+		assert.equal(calls, 1);
+		late.set([defineExtension({ name: "test.append" })]);
+		await eventually(
+			async () => calls,
+			(count) => count >= 2,
+		);
+		await parked(harness);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Guard.name]: [held("second")] }));
+		assert.equal(await settled(harness, id), "done");
+		assert.match((await lastResult(harness)) ?? "", /changed my mind/);
+		assert.equal(calls, 2, "one gate pass for the append");
+	});
+
+	// Astra's probe (round 1): a phase resolves its hooks once, from its own snapshot.
+	it("keep a running phase's hooks when the thing is let go before it answers; the next call has none", async () => {
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const hooks = [
+			hook(ToolTask, {
+				beforeTool: async () => {
+					entered.resolve();
+					await release.promise;
+					return { block: "old phase" };
+				},
+			}),
+		];
+		world = await hookWorld(
+			Guard,
+			[held("g")],
+			[partFacet("test.guard", Guard, () => ({ tools: [guardRun], hooks }))],
+		);
+		const harness = await world.harness(context);
+		const id = await submitCall(harness, "guard_run", {}, "r-phase");
+		try {
+			await entered.promise;
+			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Guard.name]: [] }));
+			await eventually(
+				() => extensions(harness),
+				(installed) => installed.find(({ name }) => name === Guard.name)?.hooks === undefined,
+			);
+		} finally {
+			release.resolve();
+		}
+		assert.equal(await settled(harness, id), "done");
+		assert.match((await lastResult(harness)) ?? "", /old phase/);
+		assert.equal(await settled(harness, await submitCall(harness, "guard_run", {}, "r-next")), "done");
+		assert.equal(await lastResult(harness), "ran");
+	});
+
+	it("report a throwing afterTool naming its kind, and go on", async () => {
 		const reported: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
 		try {
@@ -1131,7 +1267,7 @@ describe("a kind's hooks", () => {
 			];
 			world = await hookWorld(
 				Broken,
-				[{ thing: "b1" } as unknown as HeldThing],
+				[held("b1")],
 				[partFacet("test.broken", Broken, () => ({ tools: [guardRun], hooks }))],
 			);
 			const harness = await world.harness(context);
@@ -1141,6 +1277,32 @@ describe("a kind's hooks", () => {
 				reported.some((line) => line.includes("test.broken") && line.includes("the hook broke")),
 				reported.join("\n"),
 			);
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
+	// Astra's repro (round 1): Durable turns a throwing beforeTool into the call's block; it reports no error.
+	it("block the call with a throwing beforeTool's text, reported nowhere (Durable's rule for beforeTool)", async () => {
+		const reported: string[] = [];
+		mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
+		try {
+			const hooks = [
+				hook(ToolTask, {
+					beforeTool: () => {
+						throw new Error("decoder failed");
+					},
+				}),
+			];
+			world = await hookWorld(
+				Guard,
+				[held("g")],
+				[partFacet("test.guard", Guard, () => ({ tools: [guardRun], hooks }))],
+			);
+			const harness = await world.harness(context);
+			assert.equal(await settled(harness, await submitCall(harness, "guard_run", {}, "r-throws")), "done");
+			assert.match((await lastResult(harness)) ?? "", /Tool call blocked: decoder failed/);
+			assert.ok(!reported.some((line) => line.includes("decoder failed")), reported.join("\n"));
 		} finally {
 			mock.restoreAll();
 		}

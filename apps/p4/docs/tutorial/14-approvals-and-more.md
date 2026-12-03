@@ -69,7 +69,7 @@ export default defineFacet((_host, self) => {
       const key = digest(call.arguments);                                       // other arguments, another question
       const answer = await api.readSignal(Approval, key, context);
       if (answer === undefined) return { sleep: { signals: [Approval.key(key)] } };   // parked until answered
-      return answer.value.allow ? undefined : { block: "Not approved" };
+      return answer.kind === "value" && answer.value.allow ? undefined : { block: "Not approved" };
     },
   })] })]);
 });
@@ -77,9 +77,13 @@ export default defineFacet((_host, self) => {
 
 - **As a kind's part:** the same `hook(...)` array, made once, given as `hooks` by the part of a deploy kind,
   `thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks: APPROVALS }))`, gates only while
-  the agent holds a deploy target; letting the last one go wakes its parked calls, which then run without the gate.
-- **Order:** hooks run in extension order: the always-installed extensions, then the kinds by first install. A kind's
-  hook that rewrites the arguments runs after an always-installed gate saw them.
+  the agent holds a deploy target; letting the last one go wakes its parked calls, which are checked again without the
+  gate: each runs if its tool is still offered and the other gates pass.
+- **Order:** hooks run in install order: the always-installed extensions present when the worker opened, then every
+  extension added later in the order added (each kind's, an always-installed one contributed later). A hook that
+  rewrites the arguments may run after a gate saw them, so a gate can't rely on its place.
+- **A throwing hook:** a throwing `beforeTool` blocks the call with its text, reported nowhere; any other is reported
+  naming its kind and skipped.
 - **Every wake asks again:** the answer, an extension installed or removed, and a reopened harness wake the call, and
   its `beforeTool` hooks run again from the top. Keyed by the arguments, a yes never applies to another command.
 - **The plugin delivers the answer:** whatever shows Leo the question hands his answer to the parked task with

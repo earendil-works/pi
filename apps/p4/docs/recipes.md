@@ -1361,9 +1361,13 @@ const BIG_COUNTS = [
 - Make the hooks once (in the module, or per session): the same objects given again install nothing.
 - Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
-- A part's hooks run after the always-installed ones (`HarnessPlugins`), the kinds by first install; image fitting
-  runs last, so an image your `afterTool` returns is fitted.
-- Let go, the gate is gone: a call it parked wakes and runs without it.
+- Hooks run in install order: the always-installed ones present at open, then every extension added later in the
+  order added (kinds, a late always-installed one); image fitting runs last, so an image your `afterTool` returns is
+  fitted. A gate can't rely on its place: a hook that rewrites the arguments may run after it.
+- Let go, the gate is gone: a call it parked wakes and is checked again without it. Here `tally_add` goes with the last
+  tally, so the call ends `tool_unavailable`; a tool that stays runs if the other gates pass.
+- A throwing `beforeTool` blocks the call with its text, reported nowhere; any other throwing hook is reported naming
+  your kind.
 
 Test it: a hook is a function; call its `beforeTool` with the answer it reads.
 

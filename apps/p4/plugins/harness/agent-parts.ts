@@ -7,7 +7,7 @@
 // things the holding lists at its slot (`<interface>@<plugin>`: those implementing its interface, whatever their kind,
 // at the binding selected for the part; also none), and each part's extension is installed under its kind's name or
 // its slot (`installs.ts`: one owner per name, departures before arrivals, never reordered but image fitting kept
-// last), its tools behind code mode unless direct (`installed-tool.ts`), its hooks only while a thing it is given is
+// last), its tools behind code mode unless direct (`installed-tool.ts`), its hooks only while one of its things is
 // held. A part is another plugin's code:
 // every call into it is guarded per kind. An effect runs once per kind and part function, after the extension that
 // holds the part's new tasks back is installed; once it ran, those tasks are installed. Providers of the installed
@@ -34,7 +34,7 @@ import {
 	type ThingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { installedTool } from "./installed-tool.ts";
-import { Installs } from "./installs.ts";
+import { Installs, type Own } from "./installs.ts";
 import { Completion } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
@@ -45,13 +45,6 @@ export type InterfaceParts = ReadonlyMap<string, readonly TableItem<InterfaceHar
 
 /** The always-installed extensions by name (the composed `HarnessPlugins`). */
 export type Plugins = ReadonlyMap<string, TableItem<Extension>>;
-
-/**
- * The harness's own extensions: `before` the always-installed ones (code mode), `after` them and every kind's, moved
- * back to the end whenever another extension is appended (image fitting, whose `afterTool` sees every other hook's
- * result).
- */
-export type Own = { readonly before: readonly Extension[]; readonly after: readonly Extension[] };
 
 /** What one kind gives now, and what it was given from (its held things and its part). */
 type Given = {
@@ -152,7 +145,7 @@ export class AgentParts {
 		this.#effects = effects;
 		this.#composed = composed;
 		this.#context = context;
-		this.#installs = new Installs(registry, [...own.before, ...own.after], own.after, (source, name, why, error) =>
+		this.#installs = new Installs(registry, own, (source, name, why, error) =>
 			this.#report(source === "kind" ? name : `${source} ${name}`, why, error),
 		);
 		this.#installs.change("own", new Map(own.before.map((extension) => [extension.name, extension])));

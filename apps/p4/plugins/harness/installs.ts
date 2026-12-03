@@ -10,6 +10,13 @@
 
 import type { Extension, Registry } from "@earendil-works/p4/v1/worker";
 
+/**
+ * The harness's own extensions: `before` the always-installed ones (code mode), `after` them and every kind's, moved
+ * back to the end whenever another extension is appended (image fitting, whose `afterTool` sees every other hook's
+ * result).
+ */
+export type Own = { readonly before: readonly Extension[]; readonly after: readonly Extension[] };
+
 /** Who wants an extension: the harness itself, a `HarnessPlugins` contribution, or a kind's part. */
 export type Source = "own" | "plugin" | "kind";
 
@@ -41,13 +48,13 @@ export class Installs {
 	readonly #waiting = new Set<Entry>();
 
 	/**
-	 * The installs of `registry`, `own` being the harness's own extensions (installed by `change("own", ...)`), of which
-	 * `last` stay after every other.
+	 * The installs of `registry`, `own` being the harness's own extensions (installed by `change("own", ...)`), its
+	 * `after` ones kept after every other.
 	 */
-	constructor(registry: Registry, own: readonly Extension[], last: readonly Extension[], report: InstallReport) {
+	constructor(registry: Registry, own: Own, report: InstallReport) {
 		this.#registry = registry;
-		this.#own = new Set(own.map(({ name }) => name));
-		this.#last = last;
+		this.#own = new Set([...own.before, ...own.after].map(({ name }) => name));
+		this.#last = own.after;
 		this.#report = report;
 	}
 
@@ -60,21 +67,13 @@ export class Installs {
 	/**
 	 * Applies what `source` wants now under the names in `changes` (`undefined`: nothing): the extensions it no longer
 	 * wants leave first, then the new and changed ones arrive in `changes`' order (a name new to the registry appends);
-	 * then every waiting extension whose blocker left is installed; what still waits is reported. Once another source's
-	 * extension appended, the trailing own ones move back to the end.
+	 * then every waiting extension whose blocker left is installed; what still waits is reported. An extension appended
+	 * behind the trailing own ones moves them back to the end.
 	 */
 	change(source: Source, changes: ReadonlyMap<string, Extension | undefined>): void {
 		const entries = this.#entries[source];
 		const arrivals: Entry[] = [];
 		let changed = false;
-		let appended = false;
-		const arrive = (entry: Entry): boolean => {
-			const had = entry.installed;
-			const published = this.#arrive(entry);
-			// Not installed before, its name was in no extension: the install appended it.
-			if (!had && entry.installed && entry.source !== "own") appended = true;
-			return published;
-		};
 		for (const [name, extension] of changes) {
 			const entry = entries.get(name);
 			if (extension === undefined) {
@@ -91,13 +90,13 @@ export class Installs {
 				arrivals.push(entry);
 			}
 		}
-		for (const entry of arrivals) changed = arrive(entry) || changed;
+		for (const entry of arrivals) changed = this.#arrive(entry) || changed;
 		// A refusal is another extension's task or name, which may have left in this change: retried while one gets in.
 		while (changed && this.#waiting.size > 0) {
 			changed = false;
-			for (const entry of [...this.#waiting]) changed = arrive(entry) || changed;
+			for (const entry of [...this.#waiting]) changed = this.#arrive(entry) || changed;
 		}
-		if (appended) this.#trail();
+		this.#trail();
 		for (const entry of this.#waiting) {
 			const why = this.#owners.get(entry.name) === entry ? "install" : "name";
 			this.#report(entry.source, entry.name, why, entry.refused);
@@ -105,12 +104,16 @@ export class Installs {
 	}
 
 	/**
-	 * Moves the trailing own extensions that are installed back to the end, each in one synchronous step: Durable's
-	 * scheduler starts work only in a later microtask, so no phase takes a registry without them.
+	 * Moves the trailing own extensions back to the end when another extension was appended behind them, each in one
+	 * synchronous step: Durable's scheduler starts work only in a later microtask, so no phase takes a registry without
+	 * them.
 	 */
 	#trail(): void {
-		for (const extension of this.#last) {
-			if (this.installed("own", extension.name) !== extension) continue;
+		// Before the constructor installed them (the always-installed ones go in first), there is nothing to move.
+		const last = this.#last.filter((extension) => this.installed("own", extension.name) === extension);
+		const installed = this.#registry.snapshot().installed();
+		if (last.every((extension, i) => installed[installed.length - last.length + i] === extension)) return;
+		for (const extension of last) {
 			this.#registry.uninstall(extension);
 			this.#registry.install(extension);
 		}

@@ -2027,12 +2027,16 @@ builds it.
        let go, a reload and a removed part replace or uninstall the extension as for every other field.
      - **What Durable gives:** each task phase resolves its hooks once, from its registry snapshot, so a give applies
        from the next phase; every install or removal wakes the calls parked at their gates, so a call parked by a kind's
-       gate runs once the kind's last thing is let go.
-     - **Order:** code mode, the `HarnessPlugins` extensions, the kinds by first install (a kind given again keeps its
-       place), and image fitting last: the harness moves `fit-images` back to the end in the same step whenever an
-       extension is appended (it has no tools or sections, so the prompt doesn't change), so it fits what every other
-       `afterTool` hook returns. A kind's argument rewrite thus runs after an always-installed gate saw the arguments;
-       nothing reorders extensions beyond that.
+       gate is checked again without it once the kind's last thing is let go (it runs if its tool is still offered and
+       the other gates pass). A throwing `beforeTool` blocks its call (Durable reports nothing); any other throwing
+       hook is reported naming its extension.
+     - **Order:** install order: code mode, the `HarnessPlugins` extensions present at open, then every extension added
+       later in the order added (each kind's, a `HarnessPlugins` extension contributed after open, a kind whose part
+       went and came back); one given again keeps its place; image fitting last: the harness moves `fit-images` back to
+       the end in the same step whenever another extension is appended behind it (it has no tools or sections, so the
+       prompt doesn't change), so it fits what every other `afterTool` hook returns. Nothing else reorders extensions,
+       so a gate can't rely on its place: a kind's argument rewrite runs after an always-installed gate present at open
+       saw the arguments, a late plugin's rewrite after a kind's gate.
      Rejected: each part checking for its own held things (as for tools); leaving image fitting before extensions
      appended later (a kind's or a late plugin's `afterTool` image stored unfitted); reordering kinds before the
      always-installed extensions.

@@ -2017,7 +2017,7 @@ self.contribute(HarnessPlugins, [defineExtension({ name: "approvals", hooks: [ho
     const key = digest(call.arguments);                                       // other arguments, another question
     const answer = await api.readSignal(Approval, key, context);
     if (answer === undefined) return { sleep: { signals: [Approval.key(key)] } };   // parked until answered
-    return answer.value.allow ? undefined : { block: "Not approved" };
+    return answer.kind === "value" && answer.value.allow ? undefined : { block: "Not approved" };
   },
 })] })]);
 ```
@@ -2031,14 +2031,18 @@ thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks:
 ```
 
 - **Only while held:** a part called with no thing of its kind installs none of its hooks. A call parked by a kind's
-  gate is woken when the kind's last thing is let go (every install or removal wakes parked calls) and runs its
-  remaining `beforeTool` hooks without that gate: letting go of the deploy target lets its parked commands run.
-- **Order:** hooks run in extension order: code mode, the `HarnessPlugins` extensions, then the kinds in the order they
-  were first installed (a kind given again keeps its place), image fitting last. A kind's hook that rewrites a call's
-  arguments runs after an always-installed gate saw them, so such a pair can run arguments nobody approved; nothing
-  reorders extensions.
-- **A throwing hook** is reported naming its extension (the kind's name); a throwing `beforeTool` blocks the call with
-  its text, any other is skipped.
+  gate is woken when the kind's last thing is let go (every install or removal wakes parked calls) and checked again
+  from the top without that gate: it runs if its tool is still offered and every other `beforeTool` passes; a part
+  that gives its tool only while held takes it with the gate, and the call ends `tool_unavailable`.
+- **Order:** hooks run in install order: code mode, the `HarnessPlugins` extensions present at open, then every
+  extension added later in the order added (each kind's, a `HarnessPlugins` extension contributed after open, a kind
+  whose part went and came back); one given again or reloaded keeps its place; image fitting always last. Nothing
+  reorders extensions, so a gate can't rely on its place: a kind's argument rewrite runs after an always-installed gate
+  present at open saw the arguments, a late plugin's rewrite after a kind's gate, and either can run arguments nobody
+  approved.
+- **A throwing hook:** a throwing `beforeTool` blocks the call, its text the model's tool result, and nothing reports it
+  (Durable turns the throw into the block); any other throwing hook is reported naming its extension (the kind's name)
+  and skipped.
 - **Every wake asks again:** an answer, an extension installed or removed, and a reopened harness wake a parked call,
   and its `beforeTool` hooks run again from the top, so a gate keys its question by the arguments (a yes never applies
   to another command) and keeps its side effects idempotent.

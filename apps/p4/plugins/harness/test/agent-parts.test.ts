@@ -39,8 +39,9 @@ import {
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
 import { collected } from "../../../test/until.ts";
-import { AgentParts, type InterfaceParts, type Own, type Parts, type Plugins } from "../agent-parts.ts";
+import { AgentParts, type InterfaceParts, type Parts, type Plugins } from "../agent-parts.ts";
 import { effectsOf } from "../effects.ts";
+import type { Own } from "../installs.ts";
 
 const SESSION: HarnessSession = {
 	session: "s1",
