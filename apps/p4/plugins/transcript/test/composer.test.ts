@@ -285,6 +285,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.writer((probe) => probe.stream({ text: "Short answer.", deltas: 1 }, context));
 				await w.show();
 				await w.world.shows("[data-transcript-quote]");
+				// The composer comes once the reader (`Me`) and its feed's Send are known, which on a fresh page can be after the
+				// rows: a Quote pressed before it has no handle to quote into (b-coding saw it under load).
+				await w.world.shows("[data-composer] [data-message]");
 				await w.world.page.browser.click("[data-transcript-quote]");
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-message]")?.textContent.includes("> Short answer.")`,
