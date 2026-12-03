@@ -120,29 +120,44 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("the picker's sheet lost while open gives its history entry back (phone; Astra M5)", async () => {
-		const w = await codingWorld(PHONE);
-		try {
-			const { browser } = w.page;
-			const provider = await testModelProvider(w.page.server, { workspace: w.coding, by: anna(w) }, context);
-			await w.page.open(w.at([w.pi, w.coding, w.p3]));
-			await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
-			await browser.click("[data-coding-project] [data-coding-settings-gear]");
-			await browser.wait(drawn(w.p3));
-			await browser.wait(shown(`${DEFAULTS} [data-providers-picker="chip"]`));
-			await browser.click(`${DEFAULTS} [data-providers-picker="chip"]`);
-			await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-search]")`);
-			await w.store((store, ctx) =>
-				store.setSwitch({ workspace: w.p3, item: { kind: "thing", thing: provider }, shown: false }, ctx),
-			);
-			await browser.wait(`!document.querySelector("[data-providers-search]")`);
-			await browser.wait("!history.state?.p4sheet");
-			await browser.back();
-			await browser.wait(shown("[data-coding-project]"));
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
+	for (const chosen of [false, true]) {
+		const choice = chosen ? "a model chosen" : "no model chosen";
+		it(`the picker's sheet lost while open gives its history entry back (phone, ${choice}; Astra M5)`, async () => {
+			const w = await codingWorld(PHONE);
+			try {
+				const { browser } = w.page;
+				const provider = await testModelProvider(w.page.server, { workspace: w.coding, by: anna(w) }, context);
+				await w.page.open(w.at([w.pi, w.coding, w.p3]));
+				await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
+				await browser.click("[data-coding-project] [data-coding-settings-gear]");
+				await browser.wait(drawn(w.p3));
+				if (chosen) {
+					// A choice made: losing its provider leaves it shown, read-only, with nothing to pick from.
+					const thing = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
+					const model = { provider, model: "faux-1", thinking: "off" } as const;
+					await w.page.server.host.root(
+						async (ctx) => (await ctx.get(DefaultsStore, {})).set({ thing, defaults: { ...EMPTY, model } }, ctx),
+						context,
+					);
+					await browser.wait(
+						`document.querySelector('${DEFAULTS} [data-providers-picker="chip"]')?.textContent.includes("faux-1")`,
+					);
+				}
+				await browser.wait(shown(`${DEFAULTS} [data-providers-picker="chip"]`));
+				await browser.click(`${DEFAULTS} [data-providers-picker="chip"]`);
+				await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-search]")`);
+				await w.store((store, ctx) =>
+					store.setSwitch({ workspace: w.p3, item: { kind: "thing", thing: provider }, shown: false }, ctx),
+				);
+				await browser.wait(`!document.querySelector("[data-providers-search]")`);
+				await browser.wait("!history.state?.p4sheet");
+				await browser.back();
+				await browser.wait(shown("[data-coding-project]"));
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
