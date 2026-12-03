@@ -137,9 +137,8 @@ export default defineFacet((host, self) => {
 					}
 					return null;
 				},
-				stream: async ({ text, deltas, commit = true }, ctx) => {
+				stream: async ({ text, deltas, commit = true, at = now() }, ctx) => {
 					const durable = (await open(ctx)).durable;
-					const at = now();
 					await durable.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, MAIN);
 						live.run = { taskId: 1 as never, inputs: [], turns: 0 };

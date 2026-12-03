@@ -18,8 +18,11 @@ export const ProbeNote = defineEntry<{ from: string; text: string }>("probe.note
 /** What `seed` writes: `count` entries of the fixture's mix (person messages, answers, tool calls with results). */
 export const Seed = obj({ count: int({ min: 1 }), images: opt(int({ min: 0 })), callsPerTurn: opt(int({ min: 1 })) });
 
-/** What `stream` writes: an answer of `text` arriving in `deltas` pieces through `pi.live`, then committed. */
-export const Stream = obj({ text: str(), deltas: int({ min: 1 }), commit: opt(bool()) });
+/**
+ * What `stream` writes: an answer of `text` arriving in `deltas` pieces through `pi.live`, then committed (unless
+ * `commit` is false); `at`, its response's start, continues an answer streamed before.
+ */
+export const Stream = obj({ text: str(), deltas: int({ min: 1 }), commit: opt(bool()), at: opt(int()) });
 
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = remote("transcript-probe.writer", {
