@@ -2109,7 +2109,7 @@ builds it.
 
 ## The transcript built (ERNDL-1267, 2026-12-03)
 
-206. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
+208. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
      Mario's ask that the transcript perform, taking p2's and Max roam's lessons): **what the transcript's rows, live
      state and list promise.**
      - **The worker serves a conversation once:** `TranscriptFeed { session, conversation }` is admitted by the caller's
