@@ -903,42 +903,50 @@ the move takes first (`moveReport`), and `useMoveDrop` is the one rule for a dro
 nothing is lost, else the dialog). `useWorkspaceDrag` gives the rows' drag props.
 
 ```tsx
-// team/team-rows.tsx: a team's workspaces, each a drag source and a drop target
-export function TeamRows({ team }: { readonly team: string }) {
+// team/team-rows.tsx: a team's workspaces, each a drag source and a drop target (`path`: the ids from Pi to the team)
+export function TeamRows({ team, path }: { readonly team: string; readonly path: readonly string[] }) {
   const held = useWorkspace(team);
   const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);
   const moves = useMoveDrop();
   const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+  // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
+  // fails must still show its refusal.
+  const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
   return (
     <Stack gap="xSmall">
       {moves.view /* the dialog, or the notice of a move made at once */}
       {moves.error === undefined ? null : <Text>{moves.error}</Text>}
+      {moving === undefined ? null : (
+        <MoveDialog kind={moving.kind} onClose={() => setMoving(undefined)} parent={team} workspace={moving.id} />
+      )}
       {(level?.rows ?? []).map((row) => (
-        <TeamRow drag={drag} key={row.id} row={row} team={team} />
+        <TeamRow drag={drag} key={row.id} onMove={setMoving} path={path} row={row} team={team} />
       ))}
     </Stack>
   );
 }
 
 /** One row: Link there (its own hold) decides whether a workspace may be dropped on it. */
-function TeamRow({ team, row, drag }: { readonly team: string; readonly row: ChildRow; readonly drag: WorkspaceDrag }) {
+function TeamRow(props: {
+  readonly team: string;
+  readonly path: readonly string[];
+  readonly row: ChildRow;
+  readonly drag: WorkspaceDrag;
+  readonly onMove: (row: ChildRow) => void;
+}) {
+  const { team, path, row, drag, onMove } = props;
   const here = useWorkspace(row.id);
   const link = here.kind === "ready" && withTicks(here.ref, "link") !== undefined;
   return (
     <span
       {...drag.source({ parent: team, workspace: row.id, kind: row.kind, name: row.name })}
-      {...drag.target({ workspace: row.id, kind: row.kind, name: row.name, path: [team, row.id], link })}
+      {...drag.target({ workspace: row.id, kind: row.kind, name: row.name, path: [...path, row.id], link })}
     >
       {row.name}
+      <Button onClick={() => onMove(row)}>Move to…</Button> {/* on the phone, and from a menu */}
     </span>
   );
 }
-```
-```tsx
-// team/move-button.tsx: Move to, on the phone and from a menu
-const [moving, setMoving] = useState(false);
-// ...
-{moving ? <MoveDialog kind={row.kind} onClose={() => setMoving(false)} parent={team} workspace={row.id} /> : null}
 ```
 
 - The report names only what the caller may see (lost things where they are let in on them, people where they see

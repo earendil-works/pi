@@ -1755,23 +1755,24 @@ builds it.
      archived or removed first refuses it as for none). The uses of groups managed by a workspace it leaves (put-ins,
      tick rows, invites below it) are removed in the same commit and counted. Stored choices naming a thing that no
      longer comes down are left as they are and read as unavailable until re-picked; a pre-move report (`moveReport`,
-     under the same check) says what the move takes: the lost things (named where the caller is let in on them; a thing
-     of a kind stacking `nearest` the destination replaces with another of its kind is not lost), who loses the
-     workspace (named where the caller sees people), the group uses, and the stored choices naming a lost thing in its
-     live sessions and the things linked there (a Defaults), counted by each plugin's own index (`ThingReferences`);
-     archived sessions are left out of the counts and the report says so. On the page, `MoveDialog`, one drop rule
-     (`useMoveDrop`: a move that takes nothing and no option is on for moves at once with an Undo), a drag helper
-     (`useWorkspaceDrag`) and a kind's options (`moveOption`, data with an `offer`, so the drop rule knows the default
-     without rendering); a page that showed a target at a path follows its new path in place (`?app=` kept only while
-     its root kind is on the new path or the app is global), Back too, for the document's life; cold links to an old
-     path stay not available. The views a move reaches are only those at, above or below its old and new places, and a
-     paged window it leaves with no row asks its next page itself. Measured on the proof's largest project (10,188
-     sessions): about 0.4 s for the commit. Rejected: keeping the refusal (remaking a subtree changes every id,
-     transcript and tick); deriving paths by walking parents (the cost moves to every subtree read); a move in
-     background commits (a half-moved tree the index must answer by parent); export and import (nothing keeps its id);
-     refusing moves that strand a choice or restricting where a workspace may go (every useful move strands one);
-     refusing a move over managed groups' uses (the person would clean up by hand what the move can do); rewriting old
-     links (no address is rewritten by id, as decided for apps by the address).
+     under the same check, compared at the workspace itself: what it hides from above is no loss) says what the move
+     takes: the lost things (named where the caller is let in on them; a thing of a kind stacking `nearest` the
+     destination replaces with another of its kind is not lost), who loses the workspace (named where the caller sees
+     people), the group uses, and the stored choices naming a lost thing in its live sessions and the things linked
+     there (a Defaults), counted by each plugin's own index (`ThingReferences`); archived sessions are left out of the
+     counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that takes nothing
+     and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's options
+     (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that showed a
+     target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path or the app
+     is global), Back too, for the document's life; cold links to an old path stay not available. The views a move
+     reaches are only those at, above or below its old and new places, and a paged window it leaves with no row asks its
+     next page itself. Measured on the proof's largest project (10,188 sessions): about 0.4 s for the commit. Rejected:
+     keeping the refusal (remaking a subtree changes every id, transcript and tick); deriving paths by walking parents
+     (the cost moves to every subtree read); a move in background commits (a half-moved tree the index must answer by
+     parent); export and import (nothing keeps its id); refusing moves that strand a choice or restricting where a
+     workspace may go (every useful move strands one); refusing a move over managed groups' uses (the person would clean
+     up by hand what the move can do); rewriting old links (no address is rewritten by id, as decided for apps by the
+     address).
 
 ## The model providers built (ERNDL-1260, 2026-12-02)
 

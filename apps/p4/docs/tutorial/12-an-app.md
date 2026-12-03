@@ -1053,10 +1053,13 @@ move (Configure on its agents, This device usable there). Her open tab follows t
 moveOption(self, {
   kinds: [SessionWorkspace.name],
   offer: async ({ workspace, to, host }, ctx) => {
-    // the nearest Defaults at `to` the mover sees, the session's own location, and the machine as `Machines` answers
-    // it at `to`: offered only where the folder differs and the mover may make the choice
+    // the nearest Defaults at `to` the mover sees, where the session's default and its main conversation work, and the
+    // machine as `Machines` answers it at `to`: offered only where either works elsewhere and the mover may choose
     return { label: messages.message("followFolder", machine.name, location.folder), byDefault: true,
-      run: (runCtx) => moveBoth(host, workspace, agent, location, runCtx) };   // default, then MAIN_CONVERSATION
+      run: async (runCtx) => {   // the agent thing held for the call, with Configure
+        await agent.moveLocation({ location }, runCtx);                                   // the default
+        await agent.moveLocation({ conversation: MAIN_CONVERSATION, location }, runCtx);  // the main conversation
+      } };
   },
 });
 ```

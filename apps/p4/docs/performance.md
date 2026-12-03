@@ -310,18 +310,19 @@ the harness, the coding tools and a subagent tool: never compare the two.
   present there: its opening (to its first page) 94.9 ms (75.9 on b5f4a6331), a session archived until the open fold
   shows it 78.9 ms (each a read of the three statements and the judging), and the heap the open fold holds 1.5 MiB after
   full collections (about 150 bytes per archived child: its row in the fold's source; nothing while closed).
-- **Moving a workspace** (`bench/move.ts`, ERNDL-1343; one `heavy.sh bench` run on its prototype, e0f7dc090, peak load
-  13.2): the archive's project (10,188 live sessions, 512 archived: 10,701 lines rewritten, 139,229 tick rows). The
-  move to the write's answer 412 ms (393 to 451; about 38 µs a line: the statement's three `pathText` indexes and the
-  cached `byPrefix` indexes refiling each line), of which the World's part of the commit 3.3 ms with no list open; a
-  report queued behind it waits as long (413 ms). The first move, also removing 101 put-ins, 100 tick rows and an
-  invite, 447 ms. With a member's lists open (the project's children, a by-place view of every session under the Org,
-  50 small views elsewhere): 551 ms, the World's part 62 ms, measured before a move reached only the views near it (the
-  build: views at, above or below its two places only). The pre-move report: the lost set 0.17 ms (two World answers),
-  the stored choices naming them 68 ms by the thing's index (40,376 index rows, 20,000 outside the project) or 43 ms by
-  each session's key (10,188 reads), the cheaper taken. Targets: the commit about 0.4 s at this size (eight times
-  cheaper than archiving it); the World's part with lists open proportional to the views near the move, not to every
-  open view. The daily run on main records the built range's numbers.
+- **Moving a workspace** (`bench/move.ts`, ERNDL-1343, with its quick test `bench/test/move.test.ts`; its prototype's one
+  `heavy.sh bench` run, e0f7dc090, peak load 13.2): the archive's project (10,188 live sessions, 512 archived: 10,701
+  lines rewritten, 139,229 tick rows). The move to the write's answer 412 ms (393 to 451; about 38 µs a line: the
+  statement's three `pathText` indexes and the cached `byPrefix` indexes refiling each line), of which the World's part
+  of the commit 3.3 ms with no list open; a report queued behind it waits as long (413 ms). The first move, also
+  removing 101 put-ins, 100 tick rows and an invite, 447 ms. With a member's lists open (the project's children, a
+  by-place view of every session under the Org, 50 small views elsewhere): 551 ms, the World's part 62 ms on the
+  prototype, which rebuilt every open view. The pre-move report on the prototype: the lost set 0.17 ms (two World
+  answers), the stored choices naming them 68 ms by the thing's index (40,376 index rows, 20,000 outside the project) or
+  43 ms by each session's key (10,188 reads). The built bench measures the report through the sessions plugin's real
+  contribution (budget 100 ms), the World's part with 200 workers' `Gives` and with 50 presence askers held below, the
+  World's part with lists open now that a move reaches only the views near it (budget 40 ms), and the query runs 1,000
+  held `Workspace` objects add to a move (budget 0). The daily run on main records the built range's numbers.
 - **The machines** (`bench/environments.ts`, ERNDL-1261): in a team where the person gets answers for 200 things beside
   4 machines, `Machines { workspace }`'s first value, the Agents' Work withheld on a machine until an open picker shows
   it (the picker is one derive over the World's answers: no query runs, counted), the heap one open picker holds (per
