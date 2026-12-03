@@ -351,12 +351,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
 			}
-			for (const row of retired) {
-				// A kind's one thing is made again at once; a failure is reported where it failed (the next start seeds
-				// it).
-				if (kindTable().get(row.kind)?.value.one !== undefined && live !== undefined)
-					seeding.thing(row.kind, live).catch(() => {});
-			}
 			return result;
 		};
 		// A job's finish runs on the live store (`live` set as it went live): the incarnation it chains with.

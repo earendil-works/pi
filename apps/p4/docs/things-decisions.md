@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 211, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 212, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1816,8 +1816,8 @@ builds it.
      - **This device has no tick of its own:** the interface `environments.machine` gives people Use and the agents
        Work, both giving no member, with Everyone's Use and the Agents' Work as default ticks and nothing for a share's
        guests (126); This device implements it with no data and no tick of its own, `makers: "plugin"`, its `one`
-       thing made in Pi (made again when its last link goes), so the owner gets Use by the owner route. Rejected: an
-       Edit tick on This device (nothing to edit).
+       thing made in Pi (fixed there since 212; made again when its last link goes until then), so the owner gets Use
+       by the owner route. Rejected: an Edit tick on This device (nothing to edit).
      - **The machine rule asks Use of a person, not any answer** (`machineTick`, `machineAvailable`, `checkMachine`):
        a person let in only by a kind's own tick (an SSH host's Edit) sees the machine and edits it, but may not start
        sessions on it; an agent needs Work; server code always may. Rejected: p3's rule (any answer for a person),
@@ -2073,3 +2073,15 @@ builds it.
        per row: the token reads the components' registry where it mounts, so a list of tokens would read it per row.
        Nothing in the mark is interactive (a row may be one button with the mark inside); a failure's reason is its
        accessible name and a tooltip on hover, so a phone reads it in the session itself.
+
+## A kind's one thing is fixed in Pi (ERNDL-1269, 2026-12-03)
+
+212. DECIDED (Mario, on backup's shape: option (b), the kind with its one thing in Pi; amends 204's "made again when
+     its last link goes"): **every kind's `one` thing is a fixed thing of Pi.** The things layer makes it in Pi when its
+     kind is registered while none of its plugin's exists, with the row's `fixed` mark (section 8's fixed things): no
+     caller, server code included, removes, deletes, moves or links it elsewhere (`fixedStays`, `fixedHereOnly`), and
+     the page shows its lock and no Remove or Delete. The re-seed after a delete goes: nothing deletes it. So a kind
+     that is the Pi's own setting (the backup, Pi's session Defaults, This device, the file vault) has its ticks say who
+     may use or edit it, and invites no grant, link or move that makes no sense for it. Rejected: the backup as
+     owner-only objects without a thing (an app's settings screen could not embed it as a thing's Settings part), and a
+     `one` thing made again after a delete (a deleted Defaults or vault came back empty, its links and ticks lost).

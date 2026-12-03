@@ -4,7 +4,7 @@
 // new session's agents aren't offered refuses the make, and the agent thing's `making` is undone (its `deleted` ran);
 // where it starts follows R41's five rows (the machine rule judged in the parent); a private session hides people from
 // above and its agent thing has no Everyone's Read and Send; the defaults kind's ticks (Read, Use for the agents, Edit
-// including Read) and its one thing in Pi.
+// including Read) and its one thing in Pi, fixed there.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -218,5 +218,15 @@ describe("the defaults kind", () => {
 			links.map((row) => row.workspace),
 			[s.n.pi],
 		);
+	});
+
+	it("keeps Pi's Defaults fixed in Pi: removed, moved or linked elsewhere by nobody", async () => {
+		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
+		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
+		const project = await s.n.workspace("s0");
+		await refused(s.n.things.unlink({ workspace: s.n.pi, thing }, context), "invalid", "fixedStays");
+		await refused(s.n.things.move({ workspace: project, from: s.n.pi, thing }, context), "invalid", "fixedStays");
+		await refused(s.n.things.link({ workspace: project, thing }, context), "invalid", "fixedHereOnly");
+		assert.equal(s.n.world.rows("things").find((row) => row.thing === thing)?.fixed, 1);
 	});
 });

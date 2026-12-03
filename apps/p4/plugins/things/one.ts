@@ -1,7 +1,7 @@
-// A kind's one thing (its `one`, target §3): `OneSeeding`, the store's making of it (in Pi, through the make path, at
-// the store's start, when the kinds change, and again at once whenever it is deleted), and `OneThing` for server code
-// of any plugin, live: the thing its plugin made of the kind, as the store's named query by maker finds it; that
-// object only follows what is on disk.
+// A kind's one thing (its `one`, target §3, §8): `OneSeeding`, the store's making of it (in Pi, through the make path,
+// fixed there: no caller removes, moves or links it elsewhere), at the store's start and when the kinds change, for a
+// kind registered while none of its plugin's exists; and `OneThing` for server code of any plugin, live: the thing its
+// plugin made of the kind, as the store's named query by maker finds it; that object only follows what is on disk.
 
 import {
 	type Ctx,
@@ -94,8 +94,8 @@ export class OneSeeding {
 				});
 			} catch (error) {
 				if (!unchanged()) continue;
-				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, the
-				// re-seed after a delete) gets the rejection.
+				// Reported here only, once per registration whose attempt failed; every waiter (a seeding pass, a
+				// server code's ask) gets the rejection.
 				if (!this.#failed.has(registered)) {
 					this.#failed.add(registered);
 					reportError(`things: the one thing of ${kind}`, error, ctx);

@@ -232,7 +232,7 @@ export const NotesKind = defineThing("notes.notes", {
 | `workspaces` | how many workspaces one may be linked in: `"one"`, `"many"` | `"many"` |
 | `stacking` | when several reach a workspace: `"all"` apply, or only the `"nearest"` (the whole thing; one per workspace) | `"all"` |
 | `input` | schema of what the make step hands over; an object, `{}` when nothing is asked. Never a secret: that comes as a one-time attempt handle (section 15) | `obj({})` |
-| `one` | the plugin's single thing of the kind, `{ name, input }`: made in Pi when the kind registers and none exists, a fixed thing of Pi (no Delete, Remove, Link elsewhere or Move, for every caller; section 8) ([ERNDL-1269](https://linear.app/earendil/issue/ERNDL-1269), planned: on main it is not fixed and is made again if deleted) | none |
+| `one` | the plugin's single thing of the kind, `{ name, input }`: made in Pi when the kind registers and none exists, a fixed thing of Pi (no Delete, Remove, Link elsewhere or Move, for every caller; section 8) | none |
 
 **A kind declares no view ids** ([ERNDL-1404 p4: kinds declare no view ids; the page's registration is the one
 list](https://linear.app/earendil/issue/ERNDL-1404), planned): which views a kind has is its `thingPage` registration
@@ -1303,7 +1303,7 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   `self.get(AgentKind.contract, { workspace: session, thing: session })`), with no list read to find it; thing ids and
   workspace ids never share a key anywhere (lists, rows, marks, indexes), so the same id names both.
 - **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing; besides a workspace
-  kind's `making`, the things layer makes a kind's `one` thing fixed in Pi (below; ERNDL-1269, planned). In the target: a
+  kind's `making`, the things layer makes a kind's `one` thing fixed in Pi (below). In the target: a
   session's agent thing, Coding's coding tools and subagents, and a project's Defaults (built by [ERNDL-1275 p4: Coding
   app: the coding and project workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275), planned,
   on these fixed things).
@@ -1313,14 +1313,12 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   in `things`, never from `made`.
 
 **A kind's `one` thing** is made in Pi when the kind registers and none exists (also for a plugin installed later),
-found as the one thing of its kind its plugin made. It is a fixed thing of Pi ([ERNDL-1269 p4: backup
-reimplemented](https://linear.app/earendil/issue/ERNDL-1269), planned: on main it is not fixed and is made again if
-deleted): no caller deletes, removes, moves or links it elsewhere (`fixedStays`, `fixedHereOnly`), its row is marked
-`fixed` (the page offers none of those and shows the lock and the things layer's line), and it goes only with its
-plugin's data; so a kind that is the Pi's own setting (the backup, Pi's session Defaults, This device, the file vault)
-never invites grants, links and moves that make no sense for it, while its ticks still say who may use or edit it. A
-kind implementing an interface has its own `one` (this device's). Server code finds it with `OneThing { kind }` (`/v1/server`, as on main): its `thing` is the id, `""` until
-it is made.
+found as the one thing of its kind its plugin made. It is a fixed thing of Pi: no caller deletes, removes, moves or
+links it elsewhere (`fixedStays`, `fixedHereOnly`), its row is marked `fixed` (the page offers none of those and shows
+the lock and the things layer's line), and it goes only with its plugin's data; so a kind that is the Pi's own setting
+(the backup, Pi's session Defaults, This device, the file vault) never invites grants, links and moves that make no
+sense for it, while its ticks still say who may use or edit it. A kind implementing an interface has its own `one` (this
+device's). Server code finds it with `OneThing { kind }` (`/v1/server`): its `thing` is the id, `""` until it is made.
 
 ### The built-in workspace kinds
 

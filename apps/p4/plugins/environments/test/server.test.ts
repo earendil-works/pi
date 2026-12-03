@@ -1,9 +1,9 @@
 // The environments plugin on the server (`kindServer`: its server facet beside the things plugin's, and a second
 // machine kind's plugin, `test.box`), target §3 (`one`), §7, tutorial chapter 9: This device is made in Pi at the first
-// start, found again after a restart and made anew when its last link goes (`OneThing`); its status is `ready` while
-// its plugin serves it; who gets what (a person present and the owner Use, the agents Work, a share's guest nothing);
-// `@make:environments.machine` offers every machine kind people may make, never This device; uninstalled, its holders
-// wait and the interface's holders are told `uninstalled`, reinstalled it is back as it was.
+// start, found again after a restart and fixed there: its last link can't be removed (`OneThing`); its status is
+// `ready` while its plugin serves it; who gets what (a person present and the owner Use, the agents Work, a share's
+// guest nothing); `@make:environments.machine` offers every machine kind people may make, never This device;
+// uninstalled, its holders wait and the interface's holders are told `uninstalled`, reinstalled it is back as it was.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
 import { world } from "../../things/test/world.ts";
 import environmentsServer from "../server.ts";
 import { BOXES, TestBox } from "./test-machine.ts";
@@ -121,11 +121,10 @@ describe("This device", () => {
 		}
 	});
 
-	it("is made anew when its last link goes", async () => {
-		const gone = await thisDevice(n.host);
-		assert.deepEqual(await n.things.unlink({ workspace: n.pi, thing: gone }, context), { kind: "deleted" });
-		const made = await thisDevice(n.host, gone);
-		assert.notEqual(made, gone);
+	it("is fixed in Pi: its last link can't be removed, so it stays the one This device", async () => {
+		const device = await thisDevice(n.host);
+		await refused(n.things.unlink({ workspace: n.pi, thing: device }, context), "invalid", "fixedStays");
+		assert.equal(await thisDevice(n.host), device);
 	});
 
 	it("is ready while its plugin serves it", async () => {

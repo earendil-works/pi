@@ -227,16 +227,6 @@ describe("the environment", () => {
 		});
 	});
 
-	it("is none on This device's old id after it was made again: the location does not follow", async () => {
-		const gone = device;
-		await n.things.unlink({ workspace: n.pi, thing: gone }, context);
-		const made = await oneThing(gone);
-		await giving(await worker(), [{ thing: made, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
-			assert.equal(await part.env!(at(gone, "/tmp"), ctx), undefined);
-			assert.equal((await part.env!(at(made, "/tmp"), ctx))?.cwd, "/tmp");
-		});
-	});
-
 	it("is not given while nothing is held: the part gives only the prompt, saying no machine is available", async () => {
 		await giving(await worker(), [], NOWHERE, async (part) => {
 			assert.deepEqual(Object.keys(part), ["prompt"]);

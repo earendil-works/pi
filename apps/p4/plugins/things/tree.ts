@@ -254,13 +254,16 @@ export class TreeWrites {
 		return (await tx.page(this.#t.things, mine, 1)).items[0]?.thing;
 	}
 
-	/** `make`, unless `by` made a thing of `made.kind` meanwhile: answers the thing that stands. */
+	/**
+	 * `make` of a kind's one thing, fixed in Pi (target §8: no caller removes, moves or links it elsewhere), unless `by`
+	 * made a thing of `made.kind` meanwhile: answers the thing that stands.
+	 */
 	async makeOne(tx: Tx, made: Made): Promise<string> {
 		const found = await this.one(tx, made.kind, made.by);
 		if (found !== undefined) return found;
 		// A store write: decided here, over the caches as of its turn.
 		makeRefusal(this.#c, made, this.#kinds.kind(made.kind).value);
-		await this.make(tx, made);
+		await this.make(tx, { ...made, fixed: true });
 		return made.thing;
 	}
 
