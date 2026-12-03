@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 208, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 209, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1469,7 +1469,7 @@ problem and recommendation.
      with Write given, ✕ on Read leaves Read in effect ("given by Write"). Defaults keep the reading tick beside the
      editing one where withholding the editing tick should leave a reader. Ticks that change plain state or manage (the
      agent thing's Configure and Archive) are not editing ticks of what Read shows and give no Read: the agents' default
-     Configure must not open every session's transcripts to them (amended by 208: Configure gives Read, as at a session
+     Configure must not open every session's transcripts to them (amended by 209: Configure gives Read, as at a session
      the Agents party is its own agents only). Rejected: listing Read's members again under Write
      (two lists that drift); leaving Write without Read possible (a writer adding notes they can't see).
 
@@ -1585,7 +1585,7 @@ builds it.
 196. DECIDED (Mario, 2026-12-02: "stuff on agent seems fine"; the main session's answers on the plan; built with
      [ERNDL-1250 p4: The agent thing and SessionAgent](https://linear.app/earendil/issue/ERNDL-1250)): **the agent thing
      owns the session's data.** Amends 152's kind name and placement and 161's "the session workspace owns the session
-     row and worker folder". Amended by 208 (as built: a pass per change of the runner or its wraps, the fence's
+     row and worker folder". Amended by 209 (as built: a pass per change of the runner or its wraps, the fence's
      `behind`, the holding per part and binding).
      - **One plugin owns the session:** the agent kind is `sessions.agent`, declared and served by the sessions plugin
        beside the session workspace kind, the session defaults, the store, the facts, the start pass and the sweep; it
@@ -1946,7 +1946,7 @@ builds it.
 
 ## The agent thing built (ERNDL-1250, 2026-12-03)
 
-208. DECIDED (the main session, reversible; built with [ERNDL-1250 p4: The agent thing and
+209. DECIDED (the main session, reversible; built with [ERNDL-1250 p4: The agent thing and
      SessionAgent](https://linear.app/earendil/issue/ERNDL-1250), item 196's design): **how the session's work is kept
      going without a waker, how reports stay ordered, and how the worker holds what its agent is given.**
      - **A start pass per change of the runner the route uses:** a runner appearing (the server's start, a reload of
