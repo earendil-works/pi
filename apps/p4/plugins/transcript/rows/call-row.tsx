@@ -23,7 +23,8 @@ export function CallRow({ call }: { readonly call: CallRef }) {
 	const nested = useLiveSlice(`nested:${call.id}`);
 	const busy = useLiveSlice("busy");
 	const cards = useRegistry(ToolCards);
-	const card = cards?.get(call.name)?.value.card;
+	// A call known only by its result has no arguments its tool's card could read: the generic card, until it loads.
+	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
 	const status = callStatus(call, slot, busy);
 	const tool = toolCallOf(call, slot, nested, status, session);
 	return (

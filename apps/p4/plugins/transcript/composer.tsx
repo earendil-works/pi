@@ -8,7 +8,7 @@
 import { type ComposerSubmitDetails, type ComposerValue, Composer as Elanor } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import { useErrorText, useMessages, usePageState } from "@earendil-works/p4/v1/web";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import styles from "./composer.module.css";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -46,18 +46,7 @@ export function ComposerField(props: ComposerProps) {
 	};
 	return (
 		<Elanor.Root toText={toText} value={value} onValueChange={(next) => setValue(next)} onSubmit={onSubmit}>
-			<Elanor.Panel
-				className={styles.panel}
-				data-composer=""
-				onKeyDown={(event) => {
-					// On bubbling: an open popup takes Escape first. Stop's own rule: only while nothing is written.
-					const { props: now, value: written } = latest.current;
-					if (event.key !== "Escape" || event.defaultPrevented || now.stop === undefined) return;
-					if (toText(written).trim() !== "") return;
-					event.preventDefault();
-					stop();
-				}}
-			>
+			<StoppingPanel stop={props.stop === undefined ? undefined : stop}>
 				<Elanor.Header>
 					{refused === undefined ? null : (
 						<Notice onClose={() => setRefused(undefined)} closeLabel={t("dismiss")}>
@@ -72,8 +61,30 @@ export function ComposerField(props: ComposerProps) {
 					</Elanor.Controls>
 				</Elanor.InputGroup>
 				{props.footer === undefined ? null : <Elanor.Footer data-composer-footer="">{props.footer}</Elanor.Footer>}
-			</Elanor.Panel>
+			</StoppingPanel>
 		</Elanor.Root>
+	);
+}
+
+/**
+ * The composer's panel, where Escape stops the run under Stop's own rule: only when `stop` is given (the agent works,
+ * the holder has Stop) and the field is empty (Elanor's `empty`, the same the button reads: a space is something
+ * written). An open popup takes Escape first (it is handled on bubbling).
+ */
+function StoppingPanel({ stop, children }: { readonly stop: (() => void) | undefined; readonly children: ReactNode }) {
+	const { empty } = Elanor.useStatus();
+	return (
+		<Elanor.Panel
+			className={styles.panel}
+			data-composer=""
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || event.defaultPrevented || stop === undefined || !empty) return;
+				event.preventDefault();
+				stop();
+			}}
+		>
+			{children}
+		</Elanor.Panel>
 	);
 }
 

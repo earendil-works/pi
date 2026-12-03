@@ -104,8 +104,9 @@ export function activityWords(
 	join: (parts: readonly string[]) => string,
 ): string {
 	const counts = new Map<string, number>();
-	for (const call of calls) counts.set(call.name, (counts.get(call.name) ?? 0) + 1);
-	let uncarded = 0;
+	// A call known only by its result counts in the generic words (no tool's card sees it).
+	let uncarded = calls.filter((call) => call.kind === "result").length;
+	for (const call of calls) if (call.kind === "call") counts.set(call.name, (counts.get(call.name) ?? 0) + 1);
 	const parts: string[] = [];
 	for (const [tool, count] of counts) {
 		const summary = cards?.get(tool)?.value.card.summary?.(count);

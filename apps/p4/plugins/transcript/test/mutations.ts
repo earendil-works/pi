@@ -74,7 +74,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "without overflow-anchor the list keeps the first visible row by hand",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (index !== undefined) keep(layout.offset(index) - element.scrollTop - s.anchor.top);",
+		find: "if (index !== undefined) keep(layout.offset(index) - (element.scrollTop + s.pending) - s.anchor.top);",
 		replace: "",
 		tests: PAGE,
 		fails: "the first visible row kept its place (",
@@ -101,6 +101,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PAGE,
 		fails: "row rendered",
 	},
+	// Left out: "the model's subscribe is one function for its life" (round 1's must 1: a `.bind` at each render let go of
+	// the view and lost what was pending). Not observable from the page: the skeleton gate (`Held` in
+	// `transcript-view.tsx`) keeps a subscription of its own while a conversation shows, so the view stays followed even
+	// with the binds back, and the page case "without a composer, a running call committed with its entry shows running"
+	// passes either way (it guards the scenario, not the cause). The guards of the cause are the next rule (closing the
+	// live store settles what is pending: a re-subscription loses nothing) and the skeleton gate's subscription; a stable
+	// `subscribe` is then a cost rule (no unsubscribe and subscribe per render).
 	{
 		rule: "closing the live store settles what is pending",
 		file: `${T}/live-store.ts`,
@@ -125,10 +132,18 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "with a finger down",
 	},
 	{
+		rule: "a resized viewport places the rows again and follows the end",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "\t\t\t\t\tchanged = true;\n\t\t\t\t\tcontinue;\n",
+		replace: "\t\t\t\t\tcontinue;\n",
+		tests: PAGE,
+		fails: "shrunk: the end",
+	},
+	{
 		rule: "Escape stops only while nothing is written",
 		file: `${T}/composer.tsx`,
-		find: 'if (toText(written).trim() !== "") return;',
-		replace: "",
+		find: "|| stop === undefined || !empty) return;",
+		replace: "|| stop === undefined) return;",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Escape stops nothing",
 	},
@@ -152,6 +167,21 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
+	},
+	{
+		rule: "a call known only by its result gets the generic card",
+		file: `${T}/rows/call-row.tsx`,
+		find: 'call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;',
+		replace: "cards?.get(call.name)?.value.card;",
+		tests: PAGE,
+		fails: "an orphan result drew its tool's card",
+	},
+	{
+		rule: "a call known only by its result counts in the generic words",
+		file: `${T}/cards.ts`,
+		find: 'let uncarded = calls.filter((call) => call.kind === "result").length;',
+		replace: "let uncarded = 0;",
+		tests: [`${T}/test/cards.test.ts`],
 	},
 	{
 		rule: "a queued write goes out as its id and mode",

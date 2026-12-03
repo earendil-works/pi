@@ -19,16 +19,16 @@ export const ProbeNote = defineEntry<{ from: string; text: string }>("probe.note
 export const Seed = obj({ count: int({ min: 1 }), images: opt(int({ min: 0 })), callsPerTurn: opt(int({ min: 1 })) });
 
 /**
- * What `stream` writes: an answer of `text` arriving in `deltas` pieces through `pi.live`, then committed (unless
- * `commit` is false); `at`, its response's start, and `from`, how much of `text` it showed already, continue an answer
- * streamed before (the deltas then grow the text from there).
+ * What `stream` writes: an answer of `text` arriving in `deltas` growing pieces through `pi.live`, then committed
+ * (unless `commit` is false); `at`, its response's start, continues an answer streamed before; `every`, the
+ * milliseconds between deltas, paces them from the first (none: as fast as the commits go).
  */
 export const Stream = obj({
 	text: str(),
 	deltas: int({ min: 1 }),
 	commit: opt(bool()),
 	at: opt(int()),
-	from: opt(int({ min: 0 })),
+	every: opt(int({ min: 1 })),
 });
 
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
@@ -50,6 +50,8 @@ export const TranscriptProbe = remote("transcript-probe.writer", {
 		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
 		/** Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`. */
 		slot: method(obj({ tool: str(), what: str(), status: str(), output: str() }), str()),
+		/** Appends a result of `tool` whose call no entry holds (as one whose call lies above a window). */
+		orphan: method(obj({ tool: str(), result: str() })),
 		/** Settles call `id` (from `slot`): its result appended, the slot and the run gone. */
 		settle: method(obj({ id: str(), result: str() })),
 	},

@@ -1,7 +1,8 @@
 // A call as its card sees it (`cards.ts`): its status from its result (its last diagnostic: interrupted, cancelled; its
 // error flag), else from its live slot (sleeping and waiting as parked), else pending while the run goes on and
 // interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text,
-// images, a script's listed calls); the activity row's words from the cards' summaries and the generic words.
+// images, a script's listed calls); the activity row's words from the cards' summaries and the generic words (also for a
+// call known only by its result).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -20,6 +21,7 @@ const result = (content: object[], isError = false, diagnostics: object[] = [], 
 	}) as unknown as EntryRecord;
 
 const call = (settled?: EntryRecord, name = "bash"): CallRef => ({
+	kind: "call",
 	id: "c1",
 	name,
 	args: { command: "ls" },
@@ -113,29 +115,36 @@ describe("a call's fields", () => {
 });
 
 describe("the activity row's words", () => {
-	it("each carded tool's summary, the rest in the generic words", () => {
-		const cards = new Map([
-			[
-				"bash",
-				{
-					value: {
-						tool: "bash",
-						card: {
-							summary: (count: number) => ({ message: { namespace: "t", key: "ran", params: [] }, count }),
-						},
-					} as ToolCardEntry,
-					plugin: "p",
-				},
-			],
-		]);
-		const calls = [call(), { ...call(), id: "c2" }, { ...call(), id: "c3", name: "read" }];
-		const words = activityWords(
+	/** A card for bash whose summary says "ran". */
+	const cards = new Map([
+		[
+			"bash",
+			{
+				value: {
+					tool: "bash",
+					card: { summary: (count: number) => ({ message: { namespace: "t", key: "ran", params: [] }, count }) },
+				} as ToolCardEntry,
+				plugin: "p",
+			},
+		],
+	]);
+	const words = (calls: readonly CallRef[]) =>
+		activityWords(
 			calls,
 			cards,
 			(message) => `${message.key} ${message.params.join()}`,
 			(count) => `used ${count}`,
 			(parts) => parts.join(", "),
 		);
-		assert.equal(words, "ran 2, used 1");
+
+	it("each carded tool's summary, the rest in the generic words", () => {
+		const calls = [call(), { ...call(), id: "c2" }, { ...call(), id: "c3", name: "read" }];
+		assert.equal(words(calls), "ran 2, used 1");
+	});
+
+	// Astra, round 1 (must 7's recheck): a result whose call isn't loaded has no arguments for its tool's card.
+	it("a call known only by its result counts in the generic words, also for a carded tool", () => {
+		const orphan: CallRef = { ...call(result([])), kind: "result", id: "c2", args: {} };
+		assert.equal(words([call(), orphan]), "ran 1, used 1");
 	});
 });

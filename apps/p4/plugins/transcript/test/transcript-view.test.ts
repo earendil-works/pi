@@ -22,7 +22,9 @@ import {
 	COUNT_MEASURES,
 	COUNT_RENDERS,
 	frames,
+	loadAll,
 	NO_OVERFLOW_ANCHOR,
+	rest,
 	type Scrolled,
 	scrolled,
 	VISIBILITY,
@@ -82,13 +84,8 @@ const read = <T>(w: SessionWorld, expression: string) => w.page.browser.evaluate
 
 /** The scroller's state once it rests (a wheel turn scrolls smoothly over several frames). */
 async function rested(w: SessionWorld): Promise<Scrolled> {
-	let last = await scrolled(w.page.browser);
-	for (;;) {
-		await frames(w.page.browser, 3);
-		const now = await scrolled(w.page.browser);
-		if (now.top === last.top) return now;
-		last = now;
-	}
+	await rest(w.page.browser);
+	return scrolled(w.page.browser);
 }
 
 /** The rows drawn that lie wholly outside 1.5 viewports each way of the viewport. */
@@ -96,22 +93,6 @@ function outsideBand(state: Scrolled): readonly string[] {
 	return state.rows
 		.filter((row) => row.top + row.height < -1.5 * state.client - 1 || row.top > 2.5 * state.client + 1)
 		.map((row) => row.key);
-}
-
-/** Scrolls up until the conversation's start is loaded. */
-async function loadAll(w: SessionWorld): Promise<void> {
-	for (;;) {
-		const edge = await read<string | null>(
-			w,
-			`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge ?? null`,
-		);
-		if (edge === "start") return;
-		await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = 0`);
-		await wheel(w.page.browser, -100);
-		await w.page.browser.wait(
-			`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
-		);
-	}
 }
 
 describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
@@ -145,7 +126,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			// Opus, round 1 (must 1): drawn without a composer, the transcript let go of the view after every render and lost
-			// the live change committed with a new entry.
+			// the live change committed with a new entry. This case guards the scenario, not that cause: the skeleton gate
+			// (`Held` in `transcript-view.tsx`) keeps a subscription of its own while the conversation shows, so the view stays
+			// followed even with a `.bind` back at every render. The cause's guards are live-store's "closing" case (a pending
+			// slice settled as the last subscriber leaves) and the skeleton gate's subscription (see `mutations.ts`).
 			it("without a composer, a running call committed with its entry shows running", async () => {
 				await w.page.open(`/probe?session=${deploy}&composer=0`);
 				await w.shows("[data-transcript-scroller] [data-row-key]");
@@ -206,11 +190,17 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait("window.transcriptShown.includes(777)");
 			});
 
-			// Astra, round 1 (must 3): a pane made shorter at the end left the end below the viewport.
+			// Astra, round 1 (must 3, and its recheck): a pane made shorter at the end left the end below the viewport. The
+			// rows settle first (measured, at the end), so only the scroller's own resize can bring the end back.
 			it("a height-only resize at the end keeps the newest row at the end", async () => {
 				await w.show(deploy);
-				await w.page.browser.wait(
-					`(() => { const s = document.querySelector("[data-transcript-scroller]"); return s.scrollHeight - s.clientHeight - s.scrollTop <= 4; })()`,
+				await w.shows("[data-transcript-answer]");
+				await frames(w.page.browser, 4);
+				const settled = await scrolled(w.page.browser);
+				assert.equal(
+					settled.atEnd,
+					true,
+					`settled at the end: ${settled.height - settled.top - settled.client} px below the viewport`,
 				);
 				await read(w, `document.querySelector("[data-probe-page]").style.height = "240px"`);
 				await w.page.browser.wait(`document.querySelector("[data-transcript-scroller]").clientHeight < 240`);
@@ -219,7 +209,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(
 					shrunk.atEnd,
 					true,
-					`the end ${shrunk.height - shrunk.top - shrunk.client} px below the viewport`,
+					`shrunk: the end ${shrunk.height - shrunk.top - shrunk.client} px below the viewport`,
 				);
 				await read(w, `document.querySelector("[data-probe-page]").style.height = ""`);
 			});
@@ -227,7 +217,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// Astra, round 1 (must 1): the edge rule kept a range that no longer covered the viewport.
 			it("jumping back to a band drawn before draws it", async () => {
 				await w.show(deploy);
-				await loadAll(w);
+				await loadAll(w.page.browser);
 				const target = Math.floor((await scrolled(w.page.browser)).height * 0.6);
 				for (const where of [target, 0, target, 0, target]) {
 					await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = ${where}`);
@@ -298,7 +288,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const big = await w.session("Two thousand");
 				await w.writer(big, (probe) => probe.seed({ count: 2000 }, context));
 				await w.show(big);
-				await loadAll(w);
+				await loadAll(w.page.browser);
 				const limit = look.viewport.phone ? 60 : 80;
 				for (const at of ["0", "s.scrollHeight / 2", "s.scrollHeight"]) {
 					await read(
@@ -410,7 +400,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						w,
 						`(() => { window.rowRefs = []; new MutationObserver(() => { for (const e of document.querySelectorAll("[data-transcript-user]")) if (!e.dataset.held) { e.dataset.held = ""; window.rowRefs.push(new WeakRef(e)); } }).observe(document.body, { subtree: true, childList: true }); })()`,
 					);
-					await loadAll(w);
+					await loadAll(w.page.browser);
 					await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = 1e9`);
 					await frames(w.page.browser, 3);
 					await w.page.browser.call("HeapProfiler.collectGarbage");
@@ -431,7 +421,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.show(tools);
 				// One activity row of 300 calls is under a viewport: earlier pages load until the people's messages show.
 				await w.page.browser.wait(`document.body.textContent.includes("earlier message 29")`);
-				await loadAll(w);
+				await loadAll(w.page.browser);
 				const heights = await read<number[]>(
 					w,
 					`[...document.querySelectorAll("[data-transcript-edge]")].map((e) => e.getBoundingClientRect().height)`,
@@ -516,6 +506,20 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.shows(`[data-transcript-call="bash"][data-status="parked"]`);
 				await w.writer(cards, (probe) => probe.busy({ on: false }, context));
+			});
+
+			// Astra, round 1 (must 7, and its recheck): a result whose call isn't loaded drew nothing, then its tool's card with
+			// made-up arguments. It is the generic card (the tool's name and the output) and the generic words until the call
+			// loads.
+			it("a result whose call isn't loaded shows the generic card, never its tool's card", async () => {
+				const orphan = await w.session("Orphan");
+				await w.writer(orphan, (probe) => probe.orphan({ tool: "probe_tool", result: "lone" }, context));
+				await w.show(orphan);
+				assert.equal(await w.page.browser.text("[data-transcript-activity]"), "Used a tool");
+				await w.page.browser.click("[data-transcript-activity]");
+				await w.shows('[data-transcript-call="probe_tool"]');
+				assert.match(await w.page.browser.text('[data-transcript-call="probe_tool"]'), /lone/);
+				assert.equal(await w.gone("[data-probe-result]"), true, "an orphan result drew its tool's card");
 			});
 
 			it("reports an answer shown once, nothing while scrolled up or hidden, again for a newer one", async () => {

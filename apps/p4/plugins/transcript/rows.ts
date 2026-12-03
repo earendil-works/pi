@@ -9,8 +9,13 @@ import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-wo
 import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
 
-/** A tool call as rows carry it: its id, name and arguments, the answer that made it, and its result once there. */
+/**
+ * A tool call as rows carry it: its id, name and arguments, the answer that made it, and its result once there. `kind`
+ * says where it came from: the answer that made it (`call`), or only its result, the call lying outside the loaded
+ * entries (`result`: no arguments known, so it gets the generic card, never its tool's card).
+ */
 export type CallRef = {
+	readonly kind: "call" | "result";
 	readonly id: string;
 	readonly name: string;
 	readonly args: JsonObject;
@@ -254,7 +259,14 @@ export class CallCache {
 	): CallRef {
 		const kept = this.#refs.get(part);
 		if (kept !== undefined && kept.result === result) return kept;
-		const ref: CallRef = { id: part.id, name: part.name, args: part.arguments as JsonObject, entry, result };
+		const ref: CallRef = {
+			kind: "call",
+			id: part.id,
+			name: part.name,
+			args: part.arguments as JsonObject,
+			entry,
+			result,
+		};
 		this.#refs.set(part, ref);
 		return ref;
 	}
@@ -264,7 +276,7 @@ export class CallCache {
 		const kept = this.#refs.get(result);
 		if (kept !== undefined) return kept;
 		const name = (result.model?.[0] as { toolName?: string } | undefined)?.toolName ?? "";
-		const ref: CallRef = { id, name, args: {}, entry: result, result };
+		const ref: CallRef = { kind: "result", id, name, args: {}, entry: result, result };
 		this.#refs.set(result, ref);
 		return ref;
 	}

@@ -1,5 +1,5 @@
 // The transcript bench (`bench/transcript.ts`) in the result format: run quick (300 entries), it records per viewport
-// the opening, the streaming's work per frame (p95), long tasks and frame interval, the scroll's dropped frames and
+// the opening, the streaming's script time per frame (p95), long tasks and frame interval, the scroll's dropped frames and
 // the page's heap, and the worker's view mapping per commit, with the default thresholds. It needs a browser
 // (`CHROMIUM_BIN`), as the page tests do.
 
@@ -20,7 +20,7 @@ describe("the transcript bench", { skip: BROWSER_SKIP }, () => {
 		const page = (name: string) => [
 			[`${name}: opening, to the newest rows painted`, "ms", RELATIVE, undefined, true, 3],
 			[
-				`${name}: streaming at 50 deltas a second, the main thread's work per frame (p95)`,
+				`${name}: streaming at 50 deltas a second, the page's script time per frame (p95)`,
 				"ms",
 				RELATIVE,
 				undefined,

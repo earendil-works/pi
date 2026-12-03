@@ -200,12 +200,20 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.enter();
 				await w.world.shows("[data-composer-stop]");
-				// Astra, round 1 (must 4): Escape with a draft written stopped the run; Stop's rule is an empty field.
-				await w.world.page.browser.type("[data-message]", "a draft");
-				await w.world.page.browser.escape();
-				await frames(w.world.page.browser, 4);
-				assert.equal(await runGoesOn(w.world, running), true, "a written draft: Escape stops nothing");
-				for (let i = 0; i < "a draft".length; i++) await backspace(w.world);
+				// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of one
+				// space (the button shows Send then); Stop's rule is the field Elanor calls empty.
+				for (const draft of ["a draft", " "]) {
+					await w.world.page.browser.type("[data-message]", draft);
+					await w.world.shows("[data-composer-send]");
+					await w.world.page.browser.escape();
+					await frames(w.world.page.browser, 4);
+					assert.equal(
+						await runGoesOn(w.world, running),
+						true,
+						`a written draft (${JSON.stringify(draft)}): Escape stops nothing`,
+					);
+					for (let i = 0; i < draft.length; i++) await backspace(w.world);
+				}
 				await w.world.shows("[data-composer-stop]");
 				await w.world.page.browser.escape();
 				await w.world.page.browser.wait(`document.querySelector("[data-composer-stop]") === null`);

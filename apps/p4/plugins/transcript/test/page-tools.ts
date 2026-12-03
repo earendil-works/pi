@@ -2,7 +2,9 @@
 // (React's DevTools hook: a commit's fibers that are new in its tree and performed work, under each row's `RowView`,
 // counted per row key: React's Profiler reports nothing in a production build), the frames drawn, the
 // `ResizeObserver` callbacks about rows, the page's visibility as a test sets it, and Safari's missing
-// `overflow-anchor` (the list's hand-held path). And the scroller's state, a wheel turn and the rows drawn.
+// `overflow-anchor` (the list's hand-held path). And the scroller's state, a wheel turn and the rows drawn, and the
+// reader's moves the page tests and the transcript bench (`bench/transcript.ts`) share: leaving the end, loading the
+// whole conversation; each phase bounded, so a failed precondition throws instead of looping.
 
 import type { Browser } from "@earendil-works/p4/v1/testing";
 
@@ -116,4 +118,50 @@ export async function frames(browser: Browser, count = 2): Promise<void> {
 	await browser.evaluate(
 		`new Promise((resolve) => { let n = ${count}; const next = () => (--n === 0 ? resolve(true) : requestAnimationFrame(next)); requestAnimationFrame(next); })`,
 	);
+}
+
+/** The top edge's state: `more` (earlier entries to load), `loading`, or `start`; null before the rows show. */
+const EDGE = `(document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge ?? null)`;
+
+/**
+ * Loads the whole conversation: unless its start is loaded, leaves following the end (a reader's wheel turn: a script's
+ * scroll alone is pinned back to the end), then puts the list at its top until the start is loaded. Each page must
+ * arrive (the content grows, or the start shows) within the wait's time, else it throws.
+ */
+export async function loadAll(browser: Browser): Promise<void> {
+	if ((await browser.evaluate<string | null>(EDGE)) === "start") return;
+	await leaveTheEnd(browser);
+	while ((await browser.evaluate<string | null>(EDGE)) !== "start") {
+		const height = await browser.evaluate<number>(
+			`document.querySelector("[data-transcript-scroller]").scrollHeight`,
+		);
+		await browser.evaluate(`document.querySelector("[data-transcript-scroller]").scrollTop = 0`);
+		await browser.wait(
+			`${EDGE} === "start" || (${EDGE} !== "loading" && document.querySelector("[data-transcript-scroller]").scrollHeight > ${height})`,
+		);
+	}
+}
+
+/** A wheel turn up over the transcript, as a reader's: the list stops following the end ("Jump to latest") and rests. */
+export async function leaveTheEnd(browser: Browser): Promise<void> {
+	await wheel(browser, -300);
+	await browser.wait(`document.querySelector("[data-transcript-jump]") !== null`);
+	await rest(browser);
+}
+
+/** Whether the scroller's position stayed the same over three frames. */
+const STILL = `new Promise((resolve) => {
+	const s = document.querySelector("[data-transcript-scroller]");
+	const top = s.scrollTop;
+	requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(s.scrollTop === top))));
+})`;
+
+/** How many times `rest` looks before a scroll counts as never resting (about 5 s at 60 frames a second). */
+const REST_TRIES = 100;
+
+/** Waits until the scroller rests (a wheel turn scrolls smoothly over several frames); throws if it never does. */
+export async function rest(browser: Browser): Promise<void> {
+	for (let tries = 0; !(await browser.evaluate<boolean>(STILL)); tries++) {
+		if (tries === REST_TRIES) throw new Error("the transcript's scroll never came to rest");
+	}
 }

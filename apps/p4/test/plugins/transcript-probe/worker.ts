@@ -137,14 +137,17 @@ export default defineFacet((host, self) => {
 					}
 					return null;
 				},
-				stream: async ({ text, deltas, commit = true, at = now(), from = 0 }, ctx) => {
+				stream: async ({ text, deltas, commit = true, at = now(), every }, ctx) => {
 					const durable = (await open(ctx)).durable;
 					await durable.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, MAIN);
 						live.run = { taskId: 1 as never, inputs: [], turns: 0 };
 					}, ctx);
+					const started = Date.now();
 					for (let i = 1; i <= deltas; i++) {
-						const partial = text.slice(0, from + Math.ceil(((text.length - from) * i) / deltas));
+						// Paced from the first delta, so a slow commit doesn't push the later ones back.
+						if (every !== undefined) await sleepUntil(started + (i - 1) * every);
+						const partial = text.slice(0, Math.ceil((text.length * i) / deltas));
 						await durable.commit(async (tx) => {
 							const live = await tx.doc(LiveDoc, MAIN);
 							live.generation = { attempt: 1, message: answer(partial, at) as never };
@@ -204,6 +207,13 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return id;
 				},
+				orphan: async ({ tool, result: output }, ctx) => {
+					await (await open(ctx)).durable.commit(
+						(tx) => result(tx, `orphan-${now()}`, output, false, undefined, tool),
+						ctx,
+					);
+					return null;
+				},
 				settle: async ({ id, result: output }, ctx) => {
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await result(tx, id, output, false);
@@ -218,6 +228,11 @@ export default defineFacet((host, self) => {
 		{ admit: () => constant(allow({})) },
 	);
 });
+
+/** Waits until `at` (a `Date.now()` time). */
+function sleepUntil(at: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, Math.max(at - Date.now(), 0)));
+}
 
 /** An assistant message: its text, and tool calls (a tool-calling answer). */
 function answer(
@@ -247,14 +262,24 @@ function answer(
 	};
 }
 
-/** Appends call `id`'s result (ending with a diagnostic of `code`, as Durable ends an interrupted or aborted call). */
-async function result(tx: Tx, id: string, output: string, isError: boolean, code?: string): Promise<void> {
+/**
+ * Appends call `id`'s result, a result of `tool` (ending with a diagnostic of `code`, as Durable ends an interrupted or
+ * aborted call).
+ */
+async function result(
+	tx: Tx,
+	id: string,
+	output: string,
+	isError: boolean,
+	code?: string,
+	tool = "bash",
+): Promise<void> {
 	await tx.appendEntry(ToolResultEntry, MAIN, {
 		model: [
 			{
 				role: "toolResult",
 				toolCallId: id,
-				toolName: "bash",
+				toolName: tool,
 				content: [{ type: "text", text: output }],
 				isError,
 				timestamp: Date.now(),
