@@ -1,15 +1,16 @@
 // A hold arriving on a link and served here (§7, §22, W1): where it goes once the host published (waiting in the
-// unbound index until then), why it is unbound (refused: kept in the index while it waits for a name, dependency
-// model §1), the object it keeps, the notices of its object's failures and new attempts, the snapshot and subscription
-// taken in one synchronous step when a slot of the window is free, and the ops of its members per batch (sent at
-// once, or pending while the window is full), each member with its own Delta encoder. Across a reload a bound hold is
+// unbound index until then), why it is unbound (refused: kept in the index while it waits for a name, dependency model
+// §1), the object it keeps, the notices of its object's failures and new attempts, the snapshot and subscription taken
+// in one synchronous step when its `bound` goes (its first at the end of its turn, an answer; a rebinding when a slot
+// of the window is free), and the ops of its members per batch (sent at once, or pending while the window is full; a
+// member's fresh start at once, an answer), each member with its own Delta encoder. Across a reload a bound hold is
 // kept while its object shows it live (a restart's open old attempt that binds its version, decision "Reload restarts
 // every affected object"), then unbound (`loading` or `failed`, then a fresh `bound`; a `loading` one keeps its calls
 // in flight and takes more by its old names); a version no longer bound or a removed type leaves it waiting unbound. A
 // hold of an older version follows its object's adapted members (Q10). A bound hold taps its instance's event members
 // from the counter value of its `bound` (decision "Events: fire-and-forget members"), until it unbinds. Its calls are
-// decoded by what its consumer had applied when it sent them: one binding fence per unacknowledged `bound` (design
-// §22; slice 14, where an admission may rebind a hold several times before the first `ack`).
+// decoded by what its consumer had applied when it sent them: one binding fence per unacknowledged `bound` (design §22;
+// slice 14, where an admission may rebind a hold several times before the first `ack`).
 
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import type { Context } from "../context/index.ts";
@@ -79,8 +80,8 @@ export type HoldRequest = Omit<HoldMessage, "kind" | "origin" | "hold" | "princi
 /**
  * Where a hold stands: `unplaced` in the unbound index until the host's publication places it; `pending` until its
  * object is live (the activation, parking and retries; `told`: the failure its consumer was told, so the next attempt
- * is announced with `loading`); `binding` while its object is live and its `bound` waits for a slot; `bound` with the
- * members its caller was granted and the members it follows.
+ * is announced with `loading`); `binding` while its object is live and its `bound` waits (a first one for the end of
+ * its turn, a rebinding for a slot); `bound` with the members its caller was granted and the members it follows.
  */
 type HoldState =
 	| { readonly kind: "unplaced"; readonly request: HoldRequest }
@@ -160,10 +161,10 @@ const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, ...NO_NAMES, fresh: 
  * One hold served here: a reference to its object acting as its caller (the hold's principal). While pending, each
  * failure of its object is sent as `failed` (with the rest of its backoff window) and the next attempt as `loading`; a
  * hold that cannot be taken holds nothing: `failed { waiting }` (not served, another version) until a publication
- * re-runs its start, `failed { broken }` (invalid params, a cycle) until a `retry` does. Once live it binds when its
- * link's window has a slot, then sends a part per batch that changed its members (or keeps their ops pending while the
- * window is full), and `gone` when its object ends. It counts as one of the host's references from its arrival to its
- * end, bound or not.
+ * re-runs its start, `failed { broken }` (invalid params, a cycle) until a `retry` does. Once live it binds, the first
+ * time at the end of its turn (its answer), later when its link's window has a slot; then it sends a part per batch
+ * that changed its members (or keeps their ops pending while the window is full), and `gone` when its object ends. It
+ * counts as one of the host's references from its arrival to its end, bound or not.
  */
 export class Hold implements Holder, UnboundRequest {
 	readonly id: number;
@@ -200,6 +201,8 @@ export class Hold implements Holder, UnboundRequest {
 	#touched = false;
 	/** Whether the hold counts as one of the host's references (`host.activity`): from its arrival until it ends. */
 	#counted = true;
+	/** Whether its first `bound` went (its answer to the `hold`): every later one is a rebinding, under the window. */
+	#answered = false;
 	/**
 	 * Its binding's taps on its instance's event members: their events go into the event flush's message; the shared
 	 * empty list for a binding without event members, and once its object no longer shows it live (state may still
@@ -496,7 +499,8 @@ export class Hold implements Holder, UnboundRequest {
 			// carries it; the object tells its holders once it has its first outcome.
 			if (!object.hydratedFor(this.contract.version)) return;
 			this.#state = BINDING;
-			this.#provider.bind(this, this.#provider.link.context);
+			if (this.#answered) this.#provider.rebind(this, this.#provider.link.context);
+			else this.#provider.answer(this);
 		} else if (state.kind === "failed") {
 			// Each failure and each new cause (a parked object's blocker changed) is a message of its own.
 			const { cause, retryAt } = state;
@@ -541,10 +545,11 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * The hold's binding, sent when a slot is free. The snapshot of every member, as a value or failed, and the
-	 * subscription are taken in this synchronous step (race 2), so each member's next ops continue exactly from it, and
-	 * its event members are tapped from the counter value now: it gets only what is emitted after its `bound`. Names
-	 * travel as indexes into the bound version (2b). Counts one encode (`chord.link.encodes`).
+	 * The hold's binding, sent at the end of its turn (its first) or when a slot is free (a rebinding). The snapshot of
+	 * every member, as a value or failed, and the subscription are taken in this synchronous step (race 2), so each
+	 * member's next ops continue exactly from it, and its event members are tapped from the counter value now: it gets
+	 * only what is emitted after its `bound`. Names travel as indexes into the bound version (2b). Counts one encode
+	 * (`chord.link.encodes`).
 	 */
 	boundEntry(context: Context): BoundEntry {
 		const object = this.#object!;
@@ -618,6 +623,7 @@ export class Hold implements Holder, UnboundRequest {
 		this.#changes = NO_ITEMS;
 		this.#failed = undefined;
 		this.#retired = NO_RETIRED;
+		this.#answered = true;
 		chordMetrics(context.telemetry.metrics).counter("chord.link.encodes").add(1);
 		const granted = grantIndexes(contract, version, instance.granted);
 		const follows = this.#follows.set.n;
@@ -758,6 +764,21 @@ export class Hold implements Holder, UnboundRequest {
 		const follows = this.#follows;
 		follows.fresh ??= new Map();
 		follows.fresh.set(followed, follows.set.n);
+	}
+
+	/**
+	 * Whether this batch starts a followed member fresh, an answer to its consumer: the first value or failure of a
+	 * member it followed (by a `follow`, or naming it in its `hold` while the member had no value at the binding) is
+	 * among the batch's changes.
+	 */
+	get startsFresh(): boolean {
+		const { fresh } = this.#follows;
+		if (fresh === undefined || fresh.size === 0) return false;
+		for (const [followed] of this.#changes) if (fresh.has(followed)) return true;
+		const failed = this.#failed;
+		if (failed === undefined) return false;
+		for (const followed of fresh.keys()) if (failed.has(followed.index)) return true;
+		return false;
 	}
 
 	/** The window is full: this batch's ops join the members' pending queues (raw, never mutated). */

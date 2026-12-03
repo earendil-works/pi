@@ -573,6 +573,16 @@ export class RawPeer {
 	}
 }
 
+/**
+ * Takes `bound` messages from `peer` until `count` holds are bound (the holds of an origin that bind in one turn share
+ * one): their ids, in the order they arrived.
+ */
+export async function boundHolds(peer: RawPeer, count: number): Promise<number[]> {
+	const ids: number[] = [];
+	while (ids.length < count) for (const { hold } of (await peer.next("bound")).holds) ids.push(hold);
+	return ids;
+}
+
 /** A part's value as its owner reads it: opened (inflated when deflated) without limits, and parsed. */
 export function partValue(part: Part): unknown {
 	const unlimited = { part: Number.POSITIVE_INFINITY, decoded: Number.POSITIVE_INFINITY };

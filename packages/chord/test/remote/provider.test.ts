@@ -11,6 +11,7 @@ import {
 	method,
 	obj,
 	remote,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { PendingOps } from "../../src/delta/index.ts";
@@ -20,11 +21,13 @@ import { ChordObject } from "../../src/host/object.ts";
 import { type Compression, memoryLinkPair, type PartLimits } from "../../src/link/index.ts";
 import { DeflatedPart, jsonPart, type Message } from "../../src/link/internal.ts";
 import { nodeCompression } from "../../src/node/compression.ts";
+import { Hold } from "../../src/remote/hold.ts";
 import { ProviderSide } from "../../src/remote/provider.ts";
 import { constant } from "../../src/state/index.ts";
 import type { Batch } from "../../src/state/internal.ts";
 import {
 	addNote,
+	boundHolds,
 	countInflated,
 	EDITOR,
 	expectCollected,
@@ -307,7 +310,7 @@ forEachCodec(() => {
 		it("three holds on one link: one state message, one part per hold, one encode each", async () => {
 			const { peer, server } = await notesServer();
 			for (const id of [0, 1, 2]) hold(peer, id, Notes, { session: "S1" });
-			for (const _ of [0, 1, 2]) await peer.next("bound");
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1, 2]);
 			const { context: counting, counts } = await metered();
 			const store = await server.get(Notes, { session: "S1" }, context);
 			await store.add!({ text: "a" }, counting);
@@ -647,6 +650,40 @@ function windowed(peer: RawPeer): string[] {
 
 const GRID = wireNames(Grid);
 
+/** Every served hold of this file, weakly. */
+const holds = instancesOf(Hold, "start");
+
+/** A remote feed per id: a followed member, its id, and a plain one from a document a test changes. */
+const Feed = remote("app.feed", {
+	version: 1,
+	params: { id: int() },
+	hostAddress: () => Server(),
+	state: { items: whileFollowed(int()), title: int() },
+});
+
+const TitleDoc = defineDocument("title", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
+
+const FEED = wireNames(Feed);
+
+/** A server serving `Feed` and a raw consumer that acknowledges nothing by itself; `titles` sets each feed's title. */
+async function feedServer() {
+	const titles = new Map<number, (n: number) => Promise<unknown>>();
+	const linked = await rawLinked(
+		(h) =>
+			h.serve(Feed, ({ id }, _principal, self) => {
+				const doc = self.document(TitleDoc);
+				titles.set(id, (n) =>
+					doc.change((draft) => {
+						draft.n = n;
+					}, context),
+				);
+				return { items: constant(id), title: self.derive([doc], ([{ n }]) => n) };
+			}),
+		{ ack: false },
+	);
+	return { ...linked, titles };
+}
+
 forEachCodec(() => {
 	describe("the window at the provider", () => {
 		it("holds at most two unacknowledged bound and state messages; what waits goes out folded, encoded once", async () => {
@@ -682,27 +719,6 @@ forEachCodec(() => {
 			expect(windowed(peer)).toEqual(["state"]);
 		});
 
-		it("lets a hold that binds while the window is full wait: the waiting state first, its bound at the next slot", async () => {
-			const { server, peer } = await slowConsumer();
-			hold(peer, 0, Notes, { session: "S1" });
-			await peer.next("bound");
-			await addNote(server, "S1", "a");
-			await addNote(server, "S1", "b");
-			hold(peer, 1, Notes, { session: "S1" });
-			await transported();
-			expect(windowed(peer)).toEqual(["state"]);
-			peer.ack();
-			await transported();
-			expect(windowed(peer)).toEqual(["state", "state"]);
-			await addNote(server, "S1", "c");
-			peer.ack();
-			await transported();
-			// Hold 1's snapshot is taken now, with every commit so far.
-			const bound = peer.received.findLast(({ kind }) => kind === "bound") as Extract<Message, { kind: "bound" }>;
-			expect(bound.holds.map(({ hold }) => hold)).toEqual([1]);
-			expect(EDITOR.named(bound.holds[0]!.members).count).toBe(3);
-		});
-
 		it("overflows past 10,000 pending ops to a replacement with the current value (race 23)", async () => {
 			const { server, peer } = await slowConsumer();
 			hold(peer, 0, Grid, {});
@@ -723,12 +739,138 @@ forEachCodec(() => {
 		});
 	});
 
+	describe('answers past the window (decision "Answers go past the window")', () => {
+		it("answers holds that bind in five turns without an ack: every bound in one round trip, the window counting them", async () => {
+			const { server, peer } = await slowConsumer();
+			for (const id of [1, 2, 3, 4, 5]) {
+				hold(peer, id, Notes, { session: `S${id}` });
+				// The peer acknowledges nothing: before answers went past the window, the third waited for an ack.
+				expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([id]);
+			}
+			// A push waits until fewer than two of the five are unacknowledged.
+			await addNote(server, "S1", "a");
+			for (const _ of [1, 2, 3]) peer.ack();
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+			peer.ack();
+			await transported();
+			expect(windowed(peer)).toEqual(["state"]);
+		});
+
+		it("answers the holds that bind in one turn with one bound", async () => {
+			const { peer } = await notesServer();
+			for (const [id, session] of ["S1", "S2", "S3"].entries()) {
+				hold(peer, 10 + id, Notes, { session });
+				await peer.next("bound");
+			}
+			// The objects are live: each new hold binds in the turn it arrives in, all three in one turn.
+			for (const [id, session] of ["S1", "S2", "S3"].entries()) hold(peer, id, Notes, { session });
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1, 2]);
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+		});
+
+		it("answers a hold that binds while the window is full at once, its snapshot current; the window counts it", async () => {
+			const { server, peer } = await slowConsumer();
+			hold(peer, 0, Notes, { session: "S1" });
+			await peer.next("bound");
+			await addNote(server, "S1", "a");
+			await addNote(server, "S1", "b");
+			hold(peer, 1, Notes, { session: "S1" });
+			await transported();
+			// The window's two slots: the first bound and a's state; b's ops wait; hold 1's bound goes past them, with b.
+			expect(windowed(peer)).toEqual(["state", "bound"]);
+			const bound = peer.received.find(({ kind }) => kind === "bound") as Extract<Message, { kind: "bound" }>;
+			expect(bound.holds.map(({ hold }) => hold)).toEqual([1]);
+			expect(EDITOR.named(bound.holds[0]!.members).count).toBe(2);
+			// Three in flight: one ack leaves the window full.
+			peer.ack();
+			await transported();
+			expect(windowed(peer)).toEqual(["state", "bound"]);
+			peer.ack();
+			await transported();
+			const waited = statesOf(peer).at(-1)!;
+			expect(waited.holds.map(({ hold, members }) => [hold, EDITOR.named(members).count])).toEqual([
+				[0, [["r", 2]]],
+			]);
+		});
+
+		it("answers follows at once: four followed members' first values without an ack, each past the window", async () => {
+			const { peer } = await feedServer();
+			for (const id of [0, 1, 2, 3]) hold(peer, id, Feed, { id });
+			expect(await boundHolds(peer, 4)).toEqual([0, 1, 2, 3]);
+			for (const id of [0, 1, 2, 3]) peer.send({ kind: "follow", hold: id, members: [FEED.state.items!], n: 1 });
+			await transported();
+			const states = statesOf(peer);
+			expect(states.map(({ holds }) => holds.map(({ hold, fresh }) => [hold, fresh]))).toEqual(
+				[0, 1, 2, 3].map((id) => [[id, [{ member: FEED.state.items, n: 1 }]]]),
+			);
+			expect(states.map(({ holds }) => FEED.named(holds[0]!.members))).toEqual(
+				[0, 1, 2, 3].map((id) => ({ items: [["r", id]] })),
+			);
+		});
+
+		it("sends a fresh start with the origin's waiting state in one message, past the full window", async () => {
+			const { peer, titles } = await feedServer();
+			hold(peer, 0, Feed, { id: 0 });
+			await peer.next("bound");
+			await titles.get(0)!(1);
+			await peer.next("state");
+			// The window is full (the bound, a state): the next change waits.
+			await titles.get(0)!(2);
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+			peer.send({ kind: "follow", hold: 0, members: [FEED.state.items!], n: 1 });
+			const state = await peer.next("state");
+			expect(state.holds).toHaveLength(1);
+			expect(state.holds[0]!.fresh).toEqual([{ member: FEED.state.items, n: 1 }]);
+			expect(FEED.named(state.holds[0]!.members)).toEqual({ items: [["r", 0]], title: [["r", 2]] });
+			// A change of the plain member after it is a push again: the window is fuller still.
+			await titles.get(0)!(3);
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+		});
+
+		it("keeps rebindings under the window: a reload's restarted objects wait for a slot, then share one bound", async () => {
+			const { server, peer } = await slowConsumer();
+			hold(peer, 0, Notes, { session: "S1" });
+			await peer.next("bound");
+			hold(peer, 1, Notes, { session: "S2" });
+			await peer.next("bound");
+			const facet = defineFacet<TestPrincipal>((h) => {
+				serveNotes(h);
+				serveGrid(h);
+			});
+			await server.reload([{ name: "@test/app", facet }], context);
+			await transported();
+			await transported();
+			// Live again, both: pushes, so their bounds wait for the window.
+			expect(peer.kinds()).toEqual(["hello", "loading", "loading"]);
+			peer.ack();
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
+		});
+
+		it("sends nothing for a hold released in the turn it binds, and keeps nothing of it (GC)", async () => {
+			const { peer } = await notesServer();
+			hold(peer, 9, Notes, { session: "S1" });
+			await peer.next("bound");
+			const made = holds.length;
+			hold(peer, 0, Notes, { session: "S1" });
+			peer.send({ kind: "release", hold: 0 });
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+			expect(holds.length).toBe(made + 1);
+			await expectCollected(...holds.slice(made));
+		});
+	});
+
 	describe('an answer after its state (decision "A call\'s answer follows its state")', () => {
 		it("sends the waiting state before a result when the window is full: one message, every hold, past the window", async () => {
 			const { server, peer } = await slowConsumer();
+			// Bound in two turns: two `bound` messages, the window's two slots.
 			hold(peer, 0, Notes, { session: "S1" });
-			hold(peer, 1, Notes, { session: "S2" });
 			await peer.next("bound");
+			hold(peer, 1, Notes, { session: "S2" });
 			await peer.next("bound");
 			await addNote(server, "S2", "a");
 			await addNote(server, "S2", "b");
@@ -1367,8 +1509,7 @@ forEachCodec(() => {
 			const { peer, probe } = await matchServer();
 			hold(peer, 0, Match, { id: 1 });
 			hold(peer, 1, Match, { id: 1 });
-			await peer.next("bound");
-			await peer.next("bound");
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
 			peer.received.splice(0);
 			const [paddle] = probe.paddles;
 			const before = Date.now();
@@ -1401,20 +1542,19 @@ forEachCodec(() => {
 			]);
 		});
 
-		it("send nothing to a binding without the member granted, and none before a bound the state window holds back", async () => {
+		it("send nothing to a binding before its bound: a first bound past the full window gets the events after it", async () => {
 			const { peer, probe } = await matchServer({ ack: false, child: { kind: "owner" } });
 			hold(peer, 0, Match, { id: 1 });
 			await peer.next("bound");
-			// The window's two slots: the bound and a state, unacknowledged; a new hold's bound waits.
+			// The window's two slots: the bound and a state, unacknowledged; a new hold's bound is an answer, past it.
 			probe.scores[0]!.set(1);
 			await peer.next("state");
 			hold(peer, 1, Match, { id: 1 });
-			await transported();
 			probe.paddles[0]!.emit({ y: 1 });
 			await transported();
+			// The emit came before hold 1's bound (sent at the end of the turn it bound in): hold 0 only.
 			expect(takeEvents(peer).map(({ events }) => events.map(({ hold }) => hold))).toEqual([[0]]);
-			peer.ack();
-			await peer.next("bound");
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1]);
 			probe.paddles[0]!.emit({ y: 2 });
 			await transported();
 			expect(takeEvents(peer).map(({ events }) => events.map(({ hold }) => hold))).toEqual([[0, 1]]);
@@ -1569,8 +1709,7 @@ forEachCodec(() => {
 			const made = sides.length;
 			hold(peer, 0, Match, { id: 1 });
 			hold(peer, 1, Match, { id: 1 });
-			await peer.next("bound");
-			await peer.next("bound");
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
 			probe.paddles[0]!.emit({ y: 1 });
 			await transported();
 			expect(takeEvents(peer)).toHaveLength(1);

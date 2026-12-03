@@ -1,11 +1,12 @@
-// Flow control: a slow tab. At most two of a provider's own `bound`/`state` messages are unacknowledged per origin;
-// while the window is full the provider folds the ops of every commit into its pending queues and sends them as one
-// message when an `ack` frees a slot. A relay folds and drops nothing: it forwards at once under the tab's origin and
-// returns each `ack` to the worker that sent the message, so a slow tab folds at the worker, alone.
+// Flow control: a slow tab. A provider pushes (a commit's `state`) only while fewer than two of its own `bound`/`state`
+// messages are unacknowledged per origin; while the window is full it folds the ops of every commit into its pending
+// queues and sends them as one message when an `ack` frees a slot. A relay folds and drops nothing: it forwards at once
+// under the tab's origin and returns each `ack` to the worker that sent the message, so a slow tab folds at the worker,
+// alone. Answers go past the window: a hold's first `bound` never waits for an `ack`.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/14-flow-control.ts
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
-import { hostKind, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
 import { defineDocument } from "../../src/documents/index.ts";
 import { createHost, defineFacet, type Host } from "../../src/host/index.ts";
 import { binaryCodec, describeMessage, type Link, memoryLinkPair } from "../../src/link/index.ts";
@@ -22,6 +23,14 @@ const Reply = local("example.reply", {
 	version: 1,
 	params: {},
 	members: { reply: obj({ text: str() }), append: method(str()) },
+});
+
+/** One of a page's notes on a session's worker: each shows the reply. */
+const Note = remote("example.note", {
+	version: 1,
+	params: { session: str(), id: int() },
+	hostAddress: ({ session }) => Session({ id: session }),
+	state: { reply: obj({ text: str() }) },
 });
 
 /** What a tab holds: the reply, on its session's worker. */
@@ -48,6 +57,7 @@ const workerFacet = defineFacet<P>((host) => {
 		};
 	});
 	host.serve(View, (_params, _principal, self) => ({ reply: self.get(Reply, {}).reply }));
+	host.serve(Note, (_params, _principal, self) => ({ reply: self.get(Reply, {}).reply }));
 });
 
 /** A worker for `id`, loaded. */
@@ -103,6 +113,37 @@ class Pausable implements Link {
 
 	onMessage(listener: (message: Uint8Array) => void): void {
 		this.#listener = listener;
+	}
+
+	close(): void {
+		this.#link.close();
+	}
+
+	onClose(listener: () => void): void {
+		this.#link.onClose(listener);
+	}
+}
+
+/** A tab's end of its link whose acks wait until `release` (a tab that has not acknowledged anything yet). */
+class HeldAcks implements Link {
+	readonly held: Uint8Array[] = [];
+	readonly #link: Link;
+
+	constructor(link: Link) {
+		this.#link = link;
+	}
+
+	release(): void {
+		for (const message of this.held.splice(0)) this.#link.send(message);
+	}
+
+	send(message: Uint8Array): void {
+		if (binaryCodec.decode(message).kind === "ack") this.held.push(message);
+		else this.#link.send(message);
+	}
+
+	onMessage(listener: (message: Uint8Array) => void): void {
+		this.#link.onMessage(listener);
 	}
 
 	close(): void {
@@ -196,8 +237,30 @@ slow2.resume();
 await settle();
 console.log("  resumed: the slow tab shows", view2.reply.value);
 
+// 5. Answers go past the window: a tab whose acks are held back holds five notes, one after another (a page opening a
+// view). Each `bound` answers its `hold` and goes at once, past the window; none waits for an `ack`.
+console.log("answers past the window:");
+const w3 = await worker("S3");
+const [up4, down4] = memoryLinkPair();
+w3.accept(up4, { principal: { kind: "owner" } }, context);
+const gate = new HeldAcks(down4);
+const t4 = await tab(tap(gate, "tab"));
+for (let id = 1; id <= 5; id++) await t4.get(Note, { session: "S3", id }, context);
+console.log("  five notes live,", gate.held.length, "acks held back");
+
+// 6. A commit is a push: with five messages unacknowledged it waits (its ops in the pending queues) until fewer than
+// two are in flight, then goes as one `state` for every note.
+const reply3 = await w3.get(Reply, {}, context);
+await reply3.append(" pushed", context);
+await settle();
+console.log("  a commit while five are unacknowledged: nothing sent; releasing the acks");
+gate.release();
+await settle();
+
 await t1.close(context);
 await w1.close(context);
+await t4.close(context);
+await w3.close(context);
 await watch.stop();
 await t2.close(context);
 await t3.close(context);

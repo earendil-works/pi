@@ -186,8 +186,8 @@ forEachCodec(() => {
 			const { peer, set } = await halves();
 			hold(peer, 0, Halves);
 			hold(peer, 1, Halves);
-			await peer.next("bound");
-			await peer.next("bound");
+			// Both bind when the object goes live, in one turn: one `bound` answers both.
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
 			await set(2);
 			const state = await peer.next("state");
 			const failed = [
@@ -448,8 +448,8 @@ forEachCodec(() => {
 			expect(peer.kinds()).toEqual(["hello", "loading", "loading", "failed", "failed"]);
 			expect((await peer.next("failed")).retryIn).toBe(2_000);
 			await vi.advanceTimersByTimeAsync(2_000);
-			await peer.next("bound");
-			await peer.next("bound");
+			// The attempt that goes live binds both holds in one turn: their first `bound`, one message.
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([0, 1]);
 			expect(peer.kinds()).toEqual(["hello", "loading", "loading", "failed", "loading", "loading"]);
 		});
 
@@ -2127,6 +2127,19 @@ describe('calls in flight across a `loading` unbind (decision "Calls in flight s
 		await server.close(context);
 	});
 
+	it('keeps rebindings under the window (decision "Answers go past the window"): another grant\'s third bound waits for an ack', async () => {
+		const { server, peer, reload } = await keptServer({ n: 1 }, { ack: false });
+		// The first bound (an answer) and B's rebinding (a push) fill the window.
+		await reload({ n: 2, grant: "b" });
+		expect((await peer.next("bound")).holds[0]!.granted).toEqual([]);
+		await reload({ n: 3, grant: "a" });
+		await transported();
+		expect(peer.kinds().filter((kind) => kind === "bound")).toEqual([]);
+		peer.ack();
+		expect((await peer.next("bound")).holds[0]!.granted).toEqual([0, 1]);
+		await server.close(context);
+	});
+
 	it("drops a fence with the ack of its bound: a consumer that never calls keeps none (GC)", async () => {
 		// The live attempt alone: a sealed one keeps the error it was sealed with.
 		let self: Self<TestPrincipal> | undefined;
@@ -2664,6 +2677,75 @@ describe("a hold's follows (ERNDL-1242)", () => {
 		// Nothing more went out for the hold: its only waiting ops were the unfollowed member's.
 		expect(peer.kinds()).toEqual([]);
 		await server.close(context);
+	});
+});
+
+describe('fresh starts and the window (decision "Answers go past the window")', () => {
+	/** A hold of board `board` by a raw peer, with `follows` when given. */
+	const boardHold = (hold: number, board: string, follows?: { members: number[]; n: number }): Message => ({
+		kind: "hold",
+		hold,
+		type: Board.name,
+		version: Board.version,
+		fingerprint: Board.fingerprint,
+		params: jsonPart({ board }),
+		address: SERVER_ADDRESS,
+		...(follows === undefined ? {} : { follows }),
+	});
+
+	/** Its `list` followed: index 0 of the version's sorted state members. */
+	const LIST = { members: [0], n: 1 };
+
+	it("answers a page's boards and their lists' first rows while every ack of the page is held back", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		for (const [id, board] of ["a", "b", "c"].entries()) await store.add({ board, id, author: "ann" }, context);
+		const host = createHost<TestPrincipal>({ onError: () => {} });
+		await host.load([], context);
+		const codec = testCodec();
+		const [toClient, toServer] = memoryLinkPair();
+		const send = toServer.send.bind(toServer);
+		// The page's acks never reach the server: each answer comes without one.
+		let acks = 0;
+		toServer.send = (message: Uint8Array) => {
+			if (codec.decode(message).kind === "ack") acks++;
+			else send(message);
+		};
+		world.server.accept(toClient, { principal: { kind: "guest", session: "x" }, codec }, context);
+		host.connect(toServer, { principal: { kind: "server" }, codec }, context);
+		// Three boards held one after another (three bounds), each list watched once its board is live (a follow).
+		const boards: Reference<typeof Board>[] = [];
+		for (const board of ["a", "b", "c"]) boards.push(await host.get(Board, { board }, context));
+		const watches = await Promise.all(boards.map((board) => board.list.watch(context)));
+		expect(watches.map(({ value }) => value.rows.map(({ id }) => id))).toEqual([[0], [1], [2]]);
+		// More messages than the window: before answers went past it, the third waited for an ack forever.
+		expect(acks).toBeGreaterThan(2);
+		for (const watch of watches) await watch.stop();
+		await host.close(context);
+		await world.close();
+	});
+
+	it("answers a hold that joins a live board with its list paused: the bound, then the list's first rows, past the full window", async () => {
+		const world = await followedWorld();
+		const store = await world.server.get(Store, {}, context);
+		await store.add({ board: "b", id: 1, author: "ann" }, context);
+		const [a, b] = memoryLinkPair();
+		world.server.accept(a, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+		const peer = new RawPeer(b, { ack: false });
+		await peer.next("hello");
+		// Two boards held without follows, in two turns: two bounds fill the window; board b is live, its list paused.
+		for (const [hold, board] of ["b", "c"].entries()) {
+			peer.send(boardHold(hold, board));
+			await peer.next("bound");
+		}
+		peer.send(boardHold(2, "b", LIST));
+		// It binds in the turn it arrives in, before the list ran for it: the rows come after the bound, fresh.
+		const bound = await peer.next("bound");
+		expect(bound.holds.map(({ hold, members }) => [hold, members.map(({ member }) => member)])).toEqual([[2, [2]]]);
+		const rows = await peer.next("state");
+		expect(rows.holds.map(({ hold, fresh }) => [hold, fresh])).toEqual([[2, [{ member: 0, n: 1 }]]]);
+		expect(partValue(rows.holds[0]!.members[0]!.ops)).toMatchObject([["r", { rows: [{ id: 1 }] }]]);
+		await world.close();
 	});
 });
 
