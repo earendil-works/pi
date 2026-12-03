@@ -5,12 +5,11 @@ plugins, built on Chord (`packages/chord`) and Durable (`packages/durable`). It 
 in `apps/p4/` on main ([ERNDL-702 Area: Services](https://linear.app/earendil/issue/ERNDL-702)): today
 its base (the server, the session workers, the `p4` command, the API plugins import) with the runner and control
 plugins, the things layer (with the page's components, its page host and the view order), the notes kind, the coding
-tools (`tools`), the machines (`environments`), sign-in, the harness, the transcript (`transcript`), the pane grid (`layout`), the page's chrome and
-the host bridge (the page's side of the channel to the apps and the Radius shell that show it); the other built-in
-kinds
-and the apps come with their own items, each a Linear issue with its full design. This folder holds the target
-API, its decisions, its tutorial and the guides an agent needs while building. p3's history (its decisions, slice
-briefs and older designs) stays in `apps/p3/docs/`.
+tools (`tools`), the machines (`environments`), sign-in, the harness, the transcript (`transcript`), the pane grid
+(`layout`), the page's chrome and the host bridge (the page's side of the channel to the apps and the Radius shell that
+show it); the other built-in kinds and the apps come with their own items, each a Linear issue with its full design.
+This folder holds the target API, its decisions, its tutorial and the guides an agent needs while building. p3's
+history (its decisions, slice briefs and older designs) stays in `apps/p3/docs/`.
 
 ## What to read
 

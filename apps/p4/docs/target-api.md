@@ -3094,9 +3094,10 @@ host.openTarget({ kind: "workspace", workspace: session }); // takes the sheets'
 // what the composer's pickers show and set (SessionComposer, section 18): what was chosen (desired), not what last ran
 const agents = useThings(session, { of: AgentKind });             // the session's own agent thing: its kind's last row
 const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
-const agent = useLive(
-  useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined),
-);
+// the hold names the followed members read below (section 5): `model` is a plain member, it always comes
+const agent = useLive(useHeld(AgentKind.contract,
+  nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined,
+  { follow: ["settings", "conversations"] }));
 const settings = useWatch(withTicks(agent, "read")?.settings);   // what was chosen (desired), a whole list
 const sessionModel = useWatch(withTicks(agent, "read")?.model);
 const conversations = useWatch(withTicks(agent, "read")?.conversations);

@@ -471,8 +471,11 @@ export function SessionHeader({ session }: { session: string }) {
   // The session's own agent thing: its kind's last row, linked right here (useThing once ERNDL-1484 makes its id
   // the session's).
   const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
+  // The hold names the followed member read below (`settings`; `location` is plain, it always comes).
   const agent = useLive(
-    useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined),
+    useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined, {
+      follow: ["settings"],
+    }),
   );
   const read = withTicks(agent, "read");
   const settings = useWatch(read?.settings);                       // a whole list: { rows, moreAfter: false }

@@ -81,13 +81,10 @@ first apply; a release records none, its code changes by an upgrade).
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
 - `plugins/`: everything else, one directory per plugin (`runner`; `control`: the command's `apply` and the owner's
-  `control.plugins`; `things`, `notes`, `tools`: the coding tools, `environments`: the machines, `sign-in`, `transcript`: a conversation and its
-  page parts, `layout`:
-  the pane grid; `chrome`: the page's frame; `host-bridge`: the page's side of the host bridge,
-  with the shared
-  fixture every host's tests load (`test/fixture/`); `harness`: the agent's runtime on a session's
-  worker, Durable
-  with the kinds' parts, `target-api.md` §6).
+  `control.plugins`; `things`, `notes`, `tools`: the coding tools, `environments`: the machines, `sign-in`,
+  `transcript`: a conversation and its page parts, `layout`: the pane grid; `chrome`: the page's frame; `host-bridge`:
+  the page's side of the host bridge, with the shared fixture every host's tests load (`test/fixture/`); `harness`: the
+  agent's runtime on a session's worker, Durable with the kinds' parts, `target-api.md` §6).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
