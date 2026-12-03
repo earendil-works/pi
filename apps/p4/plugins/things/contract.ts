@@ -247,3 +247,20 @@ export function managedByKey(by: ManagedBy): string {
 			return sourceKey(by);
 	}
 }
+
+/** The manager whose key (`managedByKey`) is `key`: its inverse, for what a join reads by key (a person's groups). */
+export function managedByOf(key: string): ManagedBy {
+	if (key === "people") return { kind: "people" };
+	const at = key.indexOf("/");
+	const id = key.slice(at + 1);
+	switch (key.slice(0, at)) {
+		case "workspace":
+			return { kind: "workspace", workspace: id };
+		case "thing":
+			return { kind: "thing", thing: id };
+		case "provider":
+			return { kind: "provider", name: id };
+		default:
+			return { kind: "plugin", plugin: id };
+	}
+}

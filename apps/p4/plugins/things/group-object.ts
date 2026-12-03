@@ -2,7 +2,7 @@
 // admitted by `GroupAccess` (the World's group view): `change` grants the tick `change` (`addMember`,
 // `removeMember`), `see` its info and members only, `none` denies with `notGiven`. Its info is what the admission read
 // (a group's name and manager never change, and a gone group's row denies before anything reads it); its members are
-// read live from the things store; an added member is checked against the picker at the write's turn.
+// read live from the things store, whole; an added member is checked against the picker at the write's turn.
 // `GroupAccess` follows the index through the handle the store contributes, as `Gives` does.
 
 import {
@@ -24,9 +24,6 @@ import { Group, type GroupInfo } from "./group.ts";
 import { messages } from "./messages.ts";
 import type { GroupAccess as Access } from "./world.ts";
 
-/** How many members one page of `members` holds. */
-const PAGE = 100;
-
 /** What a holder of `Group` is admitted with: the tick granted (`change`, or none) and the group's info. */
 type GroupAdmitted = { readonly granted: TickName<typeof Group>[]; readonly info: Static<typeof GroupInfo> };
 
@@ -41,14 +38,11 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 			const store = self.get(ThingsStore, {});
 			const by = sourceOfPrincipal(principal);
 			const caller = callerOfPrincipal(principal);
-			// A `listOf` member: read only while the caller watches it.
-			const members = self.list("members", [[store.groupMembersNamed.ofGroup, { group }]], { first: PAGE });
 			return {
 				info: constant(info),
-				// The rows as the query maps them: an unchanged member keeps its object, so a change costs what
-				// changed.
-				members: members.value,
-				more: (ctx) => members.more(ctx),
+				// A `listOf` member read whole: read only while the caller watches it. The rows as the query maps them:
+				// an unchanged member keeps its object, so a change costs what changed.
+				members: self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value,
 				addMember: async ({ person }, ctx) => {
 					await store.addToGroup({ group, person, source: by, caller }, ctx);
 					return null;

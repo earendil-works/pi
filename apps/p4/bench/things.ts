@@ -939,7 +939,9 @@ async function bigGroup(side: BenchSide): Promise<Samples> {
 	const watch = await ref.members.watch(context);
 	watch.start(async () => {});
 	await until(ref.members, (members) => members !== undefined && members.rows.length > 0, context);
-	while (ref.members.value.moreAfter) await ref.more(context);
+	// p4's members come whole; p3's come a page at a time (`more`).
+	const paged = ref as never as { readonly more?: (ctx: typeof context) => Promise<null> };
+	while (ref.members.value.moreAfter && paged.more !== undefined) await paged.more(context);
 	const times: number[] = [];
 	for (let i = 0; i < 10; i++) {
 		const person = await side.person(`late ${i}`, BY);

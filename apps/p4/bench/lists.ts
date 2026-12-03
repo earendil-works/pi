@@ -5,7 +5,8 @@
 // and 500 running), the updates a watched level absorbs per second, the time from a publication to its watcher's
 // value and the heap each update allocates; a viewer's paths to presence at the proof's team of 50 (a member of 20
 // sessions across 10 projects), built at their first inert hold and built again by a put-in; and the coding rail's
-// tree at team 50 (Coding, a project, its sessions: the levels a member expands), their first values and heap. Run
+// tree at team 50 (Coding, a project, its sessions: the levels a member expands), their first values and heap; and a
+// person renamed while 30 people lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
 // from apps/p4 with Node 26, through heavy.sh bench:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/lists.ts
 
@@ -16,6 +17,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type ListOf,
 	type P4Principal,
+	PeopleList,
 	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
@@ -196,5 +198,48 @@ for (let round = 0; round < ROUNDS; round++) {
 }
 results.time("the coding rail, team 50: Coding and a project expanded, first values", rails);
 results.memory("the coding rail, team 50: the heap its open levels hold", railHeap);
+
+// A person renamed at team 50 (ERNDL-1273): a teammate present in three projects, each project's people held whole by
+// 10 teammates; the rename answers once its commit was followed, each list showing the person patched by key.
+const shownIn = projects.slice(0, 3);
+const renamed = await person("Renamed", ...shownIn);
+if (renamed.kind !== "person") throw new Error("lists: a person");
+const holders: P4Principal[] = [];
+for (let i = 0; i < 10; i++) holders.push(await person(`Holder ${i}`, ...shownIn));
+const renames: number[] = [];
+const renameHeap: number[] = [];
+const opened: Promise<void>[] = [];
+const watching = holders.flatMap((holder) =>
+	shownIn.map((workspace) => {
+		let open: () => void = () => {};
+		opened.push(
+			new Promise((resolve) => {
+				open = resolve;
+			}),
+		);
+		return w.host.root(
+			async (ctx) => {
+				const people = await ctx.get(PeopleList, { workspace });
+				(await people.list.watch(ctx)).start(async () => {});
+				await until(people.list, (list) => list !== undefined, ctx);
+				open();
+				await until(people.list, (list) => list.rows.some((row) => row.name === `renamed ${ROUNDS - 1}`), ctx);
+			},
+			context,
+			{ principal: holder },
+		);
+	}),
+);
+await Promise.all(opened);
+for (let round = 0; round < ROUNDS; round++) {
+	const before = await heap();
+	const started = performance.now();
+	await store.renamePerson({ person: renamed.id, name: `renamed ${round}` }, context);
+	renames.push(performance.now() - started);
+	renameHeap.push((await heap()) - before);
+}
+await Promise.all(watching);
+results.time("a person renamed, team 50: the commit followed, 30 open people lists patched", renames);
+results.memory("a person renamed, team 50: the heap after", renameHeap);
 await w.close(context);
 await results.write();

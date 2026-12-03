@@ -119,6 +119,7 @@ export {
 export { Locate, LocateAnswer, PathRow } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
 export { defineMark, type Mark, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
+export { Person, PersonGroup, PersonInfo } from "../../../plugins/things/person.ts";
 export {
 	allOf,
 	anyOf,

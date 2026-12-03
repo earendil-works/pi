@@ -663,8 +663,16 @@ export class World {
 		}
 		const persons = commit.changes(c.persons);
 		const groupMembers = commit.changes(c.groupMembers);
-		if (groups.length > 0 || persons.length > 0 || groupMembers.length > 0) pending.presence = true;
-		for (const { before, after } of [...persons, ...groupMembers]) {
+		for (const { before, after } of persons) {
+			const { person } = (after ?? before)!;
+			pending.labels.add(partyKey({ kind: "person", person }));
+			// Names decide no access (target §10): a renamed person is only a label, patched by key where shown.
+			if (before !== undefined && after !== undefined && before.owner === after.owner) continue;
+			pending.persons.add(person);
+			pending.presence = true;
+		}
+		if (groups.length > 0 || groupMembers.length > 0) pending.presence = true;
+		for (const { before, after } of groupMembers) {
 			const { person } = (after ?? before)!;
 			pending.persons.add(person);
 			pending.labels.add(partyKey({ kind: "person", person }));

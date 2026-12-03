@@ -60,6 +60,7 @@ const PROMISED = [
 	"plugins/things/makes.ts",
 	"plugins/things/marks.ts",
 	"plugins/things/messages.ts",
+	"plugins/things/person.ts",
 	"plugins/things/summary.ts",
 	"plugins/things/who-may.ts",
 	"plugins/things/workspace.ts",

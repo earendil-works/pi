@@ -51,6 +51,7 @@ import type { ComputedSource, KeyedSource } from "./list-rows.ts";
 import type { ArchivedRow } from "./lists.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
+import { PersonGroup } from "./person.ts";
 import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { Selection } from "./selection-spec.ts";
@@ -178,8 +179,8 @@ export type PersonName = Static<typeof PersonName>;
 /** A group: its id, name, who changes its members, and whether it is outside. */
 export const GroupRow = obj({ group: str(), name: str(), managedBy: ManagedBy, outside: bool() });
 
-/** A member of a group with their name, as one source put them there. */
-const GroupMemberNamed = obj({ person: str(), name: str(), source: Source });
+/** A member of a group with their name, as one source put them there (`Group.members`' row: the person's id as `id`). */
+const GroupMemberNamed = obj({ id: str(), name: str(), source: Source });
 
 /** A person in a group, as one source put them there, with whether the group is outside. */
 export const GroupMemberRow = obj({ group: str(), person: str(), source: Source, outside: bool() });
@@ -271,6 +272,8 @@ export const ThingsStore = local("things.store", {
 		groups: queries(GroupRow, { one: obj({ group: str() }), ofIds: obj({ groups: arr(str()) }), all: obj({}) }),
 		/** A group's members with their names, one row per source (`Group.members`). */
 		groupMembersNamed: queries(GroupMemberNamed, { ofGroup: obj({ group: str() }) }),
+		/** A person's groups with their names and managers, one row per source (`Person.groups`). */
+		personGroups: queries(PersonGroup, { ofPerson: obj({ person: str() }) }),
 		/** The install's default app: its row, none while no owner set one. */
 		home: queries(HomeRow, { one: obj({}) }),
 		groupMembers: queries(GroupMemberRow, {
@@ -382,6 +385,8 @@ export const ThingsStore = local("things.store", {
 		removeParty: method(obj({ workspace: str(), party: Party })),
 		/** Makes a person (no owner flag), made by `madeBy` (the cleanup of that source takes them). */
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), str()),
+		/** Renames a person (`Person.renamePerson`, their own; target §10); refused for none. */
+		renamePerson: method(obj({ person: str(), name: str({ min: 1, max: 200 }) })),
 		/** Makes a global group managed by `managedBy` (outside: a share's guest group, never Everyone here). */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy, outside: bool() }), str()),
 		/** Makes a group workspace `workspace` manages and puts it in there, as `source`, in one commit; answers its id. */

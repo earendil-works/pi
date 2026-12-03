@@ -56,7 +56,7 @@ import {
 	ThingsStore,
 	WorkspaceKinds,
 } from "./contract.server.ts";
-import { WORKSPACE_KIND } from "./contract.ts";
+import { managedByOf, WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
@@ -521,6 +521,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			removeParty: (args, ctx) => write(async (tx) => tree.removeParty(tx, args), ctx),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
+			renamePerson: (args, ctx) => write((tx) => people.renamePerson(tx, args), ctx),
 			makeGroup: (args, ctx) => write((tx) => people.makeGroup(tx, args), ctx),
 			makeWorkspaceGroup: ({ workspace, name, source }, ctx) =>
 				write(async (tx) => {
@@ -854,7 +855,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.groupMembers,
 			{
 				// What `Group.members` shows, as is (the joined set is `PersonColumns`: its `name` is a string).
-				map: ({ person, source }, partner) => ({ person, name: partner.name as string, source }),
+				map: ({ person, source }, partner) => ({ id: person, name: partner.name as string, source }),
 			},
 			{
 				// The key's prefix, in its order (person, then source); each joined with its person by key.
@@ -862,6 +863,25 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(GroupMembers)
 						.where((m) => eq(m.group, group))
 						.join(PersonColumns, (m) => ({ person: m.person })),
+			},
+		),
+		personGroups: self.queries(
+			t.groupMembers,
+			{
+				// What `Person.groups` shows (the joined set is `GroupColumns`: its `name` and `managedByKey` are strings).
+				map: ({ group, source }, partner) => ({
+					id: group,
+					name: partner.name as string,
+					managedBy: managedByOf(partner.managedByKey as string),
+					source,
+				}),
+			},
+			{
+				// Index `by_person`, then the key; each joined with its group by key.
+				ofPerson: ({ person }: { person: string }) =>
+					query(GroupMembers)
+						.where((m) => eq(m.person, person))
+						.join(GroupColumns, (m) => ({ group: m.group })),
 			},
 		),
 		groupMembers: self.queries(

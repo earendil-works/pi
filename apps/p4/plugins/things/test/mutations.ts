@@ -781,7 +781,94 @@ const BY_VIEWPORT: readonly Mutation[] = [
 	},
 ];
 
-/** The mutations, one per rule or fix the design names. */
+/** The people pages' rules (ERNDL-1273); the browser ones run with `P4_BROWSER_TESTS=1`. */
+const PEOPLE_PAGES: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1273: a person holds themself with the tick rename",
+		file: `${T}/person-object.ts`,
+		find: 'allow({ granted: ["rename"] })',
+		replace: "allow({ granted: [] })",
+		tests: [`${T}/test/person-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: only an owner holds someone else",
+		file: `${T}/person-object.ts`,
+		find: "rows[0] === undefined || !isOwner ? DENIED",
+		replace: "rows[0] === undefined ? DENIED",
+		tests: [`${T}/test/person-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a removed person denies every holder",
+		file: `${T}/person-object.ts`,
+		find: "rows[0] === undefined || !isOwner ? DENIED",
+		replace: "!isOwner ? DENIED",
+		tests: [`${T}/test/person-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a rename writes the name",
+		file: `${T}/people.ts`,
+		find: "tx.put(this.#t.persons, { ...row, name });",
+		replace: "tx.put(this.#t.persons, row);",
+		tests: [`${T}/test/person-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a person's groups come whole",
+		file: `${T}/person-object.ts`,
+		find: 'self.list("groups", [[store.personGroups.ofPerson, { person }]]).value',
+		replace: 'self.list("groups", [[store.personGroups.ofPerson, { person }]], { first: 50 }).value',
+		tests: [`${T}/test/person-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a group's members come whole",
+		file: `${T}/group-object.ts`,
+		find: 'self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value',
+		replace: 'self.list("members", [[store.groupMembersNamed.ofGroup, { group }]], { first: 50 }).value',
+		tests: [`${T}/test/group-object.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a renamed person is a label, nothing asked again",
+		file: `${T}/world.ts`,
+		find: "\t\t\tif (before !== undefined && after !== undefined && before.owner === after.owner) continue;\n",
+		replace: "",
+		tests: [`${T}/test/world.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: Add member's picker offers persons only (in a browser)",
+		file: `${T}/party-picker.tsx`,
+		find: '(parties === undefined || row.party.kind === "person") && ',
+		replace: "",
+		tests: [`${T}/test/group-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: no Remove for a person in only through a provider or a share (in a browser)",
+		file: `${T}/group-view.tsx`,
+		find: "change === undefined || !joined.sources.some(removable)",
+		replace: "change === undefined",
+		tests: [`${T}/test/group-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: Add member only for the group's manager (in a browser)",
+		file: `${T}/group-view.tsx`,
+		find: "{change === undefined ? null : (\n\t\t\t\t\t<Button data-things-add-member",
+		replace: "{false ? null : (\n\t\t\t\t\t<Button data-things-add-member",
+		tests: [`${T}/test/group-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a page holds Person only for the person themself or an owner (in a browser)",
+		file: `${T}/person-details.tsx`,
+		find: 'const admitted = me?.kind === "person" && (me.id === person || me.owner);',
+		replace: "const admitted = true;",
+		tests: [`${T}/test/person-view.test.ts`],
+	},
+	{
+		rule: "ERNDL-1273: a group's name in Who is here opens its page (in a browser)",
+		file: `${T}/who-is-here.tsx`,
+		find: 'return { kind: "group", workspace, group: party.group };',
+		replace: "return undefined;",
+		tests: [`${T}/test/who-is-here.test.ts`],
+	},
+];
+
 /** ERNDL-1410: whole levels through `Workspace.children`, inert ancestors, whole lists, Selections. */
 const RESHAPED: Mutation[] = [
 	{
@@ -971,6 +1058,7 @@ const RESHAPED: Mutation[] = [
 	},
 ];
 
+/** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",
@@ -2005,9 +2093,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a group's members are the rows as the query maps them: an unchanged member keeps its object",
 		file: "plugins/things/group-object.ts",
-		find: "members: members.value,",
+		find: 'members: self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value,',
 		replace:
-			"members: self.derive([members.value], ([{ rows, moreAfter }]) => ({ rows: rows.map((row) => ({ ...row })), moreAfter })),",
+			'members: self.derive([self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value], ([{ rows, moreAfter }]) => ({ rows: rows.map((row) => ({ ...row })), moreAfter })),',
 		tests: ["plugins/things/test/group-object.test.ts"],
 	},
 	{
@@ -4472,6 +4560,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...BY_VIEWPORT,
 	...APPS,
 	...RESHAPED,
+	...PEOPLE_PAGES,
 ];
 
 await mutate(MUTATIONS);

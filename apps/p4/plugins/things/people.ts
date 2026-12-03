@@ -49,9 +49,9 @@ export const Persons = defineTable("things.persons", {
 	exposes: PersonColumns,
 });
 
-/** A group's id and whether it is outside, joined to its members' rows. */
+/** A group's id, name, manager's key and whether it is outside, joined to its members' rows. */
 export const GroupColumns = defineColumns("things.group-columns", {
-	columns: { group: str(), outside: bool() },
+	columns: { group: str(), name: str(), managedByKey: str(), outside: bool() },
 	key: ["group"],
 });
 
@@ -161,6 +161,14 @@ export class PeopleWrites {
 		const name = user === "" ? "Owner" : `${user[0]!.toUpperCase()}${user.slice(1)}`;
 		tx.put(this.#t.persons, { person, name, owner: 1, madeBy: THINGS, madeByKey: sourceKey(THINGS) });
 		tx.put(this.#t.owner, { mark: "owner", person });
+		return null;
+	}
+
+	/** Renames person `person` (target §10: their own rename, `Person.renamePerson`); refused for none. */
+	async renamePerson(tx: Tx, { person, name }: { person: string; name: string }): Promise<null> {
+		const row = await tx.get(this.#t.persons, { person });
+		if (row === undefined) throw invalid("args", `things: no person ${person}`);
+		tx.put(this.#t.persons, { ...row, name });
 		return null;
 	}
 

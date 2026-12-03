@@ -29,6 +29,7 @@ import { serveMe } from "./me-object.ts";
 import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
+import { servePerson } from "./person-object.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
@@ -90,6 +91,7 @@ export default defineFacet((host) => {
 	serveWorkspace(host);
 	serveGroup(host);
 	serveMe(host);
+	servePerson(host);
 	serveDefaultApp(host);
 	serveOwnerAccess(host);
 	serveMyMarks(host);

@@ -1,7 +1,8 @@
 // The whole lists' bench (`bench/lists.ts`) in the result format: run quick (a level of 300, 2 rounds), it records a
 // large level's first value, heap and one child made until the last of 30 watchers shows it; a stream of facts updates
 // on a watched level of sessions at 50 and 500 running (updates per second, a publication until its watcher's value,
-// the heap per update); a viewer's paths to presence built and built again; the coding rail's first values and heap.
+// the heap per update); a viewer's paths to presence built and built again; the coding rail's first values and heap; a
+// person renamed while 30 people lists show them, its time and heap.
 // Times with the default +10 %, rates with the default -10 %, heaps with +0.5 MiB, bytes per update with +10 %.
 
 import assert from "node:assert/strict";
@@ -32,6 +33,8 @@ describe("the lists bench", () => {
 				["paths to presence, team 50: a put-in, built again", "ms", 2],
 				["the coding rail, team 50: Coding and a project expanded, first values", "ms", 2],
 				["the coding rail, team 50: the heap its open levels hold", "MiB", 2],
+				["a person renamed, team 50: the commit followed, 30 open people lists patched", "ms", 2],
+				["a person renamed, team 50: the heap after", "MiB", 2],
 			],
 		);
 		assert.deepEqual(declared(result)[0]![2], TIME);

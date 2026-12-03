@@ -3,7 +3,7 @@
 // through Family, where Kids is put in; Kids taken out of Family turns his hold denied, live); anyone else is denied; a
 // workspace-managed group's members are changed by a holder of Manage people in the managing workspace, a
 // people-managed one's by owners only, a provider's or a share's by nobody here; a guest sees no group's members where
-// they count only as a guest; an added member must be one the picker offers the caller; the members list pages; a group
+// they count only as a guest; an added member must be one the picker offers the caller; the members come whole; a group
 // view goes with its last holder (no growth, GC).
 
 import assert from "node:assert/strict";
@@ -81,7 +81,7 @@ describe("who sees a group", () => {
 			assert.equal(ref.info.value.name, "Kids");
 			await until(ref.members, (list) => list.rows.length === 1, within("the members", ctx));
 			assert.deepEqual(
-				ref.members.value.rows.map(({ person: id, name }) => [id, name]),
+				ref.members.value.rows.map(({ id, name }) => [id, name]),
 				[[kim.id, "Kim"]],
 			);
 			await store.removeParty({ workspace: family, party: groupParty(kids) }, context);
@@ -189,9 +189,9 @@ describe("who changes a group's members", () => {
 			);
 			await until(ref.state, () => ref.addMember !== undefined, within("Ann manages", ctx));
 			await ref.addMember!({ person: leo.id }, ctx);
-			await until(ref.members, (list) => list.rows.some(({ person: id }) => id === leo.id), within("Leo in", ctx));
+			await until(ref.members, (list) => list.rows.some(({ id }) => id === leo.id), within("Leo in", ctx));
 			// Added by hand: `manual`, no one's to take back (Mario).
-			assert.deepEqual(ref.members.value.rows.find(({ person: id }) => id === leo.id)?.source, { kind: "manual" });
+			assert.deepEqual(ref.members.value.rows.find(({ id }) => id === leo.id)?.source, { kind: "manual" });
 			await ref.removeMember!({ person: leo.id }, ctx);
 			await until(ref.members, (list) => list.rows.length === 0, within("Leo out", ctx));
 		});
@@ -275,7 +275,7 @@ describe("who changes a group's members", () => {
 });
 
 describe("a group's members", () => {
-	it("a member added builds that member's row only: every other loaded row keeps its object (cost audit)", async () => {
+	it("members come whole, and a member added builds that member's row only: every other row keeps its object (cost audit)", async () => {
 		const owner = await store.machineOwner({}, context);
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
 		for (let i = 0; i < 120; i++) {
@@ -284,13 +284,14 @@ describe("a group's members", () => {
 		}
 		const late = await store.createPerson({ name: "late", madeBy: BY }, context);
 		await holding({ kind: "person", id: owner.person, name: owner.name }, kids, async (ref, ctx) => {
-			await until(ref.members, (list) => list.rows.length > 0, within("the first page", ctx));
-			while (ref.members.value.moreAfter) await ref.more(ctx);
-			const before = new Map(ref.members.value.rows.map((row) => [row.person, row]));
+			// More members than a list page (50): whole from the first value.
+			await until(ref.members, (list) => list.rows.length > 0, within("the members", ctx));
+			assert.equal(ref.members.value.moreAfter, false);
+			const before = new Map(ref.members.value.rows.map((row) => [row.id, row]));
 			assert.equal(before.size, 120);
 			await store.addToGroup({ group: kids, person: late, source: BY }, context);
 			await until(ref.members, (list) => list.rows.length === 121, within("the member added", ctx));
-			const rebuilt = ref.members.value.rows.filter((row) => before.get(row.person) !== row);
+			const rebuilt = ref.members.value.rows.filter((row) => before.get(row.id) !== row);
 			assert.deepEqual(
 				rebuilt.map(({ name }) => name),
 				["late"],
