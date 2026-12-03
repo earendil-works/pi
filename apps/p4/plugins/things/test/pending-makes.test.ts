@@ -831,4 +831,58 @@ describe("a workspace kind's `made`", () => {
 		);
 		assert.deepEqual(sent, []);
 	});
+	/**
+	 * A world whose workspace kind's `made` heeds its signal at once, then holds a resource until `close` opens (an
+	 * outstanding call); answers A (of that kind) and B (plain), both in Pi, and when the hook was told.
+	 */
+	async function closingWorld(close: Promise<void>) {
+		const started = Promise.withResolvers<void>();
+		const told = Promise.withResolvers<void>();
+		const make = await afterWorld(async (_made, ctx) => {
+			started.resolve();
+			await untilAborted(ctx).catch(() => {});
+			told.resolve();
+			await close;
+		});
+		const a = await make(After.name, pi);
+		const b = await make("things.plain", pi);
+		await started.promise;
+		return { a, b, told: told.promise };
+	}
+
+	// Astra, ERNDL-1408 round 1 recheck.
+	it("a removal answers once the abort reached its workspace's running `made`, not when the hook's cleanup ends", async () => {
+		const close = Promise.withResolvers<void>();
+		const { a, told } = await closingWorld(close.promise);
+		try {
+			await store.removeWorkspace({ workspace: a }, context);
+			await told;
+		} finally {
+			close.resolve();
+		}
+		// The aborted run ends once its hook does.
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+	});
+
+	// Astra, ERNDL-1408 round 1 recheck.
+	it("removing an unrelated workspace never waits for another workspace's `made`", async () => {
+		const close = Promise.withResolvers<void>();
+		const { a, b, told } = await closingWorld(close.promise);
+		try {
+			await store.removeWorkspace({ workspace: a }, context);
+			await told;
+			await store.removeWorkspace({ workspace: b }, context);
+			assert.ok(!w.rows("workspaces").some((row) => row.workspace === a || row.workspace === b));
+		} finally {
+			close.resolve();
+		}
+		// The aborted run ends once its hook does.
+		await eventually(
+			() => store.madePending.value.length,
+			(n) => n === 0,
+		);
+	});
 });

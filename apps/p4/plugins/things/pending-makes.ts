@@ -146,6 +146,8 @@ export class PendingMakesRun {
 	readonly #store: PendingMakesStore;
 	readonly #making: JobHandle<PendingMake, Record<string, never>, undefined>;
 	readonly #made: JobHandle<Committed, Record<string, never>, Retries>;
+	/** The abort signal of each workspace's `made` hook running now, by workspace (what `cut` waits on). */
+	readonly #inHook = new Map<string, AbortSignal>();
 	/** The makes under way in this store object, by thing: their `making` job's run settles when they settle. */
 	readonly #underWay = new Map<string, PromiseWithResolvers<void>>();
 
@@ -268,16 +270,26 @@ export class PendingMakesRun {
 	}
 
 	/**
-	 * A removal cut workspaces (after its commit): the `made` of every workspace no longer on a live path (`live`: a cut
-	 * one, or one below it) is aborted, and this answers once each run ended, so the removal answers after its
-	 * workspaces' `made` was told. A thing's `made` stays until the thing itself goes (a starter thing may live on
-	 * through another link). Reads the outstanding runs and their keyed paths, never the subtree.
+	 * A removal cut workspaces (after its commit): the `made` of every workspace this cut took off its live path (`cut`:
+	 * one of them, or one below it) is aborted, and this answers once the abort reached each hook running now (its
+	 * signal fired), never waiting for a hook to settle: a slow hook's cleanup holds no removal. A run not in its hook
+	 * starts none for a cut workspace (the live-path check right before each call). A thing's `made` stays until the
+	 * thing itself goes (a starter thing may live on through another link). Reads the outstanding runs and their keyed
+	 * paths, never the subtree.
 	 */
-	async cut(live: (workspace: string) => boolean, ctx: Ctx<P4Principal>): Promise<void> {
-		const gone = this.#made.running.value.filter(
-			(run) => run.phase !== "blocked" && run.args.made.of === "workspace" && !live(run.args.thing),
-		);
-		await Promise.all(gone.map((run) => this.#made.abort(run.id, ctx)));
+	async cut(cut: (workspace: string) => boolean, ctx: Ctx<P4Principal>): Promise<void> {
+		const told: Promise<void>[] = [];
+		for (const run of this.#made.running.value) {
+			if (run.phase === "blocked" || run.args.made.of !== "workspace" || !cut(run.args.thing)) continue;
+			const workspace = run.args.thing;
+			const aborted = this.#made.abort(run.id, ctx).then(
+				() => {},
+				(error) => reportError(`things: aborting the made of ${workspace}`, error, ctx),
+			);
+			const signal = this.#inHook.get(workspace);
+			if (signal !== undefined) told.push(Promise.race([firedOf(signal), aborted]));
+		}
+		await Promise.all(told);
 	}
 
 	/** Things `things` were removed (after the removal's commit): the `made` still pending for them is aborted. */
@@ -288,13 +300,23 @@ export class PendingMakesRun {
 		}
 	}
 
+	/** Whether thing `thing` is there now (its `made` may run while its row is). */
+	#exists(thing: string, ctx: Ctx<P4Principal>): Promise<boolean> {
+		return this.#self.tx((tx) => this.#store.exists(tx, thing), ctx);
+	}
+
 	/**
-	 * Whether what a committed make made still stands, so its `made` may run: a workspace on a live path (not cut, nor
-	 * below a cut one, whatever the sweep has reached), a thing whose row is there.
+	 * Calls `made` for `make`; a workspace's hook is known by its abort signal while it runs (`cut` waits for that
+	 * signal to fire, not for the hook to end).
 	 */
-	async #stands(make: Committed, ctx: Ctx<P4Principal>): Promise<boolean> {
-		if (make.made.of === "workspace") return this.#store.live(make.thing);
-		return this.#self.tx((tx) => this.#store.exists(tx, make.thing), ctx);
+	async #call(made: Made, make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
+		const signal = make.made.of === "workspace" ? ctx.abortSignal : undefined;
+		if (signal !== undefined) this.#inHook.set(make.thing, signal);
+		try {
+			await made(madeArgsOf(make), ctx);
+		} finally {
+			if (signal !== undefined) this.#inHook.delete(make.thing);
+		}
 	}
 
 	/** The promise make `thing` settles: made by `begin`, kept until its `making` run read it. */
@@ -324,10 +346,13 @@ export class PendingMakesRun {
 	 */
 	async #madeOnce(make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
 		for (;;) {
-			if (!(await this.#stands(make, ctx))) return;
+			// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),
+			// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.
+			if (make.made.of === "workspace" ? !this.#store.live(make.thing) : !(await this.#exists(make.thing, ctx)))
+				return;
 			const now = this.#store.madeNow(make);
 			if (now.kind === "ready") {
-				if (now.made !== undefined) await now.made(madeArgsOf(make), ctx);
+				if (now.made !== undefined) await this.#call(now.made, make, ctx);
 				return;
 			}
 			if (now.kind === "unfit") {
@@ -358,4 +383,10 @@ function madeArgsOf({ thing, workspace, made, by }: Committed): Parameters<Made>
 		case "workspace":
 			return { thing, workspace: thing, parent: workspace, by };
 	}
+}
+
+/** Resolves once `signal` has fired (at once if it has). */
+function firedOf(signal: AbortSignal): Promise<void> {
+	if (signal.aborted) return Promise.resolve();
+	return new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 }

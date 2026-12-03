@@ -470,6 +470,19 @@ export class TreeWrites {
 		return lineOf(this.#c, workspace).kind === "live";
 	}
 
+	/**
+	 * Whether `workspace` is one of `cut` (workspaces whose lines a removal just cut) or below one, as the store's
+	 * caches have it: a keyed walk up its path, which ends at the first missing line (a cut one's, or none).
+	 */
+	isUnder(workspace: string, cut: ReadonlySet<string>): boolean {
+		for (let at = workspace; at !== ""; ) {
+			const line = this.#c.workspaces.get({ workspace: at });
+			if (line === undefined) return cut.has(at);
+			at = line.parent;
+		}
+		return false;
+	}
+
 	/** Throws (`invalid`) unless `workspace` and every workspace on its path exist (`mustBeLive`, the store's caches). */
 	mustBeWorkspace(workspace: string): void {
 		mustBeLive(this.#c, workspace);

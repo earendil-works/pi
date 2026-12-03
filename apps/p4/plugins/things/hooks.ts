@@ -105,7 +105,9 @@ export type WorkspaceHooks<I> = {
 	readonly making?: (made: WorkspaceMaking<I>, ctx: Ctx<P4Principal>) => Promise<WorkspaceMakingAnswer | void>;
 	/**
 	 * After the commit that made the workspace: retried with backoff and at every start until it succeeds, so it is safe
-	 * to repeat; it waits while its plugin is not installed, and the workspace's removal ends it at its cut.
+	 * to repeat; it waits while its plugin is not installed. The workspace's removal ends it at its cut: its abort
+	 * signal fires before the removal answers, so it heeds the signal before any side effect (no abort takes back a call
+	 * already sent).
 	 */
 	readonly made?: (made: WorkspaceMade, ctx: Ctx<P4Principal>) => Promise<void>;
 	/**

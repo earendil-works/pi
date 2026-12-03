@@ -1628,7 +1628,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a cut workspace's removal starts with the cut's commit",
 		file: `${T}/store.ts`,
-		find: "for (const line of changes.cut) removal.removeIn(tx, line);",
+		find: "\t\t\t\t\tremoval.removeIn(tx, line);\n",
 		replace: "",
 		tests: [`${T}/test/removal.test.ts`],
 	},
@@ -1988,8 +1988,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a74: `made` is retried until it succeeds",
 		file: `${T}/pending-makes.ts`,
-		find: "if (now.made !== undefined) await now.made(madeArgsOf(make), ctx);",
-		replace: "if (now.made !== undefined) await now.made(madeArgsOf(make), ctx).catch(() => {});",
+		find: "\t\t\tawait made(madeArgsOf(make), ctx);",
+		replace: "\t\t\tawait made(madeArgsOf(make), ctx).catch(() => {});",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -2608,8 +2608,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: `made` reads the thing again after any wait",
 		file: `${T}/pending-makes.ts`,
-		find: "\t\tfor (;;) {\n\t\t\tif (!(await this.#stands(make, ctx))) return;\n",
-		replace: "\t\tif (!(await this.#stands(make, ctx))) return;\n\t\tfor (;;) {\n",
+		find: '\t\tfor (;;) {\n\t\t\t// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),\n\t\t\t// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.\n\t\t\tif (make.made.of === "workspace" ? !this.#store.live(make.thing) : !(await this.#exists(make.thing, ctx)))\n\t\t\t\treturn;\n',
+		replace:
+			'\t\t// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),\n\t\t// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.\n\t\tif (make.made.of === "workspace" ? !this.#store.live(make.thing) : !(await this.#exists(make.thing, ctx)))\n\t\t\treturn;\n\t\tfor (;;) {\n',
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -4043,15 +4044,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1408 r1: a removal's cut ends its workspaces' `made` before the removal answers",
 		file: `${T}/store.ts`,
-		find: "\t\t\tif (cut && live !== undefined) await pendingRun.cut((workspace) => tree.isLive(workspace), live);\n",
-		replace: "",
+		find: "\t\t\t\tawait pendingRun.cut((workspace) => tree.isUnder(workspace, cut), live);",
+		replace: "\t\t\t\tvoid 0;",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
 		rule: "ERNDL-1408 r1: a workspace's `made` runs only while the workspace is on a live path",
 		file: `${T}/pending-makes.ts`,
-		find: '\t\tif (make.made.of === "workspace") return this.#store.live(make.thing);\n',
-		replace: "",
+		find: 'make.made.of === "workspace" ? !this.#store.live(make.thing) : ',
+		replace: 'make.made.of === "workspace" ? false : ',
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -4073,6 +4074,20 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/store.ts`,
 		find: 'return workspaceKinds.has(make.kind) ? { kind: "ready", made: own.made } : ABSENT;',
 		replace: 'return { kind: "ready", made: own.made };',
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1b: a removal waits for the abort to reach a running hook, not for the hook to settle",
+		file: `${T}/pending-makes.ts`,
+		find: "if (signal !== undefined) told.push(Promise.race([firedOf(signal), aborted]));",
+		replace: "told.push(aborted);",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
+	{
+		rule: "ERNDL-1408 r1b: the abort reaches a running hook before the removal answers",
+		file: `${T}/pending-makes.ts`,
+		find: "if (signal !== undefined) told.push(Promise.race([firedOf(signal), aborted]));",
+		replace: "void signal;",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	...MOVED_IN,

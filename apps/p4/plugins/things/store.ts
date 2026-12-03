@@ -291,7 +291,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const retired: Retired[] = [];
 			const signedOut: string[] = [];
 			const archivedUnder = new Set<string>();
-			let cut = false;
+			const cut = new Set<string>();
 			const result = await self.tx(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
@@ -314,16 +314,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
 				// workspaces, the tellings of cleared ones, the removed persons' sign-outs.
 				for (const row of retired) lifecycle.retireIn(tx, row);
-				for (const line of changes.cut) removal.removeIn(tx, line);
-				cut = changes.cut.length > 0;
+				for (const line of changes.cut) {
+					removal.removeIn(tx, line);
+					cut.add(line.workspace);
+				}
 				for (const workspace of changes.cleared) removal.goneIn(tx, workspace);
 				if (signedOut.length > 0) signOuts.endIn(tx, signedOut);
 				return result;
 			}, ctx);
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
 			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
-			// A removal's cut ends the `made` of the workspaces it took off a live path, before the removal answers.
-			if (cut && live !== undefined) await pendingRun.cut((workspace) => tree.isLive(workspace), live);
+			// A removal's cut ends the `made` of the workspaces it took off their live path: told before it answers.
+			if (cut.size > 0 && live !== undefined)
+				await pendingRun.cut((workspace) => tree.isUnder(workspace, cut), live);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
 				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
