@@ -140,12 +140,15 @@ const BINDING: HoldState = { kind: "binding" };
  * (indexes into its version's sorted state members, and the set's number, echoed with the fresh starts it makes and in
  * `bound`; kept across unbinds, rebinds and refusals); the followed members it names, checked against the hold's
  * version once its object is known (wire input: an index naming no followed member is a protocol error there; its
- * object counts them from its `hold` to its release); and its followed members waiting to be sent fresh (made by the
- * first). One field per hold; most share `NOTHING_FOLLOWED`.
+ * object counts them from its `hold` to its release); its followed members waiting to be sent fresh (made by the
+ * first); and the members a `follow` newly named while the hold was not bound (indexes as in its sets), whose first
+ * values answer that follow even when a rebinding takes their snapshot. One field per hold; most share
+ * `NOTHING_FOLLOWED`.
  */
 type HoldFollows = FollowedNames & {
 	readonly set: FollowSet;
 	fresh: Map<Followed, FreshStart> | undefined;
+	asked: readonly number[] | undefined;
 };
 
 /**
@@ -162,7 +165,7 @@ type FollowedNames = { readonly names: readonly string[]; readonly named: Readon
 const NO_NAMES: FollowedNames = { names: NO_ITEMS, named: new Set() };
 
 /** A hold whose consumer follows nothing (set number 0): shared, never written. */
-const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, ...NO_NAMES, fresh: undefined };
+const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, ...NO_NAMES, fresh: undefined, asked: undefined };
 
 /**
  * One hold served here: a reference to its object acting as its caller (the hold's principal). While pending, each
@@ -227,7 +230,10 @@ export class Hold implements Holder, UnboundRequest {
 		this.#provider = provider;
 		this.caller = caller;
 		this.limits = limits;
-		this.#follows = follows === NO_FOLLOW_SET ? NOTHING_FOLLOWED : { set: follows, ...NO_NAMES, fresh: undefined };
+		this.#follows =
+			follows === NO_FOLLOW_SET
+				? NOTHING_FOLLOWED
+				: { set: follows, ...NO_NAMES, fresh: undefined, asked: undefined };
 		provider.link.host.count("references", 1);
 		provider.link.host.metrics.upDownCounter("chord.holds.active").add(1);
 	}
@@ -377,7 +383,7 @@ export class Hold implements Holder, UnboundRequest {
 				this.#protocolError(`follows ${set.members.join(",")}`);
 				return;
 			}
-			this.#follows = { set, ...names, fresh: undefined };
+			this.#follows = { set, ...names, fresh: undefined, asked: this.#follows.asked };
 		}
 		// Its params as the text they parsed from (strict UTF-8): the same bytes on the wire when it is relayed or placed
 		// again, and owned, no view of the message they came in (which the link's buffers may hold). A copy of the bytes
@@ -579,6 +585,7 @@ export class Hold implements Holder, UnboundRequest {
 		const { version } = this.contract;
 		const at = state.version;
 		const names = state.names.state;
+		const asked = this.#takeAsked(at);
 		for (let index = 0; index < names.length; index++) {
 			const member = names[index]!;
 			const followedMember = at.followed.has(member);
@@ -593,8 +600,9 @@ export class Hold implements Holder, UnboundRequest {
 				// failure goes as a fresh start.
 				const start = followed.source instanceof Source ? followed.source.start() : undefined;
 				if (start?.kind === "none") {
-					// Its first value answers the hold only at its first binding; a rebinding's is a push.
-					this.#markFresh(followed, !this.#answered);
+					// Its first value answers the hold at its first binding, or a `follow` that newly named it while the
+					// hold waited; otherwise a rebinding's is a push.
+					this.#markFresh(followed, !this.#answered || asked?.has(member) === true);
 					continue;
 				}
 				if (start?.kind === "failed") {
@@ -673,9 +681,11 @@ export class Hold implements Holder, UnboundRequest {
 		// A message's lists are typed mutable; this one is never written.
 		const set = { members: members as number[], n };
 		const { fresh } = this.#follows;
+		// Not bound: the members it newly names are its consumer's request whatever binding takes their snapshot.
+		const asked = this.#state.kind === "bound" ? undefined : askedAfter(this.#follows, members);
 		const object = this.#object;
 		if (object === undefined) {
-			this.#follows = { set, ...NO_NAMES, fresh };
+			this.#follows = { set, ...NO_NAMES, fresh, asked };
 			return;
 		}
 		const follows = followedNames(versionAt(object.served.contract, this.contract.version), members);
@@ -684,7 +694,7 @@ export class Hold implements Holder, UnboundRequest {
 			return;
 		}
 		const before = this.#follows;
-		this.#follows = { set, ...follows, fresh };
+		this.#follows = { set, ...follows, fresh, asked };
 		for (const member of before.names) if (!follows.named.has(member)) object.memberFollowed(member, false);
 		for (const member of follows.names) if (!before.named.has(member)) object.memberFollowed(member, true);
 		const state = this.#state;
@@ -781,6 +791,19 @@ export class Hold implements Holder, UnboundRequest {
 		const follows = this.#follows;
 		follows.fresh ??= new Map();
 		follows.fresh.set(followed, { n: follows.set.n, answers });
+	}
+
+	/**
+	 * The members a `follow` newly named while the hold was not bound, by name at `version`, taken: the binding being
+	 * made now answers them. Most holds have none.
+	 */
+	#takeAsked(version: VersionData): ReadonlySet<string> | undefined {
+		const follows = this.#follows;
+		const { asked } = follows;
+		if (asked === undefined) return undefined;
+		follows.asked = undefined;
+		// Checked where the follow arrived (or at the start that placed the hold): every index names a followed member.
+		return followedNames(version, asked)!.named;
 	}
 
 	/**
@@ -1113,6 +1136,17 @@ function followedNames(version: VersionData, indexes: readonly number[]): Follow
 		named.add(member);
 	}
 	return { names: [...named], named };
+}
+
+/**
+ * The members newly named by follow set `members` while a hold is not bound, after `follows`: those it asked before and
+ * still names, and those the previous set did not name; none: `undefined`.
+ */
+function askedAfter(follows: HoldFollows, members: readonly number[]): readonly number[] | undefined {
+	const before = follows.set.members;
+	const earlier = follows.asked;
+	const asked = members.filter((member) => !before.includes(member) || earlier?.includes(member) === true);
+	return asked.length === 0 ? undefined : asked;
 }
 
 /** What a hold takes of `source` (a constant's value at once). */

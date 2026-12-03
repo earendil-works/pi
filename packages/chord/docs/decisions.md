@@ -4794,7 +4794,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
   the bound is what keeps that cheap.
 
-## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, rounds 1 to 3's corrections included)
+## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, rounds 1 to 4's corrections included)
 
 - **The problem:** the window (decision "Flow control: an ack-clocked window", K = 2) held back every `bound` and
   `state` alike. A page opening a view sends several holds, then follows its lists; their answers filled the window
@@ -4845,7 +4845,12 @@ Everything else from earlier lists is decided (see the entries above and `packag
   its `bound` (a member its holders follow is read before its object goes live again after a reload); round 3 showed a
   case: a route denies a tab's hold while another consumer keeps the object live, the relay's release pauses the list,
   and the readmission's marked rebinding binds before the list has rows, whose fresh start then went past K
-  (Astra; tested). Each fresh start records whether it answers (`FreshStart`).
+  (Astra; tested). Each fresh start records whether it answers (`FreshStart`). A `follow` that newly names a member
+  while its hold waits to rebind is the consumer's request too (round 4, Astra): the hold remembers such members until
+  its next binding, which marks their fresh starts answers (`HoldFollows.asked`), so the same follow is answered the
+  same way before and after the rebinding's snapshot.
 - **Rebindings of one turn share one `bound`** (round 3, Opus): like first bindings, a turn's rebindings go as one
   `bound` at the turn's end when a slot is free (taking turns with the waiting state), else at the next slot: a relay's
-  re-holds after an upstream drop, a reload's restarted objects, take one slot together instead of one each.
+  re-holds after an upstream drop, a reload's restarted objects, take one slot together instead of one each. An `ack`
+  inside the turn does not send them early (round 4, Astra: it split them into two `bound`s): a turn's rebindings wait
+  for its end.

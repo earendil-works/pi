@@ -117,8 +117,16 @@ export class ProviderSide implements EventSender {
 	readonly #answering = new Set<Hold>();
 	/** The end of a turn that bound holds for the first time (`#sendAnswers`): one function, no closure per turn. */
 	readonly #answerTurn = (): void => this.#sendAnswers();
-	/** The end of a turn that rebound holds (`#slotFreed`): their one `bound` goes when a slot is free. */
-	readonly #rebindTurn = (): void => this.#slotFreed();
+	/**
+	 * Whether a turn's rebindings wait for their turn's end: until then no freed slot sends them (an `ack` in the same
+	 * turn would split them), so every rebinding of the turn goes in one `bound`.
+	 */
+	#rebindPending = false;
+	/** The end of a turn that rebound holds: their one `bound` goes when a slot is free (`#slotFreed`). */
+	readonly #rebindTurn = (): void => {
+		this.#rebindPending = false;
+		this.#slotFreed();
+	};
 	/** The waiting rebindings take the next slot: the last one went to waiting state while they waited. */
 	#bindingTurn = false;
 	/** Set once a hold of this origin is relayed. */
@@ -474,7 +482,10 @@ export class ProviderSide implements EventSender {
 	 * free (taking turns with waiting state), else at the next slot with every rebinding waiting then.
 	 */
 	rebind(hold: Hold): void {
-		if (this.#binding.size === 0) queueMicrotask(this.#rebindTurn);
+		if (!this.#rebindPending) {
+			this.#rebindPending = true;
+			queueMicrotask(this.#rebindTurn);
+		}
 		this.#binding.add(hold);
 	}
 
@@ -844,7 +855,9 @@ export class ProviderSide implements EventSender {
 	#slotFreed(): void {
 		const context = this.link.context;
 		while (this.#inFlight < WINDOW) {
-			if (this.#binding.size > 0 && (this.#waiting.size === 0 || this.#bindingTurn)) {
+			// Rebindings of a turn not ended yet wait for it: more of that turn may still come.
+			const binding = this.#binding.size > 0 && !this.#rebindPending;
+			if (binding && (this.#waiting.size === 0 || this.#bindingTurn)) {
 				const holds = [...this.#binding];
 				this.#binding.clear();
 				this.#bindingTurn = false;

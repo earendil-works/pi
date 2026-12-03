@@ -2682,7 +2682,11 @@ describe("a hold's follows (ERNDL-1242)", () => {
 
 describe('fresh starts and the window (decision "Answers go past the window")', () => {
 	/** A hold of board `board` by a raw peer, with `follows` when given. */
-	const boardHold = (hold: number, board: string, follows?: { members: number[]; n: number }): Message => ({
+	const boardHold = (
+		hold: number,
+		board: string,
+		follows?: { members: number[]; n: number },
+	): Extract<Message, { kind: "hold" }> => ({
 		kind: "hold",
 		hold,
 		type: Board.name,
@@ -2762,8 +2766,7 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		const [a, b] = memoryLinkPair();
 		world.server.connect(a, { principal: { kind: "server" }, codec: testCodec() }, context);
 		const parent = new RawPeer(b, { ack: false });
-		const caller = { principal: { kind: "guest", session: "x" } };
-		const tabHold = { ...boardHold(0, "b", LIST), origin: 1, ...caller } as Message;
+		const tabHold = { ...boardHold(0, "b", LIST), origin: 1, principal: { kind: "guest", session: "x" } };
 		parent.send(tabHold);
 		// The first binding read the list for the hold's follows: its rows are in the bound.
 		expect((await parent.next("bound")).holds[0]!.members.map(({ member }) => member)).toContain(0);
@@ -2778,7 +2781,7 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		parent.send({ kind: "release", origin: 1, hold: 0 });
 		parent.send({ kind: "ping" });
 		await parent.next("pong");
-		parent.send({ ...tabHold, rebind: true } as Message);
+		parent.send({ ...tabHold, rebind: true });
 		const again = await parent.next("bound");
 		// The list had no rows for it at the rebinding: they start fresh later.
 		expect(again.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
@@ -2789,6 +2792,52 @@ describe('fresh starts and the window (decision "Answers go past the window")', 
 		expect((await parent.next("state")).holds[0]!.fresh).toEqual([{ member: 0, n: 1 }]);
 		await world.close();
 	});
+
+	it.each([
+		["before", true],
+		["after", false],
+	])(
+		"answers a follow newly naming the list %s a rebinding's snapshot: its first rows go without an ack (Astra's round-4 case)",
+		async (_when, before) => {
+			const world = await followedWorld();
+			const store = await world.server.get(Store, {}, context);
+			await store.add({ board: "b", id: 1, author: "ann" }, context);
+			// A relay playing the parent: its origin 1 is a tab that holds the board without its list, acking nothing.
+			const [a, b] = memoryLinkPair();
+			world.server.connect(a, { principal: { kind: "server" }, codec: testCodec() }, context);
+			const parent = new RawPeer(b, { ack: false });
+			const tabHold = { ...boardHold(0, "b"), origin: 1, principal: { kind: "guest", session: "x" } };
+			parent.send(tabHold);
+			await parent.next("bound");
+			// Another consumer keeps the board live without its list.
+			const [c, d] = memoryLinkPair();
+			world.server.accept(c, { principal: { kind: "guest", session: "x" }, codec: testCodec() }, context);
+			const other = new RawPeer(d);
+			other.send(boardHold(0, "b"));
+			await other.next("bound");
+			// Denied and admitted again: the relay's re-hold, a rebinding; the tab then follows the list for the first time.
+			parent.send({ kind: "release", origin: 1, hold: 0 });
+			parent.send({ kind: "ping" });
+			await parent.next("pong");
+			parent.send({ ...tabHold, rebind: true });
+			const follow = () => parent.send({ kind: "follow", origin: 1, hold: 0, members: [0], n: 1 });
+			if (before) follow();
+			const again = await parent.next("bound");
+			if (!before) follow();
+			expect(again.holds[0]!.members.map(({ member }) => member)).not.toContain(0);
+			await transported();
+			// Two in flight (the first bound, the rebinding): the follow's answer goes past them, once, by its set's number.
+			const fresh = () =>
+				parent.received.flatMap((message) =>
+					message.kind === "state" ? message.holds.flatMap(({ fresh }) => fresh) : [],
+				);
+			expect(fresh()).toEqual([{ member: 0, n: 1 }]);
+			parent.ack(1);
+			await transported();
+			expect(fresh()).toEqual([{ member: 0, n: 1 }]);
+			await world.close();
+		},
+	);
 
 	it("answers a hold that joins a live board with its list paused: the bound, then the list's first rows, past the full window", async () => {
 		const world = await followedWorld();

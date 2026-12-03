@@ -484,14 +484,16 @@ host.route(Session, {
     origin's waiting state, in one message with every hold of the origin that bound for the first time in that turn:
     a page's holds of objects live already arrive in one turn, a publication wakes several, an object going live binds
     all its holds of the origin. The rebindings of one turn share one `bound` too, a push: at the turn's end when a
-    slot is free, else at the next slot with every rebinding waiting then; rebindings and waiting state take turns when
-    both wait, so neither starves;
+    slot is free (an `ack` within the turn frees the slot but sends no rebinding of the turn: more may still come),
+    else at the next slot with every rebinding waiting then; rebindings and waiting state take turns when both wait, so
+    neither starves;
   - a hold whose object leaves `live` while its `bound` waits (for its turn's end or for a slot) goes back to pending
     (owner, 2026-10-24; built in slice 7b with the reload, which makes a live object leave `live`); so does a bound
     one, unbound (§7, §22);
   - **fresh starts:** a followed member's first value or failure after a binding or a follow (the entry that lists it
-    in `fresh`, §22) answers its consumer when its consumer asked for it: a `follow` newly naming it, or the hold's
-    first binding at which it had no value yet (a hold naming it that joined an object whose member was paused). Such
+    in `fresh`, §22) answers its consumer when its consumer asked for it: a `follow` newly naming it (whenever it
+    arrives: also while its hold waits to rebind, whose snapshot then takes the member), or the hold's first binding
+    at which it had no value yet (a hold naming it that joined an object whose member was paused). Such
     a fresh start goes at once in one `state` message with the origin's waiting state, past the window if it is full;
     one per newly followed member, when it is ready (a `follow` naming two members whose first values come in two
     batches is answered by two messages, so a ready member never waits for its sibling). A fresh start a rebinding
@@ -3855,8 +3857,7 @@ validation, no clone of snapshots or ops.
   (`hold.rebind`: a relay's re-hold, bound as a push), 4 since a `bound`'s `granted` indexed a version's ticks and
   given members, 3 since ERNDL-1242 (the `follow` message, `hold.follows`, a `state` entry's `fresh`), 2 since slice
   15 (owner, 2026-11-26: p2 is deployed, and a variant-era host must be refused at its `hello`, not fail at its first
-  `bound`). Every message or reason change, and a change of
-  what an index means, bumps it.
+  `bound`). Every message or reason change, and a change of what an index means, bumps it.
 - **One typed `Message`** (owner, 2026-10-22, "Wire protocol"): a pi-schema schema `MESSAGE`, a tagged union over
   `kind`, from which the protocol types derive; every decoded message is checked against it (compiled once) unless
   the link is trusted (section 3). Kinds:
