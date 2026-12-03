@@ -1,8 +1,9 @@
 // The session frame (ERNDL-1278, target §20): the main area for a session inside the coding app: its header (name,
 // status mark, gear, the contributed header items), then the transcript and the composer the coding app's registry
 // picks (`frameParts`; the composer's pickers set the model), the transcript's `onShown` marking the session read. A
-// reader who may write (Send) quotes an answer into the composer (`onQuote` to the composer's handle); one who may not
-// gets no Quote. Archived or gone for the reader, it is "Not available" in place, the address kept.
+// reader who may write (Send) gets the composer and quotes an answer into it (`onQuote` to the composer's handle); one
+// who may not gets neither, whatever composer the registry picked. Archived or gone for the reader, it is "Not
+// available" in place, the address kept.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import { MAIN_CONVERSATION, TranscriptFeed, withTicks } from "@earendil-works/p4/v1";
@@ -45,7 +46,7 @@ export function SessionFrame({ session }: { readonly session: string }) {
 				onShown={onShown}
 				session={session}
 			/>
-			<Composer conversation={MAIN_CONVERSATION} ref={composer} session={session} />
+			{writes ? <Composer conversation={MAIN_CONVERSATION} ref={composer} session={session} /> : null}
 		</div>
 	);
 }

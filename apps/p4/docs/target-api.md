@@ -2879,15 +2879,15 @@ session frame.
   kinds implementing `ModelProviderV1`; it goes once a provider reaches the reader.
 - **The session frame:** a header (☰ on a phone, the session's status mark and name from its `info`, the gear, the
   contributed header items), then the transcript and the composer (its footer has the model and thinking pickers,
-  section 18). Which transcript and composer it uses, and what the header adds, come from the coding app's own registry
-  (in `/v1/web`, so any plugin contributes):
+  section 18). Only a reader with Send on the conversation gets the composer, whichever the registry picked, and the
+  transcript's `onQuote`, which quotes an answer into it through its handle (`ref`). Which transcript and composer it
+  uses, and what the header adds, come from the coding app's own registry (in `/v1/web`, so any plugin contributes):
 
   ```ts
   // coding/contract.web.ts: page-only (its entries carry components)
   export type CodingSessionPart =
     | { readonly slot: "transcript"; readonly id: string; readonly Transcript: ComponentType<TranscriptProps> }
-    | { readonly slot: "composer"; readonly id: string;
-        readonly Composer: ComponentType<{ readonly session: string; readonly conversation: ConversationKey }> }
+    | { readonly slot: "composer"; readonly id: string; readonly Composer: ComponentType<SessionComposerProps> }
     | { readonly slot: "header"; readonly id: string; readonly Item: ComponentType<{ readonly session: string }> };
   export const CodingSessionParts = defineRegistry<readonly CodingSessionPart[], readonly CodingSessionPart[]>(
     "coding.session-parts", { version: 1 });

@@ -3,7 +3,7 @@
 // the default, a second plugin's is unused, header items from both in plugin order; marking read: the frame writes the
 // reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a lower one refused by the
 // mark's rise rule taken as done (no error); an answer's Quote goes into the frame's composer for a reader who may
-// write, and there is none for one who may not.
+// write, and a reader who may not gets no Quote and no composer of any kind (a contributed one included).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,6 +25,8 @@ import { codingWorld } from "./world.ts";
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
 /** A test plugin that writes a finished answer into a session's main conversation. */
 const ANSWER = "test/plugins/transcript-answer";
+/** A test plugin whose contributed composer only marks that it is mounted. */
+const COMPOSER = "test/plugins/coding-composer";
 
 describe("the session frame", { skip: BROWSER_SKIP }, () => {
 	it("draws the header, and the registry's parts by its rule (desktop)", async () => {
@@ -176,6 +178,32 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
+		}
+	});
+
+	// Astra, rebase delta: the frame mounted a contributed composer for a reader without Send.
+	it("mounts no composer of any kind without Send, a contributed one included (desktop)", async () => {
+		for (const role of ["guest", "owner"] as const) {
+			const w = await codingWorld(DESKTOP, "light", role, [ANSWER, COMPOSER]);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+				await w.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer(
+							{ text: "A finished answer." },
+							ctx,
+						),
+					context,
+				);
+				await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-answer]") !== null`);
+				if (role === "owner") await browser.wait(`document.querySelector("[data-test-composer]") !== null`);
+				else assert.equal(await browser.evaluate(`document.querySelector("[data-test-composer]") === null`), true);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
 		}
 	});
 });
