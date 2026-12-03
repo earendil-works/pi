@@ -140,10 +140,10 @@ function LastApply({ record }: { readonly record: ApplyRecord | null }) {
 							<Text>
 								{host.host} ·{" "}
 								{host.kind === "reloaded"
-									? t("reloaded")
+									? t("hostReloaded")
 									: host.kind === "stopped"
-										? t("stopped")
-										: t("failed")}
+										? t("hostStopped")
+										: t("hostFailed")}
 							</Text>
 							{host.kind === "reloaded" ? (
 								host.failed.map(({ plugin, lines }) => <Lines key={plugin} title={plugin} lines={lines} />)

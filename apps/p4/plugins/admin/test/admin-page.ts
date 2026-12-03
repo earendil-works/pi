@@ -6,7 +6,13 @@
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { type Ctx, BACKGROUND_CONTEXT as context, NotesKind, type P4Principal, type Source } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	NotesKind,
+	type P4Principal,
+	type Source,
+} from "@earendil-works/p4/v1";
 import { DESKTOP, type OpenedPage, openPage, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { type StoreWrites, storeWrites } from "../../things/test/page-world.ts";
@@ -58,7 +64,11 @@ export async function adminPage(
 	try {
 		// `as` made it: openPage signs the page in as whom `as` answered.
 		const made = world!;
-		await fn(page, made, storeWrites(page, { workspace: made.pi, party: { kind: "person", person: made.person.anna } }));
+		await fn(
+			page,
+			made,
+			storeWrites(page, { workspace: made.pi, party: { kind: "person", person: made.person.anna } }),
+		);
 		if (shot !== undefined) await page.browser.screenshot(join(SHOTS, `admin-${shot}.png`));
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);
@@ -113,9 +123,10 @@ export function gone(page: OpenedPage, selector: string): Promise<boolean> {
 	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}) === null`);
 }
 
-/** Clicks the element `selector` matches (a click event on the element itself). */
-export function press(page: OpenedPage, selector: string): Promise<void> {
-	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+/** Clicks the element `selector` matches once it shows (a click event on the element itself). */
+export async function press(page: OpenedPage, selector: string): Promise<void> {
+	await shows(page, selector);
+	await page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
 }
 
 /** The page's address now: its path and query. */

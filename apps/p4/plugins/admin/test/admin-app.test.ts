@@ -48,7 +48,10 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 				await shows(page, `[data-admin-node='${world.deploy}']`);
 				for (const inert of [world.pi, world.coding, world.p3])
 					await shows(page, `[data-admin-inert][data-admin-node='${inert}']`);
-				assert.equal(await page.browser.evaluate(`document.querySelector("[data-admin-node='${world.family}']")`), null);
+				assert.equal(
+					await page.browser.evaluate(`document.querySelector("[data-admin-node='${world.family}']")`),
+					null,
+				);
 			},
 			"guest-desktop",
 		);

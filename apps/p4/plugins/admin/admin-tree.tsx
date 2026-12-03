@@ -580,7 +580,7 @@ function ThingNode({
 				)}
 				{row.hidden ? (
 					<Chip.Root data-admin-hidden="" density="compact" variant="soft">
-						<Chip.Label>{t("hidden")}</Chip.Label>
+						<Chip.Label>{t("hiddenMark")}</Chip.Label>
 					</Chip.Root>
 				) : null}
 				{row.from === null ? null : <FromLabel from={row.from} />}

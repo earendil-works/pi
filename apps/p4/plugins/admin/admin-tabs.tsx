@@ -11,21 +11,14 @@
 
 import { Button, EmptyState, Menu, SegmentedControl, Stack } from "@earendil-works/elanor-react";
 import {
-	activatePane,
 	closePanes,
 	ExpandMoreIcon,
-	groupOf,
 	HostedView,
-	keepPanes,
 	LockIcon,
 	type OnPiece,
-	openPane,
 	type Pane,
 	PaneLayout,
 	type PaneNode,
-	panesOf,
-	paneTree,
-	parsePaneTree,
 	Settings,
 	type Target,
 	TopBarSlot,
@@ -42,30 +35,19 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import styles from "./admin.module.css";
+import {
+	type AdminGrid,
+	EMPTY,
+	type FocusedTab,
+	parseGrid,
+	SETTINGS,
+	sameFace,
+	storedFace,
+	withFocused,
+} from "./admin-grid.ts";
 import { type AdminPiece, keyText, type TabFace, type TabKey, tabOf } from "./admin-route.ts";
 import { messages } from "./messages.ts";
 import { PluginsTab } from "./plugins-tab.tsx";
-
-/**
- * A tab's stored state: whether it shows its Settings face, and its last view face (the view's id, `undefined` until
- * one was resolved, and that view's piece), so a switch back to View restores it.
- */
-export type TabState = {
-	readonly settings: boolean;
-	readonly view: string | undefined;
-	readonly piece: readonly string[];
-};
-
-/** Super Admin's stored grid: the pane tree, and each tab's state by its key's text. */
-export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Record<string, TabState>> };
-
-/** The focused tab as the address names it: its key, its face (`undefined` until resolved) and its view's piece. */
-export type FocusedTab = {
-	readonly key: string;
-	readonly tab: TabKey;
-	readonly face: TabFace | undefined;
-	readonly piece: readonly string[];
-};
 
 /** Super Admin's tabs over its stored grid and its route (see `useAdminTabs`). */
 export type AdminTabs = {
@@ -455,86 +437,4 @@ function Empty({ text }: { readonly text: ReactNode }) {
 			</EmptyState.Body>
 		</EmptyState.Root>
 	);
-}
-
-/** The Settings face. */
-const SETTINGS: TabFace = { kind: "settings" };
-
-/** An empty grid: one group with no tabs. */
-const EMPTY: AdminGrid = { tree: paneTree([]), tabs: {} };
-
-/** A stored tab's face and piece: Settings, its last view with that view's piece, or unresolved. */
-function storedFace(state: TabState): { readonly face: TabFace | undefined; readonly piece: readonly string[] } {
-	if (state.settings) return { face: SETTINGS, piece: [] };
-	return state.view === undefined
-		? { face: undefined, piece: [] }
-		: { face: { kind: "view", view: state.view }, piece: state.piece };
-}
-
-/** Whether two faces are the same, field by field. */
-function sameFace(a: TabFace | undefined, b: TabFace | undefined): boolean {
-	if (a === undefined || b === undefined) return a === b;
-	return a.kind === "settings" ? b.kind === "settings" : b.kind === "view" && a.view === b.view;
-}
-
-/** Whether two piece lists are the same, segment by segment. */
-function samePiece(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((segment, at) => segment === b[at]);
-}
-
-/**
- * `grid` with the focused tab in it, active in its group, its state the address's (an unresolved face keeps what was
- * stored); `grid` itself when nothing changes, so the stored grid is written only on a change.
- */
-function withFocused(grid: AdminGrid, focused: FocusedTab): AdminGrid {
-	const old = grid.tabs[focused.key];
-	const state: TabState =
-		focused.face === undefined
-			? (old ?? { settings: false, view: undefined, piece: [] })
-			: focused.face.kind === "settings"
-				? { settings: true, view: old?.view, piece: old?.piece ?? [] }
-				: { settings: false, view: focused.face.view, piece: focused.piece };
-	const group = groupOf(grid.tree, focused.key);
-	// A new tab goes into the first group (the layout's `openPane` with no anchor).
-	const tree =
-		group === undefined
-			? openPane(grid.tree, focused.key, "")
-			: group.active === focused.key
-				? grid.tree
-				: activatePane(grid.tree, focused.key);
-	const same =
-		old !== undefined &&
-		old.settings === state.settings &&
-		old.view === state.view &&
-		samePiece(old.piece, state.piece);
-	if (tree === grid.tree && same) return grid;
-	return { tree, tabs: { ...grid.tabs, [focused.key]: state } };
-}
-
-/**
- * A stored grid read back (a trust boundary: storage holds whatever any version wrote): its tree, and each tab whose
- * key is a tab's with a state of the right shape; only tabs both name are kept.
- */
-export function parseGrid(value: unknown): AdminGrid | undefined {
-	if (typeof value !== "object" || value === null) return undefined;
-	const { tree, tabs } = value as Record<string, unknown>;
-	const parsed = parsePaneTree(tree);
-	if (parsed === undefined || typeof tabs !== "object" || tabs === null) return undefined;
-	const states: Record<string, TabState> = {};
-	for (const [key, state] of Object.entries(tabs)) {
-		const read = stateOf(state);
-		if (tabOf(key) !== undefined && read !== undefined) states[key] = read;
-	}
-	const kept = keepPanes(parsed, (key) => Object.hasOwn(states, key)) ?? paneTree([]);
-	const panes = new Set(panesOf(kept));
-	return { tree: kept, tabs: Object.fromEntries(Object.entries(states).filter(([key]) => panes.has(key))) };
-}
-
-/** A stored tab state, or `undefined` when it isn't one. */
-function stateOf(value: unknown): TabState | undefined {
-	if (typeof value !== "object" || value === null) return undefined;
-	const { settings, view, piece } = value as Record<string, unknown>;
-	if (typeof settings !== "boolean" || !(view === undefined || typeof view === "string")) return undefined;
-	if (!Array.isArray(piece) || !piece.every((segment) => typeof segment === "string")) return undefined;
-	return { settings, view, piece };
 }
