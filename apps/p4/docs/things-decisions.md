@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 209, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 210, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1185,7 +1185,8 @@ problem and recommendation.
        (`HarnessPlugins`) installed at open, each kind's extension under the kind's name, replaced in place, a new kind
        appended, never reordered; one owner per name, departures before arrivals; a refused install leaves its kind
        out, reported. A part's effect runs once per part function, after its extension is installed and before work
-       resumes; its new tasks wait for it.
+       resumes; its new tasks wait for it. Amended by 210 (with ERNDL-1360): image fitting moves back to the end
+       whenever an extension is appended, and a kind's part gives hooks while a thing of the kind is held.
      - **Readiness:** a resume and a submit wait, within one bound of 10 s, for the holding's first value applied,
        every give's `ready` and running effect, and the settings applied; past the bound they go on, reported. A
        give's `ready` is called once, in a context that ends with the give, and every caller's wait is its own (a
@@ -1665,9 +1666,9 @@ builds it.
      `SessionInbox`, re-checks on wake, "waiting for approval" in a session's run state).
      - **A plugin's harness part does it:** a `beforeTool` hook passes, blocks or parks a call (Durable's `sleep` on a
        signal, asked again on every wake); how the question reaches a person, who may answer and how the answer
-       reaches the parked task are the plugin's. Today the hook comes from an always-installed extension
-       (`HarnessPlugins`); a kind's part gets hooks with [ERNDL-1360 p4: a kind's worker part gives Durable
-       hooks](https://linear.app/earendil/issue/ERNDL-1360). Policies (once their own design) are hooks the same way.
+       reaches the parked task are the plugin's. The hook comes from an always-installed extension (`HarnessPlugins`) or
+       from a kind's part, applied only while a thing of the kind is held (210). Policies (once their own design) are
+       hooks the same way.
      - **No waiting state:** nothing in the base tells a person's yes apart from any other sleep, so `RunState` has no
        `waiting`, a session's summary no `waiting` run, its status marks no "waiting for approval", and a session sets
        the World's attention `"needs-you"` nowhere; the World keeps the value until a design gives it a producer.
@@ -2012,3 +2013,26 @@ builds it.
        back to the sent value. Rejected: clearing by value.
      - **The nearest defaults from the things list:** the session's `making` reads the server's `ThingsList` of the
        defaults kind at the parent, its last row not hidden there the nearest (201).
+
+## A kind's hooks (ERNDL-1360, 2026-12-03)
+
+210. DECIDED (Mario, 2026-12-03: "build hooks now"; the main session on the plan of [ERNDL-1360 A kind's worker part
+     gives Durable hooks](https://linear.app/earendil/issue/ERNDL-1360)): **a kind's harness part gives Durable hooks,
+     applied only while a thing of the kind is held.** Amends 180's "never reordered".
+     - **Only while held:** `HarnessPart.hooks` goes into the kind's own extension while the part's held list is not
+       empty; a part called with none installs none (the kind's extension stays for its namespace and tasks). An
+       interface-wide part the same over its held list. Why: the rule is the reason hooks belong in a part, kept in one
+       place; a part that forgot the check would gate every session.
+     - **Compared by identity** like the part's tools and tasks: the same hook objects given again install nothing; a
+       let go, a reload and a removed part replace or uninstall the extension as for every other field.
+     - **What Durable gives:** each task phase resolves its hooks once, from its registry snapshot, so a give applies
+       from the next phase; every install or removal wakes the calls parked at their gates, so a call parked by a kind's
+       gate runs once the kind's last thing is let go.
+     - **Order:** code mode, the `HarnessPlugins` extensions, the kinds by first install (a kind given again keeps its
+       place), and image fitting last: the harness moves `fit-images` back to the end in the same step whenever an
+       extension is appended (it has no tools or sections, so the prompt doesn't change), so it fits what every other
+       `afterTool` hook returns. A kind's argument rewrite thus runs after an always-installed gate saw the arguments;
+       nothing reorders extensions beyond that.
+     Rejected: each part checking for its own held things (as for tools); leaving image fitting before extensions
+     appended later (a kind's or a late plugin's `afterTool` image stored unfitted); reordering kinds before the
+     always-installed extensions.

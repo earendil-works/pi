@@ -25,7 +25,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [workspaces below, and home's roots](#i-want-the-workspaces-below-or-the-readers-topmost-ones) ·
   [one thing by id](#i-want-one-thing-by-id)
 - The agent: [a tool for a kind](#i-want-an-agent-tool-for-my-kind) ·
-  [a prompt section](#i-want-to-put-text-in-the-agents-prompt)
+  [a prompt section](#i-want-to-put-text-in-the-agents-prompt) ·
+  [a hook while held](#i-want-a-hook-while-my-kind-is-held-a-gate)
 - The page: [a thing's view and its piece of the address](#i-want-a-view-for-my-kind-and-its-piece-of-the-address) ·
   [a workspace view](#i-want-a-view-for-a-workspace) · [a global app (home)](#i-want-a-global-app-home) ·
   [phone and desktop](#i-want-it-right-on-a-phone-and-a-desktop) · [a sheet and Back](#i-want-a-sheet-that-back-closes) ·
@@ -50,8 +51,6 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
 - [ERNDL-1267 p4: transcript reimplemented](https://linear.app/earendil/issue/ERNDL-1267): a tool card.
 - [ERNDL-1280 p4: Requests: thing_request and the inbox](https://linear.app/earendil/issue/ERNDL-1280): asking a person
   for a thing.
-- [ERNDL-1360 p4: a kind's worker part gives Durable hooks](https://linear.app/earendil/issue/ERNDL-1360): a hook on a
-  kind's part (an approval gate, a policy).
 - [ERNDL-1283 p4: Preferences](https://linear.app/earendil/issue/ERNDL-1283): a preference.
 
 ---
@@ -1252,6 +1251,7 @@ export default defineFacet((_host, self) => {
     return {
       namespace: { name: "tally", description: "Tallies: numbers people count up, with goals." },
       tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
+      hooks: BIG_COUNTS,                                   // made once: the same objects install nothing
       prompt: {
         key: "tallies",
         render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
@@ -1279,6 +1279,23 @@ function tallyAdd(things: readonly Tally[]) {
     },
   });
 }
+
+/** A person's answer to a big count: whatever shows the question signals the parked call's task with it. */
+export const BigCount = defineSignal({ name: "tally.big-count", version: 1, schema: obj({ allow: bool() }) });
+
+/** The gate, made once: a `tally_add` of more than 100 waits for a yes, asked again on every wake. */
+const BIG_COUNTS = [
+  hook(ToolTask, {
+    beforeTool: async (call, api, context) => {
+      if (call.name !== "tally_add" || Number(call.arguments.by) <= 100) return undefined;
+      const key = `${call.arguments.tally}:${call.arguments.by}`;  // other arguments, another question
+      const answer = await api.readSignal(BigCount, key, context);
+      if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } };   // parked
+      if (answer.kind === "value" && answer.value.allow) return undefined;
+      return { block: "tally: the count was not approved" };
+    },
+  }),
+];
 ```
 
 - Check for nothing held first: `if (things.length === 0) return {};`.
@@ -1309,6 +1326,78 @@ contribution tick (instructions' Use) is an ordinary tick whose holders' text th
 
 See: target [§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode); tutorial
 [ch08](tutorial/08-contributions.md).
+
+### I want a hook while my kind is held (a gate)
+
+A part's `hooks` are Durable hooks, in the kind's extension while a thing of the kind is held: a part called with none
+installs none. A `beforeTool` hook passes a call (`undefined`), blocks it (`{ block }`) or parks it
+(`{ sleep: { signals } }`) until an answer comes; every wake runs it again from the top.
+
+```ts
+// tally/worker.ts
+      tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
+      hooks: BIG_COUNTS,                                   // made once: the same objects install nothing
+```
+```ts
+// tally/worker.ts
+/** A person's answer to a big count: whatever shows the question signals the parked call's task with it. */
+export const BigCount = defineSignal({ name: "tally.big-count", version: 1, schema: obj({ allow: bool() }) });
+
+/** The gate, made once: a `tally_add` of more than 100 waits for a yes, asked again on every wake. */
+const BIG_COUNTS = [
+  hook(ToolTask, {
+    beforeTool: async (call, api, context) => {
+      if (call.name !== "tally_add" || Number(call.arguments.by) <= 100) return undefined;
+      const key = `${call.arguments.tally}:${call.arguments.by}`;  // other arguments, another question
+      const answer = await api.readSignal(BigCount, key, context);
+      if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } };   // parked
+      if (answer.kind === "value" && answer.value.allow) return undefined;
+      return { block: "tally: the count was not approved" };
+    },
+  }),
+];
+```
+
+- Make the hooks once (in the module, or per session): the same objects given again install nothing.
+- Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
+  answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
+- A part's hooks run after the always-installed ones (`HarnessPlugins`), the kinds by first install; image fitting
+  runs last, so an image your `afterTool` returns is fitted.
+- Let go, the gate is gone: a call it parked wakes and runs without it.
+
+Test it: a hook is a function; call its `beforeTool` with the answer it reads.
+
+```ts
+// tally/test/worker.test.ts
+  it("gives the big-count gate while a tally is held: it parks a big count until a person answers", async () => {
+    const tally = await k.thingIn(s1, "Laps");
+    await k.giving({ session: "s1", workspace: s1 }, [tally], async (part) => {
+      const { beforeTool } = part.hooks![0]!.handlers as Pick<ToolHooks, "beforeTool">;
+      const call = (by: number): ToolHookCall => ({
+        type: "toolCall",
+        id: "c1",
+        name: "tally_add",
+        arguments: { tally, by },
+      });
+      // The hook reads only the answer under its key.
+      const answered = (state: SignalState<{ allow: boolean }> | undefined) =>
+        ({ readSignal: async () => state }) as unknown as HookApi;
+      assert.equal(await beforeTool(call(2), answered(undefined), context), undefined);
+      assert.deepEqual(await beforeTool(call(500), answered(undefined), context), {
+        sleep: { signals: [BigCount.key(`${tally}:500`)] },
+      });
+      const yes = { kind: "value", value: { allow: true } } as SignalState<{ allow: boolean }>;
+      const no = { kind: "value", value: { allow: false } } as SignalState<{ allow: boolean }>;
+      assert.equal(await beforeTool(call(500), answered(yes), context), undefined);
+      assert.deepEqual(await beforeTool(call(500), answered(no), context), {
+        block: "tally: the count was not approved",
+      });
+    });
+  });
+```
+
+See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks); tutorial
+[ch14](tutorial/14-approvals-and-more.md).
 
 ---
 
@@ -1683,6 +1772,32 @@ describe("the tally part", () => {
     await k.giving({ session: "s1", workspace: s1 }, [tally], async (part) => {
       await k.tick(s1, tally, AGENT, "write", false);
       await refused(runTool(part, "tally_add", { tally, by: 1 }, context));
+    });
+  });
+
+  it("gives the big-count gate while a tally is held: it parks a big count until a person answers", async () => {
+    const tally = await k.thingIn(s1, "Laps");
+    await k.giving({ session: "s1", workspace: s1 }, [tally], async (part) => {
+      const { beforeTool } = part.hooks![0]!.handlers as Pick<ToolHooks, "beforeTool">;
+      const call = (by: number): ToolHookCall => ({
+        type: "toolCall",
+        id: "c1",
+        name: "tally_add",
+        arguments: { tally, by },
+      });
+      // The hook reads only the answer under its key.
+      const answered = (state: SignalState<{ allow: boolean }> | undefined) =>
+        ({ readSignal: async () => state }) as unknown as HookApi;
+      assert.equal(await beforeTool(call(2), answered(undefined), context), undefined);
+      assert.deepEqual(await beforeTool(call(500), answered(undefined), context), {
+        sleep: { signals: [BigCount.key(`${tally}:500`)] },
+      });
+      const yes = { kind: "value", value: { allow: true } } as SignalState<{ allow: boolean }>;
+      const no = { kind: "value", value: { allow: false } } as SignalState<{ allow: boolean }>;
+      assert.equal(await beforeTool(call(500), answered(yes), context), undefined);
+      assert.deepEqual(await beforeTool(call(500), answered(no), context), {
+        block: "tally: the count was not approved",
+      });
     });
   });
 });

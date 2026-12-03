@@ -48,10 +48,9 @@ call, and the wait may take hours, through worker restarts. **Example:** in Depl
 bash command before it runs, but the agent still needs bash. **Rule:** p4's base has no approvals machinery. A plugin
 that wants approvals (or a policy that blocks some calls outright) gives the harness a Durable hook: `beforeTool` sees
 each call and passes it, blocks it, or parks it with `sleep` until an answer arrives as a Durable signal. How the
-question reaches a person, and who may answer, are the plugin's. Today the hook comes from an always-installed
-extension (`HarnessPlugins`, in every conversation of every session); a kind's part gets `hooks` with
-[ERNDL-1360 p4: a kind's worker part gives Durable hooks](https://linear.app/earendil/issue/ERNDL-1360) (planned), so
-a hook applies only while a thing of the kind is held.
+question reaches a person, and who may answer, are the plugin's. The hook comes from an always-installed extension
+(`HarnessPlugins`, in every conversation of every session) or from a kind's part (`hooks`), applied only while a thing
+of the kind is held.
 
 ### The code: a gate on bash
 
@@ -76,6 +75,11 @@ export default defineFacet((_host, self) => {
 });
 ```
 
+- **As a kind's part:** the same `hook(...)` array, made once, given as `hooks` by the part of a deploy kind,
+  `thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks: APPROVALS }))`, gates only while
+  the agent holds a deploy target; letting the last one go wakes its parked calls, which then run without the gate.
+- **Order:** hooks run in extension order: the always-installed extensions, then the kinds by first install. A kind's
+  hook that rewrites the arguments runs after an always-installed gate saw them.
 - **Every wake asks again:** the answer, an extension installed or removed, and a reopened harness wake the call, and
   its `beforeTool` hooks run again from the top. Keyed by the arguments, a yes never applies to another command.
 - **The plugin delivers the answer:** whatever shows Leo the question hands his answer to the parked task with
@@ -283,7 +287,7 @@ imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promis
 |---|---|
 | `hook(ToolTask, { beforeTool })` | a call passed (`undefined`), blocked (`{ block }`) or parked (`{ sleep: { signals } }`): Durable's |
 | `defineSignal`, `api.readSignal` | the answer a parked call waits for, read on every wake |
-| `HarnessPlugins` | an extension in every conversation; a kind's part gets `hooks` with ERNDL-1360 (planned) |
+| `HarnessPlugins`; a part's `hooks` | an extension in every conversation; a kind's hooks, only while a thing of it is held |
 | `definePreference(key, { version, schema, default, migrate? })` | a per-person value, declared in shared code |
 | `Preferences` | the server registry; writes are checked against the schema |
 | `preferenceView(self, { preference, title, View })` | a part in `/me` → Preferences |

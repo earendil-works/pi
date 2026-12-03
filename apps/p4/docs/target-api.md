@@ -533,9 +533,10 @@ export default defineFacet((_host, self) => {
   kinds with many actions (`terminal`, `subagent`). Tools take ids from `_list`, so descriptions stay fixed text.
 - **Tasks are always installed,** with or without tools now: stored work survives a withhold.
 - **Images are fitted before they are stored:** the harness installs Durable's `fit-images` in every conversation,
-  after every part and `HarnessPlugins` extension, with the worker's one image processor (`WorkerRuntime.images`), so a
-  tool result's image (a part's tool, code mode's, an always-installed hook's) is fitted to the conversation model's
-  limits whichever tool returned it.
+  after every part and `HarnessPlugins` extension (moved back to the end whenever one is appended), with the worker's
+  one image processor (`WorkerRuntime.images`), so a tool result's image (a part's tool, code mode's, a part's or an
+  always-installed extension's `afterTool` hook) is fitted to the conversation model's limits whichever tool returned
+  it.
 - **Events on the worker:** `await ref.voted.on(listener, ctx)` listens until `ctx` is aborted (a part's own
   `again`, or a tool waiting for a vote with a bound).
 
@@ -546,7 +547,7 @@ What a part may return (all optional):
 | `namespace` | the part's code-mode namespace |
 | `tools` | tools (`defineTool`), each with `direct?`, `scope?: "main"`, and `structuredOutputSchema` unless direct (code mode, below) |
 | `prompt` | prompt sections (`PromptSection` or an array: Durable's `{ key, render }`, rendered at each request) |
-| `hooks` | Durable hooks (`beforeTool`, ...), applied while the kind's extension is installed: approvals and policies, section 12 (ERNDL-1360, planned) |
+| `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`, ...), in the kind's extension only while a thing of the kind is held (a part called with none installs none), compared by identity like the tools: approvals and policies, section 12 |
 | `tasks` *(reference)* | Durable task definitions, always installed |
 | `effect(h: HarnessEffects, ctx)` *(reference)* | runs once after install, before work resumes and before the part's new tasks are installed; `h` commits and reads, never submits or waits. Real use: moving a plugin's stored data once (the subagents plugin's stored subagents after its rename) |
 | `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: an MCP server's tool list, a skills folder's files. Written with `againWhen` (below), never by hand |
@@ -2002,10 +2003,9 @@ keeps the tool for every other call. Example: Leo wants to see each risky `bash`
 and say yes or no from his phone, even an hour later. **Rule:** the base has no approvals machinery. A plugin that wants
 approvals, or a policy, gives the harness Durable hooks: `beforeTool` sees each call and passes it, blocks it, or parks
 it (`sleep`) until an answer comes, and the plugin brings its own way of asking a person and handing the answer back,
-for example a Durable signal the parked call sleeps on. Today such hooks come from an always-installed extension
-(`HarnessPlugins`, in every conversation of every session); a kind's part gets `hooks` with [ERNDL-1360 p4: a kind's
-worker part gives Durable hooks](https://linear.app/earendil/issue/ERNDL-1360) (planned), so a hook applies only while
-a thing of the kind is held.
+for example a Durable signal the parked call sleeps on. The hooks come from a kind's part (`hooks`, section 6), applied
+only while a thing of the kind is held, or from an always-installed extension (`HarnessPlugins`), in every conversation
+of every session.
 
 ```ts
 // approvals/worker.ts: a plugin's gate on risky bash calls (Durable's README, "Gates before a tool runs")
@@ -2022,6 +2022,23 @@ self.contribute(HarnessPlugins, [defineExtension({ name: "approvals", hooks: [ho
 })] })]);
 ```
 
+The same gate as a kind's part applies only while the agent holds a deploy target: `APPROVALS` is the `hook(ToolTask,
+{ beforeTool })` array above, built once, so a part given again with the same objects installs nothing.
+
+```ts
+// deploy/worker.ts: the gate while a deploy target is held
+thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks: APPROVALS }));
+```
+
+- **Only while held:** a part called with no thing of its kind installs none of its hooks. A call parked by a kind's
+  gate is woken when the kind's last thing is let go (every install or removal wakes parked calls) and runs its
+  remaining `beforeTool` hooks without that gate: letting go of the deploy target lets its parked commands run.
+- **Order:** hooks run in extension order: code mode, the `HarnessPlugins` extensions, then the kinds in the order they
+  were first installed (a kind given again keeps its place), image fitting last. A kind's hook that rewrites a call's
+  arguments runs after an always-installed gate saw them, so such a pair can run arguments nobody approved; nothing
+  reorders extensions.
+- **A throwing hook** is reported naming its extension (the kind's name); a throwing `beforeTool` blocks the call with
+  its text, any other is skipped.
 - **Every wake asks again:** an answer, an extension installed or removed, and a reopened harness wake a parked call,
   and its `beforeTool` hooks run again from the top, so a gate keys its question by the arguments (a yes never applies
   to another command) and keeps its side effects idempotent.
@@ -3885,7 +3902,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `defineThing` with `settings`, `defineWorkspace` | `defineThing` without settings, with `implements` (`defineInterface`); `defineWorkspace` declares a workspace kind, its workspaces in `things.workspaces`, not `things.things` |
 | `serveThing` + a separate store object | `thingServer` + the plugin's store object (the store stays); members a tick gives as builders |
 | `ThingParts`, `Views`, `PluginTitles`, `MeSections` contributions | `thingPage`, `workspacePage`, `interfaceHeading`, `interfaceViews`, `pluginTitle`, `personView`, `groupView`, `preferenceView` |
-| `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace` (and `hooks` with ERNDL-1360, planned) |
+| `thingHarnessPart` + `ThingHarnessParts` | `thingHarness`, with `namespace` and `hooks` |
 | no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (a workspace's `renameWorkspace`, `setWorkspaceView`) |
 | `@open`, the Access column, `noAccessForAll` | gone: at least one tick lets in; workspaces let in by presence; each kind gives people the tick that means something (machines Use, logins Manage) |

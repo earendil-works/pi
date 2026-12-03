@@ -6,7 +6,7 @@ You know the chapters and need one item fast: its host, its shape, and the chapt
 whole API in one place, by host, each item with the chapter that introduces it. Nothing here is new. Items marked \* no
 chapter teaches; they are listed so the tables are complete, and the target API describes them. The source of truth is
 the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi
-repository (`apps/p4/docs/`), with its decisions 1 to 209 in
+repository (`apps/p4/docs/`), with its decisions 1 to 210 in
 [`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section
 numbers below (§) are `target-api.md`'s. After the tables: what changes from main, the open points, the order the rework
 is built in, and a glossary. Rows marked "planned" name the item that builds them (the target API marks them the same
@@ -162,7 +162,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `thingHarness(self, Kind, (things, session) => part)` | a kind's harness part | [2](02-agents-use-it.md) |
 | part fields `namespace`, `tools`, `prompt`, `tasks`\*, `effect`\*, `again`; `againWhen(watchables, decides)` | tools, prompt sections, tasks, follow live state | [2](02-agents-use-it.md), [8](08-contributions.md) |
 | part fields `env`, `providers`, `ready` | a machine's environment, a login's providers | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
-| part field `hooks` (ERNDL-1360, planned); `HarnessPlugins` hooks today | approvals and policies: a `beforeTool` hook | [14](14-approvals-and-more.md) |
+| part field `hooks`; `HarnessPlugins` hooks | approvals and policies: a `beforeTool` hook, a part's only while a thing of its kind is held | [14](14-approvals-and-more.md) |
 | `HeldThing` (`thing`, `workspace`, `depth`, `kind`, `implements`, `ref`, `granted`), `InterfaceHeld` | one held thing, nearest last; as an interface-wide part gets it, its reference typed by the interface | [2](02-agents-use-it.md), [9](09-interfaces-machines.md) |
 | `HarnessSession` (`session`, `workspace`, `makes`, `make`, `hold`, `request`, `things`, `location`; `makes` and `make` after the holding, ERNDL-1419, planned), `makeAsAgent` (`AgentMake`) | the session, built once | [2](02-agents-use-it.md), [4](04-making-things.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineTool({ name, description, parameters, structuredOutputSchema, replay, direct?, scope?, execute })` | a tool; kind tools behind code mode, which must declare `structuredOutputSchema` (`str()` for text); a `direct` tool may leave it out | [2](02-agents-use-it.md), [11](11-sessions.md) |
