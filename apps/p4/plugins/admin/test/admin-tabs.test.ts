@@ -10,6 +10,12 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
+/**
+ * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
+ * `--test-timeout`), printing the expression it gave up on; inside the check's limit with the file's other cases.
+ */
+const CASE_MS = 90_000;
+
 /** The open tabs' pane ids, as the pane grid shows them. */
 const TABS = `[...document.querySelectorAll("[data-pane-tab]")].map((tab) => tab.dataset.paneTab)`;
 
@@ -152,29 +158,34 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("keeps a path's saved grid when Back returns to it: the record as stored (desktop)", async () => {
-		// Astra, ERNDL-1274 round 1, must 1: the grid's record was written over before it was read.
-		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			const path = `/w/${world.pi}/${world.family}`;
-			await page.open(`${path}?app=admin.app`);
-			await at(page, `${path}/-/w.${world.family}~settings?app=admin.app`);
-			await press(page, `[data-admin-node='${world.coding}']`);
-			await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
-			await press(page, `[data-crumb='${world.pi}']`);
-			await at(page, `/w/${world.pi}/-/w.${world.pi}~settings?app=admin.app`);
-			await page.browser.back();
-			await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
-			// The focused tab shown, its grid's record as written after that render (no wait on the outcome: asserted).
-			await shows(page, `[data-pane-tab='w.${world.coding}']`);
-			await page.browser.evaluate(PAINTED);
-			const record = `p4.grid.${world.person.anna}.admin.${world.family}`;
-			assert.deepEqual(
-				await page.browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(record)})).grid.tree.tabs`),
-				[`w.${world.family}`, `w.${world.coding}`],
-				"a path's grid kept as stored",
-			);
-		});
-	});
+	it(
+		"keeps a path's saved grid when Back returns to it: the record as stored (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 round 1, must 1: the grid's record was written over before it was read.
+			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+				const path = `/w/${world.pi}/${world.family}`;
+				await page.open(`${path}?app=admin.app`);
+				await at(page, `${path}/-/w.${world.family}~settings?app=admin.app`);
+				await press(page, `[data-admin-node='${world.coding}']`);
+				await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
+				await press(page, `[data-crumb='${world.pi}']`);
+				await at(page, `/w/${world.pi}/-/w.${world.pi}~settings?app=admin.app`);
+				await page.browser.back();
+				await at(page, `${path}/-/w.${world.coding}~settings?app=admin.app`);
+				await page.browser.wait(`${TABS}.length === 2`);
+				await page.browser.evaluate(PAINTED);
+				const record = `p4.grid.${world.person.anna}.admin.${world.family}`;
+				assert.deepEqual(
+					await page.browser.evaluate(
+						`JSON.parse(localStorage.getItem(${JSON.stringify(record)})).grid.tree.tabs`,
+					),
+					[`w.${world.family}`, `w.${world.coding}`],
+					"a path's grid kept as stored",
+				);
+			});
+		},
+	);
 
 	it("closes a tab a copied path address named, and it stays closed (desktop)", async () => {
 		// Astra, ERNDL-1274 round 1, must 3.

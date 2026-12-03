@@ -10,7 +10,13 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+
+/**
+ * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
+ * `--test-timeout`), printing the expression it gave up on; inside the check's limit with the file's other cases.
+ */
+const CASE_MS = 90_000;
 
 /** A user-root plugin offering the all-workspace view `wide-probe.wide` (test code), and the same plugin without it. */
 const WIDE = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
@@ -78,54 +84,58 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("replaces an asked view no longer offered with the one shown, in place (desktop)", async () => {
-		// Astra, ERNDL-1274 round 1, must 6; Opus should 1.
-		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			const base = `/-/t.${world.pi}.${world.recipes}`;
-			await page.open(`${base}~v.uninstalled.old?app=admin.app`);
-			await shows(page, "[data-admin-tab-view='notes.notes']");
-			await page.browser.evaluate(PAINTED);
-			assert.equal(await address(page), `${base}~v.notes.notes?app=admin.app`, "the face shown written in place");
-			const { urls } = await page.browser.history();
-			assert.ok(
-				urls.every((url) => !url.includes("uninstalled.old")),
-				urls.join("\n"),
-			);
-		});
-	});
+	it(
+		"replaces an asked view no longer offered with the one shown, in place (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 round 1, must 6; Opus should 1.
+			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+				const base = `/-/t.${world.pi}.${world.recipes}`;
+				await page.open(`${base}~v.uninstalled.old?app=admin.app`);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await at(page, `${base}~v.notes.notes?app=admin.app`);
+				const { urls } = await page.browser.history();
+				assert.ok(
+					urls.every((url) => !url.includes("uninstalled.old")),
+					urls.join("\n"),
+				);
+			});
+		},
+	);
 
-	it("corrects every unfocused tab whose view went away in a live apply, and their addresses (desktop)", async () => {
-		// Astra, ERNDL-1274 round 1 recheck, must 8: two unfocused tabs on a view a live apply removes.
-		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			const plugin = join(page.server.userRoot, "wide.web.tsx");
-			await mkdir(page.server.userRoot, { recursive: true });
-			await writeFile(plugin, WIDE);
-			await page.server.apply(context);
-			await page.open("/?app=admin.app");
-			for (const id of [world.family, world.coding]) {
-				// An all-workspace view comes before Settings in the order: the tab opens on it.
-				await press(page, `[data-admin-node='${id}']`);
-				await at(page, `/-/w.${id}~v.wide-probe.wide?app=admin.app`);
-			}
-			await press(page, "[data-admin-plugins-node]");
-			await shows(page, "[data-admin-plugins]");
-			const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
-			const states = `Object.entries(JSON.parse(localStorage.getItem(${record})).grid.tabs)
+	it(
+		"corrects every unfocused tab whose view went away in a live apply, and their addresses (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 round 1 recheck, must 8: two unfocused tabs on a view a live apply removes.
+			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+				const plugin = join(page.server.userRoot, "wide.web.tsx");
+				await mkdir(page.server.userRoot, { recursive: true });
+				await writeFile(plugin, WIDE);
+				await page.server.apply(context);
+				await page.open("/?app=admin.app");
+				for (const id of [world.family, world.coding]) {
+					// An all-workspace view comes before Settings in the order: the tab opens on it.
+					await press(page, `[data-admin-node='${id}']`);
+					await at(page, `/-/w.${id}~v.wide-probe.wide?app=admin.app`);
+				}
+				await press(page, "[data-admin-plugins-node]");
+				await shows(page, "[data-admin-plugins]");
+				const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
+				const states = `Object.entries(JSON.parse(localStorage.getItem(${record})).grid.tabs)
 				.filter(([key]) => key.startsWith("w."))
 				.map(([, state]) => state.settings)`;
-			await writeFile(plugin, GONE);
-			await page.server.apply(context);
-			// One corrected, then a frame: both must be (asserted, so a broken rule fails here).
-			await page.browser.wait(`(${states}).some((settings) => settings)`);
-			await page.browser.evaluate(PAINTED);
-			assert.deepEqual(await page.browser.evaluate(states), [true, true], "every unfocused tab's face corrected");
-			await press(page, `[data-admin-node='${world.family}']`);
-			await shows(page, "[data-admin-tab-settings]");
-			await at(page, `/-/w.${world.family}~settings?app=admin.app`);
-		});
-	});
+				await writeFile(plugin, GONE);
+				await page.server.apply(context);
+				await page.browser.wait(`(${states}).every((settings) => settings)`);
+				await press(page, `[data-admin-node='${world.family}']`);
+				await shows(page, "[data-admin-tab-settings]");
+				await at(page, `/-/w.${world.family}~settings?app=admin.app`);
+			});
+		},
+	);
 
-	it("names a denied tab Not available in its chip and its close label (desktop)", async () => {
+	it("names a denied tab Not available in its chip and its close label (desktop)", { timeout: CASE_MS }, async () => {
 		// Astra, ERNDL-1274 round 1, must 5: a Link holder's bare row, its tab denied.
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
 			const secret = await writes.thing("Private notebook", {
@@ -138,9 +148,9 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			});
 			await page.open(`/-/t.${world.coding}.${secret}?app=admin.app`);
 			await shows(page, "[data-admin-not-available]");
-			const title = `document.querySelector("[data-pane-tab] [role='tab']")?.textContent`;
-			await page.browser.wait(`${title} !== undefined && ${title} !== "Loading"`);
-			assert.equal(await page.browser.evaluate(title), "Not available", "a denied tab's title names nothing");
+			await page.browser.wait(
+				`document.querySelector("[data-pane-tab] [role='tab']")?.textContent === "Not available"`,
+			);
 			const labels = await page.browser.evaluate<string>(
 				`[...document.querySelectorAll("[data-pane-tab] [aria-label]")].map((e) => e.getAttribute("aria-label")).join()`,
 			);
