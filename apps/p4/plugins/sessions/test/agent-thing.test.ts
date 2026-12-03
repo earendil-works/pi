@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, ticksOf, until } from "@earendil-works/p4/v1";
 import { testModelProvider } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { type AgentInfo, AgentKind, type Report } from "../contract.ts";
@@ -192,5 +192,55 @@ describe("choosing", () => {
 		assert.equal(await moved(), null);
 		// A thing that is no machine is not available.
 		await refused(move({ machine: agent, folder: "/w" }), "forbidden", "notHere");
+	});
+});
+
+describe("cost and memory", () => {
+	it("a report reaching 30 holders of the agent thing runs no query per holder; a released hold is collected", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const people = await Promise.all(Array.from({ length: 30 }, (_, i) => s.n.person(`P${i}`)));
+		s.current.set(session, "w1");
+		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
+		await report({
+			kind: "whole",
+			seq: 1,
+			run: { kind: "idle" },
+			busy: 0,
+			agents: [],
+			lastMessage: 0,
+			answeredAt: 0,
+			wakeAt: null,
+		});
+		const names = (list: { readonly rows: readonly AgentInfo[] }) => list.rows.map((row) => row.conversation).join();
+		const entered = Promise.withResolvers<void>();
+		let live = 0;
+		const reported = Promise.withResolvers<void>();
+		const holders = people.map((person) =>
+			s.n.holding(person, session, agent, async (ref, ctx) => {
+				await until(ref.agents, (list) => list !== undefined, within("the agents", ctx));
+				if (++live === people.length) entered.resolve();
+				await reported.promise;
+				return names(
+					await until(ref.agents, (list) => names(list) === MAIN_CONVERSATION, within("the report", ctx)),
+				);
+			}),
+		);
+		await entered.promise;
+		const runs = () => s.n.world.count("chord.query.runs");
+		const before = runs();
+		await report({ kind: "changes", seq: 2, agents: [conversation(MAIN_CONVERSATION, 2)] });
+		reported.resolve();
+		assert.deepEqual(
+			await Promise.all(holders),
+			Array.from({ length: 30 }, () => MAIN_CONVERSATION),
+		);
+		// The live list the 30 holders share follows the report's write (counted: none now); never a run per holder.
+		assert.ok(runs() - before <= 1, `${runs() - before} query runs for 30 holders`);
+		let held: WeakRef<object> | undefined;
+		await s.n.holding(people[0]!, session, agent, async (ref) => {
+			held = new WeakRef(ref);
+		});
+		assert.ok(await collected([held!]), "the released hold is collected");
 	});
 });

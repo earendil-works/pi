@@ -13,7 +13,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAgent } from "@earendil-works/p4/v1/server";
-import { within } from "../../../test/until.ts";
+import { collected, within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -82,5 +82,25 @@ describe("the answer", () => {
 		const archived = await s.session("Archived");
 		await s.n.things.setArchived({ parent: s.n.pi, thing: archived, archived: true }, context);
 		await asking({ kind: "server" }, archived, callerKey(ann), async (answer) => assert.equal(answer.value, null));
+	});
+});
+
+describe("cost and memory", () => {
+	it("costs a second caller's hold of one session no read; a released hold is collected", async () => {
+		const session = await s.session("Robot");
+		const [ann, leo] = [await s.n.person("Ann"), await s.n.person("Leo")];
+		const runs = () => s.n.world.count("chord.query.runs");
+		await asking(ann, session, callerKey(ann), async (answer, ctx) => {
+			await until(answer, (value) => value !== undefined, within("Ann's answer", ctx));
+		});
+		const before = runs();
+		let held: WeakRef<object> | undefined;
+		await asking(leo, session, callerKey(leo), async (answer, ctx) => {
+			await until(answer, (value) => value !== undefined, within("Leo's answer", ctx));
+			held = new WeakRef(answer);
+		});
+		// The session's agent thing found once for the session (a keyed read), its answers from the World's memory.
+		assert.equal(runs() - before, 0);
+		assert.ok(await collected([held!]), "the released hold is collected");
 	});
 });

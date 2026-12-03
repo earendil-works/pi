@@ -1,0 +1,220 @@
+// The holding on a session's worker (`holding.ts`; target §6, §7, §9; ERNDL-1250 test 15), the worker a host linked to
+// the sessions server: a box (a kind on version 2 of an interface, serving version 1 too) and This-device-like local
+// devices given to the session's agents. Each part on the worker takes a thing at the binding selected for it: the
+// box's kind part and a part of the interface's current version share one reference, a part built against the
+// interface's older copy gets a hold of its own (reading through the older version's mappings), a part with no binding
+// goes without the thing while the others keep it; a list is published only once every reference of the first set
+// settled; a slot whose things didn't change keeps its array when another slot changes; a thing taken away lets go of
+// its reference.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
+	defineInterface,
+	defineThing,
+	evolveInterface,
+	method,
+	oneOf,
+	str,
+	until,
+} from "@earendil-works/p4/v1";
+import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
+import { HeldThings, type Holding, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker";
+import { collected, within } from "../../../test/until.ts";
+import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
+import { DEVICES, Local } from "../../things/test/devices.ts";
+import { BY } from "../../things/test/kind-server.ts";
+import sessionsWorker from "../worker.ts";
+import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
+
+const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+/** The interface: a status, `ping` (Work, for agents). */
+const Probe1 = defineInterface("test.probe", {
+	version: 1,
+	state: { status: oneOf("ready", "unavailable") },
+	methods: { ping: method(undefined, str()) },
+	ticks: { work: { label: label("work"), for: "agents", gives: ["ping"] } },
+	defaultTicks: { agents: ["work"] },
+});
+
+/** Its next version: the status another word; version 1 reads through the mapping. */
+const Probe2 = evolveInterface(Probe1, (e) => e.state("status", oneOf("ok", "down")), {
+	1: { state: { status: (now: "ok" | "down") => (now === "ok" ? ("ready" as const) : ("unavailable" as const)) } },
+});
+
+/** A version no kind implements: a part built against it has no binding. */
+const Probe3 = evolveInterface(Probe2, (e) => e.state("status", oneOf("up", "off")), {
+	2: { state: { status: (now: "up" | "off") => (now === "up" ? ("ok" as const) : ("down" as const)) } },
+});
+
+/** A box: on version 2 of the interface since its own version 2. */
+const BoxV1 = defineThing("test.box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} });
+const BoxV2 = BoxV1.evolve((e) => e, { implements: Probe2 });
+
+/** The probe's owner, the box's server side (status `ok`), and the devices (a local one in Pi, its own slot). */
+const SERVERS = [
+	DEVICES,
+	{ name: "test-probe", facet: defineFacet((host) => thingInterface(host, Probe2)) },
+	{
+		name: "test-box",
+		facet: defineFacet((host) =>
+			thingServer(host, BoxV2, { implement: () => ({ status: constant("ok" as const), ping: async () => "pong" }) }),
+		),
+	},
+];
+
+/** The parts' plugin: the local device's and the box's kind parts, and a part of the probe's current version. */
+const PLUGIN = "test.parts";
+
+/** A plugin whose probe part was built against the older copy (version 1), and one against version 3. */
+const OLDER = "test.older";
+const NEWER = "test.newer";
+
+/** The plugins giving parts on the worker (a plugin gives one part per interface: its slot). */
+const PARTS = [
+	{
+		name: PLUGIN,
+		facet: defineFacet((_host, self) => {
+			thingHarness(self, Local, () => ({}));
+			thingHarness(self, BoxV2, () => ({}));
+			thingHarness(self, Probe2, () => ({}));
+		}),
+	},
+	{ name: OLDER, facet: defineFacet((_host, self) => thingHarness(self, Probe1, () => ({}))) },
+	{ name: NEWER, facet: defineFacet((_host, self) => thingHarness(self, Probe3, () => ({}))) },
+];
+
+let s: SessionsServer;
+let w: HarnessWorld | undefined;
+
+beforeEach(async () => {
+	s = await sessionsServer(context, SERVERS);
+});
+
+afterEach(async () => {
+	await w?.close(context);
+	w = undefined;
+	await s.close();
+});
+
+/** Session `session`'s worker, linked to the sessions server, as the current worker the base records. */
+async function workerOf(session: string): Promise<HarnessWorld> {
+	w = await harnessWorld(context, {
+		session: false,
+		sessionId: session,
+		server: s.n.host,
+		facets: [{ name: SESSIONS, facet: sessionsWorker }, ...PARTS],
+	});
+	s.current.set(session, w.host.incarnation);
+	return w;
+}
+
+/** A box made in Pi (the session's agents get Work on it by default). */
+const box = () => s.n.things.make({ kind: BoxV2.name, workspace: s.n.pi, name: "Box", input: {}, by: BY }, context);
+
+describe("the holding", () => {
+	it("holds a thing once per binding: the kind part and the current interface share it, an older copy's part has its own", async () => {
+		const thing = await box();
+		const worker = await workerOf(await s.session("Robot"));
+		const held = await worker.host.registry(HeldThings, context);
+		const holding = (await until(
+			held,
+			(value) => value?.things.get(BoxV2.name) !== undefined,
+			within("the box", context),
+		))!;
+		const [kind] = holding.things.get(BoxV2.name)!;
+		const [current] = holding.things.get(interfaceSlot(Probe2.name, PLUGIN))!;
+		const [older] = holding.things.get(interfaceSlot(Probe1.name, OLDER))!;
+		assert.deepEqual([kind?.thing, current?.thing, older?.thing], [thing, thing, thing]);
+		assert.equal(current?.ref, kind?.ref, "one reference for one binding");
+		assert.notEqual(older?.ref, kind?.ref, "the older copy's part holds its own");
+		const status = (ref: unknown) => (ref as { readonly status: { readonly value: string } }).status.value;
+		assert.deepEqual([status(kind?.ref), status(older?.ref)], ["ok", "ready"]);
+		// The part built against a version no kind implements goes without the box; the others keep it.
+		assert.equal(holding.things.get(interfaceSlot(Probe3.name, NEWER)), undefined);
+	});
+
+	it("publishes the first set whole, once every reference settled", async () => {
+		await box();
+		await box();
+		const session = await s.session("Robot");
+		const seen: (Holding | null | undefined)[] = [];
+		w = await harnessWorld(context, {
+			session: false,
+			sessionId: session,
+			server: s.n.host,
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				...PARTS,
+				{
+					name: "test.seen",
+					facet: defineFacet((host) =>
+						// Every value the holding publishes, from the first.
+						contribute(host, "test.seen", (self) =>
+							self.on(self.registry(HeldThings), ({ value }) => void seen.push(value)),
+						),
+					),
+				},
+			],
+		});
+		s.current.set(session, w.host.incarnation);
+		const held = await w.host.registry(HeldThings, context);
+		await until(held, (value) => value?.things.get(BoxV2.name)?.length === 2, within("both boxes", context));
+		const first = seen.find((value) => value !== undefined && value !== null);
+		assert.deepEqual(
+			[first?.things.get(BoxV2.name)?.length, first?.things.get(Local.name)?.length],
+			[2, 1],
+			"the first set published whole",
+		);
+	});
+
+	it("keeps a slot's array while its things stay the same, when another slot changes", async () => {
+		const thing = await box();
+		const worker = await workerOf(await s.session("Robot"));
+		const held = await worker.host.registry(HeldThings, context);
+		const before = (await until(
+			held,
+			(value) => value?.things.get(BoxV2.name) !== undefined && value.things.get(Local.name) !== undefined,
+			within("the box and the device", context),
+		))!;
+		const second = await box();
+		const after = (await until(
+			held,
+			(value) => value?.things.get(BoxV2.name)?.length === 2,
+			within("the second box", context),
+		))!;
+		assert.deepEqual(
+			after.things
+				.get(BoxV2.name)!
+				.map((each) => each.thing)
+				.sort(),
+			[thing, second].sort(),
+		);
+		assert.equal(after.things.get(Local.name), before.things.get(Local.name), "the device's slot kept its array");
+	});
+
+	it("lets go of a thing's reference once it is taken away", async () => {
+		await box();
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const held = await worker.host.registry(HeldThings, context);
+		await until(held, (value) => value?.things.get(Local.name) !== undefined, within("the device", context));
+		// The device's reference, kept weakly only: the test holds no holding.
+		const { thing, ref } = (() => {
+			const [device] = held.value!.things.get(Local.name)!;
+			return { thing: device!.thing, ref: new WeakRef(device!.ref) };
+		})();
+		await s.n.tick(s.n.pi, thing, { kind: "agent", session }, "work", false);
+		await until(
+			held,
+			(value) => value?.things.get(Local.name) === undefined,
+			within("the device taken away", context),
+		);
+		assert.ok(await collected([ref]), "the taken-away thing's reference is collected");
+	});
+});

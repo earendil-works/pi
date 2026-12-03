@@ -13,6 +13,7 @@ const FACTS = [`${S}/test/facts.test.ts`];
 const PASS = [`${S}/test/start-pass.test.ts`];
 const SESSION = [`${S}/test/session.test.ts`];
 const THING = [`${S}/test/agent-thing.test.ts`];
+const HOLDING = [`${S}/test/holding.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -153,8 +154,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a preset is taken only on a machine the maker may use",
 		file: `${S}/start-location.ts`,
-		find: "if (answer !== undefined && machineAvailable(caller, answer)) return at(preset, requires(preset.machine));",
-		replace: "if (answer !== undefined) return at(preset, requires(preset.machine));",
+		find: "if (answer !== undefined && machineAvailable(caller, answer))\n\t\t\treturn at(preset,",
+		replace: "if (answer !== undefined)\n\t\t\treturn at(preset,",
 		tests: SESSION,
 	},
 	{
@@ -167,9 +168,54 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a move needs the session's agents' Work there",
 		file: `${S}/choice-checks.ts`,
-		find: "checkMachine(location.machine, agents, await answerOf(agents));",
+		find: "checkMachine(location.machine, agents, await machineAnswer(things, session, location.machine, agents, ctx));",
 		replace: "",
 		tests: THING,
+	},
+	{
+		rule: "an interface part takes a thing at the binding selected for its interface version",
+		file: `${S}/holding.ts`,
+		find: 'if (chosen.kind === "bound") want(chosen.binding.contract, interfaceSlot(face, plugin));',
+		replace:
+			'if (chosen.kind === "bound") want(own?.info.contract ?? chosen.binding.contract, interfaceSlot(face, plugin));',
+		tests: HOLDING,
+	},
+	{
+		rule: "parts selecting the same binding share one reference",
+		file: `${S}/holding.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: "const key = `${contract.version}:${contract.fingerprint}`;",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
+		replace: "const key = `${contract.version}:${contract.fingerprint}:${slot}`;",
+		tests: HOLDING,
+	},
+	{
+		rule: "a slot whose things didn't change keeps its array",
+		file: `${S}/holding.ts`,
+		find: "const list = due.has(slot) ? lists.get(slot) : last?.things.get(slot);",
+		replace: "const list = due.has(slot) ? lists.get(slot) : [...(last?.things.get(slot) ?? [])];",
+		tests: HOLDING,
+	},
+	{
+		rule: "the first set is published once every reference settled",
+		file: `${S}/holding.ts`,
+		find: "if (last === undefined && !this.#bounded && !entries.every((entry) => entry.settled)) return;",
+		replace: "",
+		tests: HOLDING,
+	},
+	{
+		rule: "the reporter reports again when the session's settings change (a move)",
+		file: `${S}/reporter.ts`,
+		find: "moved.start(async () => reporter.changed());",
+		replace: "",
+		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
+		rule: "a reference no longer live takes its thing away",
+		file: `${S}/holding.ts`,
+		find: '(state.kind === "loading" && !entry.settled)',
+		replace: 'state.kind === "loading"',
+		tests: [`${S}/test/worker.test.ts`],
 	},
 ];
 

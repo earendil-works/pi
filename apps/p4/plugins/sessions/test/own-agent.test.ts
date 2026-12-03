@@ -16,7 +16,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
-import { within } from "../../../test/until.ts";
+import { collected, within } from "../../../test/until.ts";
 import { RowFacts } from "../../things/row-facts.ts";
 import { OwnAgent, type Report } from "../contract.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -192,3 +192,21 @@ async function worldFacts(session: string) {
 	const things = await s.n.host.get(Things, {}, context);
 	return (await things.factsOf({ rows: [session] }, context))[0];
 }
+
+describe("memory", () => {
+	it("lets go of a released hold of the worker's object", async () => {
+		const session = await s.session("Robot");
+		let held: WeakRef<object> | undefined;
+		await asWorker(
+			s,
+			session,
+			async (ctx) => {
+				const own = await ctx.get(OwnAgent, { session });
+				await until(own.settings, (value) => value !== null, within("the settings", ctx));
+				held = new WeakRef(own);
+			},
+			context,
+		);
+		assert.ok(await collected([held!]), "the released hold is collected");
+	});
+});
