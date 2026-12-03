@@ -83,7 +83,8 @@ const WINDOW = 2;
  * other, each after the waiting state: a hold's first `bound` (the holds that bind in one turn share one), a newly
  * followed member's fresh start (in the waiting state's message) and a call's answer. A relay forwards upstream
  * messages at once (each upstream host keeps its own window for the origin it sees), so a slow consumer stalls only
- * its origin; it holds a hold its route admitted again on the same link as that link's window allows (`reholdNow`).
+ * its origin; its upstream holds of a hold that had its first `bound` are marked rebindings (`hold.rebind`), which the
+ * upstream host binds as pushes.
  */
 export class ProviderSide implements EventSender {
 	readonly link: HostLink;
@@ -116,12 +117,6 @@ export class ProviderSide implements EventSender {
 	readonly #answering = new Set<Hold>();
 	/** The end of a turn that bound holds for the first time (`#sendAnswers`): one function, no closure per turn. */
 	readonly #answerTurn = (): void => this.#sendAnswers();
-	/**
-	 * Relayed holds a route admitted again on the link its denial released them from, each with that link: held there
-	 * again once fewer than K of that link's messages for this origin are unacknowledged (`reholdNow`). Made by the
-	 * first.
-	 */
-	#reholds: Map<RelayedHold, HostLink> | undefined;
 	/** The waiting rebindings take the next slot: the last one went to waiting state while they waited. */
 	#bindingTurn = false;
 	/** Set once a hold of this origin is relayed. */
@@ -201,7 +196,6 @@ export class ProviderSide implements EventSender {
 		this.#touched = NO_ITEMS;
 		this.#events = NO_ITEMS;
 		this.#answering.clear();
-		this.#reholds = undefined;
 		const relay = this.#relay;
 		if (relay === undefined) return;
 		this.link.host.relays.delete(relay.origin);
@@ -267,6 +261,8 @@ export class ProviderSide implements EventSender {
 					from.send({ kind: "ack", origin: relay.origin });
 					return;
 				}
+				// A relayed hold that had a `bound` is held upstream as a rebinding from now on.
+				if (forwarded.kind === "bound") for (const { hold } of holds) this.#relayedHold(hold, from)?.answered();
 				const sender: Sender =
 					forwarded.kind === "bound"
 						? { kind: "bound", from, holds: holds.map(({ hold }) => hold) }
@@ -477,26 +473,6 @@ export class ProviderSide implements EventSender {
 		} else {
 			this.#binding.add(hold);
 		}
-	}
-
-	/**
-	 * Whether relayed hold `hold`, which a route admits again on `link` (the link its denial released it from), is held
-	 * there now. Held again there, its next `bound` is a rebinding the upstream provider would have kept under its window
-	 * had it kept the hold, but the provider sees a new hold and answers it: so it goes upstream only while fewer than K
-	 * of that link's messages for this origin are unacknowledged, else when an ack brings them below
-	 * (decision "Answers go past the window"). Every hold waiting for `link` goes then, together: the provider binds them
-	 * in one turn, one `bound`.
-	 */
-	reholdNow(hold: RelayedHold, link: HostLink): boolean {
-		if (this.#inFlightFrom(link) < WINDOW) return true;
-		this.#reholds ??= new Map();
-		this.#reholds.set(hold, link);
-		return false;
-	}
-
-	/** Relayed hold `hold` waits to be held again no more: released, held back again, or its link closed. */
-	unrehold(hold: RelayedHold): void {
-		this.#reholds?.delete(hold);
 	}
 
 	/** A hold stopped waiting for a slot or for its turn's answers: it was forgotten. */
@@ -775,25 +751,6 @@ export class ProviderSide implements EventSender {
 		}
 		// A relayed message implies the relay's number.
 		sender.from.send({ kind: "ack", origin: this.#relay!.origin });
-		this.#reholdFreed(sender.from);
-	}
-
-	/** One of `link`'s messages was acknowledged: the holds waiting to be held there again go, once below K. */
-	#reholdFreed(link: HostLink): void {
-		const waiting = this.#reholds;
-		if (waiting === undefined || this.#inFlightFrom(link) >= WINDOW) return;
-		for (const [hold, at] of waiting) {
-			if (at !== link) continue;
-			waiting.delete(hold);
-			hold.holdAgain(link);
-		}
-	}
-
-	/** How many messages `link` sent for this origin that its consumer has not acknowledged (its window there). */
-	#inFlightFrom(link: HostLink): number {
-		let count = 0;
-		for (const sender of this.#sent) if (sender.kind !== "local" && sender.from === link) count++;
-		return count;
 	}
 
 	/**

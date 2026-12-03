@@ -77,6 +77,9 @@ const LIMIT = 8;
 /** A hold's flag: its follow set follows (ERNDL-1242: the followed members its consumer follows, and the set's number). */
 const FOLLOWS = 16;
 
+/** A hold's flag: a relay's re-hold of a hold that had its first `bound`, bound as a push (`hold.rebind`). */
+const REBIND = 32;
+
 /** A part's length prefix is its length doubled, plus one when the part is deflated. */
 const DEFLATED = 1;
 
@@ -141,7 +144,7 @@ function encodeFields(message: Message, writer: Writer): void {
 			writer.varint(message.version);
 			writer.hex(message.fingerprint, 8);
 			writer.part(message.params);
-			const { address, principal, incarnation, chain, limit, follows } = message;
+			const { address, principal, incarnation, chain, limit, follows, rebind } = message;
 			writer.string(address.kind);
 			writer.json(address.params);
 			writer.byte(
@@ -149,7 +152,8 @@ function encodeFields(message: Message, writer: Writer): void {
 					(incarnation === undefined ? 0 : INCARNATION) |
 					(chain === undefined ? 0 : CHAIN) |
 					(limit === undefined ? 0 : LIMIT) |
-					(follows === undefined ? 0 : FOLLOWS),
+					(follows === undefined ? 0 : FOLLOWS) |
+					(rebind === true ? REBIND : 0),
 			);
 			if (principal !== undefined) writer.json(principal);
 			if (incarnation !== undefined) writer.uuid(incarnation);
@@ -272,7 +276,9 @@ function decodeFields(kind: (typeof KINDS)[number], reader: Reader): Message {
 			const params = reader.part();
 			const address = { kind: reader.string(), params: reader.json() };
 			const flags = reader.byte();
-			if (flags > (PRINCIPAL | INCARNATION | CHAIN | LIMIT | FOLLOWS)) throw new Error("binary: unknown hold flags");
+			if (flags > (PRINCIPAL | INCARNATION | CHAIN | LIMIT | FOLLOWS | REBIND)) {
+				throw new Error("binary: unknown hold flags");
+			}
 			// The optional fields set in place, in their order: no object per absent field to spread.
 			const message: Writable<Extract<Message, { kind: "hold" }>> = {
 				kind,
@@ -288,6 +294,7 @@ function decodeFields(kind: (typeof KINDS)[number], reader: Reader): Message {
 			if (flags & CHAIN) message.chain = reader.list(readUuid);
 			if (flags & LIMIT) message.limit = reader.varint();
 			if (flags & FOLLOWS) message.follows = { members: reader.list(readVarint), n: reader.varint() };
+			if (flags & REBIND) message.rebind = true;
 			return message;
 		}
 		case "follow":

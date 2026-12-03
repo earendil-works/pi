@@ -201,7 +201,10 @@ export class Hold implements Holder, UnboundRequest {
 	#touched = false;
 	/** Whether the hold counts as one of the host's references (`host.activity`): from its arrival until it ends. */
 	#counted = true;
-	/** Whether its first `bound` went (its answer to the `hold`): every later one is a rebinding, under the window. */
+	/**
+	 * Whether its first `bound` went (its answer to the `hold`), or a relay marked it a rebinding (`hold.rebind`): every
+	 * later one is a rebinding, under the window.
+	 */
 	#answered = false;
 	/**
 	 * Its binding's taps on its instance's event members: their events go into the event flush's message; the shared
@@ -314,6 +317,8 @@ export class Hold implements Holder, UnboundRequest {
 	 * (`moved`) in the turn it arrived. A hold that cannot be served here waits refused (`#refuse`).
 	 */
 	start(request: HoldRequest): void {
+		// A relay's re-hold of a hold that had its first `bound` downstream: its binding is a rebinding, a push.
+		if (request.rebind === true) this.#answered = true;
 		const { link } = this.#provider;
 		if (!link.host.published) {
 			this.#state = { kind: "unplaced", request: owned(request) };
@@ -450,9 +455,9 @@ export class Hold implements Holder, UnboundRequest {
 
 	/**
 	 * Its object no longer shows it live (a restart, a live failure): no longer subscribed or waiting to send its
-	 * `bound` (for its turn's end or a slot), pending again. With `cause` (a failure, sent by `#pending`, which a consumer applies to a bound hold as a rebinding
-	 * too, model §5) its calls in flight are rejected with its error, `forbidden/revoked` for a denial (slice 14 §2.2:
-	 * access withdrawn under a running call). Without (`loading`, which tells the consumer it rebinds) they stay,
+	 * `bound` (for its turn's end or a slot), pending again. With `cause` (a failure, sent by `#pending`, which a
+	 * consumer applies to a bound hold as a rebinding too, model §5) its calls in flight are rejected with its error,
+	 * `forbidden/revoked` for a denial (slice 14 §2.2: access withdrawn under a running call). Without (`loading`, which tells the consumer it rebinds) they stay,
 	 * and calls by the names it was bound with keep arriving (sent before its consumer learnt of the `loading`): each gets
 	 * exactly one answer from what it waits on, the instance it already runs on (its result, or `released` at the seal)
 	 * or its object's gate (the new instance's result, its failure, `park_timeout`, its end), design §22.

@@ -458,7 +458,8 @@ host.route(Session, {
   (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in flight is ignored.
   - **Pushes and answers.** A push is what the provider sends on its own: a commit's `state`, and a rebinding's
     `bound` (a hold whose object is live again after a reload's restart, a failure or an admission's change; a hold a
-    relay holds again after its route admitted it again, "Relays"). An answer is what the consumer asked for: a hold's
+    relay holds again upstream after its downstream had a `bound`, marked `rebind`, "Relays"). An answer is what the
+    consumer asked for: a hold's
     first `bound`, the fresh start of each member it newly followed (once per member, whether a `follow` or the `hold`
     named it) and a call's `result` or `error` (below). **An answer goes at once, past the window, after the origin's
     waiting state** (one `state` message before it; a fresh start rides in that message): every commit made before
@@ -579,20 +580,20 @@ drops, folds or resets.
   it, and a lost link forwards under the current decision on the next one. **The fence relies on `resolve`
   returning the link to the final provider that serves the address,** as the route contract requires: an
   intermediate relay would answer the `ping` before the final provider's old replies have drained through it.
-  **Held again there, it is a rebinding, paced at the relay** (decision "Answers go past the window"): the provider
-  sees a new hold and would answer it past its window, so the relay sends the hold only while fewer than K of that
-  link's messages for the origin are unacknowledged downstream, else when the downstream's `ack` of one of them brings
-  them below; every hold waiting for that link goes then, and the provider binds them in one turn, one `bound`. A
-  hold held again on a new link (after a drop) goes at once: that link's provider has none of the old one's messages
-  in flight.
+  **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold
+  reached its downstream, every later upstream `hold` of it (a route admitting it again, the path's next link) carries
+  `rebind`, and the provider binds it as a push: under its window for the origin, waiting rebindings sharing one
+  `bound` at the next slot, never an answer the downstream did not ask for. The relay holds nothing back itself: only
+  the host that sends the `bound` knows its window and which holds are ready; a relay also forwards a `rebind` its own
+  downstream sent.
 - **Nothing is parsed:** the relay routes by the hold's address and authorizes it; params, arguments, results,
   snapshots and ops travel as opaque parts. Cost per message: decode the envelope, swap the origin, encode the
   envelope; parts copied once into the outgoing buffer.
 - **What the relay keeps:** per relayed hold, its upstream link and its original `hold` message (params copied once),
   which routes `call`, `abort`, `retry` and `release` upstream at once and holds again on the next link; per
   downstream origin, the FIFO of the sender of each `bound`/`state` message in flight, its event tickets, the set of
-  upstream links it relayed to, per upstream link the queue of its relayed calls past that link's window, and the
-  holds admitted again that wait to be held on the link a denial released them from.
+  upstream links it relayed to, and per upstream link the queue of its relayed calls past that link's window; per
+  relayed hold also whether a `bound` reached its downstream (its re-holds are marked `rebind`).
 - **Forwarding up:** `hold`, `call`, `abort`, `retry`, `release` with the origin's number; a hold waiting for its
   route is sent when the link exists; a `release` before that drops it. With no upstream link a call is answered
   `unavailable` (it crossed the `loading` notice). **Relays honour each upstream window** (decision "Call windows only
@@ -3850,8 +3851,9 @@ touches several holds), so remote consumers never see a torn commit. Consumers a
 validation, no clone of snapshots or ops.
 
 - **The protocol version** travels in `hello`; hosts of different versions refuse each other (a web page reloads for
-  a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 4 since D149 (D181: a
-  `bound`'s `granted` indexes a version's ticks and given members), 3 since ERNDL-1242 (the `follow` message,
+  a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 5 since ERNDL-1477
+  (`hold.rebind`: a relay's re-hold, bound as a push), 4 since a `bound`'s `granted` indexed a version's ticks and
+  given members, 3 since ERNDL-1242 (the `follow` message,
   `hold.follows`, a `state` entry's `fresh`), 2 since slice 15 (owner, 2026-11-26: p2 is deployed, and a variant-era
   host must be refused at its `hello`, not fail at its first `bound`). Every message or reason change, and a change of
   what an index means, bumps it.
@@ -3862,7 +3864,7 @@ validation, no clone of snapshots or ops.
   | Kind | Direction | Fields |
   | --- | --- | --- |
   | `hello` | both, first | `protocol`, `incarnation`, `calls?` (the call window N; absent: none, a trusted link's; the binary codec writes 0) |
-  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242) |
+  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose downstream had a `bound`, which the provider binds as a push under the window, section 3; ERNDL-1477) |
   | `follow` | to provider | `origin?`, `hold`, `members`: the whole set `follows` names, now, and `n`, its number (ERNDL-1242); control, outside the window; relays forward it and keep it for a re-hold |
   | `revoke` | parent to child (route link) | the revocation value (4b) |
   | `release` | to provider | `origin?`, `hold` |
@@ -3892,7 +3894,8 @@ validation, no clone of snapshots or ops.
   67 B for one paddle sample) and flags an event `ack` in the kind byte (`0x20`, its count following, so a state ack
   stays one byte); the text codec writes `["E", [[hold, member, at, value]…]]` (wrapped with its origin as any message)
   and `["a", events]`. Every bound hold receives all its granted events (no subscription message); a consumer
-  without listeners drops them on arrival, unparsed.
+  without listeners drops them on arrival, unparsed. A hold's `rebind` is a bit of its optional-fields byte in the
+  binary codec (no byte more) and a trailing `true` after its follow set in the text codec (ERNDL-1477).
 - **Parts are opaque** (slice 4a): `params`, `args`, `value`, snapshot values and ops are a `Part` (JSON text at the
   origin, its UTF-8 bytes once a binary codec received it). A part is parsed only where it is owned, right when its
   message is handled (the provider parses params and arguments, the consumer results, snapshots and ops), so a relay

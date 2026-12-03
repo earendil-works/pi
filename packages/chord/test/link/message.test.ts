@@ -86,6 +86,30 @@ const EVERY_KIND: Message[] = [
 		limit: 9,
 		follows: { members: [1], n: 300 },
 	},
+	// A relay's re-hold of a hold that had its first bound (ERNDL-1477), alone and after the other optional fields.
+	{
+		kind: "hold",
+		hold: 5,
+		type: "app.notes",
+		version: 1,
+		fingerprint: "0123456789abcdef",
+		params: "{}",
+		address: server,
+		rebind: true,
+	},
+	{
+		kind: "hold",
+		hold: 6,
+		type: "app.notes",
+		version: 1,
+		fingerprint: "0123456789abcdef",
+		params: "{}",
+		address: server,
+		incarnation,
+		limit: 9,
+		follows: { members: [1], n: 300 },
+		rebind: true,
+	},
 	{ kind: "follow", hold: 3, members: [0, 1], n: 2 },
 	{ kind: "follow", hold: 3, members: [], n: 3 },
 	{ kind: "release", hold: 0 },
@@ -605,7 +629,7 @@ describe("the binary codec", () => {
 			address: server,
 		});
 		const forged = hold.slice();
-		forged[forged.length - 1] = 32;
+		forged[forged.length - 1] = 64;
 		expect(() => binaryCodec.decode(forged)).toThrow("unknown hold flags");
 	});
 

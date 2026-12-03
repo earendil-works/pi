@@ -4794,7 +4794,7 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
   the bound is what keeps that cheap.
 
-## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, round 1's corrections included)
+## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well"; option taken by the main session for him, rounds 1 and 2's corrections included)
 
 - **The problem:** the window (decision "Flow control: an ack-clocked window", K = 2) held back every `bound` and
   `state` alike. A page opening a view sends several holds, then follows its lists; their answers filled the window
@@ -4807,10 +4807,10 @@ Everything else from earlier lists is decided (see the entries above and `packag
   named it) and a call's answer (decision "A call's answer follows its state"). Every answer goes after the origin's
   waiting state (one `state` message before it; a fresh start rides in it), so the consumer never shows one commit
   torn across holds. A push is what the provider sends on its own: a commit's `state`, a rebinding's `bound` (reload,
-  restart, failure, admission). Answers are counted and acknowledged as before (fences, the relays' senders FIFO
-  unchanged), so pushes wait until fewer than K are in flight. The holds of an origin that bind for the first time in
-  one turn share one `bound` (a microtask at the end of the turn, no timer). No message, field or protocol change; no
-  option; the consumer is unchanged.
+  restart, failure, admission, a relay's re-hold marked `rebind`). Answers are counted and acknowledged as before
+  (fences, the relays' senders FIFO unchanged), so pushes wait until fewer than K are in flight. The holds of an origin
+  that bind for the first time in one turn share one `bound` (a microtask at the end of the turn, no timer). One wire
+  change, `hold.rebind` (protocol 5, below); no option; the consumer is unchanged.
 - **The unit is a member, not a request:** a `follow` naming two members whose first values come in two batches is
   answered by two messages. Rejected: one message per request (a member ready on its own would wait for its siblings,
   a paused list holding back a ready count).
@@ -4820,14 +4820,19 @@ Everything else from earlier lists is decided (see the entries above and `packag
   it reads costs itself, as one that acknowledged without reading always could (the window never bounded a consumer
   that lies about reading). Why it is safe: the window keeps a slow consumer's unread state out of transport buffers,
   where it would go stale, and folds the commits that wait; an answer folds nothing (the consumer waits for it).
-- **A relay's readmission is a rebinding.** A route that denies, then allows a tab's hold again, has the relay release
-  it upstream and hold it again on the same link (behind the fence); the provider sees a new hold and would answer it
-  as a first `bound`, a message past K the tab never asked for (round 1, Astra). So the relay holds it again only while
-  fewer than K of that link's messages for the origin are unacknowledged downstream (the provider's window there, as
-  the relay's senders FIFO shows it), else when an `ack` brings them below; all holds waiting for that link go then
-  (one `bound` at the provider). Rejected: holding back the provider's `bound` at the relay (a snapshot encoded and
-  then delayed, folding nothing); a protocol field marking a re-hold. A hold held again on a new link after a drop goes
-  at once, as before: that link's provider has nothing in flight.
+- **A relay's re-hold is marked a rebinding** (round 2). A route that denies, then allows a tab's hold again, has the
+  relay release it upstream and hold it again on the same link (behind the fence); the provider sees a new hold and
+  would answer it as a first `bound`, a message past K the tab never asked for (round 1, Astra). Taken: once a `bound`
+  for a relayed hold reached its downstream, the relay marks every later upstream `hold` of it `rebind: true` (a new
+  optional field, protocol version 5; no compatibility with 4: Chord is not released), and the provider binds such a
+  hold as a push, under its window, waiting rebindings coalesced into one `bound` at the next slot. The decision is made
+  where the window and the holds' readiness are known. Rejected: pacing the re-holds at the relay by the upstream
+  link's messages in flight (round 1's fix, dropped in round 2: the relay can't know which re-holds the provider binds
+  in one turn, so one ack let two `bound`s through; it took "forwarded upstream" for "answered" and paced a hold whose
+  first `bound` never came; it kept a closed link reachable from a denied hold; and its waiting map made acks walk the
+  senders FIFO); holding back the provider's `bound` at the relay (a snapshot encoded and then delayed, folding
+  nothing). A re-hold on a new link after a drop is marked too: that link's provider has nothing in flight, so it binds
+  at once.
 - **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns, 16 ms apart: still
   three messages, still the stall, and the follows' first rows untouched); a larger K (a number with no reason, more
   stale state buffered for a slow consumer, and an open with more than K answers still stalls); every `bound` outside

@@ -135,10 +135,11 @@ export class RelayedHold {
 	/** What its downstream was told holds it back (`withheld`), until it is told that it is admitted again. */
 	#heldBack: FailureCause | undefined;
 	/**
-	 * The link a route's denial released it from, while it is not held again: an allow holds it there again only as its
-	 * downstream origin's window there allows (`ProviderSide.reholdNow`).
+	 * Whether a `bound` reached its downstream for it: every later upstream hold of it (a route admitting it again, the
+	 * path's next link) is marked a rebinding, a push the provider keeps under its window (decision "Answers go past the
+	 * window").
 	 */
-	#releasedFrom: HostLink | undefined;
+	#answered = false;
 	/**
 	 * The follow set its downstream sent last (ERNDL-1242), as its latest `hold` or `follow` named it: a hold upstream
 	 * on a later link carries it, with its consumer's number.
@@ -181,17 +182,10 @@ export class RelayedHold {
 	}
 
 	/**
-	 * Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link. Admitted again
-	 * on the link a denial released it from, it is a rebinding there, paced by its downstream origin (`reholdNow`).
+	 * Holds on `link`, the path's link now: its kept `hold` message, with whom it acts for on a route link, marked a
+	 * rebinding once its downstream had a `bound` (or when its own downstream marked it so: a relay behind this one).
 	 */
 	attach(link: HostLink): void {
-		if (link === this.#releasedFrom && !this.#downstream.reholdNow(this, link)) return;
-		this.holdAgain(link);
-	}
-
-	/** Holds on `link` now (its downstream origin's window there allowed it). */
-	holdAgain(link: HostLink): void {
-		this.#releasedFrom = undefined;
 		const origin = this.#downstream.relayTo(link);
 		this.#upstream = { link, origin };
 		const trace = this.#holdTrace(link);
@@ -203,9 +197,15 @@ export class RelayedHold {
 			...this.#request,
 			...(follows === undefined ? {} : { follows }),
 			...(trace === undefined ? {} : { trace }),
+			...(this.#answered ? { rebind: true } : {}),
 			...actingFor(link, this.caller),
 		});
 		this.#relayed("ok");
+	}
+
+	/** A `bound` for it was forwarded downstream: its next upstream holds are rebindings. */
+	answered(): void {
+		this.#answered = true;
 	}
 
 	/**
@@ -242,9 +242,6 @@ export class RelayedHold {
 	dropped(error: ChordError): void {
 		const upstream = this.#upstream;
 		this.#upstream = undefined;
-		// The next link is new: its provider keeps no window of the old one's messages.
-		this.#releasedFrom = undefined;
-		this.#downstream.unrehold(this);
 		if (upstream !== undefined) this.#downstream.upstreamDropped(this, error);
 	}
 
@@ -263,11 +260,7 @@ export class RelayedHold {
 	withheld(cause: FailureCause): void {
 		const upstream = this.#upstream;
 		this.#upstream = undefined;
-		this.#downstream.unrehold(this);
-		if (upstream !== undefined) {
-			upstream.link.send({ kind: "release", origin: upstream.origin, hold: this.id });
-			this.#releasedFrom = upstream.link;
-		}
+		upstream?.link.send({ kind: "release", origin: upstream.origin, hold: this.id });
 		this.#relayed("error", cause.error);
 		this.#heldBack = cause;
 		this.#downstream.withheld(this, cause);
@@ -391,7 +384,6 @@ export class RelayedHold {
 	drop(): void {
 		this.#relayed("aborted");
 		this.#upstream = undefined;
-		this.#downstream.unrehold(this);
 		this.#path.detach(this);
 	}
 

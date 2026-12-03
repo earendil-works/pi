@@ -871,6 +871,20 @@ forEachCodec(() => {
 			await server.close(context);
 		});
 
+		it("binds a hold a relay marked a rebinding as a push: under the window, its bound at the next slot", async () => {
+			const { server, peer } = await slowConsumer();
+			hold(peer, 0, Notes, { session: "S1" });
+			await peer.next("bound");
+			await addNote(server, "S1", "a");
+			await peer.next("state");
+			// The window is full. A relay's re-hold of a hold that had its first bound downstream (ERNDL-1477): no answer.
+			peer.send({ ...notesHold(1), rebind: true });
+			await transported();
+			expect(windowed(peer)).toEqual([]);
+			peer.ack();
+			expect((await peer.next("bound")).holds.map(({ hold }) => hold)).toEqual([1]);
+		});
+
 		it("answers follows at once: four followed members' first values without an ack, each past the window", async () => {
 			const { peer } = await feedServer();
 			for (const id of [0, 1, 2, 3]) hold(peer, id, Feed, { id });
