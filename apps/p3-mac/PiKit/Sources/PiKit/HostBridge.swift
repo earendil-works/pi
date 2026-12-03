@@ -260,11 +260,9 @@ final class HostBridge {
 		receiver.receive = { [weak self] message in self?.received(message) }
 	}
 
-	/// Whether a message from a frame (`isMainFrame`, its origin's `scheme`, `host` and `port`) comes from the Pi at
-	/// `origin`. WebKit gives a default port as 0.
-	nonisolated static func accepts(isMainFrame: Bool, scheme: String, host: String, port: Int, from origin: Origin?) -> Bool {
-		guard isMainFrame, let origin else { return false }
-		return Origin(scheme: scheme, host: host, port: port == 0 ? nil : port) == origin
+	/// Whether a message from a frame (`isMainFrame`, on `origin`, none if opaque) comes from the Pi at `pi`.
+	nonisolated static func accepts(isMainFrame: Bool, origin: Origin?, from pi: Origin?) -> Bool {
+		isMainFrame && origin != nil && origin == pi
 	}
 
 	/// Takes the window's values: the first are kept for the next `hello`, which carries them (no document has heard of
@@ -340,9 +338,7 @@ final class HostBridge {
 
 	private func received(_ message: WKScriptMessage) {
 		let frame = message.frameInfo
-		let source = frame.securityOrigin
-		guard Self.accepts(isMainFrame: frame.isMainFrame, scheme: source.protocol, host: source.host, port: source.port, from: piOrigin)
-		else { return }
+		guard Self.accepts(isMainFrame: frame.isMainFrame, origin: Origin(frame.securityOrigin), from: piOrigin) else { return }
 		switch PageMessage.read(message.body) {
 		case .message(let parsed):
 			onMessage?(parsed)

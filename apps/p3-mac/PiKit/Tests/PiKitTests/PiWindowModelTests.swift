@@ -25,12 +25,12 @@
 // forwarder and keyboard are gone with it, a page dialog open on it is answered with cancel and none comes to it any
 // more, as is one whose document another replaced or whose process ended, and none comes while no document of the
 // signed-in Pi is current (signing in, its Pi gone, its root loading), one of the current document does also before its
-// `ready`; a window has no tabs; two windows on one Pi are both shown, each signed in on its own; a link to another
-// site opens outside, a script going there opens nothing, and the window stays; the pointer goes to the page, the
-// latest once the one before came, is taken back while a new document loads covered (the window drags as any then),
-// goes to it once it is shown, and again with a new number, also when away (`nil`), to a document restored from the
-// back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer
-// counting no more.
+// `ready`; a dialog of a frame from another site says whose it is; a window has no tabs; two windows on one Pi are both
+// shown, each signed in on its own; a link to another site opens outside, a script going there opens nothing, and the
+// window stays; the pointer goes to the page, the latest once the one before came, is taken back while a new document
+// loads covered (the window drags as any then), goes to it once it is shown, and again with a new number, also when
+// away (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops
+// (`bye`) has it given again, its free answer counting no more.
 import AppKit
 import Foundation
 import SwiftUI
@@ -485,9 +485,63 @@ import WebKit
 	/// A window that counts the sheets begun on it, showing none.
 	private final class SheetWindow: NSWindow {
 		var begun = 0
+		/// The texts of each sheet begun, top to bottom (its buttons' titles not among them), in order.
+		var texts: [[String]] = []
 		override func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
 			begun += 1
+			texts.append(sheet.contentView.map(Self.texts) ?? [])
 			handler?(.cancel)
+		}
+
+		private static func texts(in view: NSView) -> [String] {
+			let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
+			return (own + view.subviews.flatMap(texts)).filter { !$0.isEmpty }
+		}
+	}
+
+	@Test func aDialogOfAFrameFromAnotherSiteSaysWhoseItIs() async throws {
+		// Owner, 2026-12-03: as a browser names the page a dialog comes from; the Pi's own say their message only.
+		let pi = try TestPi()
+		defer { pi.close() }
+		let other = try TestPi()
+		defer { other.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = SheetWindow(
+				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
+				backing: .buffered, defer: false)
+			window.isReleasedWhenClosed = false
+			window.contentView = NSHostingView(rootView: WebView(model.page))
+			defer { window.contentView = nil }
+			held.attach(window)
+			held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			let frame = { (attributes: String) in
+				_ = try await model.page.callJavaScript("""
+					const frame = document.createElement('iframe');
+					\(attributes)
+					document.body.append(frame);
+					return true;
+					""")
+			}
+			_ = try await model.page.callJavaScript("alert('the page'); return true")
+			try await frame("frame.srcdoc = '<script>alert(\"its frame\")</script>';")
+			try await frame("frame.src = '\(other.origin.absoluteString)/alert';")
+			try await frame("frame.sandbox = 'allow-scripts allow-modals'; frame.srcdoc = '<script>alert(\"a sandboxed frame\")</script>';")
+			// The Pi's own page in a sandbox is opaque, a `data:` frame too (Opus, review round 34).
+			try await frame("frame.sandbox = 'allow-scripts allow-modals'; frame.src = '/alert';")
+			try await frame("frame.src = 'data:text/html,<script>alert(\"a data frame\")</script>';")
+			try await until("the six dialogs came") { window.texts.count == 6 }
+			let site = try #require(Origin(other.origin)).serialized
+			// The heading above the message (Astra, review round 34); the frames' dialogs in any order, as they load.
+			let sorted = { (texts: [[String]]) in Set(texts.map { $0.joined(separator: " | ") }) }
+			#expect(window.texts.prefix(2) == [["the page"], ["its frame"]])
+			#expect(sorted(window.texts) == sorted([
+				["the page"], ["its frame"], ["An embedded page at \(site) says:", "from the frame"],
+				["An embedded page says:", "a sandboxed frame"], ["An embedded page says:", "from the frame"],
+				["An embedded page says:", "a data frame"],
+			]))
 		}
 	}
 

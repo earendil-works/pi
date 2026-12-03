@@ -38,6 +38,7 @@ import Testing
 		#expect(Origin(scheme: "http", host: "127.0.0.1", port: 8789) == Origin(URL(string: "http://127.0.0.1:8789")!))
 		#expect(Origin(scheme: "https", host: "pi.example", port: 443)?.serialized == "https://pi.example")
 		#expect(Origin(scheme: "https", host: "pi.example", port: nil)?.serialized == "https://pi.example")
+		#expect(Origin(scheme: "https", host: "pi.example", port: 0)?.serialized == "https://pi.example", "WebKit's default port")
 		#expect(Origin(scheme: "http", host: "::1", port: 8080)?.serialized == "http://[::1]:8080")
 		#expect(Origin(scheme: "http", host: "", port: 80) == nil)
 		// A host no browser takes has none, never a trap (Opus, review round 31).

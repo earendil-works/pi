@@ -9,6 +9,7 @@
 // ways, never taken in and not answered. The app's own Pis are `http://127.0.0.1:<port>`.
 import Darwin
 import Foundation
+import WebKit
 
 /// A web origin, serialized as a browser does.
 struct Origin: Equatable {
@@ -21,12 +22,18 @@ struct Origin: Equatable {
 		self.init(scheme: url.scheme, host: url.host(percentEncoded: false), port: url.port)
 	}
 
-	/// The origin of `scheme`, `host` and `port` (`nil` or the scheme's default: none in the serialization); none
-	/// without a scheme or a host a browser takes.
+	/// The origin of a frame as WebKit gives it; none for an opaque one (a sandboxed frame, `data:`), which has no
+	/// scheme or host.
+	init?(_ frame: WKSecurityOrigin) {
+		self.init(scheme: frame.protocol, host: frame.host, port: frame.port)
+	}
+
+	/// The origin of `scheme`, `host` and `port` (`nil`, 0 as WebKit gives a default port, or the scheme's default:
+	/// none in the serialization); none without a scheme or a host a browser takes.
 	init?(scheme: String?, host: String?, port: Int?) {
 		guard let scheme, let host = host.flatMap(Self.canonical) else { return nil }
 		let lowercased = scheme.lowercased()
-		let port = port == Self.defaultPort(of: lowercased) ? nil : port
+		let port = port == 0 || port == Self.defaultPort(of: lowercased) ? nil : port
 		serialized = "\(lowercased)://\(host)" + (port.map { ":\($0)" } ?? "")
 	}
 

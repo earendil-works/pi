@@ -4,9 +4,9 @@
 // request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/stand-in.html`: the
 // bridge's shared stand-in page, with its script `/stand-in.js`, Fixture.swift; `/cut`: the start of one, then the
 // connection reset; `/stall`: the start of one, never the rest; `/garbled`: the start of one, then what is no HTTP;
-// `/redirect-loop`: a redirect to itself; the root is the stand-in page too if asked for), recording the sign-in
-// cookies it came with, its own and any other Pi's. Its answers can be held back (`hold`) to keep a navigation
-// provisional, and its pages made unreachable (`resetPages`).
+// `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it starts; the root is the stand-in page
+// too if asked for), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held
+// back (`hold`) to keep a navigation provisional, and its pages made unreachable (`resetPages`).
 import Darwin
 import AppKit
 import Foundation
@@ -127,6 +127,8 @@ final class TestPi: @unchecked Sendable {
 			}
 			if path == "/redirect-loop" {
 				response = Data("HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+			} else if path == "/alert" {
+				response = Self.ok("text/html", Data("<!doctype html><title>Frame</title><script>alert('from the frame')</script>".utf8))
 			} else if let file = Self.standIn[path == "/" && standInRoot ? "/stand-in.html" : path], let body = try? Data(contentsOf: hostBridgeFixture.appending(path: file.name)) {
 				response = Self.ok(file.type, body)
 			} else {

@@ -16,16 +16,17 @@ import WebKit
 
 	/// Whether a main frame of `scheme`, `host` and `port` (as WebKit gives them) is on the origin of `url`.
 	private func accepts(_ scheme: String, _ host: String, _ port: Int, _ url: String) -> Bool {
-		HostBridge.accepts(isMainFrame: true, scheme: scheme, host: host, port: port, from: Origin(URL(string: url)!))
+		HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: scheme, host: host, port: port), from: Origin(URL(string: url)!))
 	}
 
 	@Test func acceptsOnlyTheMainFrameOnThePisOrigin() {
-		#expect(HostBridge.accepts(isMainFrame: true, scheme: "http", host: "127.0.0.1", port: 8789, from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: false, scheme: "http", host: "127.0.0.1", port: 8789, from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, scheme: "http", host: "127.0.0.1", port: 8790, from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, scheme: "http", host: "localhost", port: 8789, from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, scheme: "https", host: "127.0.0.1", port: 8789, from: pi))
-		#expect(!HostBridge.accepts(isMainFrame: true, scheme: "http", host: "127.0.0.1", port: 8789, from: nil))
+		#expect(HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: pi))
+		#expect(!HostBridge.accepts(isMainFrame: false, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: pi))
+		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8790), from: pi))
+		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "localhost", port: 8789), from: pi))
+		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "https", host: "127.0.0.1", port: 8789), from: pi))
+		#expect(!HostBridge.accepts(isMainFrame: true, origin: Origin(scheme: "http", host: "127.0.0.1", port: 8789), from: nil))
+		#expect(!HostBridge.accepts(isMainFrame: true, origin: nil, from: nil), "an opaque frame, before the app connected")
 	}
 
 	@Test func aMissingPortIsTheSchemesDefaultOnBothSides() {

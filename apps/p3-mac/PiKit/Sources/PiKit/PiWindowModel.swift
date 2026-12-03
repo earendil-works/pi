@@ -149,6 +149,7 @@ final class PiWindowModel {
 		apply(.signInStarted)
 		bridge.origin = nil
 		navigation.origin = nil
+		dialogs.origin = nil
 		// The Pi answered the last sign-in but its page never came (unreachable though the channel answers): asked
 		// again after a pause, as a Pi that does not answer; at once, each try would spend an owner link (the Windows
 		// app's review round 3).
@@ -166,6 +167,7 @@ final class PiWindowModel {
 				guard !Task.isCancelled, run == runs else { return }
 				bridge.origin = found.origin
 				navigation.origin = found.origin
+				dialogs.origin = found.origin
 				unshown = run
 				apply(.signedIn(root: found.origin, measured: tracker.current != nil))
 				return
