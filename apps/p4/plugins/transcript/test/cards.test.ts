@@ -1,0 +1,133 @@
+// A call as its card sees it (`cards.ts`): its status from its result (its last diagnostic: interrupted, cancelled; its
+// error flag), else from its live slot (sleeping and waiting as parked), else pending while the run goes on and
+// interrupted after; its fields live from the slot (output, details, nested calls), then settled from the result (text,
+// images, a script's listed calls); the activity row's words from the cards' summaries and the generic words.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { EntryRecord } from "@earendil-works/p4/v1/web";
+import { activityWords, callStatus, toolCallOf } from "../cards.ts";
+import type { ToolCardEntry } from "../contract.web.ts";
+import type { CallRef } from "../rows.ts";
+
+const result = (content: object[], isError = false, diagnostics: object[] = [], details?: object) =>
+	({
+		id: 9,
+		conversationId: 1,
+		kind: "pi.tool-result",
+		model: [{ role: "toolResult", toolCallId: "c1", content, isError, ...(details ? { details } : {}) }],
+		data: { diagnostics },
+	}) as unknown as EntryRecord;
+
+const call = (settled?: EntryRecord): CallRef => ({
+	id: "c1",
+	name: "bash",
+	args: { command: "ls" },
+	entry: {} as EntryRecord,
+	result: settled,
+});
+
+describe("a call's status", () => {
+	it("comes from its result, else its slot, else the run", () => {
+		assert.equal(callStatus(call(result([])), undefined, false), "done");
+		assert.equal(callStatus(call(result([], true)), undefined, false), "error");
+		assert.equal(
+			callStatus(
+				call(result([], true, [{ severity: "error", code: "interrupted", message: "" }])),
+				undefined,
+				false,
+			),
+			"interrupted",
+		);
+		assert.equal(
+			callStatus(call(result([], true, [{ severity: "error", code: "aborted", message: "" }])), undefined, false),
+			"cancelled",
+		);
+		const slot = (status: "pending" | "running" | "sleeping" | "waiting" | "done") => ({
+			callId: "c1",
+			name: "bash",
+			status,
+		});
+		assert.equal(callStatus(call(), slot("running"), true), "running");
+		assert.equal(callStatus(call(), slot("waiting"), true), "parked");
+		assert.equal(callStatus(call(), slot("sleeping"), true), "parked");
+		assert.equal(callStatus(call(), undefined, true), "pending");
+		assert.equal(callStatus(call(), undefined, false), "interrupted");
+	});
+});
+
+describe("a call's fields", () => {
+	it("live from its slot, then settled from its result", () => {
+		const slot = { callId: "c1", name: "bash", status: "sleeping" as const, output: "so far", details: { n: 1 } };
+		const nested = [
+			{
+				callId: "c1/c1",
+				parentCallId: "c1",
+				parentTaskId: 2 as never,
+				taskId: 3 as never,
+				name: "read",
+				status: "done" as const,
+				arguments: { path: "a" },
+				summary: { isError: false, durationMs: 5 },
+			},
+		];
+		const live = toolCallOf(call(), slot, nested, "parked", "s1");
+		assert.equal(live.parked, true);
+		assert.equal(live.output, "so far");
+		assert.deepEqual(live.details, { n: 1 });
+		assert.deepEqual(
+			live.calls?.map(({ name, status, depth }) => [name, status, depth]),
+			[["read", "done", 1]],
+		);
+		const image = {
+			type: "image",
+			mimeType: "image/png",
+			ref: { kind: "entry", entry: 9, message: 0, part: 1 },
+			width: 2,
+			height: 3,
+		};
+		const listed = { calls: [{ id: 1, name: "read", args: '{"path":"a"}', status: "error", error: "no" }] };
+		const settled = toolCallOf(
+			call(result([{ type: "text", text: "out" }, image], false, [], listed)),
+			undefined,
+			undefined,
+			"done",
+			"s1",
+		);
+		assert.equal(settled.output, "out");
+		assert.deepEqual(settled.images, [image]);
+		assert.deepEqual(
+			settled.calls?.map(({ id, args, status }) => [id, args, status]),
+			[["c1/c1", { kind: "cut", text: '{"path":"a"}' }, "error"]],
+		);
+		assert.deepEqual(settled.args, { kind: "object", value: { command: "ls" } });
+	});
+});
+
+describe("the activity row's words", () => {
+	it("each carded tool's summary, the rest in the generic words", () => {
+		const cards = new Map([
+			[
+				"bash",
+				{
+					value: {
+						tool: "bash",
+						card: {
+							summary: (count: number) => ({ message: { namespace: "t", key: "ran", params: [] }, count }),
+						},
+					} as ToolCardEntry,
+					plugin: "p",
+				},
+			],
+		]);
+		const calls = [call(), { ...call(), id: "c2" }, { ...call(), id: "c3", name: "read" }];
+		const words = activityWords(
+			calls,
+			cards,
+			(message) => `${message.key} ${message.params.join()}`,
+			(count) => `used ${count}`,
+			(parts) => parts.join(", "),
+		);
+		assert.equal(words, "ran 2, used 1");
+	});
+});

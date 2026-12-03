@@ -11,8 +11,18 @@ import {
 	UserEntry,
 	until,
 } from "@earendil-works/p4/v1";
-import { type ConversationId, LiveDoc, type OpenHarness, SessionHarness, type Tx } from "@earendil-works/p4/v1/worker";
-import { ProbeNote, TranscriptProbe } from "./contract.ts";
+import {
+	type ConversationId,
+	fauxAssistantMessage,
+	fauxProvider,
+	LiveDoc,
+	type OpenHarness,
+	type Provider,
+	SessionHarness,
+	type Tx,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker";
+import { ProbeNote, ProbeProvider, TranscriptProbe } from "./contract.ts";
 
 /** The main conversation. */
 const MAIN = 1 as ConversationId;
@@ -45,7 +55,27 @@ function png(bytes: number): string {
 	return btoa(text);
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	// One faux provider per provider thing: its answer waits until its run is aborted (a test's Stop).
+	const providers = new Map<string, Provider>();
+	thingHarness(self, ProbeProvider, (things) => ({
+		providers: things.map(({ thing }) => {
+			let provider = providers.get(thing);
+			if (provider === undefined) {
+				const faux = fauxProvider({ provider: thing, models: [{ id: "m1" }] });
+				const waitingAnswer = (_context: unknown, options: { signal?: AbortSignal } | undefined) =>
+					new Promise<ReturnType<typeof fauxAssistantMessage>>((resolve) => {
+						options?.signal?.addEventListener("abort", () => resolve(fauxAssistantMessage("stopped")), {
+							once: true,
+						});
+					});
+				faux.setResponses([waitingAnswer, waitingAnswer, waitingAnswer]);
+				provider = faux.provider;
+				providers.set(thing, provider);
+			}
+			return provider;
+		}),
+	}));
 	host.serve(
 		TranscriptProbe,
 		(_params, _principal, _admitted, self) => {

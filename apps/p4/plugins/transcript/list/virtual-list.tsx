@@ -202,13 +202,51 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		[observer],
 	);
 
+	// The reader's own input marks a scroll as theirs until it rests (passive listeners: scrolling never waits on them).
 	const attach = useCallback(
-		(element: HTMLDivElement | null) => {
+		(element: HTMLDivElement) => {
 			scroller.current = element;
 			latest.current.scrollerRef?.(element);
-			if (element !== null) observer?.observe(element);
+			observer?.observe(element);
+			const s = state.current;
+			const reading = () => {
+				s.user = true;
+			};
+			const listeners: [string, () => void][] = [
+				["wheel", reading],
+				["pointerdown", reading],
+				["keydown", reading],
+				[
+					"touchstart",
+					() => {
+						s.touching = true;
+						s.user = true;
+					},
+				],
+				[
+					"touchend",
+					() => {
+						s.touching = false;
+						if (!("onscrollend" in window)) settle();
+					},
+				],
+				[
+					"scrollend",
+					() => {
+						if (s.touching) return;
+						s.user = false;
+						settle();
+					},
+				],
+			];
+			for (const [type, listener] of listeners) element.addEventListener(type, listener, { passive: true });
+			return () => {
+				for (const [type, listener] of listeners) element.removeEventListener(type, listener);
+				latest.current.scrollerRef?.(null);
+				scroller.current = null;
+			};
 		},
-		[observer],
+		[observer, settle],
 	);
 
 	const onScroll = () => {
@@ -224,10 +262,6 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		s.programmatic = -1;
 		cancelAnimationFrame(s.frame);
 		s.frame = requestAnimationFrame(place);
-	};
-
-	const reading = () => {
-		state.current.user = true;
 	};
 
 	const jump = () => {
@@ -248,22 +282,6 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				data-transcript-scroller=""
 				ref={attach}
 				onScroll={onScroll}
-				onWheel={reading}
-				onPointerDown={reading}
-				onKeyDown={reading}
-				onTouchStart={() => {
-					state.current.touching = true;
-					state.current.user = true;
-				}}
-				onTouchEnd={() => {
-					state.current.touching = false;
-					if (!("onscrollend" in window)) settle();
-				}}
-				onScrollEnd={() => {
-					if (state.current.touching) return;
-					state.current.user = false;
-					settle();
-				}}
 				style={byHand ? { overflowAnchor: "none" } : undefined}
 			>
 				<div ref={content} className={styles.content}>

@@ -2,7 +2,15 @@
 // of entries, a streaming answer through `pi.live`, a run going on, a queued input), so a page test drives the real
 // feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
 
-import { bool, defineEntry, int, method, obj, opt, remote, Session, str } from "@earendil-works/p4/v1";
+import { bool, defineEntry, defineThing, int, method, obj, opt, remote, Session, str } from "@earendil-works/p4/v1";
+
+/** A model provider whose one model answers only once its run is aborted (a run a test stops). */
+export const ProbeProvider = defineThing("transcript-probe.provider", {
+	version: 1,
+	makers: "plugin",
+	ticks: { use: { label: { namespace: "probe", key: "use", params: [] }, for: "agents" } },
+	defaultTicks: { agents: ["use"] },
+});
 
 /** The probe's own entry kind: a note from someone, drawn by its renderer. */
 export const ProbeNote = defineEntry<{ from: string; text: string }>("probe.note");

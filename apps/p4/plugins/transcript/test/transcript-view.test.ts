@@ -242,6 +242,31 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				});
 			}
 
+			it(
+				"lets go of the rows scrolled out of the DOM (collected)",
+				{
+					skip: "Elanor's Message.Text keeps its first unmounted row (elanor#156, after 0.1.4): on with that release",
+				},
+				async () => {
+					const scrolledOut = await w.session("Scrolled out");
+					await w.writer(scrolledOut, (probe) => probe.seed({ count: 600 }, context));
+					await w.show(scrolledOut);
+					await read(
+						w,
+						`(() => { window.rowRefs = []; new MutationObserver(() => { for (const e of document.querySelectorAll("[data-transcript-user]")) if (!e.dataset.held) { e.dataset.held = ""; window.rowRefs.push(new WeakRef(e)); } }).observe(document.body, { subtree: true, childList: true }); })()`,
+					);
+					await loadAll(w);
+					await read(w, `document.querySelector("[data-transcript-scroller]").scrollTop = 1e9`);
+					await frames(w.page.browser, 3);
+					await w.page.browser.call("HeapProfiler.collectGarbage");
+					const alive = await read<number>(
+						w,
+						"window.rowRefs.filter((ref) => { const e = ref.deref(); return e !== undefined && !e.isConnected; }).length",
+					);
+					assert.equal(alive, 0, `${alive} unmounted rows still held`);
+				},
+			);
+
 			it("loads earlier pages while following with less than a viewport above; the top edge keeps its height", async () => {
 				const tools = await w.session("Many calls");
 				await w.writer(tools, async (probe) => {

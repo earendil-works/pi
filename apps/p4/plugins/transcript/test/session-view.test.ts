@@ -1,0 +1,90 @@
+// The session's own view and the extension points' one entry per name (ERNDL-1267 tests 12, 13 and 15): a session opens
+// in `transcript.session` (`?view=transcript.session`, with the chrome): its transcript above its composer (Super Admin's
+// tab comes with ERNDL-1274, which builds Super Admin); a second
+// plugin's card for a tool name and renderer for an entry kind are reported, the first by plugin name kept.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { pageWorld } from "../../things/test/page-world.ts";
+
+const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
+const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));
+
+/** Who makes the sessions: the test. */
+const BY: Source = { kind: "plugin", plugin: "test" };
+
+describe("the session's own view", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [PHONE, DESKTOP]) {
+		it(`opens for ?view=transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			let session = "";
+			const page = await openPage(
+				{
+					plugins: [],
+					viewport,
+					colorScheme: viewport.phone ? "dark" : "light",
+					as: (server, ctx) =>
+						server.host.root(async (rctx) => {
+							const store = await rctx.get(ThingsStore, {});
+							const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+							const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
+							await store.putParty({ workspace: pi, party: { kind: "person", person }, source: BY }, ctx);
+							session = await store.makeWorkspace(
+								{ kind: "sessions.session", workspace: pi, name: "Deploy fix", input: {}, by: BY },
+								ctx,
+							);
+							return { kind: "person", id: person, name: "Anna" } as const;
+						}, ctx),
+				},
+				context,
+			);
+			try {
+				await page.open(`/w/${session}?view=transcript.session`);
+				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
+				await page.browser.wait(
+					`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,
+				);
+				assert.deepEqual(page.browser.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+	}
+});
+
+describe("one card per tool name, one renderer per entry kind", { skip: BROWSER_SKIP }, () => {
+	it("keeps the first by plugin name and reports the second", async () => {
+		const world = await pageWorld({ plugins: [PROBE, SECOND], viewport: DESKTOP });
+		try {
+			const session = await world.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: "sessions.session", workspace: world.team, name: "Twice", input: {}, by: BY },
+					ctx,
+				),
+			);
+			await world.page.server.host.root(async (ctx) => {
+				const probe = await ctx.get(TranscriptProbe, { session });
+				await probe.note({ from: "Leo", text: "hi" }, ctx);
+				await probe.call({ tool: "probe_tool", what: "it", result: "ok" }, ctx);
+			}, context);
+			await world.page.open(`/probe?session=${session}`);
+			await world.shows("[data-probe-note]");
+			await world.page.browser.click(`[data-transcript-activity]`);
+			await world.shows("[data-probe-result]");
+			assert.equal(await world.gone("[data-second-note]"), true);
+			assert.equal(await world.gone("[data-second-result]"), true);
+			// The page's host reports each conflict once: the tool card's and the renderer's.
+			assert.deepEqual(world.page.browser.errors, [
+				"chord page: Object { kind: host, error: Object }",
+				"chord page: Object { kind: host, error: Object }",
+			]);
+		} finally {
+			await world.close();
+		}
+	});
+});
