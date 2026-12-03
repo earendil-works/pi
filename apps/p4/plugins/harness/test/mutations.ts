@@ -1,5 +1,5 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10)
-// and code mode's (ERNDL-1252).
+// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
+// code mode's (ERNDL-1252) and a kind's hooks' (ERNDL-1360).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
@@ -34,8 +34,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: an equal result keeps its extension object (no publication)",
 		file: `${H}/agent-parts.ts`,
-		find: "old?.extension !== undefined && sameResult(old.result, result) && sameList(old.extension.tasks, tasks)",
-		replace: "false",
+		find: "old?.extension !== undefined &&\n\t\t\tsameResult(old.result, result) &&",
+		replace: "false &&",
 		tests: PARTS,
 	},
 	{
@@ -850,6 +850,78 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "ToolRegistration<P, D, C>",
 		tests: ["plugins/things/test/contract.worker.test.ts"],
 		types: true,
+	},
+	{
+		rule: "ERNDL-1360: a kind's hooks are installed only while one of its things is held",
+		file: `${H}/agent-parts.ts`,
+		find: "const hooks = things.length > 0 ? result.hooks : undefined;",
+		replace: "const hooks = result.hooks;",
+		tests: PARTS,
+		fails: "no hooks with nothing held",
+	},
+	{
+		rule: "ERNDL-1360: a kind's hooks are in its extension",
+		file: `${H}/agent-parts.ts`,
+		find: "...(hooks === undefined ? {} : { hooks }),",
+		replace: "",
+		tests: [...PARTS, ...RUNTIME],
+		fails: "the hooks while held",
+	},
+	{
+		rule: "ERNDL-1360: other hooks replace the kind's extension (held, let go, a reload)",
+		file: `${H}/agent-parts.ts`,
+		find: "sameList(old.extension.tasks, tasks) &&\n\t\t\tsameList(old.extension.hooks, hooks)",
+		replace: "sameList(old.extension.tasks, tasks)",
+		tests: PARTS,
+		fails: "the hooks while held",
+	},
+	{
+		rule: "ERNDL-1360: the same hook objects reinstall nothing",
+		file: `${H}/agent-parts.ts`,
+		find: "sameList(old.extension.hooks, hooks)",
+		replace: "old.extension.hooks === undefined && hooks === undefined",
+		tests: PARTS,
+		fails: "the same hooks reinstall nothing",
+	},
+	{
+		rule: "ERNDL-1360: the extension with every task keeps the hooks (after an effect)",
+		file: `${H}/agent-parts.ts`,
+		find: "given.full = extensionOf(kind, result, result.tasks, hooks);",
+		replace: "given.full = extensionOf(kind, result, result.tasks, undefined);",
+		tests: PARTS,
+		fails: "the hooks once every task is installed",
+	},
+	{
+		rule: "ERNDL-1360: image fitting moves back to the end after another extension is appended",
+		file: `${H}/installs.ts`,
+		find: "if (appended) this.#trail();",
+		replace: "",
+		tests: [...PARTS, ...RUNTIME],
+		fails: "fit-images moved behind the kind",
+	},
+	{
+		rule: "ERNDL-1360: only another source's append moves image fitting (none at open)",
+		file: `${H}/installs.ts`,
+		find: 'if (!had && entry.installed && entry.source !== "own") appended = true;',
+		replace: "if (!had && entry.installed) appended = true;",
+		tests: PARTS,
+		fails: "one publication per extension at open",
+	},
+	{
+		rule: "ERNDL-1360: a replacement in place moves nothing",
+		file: `${H}/installs.ts`,
+		find: 'if (!had && entry.installed && entry.source !== "own") appended = true;',
+		replace: 'if (entry.installed && entry.source !== "own") appended = true;',
+		tests: PARTS,
+		fails: "one publication for a replacement",
+	},
+	{
+		rule: "ERNDL-1360: image fitting is moved only once installed",
+		file: `${H}/installs.ts`,
+		find: 'if (this.installed("own", extension.name) !== extension) continue;',
+		replace: "",
+		tests: PARTS,
+		fails: "one publication per extension at open",
 	},
 ];
 

@@ -1,13 +1,16 @@
 // The harness on a session's worker (`runtime.ts`, `worker.ts`; target §6, §19): Durable opened on the worker's store,
 // paused, with the root conversation; work resumes once what the agent holds is applied and ready (no holding given:
 // at once); a submit reaches the model the session chose; the always-installed extensions are in every conversation;
-// the worker counts busy while a sleep is armed; tool results' images are fitted before they are stored.
+// the worker counts busy while a sleep is armed; tool results' images are fitted before they are stored; a kind's hooks
+// apply while one of its things is held (a block, target §12's gate as a part, a let go waking a parked call, an image
+// an `afterTool` returns fitted, a throwing hook reported).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { deflateSync } from "node:zlib";
 import { createContextKey, withContextValue } from "@earendil-works/chord/context";
 import {
+	bool,
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	contribute,
@@ -18,6 +21,7 @@ import {
 	local,
 	obj,
 	type Reference,
+	str,
 	until,
 	untilAborted,
 	type Writable,
@@ -31,6 +35,7 @@ import {
 	chord,
 	createCodingTools,
 	defineExtension,
+	defineSignal,
 	defineTask,
 	defineTool,
 	type Extension,
@@ -46,6 +51,7 @@ import {
 	HeldThings,
 	hook,
 	interfaceSlot,
+	LiveDoc,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type RunSettings,
@@ -390,10 +396,11 @@ describe("the always-installed extensions", () => {
 			() => extensions(harness),
 			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
-		// Installed at open after code mode and before image fitting; one added later appends after it.
+		// Installed at open after code mode and before image fitting; one added later appends, image fitting moving back
+		// behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "test.first", "fit-images", "test.later"],
+			["codemode", "test.first", "test.later", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(
@@ -963,6 +970,182 @@ async function fittedImage(conversation: Conversation, name: string): Promise<bo
 	const [width, height] = images.length === 1 ? pngSize(Buffer.from(images[0]!.data, "base64")) : [0, 0];
 	return width > 0 && width <= 2000 && height <= 2000;
 }
+
+/** A kind whose part gives `guard_run` always and, while one of its things is held, a gate that blocks it. */
+const Guard = defineThing("test.guard", { version: 1, ticks: {}, input: obj({}) });
+const guardRun = defineTool({
+	name: "guard_run",
+	direct: true,
+	description: "Runs.",
+	parameters: obj({}),
+	execute: async () => ({ output: [{ type: "text", text: "ran" }] }),
+});
+/** Built once, as a part builds its hooks once per session: a give with the same objects installs nothing. */
+const GUARD_HOOKS = [
+	hook(ToolTask, { beforeTool: (call) => (call.name === "guard_run" ? { block: "guarded here" } : undefined) }),
+];
+
+/** Target §12's gate, given by a deploy kind's part: a risky `bash` call waits for a person's answer. */
+const Deploy = defineThing("test.deploy", { version: 1, ticks: {}, input: obj({}) });
+const Approval = defineSignal({ name: "approvals.decision", version: 1, schema: obj({ allow: bool() }) });
+const DAY = 24 * 60 * 60 * 1000;
+const isRisky = (args: Record<string, unknown>) => String(args.command).startsWith("rm ");
+const digest = (args: unknown) => Buffer.from(JSON.stringify(args)).toString("base64url");
+const APPROVALS = [
+	hook(ToolTask, {
+		beforeTool: async (call, api, ctx) => {
+			if (call.name !== "bash" || !isRisky(call.arguments)) return undefined; // every other call passes
+			const key = digest(call.arguments); // other arguments, another question
+			const state = await api.readSignal(Approval, key, ctx);
+			// One deadline per question, memoized: every later pass reuses it.
+			const until = await api.memo(`approvals.until.${key}`, api.now() + DAY, ctx);
+			if (state === undefined) return { sleep: { signals: [Approval.key(key)], until } }; // parked
+			if (state.kind === "expired") return { block: "No approval within a day" };
+			return state.value.allow ? undefined : { block: "Not approved" };
+		},
+	}),
+];
+const deployBash = defineTool({
+	name: "bash",
+	direct: true,
+	description: "Runs a command.",
+	parameters: obj({ command: str() }),
+	execute: async ({ command }) => ({ output: [{ type: "text", text: `ran: ${command}` }] }),
+});
+const deployFacet = partFacet("test.deploy", Deploy, () => ({ tools: [deployBash], hooks: APPROVALS }));
+
+/** A world holding the model provider and `Kind`'s `things`, with `facets`. */
+const hookWorld = (Kind: { readonly name: string }, things: readonly HeldThing[], facets: WorldOptions["facets"]) =>
+	harnessWorld(context, {
+		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Kind.name]: things }),
+		settings: SETTINGS,
+		facets: facets ?? [],
+	});
+
+/** Submits a turn whose model calls `tool` with `args`, then answers. */
+async function submitCall(
+	harness: OpenHarness,
+	tool: string,
+	args: Parameters<typeof fauxToolCall>[1],
+	requestId: string,
+) {
+	FAUX.setResponses([
+		fauxAssistantMessage([fauxToolCall(tool, args)], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("answered")]),
+	]);
+	return await harness.submit(undefined, { text: "go", requestId }, context);
+}
+
+/** The root conversation's tool slot once it sleeps (parked at its gates). */
+async function parked(harness: OpenHarness) {
+	const slot = await eventually(
+		async () => (await harness.durable.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.tools?.at(-1),
+		(found) => found?.status === "sleeping",
+	);
+	return slot!.taskId!;
+}
+
+/** The text of the root conversation's last tool result. */
+async function lastResult(harness: OpenHarness) {
+	return (await transcript(harness)).results.at(-1);
+}
+
+describe("a kind's hooks", () => {
+	it("block a call while one of the kind's things is held: the block is the model's tool result; let go, it runs", async () => {
+		world = await hookWorld(
+			Guard,
+			[{ thing: "g1" } as unknown as HeldThing],
+			[partFacet("test.guard", Guard, () => ({ tools: [guardRun], hooks: GUARD_HOOKS }))],
+		);
+		const harness = await world.harness(context);
+		assert.equal(await settled(harness, await submitCall(harness, "guard_run", {}, "r-held")), "done");
+		assert.match((await lastResult(harness)) ?? "", /guarded here/);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Guard.name]: [] }));
+		assert.equal(await settled(harness, await submitCall(harness, "guard_run", {}, "r-let-go")), "done");
+		assert.equal(await lastResult(harness), "ran");
+	});
+
+	it("give target §12's gate as a kind's part: a parked call runs once approved, and is blocked once denied", async () => {
+		world = await hookWorld(Deploy, [{ thing: "d1" } as unknown as HeldThing], [deployFacet]);
+		const harness = await world.harness(context);
+		for (const allow of [true, false]) {
+			const command = allow ? "rm -rf build" : "rm -rf dist";
+			const id = await submitCall(harness, "bash", { command }, `r-${allow}`);
+			const task = await parked(harness);
+			const key = digest({ command });
+			assert.equal(await harness.durable.signal(task, Approval, key, { allow }, context), "delivered");
+			assert.equal(await settled(harness, id), "done");
+			if (allow) assert.equal(await lastResult(harness), `ran: ${command}`);
+			else assert.match((await lastResult(harness)) ?? "", /Not approved/);
+		}
+	});
+
+	it("let a parked call run once the kind's last thing is let go: the publication wakes it without the gate", async () => {
+		world = await hookWorld(Deploy, [{ thing: "d1" } as unknown as HeldThing], [deployFacet]);
+		const harness = await world.harness(context);
+		const id = await submitCall(harness, "bash", { command: "rm -rf build" }, "r-parked");
+		await parked(harness);
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Deploy.name]: [] }));
+		assert.equal(await settled(harness, id), "done");
+		assert.equal(await lastResult(harness), "ran: rm -rf build");
+	});
+
+	it("fit an image a kind's afterTool returns, as every other tool result's", async () => {
+		const Shots = defineThing("test.shots", { version: 1, ticks: {}, input: obj({}) });
+		const plain = defineTool({
+			name: "shots_plain",
+			direct: true,
+			description: "Answers text.",
+			parameters: obj({}),
+			execute: async () => ({ output: [{ type: "text", text: "plain" }] }),
+		});
+		const image = [{ type: "image" as const, data: png(3000, 2000).toString("base64"), mimeType: "image/png" }];
+		const hooks = [hook(ToolTask, { afterTool: (_call, result) => ({ ...result, output: image }) })];
+		world = await hookWorld(
+			Shots,
+			[{ thing: "s1" } as unknown as HeldThing],
+			[partFacet("test.shots", Shots, () => ({ tools: [plain], hooks }))],
+		);
+		const harness = await world.harness(context);
+		assert.deepEqual(
+			(await extensions(harness)).map(({ name }) => name).slice(-2),
+			["test.shots", "fit-images"],
+			"image fitting after the kind",
+		);
+		assert.equal(await settled(harness, await submitCall(harness, "shots_plain", {}, "r-shot")), "done");
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		assert.ok(await fittedImage(root, "shots_plain"), "the hook's image fitted");
+	});
+
+	it("report a throwing hook naming its kind, and go on", async () => {
+		const reported: string[] = [];
+		mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
+		try {
+			const Broken = defineThing("test.broken", { version: 1, ticks: {}, input: obj({}) });
+			const hooks = [
+				hook(ToolTask, {
+					afterTool: () => {
+						throw new Error("the hook broke");
+					},
+				}),
+			];
+			world = await hookWorld(
+				Broken,
+				[{ thing: "b1" } as unknown as HeldThing],
+				[partFacet("test.broken", Broken, () => ({ tools: [guardRun], hooks }))],
+			);
+			const harness = await world.harness(context);
+			assert.equal(await settled(harness, await submitCall(harness, "guard_run", {}, "r-broken")), "done");
+			assert.equal(await lastResult(harness), "ran");
+			assert.ok(
+				reported.some((line) => line.includes("test.broken") && line.includes("the hook broke")),
+				reported.join("\n"),
+			);
+		} finally {
+			mock.restoreAll();
+		}
+	});
+});
 
 /** A kind whose part gives one tool, `tools_run`. */
 const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });

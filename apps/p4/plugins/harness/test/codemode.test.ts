@@ -696,7 +696,7 @@ describe("tutorial chapter 02 through code mode", () => {
 							}),
 						],
 					});
-					const kind = extensionOf(NotesKind.name, part, part.tasks);
+					const kind = extensionOf(NotesKind.name, part, part.tasks, part.hooks);
 					const opened = await durableWith(new MemoryStorage(), fromSource, [kind, pause]);
 					try {
 						const titles = takeBack ? ["Milk", "Bread"] : ["Eggs", "Coffee"];

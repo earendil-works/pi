@@ -1,6 +1,7 @@
 // What a session's agent gets from what it holds (`agent-parts.ts`, `installs.ts`; target §6): the harness's own
 // extensions and the always-installed ones first (their tools installed as a part's, one object per contribution, let
-// go with it), then each kind's extension under the kind's name, called also with nothing held; a kind given again
+// go with it), then each kind's extension under the kind's name, called also with nothing held, and image fitting moved
+// back to the end after each append; a kind's hooks only while one of its things is held; a kind given again
 // replaced in place, keeping its position; nothing installed again for unchanged inputs; one owner per name; departures
 // before arrivals; a refused install and a throwing part leave the kind out, reported, and a blocked one gets in once
 // its blocker leaves; every call into a part guarded per kind; effects run once per kind and part, after the install
@@ -28,10 +29,12 @@ import {
 	type HarnessSession,
 	type HeldThing,
 	type Holding,
+	hook,
 	type InterfaceHarness,
 	interfaceSlot,
 	type KindPart,
 	type Registry,
+	ToolTask,
 } from "@earendil-works/p4/v1/worker";
 import { Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj } from "@earendil-works/pi-schema";
@@ -257,13 +260,104 @@ describe("the kinds' extensions", () => {
 		assert.ok(errors.some((line) => String(line).includes("broken part")));
 	});
 
-	it("installs code mode's slot, the always-installed ones, image fitting, then the kinds", () => {
+	it("installs code mode's slot, the always-installed ones, the kinds, and image fitting last", () => {
+		const fit = defineExtension({ name: "fit-images" });
 		const parts = agentParts(
-			{ before: [defineExtension({ name: "codemode" })], after: [defineExtension({ name: "fit-images" })] },
+			{ before: [defineExtension({ name: "codemode" })], after: [fit] },
 			pluginsOf(defineExtension({ name: "dispatcher" })),
 		);
+		assert.deepEqual(names(), ["codemode", "dispatcher", "fit-images"]);
+		assert.equal(publications, 3, "one publication per extension at open");
 		parts.apply(holdingOf({}), partsOf({ a: () => ({}) }), NO_INTERFACES);
-		assert.deepEqual(names(), ["codemode", "dispatcher", "fit-images", "a"]);
+		assert.deepEqual(names(), ["codemode", "dispatcher", "a", "fit-images"], "fit-images moved behind the kind");
+		// An always-installed extension contributed later appends, and image fitting moves back behind it.
+		parts.plugins(pluginsOf(defineExtension({ name: "dispatcher" }), defineExtension({ name: "late" })));
+		assert.deepEqual(names(), ["codemode", "dispatcher", "a", "late", "fit-images"]);
+		assert.equal(registry.snapshot().extension("fit-images"), fit);
+	});
+
+	it("moves image fitting only when a name is appended: a kind replaced in place moves nothing", () => {
+		const parts = agentParts({ after: [defineExtension({ name: "fit-images" })] });
+		const table = partsOf({ a: (things) => ({ tools: things.map(({ thing }) => tool(`a_${thing}`)) }) });
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
+		publications = 0;
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
+		assert.equal(publications, 1, "one publication for a replacement");
+		assert.deepEqual(names(), ["a", "fit-images"]);
+	});
+});
+
+describe("a kind's hooks", () => {
+	const guard = hook(ToolTask, { beforeTool: () => ({ block: "guarded" }) });
+	const GUARD = [guard];
+
+	it("installs a kind's hooks only while one of its things is held; letting the last go removes them", () => {
+		const parts = agentParts();
+		const table = partsOf({ a: () => ({ hooks: GUARD }) });
+		parts.apply(holdingOf({}), table, NO_INTERFACES);
+		assert.deepEqual(registry.snapshot().extension("a")?.hooks, undefined, "no hooks with nothing held");
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
+		assert.deepEqual(registry.snapshot().extension("a")?.hooks, GUARD, "the hooks while held");
+		parts.apply(holdingOf({ a: [] }), table, NO_INTERFACES);
+		assert.deepEqual(registry.snapshot().extension("a")?.hooks, undefined, "no hooks once let go");
+	});
+
+	it("installs nothing again for a give with the same hook objects; new hooks replace in place, keeping the place", () => {
+		const parts = agentParts();
+		const table = partsOf({ a: () => ({ hooks: GUARD }), b: () => ({}) });
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
+		const installed = registry.snapshot().extension("a");
+		publications = 0;
+		parts.apply(holdingOf({ a: [held("x"), held("y")] }), table, NO_INTERFACES);
+		assert.equal(publications, 0, "the same hooks reinstall nothing");
+		assert.equal(registry.snapshot().extension("a"), installed);
+		// A reload: a new part function with new hook objects.
+		const other = [hook(ToolTask, { beforeTool: () => undefined })];
+		parts.apply(
+			holdingOf({ a: [held("x")] }),
+			partsOf({ a: () => ({ hooks: other }), b: () => ({}) }),
+			NO_INTERFACES,
+		);
+		assert.equal(publications, 1);
+		assert.deepEqual(registry.snapshot().extension("a")?.hooks, other, "the new hooks replace the old");
+		assert.deepEqual(names(), ["a", "b"]);
+	});
+
+	it("gives an interface-wide part's hooks only while one of its things is held", () => {
+		const parts = agentParts();
+		const interfaces: InterfaceParts = new Map([
+			[
+				"test.machine",
+				[
+					{
+						value: {
+							interface: { name: "test.machine", version: 1, fingerprint: "f" },
+							part: () => ({ hooks: GUARD }),
+						},
+						plugin: "p",
+					},
+				],
+			],
+		]);
+		const box = { thing: "x", kind: "test.box", implements: "test.machine", depth: 0 } as unknown as HeldThing;
+		parts.apply(holdingOf({}), new Map(), interfaces);
+		assert.deepEqual(registry.snapshot().extension("test.machine@p")?.hooks, undefined, "none with nothing held");
+		// The holding lists the part's things at its slot.
+		parts.apply(holdingOf({ [interfaceSlot("test.machine", "p")]: [box] }), new Map(), interfaces);
+		assert.deepEqual(registry.snapshot().extension("test.machine@p")?.hooks, GUARD, "the hooks while held");
+	});
+
+	it("keeps the hooks while an effect holds the new tasks back, and once every task is installed", async () => {
+		const parts = agentParts();
+		const ran = Promise.withResolvers<void>();
+		const table = partsOf({ a: () => ({ hooks: GUARD, tasks: [task("test.new")], effect: () => ran.promise }) });
+		parts.apply(holdingOf({ a: [held("x")] }), table, NO_INTERFACES);
+		assert.deepEqual(registry.snapshot().extension("a")?.tasks, []);
+		assert.deepEqual(registry.snapshot().extension("a")?.hooks, GUARD, "the hooks while the effect runs");
+		ran.resolve();
+		await parts.ready(context, () => CHOSEN);
+		assert.equal(registry.snapshot().extension("a")?.tasks?.length, 1);
+		assert.deepEqual(registry.snapshot().extension("a")?.hooks, GUARD, "the hooks once every task is installed");
 	});
 });
 
