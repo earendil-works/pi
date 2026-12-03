@@ -364,8 +364,9 @@ export function peopleOf(
 /**
  * Person `person`'s row through a group, for the caller of `people` (target §10, §14: `Locate`'s `through`): when they
  * have no row of their own here (`people.rowOf` answered none) and are not switched off here, the first of their groups
- * whose row the caller sees here unhidden (so the caller sees people here, which is seeing that group's members), by
- * where it was put in, nearest first, then by key; `from` is where that group was put in. `undefined`: none.
+ * whose row the caller sees here unhidden (the people rule: so the caller sees people here, which is seeing that group's
+ * members; a guest sees no group's row), by where it was put in, nearest first, then by key; `from` is where that group
+ * was put in. `undefined`: none.
  */
 export function memberThrough(
 	r: ListReads,
@@ -374,7 +375,7 @@ export function memberThrough(
 	person: string,
 ): { readonly row: PartyRow; readonly through: string } | undefined {
 	const key = partyKey({ kind: "person", person });
-	if (!people.sees || here.access.hidden.has(key)) return undefined;
+	if (here.access.hidden.has(key)) return undefined;
 	const groups = (r.rules.who({ kind: "person", person }).entries?.groups ?? [])
 		.flatMap(({ party }) => {
 			const group = partyOf(party);

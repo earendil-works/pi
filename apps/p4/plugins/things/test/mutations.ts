@@ -910,17 +910,10 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
-		rule: "ERNDL-1273 r1 (M1): a guest locates no member through a group",
-		file: `${T}/list-rows.ts`,
-		find: "if (!people.sees || here.access.hidden.has(key)) return undefined;",
-		replace: "if (here.access.hidden.has(key)) return undefined;",
-		tests: [`${T}/test/locate.test.ts`],
-	},
-	{
 		rule: "ERNDL-1273 r1 (M1): a person switched off is located through no group",
 		file: `${T}/list-rows.ts`,
-		find: "if (!people.sees || here.access.hidden.has(key)) return undefined;",
-		replace: "if (!people.sees) return undefined;",
+		find: "if (here.access.hidden.has(key)) return undefined;\n\tconst groups",
+		replace: "const groups",
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
