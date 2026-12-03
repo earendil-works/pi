@@ -5,7 +5,8 @@
 // uncaught errors are kept. Browser tests run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a
 // plain `npm test`. Its waits have no deadline of their own (a deadline races the machine's speed, ERNDL-1412): the
 // case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address, its
-// console and a screenshot. A DevTools call has its bound, and a closed socket fails every call waiting.
+// console and a screenshot. A DevTools call is such a wait too (a navigation answers once the server did); a closed
+// socket fails every call waiting.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -36,9 +37,6 @@ export const PHONE: Viewport = { width: 390, height: 844, phone: true };
 /** The desktop's viewport. */
 export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 
-/** How long one DevTools call may take: one that never answers is a Chromium that hangs. */
-const CALL_TIMEOUT_MS = 60_000;
-
 /** The waits under way in the running case: what describes each once the case timed out, and what ends it then. */
 const waits = new Map<() => Promise<string>, AbortController>();
 
@@ -51,7 +49,13 @@ if (process.env.NODE_TEST_CONTEXT !== undefined) {
 		const stopped = [...waits];
 		waits.clear();
 		if (!test.signal.aborted || stopped.length === 0) return;
-		const described = await Promise.all(stopped.map(([describe]) => describe()));
+		// What the page shows, read while the case still waits (its page open): a page that does not answer within 10 s
+		// (a DevTools call among the waits may be what hung) is said so, a report's bound, not a test's wait. Then the
+		// waits end, and with them the case's code after its wait (its page's close).
+		const unanswered = new Promise<string>((resolve) =>
+			setTimeout(() => resolve("  (the page did not answer)"), 10_000).unref(),
+		);
+		const described = await Promise.all(stopped.map(([describe]) => Promise.race([describe(), unanswered])));
 		for (const [, end] of stopped) end.abort(new Error("the case ended"));
 		console.error(`${test.name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 	});
@@ -118,22 +122,24 @@ export class Browser {
 					),
 			);
 			const port = lines[0];
-			const targets = (await (
-				await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(CALL_TIMEOUT_MS) })
-			).json()) as readonly { readonly type: string; readonly webSocketDebuggerUrl: string }[];
+			const targets = (await waiting(
+				async () => `Chromium's DevTools targets (port ${port})`,
+				async (signal) => (await fetch(`http://127.0.0.1:${port}/json`, { signal })).json(),
+			)) as readonly { readonly type: string; readonly webSocketDebuggerUrl: string }[];
 			const target = targets.find(({ type }) => type === "page") ?? targets[0];
 			if (target === undefined) throw new Error("Browser: Chromium has no page");
 			const socket = new WebSocket(target.webSocketDebuggerUrl);
-			await new Promise<void>((resolve, reject) => {
-				const settle = (error?: Error) => {
-					clearTimeout(timer);
-					if (error === undefined) resolve();
-					else reject(error);
-				};
-				const timer = setTimeout(() => settle(new Error("Browser: no DevTools socket in time")), CALL_TIMEOUT_MS);
-				socket.addEventListener("open", () => settle(), { once: true });
-				socket.addEventListener("error", () => settle(new Error("Browser: no DevTools socket")), { once: true });
-			});
+			await waiting(
+				async () => "Chromium's DevTools socket",
+				(signal) =>
+					new Promise<void>((resolve, reject) => {
+						socket.addEventListener("open", () => resolve(), { once: true });
+						socket.addEventListener("error", () => reject(new Error("Browser: no DevTools socket")), {
+							once: true,
+						});
+						signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+					}),
+			);
 			const browser = new Browser(child, profile, socket);
 			await browser.call("Page.enable");
 			await browser.call("Runtime.enable");
@@ -146,37 +152,37 @@ export class Browser {
 		}
 	}
 
-	/** One DevTools command; it fails after `CALL_TIMEOUT_MS` without an answer. */
+	/**
+	 * One DevTools command, its answer. No deadline of its own (a navigation answers once the server did, which a loaded
+	 * machine makes slow): a case that times out names the call among its waits and ends it.
+	 */
 	call(method: string, params: object = {}): Promise<unknown> {
-		// A socket that is closing or closed answers nothing: fail at once instead of after the call's timeout.
+		// A socket that is closing or closed answers nothing: fail at once.
 		if (this.#socket.readyState !== WebSocket.OPEN) {
 			return Promise.reject(new Error(`Browser: ${method}: the DevTools socket closed`));
 		}
 		const id = ++this.#next;
-		return new Promise((resolve, reject) => {
-			// A page that never answers (stuck in a render loop, Chromium gone) fails the call after a while instead
-			// of keeping the test, and with it the whole run, waiting forever.
-			const timer = setTimeout(() => {
-				this.#pending.delete(id);
-				reject(new Error(`Browser: ${method} got no answer within ${CALL_TIMEOUT_MS} ms`));
-			}, CALL_TIMEOUT_MS);
-			this.#pending.set(id, {
-				resolve: (value) => {
-					clearTimeout(timer);
-					resolve(value);
-				},
-				reject: (error) => {
-					clearTimeout(timer);
-					reject(error);
-				},
-			});
-			try {
-				this.#socket.send(JSON.stringify({ id, method, params }));
-			} catch (error) {
-				this.#pending.get(id)?.reject(error as Error);
-				this.#pending.delete(id);
-			}
-		});
+		return waiting(
+			async () => `  the DevTools call ${method}`,
+			(signal) =>
+				new Promise((resolve, reject) => {
+					signal.addEventListener(
+						"abort",
+						() => {
+							this.#pending.delete(id);
+							reject(signal.reason);
+						},
+						{ once: true },
+					);
+					this.#pending.set(id, { resolve, reject });
+					try {
+						this.#socket.send(JSON.stringify({ id, method, params }));
+					} catch (error) {
+						this.#pending.get(id)?.reject(error as Error);
+						this.#pending.delete(id);
+					}
+				}),
+		);
 	}
 
 	/** Sizes the page as `viewport` (a phone with touch emulated). */

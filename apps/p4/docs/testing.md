@@ -421,8 +421,9 @@ try {
   animations ended and checks it is on top. The last case asserts that the server reported nothing (`server.errors`)
   and the page logged no error (`browser.errors`).
 - **Nothing hangs:** a `wait` has no deadline of its own (rule 2): the case's timeout ends it, and the case names
-  the expression with the page's address, its console and a screenshot; a DevTools call gives up after 60 s, a closed
-  DevTools socket fails every call waiting; `close` stops Chromium by signals if it doesn't close by itself.
+  the expression with the page's address, its console and a screenshot; a DevTools call is such a wait too (a
+  navigation answers once the server did); a closed DevTools socket fails every call waiting; `close` stops Chromium
+  by signals if it doesn't close by itself.
 - **Screenshots** go to `SHOTS`: `P4_SHOTS`, else `/tmp/p4-shots/`, for a person to look at.
 - **Run only when asked,** never in a plain `npm test`: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (on slayer
   `CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker`, the Playwright image's Chromium), else the suite is
