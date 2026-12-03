@@ -281,12 +281,8 @@ export class PendingMakesRun {
 		const told: Promise<void>[] = [];
 		for (const run of this.#made.running.value) {
 			if (run.phase === "blocked" || run.args.made.of !== "workspace" || !cut(run.args.thing)) continue;
-			const workspace = run.args.thing;
-			const aborted = this.#made.abort(run.id, ctx).then(
-				() => {},
-				(error) => reportError(`things: aborting the made of ${workspace}`, error, ctx),
-			);
-			const signal = this.#inHook.get(workspace);
+			const aborted = this.#abort(run.id, run.args.thing, ctx);
+			const signal = this.#inHook.get(run.args.thing);
 			if (signal !== undefined) told.push(Promise.race([firedOf(signal), aborted]));
 		}
 		await Promise.all(told);
@@ -296,8 +292,19 @@ export class PendingMakesRun {
 	removed(things: ReadonlySet<string>, ctx: Ctx<P4Principal>): void {
 		for (const run of this.#made.running.value) {
 			if (run.phase === "running" && run.key !== undefined && things.has(run.key))
-				void this.#made.abort(run.id, ctx);
+				void this.#abort(run.id, run.args.thing, ctx);
 		}
+	}
+
+	/**
+	 * Aborts run `id`, the `made` of `thing`; settles once the abort did. A failure is reported, never left unhandled:
+	 * the abort waits for the hook to end, and the store ending first (a close, a stop) rejects it.
+	 */
+	#abort(id: string, thing: string, ctx: Ctx<P4Principal>): Promise<void> {
+		return this.#made.abort(id, ctx).then(
+			() => {},
+			(error) => reportError(`things: aborting the made of ${thing}`, error, ctx),
+		);
 	}
 
 	/** Whether thing `thing` is there now (its `made` may run while its row is). */

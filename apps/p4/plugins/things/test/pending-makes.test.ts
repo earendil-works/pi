@@ -885,4 +885,31 @@ describe("a workspace kind's `made`", () => {
 			(n) => n === 0,
 		);
 	});
+
+	// A bug from ERNDL-1246, found with ERNDL-1408: the sweep's abort was left unhandled and rejected the process.
+	it("the store ending while an aborted `made` still runs reports both aborts (the cut's and the sweep's), none unhandled", async (t) => {
+		const close = Promise.withResolvers<void>();
+		const { a, told } = await closingWorld(close.promise);
+		const reports: string[] = [];
+		t.mock.method(console, "error", (line: string) => {
+			if (line.includes(`aborting the made of ${a}`)) reports.push(line);
+		});
+		await store.removeWorkspace({ workspace: a }, context);
+		await told;
+		// The sweep cleared A's line and aborted its `made` again; both aborts wait for the hook to end.
+		await eventually(
+			() => w.runs("things.remove"),
+			(n) => n === 0,
+		);
+		// The store ends before the hook does.
+		const closing = w.close(context);
+		close.resolve();
+		await closing;
+		await eventually(
+			() => reports.length,
+			(n) => n === 2,
+		);
+		assert.ok(reports.every((line) => line.includes("things.store: ended")));
+		await open(await world(context));
+	});
 });

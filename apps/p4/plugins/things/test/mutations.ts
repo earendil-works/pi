@@ -4090,6 +4090,13 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "void signal;",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
+	{
+		rule: "ERNDL-1408 (a bug from ERNDL-1246): the sweep's abort of a `made` reports its failure, never unhandled",
+		file: `${T}/pending-makes.ts`,
+		find: "\t\t\t\tvoid this.#abort(run.id, run.args.thing, ctx);",
+		replace: "\t\t\t\tvoid this.#made.abort(run.id, ctx);",
+		tests: [`${T}/test/pending-makes.test.ts`],
+	},
 	...MOVED_IN,
 	...BY_VIEWPORT,
 	...HOME_VIEWS,
