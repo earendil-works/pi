@@ -593,9 +593,9 @@ From step 5 the things layer's part gives every agent `thing_request` (section 1
 ### Code mode
 
 The harness installs Durable's `createCodemodeExtension({ sandbox, models: false })` itself, as its first own
-extension, before the `HarnessPlugins` ones and every kind's part (installs never reorder, so the `codemode` prompt
-section leads the prompt and never moves). `models: false`: no `models.*` catalog, classifier or image tools; models
-come only through the session's logins. No `tool_search` is installed.
+extension, before the `HarnessPlugins` ones and every kind's part (installs never reorder but image fitting, so the
+`codemode` prompt section leads the prompt and never moves). `models: false`: no `models.*` catalog, classifier or image
+tools; models come only through the session's logins. No `tool_search` is installed.
 
 - **Where scripts run:** pi-codemode's `CodemodeSandbox`, a worker thread with a QuickJS VM of its own per script (as
   p2's), so a computing script never blocks the session worker's thread (its other conversations, its Chord host);
