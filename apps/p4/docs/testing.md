@@ -309,7 +309,9 @@ names here the test files that cover it:
 | `plugins/things/hosted-view.tsx`, `not-available.tsx` | `page-hosting.test.ts`, `page-view.test.ts`, `thing-as-page.test.ts` |
 | `plugins/things/hosted-view-scope.ts` | `plugins/chrome/test/top-bar-slot.test.ts` (a slot inside a hosted view fills nothing) |
 | `plugins/things/invite-dialog.tsx` | `who-is-here.test.ts` (Invite) |
-| `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add) |
+| `plugins/things/party-picker.tsx` | `share-and-ticks.test.ts` (a picked party gets a line), `who-is-here.test.ts` (Add), `group-view.test.ts` (Add member: persons only, one pick at a time, a stale pick's refusal) |
+| `plugins/things/person.ts`, `people-page.ts` (`usePerson`) | `person-object.test.ts` (the admission, info, groups whole, the rename), `person-view.test.ts` (`Person` held only for the person themself or an owner) |
+| `plugins/things/person-details.tsx`, `people-lines.ts` | `person-view.test.ts` (the details for themself and the owners), `group-view.test.ts` (the manager and source lines, one join per person, the plugins' titles read once), `plugins/chrome/test/me-page.test.ts` (`/me`) |
 | `plugins/things/use-view-order.ts`, `views.ts` | `view-order.test.ts` (the order itself), `page-view.test.ts`, `page-hosting.test.ts`, `thing-page.test.ts` (the view registries), `plugins/chrome/test/view-menu.test.ts` |
 | `plugins/things/default-app.ts` | `default-app-object.test.ts` (who holds it, `set` for owners only, the id rule), `plugins/chrome/test/frame.test.ts` (the page hold), `workspace-switcher.test.ts` (the owner's "Use as home for everyone") |
 | `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |

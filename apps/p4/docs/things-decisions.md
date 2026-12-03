@@ -1913,3 +1913,31 @@ builds it.
      draws there), the same on the phone's places sheet; a reader present only below gets none. Why: on a fresh Pi, with
      no app to reach yet, the switcher offered an owner only Home and no way to Pi. Rejected: a "Workspaces" group with
      Pi's children (the switcher lists apps).
+
+## The people pages (ERNDL-1273, 2026-12-03)
+
+209. DECIDED (the main session on [ERNDL-1273 p4: people pages reimplemented (person and group
+     views)](https://linear.app/earendil/issue/ERNDL-1273)'s plan, api-guide reviewing; Mario: "go" on the route
+     through a group): **persons and groups have pages; a person renames themself; a name is a label; a member here
+     through a group is found through it.**
+     - **The pages:** the things plugin registers `things.person` and `things.group` (`personView`, `groupView`), so a
+       person's and a group's address and Super Admin's tabs open them; Who is here's names open them through the view
+       host. A person's details (`PersonDetails`, `/v1/web`) show on their page and on `/me`.
+     - **`Person { person }`** is the person themself's and the owners' (`info`, their groups whole, `renamePerson`
+       behind the tick `rename`, the person themself's only). Owners see another person's owner flag and groups, not
+       their sign-ins, and rename no one: that goes with removing a person ([ERNDL-706 Sign-in and
+       identity](https://linear.app/earendil/issue/ERNDL-706)). Rejected: an owner-only sign-ins object and an owner
+       rename here (API the target didn't have). Groups have no rename (a group's name never changes, section 10).
+     - **A name decides nobody's access:** a persons change that keeps the owner flag is only the person's label, which
+       the World patches by key in every list and `Locate` showing them; nothing is asked again. Rejected: asking the
+       person's lists, every picker and every shown agent again for a name.
+     - **Whole:** `Group.members` and a person's groups come whole in the one row shape (206), a group being at most an
+       organization's size. Rejected: members a page at a time (a list ordered by person id can be shown neither by
+       name nor one row per person).
+     - **Through a group (Mario: "go"):** `Locate { workspace, person }` with no row of the person's own there answers
+       a member of a group present there, `through` that group, `from` where it was put in (the nearest such group,
+       then by key), for a reader who may see that group's members, so a group's page opens its members' pages. One
+       judgement decides who may see a group's members for `Group`'s admission and for this route, for every
+       principal (`AccessRules.groupAccess`: the server and the manager change, a person present where they meet sees,
+       an agent only where it manages). Rejected: members' names as plain text; a person tab not addressed through a
+       workspace.

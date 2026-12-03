@@ -907,6 +907,36 @@ export function InviteButton({ workspace }: { readonly workspace: string }) {
 
 See: target [§10](target-api.md#10-people-persons-groups-invites); tutorial [ch06](tutorial/06-people.md).
 
+### I want a view of a person or a group
+
+The things plugin's `things.person` and `things.group` are the default pages of persons and groups (Who is here's
+names and Super Admin's tabs open them). A plugin adds another view of them with `personView` or `groupView`; the
+View menu then lists both, and a plugin before the things plugin by name comes first.
+
+```tsx
+// team/web.tsx: a badge view of persons, beside the built-in page
+personView(self, { view: "team.badge", title: messages.message("badge"), View: Badge });
+
+function Badge({ workspace, person }: PersonViewProps) {
+  const located = useLocate({ workspace, person });          // their row as Who is here shows it (the page host's hold)
+  if (located.kind !== "ready" || located.placement !== "people") return null;
+  return (
+    <Stack gap="small">
+      <Heading level={1} size={3}>{located.row.name}</Heading>
+      <PersonDetails person={person} />                        {/* their own details: themself and the owners only */}
+    </Stack>
+  );
+}
+```
+
+- A person present only through a group is located through it (`located.through`, the group's id) for whoever may
+  see that group's members.
+- `usePerson(person)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
+  it only for them (`useMe()`), as `PersonDetails` does.
+- A person or group has no Settings face.
+
+See: target [§10](target-api.md#10-people-persons-groups-invites); tutorial [ch06](tutorial/06-people.md).
+
 ### I want a Who may form of my own
 
 `useWhoMay(workspace, thing, { ticks, parties })` is the Who may table without its look: lines (one per party) with a
@@ -1489,7 +1519,7 @@ See: target [§21 "Back, reload, links"](target-api.md#back-reload-links), [§18
 
 The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<WhatIsHere
 workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `<ThingPart workspace thing part />`,
-`<SettingsButton workspace />`. Each opens its sheets through `useSheet` and works at both widths.
+`<SettingsButton workspace />`, `<PersonDetails person />`. Each opens its sheets through `useSheet` and works at both widths.
 
 ```tsx
 // team/overview.tsx

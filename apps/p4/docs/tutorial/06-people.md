@@ -19,6 +19,8 @@ these and is where Anna changes them.
   under the workspace tick Manage people.
 - **Who is here:** the built-in `<WhoIsHere workspace />` and `<Invite workspace onClose />`, and what people see of
   each other.
+- **The person and group pages:** `things.person` and `things.group`, `usePerson` and `<PersonDetails person />`, a
+  person's own rename.
 
 ## What Anna sees
 
@@ -276,8 +278,8 @@ The texts it adds to the plugin's `messages.ts`:
 
 ### `group-members.tsx`: a group's members
 
-The group view (in Super Admin, p4's admin view of chapter 13, and a group's own page) lists the members and lets the
-group's manager change them:
+A group's view lists the members and lets the group's manager change them. The things plugin's own group page
+(`things.group`, below) does this; a plugin's own view of groups (`groupView`) is written the same way:
 
 ```tsx
 // things/group-members.tsx
@@ -289,7 +291,7 @@ import { messages } from "./messages.ts";
 export function GroupMembers({ group }: { group: string }) {
   const ref = useGroup(group);                                    // Reference<Group> | undefined
   const info = useWatch(ref?.info);                               // { group, name, managedBy }
-  const members = useWatch(ref?.members);                         // { rows: { person, name, source }[], moreAfter }
+  const members = useWatch(ref?.members);                         // { rows: { id, name, source }[] }, whole
   const change = ref && withTicks(ref, "change");
   const action = useAction();
   const { t } = useMessages(messages);
@@ -300,9 +302,9 @@ export function GroupMembers({ group }: { group: string }) {
       <h3>{t("members")}</h3>
       <ul>
         {members?.rows.map((row) => (
-          <li key={`${row.person} ${sourceKey(row.source)}`}>
+          <li key={`${row.id} ${sourceKey(row.source)}`}>
             {row.name}
-            {change && <button onClick={() => action.run((ctx) => change.removeMember({ person: row.person }, ctx))}>{t("remove")}</button>}
+            {change && <button onClick={() => action.run((ctx) => change.removeMember({ person: row.id }, ctx))}>{t("remove")}</button>}
           </li>
         ))}
       </ul>
@@ -313,11 +315,35 @@ export function GroupMembers({ group }: { group: string }) {
 ```
 
 - **A member put in by two sources is two rows** (`source`: who put them in, `manual` for a person's or an agent's
-  act by hand, else the share, provider or plugin that did), so taking one out leaves the other.
-- **`members` is absent for those who may not see them** (a guest, someone present nowhere the group is put in), so
-  `useWatch(ref?.members)` stays `undefined` and the list is empty.
+  act by hand, else the share, provider or plugin that did); `removeMember` takes every row of theirs but a provider's
+  and a share's (theirs to rewrite), so one put in by Radius too stays in.
+- **The members come whole,** each row in the one row shape (`id` the person's): a group is at most an
+  organization's size.
+- **Those who may not see the members hold no `Group`** (a guest, someone present nowhere the group is put in): the
+  hold is denied, so `ref` stays `undefined` and nothing is listed.
 - **`addMember` and `removeMember` come together** with the manager check: for Kids, Manage people in Family. Adding
   takes `{ person }`, a person the picker offers the caller.
+
+### The person and group pages
+
+The things plugin registers the pages of persons and groups (`things.person`, `things.group`), so Leo's name in Who is
+here opens his page, and Kids' opens Kids'. Kids' page is the code above, one row per person, with Add member (the
+picker's persons, one pick at a time) for its manager. Leo's page shows his row as Who is here does, where he comes
+from and the group he is here through; Leo and the owners also see his details:
+
+```tsx
+// excerpt: page code
+const leoHeld = usePerson(leo);                       // themself and the owners only: info { id, name, owner }, groups
+const rename = leoHeld && withTicks(leoHeld, "rename");
+action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));   // only Leo's own reference has it
+```
+
+- **A person renames only themself,** on their page or on `/me`, both through `<PersonDetails person />` (their name
+  with Rename, the Owner chip, their groups). Every list showing Leo follows the rename by key: a name decides nobody's
+  access.
+- **A member here only through a group opens too:** in Family, Leo has no row of his own, only Kids does; Kids' page
+  opens his page because `Locate` finds him through Kids (`through`, `from` where Kids was put in) for whoever may see
+  Kids' members, by the same rule `Group` uses. Leo leaving Kids turns that page Not available.
 
 ### What Who is here calls
 
@@ -388,7 +414,9 @@ sequenceDiagram
 | `Workspace.invite({ name, role, uses?, expires?, group? })` → `{ url }` | a link that brings a person in as a member or a guest (Manage people; [reference](16-reference.md)) |
 | `defaultTicks.guests` | the ticks a workspace's Guests group gets on things of the kind, live, capped by Everyone here; guests are never Everyone here |
 | `Workspace.makeGroup({ name })` | a group managed by this workspace, usable only in its subtree |
-| `useGroup(group)`: `info`, `members`, `addMember`, `removeMember` | a group's members, changed by whoever passes its manager check |
+| `useGroup(group)`: `info`, `members`, `addMember`, `removeMember` | a group's members (whole), changed by whoever passes its manager check |
+| `usePerson(person)`: `info`, `groups`, `renamePerson` | a person as themself and the owners see them; their own rename |
+| `things.person`, `things.group`, `<PersonDetails person />` | the person and group pages and a person's details (also on `/me`) |
 | `Party` | everyone, agents, a person, a group, one session's agents |
 | `Workspace.putIn`, `takeOut({ party })` | put a person or group in here, or take out one put in here |
 | `Workspace.hideParty({ party, shown })`, `setShowsPeople({ shown })` | switch people from above off here, one or by default |
