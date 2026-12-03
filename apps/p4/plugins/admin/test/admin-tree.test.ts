@@ -299,6 +299,21 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("draws a session row's status mark, a plain workspace none (desktop)", async () => {
+		// 1274 lands after ERNDL-1276: the tree's session rows carry `markOf` through `SessionMark` (both issues say so).
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
+			const session = await writes.workspace("Hotfix", world.p3, "sessions.session");
+			await writes.store((store, ctx) =>
+				store.setFacts({ kind: "sessions.session", row: session, touchedAt: 1, attention: "working" }, ctx),
+			);
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${world.coding}']`);
+			await press(page, `[data-admin-toggle='${world.p3}']`);
+			await shows(page, `[data-admin-node='${session}'] ~ [data-session-mark='working']`);
+			assert.ok(await gone(page, `[data-admin-node='${world.deploy}'] ~ [data-session-mark]`));
+		});
+	});
+
 	it("folds the groups within a phone's level (phone)", async () => {
 		await adminPage(
 			"anna",

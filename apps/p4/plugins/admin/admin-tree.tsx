@@ -8,7 +8,8 @@
 // Inert nodes are named, open toward presence, and offer no actions and no tab. Fixed things carry a lock. The nodes
 // the address opens (its path, the focused tab's path) are opened, the focused tab's row highlighted, and the fold
 // holding it opened. A node reads the focus through `useAdminMark`, so a tab switch renders again only the rows whose
-// mark changed, and each list is sorted once per change of its rows. On a desktop it is a nested tree; on a phone one
+// mark changed, and each list is sorted once per change of its rows. A session's row carries its status mark
+// (`SessionMark` over `markOf`), the component taken once per list. On a desktop it is a nested tree; on a phone one
 // level per address (`TreeLevel`, a screen of its own), a workspace's first row opening its tab, its groups folded
 // within the level. The rows are a stand-in built from Elanor's buttons: Elanor's file tree takes the whole tree as
 // data, which per-node holds can't give.
@@ -20,6 +21,7 @@ import {
 	type Party,
 	type PartyRow,
 	type Reference,
+	SessionWorkspace,
 	type ThingListRow,
 	type Workspace,
 	withTicks,
@@ -31,10 +33,13 @@ import {
 	ExpandMoreIcon,
 	FromLabel,
 	LockIcon,
+	SessionMark,
+	type SessionMarkProps,
 	type Target,
 	type ThingHold,
 	useAction,
 	useArchived,
+	useComponent,
 	useManagedThings,
 	useMessages,
 	usePageState,
@@ -44,7 +49,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ComponentType, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import styles from "./admin.module.css";
 import { useArchivedActions, useThingActions, useWorkspaceActions, WithActions } from "./admin-actions.tsx";
 import { useAdmin, useAdminMark } from "./admin-context.ts";
@@ -109,7 +114,7 @@ export function TreeLevel({
 				id={info.id}
 				ws={ref}
 				present={present}
-				child={(row) => <LevelChild key={row.id} row={row} parent={ref} onLevel={onLevel} />}
+				child={(row, mark) => <LevelChild key={row.id} row={row} parent={ref} mark={mark} onLevel={onLevel} />}
 			/>
 		</nav>
 	);
@@ -169,6 +174,7 @@ function Node({
 	held,
 	parent,
 	root,
+	mark,
 }: {
 	readonly id: string;
 	readonly name: string;
@@ -176,6 +182,8 @@ function Node({
 	readonly held: ThingHold<typeof Workspace>;
 	readonly parent: Reference<typeof Workspace> | undefined;
 	readonly root: boolean;
+	/** A session's status mark, drawn after its name (none for other workspaces). */
+	readonly mark?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
@@ -217,6 +225,7 @@ function Node({
 				>
 					{shownName}
 				</Button>
+				{mark}
 			</WithActions>
 			{actions.dialog}
 			{open && ref !== undefined ? (
@@ -225,7 +234,7 @@ function Node({
 						id={id}
 						ws={ref}
 						present={present}
-						child={(row) => <ChildNode key={row.id} row={row} parent={ref} />}
+						child={(row, mark) => <ChildNode key={row.id} row={row} parent={ref} mark={mark} />}
 					/>
 				</div>
 			) : null}
@@ -234,7 +243,15 @@ function Node({
 }
 
 /** A workspace right below, as a node of the desktop's tree: holds its own reference. */
-function ChildNode({ row, parent }: { readonly row: ChildRow; readonly parent: Reference<typeof Workspace> }) {
+function ChildNode({
+	row,
+	parent,
+	mark,
+}: {
+	readonly row: ChildRow;
+	readonly parent: Reference<typeof Workspace>;
+	readonly mark: ReactNode;
+}) {
 	const held = useWorkspace(row.id);
 	return (
 		<Node
@@ -244,8 +261,15 @@ function ChildNode({ row, parent }: { readonly row: ChildRow; readonly parent: R
 			held={held}
 			parent={parent}
 			root={false}
+			mark={mark}
 		/>
 	);
+}
+
+/** A session row's status mark through the list's one `Mark` (none for another workspace kind, or an inert row). */
+function sessionMark(row: ChildRow, Mark: ComponentType<SessionMarkProps> | undefined): ReactNode {
+	if (Mark === undefined || row.kind !== SessionWorkspace.name || row.presence.kind !== "present") return null;
+	return <Mark row={row.presence} />;
 }
 
 /** The phone level's first row: the level's workspace, opening its tab (present), with its actions; and the way up. */
@@ -308,10 +332,12 @@ function LevelHead({
 function LevelChild({
 	row,
 	parent,
+	mark,
 	onLevel,
 }: {
 	readonly row: ChildRow;
 	readonly parent: Reference<typeof Workspace>;
+	readonly mark: ReactNode;
 	readonly onLevel: (workspace: string) => void;
 }) {
 	const held = useWorkspace(row.id);
@@ -331,6 +357,7 @@ function LevelChild({
 				>
 					{row.name}
 				</Button>
+				{mark}
 			</WithActions>
 			{actions.dialog}
 		</>
@@ -350,9 +377,11 @@ function WorkspaceContent({
 	readonly id: string;
 	readonly ws: Reference<typeof Workspace>;
 	readonly present: boolean;
-	readonly child: (row: ChildRow) => ReactNode;
+	readonly child: (row: ChildRow, mark: ReactNode) => ReactNode;
 }) {
 	const children = useWatch(ws.children);
+	// The sessions plugin's status mark, taken once for the list (absent while that plugin isn't installed).
+	const Mark = useComponent(SessionMark);
 	const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
 	// The People fold opens when the focused tab is a party seen from here.
 	const party = useAdminMark(
@@ -360,7 +389,7 @@ function WorkspaceContent({
 	);
 	return (
 		<Stack align="stretch" data-admin-content={id}>
-			{rows?.map(child)}
+			{rows?.map((row) => child(row, sessionMark(row, Mark)))}
 			{present ? (
 				<>
 					<Fold label="archived" marker={`archived.${id}`} reveal={false}>
