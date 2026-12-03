@@ -63,9 +63,8 @@ const choosing = (provider: string, model: string): SessionSettings => ({
 /** Submits `text` to the main conversation and waits for it to settle: its status. */
 async function submitted(harness: OpenHarness, text: string, requestId: string): Promise<string> {
 	const id = await harness.submit(undefined, { text, requestId }, context);
-	return (
-		await (await harness.durable.submission(id, context))!.wait(within(`the answer to ${text}`, context, 10_000))
-	).status;
+	return (await (await harness.durable.submission(id, context))!.wait(within(`the answer to ${text}`, context)))
+		.status;
 }
 
 describe("the providers on the real harness", () => {

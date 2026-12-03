@@ -561,12 +561,10 @@ describe("a workspace kind's `made`", () => {
 		await eventually(
 			() => store.madePending.value.map(({ thing, attempts }) => `${thing} ${attempts}`),
 			(pending) => pending.join() === `${made} 1`,
-			10_000,
 		);
 		await eventually(
 			() => FIXED.studioMade.length,
 			(n) => n > 0,
-			15_000,
 		);
 		// The whole argument: no input, nothing else.
 		assert.deepEqual(FIXED.studioMade, madeOf(made, pi));

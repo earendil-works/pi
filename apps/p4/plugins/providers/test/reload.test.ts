@@ -84,11 +84,7 @@ describe("a reload of the providers plugin while used", () => {
 				const list = await ctx.get(SessionModels, { session });
 				await until(list.complete, (complete) => complete, within("the list", context));
 				await s!.w.reload(PLUGIN, context);
-				await until(
-					list.state,
-					(state) => state.kind === "live",
-					within("the list after the reload", context, 5000),
-				);
+				await until(list.state, (state) => state.kind === "live", within("the list after the reload", context));
 				await until(list.complete, (complete) => complete, within("the list complete again", context));
 				assert.deepEqual(list.providers.value, [thing]);
 			},
