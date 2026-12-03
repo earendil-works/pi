@@ -611,3 +611,14 @@ describe("a fixed thing archived with its workspace", () => {
 		assert.deepEqual(onDisk(), [1, false, [room]]);
 	});
 });
+
+describe("whether a live workspace of a kind exists", () => {
+	it("answers for a live one, and not once it is archived or for a kind with none", async () => {
+		const team = await workspace(pi, "Team");
+		const cohort = await workspace(team, "Cohort", AgentContainer.name);
+		assert.equal(await store.hasWorkspaceOf({ kind: AgentContainer.name }, context), true);
+		await archive(team, cohort);
+		assert.equal(await store.hasWorkspaceOf({ kind: AgentContainer.name }, context), false);
+		assert.equal(await store.hasWorkspaceOf({ kind: "test.none" }, context), false);
+	});
+});

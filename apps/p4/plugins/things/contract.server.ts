@@ -318,6 +318,7 @@ export const ThingsStore = local("things.store", {
 			ofIds: obj({ workspaces: arr(str()) }),
 			children: obj({ parent: str() }),
 			under: obj({ pathPrefix: str() }),
+			ofKind: obj({ kind: str() }),
 		}),
 		links: queries(LinkRow, {
 			one: obj({ workspace: str(), thing: str() }),
@@ -401,6 +402,8 @@ export const ThingsStore = local("things.store", {
 		),
 		/** Whether each of `workspaces` is archived now (see `Things.archivedOf`). */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
+		/** Whether a live workspace of workspace kind `kind` exists (see `Things.hasWorkspaceOf`). */
+		hasWorkspaceOf: method(obj({ kind: str() }), bool()),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -592,6 +595,12 @@ export const Things = local("things.things", {
 		 * wire is bounded at its own method.
 		 */
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
+		/**
+		 * Whether a live workspace of workspace kind `kind` exists in this Pi (a plugin's check before it makes the one
+		 * workspace a fresh Pi comes with, target §8): one keyed read, the kind's first live line by name. Server code
+		 * only.
+		 */
+		hasWorkspaceOf: method(obj({ kind: str() }), bool()),
 		/**
 		 * Sets the facts of row `row` (a thing or a workspace) of kind `kind` (target §14, "Row facts, summaries and
 		 * marks"): when it was last active, what it asks of its viewers, its summary (checked against the kind's

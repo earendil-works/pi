@@ -97,6 +97,7 @@ describe("the plans of the things store's queries", () => {
 				["workspaces.one", first(things.workspaces.one, { workspace: team }), undefined],
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
 				["workspaces.under", pages(things.workspaces.under, { pathPrefix: `${pi}/` }), `${T}.workspaces:under`],
+				["workspaces.ofKind", first(things.workspaces.ofKind, { kind: "things.plain" }), `${T}.workspaces:by_name`],
 				["links.one", first(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
 				["links.here", pages(things.links.here, { workspace: team }), undefined],
 				["links.where", pages(things.links.where, { thing: ids[0]! }), `${T}.links:by_thing`],

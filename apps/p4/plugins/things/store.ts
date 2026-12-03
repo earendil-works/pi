@@ -486,6 +486,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				);
 			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
+			hasWorkspaceOf: async ({ kind }, ctx) => (await q.workspaces.ofKind.page({ kind }, 1, ctx)).items.length > 0,
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
@@ -782,6 +783,11 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(Workspaces)
 						.where((w) => prefix(w.pathText, pathPrefix))
 						.orderBy((w) => w.pathText, "asc"),
+				// Index `by_name`: a kind's live lines by folded name (`Things.hasWorkspaceOf` reads the first).
+				ofKind: ({ kind }: { kind: string }) =>
+					query(Workspaces)
+						.where((w) => and(eq(w.kind, kind), eq(w.archivedAt, 0)))
+						.orderBy((w) => w.sort, "asc"),
 			},
 		),
 		links: self.queries(

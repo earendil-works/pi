@@ -18,6 +18,7 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
 			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
+			hasWorkspaceOf: (args, ctx) => store.hasWorkspaceOf(args, ctx),
 			setFacts: (args, ctx) => store.setFacts(args, ctx),
 			factsOf: (args, ctx) => store.factsOf(args, ctx),
 			pi: (args, ctx) => store.pi(args, ctx),
