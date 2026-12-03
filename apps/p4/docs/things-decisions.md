@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 210, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 211, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1528,7 +1528,8 @@ builds it.
      session's activity: presence, option (a); built with [ERNDL-1276 Sessions in lists: read marks, unread and
      status marks over Selections](https://linear.app/earendil/issue/ERNDL-1276)): **a sidebar reads sessions as World
      rows; presence shows a session's activity.** Supersedes 161's `SessionRows` part, 167's marking-read and pins parts
-     and 169's session lists' end flags.
+     and 169's session lists' end flags. Amended by 211 (as built: the rise decided at the write's turn, `markBelow`,
+     the status over `RowStatus`, a list taking the mark's component once).
      - **No session list of the sessions plugin's own:** `SessionRows`, `SessionRowsOf`, `SessionRow`, `ShellRow`,
        `useSessionRows` and `useSessionRowsOf` go, with no replacement hook. A session is a workspace row of the World
        with its row facts (`touchedAt`, `attention`) and its kind's summary (`SessionSummary`), which its agent thing
@@ -2049,3 +2050,26 @@ builds it.
      Rejected: each part checking for its own held things (as for tools); leaving image fitting before extensions
      appended later (a kind's or a late plugin's `afterTool` image stored unfitted); reordering kinds before the
      always-installed extensions.
+
+## Sessions in lists built (ERNDL-1276, 2026-12-03)
+
+211. DECIDED (the main session, reversible; built with [ERNDL-1276 Sessions in lists: read marks, unread and status
+     marks over Selections](https://linear.app/earendil/issue/ERNDL-1276), item 194's design): **how a mark only rises,
+     how its refusal is told apart, and how a list draws a session's status.**
+     - **The rise is decided at the write's turn:** a rising mark's set is checked in its write's step check against
+       the stored value as the step reads it (its group's earlier steps included), so of two sets racing, the lower
+       never lands after the higher. A set of the stored value stages nothing, for a rising mark only: a write's body
+       reads the cache as adopted, without its group's earlier steps, so skipping another mark's equal set could lose
+       an earlier step's change (a pin removed and set again in one group). Rejected: skipping every mark's equal set.
+     - **`rises` only on number schemas** (`int()`, `num()`), a throw at the declaration otherwise: what is compared is
+       a number.
+     - **The refusal has its own message key, `markBelow`** (`invalid`, reason `args`), read on the page with
+       `messageOf`, so whatever marks read takes it as done (another device read further) and leaves every other
+       refusal to the action. Rejected: a new Chord reason (Chord's reasons are a closed set); matching the text.
+     - **The status over `RowStatus`:** `markOf` takes a row's `attention`, `summary` and `marks` (a `SelectionRow` as
+       it is, a level's child by its `presence` when present), in a module of plain data (`status.ts`) that `/v1/web`
+       re-exports beside the mark's component token.
+     - **A list takes the mark's component once** (`useComponent(SessionMark)`, before any early return) and draws it
+       per row: the token reads the components' registry where it mounts, so a list of tokens would read it per row.
+       Nothing in the mark is interactive (a row may be one button with the mark inside); a failure's reason is its
+       accessible name and a tooltip on hover, so a phone reads it in the session itself.
