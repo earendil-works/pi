@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** A user-root plugin offering the all-workspace view `wide-probe.wide` (test code), and the same plugin without it. */
 const WIDE = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
@@ -84,7 +84,8 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			const base = `/-/t.${world.pi}.${world.recipes}`;
 			await page.open(`${base}~v.uninstalled.old?app=admin.app`);
 			await shows(page, "[data-admin-tab-view='notes.notes']");
-			await at(page, `${base}~v.notes.notes?app=admin.app`);
+			await page.browser.evaluate(PAINTED);
+			assert.equal(await address(page), `${base}~v.notes.notes?app=admin.app`, "the face shown written in place");
 			const { urls } = await page.browser.history();
 			assert.ok(
 				urls.every((url) => !url.includes("uninstalled.old")),
@@ -114,7 +115,10 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				.map(([, state]) => state.settings)`;
 			await writeFile(plugin, GONE);
 			await page.server.apply(context);
-			await page.browser.wait(`(${states}).every((settings) => settings)`);
+			// One corrected, then a frame: both must be (asserted, so a broken rule fails here).
+			await page.browser.wait(`(${states}).some((settings) => settings)`);
+			await page.browser.evaluate(PAINTED);
+			assert.deepEqual(await page.browser.evaluate(states), [true, true], "every unfocused tab's face corrected");
 			await press(page, `[data-admin-node='${world.family}']`);
 			await shows(page, "[data-admin-tab-settings]");
 			await at(page, `/-/w.${world.family}~settings?app=admin.app`);
@@ -134,9 +138,9 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			});
 			await page.open(`/-/t.${world.coding}.${secret}?app=admin.app`);
 			await shows(page, "[data-admin-not-available]");
-			await page.browser.wait(
-				`document.querySelector("[data-pane-tab] [role='tab']")?.textContent === "Not available"`,
-			);
+			const title = `document.querySelector("[data-pane-tab] [role='tab']")?.textContent`;
+			await page.browser.wait(`${title} !== undefined && ${title} !== "Loading"`);
+			assert.equal(await page.browser.evaluate(title), "Not available", "a denied tab's title names nothing");
 			const labels = await page.browser.evaluate<string>(
 				`[...document.querySelectorAll("[data-pane-tab] [aria-label]")].map((e) => e.getAttribute("aria-label")).join()`,
 			);

@@ -94,7 +94,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: ': pick.kind === "denied"\n\t\t\t\t? t("notAvailable")',
 		replace: ': false\n\t\t\t\t? t("notAvailable")',
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: 'textContent === "Not available"',
+		fails: "a denied tab's title names nothing",
 	},
 	{
 		rule: "ERNDL-1274 round 1: the face a tab shows is written in place",
@@ -102,7 +102,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: '~v.notes.notes?app=admin.app"',
+		fails: "the face shown written in place",
 	},
 	{
 		rule: "ERNDL-1274 recheck: a key met again reads its record again",
@@ -118,7 +118,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const next = change(current.current);",
 		replace: "const next = change(grid);",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: "every((settings) => settings)",
+		fails: "every unfocused tab's face corrected",
 	},
 ];
 
