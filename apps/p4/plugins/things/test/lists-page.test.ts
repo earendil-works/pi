@@ -115,14 +115,15 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				(await sentHolds(w.page)).filter(({ contract }) => contract === "things.things-list").length;
 			await recordFrames(w.page);
 			await w.probe("things");
-			// The note and This device, coming down from Pi (the environments plugin's one thing).
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 2`);
+			// The note, and This device and Pi's session defaults coming down from Pi (the environments' and the sessions
+			// plugins' one things).
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 3`);
 			assert.equal(await made(), 1);
 			// A new entry (another screen) asking the same list: the page's one reference, no screen id in its params.
 			await w.page.browser.click("[data-navigate]");
 			await w.page.browser.wait(`document.querySelector("[data-answer]") === null`);
 			await w.page.browser.back();
-			await shows(w.page, `a.kind === "ready" && a.rows.length === 2`);
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 3`);
 			assert.equal(await made(), 1);
 		});
 	});
