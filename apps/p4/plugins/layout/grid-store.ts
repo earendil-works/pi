@@ -139,7 +139,9 @@ export const GridStores = defineRegistry<GridStore, GridStore | undefined>("layo
  * boundary: storage holds whatever any version of the host wrote), `initial` when none is (or before the person and
  * the store are known: a change then is dropped, as it would hide the record), its change written through, and its
  * drop. The record is read in the render that first meets its key (storage answers at once), so a host never sees
- * `initial` in place of a stored grid and never writes over one; its use is recorded after that render.
+ * `initial` in place of a stored grid and never writes over one; its use is recorded after that render. What this host
+ * wrote counts for that meeting only: met again (after another key), the record is read again, also when another
+ * browser tab wrote it meanwhile.
  */
 export function useStoredGrid<G>(
 	key: string,
@@ -148,31 +150,33 @@ export function useStoredGrid<G>(
 	const store = useRegistry(GridStores);
 	const me = useMe();
 	const person = me?.kind === "person" ? me.id : undefined;
-	const [written, setWritten] = useState<{ readonly at: string; readonly grid: G } | undefined>(undefined);
-	const at = person === undefined ? undefined : `${person}.${key}`;
 	// The record is read once per store, person and key: a host's inline `parse` and `initial` don't read it again.
 	const latest = useRef(options);
 	latest.current = options;
-	const stored = useMemo(() => {
+	// One meeting of the record: a new object each time the store, the person or the key changes.
+	const meeting = useMemo(() => {
 		if (store === undefined || person === undefined) return undefined;
 		const value = store.peek(person, key);
-		return value === undefined ? undefined : latest.current.parse(value);
+		return { stored: value === undefined ? undefined : latest.current.parse(value) };
 	}, [store, person, key]);
+	const [written, setWritten] = useState<{ readonly meeting: object; readonly grid: G } | undefined>(undefined);
 	useEffect(() => {
 		if (store !== undefined && person !== undefined) store.read(person, key);
 	}, [store, person, key]);
 	const set = useCallback(
 		(grid: G) => {
 			// Before the store and the person are known the record is unread: a write then would hide it.
-			if (store === undefined || person === undefined || at === undefined) return;
-			setWritten({ at, grid });
+			if (store === undefined || person === undefined || meeting === undefined) return;
+			setWritten({ meeting, grid });
 			// A host's grid is plain data, which its `parse` reads back from storage.
 			store.write(person, key, grid as JsonValue);
 		},
-		[store, person, key, at],
+		[store, person, key, meeting],
 	);
 	const drop = useCallback(() => {
 		if (store !== undefined && person !== undefined) store.drop(person, key);
 	}, [store, person, key]);
-	return [written !== undefined && written.at === at ? written.grid : (stored ?? options.initial), set, drop];
+	const shown =
+		written !== undefined && written.meeting === meeting ? written.grid : (meeting?.stored ?? options.initial);
+	return [shown, set, drop];
 }

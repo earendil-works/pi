@@ -27,6 +27,7 @@ import { TestLeaf } from "../plugins/things/test/kinds.ts";
 import { world } from "../plugins/things/test/world.ts";
 import { Workspace } from "../plugins/things/workspace.ts";
 import { benchResults } from "./support/result.ts";
+import { plantTeam } from "./support/team.ts";
 
 const results = benchResults("lists");
 const LEVEL = results.runs(10_000, 300);
@@ -156,14 +157,11 @@ for (const running of [50, 500]) {
 }
 
 // A viewer's paths to presence at team 50: a member of 20 sessions across 10 projects, inert at Coding.
-const coding = await make(pi, "Coding");
-const projects: string[] = [];
-for (let i = 0; i < 10; i++) projects.push(await make(coding, `project ${i}`));
-const guestSessions: string[] = [];
-for (const [i, project] of projects.entries()) {
-	for (let j = 0; j < 20; j++) guestSessions.push(await make(project, `s${i}-${j}`, TestLeaf.name));
-}
-for (let i = 0; i < 50; i++) await person(`Teammate ${i}`, ...projects.slice(0, 3));
+const {
+	coding,
+	projects,
+	sessions: guestSessions,
+} = await plantTeam(store, pi, { sessionKind: TestLeaf.name, by: BY }, context);
 const kim = await person("Kim", ...guestSessions.filter((_, i) => i % 10 === 0));
 if (kim.kind !== "person") throw new Error("lists: Kim is a person");
 const builds: number[] = [];

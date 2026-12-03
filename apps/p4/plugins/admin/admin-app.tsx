@@ -127,6 +127,7 @@ function PhoneAdmin({
 				<div className={styles.phoneBar}>
 					<IconButton
 						aria-label={t("tree")}
+						className={styles.touch}
 						data-admin-to-tree=""
 						hierarchy="tertiary"
 						onClick={() =>

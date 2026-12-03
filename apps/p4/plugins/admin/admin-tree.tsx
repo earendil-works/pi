@@ -145,10 +145,9 @@ function PluginsNode() {
 	return (
 		<div className={styles.row}>
 			<Button
-				className={styles.name}
+				{...rowButton(admin.narrow)}
 				data-admin-focused={focused ? "" : undefined}
 				data-admin-plugins-node=""
-				density="compact"
 				hierarchy="tertiary"
 				onClick={() => admin.open({ kind: "plugins" })}
 			>
@@ -357,7 +356,7 @@ function WorkspaceContent({
 	const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
 	// The People fold opens when the focused tab is a party seen from here.
 	const party = useAdminMark(
-		(marks) => marks.focused?.startsWith(`p.${id}.`) || marks.focused?.startsWith(`g.${id}.`),
+		(marks) => marks.focused?.startsWith(`p.${id}.`) === true || marks.focused?.startsWith(`g.${id}.`) === true,
 	);
 	return (
 		<Stack align="stretch" data-admin-content={id}>
@@ -368,7 +367,7 @@ function WorkspaceContent({
 						<ArchivedRows id={id} ws={ws} />
 					</Fold>
 					<ThingsGroup id={id} ws={ws} />
-					<Fold label="people" marker={`people.${id}`} reveal={party === true}>
+					<Fold label="people" marker={`people.${id}`} reveal={party}>
 						<PeopleRows id={id} />
 					</Fold>
 				</>
@@ -399,9 +398,8 @@ function Fold({
 		<div className={styles.fold}>
 			<Button
 				aria-expanded={open}
-				className={admin.narrow ? `${styles.name} ${styles.touch}` : styles.name}
+				{...rowButton(admin.narrow)}
 				data-admin-fold={marker}
-				density={admin.narrow ? undefined : "compact"}
 				hierarchy="tertiary"
 				iconStart={open ? <ExpandMoreIcon aria-hidden /> : <ChevronRightIcon aria-hidden />}
 				onClick={() => setOpen(!open)}
@@ -558,10 +556,9 @@ function ThingNode({
 				{row.fixed ? <LockIcon aria-label={t("fixed")} data-admin-lock="" role="img" /> : null}
 				{opens ? (
 					<Button
-						className={admin.narrow ? `${styles.name} ${styles.touch}` : styles.name}
+						{...rowButton(admin.narrow)}
 						data-admin-focused={focused ? "" : undefined}
 						data-admin-thing={row.id}
-						density={admin.narrow ? undefined : "compact"}
 						hierarchy="tertiary"
 						onClick={() =>
 							admin.open({ kind: "thing", workspace, thing: row.id }, row.letIn ? undefined : "settings")
@@ -634,10 +631,9 @@ function PartyNode({ workspace, row }: { readonly workspace: string; readonly ro
 				<Text className={styles.name}>{name}</Text>
 			) : (
 				<Button
-					className={admin.narrow ? `${styles.name} ${styles.touch}` : styles.name}
+					{...rowButton(admin.narrow)}
 					data-admin-focused={focused ? "" : undefined}
 					data-admin-party={row.id}
-					density={admin.narrow ? undefined : "compact"}
 					hierarchy="tertiary"
 					onClick={() => admin.open(target)}
 				>
@@ -663,4 +659,11 @@ function targetOf(party: Party, workspace: string): Target | undefined {
 		case "agents":
 			return undefined;
 	}
+}
+
+/** A row's button props: compact on a desktop; on a phone a 48 px touch target. */
+function rowButton(narrow: boolean): { readonly className: string; readonly density: "compact" | undefined } {
+	return narrow
+		? { className: `${styles.name} ${styles.touch}`, density: undefined }
+		: { className: styles.name, density: "compact" };
 }

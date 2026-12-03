@@ -14,10 +14,10 @@ const OFFERED = `[...document.querySelectorAll("[data-admin-menu] [data-admin-ac
 
 /** Opens the ⋯ menu of the row holding `selector`. */
 async function menuOf(page: OpenedPage, selector: string): Promise<void> {
-	await shows(page, selector);
-	await page.browser.evaluate(
-		`document.querySelector(${JSON.stringify(selector)}).parentElement.querySelector("[data-admin-more]").click()`,
-	);
+	const more = `document.querySelector(${JSON.stringify(selector)})?.parentElement.querySelector("[data-admin-more]")`;
+	// The menu comes with the row's own hold: a row shows its name from its parent's list first.
+	await page.browser.wait(`${more} != null`);
+	await page.browser.evaluate(`${more}.click()`);
 	await page.browser.wait(`${OFFERED}.length > 0`);
 }
 

@@ -1,11 +1,12 @@
 // Super Admin's numbers (ERNDL-1274; the issue's "Numbers"), in a real browser on p4's real server: (a) the tree at the
-// proof's team of 50 (Coding with 10 projects of 20 sessions each, 50 teammates in three projects) opened three levels
-// deep for the owner (Pi, Coding, a project, a session's tab named by the address): the first paint of that session's
-// node from the page's open, and the page's JS heap per open node (after collections, against the same page at home
-// with only Pi open); (b) a page of 10 tabs, one hosting a view with a nested grid of five panes
-// (`plugins/admin-grid`): the JS heap the tabs hold, and a tab switch until the focused tab's view has painted, budget
-// one frame (16 ms). Needs `CHROMIUM_BIN` (the page tests' Chromium). Run from apps/p4 with Node 26, through heavy.sh
-// bench:
+// proof's team of 50 (`support/team.ts`: Coding with 10 projects of 20 sessions each, 50 teammates in three projects)
+// for the owner: the first paint of a session's node three levels deep from the page's open on its address (Pi,
+// Coding, a project; the session's tab opens with it), and the page's JS heap per open node, measured with no tab
+// open (Coding and a project opened from home by their toggles, against home with only Pi open, after collections);
+// (b) a page of 10 tabs, one hosting a view with a nested grid of five panes (`plugins/admin-grid`): the JS heap the
+// tabs hold, and a tab switch until the frame after the tab's own content has drawn (a Settings face's General loaded,
+// the grid's panes), budget one frame (16 ms). Needs `CHROMIUM_BIN` (the page tests' Chromium). Run from apps/p4 with
+// Node 26, through heavy.sh bench:
 //   CHROMIUM_BIN=... node --conditions=source --disable-warning=ExperimentalWarning bench/admin.ts
 
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,7 @@ import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v
 import { DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { benchResults } from "./support/result.ts";
+import { plantTeam } from "./support/team.ts";
 
 if (process.env.CHROMIUM_BIN === undefined)
 	throw new Error("bench admin: needs CHROMIUM_BIN (the page tests' Chromium)");
@@ -23,7 +25,7 @@ const BY: Source = { kind: "plugin", plugin: "bench" };
 const GRID = fileURLToPath(new URL("./plugins/admin-grid/", import.meta.url));
 
 /** The bench's tree, as its server made it. */
-type Team = {
+type Made = {
 	readonly pi: string;
 	readonly coding: string;
 	readonly project: string;
@@ -32,7 +34,7 @@ type Team = {
 	readonly owner: string;
 };
 
-let team: Team | undefined;
+let made: Made | undefined;
 const page = await openPage(
 	{
 		plugins: [GRID],
@@ -41,28 +43,14 @@ const page = await openPage(
 			server.host.root(async (rctx) => {
 				const store = await rctx.get(ThingsStore, {});
 				const pi = (await store.workspaces.children.page({ parent: "" }, 1, rctx)).items[0]!.workspace;
-				const make = (parent: string, name: string) =>
-					store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, rctx);
-				const coding = await make(pi, "Coding");
-				const projects: string[] = [];
-				const sessions: string[] = [];
-				for (let i = 0; i < 10; i++) {
-					const project = await make(coding, `project ${i}`);
-					projects.push(project);
-					for (let j = 0; j < 20; j++) sessions.push(await make(project, `session ${i}-${j}`));
-				}
-				for (let i = 0; i < 50; i++) {
-					const person = await store.createPerson({ name: `Teammate ${i}`, madeBy: BY }, rctx);
-					for (const project of projects.slice(0, 3))
-						await store.putParty({ workspace: project, party: { kind: "person", person }, source: BY }, rctx);
-				}
+				const team = await plantTeam(store, pi, { sessionKind: "things.plain", by: BY }, rctx);
 				const owner = await store.machineOwner({}, rctx);
-				team = {
+				made = {
 					pi,
-					coding,
-					project: projects[0]!,
-					session: sessions[0]!,
-					workspaces: [...projects, coding],
+					coding: team.coding,
+					project: team.projects[0]!,
+					session: team.sessions[0]!,
+					workspaces: [...team.projects, team.coding],
 					owner: owner.person,
 				};
 				return { kind: "person", id: owner.person, name: owner.name };
@@ -73,39 +61,45 @@ const page = await openPage(
 
 try {
 	// `as` made it: openPage signs the page in as whom `as` answered.
-	const made = team!;
-	await treeNumbers(page, made);
-	await tabNumbers(page, made);
+	const tree = made!;
+	await treeNumbers(page, tree);
+	await tabNumbers(page, tree);
 } finally {
 	await page.close(context);
 }
 await results.write();
 
-/** (a): the tree three levels deep, first paint and heap per open node. */
-async function treeNumbers(page: OpenedPage, made: Team): Promise<void> {
+/** (a): the tree three levels deep: the first paint on its address, and the heap per open node with no tab open. */
+async function treeNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const paints: number[] = [];
 	const perNode: number[] = [];
 	const deep = `/w/${made.pi}/${made.coding}/${made.project}/${made.session}?app=admin.app`;
 	for (let round = 0; round < ROUNDS; round++) {
 		await clearStorage(page);
-		await page.open("/?app=admin.app");
-		await page.browser.wait(`document.querySelector("[data-admin-content='${made.pi}']") !== null`);
-		const home = await settledHeap(page);
-		const homeNodes = await openNodes(page);
 		const started = performance.now();
 		await page.open(deep);
 		await page.browser.wait(`document.querySelector("[data-admin-node='${made.session}']") !== null`);
 		paints.push(performance.now() - started);
-		await page.browser.wait(`document.querySelector("[data-admin-content='${made.project}']") !== null`);
+		// The heap per node with no tab: from home, the same levels opened by their toggles.
+		await clearStorage(page);
+		await page.open("/?app=admin.app");
+		await page.browser.wait(`document.querySelector("[data-admin-content='${made.pi}']") !== null`);
+		const home = await settledHeap(page);
+		const homeNodes = await openNodes(page);
+		for (const workspace of [made.coding, made.project]) {
+			await page.browser.evaluate(`document.querySelector("[data-admin-toggle='${workspace}']").click()`);
+			await page.browser.wait(`document.querySelector("[data-admin-content='${workspace}']") !== null`);
+		}
+		await page.browser.wait(`document.querySelector("[data-admin-node='${made.session}']") !== null`);
 		const nodes = (await openNodes(page)) - homeNodes;
 		perNode.push(((await settledHeap(page)) - home) / Math.max(1, nodes));
 	}
 	results.time("admin: the tree at team 50, three levels deep, first paint of the session's node", paints);
-	results.perOperation("admin: the tree at team 50, JS heap per open node", perNode);
+	results.perOperation("admin: the tree at team 50, JS heap per open node (no tab open)", perNode);
 }
 
 /** (b): ten tabs, one a five-pane grid: the heap they hold and a tab switch until it painted. */
-async function tabNumbers(page: OpenedPage, made: Team): Promise<void> {
+async function tabNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const keys = made.workspaces.map((workspace) => `w.${workspace}`);
 	const grid = {
 		tree: { kind: "group", id: "g1", tabs: keys, active: keys[0] },
@@ -133,24 +127,34 @@ async function tabNumbers(page: OpenedPage, made: Team): Promise<void> {
 		await page.browser.wait(`document.querySelectorAll("[data-pane-tab]").length >= ${keys.length}`);
 		heaps.push((await settledHeap(page)) - before);
 		// Each other tab in turn, then back to the grid's: the time from the click to the frame after it showed.
-		for (const key of [...keys.slice(1), keys[0]!]) switches.push(await switchTo(page, key));
+		for (const key of [...keys.slice(1), keys[0]!])
+			switches.push(await switchTo(page, key, key === keys[0] ? GRID_DRAWN : SETTINGS_DRAWN));
 	}
 	results.memory("admin: ten tabs, one a five-pane grid, the JS heap they hold", heaps);
 	results.time("admin: a tab switch until its view painted", switches, { budget: 16 });
 }
 
-/** A click on tab `key`'s tab until the frame after the tab shows focused: ms, measured in the page. */
-function switchTo(page: OpenedPage, key: string): Promise<number> {
+/**
+ * A click on tab `key`'s tab until the frame after its own content drew (`drawn`, a selector inside the focused
+ * tabs): ms, measured in the page.
+ */
+function switchTo(page: OpenedPage, key: string, drawn: string): Promise<number> {
 	return page.browser.evaluate<number>(`new Promise((done) => {
 		const tab = document.querySelector('[data-pane-tab="${key}"] [role="tab"]');
 		const started = performance.now();
 		tab.click();
-		const check = () => document.querySelector('[data-admin-tabs="${key}"]') !== null
+		const check = () => document.querySelector('[data-admin-tabs="${key}"] ${drawn}') !== null
 			? requestAnimationFrame(() => done(performance.now() - started))
 			: requestAnimationFrame(check);
 		check();
 	})`);
 }
+
+/** A Settings face drawn: its General section with the workspace's own hold in. */
+const SETTINGS_DRAWN = `[data-things-general="held"]`;
+
+/** The grid tab's view drawn: its panes. */
+const GRID_DRAWN = "[data-admin-grid-pane]";
 
 /** The page's JS heap in bytes after full collections. */
 async function settledHeap(page: OpenedPage): Promise<number> {

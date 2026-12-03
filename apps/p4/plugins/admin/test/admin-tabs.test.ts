@@ -8,9 +8,23 @@
 // sheet holds the tab's View | Settings, and shows only with a choice.
 
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+
+/** A user-root plugin offering the all-workspace view `wide-probe.wide` (test code), and the same plugin without it. */
+const WIDE = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+import { workspaceView } from "@earendil-works/p4/v1/web";
+const messages = defineMessages("wide-probe", { en: { wide: "Wide" } });
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	workspaceView(self, { view: "wide-probe.wide", title: messages.message("wide"), View: () => <p data-wide-probe="" /> });
+});
+`;
+const GONE = `import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n`;
 
 /** The open tabs' pane ids, as the pane grid shows them. */
 const TABS = `[...document.querySelectorAll("[data-pane-tab]")].map((tab) => tab.dataset.paneTab)`;
@@ -207,6 +221,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(
 				await page.browser.evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(record)})).grid.tree.tabs`),
 				[`w.${world.family}`, `w.${world.coding}`],
+				"a path's grid kept as stored",
 			);
 		});
 	});
@@ -235,6 +250,31 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				urls.every((url) => !url.includes("uninstalled.old")),
 				urls.join("\n"),
 			);
+		});
+	});
+
+	it("corrects every unfocused tab whose view went away in a live apply, and their addresses (desktop)", async () => {
+		// Astra, ERNDL-1274 round 1 recheck, must 8: two unfocused tabs on a view a live apply removes.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			const plugin = join(page.server.userRoot, "wide.web.tsx");
+			await mkdir(page.server.userRoot, { recursive: true });
+			await writeFile(plugin, WIDE);
+			await page.server.apply(context);
+			await page.open("/?app=admin.app");
+			for (const id of [world.family, world.coding]) {
+				// An all-workspace view comes before Settings in the order: the tab opens on it.
+				await press(page, `[data-admin-node='${id}']`);
+				await at(page, `/-/w.${id}~v.wide-probe.wide?app=admin.app`);
+			}
+			await press(page, "[data-admin-plugins-node]");
+			await shows(page, "[data-admin-plugins]");
+			const states = `Object.entries(JSON.parse(localStorage.getItem(${JSON.stringify(`p4.grid.${world.person.anna}.admin.home`)})).grid.tabs).filter(([key]) => key.startsWith("w.")).map(([, state]) => state.settings)`;
+			await writeFile(plugin, GONE);
+			await page.server.apply(context);
+			await page.browser.wait(`(${states}).every((settings) => settings)`);
+			await press(page, `[data-admin-node='${world.family}']`);
+			await shows(page, "[data-admin-tab-settings]");
+			await at(page, `/-/w.${world.family}~settings?app=admin.app`);
 		});
 	});
 

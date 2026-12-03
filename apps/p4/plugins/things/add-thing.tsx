@@ -39,15 +39,13 @@ import {
 import { type ComponentType, useMemo, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type DefaultParty, defaultsOf, groupOffers, listed, type Offer, withoutOf } from "./add-offers.ts";
+import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { isMakeTick, makeTickTarget } from "./makes.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "./thing-page.ts";
-
-/** What an add made or linked: a thing, or a workspace right below. */
-type Added = "thing" | "workspace";
 
 /**
  * What the dialog shows: the choices, a kind chosen to make (its step's input once it handed it over), or a thing to

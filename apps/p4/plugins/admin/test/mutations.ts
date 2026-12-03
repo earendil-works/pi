@@ -78,7 +78,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "(stored ?? options.initial), set, drop]",
 		replace: "options.initial, set, drop]",
 		tests: [`${A}/test/admin-tabs.test.ts`],
-		fails: "keeps a path's saved grid when Back returns to it",
+		fails: "a path's grid kept as stored",
 	},
 	{
 		rule: "ERNDL-1274 round 1: People in Who is here's order, hidden last",
@@ -86,7 +86,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (a.hidden !== b.hidden) return a.hidden ? 1 : -1;",
 		replace: "",
 		tests: [`${A}/test/admin-tree.test.ts`],
-		fails: "orders People as Who is here does",
+		fails: "People in Who is here's order",
 	},
 	{
 		rule: "ERNDL-1274 round 1: a denied tab names nothing, by its own admission",
@@ -94,7 +94,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: ': pick.kind === "denied"\n\t\t\t\t? t("notAvailable")',
 		replace: ': false\n\t\t\t\t? t("notAvailable")',
 		tests: [`${A}/test/admin-tabs.test.ts`],
-		fails: "names a denied tab Not available",
+		fails: 'textContent === "Not available"',
 	},
 	{
 		rule: "ERNDL-1274 round 1: the face a tab shows is written in place",
@@ -102,7 +102,23 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/admin-tabs.test.ts`],
-		fails: "replaces an asked view no longer offered",
+		fails: '~v.notes.notes?app=admin.app"',
+	},
+	{
+		rule: "ERNDL-1274 recheck: a key met again reads its record again",
+		file: "plugins/layout/grid-store.ts",
+		find: "written !== undefined && written.meeting === meeting ? written.grid",
+		replace: "written !== undefined ? written.grid",
+		tests: ["plugins/layout/test/grid-store.test.ts"],
+		fails: "met again, the record is read again",
+	},
+	{
+		rule: "ERNDL-1274 recheck: grid changes in one commit compose",
+		file: `${A}/admin-tabs.tsx`,
+		find: "const next = change(current.current);",
+		replace: "const next = change(grid);",
+		tests: [`${A}/test/admin-tabs.test.ts`],
+		fails: "every((settings) => settings)",
 	},
 ];
 

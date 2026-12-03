@@ -28,10 +28,25 @@ export type AdminHost = {
  * each render that changes them; each reader follows only its own answer.
  */
 export class AdminMarks {
-	focused: string | undefined = undefined;
-	opened: ReadonlySet<string> = new Set();
-	notice: string | undefined = undefined;
+	#focused: string | undefined = undefined;
+	#opened: ReadonlySet<string> = new Set();
+	#notice: string | undefined = undefined;
 	readonly #listeners = new Set<() => void>();
+
+	/** The focused tab's key text, if a tab is focused. */
+	get focused(): string | undefined {
+		return this.#focused;
+	}
+
+	/** The workspaces the address opens in the tree. */
+	get opened(): ReadonlySet<string> {
+		return this.#opened;
+	}
+
+	/** The line at the top of the tree, if any. */
+	get notice(): string | undefined {
+		return this.#notice;
+	}
 
 	/** Follows every change. */
 	readonly subscribe = (listener: () => void): (() => void) => {
@@ -41,16 +56,16 @@ export class AdminMarks {
 
 	/** The focused tab and the opened workspaces, as the address names them now. */
 	follow(focused: string | undefined, opened: ReadonlySet<string>): void {
-		if (focused === this.focused && opened === this.opened) return;
-		this.focused = focused;
-		this.opened = opened;
+		if (focused === this.#focused && opened === this.#opened) return;
+		this.#focused = focused;
+		this.#opened = opened;
 		this.#told();
 	}
 
 	/** The line at the top of the tree (`undefined`: none). */
 	say(notice: string | undefined): void {
-		if (notice === this.notice) return;
-		this.notice = notice;
+		if (notice === this.#notice) return;
+		this.#notice = notice;
 		this.#told();
 	}
 

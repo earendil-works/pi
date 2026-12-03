@@ -173,7 +173,11 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await press(page, `[data-admin-fold='people.${world.coding}']`);
 			const rows = `[...document.querySelector("[data-admin-people='${world.coding}']").children].map((row) => row.firstElementChild.textContent + (row.querySelector("[data-admin-hidden]") === null ? "" : " (hidden)"))`;
 			await page.browser.wait(`${rows}.length === 4`);
-			assert.deepEqual(await page.browser.evaluate(rows), ["leo", "Zed", "an agent", "Amy (hidden)"]);
+			assert.deepEqual(
+				await page.browser.evaluate(rows),
+				["leo", "Zed", "an agent", "Amy (hidden)"],
+				"People in Who is here's order",
+			);
 			// The unnamed agent is text, no button; the hidden person carries the mark.
 			assert.equal(
 				await page.browser.evaluate(
@@ -271,8 +275,17 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			const heights = await page.browser.evaluate<Record<string, number>>(
 				`Object.fromEntries(["[data-admin-fold]", "[data-admin-node='${world.family}']", "[data-admin-more]", "[data-admin-thing]"].map((s) => [s, document.querySelector(s).getBoundingClientRect().height]))`,
 			);
+			// Astra, ERNDL-1274 round 1 recheck, should 18: the Plugins node and a tab's way back to the tree too.
+			const height = (selector: string) =>
+				page.browser.evaluate<number>(
+					`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().height`,
+				);
+			heights.plugins = await height("[data-admin-plugins-node]");
+			await press(page, "[data-admin-plugins-node]");
+			await shows(page, "[data-admin-to-tree]");
+			heights.toTree = await height("[data-admin-to-tree]");
 			assert.ok(
-				Object.values(heights).every((height) => height >= 48),
+				Object.values(heights).every((each) => each >= 48),
 				JSON.stringify(heights),
 			);
 		});

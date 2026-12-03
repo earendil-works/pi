@@ -146,6 +146,9 @@ export const WhatIsHere = defineComponent<{ readonly workspace: string; readonly
 /** People here and from above, with their switches, Take out, Invite, Make group and Add. */
 export const WhoIsHere = defineComponent<{ readonly workspace: string }>("things.who-is-here");
 
+/** What an add made or linked: a thing, or a workspace right below. */
+export type Added = "thing" | "workspace";
+
 /**
  * The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface;
  * `part` is the one it opens on (Make by default). Done, `onAdded` gets the new id and whether it is a thing (made or
@@ -155,7 +158,7 @@ export const AddThing = defineComponent<{
 	readonly workspace: string;
 	readonly of?: ListOf;
 	readonly part?: "make" | "link";
-	readonly onAdded: (made: string, what: "thing" | "workspace") => void;
+	readonly onAdded: (made: string, what: Added) => void;
 	readonly onClose: () => void;
 }>("things.add-thing");
 

@@ -34,7 +34,7 @@ import {
 	ViewHostProvider,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import styles from "./admin.module.css";
 import {
 	type AdminGrid,
@@ -87,6 +87,15 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
 	useEffect(() => {
 		if (grid !== stored) setStored(grid);
 	}, [grid, stored, setStored]);
+	// The grid changes made before the next render compose: each starts from the one before (two tabs' faces resolved
+	// in one commit both stay). A render sets it to what the store and the address say then.
+	const current = useRef(grid);
+	current.current = grid;
+	const write = (change: (grid: AdminGrid) => AdminGrid) => {
+		const next = change(current.current);
+		current.current = next;
+		setStored(next);
+	};
 	const go = (tab: TabKey, face: TabFace | undefined, piece: readonly string[]) =>
 		route.go({ kind: "tab", tab, face }, piece);
 	return {
@@ -122,7 +131,7 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
 			const closed = closePanes(grid.tree, keys, focused?.key);
 			const gone = new Set(keys);
 			const tabs = Object.fromEntries(Object.entries(grid.tabs).filter(([key]) => !gone.has(key)));
-			setStored({ tree: closed.tree, tabs });
+			write(() => ({ tree: closed.tree, tabs }));
 			if (closed.focus === focused?.key) return;
 			const next = closed.focus === undefined ? undefined : tabOf(closed.focus);
 			const state = closed.focus === undefined ? undefined : tabs[closed.focus];
@@ -140,17 +149,23 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
 				if (how === "push") route.go({ kind: "tab", tab, face: focused.face }, piece);
 				else route.replace({ kind: "tab", tab, face: focused.face }, piece);
 			} else if (how === "push") go(tab, storedFace(state).face, piece);
-			else setStored({ ...grid, tabs: { ...grid.tabs, [key]: { ...state, piece } } });
+			else write((now) => withState(now, key, (kept) => ({ ...kept, piece })));
 		},
-		arrange: (tree) => setStored({ ...grid, tree }),
+		arrange: (tree) => write((now) => ({ ...now, tree })),
 		resolve: (key, face, piece) => {
 			const tab = tabOf(key);
 			const state = grid.tabs[key];
 			if (tab === undefined || state === undefined) return;
 			if (focused?.key === key) route.replace({ kind: "tab", tab, face }, piece);
-			else setStored({ ...grid, tabs: { ...grid.tabs, [key]: withFace(state, face, piece) } });
+			else write((now) => withState(now, key, (kept) => withFace(kept, face, piece)));
 		},
 	};
+}
+
+/** `grid` with tab `key`'s state changed by `change` (`grid` itself when the tab is gone meanwhile). */
+function withState(grid: AdminGrid, key: string, change: (state: TabState) => TabState): AdminGrid {
+	const state = grid.tabs[key];
+	return state === undefined ? grid : { ...grid, tabs: { ...grid.tabs, [key]: change(state) } };
 }
 
 /**
