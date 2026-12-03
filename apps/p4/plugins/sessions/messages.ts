@@ -1,6 +1,6 @@
 // The sessions plugin's texts people see (decision 65): the agent thing's and the session defaults' titles and ticks'
-// labels, as Who may shows them, and the refusals a person can cause. Imported by the kinds, the store and every facet
-// that renders.
+// labels, as Who may shows them, the refusals a person can cause, and a session row's status marks' names. Imported by
+// the kinds, the store and every facet that renders.
 
 import { defineMessages } from "@earendil-works/p4/v1";
 
@@ -32,5 +32,9 @@ export const messages = defineMessages("sessions", {
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",
 		shared: "People from above see new sessions",
+		markFailed: "Failed",
+		markFailedWhy: (reason: string) => `Failed: ${reason}`,
+		markUnread: "Unread",
+		markWorking: "Working",
 	},
 });

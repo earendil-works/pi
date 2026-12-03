@@ -1,13 +1,15 @@
-// The sessions plugin's shared names (target §9; `/v1` promises the kind and the data shapes): the agent thing
+// The sessions plugin's shared names (target §9, §20; `/v1` promises the kind and the data shapes): the agent thing
 // (`sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
-// a conversation's run as the worker reports it, where a session starts, and the objects between a session's worker
-// and the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is
-// given) and `SessionStart` (what the start pass holds to start a worker). Data only; every facet imports it.
+// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
+// worker reports it, where a session starts, and the objects between a session's worker and the server: `OwnAgent`
+// (what the worker follows and reports), `AgentThings` (what the session's agent party is given) and `SessionStart`
+// (what the start pass holds to start a worker). Data only; every facet imports it.
 
 import {
 	arr,
 	bool,
 	ConversationKey,
+	defineMark,
 	defineSummary,
 	defineThing,
 	defineWorkspace,
@@ -202,6 +204,15 @@ export const SessionSummary = defineSummary({
 
 /** A session's summary (see `SessionSummary`). */
 export type SessionSummary = Static<typeof SessionSummary.schema>;
+
+/**
+ * A person's read mark on a session (target §20, "Sessions in lists"): the time of the newest answer they have seen
+ * there (the summary's `answeredAt` as the worker's clock wrote it, never the page's). Below the summary's
+ * `answeredAt` the session is unread for them (`unread(ReadAt, SessionSummary.field("answeredAt"))` in a Selection,
+ * `markOf` on the page); none stored (its fallback) is never unread. It only rises, so a stale device can't make an
+ * answer unread again. Set only by what shows the session, as it shows it.
+ */
+export const ReadAt = defineMark("sessions.read-at", int({ min: 0 }), 0, { rises: true });
 
 /** A view's id, or none (`null`: the workspace kind's first). */
 export const ViewOrNull = union([str({ pattern: VIEW_ID_PATTERN }), nul()]);

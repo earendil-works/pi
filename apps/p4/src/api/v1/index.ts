@@ -120,7 +120,7 @@ export {
 } from "../../../plugins/things/lists.ts";
 export { Locate, LocateAnswer, PathRow } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
-export { defineMark, type Mark, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
+export { defineMark, type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
 export { Person, PersonGroup, PersonInfo } from "../../../plugins/things/person.ts";
 export {
 	allOf,
@@ -307,12 +307,13 @@ export {
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
-// The sessions plugin's shared names (target §9): the agent thing, the session workspace kind and its summary, the
-// session defaults, a conversation's run, where a session starts, and the nullable choices.
+// The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and
+// its readers' read mark, the session defaults, a conversation's run, where a session starts, and the nullable choices.
 export {
 	AgentKind,
 	LocationOrNull,
 	ModelChoiceOrNull,
+	ReadAt,
 	RunState,
 	SessionDefaultsKind,
 	SessionSummary,
