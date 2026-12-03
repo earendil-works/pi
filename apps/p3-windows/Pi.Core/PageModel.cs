@@ -147,9 +147,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// The sign-ins started and the documents counted when a failure asked the window to sign in again, until that
-	/// recovery ran: as long as no sign-in started after it and no new document counted since, it is pending, also when
-	/// a page came on screen meanwhile (the failure is not repaired by it). A new document is the window's own fresh
-	/// start: the recovery would navigate away from it.
+	/// recovery ran (RecoverAsync): as long as no sign-in started after it and no new document counted since, it is
+	/// pending, also when a page came on screen meanwhile (the failure is not repaired by it). A new document is the
+	/// window's own fresh start: the recovery would navigate away from it.
 	/// </summary>
 	(int SignIns, int Documents)? recoveryPending;
 
@@ -231,8 +231,17 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// Sent once the state machine heard of the commit: the show is the new document's, sent in the state after it.
 		if (document is { } show) SendShow(show);
 		// A replaced navigation's document after the latest ended: the show just sent asks it.
-		if (WindowStates.AsksAgain(State, navigations) && document is { } asked)
-			Handle(new WindowEvent.AskedAgain(asked));
+		if (WindowStates.AsksAgain(State, navigations) && document is { } asked) Adopt(asked);
+	}
+
+	/// <summary>
+	/// The document a replaced navigation left there is the window's now, asked with <paramref name="number"/>: it
+	/// counts as a document committed by the latest navigation would.
+	/// </summary>
+	void Adopt(long number)
+	{
+		documentsCounted++;
+		Handle(new WindowEvent.AskedAgain(number));
 	}
 
 	/// <summary>
@@ -260,7 +269,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		// A replaced navigation's document stays: nothing else would ever ask it.
 		if (WindowStates.AsksAgain(State, navigations))
 		{
-			if (Ask() is { } number) Handle(new WindowEvent.AskedAgain(number));
+			if (Ask() is { } number) Adopt(number);
 		}
 		// The document a script missed while the navigation was under way stays too: it gets a fresh show, which spends
 		// nothing (the navigation aborted the script, nothing failed); only that show failing counts.
@@ -378,8 +387,8 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>
 	/// A current call failed with <paramref name="error"/>: a browser gone retires the model, anything else signs in
-	/// again, once until a page is shown (RecoveryBudget), then the app ends. Failures while that sign-in has not
-	/// started are its own cause's (several scripts in flight).
+	/// again from the next turn (RecoverAsync). Failures while that sign-in has not started are its own cause's (several
+	/// scripts in flight, for the same sign-in and document).
 	/// </summary>
 	void Failed(Exception error)
 	{
@@ -388,28 +397,33 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			Retire(WebViewEnd.BrowserEnded);
 			return;
 		}
-		if (recoveryPending?.SignIns == signIns) return;
+		var cause = (signIns, documentsCounted);
+		if (recoveryPending == cause) return;
+		recoveryPending = cause;
+		Watch(RecoverAsync(cause, error));
+	}
+
+	/// <summary>
+	/// Signs in again from the next turn for the failure <paramref name="error"/> of <paramref name="cause"/> (the
+	/// sign-ins started and the documents counted then): a failure the sign-in under way met (an install it waits for)
+	/// leaves it, and a sign-in under way would not start another. A sign-in that started meanwhile (the page's process
+	/// ended) is the recovery: no second one; so is a new document that counted meanwhile, and a later failure's
+	/// recovery replaces this one. Only a recovery that signs in spends the window's budget (RecoveryBudget): needed
+	/// again before a page was shown, the app ends instead.
+	/// </summary>
+	async Task RecoverAsync((int SignIns, int Documents) cause, Exception error)
+	{
+		await Task.Yield();
+		await signingIn;
+		if (Closed || recoveryPending != cause) return;
+		recoveryPending = null;
+		if (cause != (signIns, documentsCounted)) return;
 		if (!budget.Spend(new Recovery.SignInAgain()))
 		{
 			End(error);
 			return;
 		}
-		recoveryPending = (signIns, documentsCounted);
-		Watch(RecoverAsync());
-	}
-
-	/// <summary>
-	/// Signs in again from the next turn: a failure the sign-in under way met (an install it waits for) leaves it, and a
-	/// sign-in under way would not start another. A sign-in that started meanwhile (the page's process ended) is the
-	/// recovery: no second one; so is a new document that committed meanwhile.
-	/// </summary>
-	async Task RecoverAsync()
-	{
-		await Task.Yield();
-		await signingIn;
-		bool still = recoveryPending == (signIns, documentsCounted);
-		recoveryPending = null;
-		if (!Closed && still) SignIn();
+		SignIn();
 	}
 
 	/// <summary>

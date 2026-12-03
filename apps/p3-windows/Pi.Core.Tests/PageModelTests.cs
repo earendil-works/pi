@@ -594,6 +594,28 @@ public sealed class PageModelTests
 		thread.Drain();
 		Assert.AreEqual(1, channel.Asked, "no sign-in");
 		CollectionAssert.AreEqual(new[] { LinkOf(1) }, view.Navigated);
+		// The dropped recovery spent nothing: the new document's own failure, before it was shown, still gets one (Astra,
+		// the fixes' review of round 7: the app ended instead).
+		model.NavigationCompleted(2, unreachable: false);
+		FailTwice(new InvalidOperationException("the new document's"));
+		thread.Drain();
+		Assert.AreEqual(2, channel.Asked, "a sign-in again");
+		Assert.AreEqual(0, view.Ended.Count);
+	});
+
+	[TestMethod]
+	public void ARecoveryADocumentAReplacedNavigationLeftOvertookIsDropped() => TestThread.Run(thread =>
+	{
+		// Astra, the fixes' review of round 7: navigation 2 commits while 3 is under way, 3 ends as a download, and 2's
+		// document becomes the window's through a fresh show; the recovery queued before still navigated away from it.
+		SignInAndShow();
+		FailTwice(new InvalidOperationException("the first document's"));
+		model.NavigationStarting(2, Link.ToString(), ByPage);
+		model.NavigationStarting(3, Link.ToString(), ByPage);
+		model.ContentLoading(2, errorPage: false);
+		model.NavigationCompleted(3, unreachable: false);
+		thread.Drain();
+		Assert.AreEqual(1, channel.Asked, "no sign-in");
 	});
 
 	[TestMethod]
@@ -611,6 +633,7 @@ public sealed class PageModelTests
 		model.NavigationCompleted(2, unreachable: false);
 		var again = new InvalidOperationException("again");
 		FailTwice(again);
+		thread.Drain();
 		CollectionAssert.AreEqual(new[] { again }, view.Ended);
 		Assert.IsTrue(model.Closed, "it does nothing more meanwhile");
 	});
@@ -896,20 +919,22 @@ public sealed class PageModelTests
 	[TestMethod]
 	public void ASignInAgainSpentInOneWebViewStaysSpentInTheNext() => TestThread.Run(thread =>
 	{
-		// Astra, review round 2: a spent sign-in retry did not survive a replacement.
+		// Astra, review round 2: a spent sign-in retry did not survive a replacement. The retry is spent once its sign-in
+		// started (a recovery that never ran spends nothing: Astra, the fixes' review of round 7).
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false);
 		model.NavigationCompleted(1, unreachable: false);
 		FailTwice(new InvalidOperationException("failed"));
-		model.BrowserExited();
 		thread.Drain();
-		Assert.AreEqual(1, channel.Asked, "the retired model's recovery ends with it");
+		Assert.AreEqual(2, channel.Asked, "the sign-in again");
+		model.BrowserExited();
 		model = Next();
 		SignInAndLoad();
 		model.ContentLoading(1, errorPage: false);
 		model.NavigationCompleted(1, unreachable: false);
 		var again = new InvalidOperationException("failed again");
 		FailTwice(again);
+		thread.Drain();
 		CollectionAssert.AreEqual(new[] { again }, view.Ended);
 	});
 

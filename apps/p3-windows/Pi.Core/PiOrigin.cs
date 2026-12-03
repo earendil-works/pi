@@ -22,5 +22,11 @@ public static class PiOrigin
 	/// it is the default.
 	/// </summary>
 	public static string Text(Uri origin) =>
-		$"{origin.Scheme}://{origin.IdnHost}{(origin.IsDefaultPort ? "" : $":{origin.Port}")}";
+		$"{origin.Scheme}://{Host(origin)}{(origin.IsDefaultPort ? "" : $":{origin.Port}")}";
+
+	/// <summary>
+	/// <paramref name="origin"/>'s host as an address writes it: in its ASCII form, an IPv6 literal in its brackets
+	/// (which IdnHost drops).
+	/// </summary>
+	static string Host(Uri origin) => origin.HostNameType == UriHostNameType.IPv6 ? origin.Host : origin.IdnHost;
 }

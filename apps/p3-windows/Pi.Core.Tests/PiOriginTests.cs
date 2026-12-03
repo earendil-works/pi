@@ -37,6 +37,18 @@ public sealed class PiOriginTests
 	}
 
 	[TestMethod]
+	public void AnIPv6HostIsComparedAndWrittenInItsBrackets()
+	{
+		// Astra, the fixes' review of round 7: written without its brackets, the origin never equalled the page's.
+		var loopback = new Uri("http://[::1]:8789");
+		Assert.AreEqual("http://[::1]:8789", PiOrigin.Text(loopback));
+		Assert.AreEqual("http://[::1]", PiOrigin.Text(new Uri("http://[::1]/")));
+		Assert.IsTrue(PiOrigin.Contains("http://[::1]:8789/index.html", loopback));
+		Assert.IsFalse(PiOrigin.Contains("http://[::1]:8790/", loopback));
+		Assert.IsFalse(PiOrigin.Contains("http://127.0.0.1:8789/", loopback));
+	}
+
+	[TestMethod]
 	public void AHostWithNonAsciiLettersIsComparedAndWrittenInItsAsciiForm()
 	{
 		// WebView2 and `location.origin` give the host in its ASCII (punycode) form; a channel may answer either (Opus,
