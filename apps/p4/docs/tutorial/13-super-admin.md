@@ -139,8 +139,12 @@ target**:
   the place Anna left it at;
 - each tab's header has **View | Settings** and a View menu when the target has more than one view; a workspace's tab
   opens by the order (with preferences, Anna's remembered choice first, chapter 14), and no app is applied in a tab: a
-  session's tab shows its transcript, a project's its views or Settings. A choice in a tab's View menu changes that tab
-  only; with preferences, its "Use as my default" is the only way a tab remembers a view for the workspace;
+  session's tab shows its transcript, a project's its views or Settings. Where an app draws the target (the coding app
+  a session), the header also offers **Open in {app}**: the target's full page in that app, and Back returns to the
+  tab. A choice in a tab's View menu changes that tab only; with preferences, its "Use as my default" is the only way
+  a tab remembers a view for the workspace;
+- opening, focusing or closing one tab renders the bar and that tab only: the other tabs' views never render again
+  for it;
 - a view with a grid of its own (a session's) keeps it nested inside the tab: grids nest, and a drag never crosses into
   a hosted view's grid;
 - a tab hosts its view with `HostedView`, handing it its piece of the address; Super Admin also provides a view host

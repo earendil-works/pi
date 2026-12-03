@@ -26,6 +26,7 @@ export const messages = defineMessages("admin", {
 		nothingOpen: "Open something from the tree.",
 		open: "Open",
 		openTab: (name: string) => `Open ${name}`,
+		openIn: (app: string) => `Open in ${app}`,
 		newThing: "New…",
 		addExisting: "Add existing…",
 		rename: "Rename…",

@@ -86,10 +86,14 @@ export function withFocused(grid: AdminGrid, focused: FocusedTab): AdminGrid {
 		old !== undefined &&
 		old.settings === state.settings &&
 		old.view === state.view &&
-		old.piece.length === state.piece.length &&
-		old.piece.every((segment, at) => segment === state.piece[at]);
+		samePiece(old.piece, state.piece);
 	if (tree === grid.tree && same) return grid;
 	return { tree, tabs: { ...grid.tabs, [focused.key]: state } };
+}
+
+/** Whether two pieces hold the same segments, in order. */
+export function samePiece(a: readonly string[], b: readonly string[]): boolean {
+	return a === b || (a.length === b.length && a.every((segment, at) => segment === b[at]));
 }
 
 /**

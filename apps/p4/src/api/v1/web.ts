@@ -131,6 +131,7 @@ export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/ses
 export {
 	type Action,
 	AddThing,
+	type AppPick,
 	type AppProps,
 	Apps,
 	type AppView,
@@ -173,6 +174,7 @@ export {
 	type PersonViewProps,
 	pageHold,
 	personView,
+	pickApp,
 	pluginTitle,
 	type RegisteredApp,
 	type RegisteredApps,

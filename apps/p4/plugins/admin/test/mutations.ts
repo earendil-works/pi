@@ -115,10 +115,34 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274 recheck: grid changes in one commit compose",
 		file: `${A}/admin-tabs.tsx`,
-		find: "const next = change(current.current);",
-		replace: "const next = change(grid);",
+		find: "\t\tlatest.current.grid = next;\n",
+		replace: "",
 		tests: [`${A}/test/tab-faces.test.ts`],
 		fails: ".every((settings) => settings)",
+	},
+	{
+		rule: "ERNDL-1509: a tab's content renders again only for its own key, face, piece and host",
+		file: `${A}/admin-tabs.tsx`,
+		find: "}, (a, b) => samePart(a, b) && a.host === b.host && samePiece(a.piece, b.piece));",
+		replace: "}, () => false);",
+		tests: [`${A}/test/tab-renders.test.ts`],
+		fails: "Coding's tab rendered for Recipes' opening",
+	},
+	{
+		rule: "ERNDL-1509: Open in app names the app the page host picks for the target's full page",
+		file: `${A}/admin-tabs.tsx`,
+		find: 'const NO_FACE = { kind: "none" } as const;',
+		replace: 'const NO_FACE = { kind: "view", view: "" } as const;',
+		tests: [`${A}/test/open-in-app.test.ts`],
+		fails: "[data-admin-open-app='test-app.app']",
+	},
+	{
+		rule: "ERNDL-1509: Open in app is a push, Back returning to the tab",
+		file: `${A}/admin-tabs.tsx`,
+		find: "onClick={() => navigate(app.path)}",
+		replace: "onClick={() => location.replace(app.path)}",
+		tests: [`${A}/test/open-in-app.test.ts`],
+		fails: "location.pathname + location.search ===",
 	},
 ];
 

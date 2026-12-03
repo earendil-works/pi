@@ -56,31 +56,36 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 		setPinned(level);
 		route.replace(undefined);
 	}, [level, route]);
-	// The tabs' functions change with each address; the parts get one stable `open` for the app's life.
-	const latest = useRef({ tabs, errorText });
-	latest.current = { tabs, errorText };
+	// The parts get one stable value for the app's life (the tabs' actions are; the error text is read at the call).
+	const { act } = tabs;
+	const latestError = useRef(errorText);
+	latestError.current = errorText;
 	const admin = useMemo<AdminHost>(
 		() => ({
-			open: (tab, face) => latest.current.tabs.open(tab, face),
+			open: act.open,
 			run: (call, done) =>
 				call(BACKGROUND_CONTEXT).then(
 					() => marks.say(done),
-					(failure: unknown) => marks.say(latest.current.errorText(failure)),
+					(failure: unknown) => marks.say(latestError.current(failure)),
 				),
 			marks,
 			owner,
 			narrow,
 		}),
-		[marks, owner, narrow],
+		[act, marks, owner, narrow],
 	);
 	// A face naming a view opens the tab on that view; Settings on its Settings; none (or an app's face, which a tab
-	// can't draw) opens or focuses the tab as it is, the order resolving a new one.
-	const host: ViewHost = {
-		openTarget: (target, face) =>
-			face?.kind === "view"
-				? tabs.show(target, face)
-				: tabs.open(target, face?.kind === "settings" ? "settings" : undefined),
-	};
+	// can't draw) opens or focuses the tab as it is, the order resolving a new one. One value for the app's life, so no
+	// tab renders again for a new view host.
+	const host = useMemo<ViewHost>(
+		() => ({
+			openTarget: (target, face) =>
+				face?.kind === "view"
+					? act.show(target, face)
+					: act.open(target, face?.kind === "settings" ? "settings" : undefined),
+		}),
+		[act],
+	);
 	return (
 		<AdminProvider value={admin}>
 			<div className={styles.app} data-admin-app={narrow ? "phone" : "desktop"}>
