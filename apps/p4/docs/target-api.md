@@ -1355,7 +1355,7 @@ device's). Server code finds it with `OneThing { kind }` (`/v1/server`): its `th
 |---|---|---|---|
 | `things.pi` (the root, never made) | no | none (kinds make their `one` things) | none: by the view order (its Settings), like any workspace; Super Admin is a global app (section 21) |
 | `things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
+| `coding.coding` | no | coding tools, subagents (with [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268) and [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned; none until then; people make the defaults, instructions and skills). A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no live Coding and no record of having decided (`Things.hasWorkspaceOf`); the record stays, so a removed or archived Coding never comes back | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
 | `coding.project` | no | its Defaults, from its make input (the start folder); people make its project rules | none: below Coding, the coding app draws it |
 | `sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app |
 
@@ -2835,15 +2835,22 @@ session frame.
   piece). Named by `?app=` where no Coding is on the path, it draws its empty state. A focus the reader can't read
   (archived) is "Not available" in place, the address kept. There is no registry of the workspace kinds the app shows,
   and the app never shows the Settings face inside itself. A tab never applies an app.
+- **A Pi comes with a Coding:** the coding plugin's server makes one in Pi, once (its starter pass: no record of having
+  decided and no live Coding anywhere, `Things.hasWorkspaceOf`, then the record written in every case), made by the
+  plugin with Coding's default ticks, so a fresh Pi's owner finds the coding app in the switcher; a Pi that has a Coding
+  gets none, and one removed or archived never comes back.
 - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** whatever stays on screen
   across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's drawer) is held by
   the app's frame, not by the component that draws it, so a drawer closed and reopened, or a sidebar re-rendered by a
   navigation, sends nothing and shows its rows at once. The coding app's frame (`RailTreeProvider`) holds Coding's
   `children`, each level row's workspace (its `makes`), an expanded level's `children`, the expansion state (page
-  state: a level on the address's path is expanded unless folded) and the Active Selection on the app's own screen
-  (`screen: "coding.app"`, one list for the app's life); the rail only renders from it (`useRailTree`). Built with the
-  existing hooks (`useWorkspace`, `useWatch`, `useSelection`) in the frame, passed by context: no cache of its own.
-  (Once holds declare their follows, ERNDL-1476, the frame's holds name `children` with the hold.)
+  state: a level on the address's path opens when the path first reaches it, then only the person's folds and
+  expansions decide; leaving the path folds nothing) and the Active Selection on the app's own screen (`screen:
+  "coding.app"`, one list for the app's life); the rail only renders from it (`useRailTree`), each level sorting its
+  rows only when they change. Built with the existing hooks (`useWorkspace`, `useWatch`, `useSelection`) in the frame,
+  passed by context: no cache of its own. The page keeps the app drawn while the next address loads (section 21), so
+  the frame survives every move inside the app; another root starts a rail afresh. (Once holds declare their follows,
+  ERNDL-1476, the frame's holds name `children` with the hold.)
 - **The rail** shows, at its top, New project and New session where Coding's `makes` offers them, then the Active
   section (the sessions below Coding that are working, failed or unread for the reader; nothing while there are none),
   then the levels: Coding's `children`, whole and live, workspaces that aren't sessions as level rows by name (each
@@ -2860,7 +2867,8 @@ session frame.
   the nearest defaults; what it leaves out the server fills the same way, section 9), with the first-login ask while
   no model reaches a new session there; the project's name and its make step (`ProjectMake`: folder, model, machine).
   Making navigates to the new session or project inside the app while the sheet is open, which takes the sheet's
-  entry (things-decisions 198): Back from it lands where the person was.
+  entry (things-decisions 198): Back from it lands where the person was. One make at a time (Make held while one is
+  out, and until the name and the folder are given); a make that finishes after the sheet closed (Back) moves nothing.
 - **The first-login ask** is the page's: where a session is about to be made (the start screen, the project screen, the
   new-session sheet) and `useNewSessionModels` there is empty, a notice with Sign in, which opens `AddThing` over the
   kinds implementing `ModelProviderV1`; it goes once a provider reaches the reader.
@@ -3294,6 +3302,13 @@ shows the session's own view, no app. **Rule,** first match wins (`app-order.ts`
   first such app by plugin name; `?app=` picks another);
 - **no app:** the target's view by the order.
 
+**While the next address loads** (its path rows, its pick), the app the page showed last stays drawn as it was, the
+same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
+the next address shows before it is decided, and an app whose plugin went is not kept. **A target an app shows that
+turns unreadable at the same address** (archived while shown) stays in that app, which shows it "Not available" in
+place itself and again once restored; a cold link to an unreadable target, and an open the view host found denied, are
+the page's "Not available" as before.
+
 An unregistered `?app=` is passed over as if absent. The Settings face (`/settings`) is no app's: it carries neither
 `?app=` nor `?view=`. **Home** (`/`) is drawn by an app with no path and no focus: `?app=` naming a registered app (an
 anchored one with `root: null`), else the install's default (`DefaultApp`, below) where registered, else the first
@@ -3386,26 +3401,28 @@ const host = useViewHost();      // host.openTarget(target, face?): show another
   at once). One owner binds it to what the page shows, on every page, the chrome's own (`/me`, an unknown address) too:
   the things plugin's page hold (`PageHostBinding`; every frame renders the page's holds), so a caller anywhere on the
   page gets the same rules; `usePageView()` only reads it (its refusal), however many components ask. One open is
-  pending at a time: a newer call drops it, and so does any move to another screen (Back, Forward, a navigation), so a
-  late answer never moves the page. Inside an app it keeps `?app=` where the app draws the target (`keepsApp`: a global
-  app everywhere, an anchored one where the target's path has a workspace of its root kind, at or below a root of it);
-  above that it names no choice, as a crumb does there, and the page resolves it in place; elsewhere it names the face
-  asked (`Face`: none by default, a view, an app, Settings). The Settings face keeps no app, and a person or group,
-  which has none, opens naming no choice. A thing opened from its row (ERNDL-1476) names its view: an opener that has
-  the thing's row facts (kind, implements, Opens with: What is here's rows, the management listing's) asks the view the
-  order picks from them (`{ kind: "view", view }`: the asked view, its Opens with, its kind's first view, its
-  interface's first view; else Settings), so the address is the final one, `/w/<path>/t/<thing>?view=<view>`, the one
-  the page host would write in place after resolving. While `Locate` loads, the page host holds the object of the
-  kind's view that address names (with that view's declared `follow`), rendering nothing and committing nothing of the
-  address, so the hold leaves with `Locate` and the view the order confirms finds it held; `Locate` decides: denied,
-  "Not available", nothing of the view shown; another view, the address resolved and replaced in place, its piece kept
-  for the confirmed view to read. Nothing is hidden: a reload, a pasted link and the click read the same address. A
-  workspace has no such facts in its row (Opens with, the remembered choice, the app): it opens naming no choice. A
-  target `Locate` denies moves nothing: the page shows "Not available" in place of whatever it shows, with no history
-  entry, until the next move to another screen; Back or Forward to that entry later shows the page again.
-  `useOpenWorkspace` is the same resolution naming no choice. Super Admin opens or focuses that target's tab.
-  `HostedView` passes the host down, and a host that shows targets itself wraps its parts in `ViewHostProvider`.
-  (Chord React's `useHost` and `HostProvider`, re-exported by `/v1/web`, keep their meaning: a Chord host.)
+  pending at a time: a newer call drops it, and so do any move to another screen (Back, Forward, a navigation) and the
+  first departure from the history entry it was asked from (Back from a sheet over the same screen, as from the coding
+  app's drawer; a return to that entry doesn't revive it), so a late answer never moves the page. Inside an app it keeps
+  `?app=` where the app draws the target (`keepsApp`: a global app everywhere, an anchored one where the target's path
+  has a workspace of its root kind, at or below a root of it); above that it names no choice, as a crumb does there, and
+  the page resolves it in place; elsewhere it names the face asked (`Face`: none by default, a view, an app, Settings).
+  The Settings face keeps no app, and a person or group, which has none, opens naming no choice. A thing opened from its
+  row (ERNDL-1476) names its view: an opener that has the thing's row facts (kind, implements, Opens with: What is
+  here's rows, the management listing's) asks the view the order picks from them (`{ kind: "view", view }`: the asked
+  view, its Opens with, its kind's first view, its interface's first view; else Settings), so the address is the final
+  one, `/w/<path>/t/<thing>?view=<view>`, the one the page host would write in place after resolving. While `Locate`
+  loads, the page host holds the object of the kind's view that address names (with that view's declared `follow`),
+  rendering nothing and committing nothing of the address, so the hold leaves with `Locate` and the view the order
+  confirms finds it held; `Locate` decides: denied, "Not available", nothing of the view shown; another view, the
+  address resolved and replaced in place, its piece kept for the confirmed view to read. Nothing is hidden: a reload, a
+  pasted link and the click read the same address. A workspace has no such facts in its row (Opens with, the remembered
+  choice, the app): it opens naming no choice. A target `Locate` denies moves nothing: the page shows "Not available" in
+  place of whatever it shows, with no history entry, until the next move to another screen; Back or Forward to that
+  entry later shows the page again. `useOpenWorkspace` is the same resolution naming no choice. Super Admin opens or
+  focuses that target's tab. `HostedView` passes the host down, and a host that shows targets itself wraps its parts in
+  `ViewHostProvider`. (Chord React's `useHost` and `HostProvider`, re-exported by `/v1/web`, keep their meaning: a Chord
+  host.)
 - **A view or app without `route`** gets `ViewRoute<undefined>`: segments the address carries for it are replaced
   away. A malformed piece (a parse that fails, an id of the wrong shape) falls back to the start with a replace;
   nothing throws.

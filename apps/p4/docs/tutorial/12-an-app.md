@@ -360,19 +360,21 @@ coordinator agent read them.
 ### `coding/server.ts`: the workspace kinds and the rail's Selection
 
 ```ts
-// coding/server.ts: Coding (its fixed coding tools and subagents come with their kinds' items), the project kind, and
-// the app's Selection of active sessions.
+// coding/server.ts: Coding (its fixed coding tools and subagents come with their kinds' items), the project kind, the
+// app's Selection of active sessions, and the Coding a fresh Pi comes with.
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { serveSelections, workspaceServer } from "@earendil-works/p4/v1/server";
 import { Coding } from "./contract.ts";
 import { serveProject } from "./project.ts";
+import { serveStarter } from "./starter.ts";
 import { ActiveSessions } from "./views.ts";
 
 export default defineFacet((host) => {
   workspaceServer(host, Coding, {});
   serveProject(host);
   serveSelections(host, [ActiveSessions]);
+  serveStarter(host);       // once per Pi: a Coding made by the plugin, unless one is there; never again after
 });
 ```
 
@@ -977,12 +979,14 @@ Its `messages.ts` holds `active: "Active sessions"` and `more: "More"`.
 
 ## What happens when ...
 
-**Anna makes the coding app and p3.**
-1. In Super Admin, on Pi's node, "New" lists the workspace kinds `makes` offers Anna: Coding (no `madeIn`),
-   not Project (`madeIn: ["coding.coding"]`). She makes Coding; its commit puts her in with every workspace tick.
-2. The same commit makes Coding's coding tools and subagents, fixed in Coding (once their kinds are registered). The
-   coding app opens on Coding; its start asks her to sign in while no model reaches a new session there, and she links
-   her login. What comes from Pi (This device, the vault, the Defaults) reaches it from above.
+**Anna opens the coding app and makes p3.**
+1. Her fresh Pi already has Coding: the coding plugin made it in Pi at its first start (once: it records that, so a
+   Coding she removes doesn't come back), as the plugin, with Coding's default ticks; she is present there from Pi.
+   Another Coding is made like any workspace kind (no `madeIn`), never a Project outside one (`madeIn:
+   ["coding.coding"]`).
+2. Its make commit would make Coding's coding tools and subagents, fixed in Coding (once their kinds are registered).
+   The switcher lists the coding app on Coding; its start asks her to sign in while no model reaches a new session
+   there, and she links her login. What comes from Pi (This device, the vault, the Defaults) reaches it from above.
 3. Anna presses "New project" in Coding: `ProjectMake` hands `{ folder: "/home/anna/p3-things" }` (the machine and
    the model left out). The commit makes p3 with Project's default ticks and its fixed Defaults: that folder on This
    device, Coding's model. The app opens p3, which the rail lists and expands; a session made in p3 starts in its
