@@ -17,12 +17,12 @@ import {
 	newToken,
 	SecretRecords,
 	Secrets,
-	SecretVaultKinds,
 	ServerRuntime,
 	ThingSecrets,
 	thingInterface,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
+import { SecretVaultKinds } from "../things/contract.server.ts";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultBackend, provisionFileVaultKey } from "./file-vault.ts";
@@ -78,8 +78,7 @@ export default defineFacet((host) => {
 		};
 	});
 	contribute(host, "secrets.vault-kinds", (self) => {
-		const backends = self.registry(VaultBackends);
-		self.contribute(SecretVaultKinds, () => backends.value.keys());
+		self.contribute(SecretVaultKinds, () => [FileVaultKind.name]);
 	});
 	host.serve(ThingSecrets, (_params, self) => {
 		const records = self.get(SecretRecords, {});
@@ -226,7 +225,7 @@ async function encryptForVault(
 ) {
 	return vaultCall(async () => {
 		const key: unknown = await backend.activeKey(binding.vault, context);
-		// A third-party custodian is an extension trust boundary despite its TypeScript declaration.
+		// Key custody is a trust boundary despite the backend's TypeScript declaration.
 		if (key === null || typeof key !== "object" || !("value" in key) || !("keyReference" in key)) {
 			throw secretError("vault_failed");
 		}

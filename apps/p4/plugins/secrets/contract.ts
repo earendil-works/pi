@@ -2,7 +2,7 @@
 
 import { defineInterface, defineThing, obj } from "@earendil-works/p4/v1";
 
-/** Identifies a thing as a key custodian; Secrets stores encrypted values separately. */
+/** Identifies Pi's built-in key-custodian role; Secrets stores values separately and exposes no MVP extension point. */
 export const VaultV1 = defineInterface("secrets.vault", {
 	version: 1,
 	ticks: {},

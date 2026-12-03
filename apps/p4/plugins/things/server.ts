@@ -5,8 +5,8 @@
 // every installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each
 // kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each
 // interface's owner registration), `AccessHandles` (the store's index, decision 84) and `SignOuts` (the sign-in
-// plugin's), and `SecretVaultKinds` (the Secrets plugin's live key-custodian kinds); and the things plugin's workspace
-// kinds `things.pi` and `things.plain`.
+// plugin's), and `SecretVaultKinds` (the Secrets plugin's internal eligible key-custodian kinds); and the things
+// plugin's workspace kinds `things.pi` and `things.plain`.
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";

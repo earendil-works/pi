@@ -2102,5 +2102,6 @@ builds it.
      `FileVaultKind` keeps its one declaration, so the things layer creates its one thing fixed in Pi under 212: nobody,
      server code included, removes, deletes, moves or links it elsewhere. Every secret uses that vault; the MVP has no
      nearest-vault choice, per-workspace or per-person vault, override, reservation against vault removal, or
-     "vault in use" refusal. `VaultV1` stays the marker interface for key custodians. Multiple, removable, pluggable,
-     workspace-specific and per-person vaults require a later decision.
+     "vault in use" refusal. `VaultV1` stays the marker interface for the built-in key-custodian role, not an extension
+     mechanism in the MVP. Multiple, removable, pluggable, workspace-specific and per-person vaults require a later
+     decision.

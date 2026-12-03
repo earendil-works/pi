@@ -6,19 +6,20 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineThing,
+	FileVaultKind,
 	type P4Principal,
 	type PluginFacet,
 	VaultV1,
 } from "@earendil-works/p4/v1";
-import { SecretRecords, SecretVaultKinds, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
-import { ThingsStore } from "../contract.server.ts";
+import { SecretRecords, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
+import { SecretVaultKinds, ThingsStore } from "../contract.server.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
 import { SecretRecordWrites } from "../secret-records.ts";
 import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
 
 const BY = { kind: "plugin", plugin: "test" } as const;
-const TestVault = defineThing("test.secret-vault", {
+const TestVault = defineThing(FileVaultKind.name, {
 	version: 1,
 	implements: VaultV1,
 	makers: "plugin",
@@ -66,8 +67,8 @@ const TEST_SECRETS: PluginFacet<P4Principal> = {
 };
 
 async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
-	const liveVaultKinds = new Set([TestVault.name, OtherVault.name]);
-	const running = await world(context, [TEST_SECRETS, vaultFacet(() => liveVaultKinds), ...more]);
+	const eligibleVaultKinds = new Set([FileVaultKind.name]);
+	const running = await world(context, [TEST_SECRETS, vaultFacet(() => eligibleVaultKinds), ...more]);
 	t.after(() => running.close(context));
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secretRecords = await running.host.get(SecretRecords, {}, context);
@@ -79,7 +80,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
 	const vaultIn = (at: string, kind = TestVault.name) =>
 		things.make({ kind, workspace: at, name: "Vault", input: {}, by: BY }, context);
-	return { running, things, secretRecords, pi, request: { thing, workspace }, vaultIn, liveVaultKinds };
+	return { running, things, secretRecords, pi, request: { thing, workspace }, vaultIn, eligibleVaultKinds };
 }
 
 describe("Secret records", () => {
@@ -179,39 +180,24 @@ describe("Secret records", () => {
 		});
 	});
 
-	it("uses only live backend kinds that implement the vault interface", async (t) => {
-		const { secretRecords, pi, request, vaultIn, liveVaultKinds } = await setup(t);
-		const vault = await vaultIn(pi);
-		liveVaultKinds.clear();
-		liveVaultKinds.add(Board.name);
-		assert.deepEqual(await secretRecords.selectVault(request, context), { kind: "none" });
-		liveVaultKinds.add(TestVault.name);
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault,
-			vaultKind: TestVault.name,
-		});
-	});
-
-	it("skips an unavailable nearer vault kind", async (t) => {
-		const { secretRecords, pi, request, vaultIn, liveVaultKinds } = await setup(t);
+	it("uses only secrets.file when another installed kind implements the vault interface", async (t) => {
+		const { secretRecords, pi, request, vaultIn } = await setup(t);
 		const farther = await vaultIn(pi);
 		await vaultIn(request.workspace, OtherVault.name);
-		liveVaultKinds.delete(OtherVault.name);
 		assert.deepEqual(await secretRecords.selectVault(request, context), {
 			kind: "selected",
 			vault: farther,
-			vaultKind: TestVault.name,
+			vaultKind: FileVaultKind.name,
 		});
 	});
 
-	it("rechecks backend eligibility when the add transaction commits", async (t) => {
-		const { secretRecords, pi, request, vaultIn, liveVaultKinds } = await setup(t);
+	it("rechecks secrets.file eligibility when the add transaction commits", async (t) => {
+		const { secretRecords, pi, request, vaultIn, eligibleVaultKinds } = await setup(t);
 		const vault = await vaultIn(pi);
 		const candidate = {
 			...request,
 			vault,
-			vaultKind: TestVault.name,
+			vaultKind: FileVaultKind.name,
 			reference: "encrypted-value",
 			tokenHash: "token-hash",
 		};
@@ -222,7 +208,7 @@ describe("Secret records", () => {
 			async function (this: SecretRecordWrites, ...args: Parameters<typeof add>) {
 				const staged = await add.apply(this, args);
 				assert.deepEqual(staged, { kind: "added" });
-				liveVaultKinds.clear();
+				eligibleVaultKinds.clear();
 				return staged;
 			},
 		);

@@ -4,11 +4,10 @@
 // (a plugin's own trust boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
-// `SecretRecords`, `ThingSecrets`, `SecretVaultKinds`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
+// `SecretRecords`, `ThingSecrets`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
 // (`machineTick`, `machineAvailable`, `checkMachine`) and its machine kinds' hosts (`MachineHosts`, `reachMachine`),
-// the secrets plugin's key-custodian registry (`VaultBackends`), and the sessions plugin's `SessionIndex` and
-// `SessionStart`; later items add theirs.
+// and the sessions plugin's `SessionIndex` and `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -94,7 +93,6 @@ export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/p
 // Whether a model provider list offers a model: the things layer's `model` requirement, the sessions plugin's choices.
 export { listOffers } from "../../../plugins/providers/list-offers.ts";
 export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
-export { type VaultBackend, VaultBackends } from "../../../plugins/secrets/vault-backends.ts";
 // The sessions plugin's sessions as other plugins' server code reads them (the backup's catch-up and its reports), and
 // the session worker's object the server holds to start one.
 export { SessionIndex, SessionIndexRow } from "../../../plugins/sessions/contract.server.ts";
@@ -114,7 +112,6 @@ export {
 	OwnerAccess,
 	People,
 	SecretRecords,
-	SecretVaultKinds,
 	ThingSecrets,
 	Things,
 } from "../../../plugins/things/contract.server.ts";

@@ -27,18 +27,17 @@ import {
 	ServerRuntime,
 	ThingSecrets,
 	thingServer,
-	type VaultBackend,
-	VaultBackends,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { SecretVaultKinds, ThingsStore } from "../../things/contract.server.ts";
 import { SecretRecordWrites } from "../../things/secret-records.ts";
 import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import secretsServer from "../server.ts";
+import { type VaultBackend, VaultBackends } from "../vault-backends.ts";
 
 const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: "test" } as const;
@@ -111,10 +110,15 @@ function custodian() {
 	const facet = (withBackend: boolean) =>
 		defineFacet((host, self) => {
 			thingServer(host, TestVault, { implement: () => ({}) });
+			// This internal test override isolates custodian failures; production eligibility stays fixed to secrets.file.
+			self.contribute(SecretVaultKinds, () => [TestVault.name]);
 			if (withBackend) self.contribute(VaultBackends, [backend]);
 		});
 	return {
-		plugin: { name: "p4-test-secrets-vault", facet: facet(true) } satisfies PluginFacet<P4Principal>,
+		plugin: {
+			name: "@earendil-works/p4-a-test-secrets-vault",
+			facet: facet(true),
+		} satisfies PluginFacet<P4Principal>,
 		kindOnly: facet(false),
 		calls,
 		issued,

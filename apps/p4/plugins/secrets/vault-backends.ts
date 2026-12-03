@@ -1,4 +1,4 @@
-// The server-side key custody contract and backend registry for kinds implementing `secrets.vault`.
+// The secrets plugin's internal server-side key custody contract and backend registry.
 
 import {
 	type Context,

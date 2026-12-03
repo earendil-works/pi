@@ -13,22 +13,16 @@ import {
 	type PluginFacet,
 	until,
 } from "@earendil-works/p4/v1";
-import {
-	OneThing,
-	type ServerRuntime as Runtime,
-	SecretVaultKinds,
-	ServerRuntime,
-	VaultBackends,
-} from "@earendil-works/p4/v1/server";
+import { OneThing, type ServerRuntime as Runtime, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { SecretVaultKinds, ThingsStore } from "../../things/contract.server.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import secretsServer from "../server.ts";
-import { SECRET_KEY_BYTES } from "../vault-backends.ts";
+import { SECRET_KEY_BYTES, type VaultBackend, VaultBackends } from "../vault-backends.ts";
 
 const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
 
@@ -49,19 +43,36 @@ function runtime(dataDir: () => string): PluginFacet<P4Principal> {
 	};
 }
 
-async function testWorld(t: TestContext, dataDir: () => string): Promise<World> {
-	const running = await world(context, [runtime(dataDir), SECRETS]);
+async function testWorld(
+	t: TestContext,
+	dataDir: () => string,
+	more: readonly PluginFacet<P4Principal>[] = [],
+): Promise<World> {
+	const running = await world(context, [runtime(dataDir), SECRETS, ...more]);
 	t.after(() => running.close(context));
 	return running;
 }
 
 describe("the secrets server facet", () => {
-	it("seeds the file vault after provisioning its key and contributes its backend", async (t) => {
+	it("seeds the file vault and keeps eligibility fixed when another backend is registered", async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "p4-secrets-server-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
-		const running = await testWorld(t, () => dataDir);
+		const unrelatedBackend: VaultBackend = {
+			kind: "test.unrelated-vault",
+			activeKey: async () => {
+				throw new Error("unreachable test backend");
+			},
+			keyByReference: async () => {
+				throw new Error("unreachable test backend");
+			},
+		};
+		const unrelated: PluginFacet<P4Principal> = {
+			name: "p4-test-unrelated-vault-backend",
+			facet: defineFacet((_host, self) => self.contribute(VaultBackends, [unrelatedBackend])),
+		};
+		const running = await testWorld(t, () => dataDir, [unrelated]);
 
 		// The production facet serves its private encrypted-value store before public Secrets operations begin using it.
 		await running.host.get(EncryptedValueStore, {}, context);
@@ -77,8 +88,9 @@ describe("the secrets server facet", () => {
 		assert.ok(keyFile.isFile());
 		assert.equal(keyFile.mode & 0o7777, 0o600);
 
-		// Each installed concrete vault kind contributes one backend implementation for all things of that kind.
+		// Backend registration does not extend vault eligibility: only Pi's built-in file vault is eligible.
 		const backends = await running.host.registry(VaultBackends, context);
+		assert.ok(backends.value.has(unrelatedBackend.kind));
 		const backend = backends.value.get(FileVaultKind.name)?.value;
 		assert.ok(backend);
 		const vaultKinds = await running.host.registry(SecretVaultKinds, context);

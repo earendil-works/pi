@@ -143,7 +143,7 @@ export class SecretRecordWrites {
 		return path;
 	}
 
-	/** Intersects live key-custodian names with installed kinds implementing this Vault interface version. */
+	/** Intersects eligible key-custodian names with installed kinds implementing this Vault interface version. */
 	#eligibleKinds(): Set<string> {
 		const kinds = this.#kinds();
 		const eligible = new Set<string>();

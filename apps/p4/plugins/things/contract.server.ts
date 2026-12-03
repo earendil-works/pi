@@ -5,7 +5,8 @@
 // derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
 // owner registrations (`ThingInterfaces`), Things-owned secret records and their Secrets integration (`SecretRecords`,
-// `ThingSecrets`) and live vault kinds (`SecretVaultKinds`), the sign-ins of removed persons (`SignOuts`), whether a
+// `ThingSecrets`) and Secrets' internal eligible vault kinds (`SecretVaultKinds`), the sign-ins of removed persons
+// (`SignOuts`), whether a
 // caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing
 // what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
@@ -563,7 +564,7 @@ export const ThingSecrets = local("things.secrets", {
 	},
 });
 
-/** The Secrets plugin's live key-custodian kind names; absent on hosts without Secrets. */
+/** The Secrets plugin's internal eligible key-custodian kind names; absent on hosts without Secrets. */
 export const SecretVaultKinds = defineRegistry<() => Iterable<string>, (() => Iterable<string>) | undefined>(
 	"things.secret-vault-kinds",
 	{ version: 1 },
