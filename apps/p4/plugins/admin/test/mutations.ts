@@ -93,7 +93,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${A}/admin-tabs.tsx`,
 		find: ': pick.kind === "denied"\n\t\t\t\t? t("notAvailable")',
 		replace: ': false\n\t\t\t\t? t("notAvailable")',
-		tests: [`${A}/test/admin-tabs.test.ts`],
+		tests: [`${A}/test/tab-faces.test.ts`],
 		fails: 'textContent === "Not available"',
 	},
 	{
@@ -101,7 +101,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${A}/admin-tabs.tsx`,
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
-		tests: [`${A}/test/admin-tabs.test.ts`],
+		tests: [`${A}/test/tab-faces.test.ts`],
 		fails: '~v.notes.notes?app=admin.app"',
 	},
 	{
@@ -117,7 +117,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${A}/admin-tabs.tsx`,
 		find: "const next = change(current.current);",
 		replace: "const next = change(grid);",
-		tests: [`${A}/test/admin-tabs.test.ts`],
+		tests: [`${A}/test/tab-faces.test.ts`],
 		fails: "every((settings) => settings)",
 	},
 ];
