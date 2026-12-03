@@ -339,6 +339,7 @@ describe("the entry points", () => {
 			[
 				"AddThing",
 				"Apps",
+				"CodingSessionParts",
 				"Components",
 				"Composer",
 				"ConversationTranscript",

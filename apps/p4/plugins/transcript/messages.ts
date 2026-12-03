@@ -47,6 +47,12 @@ export const messages = defineMessages("transcript", {
 		statusInterrupted: "Interrupted",
 		statusCancelled: "Cancelled",
 		arguments: "Arguments",
+		ranScript: "Ran a script",
+		runningScript: "Running a script",
+		ranScripts: (count: number) => (count === 1 ? "Ran a script" : `Ran ${count} scripts`),
+		scriptCalls: (count: number, failed: number) =>
+			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
+		script: "Script",
 		output: "Output",
 		message: "Message",
 		placeholder: "Message the agent…",

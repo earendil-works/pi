@@ -68,7 +68,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 				<RailButton />
 			</div>
 			{pick.kind === "loading" ? null : pick.kind === "view" ? (
-				<div className={styles.hosted}>
+				<div className={styles.hosted} data-coding-hosted-view="">
 					<HostedView
 						onPiece={(piece, how) =>
 							how === "push" ? route.go(undefined, piece) : route.replace(undefined, piece)

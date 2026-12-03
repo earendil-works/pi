@@ -103,6 +103,7 @@ export {
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 export { TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
+export { type CodingSessionPart, CodingSessionParts } from "../../../plugins/coding/contract.web.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
 export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {

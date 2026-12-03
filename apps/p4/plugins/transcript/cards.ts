@@ -8,7 +8,15 @@
 import type { JsonObject, JsonValue, MessageData, TableItem } from "@earendil-works/p4/v1";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import type { ImageReference } from "./contract.ts";
-import type { CallStatus, CardCall, NestedCall, ToolCall, ToolCardEntry, ToolDiagnostic } from "./contract.web.ts";
+import type {
+	CallStatus,
+	CardCall,
+	Label,
+	NestedCall,
+	ToolCall,
+	ToolCardEntry,
+	ToolDiagnostic,
+} from "./contract.web.ts";
 import type { LiveNestedSlot, LiveSlot } from "./live-store.ts";
 import type { CallRef } from "./rows.ts";
 
@@ -30,7 +38,24 @@ type ListedCall = {
 };
 
 /** Code mode's tool (Durable's `CODEMODE_TOOL_NAME`, a worker export the page can't import). */
-const CODEMODE_TOOL = "codemode";
+export const CODEMODE_TOOL = "codemode";
+
+/** A card's line for `call`: its label's verb and object (`text` writes the verb), else the generic words. */
+export function cardWords(label: Label | undefined, call: CardCall, text: (message: MessageData) => string): string {
+	return label === undefined ? genericWords(call) : [text(label.verb), label.object].filter(Boolean).join(" ");
+}
+
+/** A short string argument the generic card names a call by: at most this long. */
+const SHORT = 120;
+
+/** The generic card's words: the tool's name and its first short string argument. */
+export function genericWords(call: CardCall): string {
+	if (call.args.kind === "cut") return call.name;
+	const first = Object.values(call.args.value).find(
+		(value): value is string => typeof value === "string" && value.length <= SHORT,
+	);
+	return first === undefined ? call.name : `${call.name} ${first}`;
+}
 
 /** `call`'s status: its result's, else its slot's, else pending while its run goes on and interrupted after. */
 export function callStatus(call: CallRef, slot: LiveSlot | undefined, busy: boolean): CallStatus {

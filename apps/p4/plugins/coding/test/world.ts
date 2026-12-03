@@ -1,8 +1,8 @@
 // The coding app's page tests' world: a test server with the built-in plugins (the coding plugin among them) and the
-// test model provider, a page signed in as the machine's owner (Anna), and Pi > Coding > p3 (folder /home/anna/p3)
+// test model provider, a page signed in as the machine's owner (Anna) or a guest of Deploy fix (Kim), and Pi > Coding > p3 (folder /home/anna/p3)
 // with the session Deploy fix, plus a session right in Coding; the ids and the paths the cases open.
 
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
 import { type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
@@ -19,17 +19,27 @@ export type CodingWorld = {
 	readonly p3: string;
 	readonly deployFix: string;
 	readonly loose: string;
+	/** Runs `write` with the things store, as the server. */
+	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
 	/** The address of `ids` in the coding app. */
 	at(ids: readonly string[]): string;
 	close(): Promise<void>;
 };
 
-/** Opens the world at `viewport` in `colorScheme`. */
-export async function codingWorld(viewport: Viewport, colorScheme: "light" | "dark" = "light"): Promise<CodingWorld> {
+/**
+ * Opens the world at `viewport` in `colorScheme`, signed in as the machine's owner, or as Kim, a guest of Deploy fix
+ * only (by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides.
+ */
+export async function codingWorld(
+	viewport: Viewport,
+	colorScheme: "light" | "dark" = "light",
+	role: "owner" | "guest" = "owner",
+	plugins: readonly string[] = [],
+): Promise<CodingWorld> {
 	const ids = { pi: "", coding: "", p3: "", deployFix: "", loose: "" };
 	const page = await openPage(
 		{
-			plugins: [TEST_MODEL_PROVIDER],
+			plugins: [TEST_MODEL_PROVIDER, ...plugins],
 			viewport,
 			colorScheme,
 			as: (server, ctx) =>
@@ -43,7 +53,14 @@ export async function codingWorld(viewport: Viewport, colorScheme: "light" | "da
 					ids.deployFix = await make("sessions.session", ids.p3, "Deploy fix", {});
 					ids.loose = await make("sessions.session", ids.coding, "Loose ends", {});
 					const owner = (await store.machineOwner({}, ctx)).person;
-					return { kind: "person", id: owner, name: "Anna" } as const;
+					if (role === "owner") return { kind: "person", id: owner, name: "Anna" } as const;
+					const link = await store.createInvite(
+						{ workspace: ids.deployFix, name: "Kim", role: "guest", by: { kind: "person", person: owner } },
+						ctx,
+					);
+					const redeemed = await store.redeemInvite({ link }, ctx);
+					if (redeemed.kind !== "made") throw new Error(`a guest invite redeemed as ${redeemed.kind}`);
+					return { kind: "person", id: redeemed.person, name: "Kim" } as const;
 				}, ctx),
 		},
 		context,
@@ -51,6 +68,7 @@ export async function codingWorld(viewport: Viewport, colorScheme: "light" | "da
 	return {
 		page,
 		...ids,
+		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
 		at: (path) => pathTo(path, "?app=coding.app"),
 		close: () => page.close(context),
 	};

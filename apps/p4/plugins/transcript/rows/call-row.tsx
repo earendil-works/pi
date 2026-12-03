@@ -1,20 +1,16 @@
 // One tool call's card, in an opened activity: the card its tool's plugin gives (`toolCard`), else the generic card
-// (the tool's name and its first short string argument; detail: the arguments and the output), also for a missing
-// plugin. Its fields live from the call's slot while it runs, settled from its result; it re-renders at the frames
-// that change its own slot.
+// (its words `cardWords`' generic ones, its detail the arguments and the output), also for a missing plugin. Its fields live
+// from the call's slot while it runs, settled from its result; it re-renders at the frames that change its own slot.
 
 import { CodeSnippet, Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
-import { callStatus, cardCallOf, toolCallOf } from "../cards.ts";
+import { callStatus, cardCallOf, cardWords, toolCallOf } from "../cards.ts";
 import { type CallStatus, type CardCall, type ToolCall, type ToolCard, ToolCards } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef } from "../rows.ts";
 import { useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
-
-/** A short string argument the generic card names a call by: at most this long. */
-const SHORT = 120;
 
 /** `call`'s card. */
 export function CallRow({ call }: { readonly call: CallRef }) {
@@ -41,7 +37,7 @@ function CardHead({ card, call }: { readonly card: ToolCard | undefined; readonl
 	const text = useMessageText();
 	const running = call.status === "running" || call.status === "pending";
 	const label = running ? card?.running?.(call) : card?.describe?.(call).label;
-	const words = label === undefined ? genericWords(call) : [text(label.verb), label.object].filter(Boolean).join(" ");
+	const words = cardWords(label, call, text);
 	const failure = call.status === "error" ? card?.failure?.(call) : undefined;
 	const status = statusKey(call.status);
 	return (
@@ -81,15 +77,6 @@ function GenericDetail({ call }: { readonly call: ToolCall }) {
 			<Images images={call.images} />
 		</div>
 	);
-}
-
-/** The generic card's words: the tool's name and its first short string argument. */
-function genericWords(call: CardCall): string {
-	if (call.args.kind === "cut") return call.name;
-	const first = Object.values(call.args.value).find(
-		(value): value is string => typeof value === "string" && value.length <= SHORT,
-	);
-	return first === undefined ? call.name : `${call.name} ${first}`;
 }
 
 /** A status's word's key, none for a call done. */

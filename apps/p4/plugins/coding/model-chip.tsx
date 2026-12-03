@@ -4,14 +4,24 @@
 // model; a plain chip for anyone else.
 
 import { AgentKind, MAIN_CONVERSATION, withTicks } from "@earendil-works/p4/v1";
-import { ModelPicker, useAction, useHeld, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	ModelPicker,
+	useAction,
+	useHeld,
+	useLive,
+	useSessionModels,
+	useThings,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 
 /** Session `session`'s model chip; nothing until its agent thing is held. */
 export function ModelChip({ session }: { readonly session: string }) {
 	const listed = useThings(session, { of: AgentKind });
 	const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 	const here = nearest?.from === null ? nearest : undefined;
-	const agent = useHeld(AgentKind.contract, here === undefined ? undefined : { workspace: session, thing: here.id });
+	const agent = useLive(
+		useHeld(AgentKind.contract, here === undefined ? undefined : { workspace: session, thing: here.id }),
+	);
 	const read = agent === undefined ? undefined : withTicks(agent, "read");
 	const settings = useWatch(read?.settings);
 	const sessionModel = useWatch(read?.model);

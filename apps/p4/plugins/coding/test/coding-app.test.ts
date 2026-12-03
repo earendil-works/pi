@@ -1,13 +1,18 @@
-// The coding app (ERNDL-1275 tests 4 and 5): chosen by the address (written in place as `?app=coding.app` for a
-// member at a session's address with no choice), the main area by focus: the start at Coding, a project's screen, a
-// session's frame; at desktop and phone.
+// The coding app (ERNDL-1275 tests 4-7): chosen by the address (written in place as `?app=coding.app` at a session's
+// address with no choice), the main area by focus (the start at Coding, a project's screen, a session's frame, a
+// thing's own view hosted, the empty state where no Coding is on the path, an archived session Not available in place),
+// the first-login ask gone live once a model reaches Coding, and a project made from the start opened in the app.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { pathTo } from "../../things/test/test-app-page.ts";
-import { codingWorld } from "./world.ts";
+import { BY, codingWorld } from "./world.ts";
+
+/** The page's person, as a model provider's maker. */
+type Person = { readonly kind: "person"; readonly id: string; readonly name: string };
 
 describe("the coding app", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -18,7 +23,9 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi, w.coding, w.p3, w.deployFix]));
 				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-				await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-edge='start']") !== null`);
+				await browser.wait(
+					`document.querySelector("[data-coding-session] [data-transcript-edge='start']") !== null`,
+				);
 				assert.equal(await browser.evaluate("location.search"), "?app=coding.app");
 				await browser.screenshot(join(SHOTS, `coding-session-${form}.png`));
 				await w.page.open(w.at([w.pi, w.coding, w.p3]));
@@ -43,4 +50,87 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+});
+
+describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
+	it("shows its empty state where no Coding is on the path, and a thing's own view hosted (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(pathTo([w.pi], "?app=coding.app"));
+			await browser.wait(`document.querySelector("[data-coding-empty='no-coding']") !== null`);
+			const note = await w.store((store, ctx) =>
+				store.make({ kind: NotesKind.name, workspace: w.p3, name: "Plan", input: {}, by: BY }, ctx),
+			);
+			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=coding.app`));
+			await browser.wait(`document.querySelector("[data-coding-hosted] [data-coding-hosted-view]") !== null`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows an archived session as Not available in place, and again after Restore (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const address = w.at([w.pi, w.coding, w.p3, w.deployFix]);
+			await w.page.open(address);
+			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			const archived = (value: boolean) =>
+				w.store((store, ctx) => store.setArchived({ parent: w.p3, thing: w.deployFix, archived: value }, ctx));
+			await archived(true);
+			await browser.wait(
+				`document.querySelector("[data-coding-empty='not-available'], [data-things-not-available]") !== null`,
+			);
+			assert.equal(await browser.evaluate("location.pathname + location.search"), address);
+			await archived(false);
+			await w.page.open(address);
+			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("asks for a login while no model reaches a new session, gone live once one does (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding]));
+			await browser.wait(`document.querySelector("[data-coding-empty='first-login']") !== null`);
+			await testModelProvider(w.page.server, { workspace: w.coding, by: w.page.as as Person }, context);
+			await browser.wait(`document.querySelector("[data-coding-empty='first-login']") === null`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("makes a project from the start and opens it in the app (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			const start = w.at([w.pi, w.coding]);
+			await w.page.open(start);
+			await browser.wait(`document.querySelector("[data-coding-start] [data-coding-new-project]") !== null`);
+			await browser.click("[data-coding-start] [data-coding-new-project]");
+			await browser.wait(`document.querySelector("[data-coding-new-project-sheet]") !== null`);
+			await browser.type("[data-coding-project-name]", "pi-mono");
+			await browser.type("[data-coding-folder]", "/home/anna/pi-mono");
+			await browser.click("[data-coding-project-next]");
+			await browser.wait(
+				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/pi-mono")`,
+			);
+			assert.ok((await browser.evaluate<string>("location.search")) === "?app=coding.app");
+			await browser.back();
+			await browser.wait(`location.pathname + location.search === ${JSON.stringify(start)}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });
