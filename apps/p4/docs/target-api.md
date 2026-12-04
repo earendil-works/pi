@@ -2325,18 +2325,19 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 - **People here:** `usePeople(workspace)` answers the whole list of `PartyRow { id, party, name, unnamed, from, hidden,
   owner, guests }` (`id` its `partyKey`; `from` `null` for a party put in here, else the workspace above it was put in;
   `guests` whether it is a workspace's own Guests group (ERNDL-1502, planned)) for persons, groups and agent parties put
-  in here or coming down, under section 10's rules (a guest sees no other members, only their own row; hidden rows only
-  for Manage people holders), names under the hidden-names rule: an agent the reader may not name has `name: ""` and
-  `unnamed: true`, worded by the page. **The owners are listed for every reader** (Mario's call: members see who the
-  owners are; things-decisions 219), a guest included: an owner is no party (their access is a route of its own, section
-  11), yet each is a row with `owner: true`, from Pi (`from: null` in Pi's own list), never hidden, whatever member rows
-  or switches name them; the page marks it "Owner" and offers no Take out or switch on it. `owner` is `true` on a person
-  row whose person has the owner flag, `false` on every other row. The owners come from the persons' owner index (a
-  few), the rest by key; `Locate` locates an owner by the same rule, so their name opens their page. The page shows
-  hidden rows last and unnamed agents after the named parties, each part by `compareNames`. `WhoIsHere` and Super
+  in here or coming down, under section 10's rules (a guest sees no other members, only their own row and the owners';
+  hidden rows only for Manage people holders), names under the hidden-names rule: an agent the reader may not name has
+  `name: ""` and `unnamed: true`, worded by the page. **The owners are listed for every reader** (Mario's call: members
+  see who the owners are; things-decisions 219), a guest included: an owner is no party (their access is a route of its
+  own, section 3), yet each is a row with `owner: true`, from Pi (`from: null` in Pi's own list), never hidden, whatever
+  member rows or switches name them; the page marks it "Owner" and offers no Take out or switch on it. `owner` is `true`
+  on a person row whose person has the owner flag, `false` on every other row. The owners come from the persons' owner
+  index (a few), the rest by key; `Locate` locates an owner by the same rule, so their name opens their page. The page
+  shows hidden rows last and unnamed agents after the named parties, each part by `compareNames`. `WhoIsHere` and Super
   Admin's People group read it. A person's rename changes only their label: the World patches their row by key in each
   list showing them (and in `Locate`), asking no list again (section 10); an owner made or gone, or a person whose owner
-  flag turns, is patched by key into every people list.
+  flag turns, is patched by key into every people list. A move's report (section 8) keeps its party row without `owner`:
+  no lost party is an owner.
 - **The pickers.** `usePicker(workspace, { purpose })` holds `PickerList { workspace, purpose }` for a Manage people or
   Manage ticks holder there: `"people"` the persons and groups they may put in or give ticks (a few hundred at most),
   `"inviteGroup"` the groups an invite from here may join; whole and live (the World asks it again at every change of

@@ -2282,7 +2282,7 @@ builds it.
 
 219. DECIDED (Mario: "members should see who the owners are", "owners need to be listed for everyone"; the main session
      on the plan of [ERNDL-1524 Members see who the owners are: the owners in People lists](https://linear.app/earendil/issue/ERNDL-1524)):
-     **every people list shows every owner, marked.** An owner is no party (target §11: their access is a route of its
+     **every people list shows every owner, marked.** An owner is no party (target §3: their access is a route of its
      own), so no member row named them and a member could not read who owns the Pi: `Person` is the person's and the
      owners' only.
      - **A field, not a party kind:** `PartyRow.owner`, true on a person row whose person has the owner flag. An owner
@@ -2294,7 +2294,10 @@ builds it.
      - **Cost:** the owners come from the persons cache's owner index (a few), added after the present keys; an owner
        made, gone or turned is patched by key into every people list, as a session made or gone is. `Locate` reuses the
        rule, so an owner's name opens their page for every reader of the list.
-     - **No move loss:** a move's report never lists an owner as losing presence.
+     - **No move loss:** a move's report never lists an owner as losing presence, and keeps its party row without
+       `owner` (its wire is `Workspace`'s and the store's, whose versions stay).
+     - **Wire versions:** `PeopleList`, `Locate` and their sources moved to version 2 (rows carry `owner`); nothing
+       stored changed (the owners' index is the persons cache's, over the table's own `by_owner`).
      - **The Owner mark is the pages' headers'** (the person page from the row, `/me` from `Me`), no longer
        `PersonDetails`' chip, so no page says Owner twice.
 
