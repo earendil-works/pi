@@ -2,7 +2,8 @@
 // `Message`, the reader's own at the end side named "You" with room for the status before its time, anyone else's at
 // the start side under its sender line (the `SenderLine` token: a person's name, a robot and an agent's name); its
 // pictures above its text (which folds under Show more when long, keeping its line breaks), its quotes as
-// `Message.Quote` references to what it answers. Who sent it is the input entry's author (`senders.ts`), never its text.
+// `Message.Quote` references to what it answers. Who sent it is the input entry's author (`senders.ts`), never its
+// text.
 
 import { Message } from "@earendil-works/elanor-react";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
@@ -68,7 +69,7 @@ export function UserMessage(props: {
 				</Message.Text>
 				{sent === undefined ? null : (
 					<Message.Info>
-						{/* Room for the "Not sent yet" clock on the reader's own, so the time does not shift when it goes. */}
+						{/* Room for the "Not sent yet" clock on the reader's own: the time doesn't shift when it goes. */}
 						{own ? <Message.Status /> : null}
 						<Message.Time dateTime={sent.dateTime} />
 					</Message.Info>

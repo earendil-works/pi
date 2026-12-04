@@ -135,9 +135,10 @@ export const REFUSED_WITH_NOTICE = "transcript.composer.refused-with-notice";
 export const Composer = defineComponent<ComposerProps>("transcript.composer");
 
 /**
- * Who sent a message that is not the reader's: a person (`name` `undefined` for one a transcript doesn't know: another plugin's message without a renderer), a subagent
- * with what its message is, or another agent (another session's agent by its session's name; the session's own, which
- * a transcript names no further: a `pi.user` input is Durable's own). Ramiz's, p3 c6fedb0e8.
+ * Who sent a message that is not the reader's: a person (`name` `undefined` for one a transcript doesn't know: another
+ * plugin's message without a renderer), a subagent with what its message is, or another agent (another session's agent
+ * by its session's name; the session's own, which a transcript names no further: a `pi.user` input is Durable's own).
+ * Ramiz's, p3 c6fedb0e8.
  */
 export type MessageSender =
 	| { readonly kind: "person"; readonly name: string | undefined }

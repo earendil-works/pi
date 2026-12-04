@@ -525,7 +525,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/worker.ts`,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
 		find: "requestId: `transcript:${author.id}:${requestId}`",
-		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in place, a template literal there.
 		replace: "requestId: `transcript:${requestId}`",
 		tests: [`${T}/test/worker.test.ts`],
 		fails: "one input per sender",

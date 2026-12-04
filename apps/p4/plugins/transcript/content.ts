@@ -1,6 +1,6 @@
 // A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
-// input's author and what its sender said (without the sender block), an answer's text and thinking, and what the list's
-// estimate reads of a row (its text's length, its images' sizes).
+// input's author and what its sender said (without the sender block), an answer's text and thinking, and what the
+// list's estimate reads of a row (its text's length, its images' sizes).
 
 import { type InputAuthor, inputAuthor, saidParts } from "@earendil-works/p4/v1";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/p4/v1/web";

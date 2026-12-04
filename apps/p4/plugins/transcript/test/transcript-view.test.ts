@@ -283,14 +283,16 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				const robots = await read<number>(
 					w,
-					`document.querySelectorAll('[data-transcript-sender="subagent"] svg, [data-transcript-sender="agent"] svg').length`,
+					`document.querySelectorAll(
+						'[data-transcript-sender="subagent"] svg, [data-transcript-sender="agent"] svg',
+					).length`,
 				);
 				assert.equal(robots, 4, "a robot before each agent's name");
 				await w.page.browser.screenshot(`${SHOTS}/transcript-senders-${look.name}-${look.scheme}.png`);
 			});
 
-			// Opus S2 and Astra's should, round 1: another plugin's message, which the transcript can't read, is someone's it
-			// doesn't know, committed and queued alike (never the reader's, never the agent's).
+			// Opus S2 and Astra's should, round 1: another plugin's message, which the transcript can't read, is someone's
+			// it doesn't know, committed and queued alike (never the reader's, never the agent's).
 			it("draws another plugin's message without a renderer as Someone's, committed and queued", async () => {
 				const foreign = await w.session("Foreign");
 				await w.writer(foreign, async (probe) => {
@@ -334,7 +336,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					w,
 					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
 						said: [...row.querySelectorAll("p")].map((p) => p.textContent).join(" "),
-						note: [...row.children].find((e) => /Queued/.test(e.textContent) && !e.querySelector("p"))?.textContent ?? null,
+						note: [...row.children]
+							.find((e) => /Queued/.test(e.textContent) && !e.querySelector("p"))?.textContent ?? null,
 						align: row.getAttribute("data-align"),
 					}))`,
 				);

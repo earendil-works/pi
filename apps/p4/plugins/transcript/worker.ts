@@ -116,9 +116,9 @@ export default defineFacet((host) => {
 /**
  * Who sends a call made by `principal`: the call's own caller (Chord runs a call as its hold's principal), never the
  * principal the object was made for, which another sign-in of the same person shares (by person id) and whose name may
- * be older; never what the page says. The session's own worker and the server are admitted (every tick,
- * `admitByAgent`) but send nothing here: Send is the people's tick, and their code submits through `SessionHarness` with
- * an author of its own.
+ * be older; never what the page says. The session's own worker and the server are admitted (every tick, `admitByAgent`)
+ * but send nothing here: Send is the people's tick, and their code submits through `SessionHarness` with an author of
+ * its own.
  */
 function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { kind: "person" }> {
 	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.

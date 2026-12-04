@@ -1,8 +1,8 @@
 // The backup plugin on a session's worker (plugin tier): the store's outbox is turned on once the session is backed up,
 // and stays on when backup is turned off (the session is only paused); the uploads follow the server: paused
 // `no_target` while none is chosen, uploading once one is (the worker kept busy meanwhile, and while a report is on its
-// way to the server), a bookmark per target, paused `off` when backup is turned off; a paused session's pending
-// commits are dropped past 30 days; an input (what a person sent) or an answer is urgent, also from a harness open before the
+// way to the server), a bookmark per target, paused `off` when backup is turned off; a paused session's pending commits
+// are dropped past 30 days; an input (what a person sent) or an answer is urgent, also from a harness open before the
 // facet started. A stand-in server serves `SessionBackup` with what the test sets.
 
 import assert from "node:assert/strict";
