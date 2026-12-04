@@ -16,7 +16,7 @@ import {
 	type Reference,
 	type RunningHost,
 } from "@earendil-works/p4/v1";
-import { type LiveRef, useAction, useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { useAction, useHeld, useLive, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import styles from "./admin.module.css";
 import { useAdmin } from "./admin-context.ts";
 import { messages } from "./messages.ts";
@@ -28,7 +28,7 @@ export function PluginsTab() {
 	// Only an owner asks: the object admits nobody else. The tab reads the followed plugins and problems: the hold
 	// names them, so the first answer carries them.
 	const held = useHeld(ControlPlugins, owner ? {} : undefined, { follow: ["plugins", "problems"] });
-	const ref = useLive(held as (Reference<typeof ControlPlugins> & LiveRef) | undefined);
+	const ref = useLive(held);
 	// Nothing while the person loads: an owner's cold load never shows "Not available" first.
 	if (owner === undefined) return null;
 	if (!owner) return <NotAvailable />;

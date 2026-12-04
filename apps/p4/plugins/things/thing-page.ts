@@ -273,8 +273,9 @@ export function useThingHold<C extends Contract>(
 	const outcome = useHeldOutcome(Type, params, options);
 	const ref = outcome.kind === "held" ? outcome.ref : undefined;
 	const state = useRefState(ref);
-	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up.
-	// A kind's contract and `Workspace` are remote: their references have `granted`.
+	// Live, and while it loads again after it was live (a rebind, a link drop): the view stays up. The page holds remote
+	// objects, whose references have `granted`; for a generic `C` TypeScript can't resolve `Reference<C>` to see it
+	// (a concrete contract's reference needs no cast).
 	const live = useLive(ref as LiveRef | undefined);
 	if (outcome.kind === "refused") return { kind: "refused", error: outcome.error };
 	if (ref === undefined || state === undefined) return LOADING;

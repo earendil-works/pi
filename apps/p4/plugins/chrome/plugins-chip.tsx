@@ -10,7 +10,6 @@ import {
 	ErrorIcon,
 	followLink,
 	homePath,
-	type LiveRef,
 	useHeld,
 	useLive,
 	useMe,
@@ -27,7 +26,7 @@ export function useOwnerPlugins(): Reference<typeof ControlPlugins> | undefined 
 	const owner = me?.kind === "person" && me.owner;
 	// Only an owner asks: the object admits nobody else, and a refused hold would be one more round trip per page.
 	const ref = useHeld(ControlPlugins, owner ? {} : undefined);
-	return useLive(ref as (Reference<typeof ControlPlugins> & LiveRef) | undefined);
+	return useLive(ref);
 }
 
 /** The chip's state for the page: none for anyone but an owner. */

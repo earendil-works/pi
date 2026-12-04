@@ -19,10 +19,9 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type Reference, withTicks } from "@earendil-works/p4/v1";
+import { withTicks } from "@earendil-works/p4/v1";
 import {
 	ChevronRightIcon,
-	type LiveRef,
 	type ThingViewProps,
 	useAction,
 	useHeld,
@@ -241,9 +240,7 @@ function SessionsIn({ state, workspace, thing }: Held & { readonly state: StateK
 	const view = useScreenId();
 	const held = useLive(
 		// The hold names the list it shows: its first answer carries the rows.
-		useHeld(BackupsList, { workspace, thing, view, state }, { follow: ["list"] }) as
-			| (Reference<typeof BackupsList> & LiveRef)
-			| undefined,
+		useHeld(BackupsList, { workspace, thing, view, state }, { follow: ["list"] }),
 	);
 	const list = useWatch(held?.list);
 	const action = useAction();

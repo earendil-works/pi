@@ -23,11 +23,10 @@
 // (`DefaultApp`'s `set`) gets "Use as home for everyone" for the global app home shows, while another one, or none, is
 // the default. `useSwitcherGroups` is the groups alone (the app tiles' too).
 
-import { type Context, DefaultApp, type PathRow, type Reference, withTicks } from "@earendil-works/p4/v1";
+import { type Context, DefaultApp, type PathRow, withTicks } from "@earendil-works/p4/v1";
 import {
 	Apps,
 	homePath,
-	type LiveRef,
 	type PageShown,
 	pickHomeApp,
 	type RegisteredApp,
@@ -238,9 +237,8 @@ function useSetHome(page: PageShown): Switcher["setHome"] {
 		page.kind === "app" && page.target === undefined && page.app.root === undefined ? page.app.app : undefined;
 	// The things plugin holds `DefaultApp` for the page's life: this is that reference.
 	const held = useHeld(DefaultApp, app === undefined ? undefined : {});
-	// Live while its grant stands, a new grant rendering again (the owner flag given or taken). Remote: it has
-	// `granted`.
-	const live = useLive(held as (Reference<typeof DefaultApp> & LiveRef) | undefined);
+	// Live while its grant stands, a new grant rendering again (the owner flag given or taken).
+	const live = useLive(held);
 	const current = useWatch(held?.app);
 	const setter = held !== undefined && live !== undefined ? withTicks(held, "set") : undefined;
 	if (setter === undefined || app === undefined || current === undefined || current === app) return undefined;

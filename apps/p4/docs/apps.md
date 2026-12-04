@@ -58,7 +58,7 @@ first global app by plugin name (`pickHomeApp`). A fresh Pi's default is the hom
 server calls `Things.offerDefaultApp({ app })` at start, which sets the default only while none is set, so an owner's
 choice ("Use as home for everyone" in the switcher) is never replaced. It draws every app the reader reaches as tiles
 (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app home resolves to without
-`?app=` (`chrome/switcher.ts:100-130`); the tiles also leave out the app drawing the page.
+`?app=` (`chrome/switcher.ts:99-129`); the tiles also leave out the app drawing the page.
 
 ## Rules
 
@@ -197,7 +197,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Don't copy
 
-- Internals imported by path, the `useDialog` copy, the `LiveRef` cast, the hard-coded bar height:
+- Internals imported by path, the `useDialog` copy, the hard-coded bar height:
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:25`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:367-381` rebuilds a narrowed target.

@@ -55,6 +55,9 @@ and `Icon` (`views: []`, `plugins/tools/web.tsx:11`), so Settings and the add di
   Back within that time sends nothing.
 - A refused hold is reported once, never thrown: `useHeldOutcome` answers `refused`, the list hooks `failed`.
 - `useHeldAll(Type, params[])`: a changing list of objects, the same array while the references are the same.
+- **`useLive(useHeld(…))` takes the reference as it is**: a remote contract's reference has `granted`, so it is the
+  `LiveRef` `useLive` reads. Only a generic hook casts, once, where TypeScript can't resolve `Reference<C>` for a type
+  parameter (`useThingHold`, `plugins/things/thing-page.ts`).
 
 ## The first wave
 
@@ -234,6 +237,13 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 <Menu.Root {...usePopup()}> // right
 ```
 
+**A cast around a held reference** hides nothing: a remote contract's reference is the `LiveRef` already.
+
+```tsx
+const mine = useLive(useHeld(MySignIns, {}, LIST) as (Reference<typeof MySignIns> & LiveRef) | undefined); // wrong
+const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
+```
+
 **A focus thief.**
 
 ```tsx
@@ -247,9 +257,9 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 | What | Where |
 | --- | --- |
 | A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `plugins/notes/notes-view.tsx:24-151` |
-| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:25-31` |
-| `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:30` |
-| `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-295` |
+| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:24-30` |
+| `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:29` |
+| `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-296` |
 | Whole and paged list hooks | `plugins/things/lists-page.ts:84-118, 165-187` |
 | A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:28-109`, `plugins/chrome/reach-store.ts:21-70` |
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
@@ -270,10 +280,9 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 
 | What | Where | Why |
 | --- | --- | --- |
-| `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `plugins/chrome/me-page.tsx:36`, `plugins/chrome/switcher.ts:243`, `plugins/admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `plugins/coding/session-frame.tsx:35` does |
 | Another plugin's internals imported by path | `plugins/coding/new-project.tsx:11` (`../things/dialog.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
 | A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:484-495` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:64`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
+| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:63`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
 | A hard-coded bar height | `plugins/admin/admin.module.css:8` | Compute from tokens, as `plugins/coding/coding.module.css:8-13` does |
 

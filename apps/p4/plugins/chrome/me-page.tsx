@@ -7,9 +7,8 @@
 // come with the preferences.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
-import { type MySignIn, MySignIns, type Reference } from "@earendil-works/p4/v1";
+import { type MySignIn, MySignIns } from "@earendil-works/p4/v1";
 import {
-	type LiveRef,
 	PersonDetails,
 	pageSignIn,
 	useAction,
@@ -33,7 +32,7 @@ const LIST = { follow: ["list"] } as const;
 export function MePage() {
 	const { t } = useMessages(messages);
 	const me = useMe();
-	const mine = useLive(useHeld(MySignIns, {}, LIST) as (Reference<typeof MySignIns> & LiveRef) | undefined);
+	const mine = useLive(useHeld(MySignIns, {}, LIST));
 	const list = useWatch(mine?.list);
 	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
 	const [own] = useState(pageSignIn);

@@ -3,7 +3,7 @@
 // owners) and who the caller is (`useMe`). Hooks only: the base bundle carries this file through `/v1/web`.
 
 import type { Reference } from "@earendil-works/p4/v1";
-import { type FollowOptions, type LiveRef, useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
+import { type FollowOptions, useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
 import { Group } from "./group.ts";
 import { Me, type MeValue } from "./me.ts";
 import { Person } from "./person.ts";
@@ -17,8 +17,7 @@ export function useGroup(
 	options: FollowOptions<typeof Group> = {},
 ): Reference<typeof Group> | undefined {
 	const ref = useHeld(Group, { group }, options);
-	// `Group` is remote: its reference has `granted`.
-	return useLive(ref as (Reference<typeof Group> & LiveRef) | undefined);
+	return useLive(ref);
 }
 
 /**
@@ -31,11 +30,10 @@ export function usePerson(
 	options: FollowOptions<typeof Person> = {},
 ): Reference<typeof Person> | undefined {
 	const ref = useHeld(Person, person === undefined ? undefined : { person }, options);
-	// `Person` is remote: its reference has `granted`.
-	return useLive(ref as (Reference<typeof Person> & LiveRef) | undefined);
+	return useLive(ref);
 }
 
 /** Who the caller is now (a person with their name and owner flag, or a session's agent); `undefined` while it loads. */
 export function useMe(): MeValue | undefined {
-	return useWatch(useLive(useHeld(Me, {}) as (Reference<typeof Me> & LiveRef) | undefined)?.me);
+	return useWatch(useLive(useHeld(Me, {}))?.me);
 }
