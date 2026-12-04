@@ -29,14 +29,19 @@ work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
 mkdir -p "$work/home" "$work/tmp"
 fail() { echo "smoke: $*" >&2; exit 1; }
-# The Pis this run started, stopped on every way out. A Pi that does not stop keeps the work folder (its sockets and
-# logs), so it can still be stopped and read.
+# Runs a command, killed after $1 seconds (an alarm survives exec): a step that hangs fails the test, whatever it hangs
+# in.
+bounded() { perl -e 'alarm shift; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"; }
+# The copy's p4, in the bare environment, bounded.
+p4() { bounded 120 "${bare[@]}" "$node" "$p4js" "$@"; }
+# The Pis this run started, stopped on every way out (`killed`: stopped by force, and gone). A Pi that does not stop
+# keeps the work folder (its sockets and logs), so it can still be stopped and read.
 node="" p4js="" started=()
 cleanup() {
 	local kept=""
 	for dir in ${started[@]+"${started[@]}"}; do
-		case "$("${bare[@]}" "$node" "$p4js" stop --dir "$dir" 2>&1)" in
-			stopped | "not running") ;;
+		case "$(p4 stop --dir "$dir" 2>&1)" in
+			stopped | killed | "not running") ;;
 			*) kept=yes && echo "smoke: the Pi on $dir did not stop; $work is kept" >&2 ;;
 		esac
 	done
@@ -59,9 +64,16 @@ bundle_id="$(echo "$app_signature" | field Identifier)"
 team="$(echo "$app_signature" | field TeamIdentifier)"
 [ "$bundle_id" = "$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)" ] ||
 	fail "the app is signed as $bundle_id, not as Config/App.xcconfig's bundle id"
+# A release's signature: a Developer ID Application certificate of the team, which notarization takes (a development
+# certificate of the same team would pass every other check here).
+developer_id() {
+	codesign -dvv "$1" 2>&1 | grep -qx "Authority=Developer ID Application: .* ($expected_team)" ||
+		fail "$1 is not signed with the Developer ID Application certificate of $expected_team"
+}
 if [ -n "$expected_team" ]; then
 	[ "$team" = "$expected_team" ] || fail "the app is signed by team $team, not $expected_team"
 	case ",$(echo "$app_signature" | flags_of)," in *,runtime,*) ;; *) fail "the app lacks the hardened runtime" ;; esac
+	developer_id "$app"
 fi
 ./scripts/payload-code.sh "$runtime" >"$work/code"
 while IFS=$'\t' read -r file suffix; do
@@ -75,6 +87,7 @@ while IFS=$'\t' read -r file suffix; do
 	if [ "$team" != "not set" ]; then
 		case ",$flags," in *,runtime,*) ;; *) fail "$file lacks the hardened runtime" ;; esac
 	fi
+	if [ -n "$expected_team" ]; then developer_id "$runtime/$file"; fi
 done <"$work/code"
 entitlements="$(codesign -d --entitlements - --xml "$runtime/node/bin/node" 2>/dev/null |
 	plutil -convert json -o - - 2>/dev/null || echo none)"
@@ -83,8 +96,8 @@ entitlements="$(codesign -d --entitlements - --xml "$runtime/node/bin/node" 2>/d
 echo "smoke: the payload's $(wc -l <"$work/code" | tr -d ' ') Mach-O files are signed as the app is"
 
 # 1. The copy, made by the app's code, then checked against every hash of the manifest.
-swiftc -O scripts/copy-runtime.swift PiKit/Sources/PiKit/Runtime.swift -o "$work/copy-runtime"
-copied="$("$work/copy-runtime" "$runtime" "$work/Runtime")"
+bounded 600 swiftc -O scripts/copy-runtime.swift PiKit/Sources/PiKit/Runtime.swift -o "$work/copy-runtime"
+copied="$(bounded 300 "$work/copy-runtime" "$runtime" "$work/Runtime")"
 copy="$(echo "$copied" | sed -n 2p)"
 copy="${copy%/}"
 # MANIFEST's lines are `<sha256> <size> <path>`; shasum reads `<sha256>  <path>`.
@@ -102,7 +115,7 @@ milliseconds() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
 # or one on a PATH.
 on_the_copy() {
 	local status pid pids="" runs
-	status="$("${bare[@]}" "$node" "$p4js" status --dir "$1")"
+	status="$(p4 status --dir "$1")"
 	echo "$status" | grep -q '^running' || fail "p4 status: $status"
 	for role in pid supervisor; do
 		pid="$(echo "$status" | awk -v role="$role" '$1 == role { print $2 }')"
@@ -121,7 +134,7 @@ data="$work/pi"
 started+=("$data")
 for start in cold warm; do
 	begun="$(milliseconds)"
-	out="$("${bare[@]}" "$node" "$p4js" start --dir "$data")"
+	out="$(p4 start --dir "$data")"
 	took=$(($(milliseconds) - begun))
 	port="$(echo "$out" | sed -n 's/.*port \([0-9][0-9]*\)\..*/\1/p' | head -1)"
 	[ -n "$port" ] || fail "p4 start printed no port"
@@ -145,7 +158,7 @@ for start in cold warm; do
 	[ "$(local_curl -o /dev/null -w '%{http_code}' -X POST -H "authorization: Bearer $signin" \
 		"http://127.0.0.1:$port/_p4/sign-out")" = 204 ] || fail "the sign-out failed"
 	[ "$(signed_in "$signin")" = 401 ] || fail "the sign-in outlived its sign-out"
-	[ "$("${bare[@]}" "$node" "$p4js" stop --dir "$data")" = stopped ] || fail "p4 stop did not stop it"
+	[ "$(p4 stop --dir "$data")" = stopped ] || fail "p4 stop did not stop it"
 	echo "smoke: p4 started ($start) in $took ms on port $port, on the copy's Node; signed in with its owner link; stopped"
 done
 
@@ -159,28 +172,23 @@ probed="$work/pw"
 mkdir -m 700 "$probed"
 ditto "$p4_dir/test/plugins/probe" "$probed/plugins/probe"
 started+=("$probed")
-"${bare[@]}" "$node" "$p4js" start --dir "$probed" >/dev/null
+p4 start --dir "$probed" >/dev/null
 on_the_copy "$probed"
-# Asks the command $1 and prints its answer's value; with $2, fails unless the value equals that JSON.
+# Asks the command $1 over the Pi's socket with p4's own client (`askServer`, the checkout's) and prints its answer's
+# value; with $2, fails unless the value equals that JSON.
 ask() {
-	"${bare[@]}" "$node" -e '
-		const [, socketPath, name, expected] = process.argv;
-		const socket = require("node:net").connect(socketPath);
-		const timer = setTimeout(() => { console.error(`smoke: ${name} gave no answer in 120 s`); process.exit(1); }, 120_000);
-		let text = "";
-		socket.setEncoding("utf8");
-		socket.on("connect", () => socket.write(JSON.stringify({ kind: "command", name }) + "\n"));
-		socket.on("data", (chunk) => {
-			text += chunk;
-			if (!text.includes("\n")) return;
-			clearTimeout(timer);
-			socket.destroy();
-			const answer = JSON.parse(text.slice(0, text.indexOf("\n")));
-			const fine = answer.kind === "answer" &&
-				(expected === undefined || require("node:util").isDeepStrictEqual(answer.value, JSON.parse(expected)));
-			if (!fine) { console.error(`smoke: ${name} answered ${JSON.stringify(answer)}`); process.exit(1); }
-			console.log(JSON.stringify(answer.value));
-		});' "$probed/server.sock" "$@"
+	(cd "$p4_dir" && bounded 180 "${bare[@]}" "$node" --conditions=source --disable-warning=ExperimentalWarning \
+		--input-type=module -e '
+		import { isDeepStrictEqual } from "node:util";
+		import { askServer } from "./src/local-socket.ts";
+		const [, dir, name, expected] = process.argv;
+		const reply = await askServer(dir, { kind: "command", name }, 120_000);
+		const value = reply.kind === "answered" && reply.answer.kind === "answer" ? reply.answer.value : undefined;
+		if (value === undefined || (expected !== undefined && !isDeepStrictEqual(value, JSON.parse(expected)))) {
+			console.error(`smoke: ${name} answered ${JSON.stringify(reply)}`);
+			process.exit(1);
+		}
+		console.log(JSON.stringify(value));' "$probed" "$@")
 }
 worker="$(ask probe.start | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')"
 [ -n "$worker" ] || fail "probe.start named no worker"
@@ -189,7 +197,7 @@ ps -o args= -p "$worker" | grep -qF -- "$copy/p4/node_modules/@earendil-works/p4
 	fail "the worker ($worker) runs no worker bundle of the copy: $(ps -o args= -p "$worker")"
 ask probe.image '{"width":1,"height":1,"collected":true}' >/dev/null
 ask probe.script '{"ok":true,"text":"2,4,6"}' >/dev/null
-[ "$("${bare[@]}" "$node" "$p4js" stop --dir "$probed")" = stopped ] || fail "p4 stop did not stop the probed Pi"
+[ "$(p4 stop --dir "$probed")" = stopped ] || fail "p4 stop did not stop the probed Pi"
 echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted an image and ran a script"
 
 # 4. The release test, from the checkout (it reads the checkout's test support and tsc), against the copy, on its
@@ -201,7 +209,7 @@ echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted
 # - "under a nested install too" installs the release again from its tarballs with npm: a test of npm's layouts, not
 #   of this install. Neither is here: the tarballs are removed after the build (payload.sh), and the bare PATH has no
 #   npm.
-(cd "$p4_dir" && env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$work/tmp" \
+(cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$work/tmp" \
 	P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
 	--test-concurrency=1 --test-timeout=900000 --test-force-exit \
 	--test-skip-pattern="forks a session's worker" --test-skip-pattern="under a nested install too" \

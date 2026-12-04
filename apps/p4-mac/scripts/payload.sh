@@ -53,7 +53,9 @@ cp "$unpacked/LICENSE" "$runtime/node/LICENSE"
 
 # p4's release, built, packed and installed by the pinned Node and its npm. Its release test runs later, against the
 # bundle (smoke-app.sh).
-(cd "$root" && PATH="$unpacked/bin:$PATH" npm run release:p4:local -- --out "$release" --force --skip-test)
+# Killed after 30 minutes (an alarm survives exec): a build that hangs fails the payload.
+(cd "$root" && PATH="$unpacked/bin:$PATH" perl -e 'alarm shift; exec @ARGV or die "exec: $!\n"' 1800 \
+	npm run release:p4:local -- --out "$release" --force --skip-test)
 mkdir "$runtime/p4"
 ditto "$release/install/node_modules" "$runtime/p4/node_modules"
 # npm's links to the packages' commands: nothing runs them, and a link would point outside what the manifest lists.

@@ -19,14 +19,20 @@
 #   ./scripts/sign-app.sh <Pi.app> [identity]   identity: "-" (default) signs ad hoc, without the hardened runtime, as
 #                                               local builds are; a Developer ID adds --options runtime --timestamp
 #
-# Nothing in the bundle runs here: CI's sign job runs it on the build job's artifact (ERNDL-1089).
+# Nothing in the bundle runs here: CI's sign job runs it on the build job's artifact (ERNDL-1089). Everything a
+# signature needs is checked before the first one; a run that fails later (codesign, the timestamp service) leaves the
+# app half signed, and Node no longer the pinned binary: sign the build job's artifact again, never the half-signed one.
 set -euo pipefail
-app="$(cd "${1:?usage: sign-app.sh <Pi.app> [identity]}" && pwd -P)"
+given="${1:?usage: sign-app.sh <Pi.app> [identity]}"
 identity="${2:--}"
+fail() { echo "sign-app: $*" >&2; exit 1; }
+# The app itself is no link either (the walk below starts inside it): one would have this script sign whatever it
+# points to.
+[ ! -L "${given%/}" ] || fail "$given is a link"
+app="$(cd "$given" && pwd -P)"
 cd "$(dirname "$0")/.."
 source scripts/node.env
 runtime="$app/Contents/Resources/runtime"
-fail() { echo "sign-app: $*" >&2; exit 1; }
 
 odd="$(find "$app" \( -type l -o \( ! -type f ! -type d \) \) -print -quit)"
 [ -z "$odd" ] || fail "the bundle holds a link or a special file: $odd"
@@ -36,6 +42,9 @@ found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Content
 [ "$found_id" = "$bundle_id" ] || fail "the app's bundle id is $found_id, not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
+if [ "$identity" != "-" ] && [ ! -f App/Pi.entitlements ]; then
+	fail "App/Pi.entitlements is missing: a release needs the camera and microphone (ERNDL-1326)"
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -64,11 +73,8 @@ chmod 644 "$runtime/MANIFEST"
 
 if [ -f App/Pi.entitlements ]; then
 	"${sign[@]}" --entitlements App/Pi.entitlements "$app"
-elif [ "$identity" = "-" ]; then
-	"${sign[@]}" "$app"
 else
-	echo "sign-app: App/Pi.entitlements is missing: a release needs the camera and microphone (ERNDL-1326)" >&2
-	exit 1
+	"${sign[@]}" "$app"
 fi
 codesign --verify --deep --strict "$app"
 echo "signed $app ($identity)"

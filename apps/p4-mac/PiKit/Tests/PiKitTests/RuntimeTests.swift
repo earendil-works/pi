@@ -1,14 +1,14 @@
 // The copies of the payload the Pi runs from (Runtime.swift): a copy lands under the manifest's sha256 and answers its
 // build, Node's and p4's paths; a payload that differs from its manifest (a size, a file more or less, a link) leaves
-// nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused,
-// as is a manifest without the build, Node or p4, and a payload without a manifest or a readable build; a copy already
-// there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
-// is gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
-// payload replaced while it is copied lands nothing, nor does one whose Node is not executable; a copy across volumes is checked by every hash; what a crash left
-// is cleared, also when the copy asked for is there, a staging folder made read-only never stops a copy, and clearing
-// one changes no mode outside it; copies at once make one folder, a copy waits for the lock the updater holds, and
-// the updater removes a copy and writes `Current` under one lock; the copy's executables carry no quarantine; the root
-// is kept out of Time Machine.
+// nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused, as
+// is a manifest without the build, Node or p4, and a payload without a manifest or a readable build; a copy already
+// there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy is
+// gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
+// payload replaced while it is copied lands nothing, nor does one whose Node is not executable; a copy across volumes
+// is checked by every hash; what a crash left is cleared, also when the copy asked for is there, a staging folder made
+// read-only never stops a copy, and clearing one changes no mode outside it; copies at once make one folder, a copy
+// waits for the lock the updater holds, and the updater removes a copy and writes `Current` under one lock; the copy's
+// executables carry no quarantine; the root is kept out of Time Machine.
 import CryptoKit
 import Foundation
 import Testing
