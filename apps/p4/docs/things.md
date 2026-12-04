@@ -1,0 +1,276 @@
+# The things layer
+
+How the things plugin (`apps/p4/plugins/things/`) works, for building on it and debugging: its store, its World,
+its admissions, its lists and the page's data side. **The layer is frozen**, as are the API, Chord, the base, host
+registries and runtimes: a change to it is a question for Mario first ([process.md](process.md)). Writing a kind is
+[plugins.md](plugins.md); the decided target is [reference/target-api.md](reference/target-api.md). Every file starts
+with a comment saying what it is for: read the heads first, then the file your question leads to.
+
+## What runs where
+
+**The model.** A *workspace* is a line in the tree under Pi; a *thing* is linked in one or more workspaces and shows
+below unless hidden; *parties* (Everyone here, Agents, a person, a group, one session's agent) are put in workspaces;
+*tick rows* (one tick, party and source, given or withheld) sit on a thing or on the workspace itself. An *answer* is
+what one caller gets for one thing in one workspace: its ticks with every tick they give, the kind and contract
+version they were read at, the nearest link's depth, the name (`Answer`, `contract.server.ts`). Everything below
+computes answers and lists from these rows.
+
+**One store, one writer.** `ThingsStore` (`store.ts`, server) owns every table (`tables.ts`; people in `people.ts`)
+and is their only writer; it is internal to the things plugin. Other plugins' server code uses `Things` and `People`
+(`things-object.ts`: `makeThing`, `makeWorkspace`, `answerOf`, `archivedOf`, `setRowFacts`, names); pages and agents
+use `Workspace` (`workspace-object.ts`), `Group`, `Person` and the list objects. Every write goes through the store's
+`write`:
+
+```ts
+// store.ts: a caller-checked write
+link: ({ caller, ...args }, ctx) =>
+  write((tx) => tree.link(tx, args), ctx,
+    guarded(caller, (c) => linkCheck(args, c), (asks) => linkRefusal(asks.reads, treeKinds, args))),
+```
+
+1. The check runs as a `tx.check` in the commit step, over the caches as the commit finds them: the caller's
+   permission first (none for server code), then the structure. A refused caller learns nothing about the target.
+2. The body only stages rows (`tree.ts`, `ticks.ts`, `people.ts`, `archive.ts`, `invites.ts`).
+3. In the same commit: `cleanup.settle` (the persons a removed source made), then the persisted jobs:
+   `things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook), `things.remove` per cut workspace
+   (`removal.ts`, which starts `things.gone` per cleared one: `workspaceGone` hooks), sign-outs (`sign-outs.ts`).
+4. Chord adopts the commit into the caches; `self.subscribeCommit` runs `World.apply` inside the commit's
+   publication, so every frame the commit causes goes out before the write answers.
+5. After the commit: the archived folds it changed are read again; pending `made` hooks of removed things abort.
+
+**Making** (`make.ts`): the kind and its hooks are looked up once (the make keeps that registration); the input is
+checked; a wire caller's kind is checked against `makes` before anything is written; each part with `making` is
+written down first (`things.making`, `pending-makes.ts`). One commit then writes every part and starts `things.made`
+per `made` hook, checked for: `makes` still offering the kind, every part's registration unchanged (a reload of its
+plugin refuses the make), the tree's rules, and the workspace kind's `requires` (`requires.ts`). A refusal or a
+`making` throw runs `deleted` for every part whose `making` started. `made` waits while the kind's plugin is away or
+its code can't read the stored input, and retries with backoff (`madePending` shows attempts and the last error).
+`makes.ts` computes offers from `@make:` rows; `one.ts` makes a kind's `one` thing in Pi through the same path.
+
+**Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one
+commit. The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at
+or below it is denied, and only its parent's archived fold lists it. A restore brings back exactly what that archive
+took. A removal cuts the top line in one commit (the subtree gives nothing from then on), then `things.remove` clears
+it one workspace per background commit.
+
+**The World** (`world.ts`, one per store attempt, owned by the store object):
+
+| Part | Files | What it does |
+| --- | --- | --- |
+| Caches | `caches.ts` | Chord cached tables of every table the rules read, live rows only, with the rules' and lists' indexes |
+| Rules | `rules.ts` (pure), `entries.ts`, `access-rules.ts` | A workspace's access (rules 1–3), whom a caller counts as (4), their answer (5). Two readers: the World over adopted caches with its memos; a write's check over the step's reads |
+| Memos | `world.ts` (`#accessOf`, `#keeps`) | A workspace's access is memoized only where asked again: it has children, or something watches it. Memory follows containers and watchers, never leaves |
+| Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, caller }`; every kind's admission reads its caller's answer there |
+| Group views | `world.ts` `attachGroup` | `GroupAccess` (`change`, `see`, `none`) for `Group`'s admission |
+| Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `who-may-lines.ts` | Whole lists (things, managed, linkable, people, picker, Who may) and keyed values (`Locate`, Who may's head). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
+| Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts` | Selections, `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit |
+| Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
+| Lines | `line-infos.ts` | `Workspace.info` per held workspace |
+| Archived folds | `archived-lists.ts` | Read from the store (three statements), only while open |
+| Locate | `located.ts`, `locate.ts` | Path rows plus the target's row, O(depth); one identical `denied` for every case no list shows |
+| Facts, marks | `row-facts.ts`, `summaries.ts`, `marks.ts`, `my-marks.ts`, `kind-forms.ts` | `touchedAt`, `attention`, summaries (cached columns) and marks (one table) |
+
+`apply` collects what the commit changed (workspaces whose access rows changed, renamed and shown things, persons,
+parties, labels, presence), drops memos at and below changed workspaces, asks the watchers and lists at watched
+workspaces at and below them (by key), patches by key what only changed a shown field, then settles the open views. A
+change that can't reach a watcher touches nothing.
+
+**Admission** (`admission.ts`): the server gets every tick while the thing's row exists, then is denied; anyone else
+gets their answer from `Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version
+(right after a reload of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
+`Workspace` admits present, inert (on a path to presence: `info` without facts, `children` toward it, nothing else) or
+denied.
+
+**The page's data side** (browser, through `/v1/web`; rendering is [page.md](page.md)'s):
+
+| Part | Files |
+| --- | --- |
+| List hooks (`WholeHold`, `PagedHold`), `useLocate`, `useSelection` | `lists-page.ts`; rows and orders `lists.ts`; server side `list-objects.ts` |
+| `useThing`, `useWorkspace`, `thingPage`, `workspacePage` | `thing-page.ts`, `kinds-view.ts` |
+| What an address shows (path rows from `Locate`), Not available | `page-view.ts`, `path-rows.ts` |
+| `useViewHost().openTarget` | `view-host.ts` |
+| Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
+| Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
+
+## Where to look
+
+| Symptom | Read |
+| --- | --- |
+| A hold is denied, or `catchingUp` | `admission.ts`; the caller's answer from `Things.answerOf`; `rules.ts` for why; `workspace-object.ts` for a workspace |
+| A list misses a row, or a row doesn't update | `list-rows.ts` (the row rules: hidden, bare, from), `world.ts` `apply` and `#askLists` (what asks or patches it), `world-rows.ts` (splices), `caches.ts` (what is in memory: live rows, listed columns) |
+| A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle) |
+| A make is refused | `make.ts`, `requires.ts`, `makes.ts` (the offer), `tree.ts` refusal functions |
+| A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
+| A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts` |
+| An archived workspace, its fold | `archive.ts`, `archived-lists.ts` |
+| Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
+| A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
+| A tick a kind renamed, an old tick row | `entries.ts` (`tickMapping`, rows of unknown versions fail closed), `kind-forms.ts` |
+| An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |
+
+Test helpers (`test/`) that reproduce a case: `world.ts` (the plugin on a SQLite file with counted work, `reload`,
+`rows`), `kind-server.ts` (your kind beside the things plugin), `page-world.ts` (pages over the real store),
+`world-probe.ts` (the World alone), `reference.ts` (the dumb model the differential test compares with).
+
+## What the layer guarantees
+
+- **A permission and its write are one decision,** taken at the commit. A write never lands on access that changed
+  meanwhile.
+- **No existence oracle.** A refused caller gets the same refusal whether the target exists or not; `Locate`,
+  admissions and lists give one identical `denied` for missing, hidden and not let in.
+- **Answers are complete:** their `ticks` hold every tick the given ticks give, as a reference's `granted` does.
+- **A write's frames come before its answer.** When a write resolves, every hold and list it changed has been told.
+- **Unchanged keeps its identity:** a value that didn't change sends no frame and keeps its object.
+- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` run after a crash,
+  retried with backoff, and may run more than once.
+- **Archived is unreadable until restored;** removed is gone at the cut, its cleanup in the background.
+- **Hidden names:** a row says where it comes from by a workspace id on the reader's own path; an agent is named only
+  for people present in its session.
+- **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
+  started under the old registration is refused.
+
+## Latency and cost
+
+The World counts its work through the context's telemetry; a test reads it with `w.count(name)` (the in-memory
+adapter). Use the counters to pin a plugin's own cost and to see whether a cost grows with the tree:
+
+| Counter | Counts |
+| --- | --- |
+| `things.world.attaches` | watchers, group views, lists attached |
+| `things.world.asks` / `renames` | answer watchers asked again / patched for a rename |
+| `things.world.computes` | workspace access computed (memo misses) |
+| `things.world.makes` | `makes` computed |
+| `things.world.lists` / `patches` | computed lists asked again whole / patched by key |
+| `things.world.group_asks`, `paths`, `archived` | group views asked, presence paths built, archived folds read |
+| `things.picker.reads` | person, group and session lines a picker read |
+| `things.world.apply` (histogram) | the World's time inside each commit |
+
+Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the lists of the workspaces it reaches"),
+`group-object.test.ts` ("what a group view costs").
+
+- The store has one line. Every things write, including `setRowFacts` and marks, queues behind the one before it.
+  Archiving the proof's largest project holds it 3.3 s, so publish facts at a turn's pace, never per streamed token.
+- An admission reads its answer from memory: holding a thing runs no query. A hold that names its followed members
+  gets its first rows in the same round trip (`useThings` does).
+- Whole lists (a workspace's things, people, the picker, a level of the tree) are small by design and come whole: sort
+  and filter them on the page (`compareNames`, `matchesWords`). What grows without bound is paged (Selections, the
+  archived fold, the agents picker).
+- `Things.archivedOf` is two keyed reads, never the World: use it for many workspaces at once.
+
+## Footguns
+
+Each "right" side is code on main, cited.
+
+**Expanding an answer by hand.** Answers already hold every tick their ticks give.
+
+```ts
+// wrong
+const mayRead = answer.ticks.includes("read") || answer.ticks.includes("write");
+// right: one tick, read as is (environments/machines.ts:51)
+return answer?.ticks.includes("work") === true;
+```
+
+**Reading the things store from another plugin.** `ThingsStore` is internal; its shapes are no contract.
+
+```ts
+// wrong
+const store = await ctx.get(ThingsStore, {});
+// right: the promised `Things` object (sessions/facts.ts:117)
+const [world] = await things.factsOf({ rows: [session] }, context);
+```
+
+**Facts inside the kind's own commit.** `setRowFacts` is a write of the things store: two stores, two transactions.
+
+```ts
+// wrong
+await self.tx(async (tx) => { tx.put(t.agents, row); await setRowFacts(things, SessionWorkspace, facts, ctx); }, ctx);
+// right: read the kind's committed row, then publish (sessions/facts.ts:115-119)
+const [row] = (await store.agents.ofSession.page({ session }, 1, context)).items;
+if (row === undefined) return;
+await setRowFacts(things, SessionWorkspace, { row: session, ...factsOf(row) }, context);
+```
+
+**A background write that brings back a removed thing's row.** Removal clears through `deleted`; a later `put`
+stays forever.
+
+```ts
+// wrong: a routine
+await self.tx(async (tx) => tx.put(rows, { thing, ...change }), ctx);
+// right: update only what still exists (providers/model-provider-store.ts:149-153)
+self.tx(async (tx) => {
+	if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
+	tx.update(rows, { thing }, { ...change, revision: nextRevision });
+	return true;
+}, context);
+```
+
+**A hook that isn't safe to repeat.** `deleted` and `made` may run more than once (retries, a crash).
+
+```ts
+// wrong: a second run takes a second unit off a shared count
+deleted: async (thing, ctx) => (await ctx.get(QuotaStore, {})).release({ thing, units: 1 }, ctx),
+// right: clearing by key repeats safely (notes/server.ts:58-61)
+deleted: async (thing, ctx) => {
+	await (await ctx.get(NotesStore, {})).clear({ notebook: thing }, ctx);
+},
+```
+
+**The nearest row taken blindly.** A Hide holder's list carries hidden rows, which apply to nobody.
+
+```ts
+// wrong
+const nearest = rows.at(-1);
+// right (sessions/nearest-defaults.ts:15)
+const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
+```
+
+## Reference code
+
+At origin/main, under `apps/p4/plugins/things/`. Models for plugin code:
+
+| What | Where |
+| --- | --- |
+| `useThing`, `useWorkspace`, `useThingHold`, `thingPage` (the layer draws loading and denied) | `thing-page.ts:151-350` |
+| `useThings` with its follow set; paged `useSelection`, `useArchived` | `lists-page.ts:83-92`, `243-251`, `164-186` |
+| `useAction`, `useMakeIn` | `contract.web.ts:214-230`, `245-258` |
+| Message texts; `messageOf` at a trust boundary | `texts.ts:14-55` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:640-680` |
+| Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
+| Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:183-274` |
+
+To understand how the layer works (read, don't copy into plugins):
+
+| What | Where |
+| --- | --- |
+| The write path | `store.ts:293-346`; guarded methods `449-469`, `506-529` |
+| Named queries, each stating its index | `store.ts:752-1003` |
+| Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:654-747` |
+| One rule set, two readers | `access-rules.ts:1-8`, `143-536`, `542-585` |
+| Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
+| How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
+| A view's settle by cost | `world-view.ts:1-28`, `468-563` |
+| Splices and patch by key | `world-rows.ts:95-318` |
+| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:687-812` |
+
+## Don't copy
+
+- Party keys built by hand (`world-views.ts:641`, `643`, `773`): use `partyKey()`, the one writer of that text.
+- `startsWith("thing/")` (`world-views.ts:581`): use `namesParty()`.
+- A type extracted twice by type gymnastics (`world.ts:129`, `world-rows.ts:229`): use the exported `OrderedValueOp`.
+- Casts with no why (`admission.ts:128`, `138`).
+- `useNames` makes new functions every render (`names.ts:22-31`): children's props change each time.
+- Issue history in a contract header (`contract.worker.ts:6-9`).
+
+## Planned (target-api)
+
+Not built: §22 step 3, calls counted per thing and `deleted` run again after them (ERNDL-1251); §8 "Moving a
+workspace" (ERNDL-1343); §7, §14 `thingsSourceOf` (ERNDL-1427); §3, §8 no view ids in kinds (ERNDL-1404); §8 the
+agent thing has the session's id (ERNDL-1484); §8 `session.make` (ERNDL-1419).
+
+## Where to read next
+
+- target-api §3, §4, §7, §8, §10, §11, §14, §22; [reference/things-decisions.md](reference/things-decisions.md) by item
+  number, when a head cites one.
+- Chord: design §10 "Cached tables" and plugin-authoring "Tables in memory: cached tables" (caches,
+  `subscribeCommit`, `tx.check`); design §15 (jobs), §17 (registries); `src/lists.ts` (ordered sources, splices).
+- [testing.md](testing.md): tiers, counted work, plans.
