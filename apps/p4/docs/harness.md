@@ -1,8 +1,6 @@
 # The harness: what a session's agent gets
 
-A session's agent runs on the session's **worker** (one process per session) in Durable's harness. A plugin gives the
-agent tools, prompt text, hooks, model providers and environments through a **harness part** of its kind. Read
-[plugins.md](plugins.md) first.
+Read [plugins.md](plugins.md) first.
 
 ## What runs where
 
@@ -45,7 +43,9 @@ thingHarness(self, NotesKind, (things) => {
 
 - **`HeldThing`** is `{ thing, workspace, depth, kind, implements, ref, granted }`. `granted` is the grant as published:
   it decides what to offer. `ref` is the agent's live reference: it decides at the call.
-- **No tick, not held:** the agents need a tick on a thing (`defaultTicks.agents`) to hold it.
+- **No tick, not held:** the agents need a tick on a thing to hold it. The party is `{ kind: "agents" }` (every
+  session's agents there, `defaultTicks.agents`); `{ kind: "agent", session }` is one session's agent (a withhold,
+  an author).
 - **No part:** `thingHarness(self, Kind)` registers a kind on the worker. A kind implementing an interface registers on
   every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).
 - **A part needing a registry** is set up inside an object: `contribute(host, "tools.coding-part", (self) => ...)`.
@@ -77,8 +77,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 - **Ids from `_list`.** Every other tool takes the id `_list` answered, so descriptions stay fixed text.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
-  `str()`. A missing `structuredOutput` passes tsc and `giving` tests, which call `execute` directly: only a script
-  catches it (`harness/test/codemode.test.ts:648-714` runs the notes part through code mode).
+  `str()`. A missing `structuredOutput` passes tsc and `giving`, which calls `execute` directly: only a script catches
+  it (`harness/test/codemode.test.ts:648-714`; its helpers are that file's own: copy the pattern).
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice.
 - **Checked twice.** Offer from `granted`; at the call, take the tick again from the reference with
@@ -93,9 +93,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 
 A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
-content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
-starts with a sender block (ERNDL-1485). A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
-reserved. The machine part's section reads the request's environment:
+content does. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is reserved. The machine
+part's section reads the request's environment:
 
 ```ts
 // environments/worker.ts
@@ -109,8 +108,8 @@ return {
 };
 ```
 
-Test a section by calling its `render` with the fields it reads; Durable's full `PromptInput` is not needed
-(`environments/test/worker.test.ts:151-157`):
+Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:151-157`);
+`harnessWorld` is only for runtime behaviour ([testing.md](testing.md)):
 
 ```ts
 section.render({ conversationId: conversation as ConversationId, env } as never, context);
@@ -149,8 +148,8 @@ providers) and no `tool_search`. Tools behind code mode are deferred: the model 
 ### Models and environments
 
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
-(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). Secrets never
-reach the worker: a login gives request auth in memory.
+(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A secret's
+value never reaches the worker; a login gives it request auth, in memory, for model requests only.
 
 ### Making as the agent
 
@@ -184,8 +183,8 @@ const made = await chord(async (ctx) => {
 
 - **The worker's memory budget** is in [testing.md](testing.md); code mode and a provider's first request add to it.
 - **A direct tool costs tokens on every request.** `direct` only for tools the model calls all the time.
-- **A resume or submit waits for the parts** (`ready`, effects) up to `READY_MS`: a slow `ready` delays every
-  worker's first answer.
+- **A resume or submit waits for the parts** (`ready`, effects) up to `READY_MS`: a slow `ready` delays that
+  session's submits and resumes.
 - **A sleeping session keeps its worker up** until the sleep is due: a process per long sleep.
 
 ## Footguns
@@ -268,7 +267,7 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 
 ## Reference code
 
-Paths under `apps/p4/plugins/`, lines at origin/main.
+Paths under `apps/p4/plugins/`.
 
 - A part: `notes/worker.ts:27-40`; tools `notes/worker.ts:64-122` (schema, `replay`, `withTicks` at the call, one
   tagged `change`).
@@ -293,7 +292,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 - `thing_request` in namespace `things` (target §13); `location_move`
   ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
-- Subagents ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
+- Subagents: [sessions.md](sessions.md).
 
 ## Where to read next
 
