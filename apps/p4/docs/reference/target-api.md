@@ -3219,18 +3219,6 @@ By default a screen is generic: the things at its level with their `Settings` pa
 with where each comes from (`FromLabel`) and "Override here", the Context list of things from above, People. An app
 imports a kind only where it pulls a control out of that kind's form (the model pickers in the session's composer).
 
-The coding app's screen (`coding/settings-screen.tsx`, ERNDL-1279, planned) is generic in full; it imports no kind:
-- **Applies here:** one whole `useThings(level)`, and per kind whose `stacking` (`ThingKindsView`, `/v1`) is `nearest`
-  its effective thing, the last row not hidden, with `FromLabel` and its Settings part (`readOnly` from above);
-  "Override here" (none here, the kind in `makes`) is `<AddThing workspace={level} of={kind} />`, the kind's own make
-  step, which for session defaults starts from the nearest defaults above (`DefaultsMake`), so the made thing carries
-  every value from above; "Use inherited" (here, not fixed, Link) is `unlinkThing({ thing })`. A fixed thing here (a
-  project's Defaults) offers no "Use inherited".
-- **Here:** the other things linked at the level, each with its Settings part.
-- **Model providers:** the rows implementing `ModelProviderV1` with `FromLabel`, and Add, `AddThing` over the interface.
-- **Context:** `useManagedThings(level, { from: "above" })`, bare rows too, a Hide switch each.
-- **People:** `WhoIsHere`; and "All settings", the base's Settings face of the level.
-
 The coding app's screen (`coding/settings-screen.tsx`, [ERNDL-1279](https://linear.app/earendil/issue/ERNDL-1279)) is
 generic in full; it imports no kind:
 - **Applies here:** one whole `useThings(level)`, and per kind whose `stacking` (`ThingKindsView`, `/v1`) is `nearest`

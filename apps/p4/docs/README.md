@@ -4,13 +4,11 @@ p4 is one Pi per person: a server on the person's machine, one worker process pe
 plugins, built on Chord (`packages/chord`: objects, admission, tables, lists, reload) and Durable (`packages/durable`:
 the agent's runtime). A plugin runs as facets on three hosts: the server (`server.ts`), a session's worker
 (`worker.ts`) and the page (`web.tsx`), and imports p4 only through its API (`plugins.md` §1). The things layer
-(`plugins/things`) is the model every plugin shares: workspaces hold things of kinds; a grant gives a party a tick on a
-thing; the World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone. The
-`p4` command is in `../README.md`.
+(`plugins/things`) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a thing; the
+World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
-**Frozen layers.** The API, Chord, Durable, the base, the things layer, host registries and runtimes are frozen: the
-team builds plugins, harness parts, pages and apps on them. A change there is a question for Mario first
-(`process.md`, "Build").
+**Frozen layers.** The API, Chord, Durable, the base, the things layer, host registries and runtimes are frozen; a
+change there is a question for Mario first (`process.md`, "Build").
 
 This file is a map: find your task, read what it lists in order and in full, the rest only when the work needs it.
 "Lookup" at the end is read on need. Never read whole: `reference/`, Chord's design and decisions, Durable's spec;
@@ -39,14 +37,14 @@ p2's code is never copied. Paths are under `apps/p4/` unless they start with `pa
 
 ## Tasks
 
-Each task names its docs (with the total), recipes (by heading), target-api sections, model source, Chord and
-Durable parts, and what to skip. The docs come first; target-api, Chord and Durable are looked up where a doc leaves a
-question open. The area doc's "Reference code" gives the source's line ranges, its "Don't copy" what
-not to copy; history in file headers (issue keys, decision numbers) is never copied (`plugins.md` §7).
+Each task names its docs (with the total), recipes, target-api sections, model source, Chord and Durable parts, and
+what to skip. Read the docs; look up target-api, Chord and Durable only where a doc leaves a question open. The area
+doc's "Reference code" gives the source's line ranges, its "Don't copy" what not to copy; header history (issue keys,
+decision numbers) is never copied.
 
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
-  about 17k, 27k with both.
+  about 17k, 28k with both.
 - **Recipes:** "Kinds" (its first seven); "I want to test my kind's server side". Its tests: `testing.md` "A kind's
   tests".
 - **target-api:** §3, §4, §24; §14 for lists; §23 for stored data.
@@ -62,8 +60,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **target-api:** §7.
 - **Source:** `plugins/environments/` (`contract.ts`, `contract.server.ts`, `machines.ts`); the smallest implementing
   kind: `src/api/v1/test-model-provider.ts` with `src/api/v1/faux-model-provider/`.
-- **Chord:** plugin-authoring "Contracts and versions"; design §27.
-- **Skip:** as for a kind.
+- **Chord:** plugin-authoring "Contracts and versions"; design §27. **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)
 - **Docs:** core, `page.md` for its look; about 23k.
@@ -82,13 +79,15 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **Skip:** `testing.md` "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
 ### Sessions and the transcript
-- **Docs:** core, `sessions.md`, `harness.md`; `page.md` for page work; about 27k, 33k with `page.md`.
+- **Docs:** core, `sessions.md`; `harness.md` for worker or harness work, `page.md` for page
+  work; about 22k; `harness.md` adds 5.0k, `page.md` 5.5k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)".
 - **target-api:** §9.
 - **Source:** `plugins/sessions/agent-thing.ts`, `store.ts` (the report fence), `start-pass.ts`, `facts.ts`;
-  `plugins/transcript/contract.ts`, `worker.ts`, `rows.ts`, `live-store.ts` (`sessions.md` "Reference code").
-- **Durable:** README "Watching a Conversation", "Busy Conversations", "Abort and Subagents"; spec §9.
+  `plugins/transcript/contract.ts`, `worker.ts`, `rows.ts`, `live-store.ts`; on the page `session-view.tsx`,
+  `mark-read.ts`, `shown.ts`, `test/session-view.test.ts` (`sessions.md` "Reference code").
+- **Durable:** for worker work: README "Watching a Conversation", "Busy Conversations", "Abort and Subagents"; spec §9.
 - **Skip:** `things.md`, `apps.md`, `base.md`.
 
 ### A view or other page UI
@@ -103,7 +102,8 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 ### An app
 - **Docs:** core, `page.md`, `apps.md`; about 27k.
 - **Recipes:** "I want an app" (the template) and the three after it; "I want a global app (home)".
-- **target-api:** §20, §21.
+- **target-api:** §20 up to "Sessions in lists", and "The view"; §21 "Views and apps", "Which app or view draws", "The
+  address", "Back, reload, links".
 - **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),
   `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `settings-screen.tsx` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
@@ -140,8 +140,6 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 
 ## Lookup
 
-Read on need; the core stops above.
-
 ### The code
 
 | Path | What |
@@ -149,7 +147,7 @@ Read on need; the core stops above.
 | `src/` | the base (a restart changes it): `bin.ts` (the command), `server.ts`, `worker.ts`, `app.ts`, `web/` |
 | `src/api/v1/` | the API plugins import |
 | `plugins/` | `things`, `runner`, `control`, `sign-in`, `harness`, `sessions`, `transcript`, `notes` (the model kind), `tools`, `environments` (machines), `providers` (models), `secrets`, `backup`, `layout`, `chrome`, `host-bridge`, `admin` (Super Admin), `coding` (the coding app); one line each in `../README.md` |
-| `test/`, `bench/` | the base's tests and harness; benches. A plugin's tests sit in its own `test/` |
+| `test/`, `bench/` | the base's tests, its harness, benches; a plugin's tests are in its `test/` |
 
 ### Chord: what to read for which question
 
