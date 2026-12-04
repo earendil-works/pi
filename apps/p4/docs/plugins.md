@@ -267,6 +267,9 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 ## 9. Footguns
 
+A reference can end between any two steps (unlinked, deleted, access withdrawn): every read and call can fail, so handle
+it per thing ([harness.md](harness.md#footguns) shows the wrong and right code).
+
 ```ts
 // A capped plain list: runs for every holder, hides row 1,001
 items: self.liveQuery(store.items.of, { thing }, { first: 1000 })
