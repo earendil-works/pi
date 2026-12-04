@@ -13,13 +13,10 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | `plugins/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
 | `src/api/v1/{held,route,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, sheets, history, menus, the phone form |
 
-- Imports: `/v1`, `/v1/web` and the host packages (React, React DOM, `@earendil-works/elanor-react`, Marked,
-  Elanor's Base UI parts), never in your `package.json`; icons from `/v1/web`. Never another plugin by path.
-- **The page's base is frozen**: `/v1/web` (tokens, contexts, registries, `useHeld`, the address, sheets, history)
-  and the things layer's page host and hooks. Build on them; a change to them is a question for Mario first
-  ([process.md](process.md)). Your plugin's own components, views and apps apply live.
-- A context or token several plugins share comes through `/v1/web`; one imported by path is another copy that
-  nothing provides.
+- Imports: [plugins.md](plugins.md) §1. A web facet also gets the host packages (React, React DOM,
+  `@earendil-works/elanor-react`, Marked, Elanor's Base UI parts) and its icons from `/v1/web`. A context or token
+  several plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
+- `/v1/web` and the things layer's page host are frozen ([process.md](process.md)); your own views apply live.
 - Texts come from `messages.ts` (`useMessages(messages).t`), never English in a view.
 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
@@ -44,6 +41,10 @@ const action = useAction();
 Call `action.run((ctx) => write.add({ text }, ctx))` from a handler, never during render; `action.error` is the
 refusal's text.
 
+`views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title`
+and `Icon` (`views: []`, `plugins/tools/web.tsx:11`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
+(`plugins/things/thing-page.ts:147-183`). Where the order ends at Settings: [apps.md](apps.md).
+
 ## Holds and follow sets
 
 - **One reference per object per page**: `useHeld(Type, params, { follow })`, shared by every component; the things
@@ -53,7 +54,8 @@ refusal's text.
   first answer carries it: `useThing(Kind, ws, id, { follow: ["list"] })`, `useWorkspace(ws, { follow:
   ["children"] })`, or `follow: ["list"]` on a view's registration (the view holds nothing itself). `"all"` names
   every one; plain members always come. Nothing derives a follow set.
-- A reference no component uses lingers 30 s (at most 32), still following: Back within that time sends nothing.
+- A reference no component uses lingers 30 s, at most 32 at once (`src/api/v1/held.ts:27-30`), still following:
+  Back within that time sends nothing.
 - A refused hold is reported once, never thrown: `useHeldOutcome` answers `refused`, the list hooks `failed`.
 - `useHeldAll(Type, params[])`: a changing list of objects, the same array while the references are the same.
 
@@ -65,18 +67,22 @@ linger 0.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
-- A hold whose params come from another answer is a wave later: hold side by side what needs no answer. The page host
-  holds `Locate` beside the address's own object (`Workspace`, or the `?view=` view's object with its `follow`).
+- A hold whose params come from another answer is a wave later: hold side by side what needs no answer.
+- **A thing's address names its view to open in one wave.** With `?view=<id>` the page host holds that view's object,
+  with its registered `follow`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to pick the view, then holds
+  it: two waves. A row that knows its view opens it with `openTarget(target, { kind: "view", view })` (What is here
+  does it through the internal `useOpenThing`, `plugins/things/use-view-order.ts:226-238`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on every open ([apps.md](apps.md)).
 - A page hold that walks levels (the anchored apps' reach) adds a wave per level: keep chains out of page holds.
 
 ## Lists on the page
 
-- **Whole lists** (`useThings`, `usePeople`, `useManagedThings`, `useDescendants`, `usePicker`; stated sizes) come
-  whole: no More, no count. Sort and filter on the page (`compareNames`, `matchesWords`).
-- **Paged lists** (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`
-  on the same object, so only new rows travel. Never chain pages, grow "the first n", or cap.
+The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On the page:
+
+- Whole lists (`useThings`, `usePeople`, `useManagedThings`, `useDescendants`, `usePicker`) are sorted and filtered
+  on the page (`compareNames`, `matchesWords`).
+- Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - A paged list is per screen: `screen` defaults to the history entry's key, so Back finds its ends. One that
   outlives navigation in an app names the app's screen (`useSelection(…, { under, screen: "coding.app" })`).
 
@@ -168,38 +174,16 @@ const sheet = useSheet();
 
 ## Browser tests
 
-They run with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; each case starts its own server and browser:
+The rules, the driver and a full example are [testing.md](testing.md) "UI tests" (wait on the effect, visibility not
+existence, exact history moves). What the page adds:
 
-```ts
-// plugins/chrome/test/top-bar-slot.test.ts:21-36 (chromePage wraps openPage and closes it)
-it("renders into the open View sheet on a phone, and goes with it", async () => {
-	await chromePage(
-		"anna",
-		async (page, { pi, A }) => {
-			await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
-			await page.browser.wait(`document.querySelector("[data-tabs]") !== null`);
-			assert.equal(await page.browser.evaluate(`${SLOT} === null`), true);
-			await page.browser.click("[data-view-button]");
-			await page.browser.wait(`${SLOT}?.closest("[data-view-sheet-tab]") !== null`);
-			await page.browser.back();
-			await page.browser.wait(`${SLOT} === null`);
-		},
-		{ viewport: PHONE },
-	);
-});
-```
-
-Your own start with `openPage({ plugins, as, viewport }, context)` (`/v1/testing`).
-
-- **Wait on the effect** (`browser.wait`, `until`): no sleep, deadline or frame count. `back()` returns before the
-  page moved: wait on the address or the element after it.
-- **Assert visibility**: an element exists on a blank page too. `browser.click` and `browser.settled` check it is
-  visible and on top; for an assertion, `checkVisibility()` or a hit test (`chrome/test/breadcrumb.test.ts:74-101`).
-  Never `element.click()` from `evaluate`.
-- **Pin exact history steps**: `browser.history()` (`index`, `urls`): a first sheet is one step, its close none
-  (`chrome/test/history-moves.test.ts`).
-- Both `PHONE` and `DESKTOP`; select by `data-*` attributes; switch between two sessions and check nothing leaks.
-- Running them and the mutation check: [testing.md](testing.md).
+- Every UI case at `PHONE` and `DESKTOP`; select by `data-*` attributes.
+- A sheet's moves, as `historyMoves` records them: its open `["pushState"]`, its close button `["traverseTo"]`, a pick
+  that navigates from it `["pushState", "replaceState"]`; the browser's Back records nothing
+  (`plugins/chrome/test/history-moves.test.ts:81-100`).
+- A first wave can't be counted from a plugin test today (the counter in `test/open-request-waves.test.ts` is local):
+  name the follow set on the registration, and open the thing at an address naming its view.
+- Switch between two sessions or targets and check nothing of the first shows on the second.
 
 ## Footguns
 
@@ -225,12 +209,7 @@ export function SessionView(props: WorkspaceViewProps) { return <SessionContents
 export function SessionView(props: WorkspaceViewProps) { return <SessionContents key={props.workspace} {...props} />; } // right
 ```
 
-**Writing before the hold is there.**
-
-```tsx
-markRead(marks!, session, at, ctx); // wrong: throws before MyMarks is held
-if (marks === undefined) { waiting.current = at; return; } // right: written once marks arrive
-```
+**Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
 
 **Moving the history yourself, or after the sheet closed.**
 
@@ -275,7 +254,7 @@ Paths under `apps/p4/` at origin/main.
 
 | What | Where |
 | --- | --- |
-| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `notes/notes-view.tsx:24-136` |
+| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `notes/notes-view.tsx:24-151` |
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:16-39`, `chrome/plugins-chip.tsx:25-31` |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:30` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-295` |
@@ -293,7 +272,7 @@ Paths under `apps/p4/` at origin/main.
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `coding/rail-tree.tsx:47-135` |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73`, `coding/rail-row.tsx:14-72` |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:52-75` |
-| Browser tests: a short flow; real visibility; exact history moves | `plugins/chrome/test/top-bar-slot.test.ts:1-55`, `chrome/test/breadcrumb.test.ts:74-101`, `chrome/test/history-moves.test.ts:21-79` |
+| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `chrome/test/history-moves.test.ts:81-100` |
 
 ## Don't copy
 
@@ -305,7 +284,6 @@ Paths under `apps/p4/` at origin/main.
 | A raw `href` on a Pi-route link | `chrome/plugins-chip.tsx:64` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path |
 | A placeholder contract to keep the hook order | `things/page-view.ts:145-153` | Split the component, or pass `undefined` params with the real contract |
 | A hard-coded bar height | `admin/admin.module.css:8` | Compute from tokens, as `coding/coding.module.css:8-13` does |
-| `press`: `element.click()` after a presence check | `admin/test/admin-page.ts:131-134` | No real input, no visibility check: a hidden button "works". Use `browser.click` |
 
 ## Where to read next
 
