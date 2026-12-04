@@ -266,7 +266,7 @@ describe("a new credential", () => {
 		);
 		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
 
-		await s.w.reload("@earendil-works/p4-providers", context);
+		s = await s.restart();
 		store = await s.host.get(ModelProviderStore, {}, context);
 		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
 		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);
@@ -306,7 +306,7 @@ describe("a new credential", () => {
 		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
 
-		await s.w.reload("@earendil-works/p4-providers", context);
+		s = await s.restart();
 		store = await s.host.get(ModelProviderStore, {}, context);
 		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
 		assert.equal(storedProvider(s.w, thing)?.revision, revision);

@@ -91,6 +91,8 @@ export type ProvidersServer = {
 	make(person: Person, workspace: string, kind: string, name?: string): Promise<string>;
 	/** An ordinary Thing in Pi, for store tests that don't need a sign-in or provider kind. */
 	thing(): Promise<string>;
+	/** Opens the same stores and file vault on a fresh server host. */
+	restart(): Promise<ProvidersServer>;
 	close(): Promise<void>;
 };
 
@@ -102,8 +104,16 @@ export async function providersServer(
 	providers: readonly TestProvider[] = [],
 	more: readonly PluginFacet<P4Principal>[] = [],
 ): Promise<ProvidersServer> {
-	// The vault's make can run as the world loads, before the world has returned its host.
 	const root = await mkdtemp(join(tmpdir(), "p4-providers-"));
+	return startProvidersServer(root, providers, more);
+}
+
+async function startProvidersServer(
+	root: string,
+	providers: readonly TestProvider[],
+	more: readonly PluginFacet<P4Principal>[],
+): Promise<ProvidersServer> {
+	// The vault's make can run as the world loads, before the world has returned its host.
 	const dataDir = join(root, "data");
 	let w: World | undefined;
 	const close = async () => {
@@ -136,7 +146,7 @@ export async function providersServer(
 		...more,
 	];
 	try {
-		await mkdir(dataDir, { mode: 0o700 });
+		await mkdir(dataDir, { mode: 0o700, recursive: true });
 		w = await world(context, facets, { at: join(dataDir, "store.sqlite") });
 		await w.host.root(
 			async (ctx) => {
@@ -210,6 +220,10 @@ export async function providersServer(
 			);
 		},
 		thing: () => things.make({ kind: Board.name, workspace: pi, name: "Secret Thing", input: {}, by: BY }, context),
+		restart: async () => {
+			await w.close(context);
+			return startProvidersServer(root, providers, more);
+		},
 		close,
 	};
 }

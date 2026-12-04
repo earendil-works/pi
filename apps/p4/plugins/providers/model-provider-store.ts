@@ -4,7 +4,7 @@
 //
 // A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads;
 // background settlement outlives the caller and store object so a rotation is not lost. Safe pending metadata lets a
-// restarted store finish a credential replacement that Secrets committed. The Secrets revision orders both credential
+// fresh server host finish a credential replacement that Secrets committed. The Secrets revision orders both credential
 // writes and the Provider metadata derived from them. A lease belongs to the server process and runs
 // out only with its refresh: a refresh still running (its
 // provider may ignore the abort pi-ai gives it) never has its refresh token sent a second time; a request waiting for it gives
@@ -21,6 +21,7 @@ import {
 	type Context,
 	type Credential,
 	type CredentialStore,
+	defineDocument,
 	defineTable,
 	eq,
 	type FacetHost,
@@ -31,6 +32,7 @@ import {
 	json,
 	type Model,
 	nul,
+	obj,
 	type P4Principal,
 	PluginError,
 	type Provider,
@@ -95,6 +97,15 @@ const PendingCredentials = defineTable("providers.pending-credentials", {
 	key: ["thing"],
 });
 
+/** Records which server host finished startup recovery before accepting credential writes. */
+const CredentialRecovery = defineDocument("providers.credential-recovery", {
+	schema: obj({ incarnation: str() }),
+	version: 1,
+	initial: () => ({ incarnation: "" }),
+	persist: true,
+	checkpointWhen: () => true,
+});
+
 /**
  * No ambient credentials: a model provider resolves only what it stored, never the server's environment variables or
  * files (the Pi's own keys become model providers of their own).
@@ -133,6 +144,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const rows = self.table(Rows);
 			const device = self.table(Device);
 			const pendingCredentials = self.table(PendingCredentials);
+			const recovery = self.document(CredentialRecovery);
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
 			const secrets = self.get(Secrets, {});
@@ -434,6 +446,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			};
 			self.open(
 				async (ctx) => {
+					// A reload keeps the host and its background writes alive. Only a new host can assume
+					// that no writer from the previous host can still commit.
+					const { incarnation } = runtime.value.host;
+					if (recovery.value.incarnation === incarnation) return;
 					for (;;) {
 						const prepared = await self.tx(async (tx): Promise<PendingCredential | null> => {
 							const pending = query(PendingCredentials).orderBy((row) => row.thing, "asc");
@@ -448,7 +464,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							}
 							return null;
 						}, ctx);
-						if (prepared === null) return;
+						if (prepared === null) break;
 						const row = await read(prepared.thing, ctx);
 						if (row === undefined || row.revision !== prepared.expectedRevision) {
 							await cancelCredential(prepared, ctx);
@@ -466,6 +482,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						}
 						await settleCredential({ ...prepared, revision }, ctx);
 					}
+					await recovery.change((draft) => {
+						draft.incarnation = incarnation;
+					}, ctx);
 				},
 				() => {},
 			);

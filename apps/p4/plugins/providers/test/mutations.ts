@@ -23,6 +23,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/model-provider.test.ts`],
 	},
 	{
+		rule: "reload keeps a live credential preparation",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (recovery.value.incarnation === incarnation) return;",
+		replace: "",
+		tests: [`${P}/test/reload.test.ts`],
+		fails: "reload discarded the live credential preparation",
+	},
+	{
+		rule: "the recovery checkpoint survives reopening the store",
+		file: `${P}/model-provider-store.ts`,
+		find: "\tpersist: true,\n\tcheckpointWhen: () => true,",
+		replace: "",
+		tests: [`${P}/test/reload.test.ts`],
+		fails: "reopening discarded the live credential preparation",
+	},
+	{
 		rule: "a failed refresh refuses at once for a while",
 		file: `${P}/model-provider-store.ts`,
 		find: "return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;",
