@@ -52,13 +52,15 @@ First match (`pickApp`):
 /w/<pi>/<coding>/<project>/<deploy-fix>/settings                      the base's Settings face: never an app
 ```
 
-The page host writes its pick into the address in place (no history step), so every copied link names its screen.
-Inert rows count: Kim, a guest of Deploy fix only, gets the coding app rooted at Coding, which she can't read. While
-the next address loads, the app drawn last stays mounted, so its frame survives every move inside it.
+The page host writes its pick into the address in place (no history step). Inert rows count: Kim, a guest of Deploy
+fix only, gets the coding app rooted at Coding. While the next address loads, the app drawn last stays mounted, so its
+frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the
-first global app by plugin name (`pickHomeApp`). Super Admin is the one built-in global app, so it is home until an
-owner picks another with "Use as home for everyone" in the switcher.
+first global app by plugin name (`pickHomeApp`). A fresh Pi's default is the home plugin's global app `home.app`: its
+server calls `Things.offerDefaultApp({ app })` at start, which sets the default only while none is set, so an owner's
+choice ("Use as home for everyone" in the switcher) is never replaced. It draws every app the reader reaches as tiles
+(`AppTiles`, `/v1/web`: the switcher's entries); at home the switcher and the tiles leave out the app home draws.
 
 ## Rules
 
@@ -66,20 +68,19 @@ owner picks another with "Use as home for everyone" in the switcher.
   by the order (`useViewOrder(target, { where: "tab" })`), hosted with `HostedView` and `route.inner`. Where the order
   ends at Settings (a kind with no view), the app renders `<Settings target />` in its main area (a test finds it
   by `[data-things-settings="thing"]`). The base's full-page Settings face is never inside an app.
-- **The frame holds the persistent chrome.** What stays on screen across the app's navigations (a rail, a drawer,
-  header data) is held by the app's root component with the ordinary hooks and passed down by context; the component
-  that draws it only renders.
+- **The frame holds the persistent chrome** (a rail, a drawer, header data): the app's root component holds it with
+  the ordinary hooks and passes it down by context; the component that draws it only renders.
 - **The app owns its piece, never the address.** It declares a `RouteShape`, reads `route.value`, moves with
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
 - **Navigate by path, keep the app** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)).
   A link names the app: `targetPath(ids, target, { kind: "app", app })`. `openTarget` keeps `?app=` while `keepsApp`
-  holds (the target's path still has the root kind; a global app always).
+  holds (the path still has the root kind; a global app always).
 - **Gears open the app's settings screen.** A workspace's gear is `route.go("settings")`; the screen's "All settings"
   and a hosted thing's gear open the Settings face with `openTarget(target, { kind: "settings" })`, leaving the app.
-- **Workspaces an app needs come from a starter pass:** `coding/starter.ts` makes a Pi's Coding once (no record and
-  `Things.hasWorkspaceOfKind` false), then writes the record in every case, so a removed Coding never returns.
+- **Workspaces an app needs come from a starter pass:** `coding/starter.ts` makes a Pi's Coding once and records it,
+  so a removed Coding never returns.
 - **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens.
 - **No app inside a tab.** A Super Admin tab shows the target's own view. Where an app would draw the target's full
@@ -124,9 +125,8 @@ One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports
   rail level once opened keeps following while the frame holds it, so it reopens at once.
 - **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { under: root, screen: "coding.app"
   })` is one list for the app's life; without `screen` it belongs to the history entry.
-- Rows memoized by their row object, so a session's report re-renders its row and level only.
-- **An anchored app costs every page.** The chrome's `AppReach` page hold walks the reader's places for the switcher (a
-  `Workspace` hold per inert level, `Locate` and `DescendantsList` per place), adding a request wave to a reload
+- **An anchored app costs every page.** The chrome's `AppReach` page hold walks the reader's places for the switcher,
+  adding a request wave to a reload
   ([ERNDL-1510 The switcher's app reach adds a request wave to every reload once an anchored app is installed](https://linear.app/earendil/issue/ERNDL-1510)).
   Page-wide holds belong in the first wave.
 
