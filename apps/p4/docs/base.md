@@ -4,9 +4,8 @@ The base is `apps/p4/src/`: what must exist before plugins load, nothing more. E
 built-in ones too: `runner` (how workers run), `control` (`stop`, `apply`, the owner's plugins view), `things`,
 `sign-in`, `sessions`, `harness`, `chrome`, `layout`.
 
-**The base, the API (`src/api/v1/`), its registries and runtimes are frozen.** This doc is the stable reference:
-how they work, what a plugin may rely on, and where to read when debugging. A change to them, a missing export
-included, is a question for Mario first (`process.md`).
+This doc is the reference for how the base, the API (`src/api/v1/`), its registries and runtimes work, what a
+plugin may rely on, and where to read when debugging.
 
 ## What runs where
 
@@ -18,7 +17,7 @@ pages, clients    reach everything through the server (WebSocket /chord, a sign-
 session workers   one process per session, host Session({ id }): its own lock, store and worker facets
 ```
 
-Beside them: the **supervisor** (restarts a crashed background server, 1 s doubled per crash in a row), the
+Beside them: the **supervisor** (restarts a crashed background server, 1 s doubled per crash in a row, at most 30 s: `src/supervisor.ts:21`), the
 **`p4` command**, and **code-mode threads** inside a worker.
 
 | `src/` | What |
@@ -34,8 +33,8 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `api/v1/`, `web/` | the API (below); the page base ([page.md](page.md)): one slot, `PageRoot`, the chrome fills |
 
 **Principals are identity only:** `{ kind: "person", id, name, signIn? }`, `{ kind: "worker", session }`,
-`{ kind: "server" }`. Every host keys principals by `callerKey` (`person:<id>`): a person's phone and laptop are one
-caller. What someone may do, being the owner included, is data admissions read. The route to workers (`admitRoute`)
+`{ kind: "server" }`. Every host keys principals by `callerKey` (`person:<id>`), the one writer of that text: a
+person's phone and laptop are one caller. What someone may do, being the owner included, is data admissions read. The route to workers (`admitRoute`)
 lets the server in, never a worker, and a person while their answer on `SessionAgent` (declared by the base, served
 by the sessions plugin) is not `null`, followed live.
 
@@ -49,7 +48,7 @@ by the sessions plugin) is not `null`, followed live.
   travels. POSIX only.
 - **Taking a socket** renames it into place under Chord's `processLock` guard: two starters after a crash cannot
   both win.
-- **`p4 stop`** asks `stop`; past `--wait` (10 s) it kills the server, supervisor and workers still running.
+- **`p4 stop`** asks `stop`; past `--wait` (10 s, `src/bin.ts:69`) it kills the server, supervisor and workers still running.
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `logs/server.log` for a background server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
 
@@ -78,12 +77,12 @@ contribute(host, "control.stop", (self) => {
   `WorkerRunnerWraps` composed over it in plugin order. The route, the status's pids (`p4 stop`), the apply's workers
   step and `testServer.workers` all ask it (`ServerRuntime.runner`).
 - **`LocalRunner`** forks one process per session (`<data directory>/workers/<id>`), one operation at a time per
-  session, and kills a start not ready in 60 s. A crash fails the session until `retry` or an apply; a stop suspends
+  session, and kills a start not ready in 60 s (`START_MS`, `local-runner.ts:48`). A crash fails the session until `retry` or an apply; a stop suspends
   it until `retry`.
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
-  `api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s.
-- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min; 300 ms under `testServer`) with no
+  `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts:27`).
+- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:140`; 300 ms under `testServer`) with no
   references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the `atEnd` steps, then
   closes; an ending worker takes no reload.
 - **The exit counts** once its link closed and the commits its calls queued settled. Runners report each worker's
@@ -116,18 +115,19 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, icons, the things page side, chrome and layout |
 | `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `openPage`, `Browser`, `testModelProvider` |
 
-- **Imports:** a plugin imports p4 only through these and its kind's host packages (`KINDS`); never Chord, another
-  plugin's path or `import()`. Each process hands in its own instances (`SERVER_MODULES` in `server.ts`,
-  `WORKER_MODULES` in `worker.ts`).
+- **Instances:** each process hands plugins its own copy of these modules (`SERVER_MODULES` in `server.ts`,
+  `WORKER_MODULES` in `worker.ts`); the import rules are [plugins.md](plugins.md) §1.
 - **Pinned:** `test/entry-points.test.ts` pins every runtime name, `test/bases.test.ts` each base's files,
   `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`).
-- **Not exported:** `withoutAbortSignal`, `pluginFile`; no `terminal` facet kind.
+- **Not exported:** `withoutAbortSignal` (work that outlives its caller runs under its object's own context, as
+  `self.onLive`'s) and `pluginFile`; no `terminal` facet kind.
 
 ## The test harness
 
 Plugins test with `/v1/testing`: `testPlugin` (one facet beside the base's facet, whose `ServerRuntime` doesn't
 listen, start workers or apply) and `testServer` (the real server, workers as processes); see
-[testing.md](testing.md). The base's own tests in `test/` add:
+[testing.md](testing.md). A folder of `apps/p4/plugins/` is built in (`PLUGINS`, `src/install.ts`): `testServer`
+loads it already, so its `plugins` option names only plugins outside that root (a built-in passed there is a duplicate: `plugin "…" is in … already`). The base's own tests in `test/` add:
 
 | Tool | For |
 | --- | --- |
@@ -160,12 +160,13 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 ## Latency and cost
 
 - **The store is synchronous SQLite:** a query blocks its process's event loop.
-- **Worker memory: 55 MiB budget** (testing.md): the V8 flags in `install.ts`, no server modules, one image
-  processor collected after each burst.
+- **Worker memory:** the budget is [testing.md](testing.md)'s; the base serves it with the V8 flags in `install.ts`
+  and no server modules in a worker.
 - **Lazy:** the page base builds at the first page request or apply, base records at the first apply. A server
   nobody applies on pays nothing for them.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
-  starts warm. Importing `/v1/server` costs 350 to 500 ms: the runner's stand-in worker imports `api/v1/control.ts`.
+  starts warm. Importing `/v1/server` costs 350 to 500 ms per start, so the runner's stand-in worker imports
+  `src/api/v1/control.ts` alone (`plugins/runner/test/stand-in.ts:14`).
 - **The composed runner** is recomposed only when the runner or a wrap changes.
 
 ## Footguns
@@ -245,18 +246,16 @@ At origin/main, under `apps/p4/`:
   `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-agent.ts`, `check-value.ts`,
   `chord-scope.ts`.
 - The server's start: `src/server.ts:276-300` (the route), `:324-348` (`ServerRuntime`), `:349-360` (core facets).
-- Tests: `test/until.ts`; `src/api/v1/testing.ts:86-138` (`testPlugin`), `:328-444` (`testServer`).
+- Tests: `test/until.ts`; `src/api/v1/testing.ts:86-138` (`testPlugin`), `:257-444` (`testServer`).
 
 ## Don't copy
 
 - `src/api/v1/testing.ts:167-230` and `test/topology.ts:145-194` build the runtime values `src/server.ts` and
   `src/worker.ts` build: the same lines three times.
-- `test/topology.ts:47`: a fixed `readyTimeout` (5000), a deadline against the no-deadline rule.
 - `src/route-recovery.ts:28-35`: five booleans where a tagged state belongs.
 - `src/server.ts` `startServer` (230 lines): a map of the start, not a model of function size.
 - `src/api/v1/providers.ts`: the one sanctioned dynamic import (memory, measured). `with-ticks.ts`: use it, don't copy
   its types.
-- D-numbers in comments (`src/install.ts`, `bin.ts`, `local-socket.ts`): never add one; write the reason.
 
 ## Planned
 
