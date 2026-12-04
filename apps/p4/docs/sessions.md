@@ -153,13 +153,15 @@ const above = useLive(
 	useHeld(Workspace, parent === undefined ? undefined : { workspace: parent }, { follow: ["children"] }),
 );
 const row = useWatch(above?.children)?.rows.find((child) => child.id === session); // children: a whole list
-// undefined: loading, or no mark stored
-const mark = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
+const value = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
+// no row yet: still loading; then the mark, or "none" (never marked: not unread)
+const mark = row === undefined ? "loading" : typeof value === "number" ? value : "none";
 ```
 
-Entries since the mark: take it once when the session opens (reading raises it), then the answers whose `timestamp` is
-above it, paging earlier (`entries`, or `ConversationTranscript.loadEarlier`) until one is not. `<Transcript>` takes no
-cutoff: such a view is built on the feed, or is a change to the transcript plugin (`Conversation` -> `committedRows`
+Entries since the mark: take it once, when it is no longer `"loading"` (reading raises it later). They are a suffix of
+the conversation: every entry after the newest answer whose `timestamp` is at or below the mark, inputs, tool results
+and other untimed entries included; page earlier (`entries`, or `ConversationTranscript.loadEarlier`) until that answer
+or the start. `"none"` has no such answer. `<Transcript>` takes no cutoff: such a view is built on the feed, or is a change to the transcript plugin (`Conversation` -> `committedRows`
 in `transcript-view.tsx`).
 
 **Writing it:** only what shows a session marks it. The transcript reports the newest answer on screen (`onShown`);
