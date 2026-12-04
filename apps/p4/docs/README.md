@@ -122,6 +122,14 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Chord:** design §3 (hosts, links, routes), §6 "Admission", §16, §17, §21, §23.
 - **Skip:** `things.md`, `page.md`, `apps.md`, `sessions.md`.
 
+### Performance work: measuring, profiling, cutting cost
+- **Docs:** core, `performance.md`; `page.md` for the page's cost, `things.md` for the World's; about 21k.
+- **Source:** `bench/skeleton.ts`, `bench/support/result.ts`, `bench/support/memory.ts`, `bench/compare/`; counted work
+  in `plugins/things/test/admission.test.ts`; the page's waves in `test/open-request-waves.test.ts`
+  (`performance.md` "Reference code").
+- **Chord:** design §29, §30; `src/remote/provider.ts` (the flow window).
+- **Skip:** `apps.md`, `sessions.md`; Durable.
+
 ### Reviewing an item
 The task's path above, `process.md` "Review", the issue, the diff; the area doc's "Don't copy" list.
 
@@ -133,7 +141,8 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.2k | the map; the process; one name per thing |
 | `plugins.md` | 5.8k | plugins and kinds; the shared rules |
-| `testing.md` | 6.2k | tests; "Performance and benches" (0.8k of it) for performance work only |
+| `testing.md` | 5.5k | tests |
+| `performance.md` | 4.7k | benches, profiles, counters, the worker budget, cost rules |
 | `things.md` | 5.7k | the things layer |
 | `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 4.9k | the agent's worker side |
