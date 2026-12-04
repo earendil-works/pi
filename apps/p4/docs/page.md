@@ -168,7 +168,7 @@ const sheet = useSheet();
 - Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up
   the path, keeps an app where that app draws the target, and inside a host (a Super Admin tab) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
-  no lookup (the coding rail's rows).
+  no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
 
@@ -183,7 +183,8 @@ existence, exact history moves). What the page adds:
   (`plugins/chrome/test/history-moves.test.ts:81-100`).
 - A first wave can't be counted from a plugin test today (the counter in `test/open-request-waves.test.ts` is local):
   name the follow set on the registration, and open the thing at an address naming its view.
-- Switch between two sessions or targets and check nothing of the first shows on the second.
+- Switch between two sessions or targets in one document and check nothing of the first shows on the second. A
+  missing `key` shows only on A → B → A (a session the page still holds); the case to copy: [testing.md](testing.md).
 
 ## Footguns
 
@@ -270,7 +271,7 @@ Paths under `apps/p4/` at origin/main.
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:11-18`, `chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `layout/tree.ts`, `layout/grid-store.ts` |
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `coding/rail-tree.tsx:47-135` |
-| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73`, `coding/rail-row.tsx:14-72` |
+| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73` |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:52-75` |
 | Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `chrome/test/history-moves.test.ts:81-100` |
 
@@ -281,7 +282,7 @@ Paths under `apps/p4/` at origin/main.
 | `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `chrome/me-page.tsx:36`, `chrome/switcher.ts:212`, `admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `coding/session-frame.tsx:35` does |
 | Another plugin's internals imported by path | `coding/new-project.tsx:11` (`../things/dialog.ts`), `coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
 | A second copy of `useDialog` in the repo | `admin/admin-actions.tsx:464-475` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `chrome/plugins-chip.tsx:64` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path |
+| A raw `href` on a Pi-route link | `chrome/plugins-chip.tsx:64`, `coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `chrome/workspace-switcher.tsx:99-115` |
 | A placeholder contract to keep the hook order | `things/page-view.ts:145-153` | Split the component, or pass `undefined` params with the real contract |
 | A hard-coded bar height | `admin/admin.module.css:8` | Compute from tokens, as `coding/coding.module.css:8-13` does |
 
