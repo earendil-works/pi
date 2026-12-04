@@ -6,31 +6,3 @@
 	align-items: flex-start;
 	min-inline-size: 0;
 }
-
-/*
- * A message's pictures, above its text in its bubble: each whole (never cropped) and never larger than it is, with a
- * bubble's smaller corners. One alone is up to a third of the screen high and as wide as the bubble; several are a
- * row of the same height (a small one stays its own size) that wraps, so a panorama and a portrait sit side by side
- * at their own shapes, and the row stays a few lines of text high.
- */
-.pictures {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	align-items: flex-end;
-	min-inline-size: 0;
-}
-
-.picture {
-	display: block;
-	inline-size: auto;
-	max-inline-size: 100%;
-	block-size: auto;
-	max-block-size: 33vh;
-	border-radius: var(--semantic-dimension-radius-medium);
-	object-fit: contain;
-}
-
-.pictures[data-several] > .picture {
-	max-block-size: 8rem;
-}
