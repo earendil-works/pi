@@ -40,7 +40,8 @@ p2's code is never copied. Paths are under `apps/p4/` unless they start with `pa
 ## Tasks
 
 Each task names its docs (with the total), recipes (by heading), target-api sections, model source, Chord and
-Durable parts, and what to skip. The area doc's "Reference code" gives the source's line ranges, its "Don't copy" what
+Durable parts, and what to skip. The docs come first; target-api, Chord and Durable are looked up where a doc leaves a
+question open. The area doc's "Reference code" gives the source's line ranges, its "Don't copy" what
 not to copy; history in file headers (issue keys, decision numbers) is never copied (`plugins.md` §7).
 
 ### A kind: a thing with a store and ticks
@@ -74,7 +75,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 ### A harness part: tools, prompt sections, hooks
 - **Docs:** core, `harness.md`; about 22k.
 - **Recipes:** "The agent" (all three); "I want to test an agent tool".
-- **target-api:** §6 with "Code mode".
+- **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
 - **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; `plugins/harness/compose.ts`, `again-when.ts`,
   `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
