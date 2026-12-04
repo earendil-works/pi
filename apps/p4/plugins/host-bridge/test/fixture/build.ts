@@ -13,7 +13,7 @@ import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
-import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES } from "./conformance.ts";
+import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from "./conformance.ts";
 
 /** This folder. */
 const HERE = fileURLToPath(new URL("./", import.meta.url));
@@ -68,6 +68,7 @@ function conformance(): string {
 		pageMessages: PAGE_MESSAGES,
 		routeKeys: ROUTE_KEYS,
 		traces: TRACES,
+		windowTraces: WINDOW_TRACES,
 	};
 	// ASCII only: a character past it written as itself (DEL among them) reached the file as U+FFFD through the
 	// formatter (ERNDL-1199's report), and every host reads `\u` escapes alike. By UTF-16 unit, so a supplementary

@@ -17,8 +17,9 @@ import { num, checkValue as pageCheck } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, Browser } from "@earendil-works/p4/v1/testing";
 import { isRouteKey, readHostMessage, readPageMessage } from "../bridge.ts";
 import { fixtureFiles } from "./fixture/build.ts";
-import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES } from "./fixture/conformance.ts";
+import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from "./fixture/conformance.ts";
 import { ReferenceHost } from "./fixture/reference-host.ts";
+import { ReferenceWindow } from "./fixture/reference-window.ts";
 import { checkValue as standInCheck } from "./fixture/shim-v1.ts";
 
 /** The fixture's folder. */
@@ -41,6 +42,7 @@ describe("the shared fixture", () => {
 			pageMessages: PAGE_MESSAGES,
 			routeKeys: ROUTE_KEYS,
 			traces: TRACES,
+			windowTraces: WINDOW_TRACES,
 		});
 	});
 });
@@ -86,6 +88,17 @@ describe("the conformance cases", () => {
 				const at = `${trace.name}, step ${index + 1}`;
 				assert.deepEqual(host.take(step.event), step.sends, at);
 				assert.equal(host.covered, step.covered, at);
+			});
+		}
+	});
+
+	it("are window traces the reference window follows, step by step", () => {
+		for (const trace of WINDOW_TRACES) {
+			const window = new ReferenceWindow(trace.route);
+			trace.steps.forEach((step, index) => {
+				const at = `${trace.name}, step ${index + 1}`;
+				assert.deepEqual(window.take(step.event), step.effects, at);
+				assert.deepEqual(window.view(), step.view, at);
 			});
 		}
 	});
