@@ -89,23 +89,25 @@ choice ("Use as home for everyone" in the switcher) is never replaced. It draws 
 
 ### The switcher
 
-It lists Home; Pi for a reader present there; each anchored app's roots under the app's title, named by workspace; the
-global apps under "Apps". Groups with a root on the current path come first, then the global apps, then the rest. Each
-entry links to its real destination: the current path with `?app=` (a global app, the nearest root), an outer root's
-address, or for a root the reader holds inert, the reader's own place below it (Kim's "Coding" opens her session).
+Home, then the apps (`switcher.ts`). An anchored app reaching two or more workspaces of its root kind gets a group
+under its title, an entry per workspace; one reaching exactly one is an entry under "Apps", named by the app. Order:
+groups with a root on the current path, Apps (one-place apps on the path, global apps, other one-place apps), other
+groups. Entries link to their real destination; for a root the reader holds inert, the reader's own place below it.
+At the bottom, for a reader present at Pi, "Pi settings" (`/w/<pi>/settings`) and an owner's "Use as home for
+everyone".
 
-Test hooks, the same in both forms: desktop `[data-switcher]` opens `[data-switcher-popup]`; phone `[data-place]` opens
-`[data-places-sheet]`. Entries: `[data-switcher-home]`, `[data-switcher-pi]`, `[data-switcher-app="<app>"]`, an
-anchored app's root `[data-switcher-root="<workspace>"]`, `[data-switcher-set-home]`
-(`chrome/test/workspace-switcher.test.ts`, `page-sheets.test.ts`).
+Test hooks, desktop and phone alike: `[data-switcher]` opens `[data-switcher-popup]`, or on a phone `[data-place]`
+opens `[data-places-sheet]`; groups `[data-switcher-group="group:apps"]` or `"group:<app>"`; entries
+`[data-switcher-home]`, `[data-switcher-app="<app>"]`, `[data-switcher-root="<workspace>"]`, `[data-switcher-pi]`,
+`[data-switcher-set-home]` (`chrome/test/workspace-switcher.test.ts`).
 
 ### An anchored app with no root
 
-Named where no workspace of its root kind is on the path (`/?app=reading.app`), the app gets `root: null`. The coding
-app shows an empty state. To list the roots the reader reaches instead, walk as the switcher does: Pi's `children`
-(`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked the same way; below
-each row the reader is present in, `useDescendants(row.id, { kinds: [Root] })` (it admits only readers present
-there). Model: `chrome/app-reach.tsx:28-109`. Pi's `children` alone miss roots below a reader's places.
+Named where no workspace of its root kind is on the path (`/?app=reading.app`), the app gets `root: null`. To list
+the roots the reader reaches, walk as the switcher does: Pi's `children` (`useWorkspace(undefined, { follow:
+["children"] })`); an inert row is a level on the way, walked the same way; below each row the reader is present in,
+`useDescendants(row.id, { kinds: [Root] })` (it admits only readers present there). Model:
+`chrome/app-reach.tsx:28-109`. Pi's `children` alone miss roots below a reader's places.
 
 ### Settings screens
 
