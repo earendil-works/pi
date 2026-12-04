@@ -440,19 +440,25 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
   useEffect(() => {
     if (grid !== stored) setStored(grid);
   }, [grid, stored, setStored]);
-  // The grid changes made before the next render compose: each starts from the one before (two tabs' faces resolved
-  // in one commit both stay). A render sets it to what the store and the address say then.
-  const current = useRef(grid);
-  current.current = grid;
+  // What the actions read: the latest focus, route and store, set by each render. The grid changes made before the
+  // next render compose: each starts from the one before (two tabs' faces resolved in one commit both stay).
+  const latest = useRef({ grid, focused, route, setStored });
+  latest.current = { grid, focused, route, setStored };
+  const [act] = useState(() => tabActions(latest));   // one object for the app's life
+  return { grid, focused, act };
+}
+
+function tabActions(latest: Latest): TabActions {
   const write = (change: (grid: AdminGrid) => AdminGrid) => {
-    const next = change(current.current);
-    current.current = next;
-    setStored(next);
+    const next = change(latest.current.grid);
+    latest.current.grid = next;
+    latest.current.setStored(next);
   };
   // ...
   return {
     // ...
-    pieceOf: (key) => (piece, how) => {
+    piece: (key, piece, how) => {
+      const { grid, focused, route } = latest.current;
       const tab = tabOf(key);
       const state = grid.tabs[key];
       if (tab === undefined || state === undefined) return;
@@ -465,6 +471,29 @@ export function useAdminTabs(gridKey: string, route: ViewRoute<AdminPiece>): Adm
     // ...
   };
 }
+
+/** A tab's content inside `host`, its piece's changes to `act`. */
+const TabContent = memo(
+  function TabContent({ tabKey, face, piece, act, host }: TabPart & {
+    readonly piece: readonly string[];
+    readonly host: ViewHost;
+  }) {
+    const tab = useTabOf(tabKey);
+    const onPiece = useCallback<OnPiece>((next, how) => act.piece(tabKey, next, how), [act, tabKey]);
+    return (
+      <ViewHostProvider value={host}>
+        <TabBody tab={tab} face={face} piece={piece} onPiece={onPiece} />
+      </ViewHostProvider>
+    );
+  },
+  // The same key, actions and host, the face and piece by value (each render makes new ones).
+  (a, b) =>
+    a.tabKey === b.tabKey &&
+    a.act === b.act &&
+    a.host === b.host &&
+    sameFace(a.face, b.face) &&
+    samePiece(a.piece, b.piece),
+);
 
 /** A target's tab body: "Not available" for a target this reader may not open, naming nothing. */
 function TargetBody({ target, face, piece, onPiece }: {
@@ -482,6 +511,9 @@ function TargetBody({ target, face, piece, onPiece }: {
   return <HostedView target={target} view={pick.shown.entry.view} piece={piece} onPiece={onPiece} />;
 }
 ```
+
+The actions are one object for the app's life, and Super Admin's view host is memoized over them, so a tab's content
+gets the same props until its own key, face or piece changes: opening, focusing or closing another tab skips it.
 
 Beside each tab a small component, `TabFacts`, reports the tab's title (its target's name from `usePathRows`; "Not
 available" while the same `useViewOrder` denies the tab, so a denied tab's chip and close label name nothing) and

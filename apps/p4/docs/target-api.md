@@ -3649,7 +3649,8 @@ view in a tab keeps its own grid, the outer grid never absorbs a hosted view's p
 grid (drop targets are scoped to their layout). A pane has a header row (`Pane.header`); tabs close by ×, middle click
 or a menu (Close others, to the right, all); an overflowing tab bar shows "+n"; a host may accept drops from outside
 (`onExternalDrop`, a typed payload: Super Admin's tree nodes). On a phone a swipe acts on the innermost grid under the
-finger only.
+finger only. A group shows its active pane only (another tab mounts when chosen); a pane whose group moves in the tree
+(the other side of its split closed, a split made around it) stays mounted, its view's state kept.
 
 A grid's layout is the person's, per device and host: Super Admin's per workspace it is opened on (home its own), a
 session's per session, in page state and one browser-storage record per grid (`p4.grid.<person>.<key>`,
@@ -3717,7 +3718,8 @@ and the focus's tab (its key written into the address in place, its face resolve
   target (the page host's own pick for its full page, the nearest app anchored on its path: that page in that app, a
   push, so Back returns to the tab); on a phone they are the View sheet's "This tab", shown only with something to
   offer. A new tab opens in the first group. Opening, focusing or closing one tab renders the tab bar and that tab
-  only, never another tab's contents (each tab's parts render again only for their own key, face or piece). A
+  only, never another tab's contents (a tab's content renders again only for its own key, face or piece, and a tab
+  whose group moves in the tree, the other side of its split closed, stays mounted). A
   workspace's tab opens by the order inside a tab, a thing's by the thing order above (a kind with no view: its
   interface's views, else Settings), a person's or group's its view, a bare row Who may only; no app is ever applied
   inside a tab (apps inside tabs: [ERNDL-1508](https://linear.app/earendil/issue/ERNDL-1508), planned). Super Admin
@@ -3900,7 +3902,8 @@ views above.
   out). Each button, sheet entry and Sign out is a touch target of 48 px (Elanor's x-large size; at least 44 px). The
   sheets are `useSheet`'s, so Back closes them first; phone Back is the browser's history. A View sheet asked for closes
   through `useSheet` (as the last sheet open, leaving the stack's entry) when the page's view changes in place (the app
-  it showed uninstalled), open or still opening: what it offered was that view's.
+  it showed uninstalled) or nothing is left to offer in it (no "This tab", no View menu: a Super Admin tab's only
+  Open in app gone with its app), open or still opening: what it offered was that view's.
 
 ---
 

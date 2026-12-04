@@ -30,6 +30,22 @@ async function storeGrid(page: OpenedPage, anna: string, grid: object): Promise<
 	);
 }
 
+/** Family's tab (`a`) in one group and Coding's (`b`) in the other, beside each other, each with `state`. */
+function sideBySide(a: string, b: string, state: object): object {
+	return {
+		tree: {
+			kind: "split",
+			direction: "row",
+			children: [
+				{ kind: "group", id: "g1", tabs: [a], active: a },
+				{ kind: "group", id: "g2", tabs: [b], active: b },
+			],
+			sizes: [0.5, 0.5],
+		},
+		tabs: { [a]: state, [b]: state },
+	};
+}
+
 /** Waits until every tab is named (no "Loading" chip) and the page has painted. */
 async function settled(page: OpenedPage): Promise<void> {
 	await page.browser.wait(
@@ -54,18 +70,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 				const coding = `w.${world.coding}`;
 				const recipes = `t.${world.pi}.${world.recipes}`;
 				// Family's tab in one group, Coding's in the other, both on the probe's view.
-				await storeGrid(page, world.person.anna, {
-					tree: {
-						kind: "split",
-						direction: "row",
-						children: [
-							{ kind: "group", id: "g1", tabs: [family], active: family },
-							{ kind: "group", id: "g2", tabs: [coding], active: coding },
-						],
-						sizes: [0.5, 0.5],
-					},
-					tabs: { [family]: ON_PROBE, [coding]: ON_PROBE },
-				});
+				await storeGrid(page, world.person.anna, sideBySide(family, coding, ON_PROBE));
 				await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
 				await shows(page, `[data-render-probe='${world.family}']`);
 				await shows(page, `[data-render-probe='${world.coding}']`);
@@ -121,4 +126,68 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			await at(page, `/-/${family}~v.${PROBE}?app=admin.app`);
 		});
 	});
+	it("keeps a tab mounted when the other side of its split closes (desktop)", { timeout: CASE_MS }, async () => {
+		// Astra, ERNDL-1509 review, must 1: the split collapsing to Family's group remounted Family's view.
+		await adminPage("anna", { viewport: DESKTOP, plugins: ["test/plugins/render-probe"] }, async (page, world) => {
+			const family = `w.${world.family}`;
+			const coding = `w.${world.coding}`;
+			const probe = `[data-render-probe='${world.family}']`;
+			await storeGrid(page, world.person.anna, sideBySide(family, coding, ON_PROBE));
+			await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
+			await shows(page, probe);
+			await shows(page, `[data-render-probe='${world.coding}']`);
+			await settled(page);
+			const before = await renders(page, world.family);
+			await page.browser.evaluate(`window.familyNode = document.querySelector("${probe}"); true`);
+			await press(page, `[data-pane-close='${coding}']`);
+			await page.browser.wait(`document.querySelector("[data-pane-group='g2']") === null`);
+			await settled(page);
+			assert.equal(
+				await page.browser.evaluate(`window.familyNode === document.querySelector("${probe}")`),
+				true,
+				"Family's view was mounted again when Coding's group closed",
+			);
+			assert.equal(await renders(page, world.family), before, "Family's tab rendered for Coding's close");
+		});
+	});
+
+	it("shows a tab's new piece when its view changes it (desktop)", { timeout: CASE_MS }, async () => {
+		// Astra, ERNDL-1509 review, must 4: a skip must never keep the old piece on screen.
+		await adminPage("anna", { viewport: DESKTOP, plugins: ["test/plugins/test-app"] }, async (page, world) => {
+			const items = `[data-items='${world.family}']`;
+			const tab = `/-/w.${world.family}~v.test-app.items`;
+			await page.open(`${tab}/p1?app=admin.app`);
+			await shows(page, `${items}[data-focused='p1']`);
+			await page.browser.click(`${items} [data-pane-tab='p2'] [role='tab']`);
+			await at(page, `${tab}/p2?app=admin.app`);
+			await shows(page, `${items}[data-focused='p2']`);
+			await page.browser.back();
+			await at(page, `${tab}/p1?app=admin.app`);
+			await shows(page, `${items}[data-focused='p1']`);
+		});
+	});
+
+	it(
+		"renders the shown tab once while an unshown tab's face is resolved in place (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Opus, ERNDL-1509 review, should 1. The resolve may land before the first sample: the count is absolute.
+			await adminPage("anna", { viewport: PHONE, plugins: ["test/plugins/render-probe"] }, async (page, world) => {
+				const family = `w.${world.family}`;
+				const coding = `w.${world.coding}`;
+				const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
+				await storeGrid(page, world.person.anna, {
+					tree: { kind: "group", id: "g1", tabs: [family, coding], active: family },
+					tabs: { [family]: ON_PROBE, [coding]: { settings: false, piece: [] } },
+				});
+				await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
+				await shows(page, `[data-render-probe='${world.family}']`);
+				await page.browser.wait(
+					`JSON.parse(localStorage.getItem(${record})).grid.tabs[${JSON.stringify(coding)}].view !== undefined`,
+				);
+				await settled(page);
+				assert.equal(await renders(page, world.family), 1, "Family's tab rendered for Coding's face resolved");
+			});
+		},
+	);
 });
