@@ -164,7 +164,7 @@ export const Links = defineTable("things.links", {
  */
 export const Secrets = defineTable("things.secrets", {
 	version: 1,
-	columns: { tokenHash: str(), thing: str(), vault: str(), vaultKind: str(), reference: str() },
+	columns: { tokenHash: str(), thing: str(), vault: str(), reference: str() },
 	key: ["tokenHash"],
 	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });

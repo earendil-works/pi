@@ -464,7 +464,6 @@ describe("Secrets operations", () => {
 		const binding = (await thingSecrets.secrets.one.page({ tokenHash, thing }, 1, context)).items[0]!;
 		// Things retains lifecycle authority and routing metadata, never the plaintext or opaque token.
 		assert.ok(binding.vault === vault, "recorded the wrong fixed vault");
-		assert.ok(binding.vaultKind === FileVaultKind.name, "recorded the wrong vault kind");
 		assert.equal(encryptedValueCount(running), 1);
 
 		const beforeDenied = probe.calls.length;

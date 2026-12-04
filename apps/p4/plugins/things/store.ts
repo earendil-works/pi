@@ -923,15 +923,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		),
 		secrets: self.queries(
 			t.secrets,
-			{
-				map: ({ tokenHash, thing, vault, vaultKind, reference }) => ({
-					tokenHash,
-					thing,
-					vault,
-					vaultKind,
-					reference,
-				}),
-			},
+			{ map: ({ tokenHash, thing, vault, reference }) => ({ tokenHash, thing, vault, reference }) },
 			{
 				one: ({ tokenHash, thing }: { tokenHash: string; thing: string }) =>
 					query(Secrets).where((row) => and(eq(row.tokenHash, tokenHash), eq(row.thing, thing))),

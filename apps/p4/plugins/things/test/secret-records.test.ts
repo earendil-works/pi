@@ -6,7 +6,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineThing,
-	FileVaultKind,
 	type P4Principal,
 	type PluginFacet,
 } from "@earendil-works/p4/v1";
@@ -76,7 +75,6 @@ describe("Secret records", () => {
 				tokenHash: secret.tokenHash,
 				thing,
 				vault: secret.vault,
-				vaultKind: FileVaultKind.name,
 				reference: secret.reference,
 			},
 		]);

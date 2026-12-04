@@ -46,7 +46,6 @@ type BoundValue = {
 	readonly tokenHash: string;
 	readonly thing: string;
 	readonly vault: string;
-	readonly vaultKind: string;
 	readonly reference: string;
 };
 
@@ -115,7 +114,7 @@ export default defineFacet((host) => {
 					if (!validOpaqueId(row.keyReference) || !validOpaqueId(row.revision)) {
 						throw secretError("access_denied");
 					}
-					const backend = backendFor(backends.value, binding.vaultKind);
+					const backend = backendFor(backends.value, FileVaultKind.name);
 					const value = await vaultCall(async () => {
 						const key: unknown = await backend.keyByReference(binding.vault, row.keyReference, context);
 						return withKey(key, (bytes) => {
@@ -133,7 +132,7 @@ export default defineFacet((host) => {
 					}
 					const revision = randomUUID();
 					const row = await encryptForVault(
-						backendFor(backends.value, binding.vaultKind),
+						backendFor(backends.value, FileVaultKind.name),
 						{ ...valueBinding(binding), revision },
 						value,
 						context,

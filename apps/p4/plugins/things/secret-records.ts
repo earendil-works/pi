@@ -1,6 +1,6 @@
 // Things-owned secret records: owner eligibility and checked final association with Pi's fixed vault.
 
-import { type FacetHost, FileVaultKind, invalid, type P4Principal, type Static, type Tx } from "@earendil-works/p4/v1";
+import { type FacetHost, invalid, type P4Principal, type Static, type Tx } from "@earendil-works/p4/v1";
 import { type SecretAddArgs, type SecretAddResult, SecretRecords, ThingsStore } from "./contract.server.ts";
 import type { Tables } from "./tables.ts";
 
@@ -48,13 +48,7 @@ export class SecretRecordWrites {
 		tx.check(() => {
 			if (thingPhase === "making" && !this.#thingIsMaking(thing)) throw new SecretAddChanged();
 		});
-		tx.put(this.#tables.secrets, {
-			tokenHash,
-			thing,
-			vault,
-			vaultKind: FileVaultKind.name,
-			reference,
-		});
+		tx.put(this.#tables.secrets, { tokenHash, thing, vault, reference });
 		return { kind: "added" };
 	}
 
