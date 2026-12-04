@@ -29,7 +29,7 @@ Tokens are bytes / 3.5.
 | `page.md` | 5.6k | the web facet: holds, first wave, lists, history, sheets, addresses; Elanor and Max's specs ("The look") |
 | `apps.md` | 4.1k | apps: `appView`, the frame, pieces, settings, the switcher, Super Admin |
 | `recipes.md` | 29k | task-first code, type-checked and run; read only the headings named |
-| `target-api.md` | 117k | the decided design, by named section only; "(ERNDL-…, planned)" marks the unbuilt |
+| `target-api.md` | 118k | the decided design, by named section only; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 63k | why the things layer is as it is; by cited item number only |
 
 **Core** (every task but server code): this README to "Lookup", `process.md`, `names.md`, `plugins.md`, and
