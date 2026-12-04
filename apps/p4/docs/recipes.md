@@ -930,7 +930,7 @@ export function InviteButton({ workspace }: { readonly workspace: string }) {
 ```
 
 - A guest joins the workspace's Guests group, never Everyone here.
-- `Invite { workspace, onClose }` is the built-in dialog (role, uses, expiry, group).
+- `Invite { workspace, onClose }` is the built-in dialog.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
@@ -1005,7 +1005,6 @@ export function Badge({ workspace, person }: PersonViewProps) {
 - A person present only through a group is located through it (`located.through`).
 - `usePerson(person)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
-- A person or group has no Settings face.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
@@ -1664,7 +1663,6 @@ describe("a secret", () => {
   attempt the kind's `making` adopts and puts into `Secrets` (the providers plugin's model provider kinds do).
 - Workers and pages can't hold `Secrets`. A worker needing a credential asks its kind's server object, which reads it
   with `withSecret` and answers only what the call needs (a request's auth).
-- A `get` with a token of another thing, or after `remove`, is refused.
 
 See: target [§15](target-api.md#15-secrets-the-vault).
 
@@ -1716,9 +1714,9 @@ describe("the backup", () => {
 ```
 
 - `setTarget` opens the choice once: a folder that isn't there, or a machine not reachable, is refused with why.
-- `setEnabled(true)` backs up every session and the server's own store, whole or not at all; `counts` and `server`
+- `setEnabled(true)` backs up every session and the server's own store; `counts` and `server`
   say how far it is.
-- Other target types are the backup plugin's own for now (its `BackupTargets` registry is not in `/v1/server`).
+- Other target types are the backup plugin's own (`BackupTargets` is not in `/v1/server`).
 
 See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
