@@ -1,19 +1,16 @@
 # The things layer
 
 How the things plugin (`apps/p4/plugins/things/`) works, for building on it and debugging: its store, its World,
-its admissions, its lists and the page's data side. **The layer is frozen**, as are the API, Chord, the base, host
-registries and runtimes: a change to it is a question for Mario first ([process.md](process.md)). Writing a kind is
-[plugins.md](plugins.md); the decided target is [reference/target-api.md](reference/target-api.md). Every file starts
-with a comment saying what it is for: read the heads first, then the file your question leads to.
+its admissions, its lists and the page's data side. It is a frozen layer ([process.md](process.md)). Writing a kind
+is [plugins.md](plugins.md); the words are [names.md](names.md)'s; the decided target is
+[reference/target-api.md](reference/target-api.md). Every file starts with a comment saying what it is for: read the
+heads first, then the file your question leads to.
 
 ## What runs where
 
-**The model.** A *workspace* is a line in the tree under Pi; a *thing* is linked in one or more workspaces and shows
-below unless hidden; *parties* (Everyone here, Agents, a person, a group, one session's agent) are put in workspaces;
-*tick rows* (one tick, party and source, given or withheld) sit on a thing or on the workspace itself. An *answer* is
-what one caller gets for one thing in one workspace: its ticks with every tick they give, the kind and contract
-version they were read at, the nearest link's depth, the name (`Answer`, `contract.server.ts`). Everything below
-computes answers and lists from these rows.
+**Answers.** Everything below computes, from the tick rows, links, members and switches, one *answer* per caller,
+thing and workspace: its ticks with every tick they give, the kind and contract version they were read at, the
+nearest link's depth, the name (`Answer`, `contract.server.ts`).
 
 **One store, one writer.** `ThingsStore` (`store.ts`, server) owns every table (`tables.ts`; people in `people.ts`)
 and is their only writer; it is internal to the things plugin. Other plugins' server code uses `Things` and `People`
@@ -121,8 +118,8 @@ Test helpers (`test/`) that reproduce a case: `world.ts` (the plugin on a SQLite
 - **Answers are complete:** their `ticks` hold every tick the given ticks give, as a reference's `granted` does.
 - **A write's frames come before its answer.** When a write resolves, every hold and list it changed has been told.
 - **Unchanged keeps its identity:** a value that didn't change sends no frame and keeps its object.
-- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` run after a crash,
-  retried with backoff, and may run more than once.
+- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` survive a crash and
+  are retried with backoff (so they must be safe to repeat: [plugins.md](plugins.md) §3).
 - **Archived is unreadable until restored;** removed is gone at the cut, its cleanup in the background.
 - **Hidden names:** a row says where it comes from by a workspace id on the reader's own path; an agent is named only
   for people present in its session.
@@ -148,13 +145,12 @@ adapter). Use the counters to pin a plugin's own cost and to see whether a cost 
 Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the lists of the workspaces it reaches"),
 `group-object.test.ts` ("what a group view costs").
 
-- The store has one line. Every things write, including `setRowFacts` and marks, queues behind the one before it.
-  Archiving the proof's largest project holds it 3.3 s, so publish facts at a turn's pace, never per streamed token.
-- An admission reads its answer from memory: holding a thing runs no query. A hold that names its followed members
-  gets its first rows in the same round trip (`useThings` does).
-- Whole lists (a workspace's things, people, the picker, a level of the tree) are small by design and come whole: sort
-  and filter them on the page (`compareNames`, `matchesWords`). What grows without bound is paged (Selections, the
-  archived fold, the agents picker).
+- The store has one line. Every things write, including `setRowFacts` and marks, queues behind the one before it,
+  and an archive holds the line for its whole commit (`bench/archive.ts` measures a 10,188-session project). Hot
+  values stay out of listed tables ([plugins.md](plugins.md) §7).
+- An admission reads its answer from memory: holding a thing runs no query.
+- Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archived
+  fold, the agents picker).
 - `Things.archivedOf` is two keyed reads, never the World: use it for many workspaces at once.
 
 ## Footguns
@@ -170,7 +166,9 @@ const mayRead = answer.ticks.includes("read") || answer.ticks.includes("write");
 return answer?.ticks.includes("work") === true;
 ```
 
-**Reading the things store from another plugin.** `ThingsStore` is internal; its shapes are no contract.
+**Reading the things store from another plugin.** `ThingsStore` is internal; its shapes are no contract. The
+built-in plugins' tests use it to make people (`createPerson`, `machineOwner`); `/v1/testing` has no such helper for
+third-party tests yet (a gap of the frozen API, a question for Mario).
 
 ```ts
 // wrong
@@ -204,17 +202,6 @@ self.tx(async (tx) => {
 }, context);
 ```
 
-**A hook that isn't safe to repeat.** `deleted` and `made` may run more than once (retries, a crash).
-
-```ts
-// wrong: a second run takes a second unit off a shared count
-deleted: async (thing, ctx) => (await ctx.get(QuotaStore, {})).release({ thing, units: 1 }, ctx),
-// right: clearing by key repeats safely (notes/server.ts:58-61)
-deleted: async (thing, ctx) => {
-	await (await ctx.get(NotesStore, {})).clear({ notebook: thing }, ctx);
-},
-```
-
 **The nearest row taken blindly.** A Hide holder's list carries hidden rows, which apply to nobody.
 
 ```ts
@@ -226,14 +213,11 @@ const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidde
 
 ## Reference code
 
-At origin/main, under `apps/p4/plugins/things/`. Models for plugin code:
+At origin/main, under `apps/p4/plugins/things/`. The page's hooks are cited in [page.md](page.md). Models for plugin
+code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `useThing`, `useWorkspace`, `useThingHold`, `thingPage` (the layer draws loading and denied) | `thing-page.ts:151-350` |
-| `useThings` with its follow set; paged `useSelection`, `useArchived` | `lists-page.ts:83-92`, `243-251`, `164-186` |
-| `useAction`, `useMakeIn` | `contract.web.ts:214-230`, `245-258` |
-| Message texts; `messageOf` at a trust boundary | `texts.ts:14-55` |
 | `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:640-680` |
 | Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
 | Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:183-274` |
@@ -259,13 +243,15 @@ To understand how the layer works (read, don't copy into plugins):
 - A type extracted twice by type gymnastics (`world.ts:129`, `world-rows.ts:229`): use the exported `OrderedValueOp`.
 - Casts with no why (`admission.ts:128`, `138`).
 - `useNames` makes new functions every render (`names.ts:22-31`): children's props change each time.
-- Issue history in a contract header (`contract.worker.ts:6-9`).
+- Issue history in a contract header (`contract.worker.ts:6-9`): see [plugins.md](plugins.md) §7.
 
 ## Planned (target-api)
 
 Not built: §22 step 3, calls counted per thing and `deleted` run again after them (ERNDL-1251); §8 "Moving a
 workspace" (ERNDL-1343); §7, §14 `thingsSourceOf` (ERNDL-1427); §3, §8 no view ids in kinds (ERNDL-1404); §8 the
-agent thing has the session's id (ERNDL-1484); §8 `session.make` (ERNDL-1419).
+agent thing has the session's id (ERNDL-1484); §6, §8 `session.make` and `session.makes` on `HarnessSession`
+(ERNDL-1419). Built today: `makeAsAgent` (`/v1/worker`, `held-make.ts`), given the session's held `Workspace` and its
+held list.
 
 ## Where to read next
 
