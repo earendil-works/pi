@@ -1,6 +1,5 @@
 # The page
 
-A plugin in the browser: its web facet, holds, lists, the look at both widths, Back, the address, browser tests.
 Read [plugins.md](plugins.md) first. The design in full: [target-api.md](target-api.md) §5 (a
 kind's page side), §18 (components and hooks), §21 (views, apps, the address, Back, the chrome).
 
@@ -13,10 +12,8 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | `plugins/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
 | `src/api/v1/{held,route,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, sheets, history, menus, the phone form |
 
-- Imports: [plugins.md](plugins.md) §1. A web facet also gets the host packages (React, React DOM,
-  `@earendil-works/elanor-react`, Marked, Elanor's Base UI parts) and its icons from `/v1/web`. A context or token
-  several plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
-- `/v1/web` and the things layer's page host are frozen ([process.md](process.md)); your own views apply live.
+- Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A context or token several
+  plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
 - Texts come from `messages.ts` (`useMessages(messages).t`).
 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
@@ -61,8 +58,8 @@ and `Icon` (`views: []`, `plugins/tools/web.tsx:11`), so Settings and the add di
 
 ## The first wave
 
-A wave is the requests the page sends before reading an answer; each costs a round trip (30 to 100 ms on a
-phone). `test/open-request-waves.test.ts` pins them: a notebook from its row 1, a workspace's link 2, Back within the
+A wave is the requests the page sends before reading an answer; each costs a round trip.
+`test/open-request-waves.test.ts` pins them: a notebook from its row 1, a workspace's link 2, Back within the
 linger 0.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
@@ -73,7 +70,8 @@ linger 0.
   it: two waves. A row that knows its view opens it with `openTarget(target, { kind: "view", view })` (What is here
   does it through the internal `useOpenThing`, `plugins/things/use-view-order.ts:226-238`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
-  context; a drawer holding its own lists fetches again on every open ([apps.md](apps.md)).
+  context; a drawer holding its own lists fetches again on an open after the linger let them go
+  ([apps.md](apps.md)).
 - A page hold that walks levels (the anchored apps' reach) adds a wave per level: keep chains out of page holds.
 
 ## Lists on the page
@@ -128,7 +126,9 @@ list, call `useComponent(Token)` once, before any early return, and pass the imp
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
-- Sheets draw in `SheetFrame` (modal from 48rem, drawer below). Phone touch targets: at least
+- Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every
+  dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
+  (`plugins/things/sheet-frame.tsx`). Phone touch targets: at least
   `var(--semantic-dimension-size-x-large)` (3rem, 48 px).
 - The top view's controls go into `TopBarSlot` (the phone's View sheet, "This tab"); inside a hosted view it renders
   nothing.
@@ -176,20 +176,8 @@ const sheet = useSheet();
 
 ## Browser tests
 
-The rules, the driver and a full example are [testing.md](testing.md) "UI tests" (wait on the effect, visibility not
-existence, exact history moves). What the page adds:
-
-- Every UI case at `PHONE` and `DESKTOP`; select by `data-*` attributes.
-- A sheet's moves, as `historyMoves` records them (`recordHistory` before `page.open`; baseline once the page
-  shows): its open one `["pushState"]` at the same URL, its close button one `["traverseTo"]`, a pick that navigates
-  from it `["pushState", "replaceState"]`. The browser's Back records nothing and lands on the index before the sheet;
-  let traversals settle first ([testing.md](testing.md); `plugins/chrome/test/history-moves.test.ts:81-100`).
-- The first wave, in built-in tests (`plugins/things/test/page-world.ts`, internal): `recordFrames` before the open,
-  `gateFrames(page, "")`, click the row, `gatedFrames`; `heldFrames` must hold `Locate` and the thing's hold
-  together. After `releaseFrames`, `sentFrames` has no `follow` frame for the thing's hold id: the follow set rode in
-  the hold. A third-party test has no such helper yet.
-- Switch between two sessions or targets in one document and check nothing of the first shows on the second. A
-  missing `key` shows only on A → B → A (a session the page still holds); the case to copy: [testing.md](testing.md).
+[testing.md](testing.md) "UI tests" owns them: both widths, visibility, the exact history moves of a sheet, the
+first wave from gated frames, and the A → B → A switch that catches a missing `key`.
 
 ## Footguns
 
@@ -256,8 +244,6 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 
 ## Reference code
 
-Paths under `apps/p4/` at origin/main.
-
 | What | Where |
 | --- | --- |
 | A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `plugins/notes/notes-view.tsx:24-151` |
@@ -278,7 +264,7 @@ Paths under `apps/p4/` at origin/main.
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:47-135` |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73` |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:52-75` |
-| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-100` |
+| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-118` |
 
 ## Don't copy
 
