@@ -119,7 +119,7 @@ afterEach(() => n.close());
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
   until the member is gone, then call (`plugins/notes/test/worker.test.ts:146-158`). A prompt section: call its
   `render` ([harness.md](harness.md) "Prompt sections"). The part in a real conversation with code mode: `giving`,
-  then `extensionOf` (`harness/agent-parts.ts`) installed in Durable (`plugins/harness/test/codemode.test.ts:648-714`;
+  then `extensionOf` (`harness/agent-parts.ts`) installed in Durable (`plugins/harness/test/codemode.test.ts:649-721`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
   the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
   so a section that reads a reference's values can't render there.
@@ -244,7 +244,7 @@ await at(page, start); // test-app-page.ts: waits for the address
 - `plugins/admin/test/admin-page.ts:132-135` (`press`): `element.click()` after a presence check, no real input.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
-- `plugins/transcript/test/transcript-view.test.ts:124-182`: one world shared by about 40 cases in `before`.
+- `plugins/transcript/test/transcript-view.test.ts:127-185`: one world shared by about 40 cases in `before`.
 - `plugins/coding/test/mutations.ts` (and sessions', providers'): no `fails`.
 
 ## Performance and benches

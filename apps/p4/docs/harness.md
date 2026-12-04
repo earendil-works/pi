@@ -78,7 +78,7 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
   `str()`. A missing `structuredOutput` passes tsc and `giving`, which calls `execute` directly: only a script catches
-  it (`harness/test/codemode.test.ts:648-714`; its helpers are that file's own: copy the pattern).
+  it (`harness/test/codemode.test.ts:649-721`; its helpers are that file's own: copy the pattern).
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice.
 - **Checked twice.** Offer from `granted`; at the call, take the tick again from the reference with

@@ -203,7 +203,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 - `admin/admin-tabs.tsx:367-381` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:577`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={path}`, wrong under a framing host's link base; links take
-  `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:100-116`).
+  `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:130-146`).
 - Not models: `admin/admin-tabs.tsx:92-195` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
   (nested ternaries).
 

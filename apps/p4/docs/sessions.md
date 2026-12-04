@@ -178,7 +178,7 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row
-  (`transcript/test/transcript-view.test.ts:546-584` counts renders).
+  (`transcript/test/transcript-view.test.ts:670-708` counts renders).
 
 ## Footguns
 
@@ -233,10 +233,10 @@ Paths under `apps/p4/plugins/`.
 - Publishing a projection after your own commit: `sessions/facts.ts:83-161`; the start pass:
   `sessions/start-pass.ts:48-116`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:76-93`, `transcript/worker.ts:34-109`.
-- The page model and rows: `transcript/conversation-model.ts:45-204`, `transcript/live-store.ts:66-146`,
-  `transcript/rows.ts:81-154, 251-308`, `transcript/row-cache.ts:7-29`, `transcript/write-order.ts:24-64`.
-- Extension points: `transcript/contract.web.ts:170-281`; the smallest card: `transcript/codemode-card.ts:8-12`.
+- `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:76-93`, `transcript/worker.ts:38-113`.
+- The page model and rows: `transcript/conversation-model.ts:45-204`, `transcript/live-store.ts:70-150`,
+  `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`, `transcript/write-order.ts:24-64`.
+- Extension points: `transcript/contract.web.ts:171-282`; the smallest card: `transcript/codemode-card.ts:8-12`.
 - Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:52-75`, `transcript/mark-read.ts:9-20`.
 
 ## Don't copy
