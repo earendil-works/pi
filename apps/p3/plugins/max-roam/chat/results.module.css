@@ -1,8 +1,0 @@
-/* A turn's results, each its own card, one below the other, as close as the lines of a list. */
-.results {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	align-items: flex-start;
-	min-inline-size: 0;
-}
