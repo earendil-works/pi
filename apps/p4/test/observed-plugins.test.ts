@@ -24,6 +24,8 @@ beforeEach(async () => {
 	root = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-")));
 	await writeFile(join(root, "alpha.server.ts"), "export const alpha = 1;\n");
 	await writeFile(join(root, "beta.web.tsx"), "export const beta = 1;\n");
+	// Keep the fixture writes before the watcher starts, including on sub-millisecond file systems.
+	await new Promise((resolve) => setTimeout(resolve, 20));
 	failures = new PluginFailures();
 	plugins = new ObservedPlugins(
 		createPlugins(
