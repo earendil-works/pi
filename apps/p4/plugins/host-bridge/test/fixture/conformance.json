@@ -1670,6 +1670,75 @@
 			]
 		},
 		{
+			"name": "a hello asked under the fallback that fails clears the retry: Show anyway's page gets its fresh hello",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+				},
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{ "event": { "kind": "scriptFailed" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "scriptFailed" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{ "event": { "kind": "showAnyway" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "scriptFailed" },
+					"view": { "state": "shown", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				}
+			]
+		},
+		{
 			"name": "an unsettled end under the fallback leaves a navigation under way, as on a page",
 			"apps": "both",
 			"steps": [

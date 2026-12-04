@@ -258,6 +258,8 @@ export class ReferenceWindow {
 				// Under the fallback the page goes on: its navigation, retry and document follow it as in `loading`, for
 				// Show anyway (a commit sets what it would show: Pi's page, or `about:blank`, an error page).
 				return this.#state === "fallback" ? this.#follow(event) : [];
+			case "scriptFailed":
+				return this.#state === "fallback" ? this.#scriptFailed() : [];
 			case "browserGone":
 				// The person's Reload or Sign in needs a web view to sign in with; the new one holds no document.
 				this.#learn(event.route);
@@ -305,9 +307,11 @@ export class ReferenceWindow {
 		}
 		// The fresh `hello` failed too. A shown page stays shown and stays `asking`, asking nothing more: the pointer
 		// scripts that follow every `hello` would otherwise fail and ask again without end. `delivered` (a later
-		// `hello` ran) or a commit clears it. A covered page gets the fallback.
+		// `hello` ran) or a commit clears it. A covered page gets the fallback; under the fallback already, it keeps
+		// its reason and the retry is clear, as a covered page's would be.
 		if (this.#state === "shown") return [];
 		this.#retry = "clear";
+		if (this.#state === "fallback") return [];
 		return this.#fallback("notReady", this.#document, []);
 	}
 
