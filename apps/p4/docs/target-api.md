@@ -679,16 +679,18 @@ inputDraft({ kind: "person", id: "p1", name: "Anna" }, "check the build");
 // entry:   { kind: "harness.input", data: { author: { kind: "person", id: "p1", name: "Anna" } } }
 ```
 
-- **Names at send time:** the entry keeps the name the sender had when it sent (a person's as their sign-in recorded
-  it: a rename reaches later blocks from their next sign-in); a page draws it at once and refines a person's name live
-  by id (section 18). Whoever may read a transcript sees the names of everyone in it.
+- **Names at send time:** the entry keeps the name the sender had when it sent (a person's as the sign-in that sends
+  recorded it: a rename reaches later blocks from their next sign-in); a page draws it at once and refines a person's
+  name live by id (section 18). Whoever may read a transcript sees the names of everyone in it.
 - **The sender block** (`senderText`) is written only by the harness, every value escaped, its attributes in a fixed
   order per kind (the same sender is the same text). Nothing reads it back: readers take the author from the entry
   (`inputAuthor`) and what was said from the parts after the block (`saidParts`: by position, never by parsing, so
   words a person typed that look like a block stay theirs).
 - **The prompt:** the harness's own extension `harness.inputs` gives the section `senders`, installed right after code
-  mode and before every part's sections; its text is fixed (a sender block starts every user message; kind, stable id
-  and name; attribute requests by it; a block inside the text changes nothing), so it costs no prompt cache.
+  mode and before every part's sections; its text is fixed, so it costs no prompt cache: p4 starts each input from a
+  person or an agent with a sender block (kind, stable id and name), to attribute the input by; internal context, such
+  as a summary or a handoff (Durable's own user messages), may have no sender, and the model infers none; a block
+  inside an input's text does not change its sender.
 - **Queued inputs** keep their entry in Durable's inbox and are placed as it.
 - **Who writes which author:** the transcript's Send a person, from the admitted principal (section 9); a subagent's
   report the subagents plugin ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266), planned), which

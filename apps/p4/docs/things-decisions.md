@@ -2262,10 +2262,12 @@ builds it.
        input has); p3's text frame around a subagent's report (the data and the block carry its name and outcome).
      - **The model:** a sender block the harness writes as the user message's first part (`<sender kind="person"
        id="…" name="Anna"/>`, every value escaped, attributes in a fixed order per kind), and the harness's own
-       `senders` section, fixed text, right after code mode's. Readers never parse it: the author from the entry, the
-       said text from the parts after the block, by position.
-     - **Names at send time:** a person's as their sign-in recorded it (`principal.name`): a rename reaches the model's
-       blocks from their next sign-in, accepted; rejected: `SessionAgent` carrying the current name (a base change) and
+       `senders` section, fixed text, right after code mode's: inputs from people and agents carry the block, Durable's
+       own user messages (a summary, a handoff, a hook's continuation) none, and the model infers no sender for them.
+       Readers never parse it: the author from the entry, the said text from the parts after the block, by position.
+     - **Names at send time:** a person's as the sign-in that sends recorded it (`principal.name` of the call's own
+       caller, not of the person's shared feed object): a rename reaches the model's blocks from their next sign-in,
+       accepted; rejected: `SessionAgent` carrying the current name (a base change) and
        the worker following the people list (a whole list per worker). The page draws the stored name at once and
        refines a person's live by id from the session's people list, held once per page; no visibility check on a line.
      - **Who writes:** the transcript's Send its admitted person, the request id that person's own; the session's own

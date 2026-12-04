@@ -1,7 +1,8 @@
 // Who sent an input, on a session's worker (`runtime.ts`'s submit, `senders.ts`; target §6): a submit places one input
 // entry (`harness.input`) with its author, its model the sender block and then the text; queued behind a run, the
 // input keeps its entry until it is placed; the harness's `senders` section follows code mode's and comes before a
-// part's section, and a next request adds no system entry.
+// part's section, and a next request adds no system entry; Durable's own user message (a handoff) carries no block,
+// and the section claims none for it.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -163,5 +164,39 @@ describe("the senders section", () => {
 			"code mode's section, then the senders section, then a part's",
 		);
 		assert.ok(sections.senders?.includes(SENDERS_TEXT), sections.senders ?? "no senders section");
+	});
+
+	// Astra, round 1 (must 2): the section said every user message starts with a block; Durable's handoff, summary and
+	// hook continuations are user messages without one.
+	it("tells the model that inputs from people and agents carry the block, and Durable's own context may not", async () => {
+		world = await heldWorld();
+		const harness = await world.harness(context);
+		const root = await harness.durable.root(context);
+		await root.reset("Carry over the chosen color: blue.", context);
+		let request: { readonly messages: readonly { readonly role: string; readonly content?: unknown }[] } | undefined;
+		FAUX.setResponses([
+			(sent) => {
+				request = sent as typeof request;
+				return fauxAssistantMessage("Done.");
+			},
+		]);
+		const id = await harness.submit(
+			undefined,
+			{ text: "Continue.", requestId: "r-handoff", author: SENDER },
+			context,
+		);
+		assert.equal(await settled(harness, id), "done");
+		const users = (request?.messages ?? [])
+			.filter(({ role }) => role === "user")
+			.map(({ content }) =>
+				typeof content === "string" ? content : (content as { text?: string }[]).map((part) => part.text).join(" "),
+			);
+		assert.deepEqual(
+			users,
+			["Carry over the chosen color: blue.", '<sender kind="person" id="p1" name="Ann"/> Continue.'],
+			"the handoff has no block, the input has",
+		);
+		assert.doesNotMatch(SENDERS_TEXT, /Every user message/, "the section claims no block for Durable's own context");
+		assert.match(SENDERS_TEXT, /Internal context, such as a summary or a handoff, may have no sender/);
 	});
 });
