@@ -130,6 +130,9 @@
 			"@earendil-works/pi-mcp": [
 				"../../../packages/mcp/src/index.ts"
 			],
+			"@earendil-works/pi-mcp/config-schema": [
+				"../../../packages/mcp/src/config-schema.ts"
+			],
 			"@earendil-works/pi-mcp/oauth": [
 				"../../../packages/mcp/src/oauth/index.ts"
 			],
