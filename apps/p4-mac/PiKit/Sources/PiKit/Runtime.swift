@@ -1,4 +1,4 @@
-// The copies of the app's payload the Pi runs from (ERNDL-1375): Node and p3, which the app carries in
+// The copies of the app's payload the Pi runs from (ERNDL-1375): Node and p4, which the app carries in
 // `Contents/Resources/runtime/`, never run from the bundle (ERNDL-1197, Q7: an update swaps the bundle while the Pi
 // runs). The payload is copied into `<root>/<key>/`, the key being the sha256 of its manifest (`MANIFEST`, written by
 // `scripts/sign-app.sh`: one line `<sha256> <size> <path>` per file), so an unchanged payload is never copied twice and
@@ -7,7 +7,7 @@
 // copies it holds the updater's `Current` link and records, and the lock below. A copy touches nothing there but its
 // own staging folders and its key's folder.
 //
-// The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p3's 27,000 files on an M2, where cloning
+// The copy is a clone of the payload's folder: one `clonefile`, under 1 s for p4's 28,000 files on an M2, where cloning
 // them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead (`copyItem`,
 // about as slow as cloning them one by one, or slower), and then every file's hash is checked too: a copy file by file
 // is no snapshot of a folder an update may replace meanwhile. It is made in a staging folder, checked (every file the
@@ -33,15 +33,15 @@ public struct RuntimeCopy: Sendable, Equatable {
 	/// The copy's Node.
 	public var node: URL { directory.appending(path: "node/bin/node", directoryHint: .notDirectory) }
 
-	/// The copy's p3 command, which the copy's Node runs.
-	public var p3: URL {
-		directory.appending(path: "p3/node_modules/@earendil-works/p3/dist/p3.js", directoryHint: .notDirectory)
+	/// The copy's p4 command, which the copy's Node runs.
+	public var p4: URL {
+		directory.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js", directoryHint: .notDirectory)
 	}
 }
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.
 public struct RuntimeBuild: Sendable, Equatable, Decodable {
-	/// The commit the app and its p3 were built from.
+	/// The commit the app and its p4 were built from.
 	public let commit: String
 	/// When that commit was made, UTC.
 	public let committedAt: Date
@@ -56,7 +56,7 @@ public enum RuntimeCopyError: Error, Equatable {
 	/// A line of the manifest is not `<sha256> <size> <path>` with a relative path inside the payload, listed once
 	/// (1-based).
 	case badManifest(line: Int)
-	/// The manifest does not list a file every copy needs: its build, Node or p3.
+	/// The manifest does not list a file every copy needs: its build, Node or p4.
 	case incompleteManifest(String)
 	/// The copy lacks a file the manifest lists.
 	case missing(String)
@@ -76,7 +76,7 @@ public enum RuntimeCopyError: Error, Equatable {
 }
 
 /// The copy of `payload` in `root`, made now unless it is there: `payload` is a folder with a `MANIFEST`, `root` the
-/// folder that keeps the copies (made when missing, and kept out of Time Machine). It blocks: about 2 s for p3's
+/// folder that keeps the copies (made when missing, and kept out of Time Machine). It blocks: about 2 s for p4's
 /// payload, and longer while another process copies; never call it on the main actor.
 public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy {
 	let manifestURL = payload.appending(path: "MANIFEST", directoryHint: .notDirectory)
@@ -191,7 +191,7 @@ private struct ManifestEntry {
 }
 
 /// The manifest's files by path, relative to the payload. Each line is a lowercase hex sha256, a size and a path
-/// that is relative, stays inside the payload and is listed once; the build, Node and p3 are among them. The manifest
+/// that is relative, stays inside the payload and is listed once; the build, Node and p4 are among them. The manifest
 /// is the bundle's, sealed by its signature, but one that could name a file elsewhere or run nothing is refused all the
 /// same.
 private func manifestEntries(_ manifest: Data) throws -> [String: ManifestEntry] {
@@ -209,7 +209,7 @@ private func manifestEntries(_ manifest: Data) throws -> [String: ManifestEntry]
 			entries.updateValue(ManifestEntry(size: size, sha256: fields[0]), forKey: path) == nil
 		else { throw RuntimeCopyError.badManifest(line: index + 1) }
 	}
-	for path in ["build.json", "node/bin/node", "p3/node_modules/@earendil-works/p3/dist/p3.js"]
+	for path in ["build.json", "node/bin/node", "p4/node_modules/@earendil-works/p4/dist/p4.js"]
 	where entries[path] == nil {
 		throw RuntimeCopyError.incompleteManifest(path)
 	}
@@ -238,7 +238,7 @@ private func clone(_ source: URL, to destination: URL) throws -> Bool {
 /// Checks that `copy` holds every file of `entries` with its size, and no other file or link besides the manifest;
 /// answers its executable files.
 private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws -> [String] {
-	// The URL enumerator with its keys prefetched: 0.3 s for p3's 27,000 files, where the path enumerator's attributes
+	// The URL enumerator with its keys prefetched: 0.3 s for p4's 28,000 files, where the path enumerator's attributes
 	// took 4 s.
 	let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .fileSizeKey, .isExecutableKey]
 	guard let walk = FileManager.default.enumerator(
@@ -260,7 +260,7 @@ private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws
 	return executables
 }
 
-/// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (6 s for p3's payload).
+/// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (6 s for p4's payload).
 /// Each file is read in pieces of 1 MiB, so the largest (Node, 140 MiB) never sits in memory whole.
 private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) throws {
 	for (path, entry) in entries {
@@ -268,7 +268,7 @@ private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) 
 		defer { try? file.close() }
 		var hasher = SHA256()
 		// Each piece in a pool of its own: without it, the pieces Foundation reads stay until the walk ends (a peak
-		// footprint of 330 MiB for p3's payload, 4.5 MiB with it; measured).
+		// footprint of 330 MiB for p4's payload, 4.5 MiB with it; measured).
 		while try autoreleasepool(invoking: {
 			guard let piece = try file.read(upToCount: 1 << 20), !piece.isEmpty else { return false }
 			hasher.update(data: piece)
@@ -283,7 +283,7 @@ private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) 
 /// `com.apple.quarantine` on every file of its bundle, and a clone keeps it; Gatekeeper then assesses the copy's Node
 /// on its own when it is executed, outside the app it was notarized with, and a Node signed ad hoc was killed on its
 /// first start (measured). The app itself passed Gatekeeper before it ran, and the copy holds the bytes it was assessed
-/// with. Only the executable files (11 of 27,000): Gatekeeper assesses what is executed, and taking it off every file
+/// with. Only the executable files (9 of 28,000): Gatekeeper assesses what is executed, and taking it off every file
 /// cost 4 s (measured).
 private func unquarantine(_ paths: [String], in copy: URL) throws {
 	for path in paths {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Pi.app as it ships, unsigned (ERNDL-1375): a Release build without code signing, with the payload
-# (scripts/payload.sh, which runs first: Node and this commit's p3) in Contents/Resources/runtime. This is CI's build
+# (scripts/payload.sh, which runs first: Node and this commit's p4) in Contents/Resources/runtime. This is CI's build
 # job, which holds no key (ERNDL-1089); scripts/sign-app.sh signs the result. The artifact travels as an archive that
 # keeps file modes (`ditto -c -k --keepParent`), not as loose files.
 #

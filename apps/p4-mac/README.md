@@ -75,23 +75,22 @@ scripts/package-app.sh       # build/Pi.app as it ships: payload, unsigned build
 scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg
 ```
 
-The app carries its own Node and this commit's p3 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
+The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Resources/runtime/`. `package-app.sh` runs
 four scripts, one per step of CI's jobs (ERNDL-1089):
 
 - `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256;
-  `npm run release:p3:local`'s isolated install, built by that Node; and `build.json`, which build this is. It needs
-  Rust for this Mac's pi-env daemon, as p3's tests do. CI adds every system's daemons through `PI_ENV_DAEMONS`.
+  `npm run release:p4:local`'s isolated install, built by that Node; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in.
-- `scripts/sign-app.sh <app> [identity]` signs the payload's code by name (Node with `node.entitlements`, esbuild,
-  pi-env's darwin daemons: `scripts/payload-code.txt`) and refuses any other Mach-O file (`scripts/payload-code.sh`).
-  It then writes the payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad
-  hoc; a Developer ID adds the hardened runtime.
+- `scripts/sign-app.sh <app> [identity]` signs the payload's code by name (Node with `node.entitlements`, esbuild:
+  `scripts/payload-code.txt`) and refuses any other Mach-O file (`scripts/payload-code.sh`). It then writes the
+  payload's `MANIFEST` (each file's sha256 and size) and signs the app. `-`, the default, signs ad hoc; a Developer ID
+  adds the hardened runtime.
 - `scripts/smoke-app.sh` checks each signature, copies the payload with the app's own code
-  (`scripts/copy-runtime.swift`), checks every hash, starts that p3 in a bare environment, and runs p3's release test
+  (`scripts/copy-runtime.swift`), checks every hash, starts that p4 in a bare environment, and runs p4's release test
   against it with that Node.
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
-manifest's sha256 and checks it there. A Debug build carries no payload and shows the checkout's p3, as before.
+manifest's sha256 and checks it there. A Debug build carries no payload and shows the checkout's p4, as before.
 
 ## Known limits
 

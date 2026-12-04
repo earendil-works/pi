@@ -1,7 +1,7 @@
 // The copies of the payload the Pi runs from (Runtime.swift): a copy lands under the manifest's sha256 and answers its
-// build, Node's and p3's paths; a payload that differs from its manifest (a size, a file more or less, a link) leaves
+// build, Node's and p4's paths; a payload that differs from its manifest (a size, a file more or less, a link) leaves
 // nothing under the key; a manifest line that is malformed, repeated or names a path outside the payload is refused,
-// as is a manifest without the build, Node or p3, and a payload without a manifest or a readable build; a copy already
+// as is a manifest without the build, Node or p4, and a payload without a manifest or a readable build; a copy already
 // there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
 // is gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
 // payload replaced while it is copied lands nothing; a copy across volumes is checked by every hash; what a crash left
@@ -75,14 +75,14 @@ import Testing
 		static let files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,
 			"node/bin/node": "a node",
-			"p3/node_modules/@earendil-works/p3/dist/p3.js": "the command",
-			"p3/node_modules/with space/a file.js": "spaced",
+			"p4/node_modules/@earendil-works/p4/dist/p4.js": "the command",
+			"p4/node_modules/with space/a file.js": "spaced",
 			// A dependency's own file of that name is a payload file like any other: only the root's is the manifest.
-			"p3/node_modules/some-dependency/MANIFEST": "not ours",
+			"p4/node_modules/some-dependency/MANIFEST": "not ours",
 		]
 	}
 
-	@Test func theCopyLandsUnderTheManifestsKeyAndAnswersItsBuildNodeAndP3() throws {
+	@Test func theCopyLandsUnderTheManifestsKeyAndAnswersItsBuildNodeAndP4() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		let copy = try fixture.copy()
@@ -93,8 +93,8 @@ import Testing
 		#expect(copy.build.committedAt == Date(timeIntervalSince1970: 1_796_137_445))
 		#expect(copy.build.node == "v26.13.1")
 		#expect(try String(contentsOf: copy.node, encoding: .utf8) == "a node")
-		#expect(try String(contentsOf: copy.p3, encoding: .utf8) == "the command")
-		let spaced = copy.directory.appending(path: "p3/node_modules/with space/a file.js")
+		#expect(try String(contentsOf: copy.p4, encoding: .utf8) == "the command")
+		let spaced = copy.directory.appending(path: "p4/node_modules/with space/a file.js")
 		#expect(try String(contentsOf: spaced, encoding: .utf8) == "spaced")
 	}
 
@@ -109,8 +109,8 @@ import Testing
 	@Test func aFileTheManifestDoesNotListLeavesNothingUnderTheKey() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		try fixture.write("more", at: "p3/extra.js")
-		#expect(throws: RuntimeCopyError.unlisted("p3/extra.js")) { try fixture.copy() }
+		try fixture.write("more", at: "p4/extra.js")
+		#expect(throws: RuntimeCopyError.unlisted("p4/extra.js")) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
 
@@ -118,7 +118,7 @@ import Testing
 		let fixture = try Fixture()
 		defer { fixture.done() }
 		// The link's own size is its target's length: 6, as the listed file's ("spaced").
-		let path = "p3/node_modules/with space/a file.js"
+		let path = "p4/node_modules/with space/a file.js"
 		let file = fixture.payload.appending(path: path).path(percentEncoded: false)
 		try FileManager.default.removeItem(atPath: file)
 		try FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: "/etc/x")
@@ -129,18 +129,18 @@ import Testing
 	@Test func aFileTheManifestListsButThePayloadLacksIsMissing() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		try FileManager.default.removeItem(at: fixture.payload.appending(path: "p3/node_modules/with space/a file.js"))
-		#expect(throws: RuntimeCopyError.missing("p3/node_modules/with space/a file.js")) { try fixture.copy() }
+		try FileManager.default.removeItem(at: fixture.payload.appending(path: "p4/node_modules/with space/a file.js"))
+		#expect(throws: RuntimeCopyError.missing("p4/node_modules/with space/a file.js")) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
 
 	@Test(arguments: [
 		"not a line",
 		"\(String(repeating: "0", count: 64)) 1 /etc/passwd",
-		"\(String(repeating: "0", count: 64)) 1 p3/../../outside",
-		"\(String(repeating: "0", count: 64)) 1 p3//double",
+		"\(String(repeating: "0", count: 64)) 1 p4/../../outside",
+		"\(String(repeating: "0", count: 64)) 1 p4//double",
 		"\(String(repeating: "0", count: 64)) 6 node/bin/node",
-		"\(String(repeating: "g", count: 64)) 1 p3/nonhex",
+		"\(String(repeating: "g", count: 64)) 1 p4/nonhex",
 	])
 	func aManifestLineThatIsMalformedOrLeavesThePayloadIsRefusedByItsNumber(line: String) throws {
 		let fixture = try Fixture()
@@ -167,8 +167,8 @@ import Testing
 		#expect(try fixture.copies() == [])
 	}
 
-	@Test(arguments: ["build.json", "node/bin/node", "p3/node_modules/@earendil-works/p3/dist/p3.js"])
-	func aManifestWithoutTheBuildNodeOrP3IsRefused(path: String) throws {
+	@Test(arguments: ["build.json", "node/bin/node", "p4/node_modules/@earendil-works/p4/dist/p4.js"])
+	func aManifestWithoutTheBuildNodeOrP4IsRefused(path: String) throws {
 		var files = Fixture.files
 		files[path] = nil
 		let fixture = try Fixture(files)
@@ -329,7 +329,7 @@ import Testing
 	@Test func aListedFileThatIsAFolderInTheCopyIsMissing() throws {
 		let fixture = try Fixture()
 		defer { fixture.done() }
-		let path = "p3/node_modules/with space/a file.js"
+		let path = "p4/node_modules/with space/a file.js"
 		try FileManager.default.removeItem(at: fixture.payload.appending(path: path))
 		try FileManager.default.createDirectory(at: fixture.payload.appending(path: path), withIntermediateDirectories: true)
 		#expect(throws: RuntimeCopyError.missing(path)) { try fixture.copy() }
@@ -418,7 +418,7 @@ import Testing
 		// Enough files that the copies overlap: without the lock one removes the other's staging folder, or renames
 		// onto the folder the other just renamed into place.
 		var files = Fixture.files
-		for index in 0..<2_000 { files["p3/node_modules/many/\(index).js"] = "\(index)" }
+		for index in 0..<2_000 { files["p4/node_modules/many/\(index).js"] = "\(index)" }
 		let fixture = try Fixture(files)
 		defer { fixture.done() }
 		let (payload, root) = (fixture.payload, fixture.root)

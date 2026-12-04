@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The payload's code (ERNDL-1375): prints `<path>\t<identifier suffix>` for each file of scripts/payload-code.txt the
-# payload holds, and fails unless the payload's Mach-O files are exactly those: every required one there, each listed
-# one there a Mach-O file of its one architecture, and no other Mach-O file. sign-app.sh signs by this list (CI's
-# allowlist, ERNDL-1089); smoke-app.sh checks each signature on it.
+# The payload's code (ERNDL-1375): prints `<path>\t<identifier suffix>` for each file of scripts/payload-code.txt, and
+# fails unless the payload's Mach-O files are exactly those: each listed one there, a Mach-O file of its one
+# architecture, and no other Mach-O file. sign-app.sh signs by this list (CI's allowlist, ERNDL-1089); smoke-app.sh
+# checks each signature on it.
 #
 #   ./scripts/payload-code.sh <runtime folder>
 set -euo pipefail
@@ -20,13 +20,10 @@ found="$(find . -type f -print0 | xargs -0 file -N -0 --mime-type |
 	perl -ne 'print "$1\n" if m{^\./([^\0]*)\0: .*x-mach-binary}' | LC_ALL=C sort)"
 
 listed=""
-while IFS=$'\t' read -r path suffix need architecture; do
+while IFS=$'\t' read -r path suffix architecture; do
 	case "$path" in '#'* | '') continue ;; esac
 	listed+="$path"$'\n'
-	if [ ! -e "$path" ]; then
-		[ "$need" = optional ] || fail "$path is missing"
-		continue
-	fi
+	[ -e "$path" ] || fail "$path is missing"
 	grep -qxF -- "$path" <<<"$found" || fail "$path is not a Mach-O file"
 	# Its one architecture: a file for another system would not run where it goes, and `codesign -d` shows the native
 	# slice only, so smoke-app.sh's identity checks would leave the other slices of a universal file unchecked.

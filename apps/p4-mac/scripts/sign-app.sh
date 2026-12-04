@@ -3,11 +3,10 @@
 # signs the app, which seals it:
 #
 #   1. the payload's code, by name, and nothing else (scripts/payload-code.txt): Node with node.entitlements (V8's JIT
-#      under the hardened runtime), esbuild, pi-env's darwin daemons, each with its identifier. Any other Mach-O file
-#      in the payload, found by content whatever its mode or name, fails the script (scripts/payload-code.sh): this is
-#      the allowlist of CI's sign job (ERNDL-1089), so a build job that planted a binary gets nothing signed, and native
-#      code nobody listed is never shipped unsigned. Other systems' daemons (ELF, PE) are data to macOS and stay as
-#      built;
+#      under the hardened runtime) and esbuild, each with its identifier. Any other Mach-O file in the payload, found
+#      by content whatever its mode or name, fails the script (scripts/payload-code.sh): this is the allowlist of CI's
+#      sign job (ERNDL-1089), so a build job that planted a binary gets nothing signed, and native code nobody listed
+#      is never shipped unsigned;
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
