@@ -218,7 +218,7 @@ code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:640-680` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:659-699` |
 | Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
 | Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:183-274` |
 
@@ -226,15 +226,15 @@ To understand how the layer works (read, don't copy into plugins):
 
 | What | Where |
 | --- | --- |
-| The write path | `store.ts:293-346`; guarded methods `449-469`, `506-529` |
-| Named queries, each stating its index | `store.ts:752-1003` |
+| The write path | `store.ts:293-346`; guarded methods `449-469`, `511-534` |
+| Named queries, each stating its index | `store.ts:757-1008` |
 | Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:654-747` |
 | One rule set, two readers | `access-rules.ts:1-8`, `143-536`, `542-585` |
 | Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
 | How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
 | A view's settle by cost | `world-view.ts:1-28`, `468-563` |
 | Splices and patch by key | `world-rows.ts:95-318` |
-| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:687-812` |
+| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:706-831` |
 
 ## Don't copy
 

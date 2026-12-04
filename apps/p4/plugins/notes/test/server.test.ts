@@ -1,4 +1,5 @@
-// The notes plugin on the server (`kindServer`: its server facet beside the things plugin's), target §24: the kind (registered by its plugin, made by anyone; a make's first note written by `making` as
+// The notes plugin on the server (`kindServer`: its server facet beside the things plugin's), target §24: the kind
+// (registered by its plugin, made by anyone; a make's first note written by `making` as
 // `callerOf(by)`, its input checked; its notes dropped when the notebook goes with its last link, also when its
 // `deleted` runs again), who gets what (a person put in and the session's agent get Read and Write from the default
 // grants; Read alone leaves a reader with no add box; Write includes Read, so ✕ on Read alone leaves it in effect and ✕

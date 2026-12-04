@@ -249,7 +249,7 @@ Paths under `apps/p4/`, at origin/main.
 - `readyTimeout` on holds (`plugins/things/test/kind-server.ts:110`, `plugins/things/test/world.ts:129`,
   `test/topology.ts:47`, `plugins/things/test/make.test.ts:138`, and per-test ones in sessions, backup, coding,
   environments, control): deadlines.
-- `plugins/admin/test/admin-page.ts:131-134` (`press`): `element.click()` after a presence check, no real input.
+- `plugins/admin/test/admin-page.ts:132-135` (`press`): `element.click()` after a presence check, no real input.
 - `pageWorld`'s `shows` (`page-world.ts:209`): presence only.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
