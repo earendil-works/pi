@@ -88,7 +88,7 @@ import {
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { RowFacts } from "./row-facts.ts";
-import { refusedSecretAdd, SecretRecordWrites } from "./secret-records.ts";
+import { refusedSecretWrite, SecretRecordWrites } from "./secret-records.ts";
 import { serveSignOuts } from "./sign-outs.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -99,10 +99,12 @@ import {
 	KindForms,
 	Links,
 	Marks,
+	PendingSecrets,
 	pathOf,
 	type Retired,
 	type Retiring,
 	Secrets,
+	SecretWriter,
 	Switches,
 	type Tables,
 	ThingColumns,
@@ -151,6 +153,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			workspaces: self.table(Workspaces),
 			links: self.table(Links),
 			secrets: self.table(Secrets),
+			pendingSecrets: self.table(PendingSecrets),
+			secretWriter: self.table(SecretWriter),
 			workspaceMembers: self.table(WorkspaceMembers),
 			switches: self.table(Switches),
 			ticks: self.table(TickRows),
@@ -698,8 +702,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					structure: (asks) => marks.refusal(asks.reads, { person, ...args }, declared),
 				});
 			},
+			beginSecretWrites: ({ writer }, ctx) => self.tx((tx) => secretRecords.beginWrites(tx, writer), ctx),
 			checkSecretOwner: ({ thing }, ctx) => self.tx((tx) => secretRecords.checkOwner(tx, thing), ctx),
-			addSecret: (args, ctx) => self.tx((tx) => secretRecords.add(tx, args), ctx).catch(refusedSecretAdd),
+			reserveSecret: (args, ctx) => self.tx((tx) => secretRecords.reserve(tx, args), ctx).catch(refusedSecretWrite),
+			commitSecret: (args, ctx) => self.tx((tx) => secretRecords.commit(tx, args), ctx).catch(refusedSecretWrite),
+			claimPendingSecret: ({ writer }, ctx) => self.tx((tx) => secretRecords.claimPending(tx, writer), ctx),
+			settlePendingSecret: (args, ctx) => self.tx((tx) => secretRecords.settlePending(tx, args), ctx),
+			cancelPendingSecret: (args, ctx) => self.tx((tx) => secretRecords.cancelPending(tx, args), ctx),
 			secretIsBound: (args, ctx) => self.tx((tx) => secretRecords.isBound(tx, args), ctx),
 			removeSecret: ({ tokenHash, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, tokenHash, thing), ctx),
 		};

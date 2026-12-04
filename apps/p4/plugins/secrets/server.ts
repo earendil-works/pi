@@ -30,6 +30,7 @@ import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backe
 
 const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
+const RECOVERY_PAGE = 50;
 
 type ThingSecretStore = Reference<typeof ThingSecrets>;
 type SecretRecordStore = Pick<Reference<typeof SecretRecords>, "secrets" | "remove">;
@@ -70,8 +71,13 @@ export default defineFacet((host) => {
 		const values = self.get(EncryptedValueStore, {});
 		return {
 			secrets: records.secrets,
+			beginWrites: (args, ctx) => records.beginWrites(args, ctx),
 			checkOwner: (args, ctx) => records.checkOwner(args, ctx),
-			add: (args, ctx) => records.add(args, ctx),
+			reserve: (args, ctx) => records.reserve(args, ctx),
+			commit: (args, ctx) => records.commit(args, ctx),
+			claimPending: (args, ctx) => records.claimPending(args, ctx),
+			settlePending: (args, ctx) => records.settlePending(args, ctx),
+			cancelPending: (args, ctx) => records.cancelPending(args, ctx),
 			isBound: (args, ctx) => records.isBound(args, ctx),
 			remove: (args, ctx) => records.remove(args, ctx),
 			retire: async ({ thing }, ctx) => {
@@ -88,9 +94,14 @@ export default defineFacet((host) => {
 			const runtime = self.registry(ServerRuntime);
 			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
 			const fileVault = self.get(OneThing, { kind: FileVaultKind.name });
+			const writer = randomUUID();
+			self.open(
+				(ctx) => activateWrites(things, values, writer, ctx),
+				() => {},
+			);
 			return {
 				put: ({ thing, value }, context) =>
-					put(things, values, custodian, () => fileVault.thing.value, thing, value, context),
+					put(things, values, custodian, () => fileVault.thing.value, writer, thing, value, context),
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					const row = await requiredRow(values, binding, context);
@@ -131,6 +142,7 @@ async function put(
 	values: ValueStore,
 	custodian: FileVaultCustodian,
 	fileVault: () => string,
+	writer: string,
 	thing: string,
 	value: Uint8Array,
 	context: Context,
@@ -143,29 +155,89 @@ async function put(
 		const tokenHash = hashToken(token);
 		const reference = randomUUID();
 		const revision = randomUUID();
-		const row = await encryptForVault(custodian, { reference, tokenHash, thing, vault, revision }, value, context);
-		const discard = () => values.discard({ reference, revision }, BACKGROUND_CONTEXT);
+		const pending = { writer, reference, tokenHash, thing, vault, revision };
+		const cancel = () => things.cancelPending(pending, BACKGROUND_CONTEXT);
+		let reserved: Awaited<ReturnType<typeof things.reserve>>;
 		try {
-			if (!(await values.insert(row, context))) continue;
+			reserved = await things.reserve(pending, context);
+		} catch (error) {
+			// Cancellation may hide a committed reservation; exact cancellation cannot remove another writer's row.
+			await cancel().catch(() => {});
+			throw error;
+		}
+		if (reserved.kind !== "reserved") {
+			await cancel().catch(() => {});
+			if (reserved.kind === "collision") continue;
+			throw secretError("vault_failed");
+		}
+		const discard = () => values.discard({ reference, revision }, BACKGROUND_CONTEXT);
+		const abandon = async () => {
+			await discard().catch(() => {});
+			await cancel().catch(() => {});
+		};
+		let row: Awaited<ReturnType<typeof encryptForVault>>;
+		try {
+			row = await encryptForVault(custodian, { reference, tokenHash, thing, vault, revision }, value, context);
+		} catch (error) {
+			await abandon();
+			throw error;
+		}
+		try {
+			const inserted = await values.insert({ writer, row }, context);
+			if (inserted.kind !== "inserted") {
+				await cancel().catch(() => {});
+				if (inserted.kind === "collision") continue;
+				throw secretError("vault_failed");
+			}
 		} catch (error) {
 			// Cancellation may hide a committed insert. The revision guard cannot delete a colliding winner.
-			await discard().catch(() => {});
+			await abandon();
 			throw error;
 		}
 		try {
-			const result = await things.add({ thing, tokenHash, reference, vault }, context);
-			if (result.kind === "added") return { token, revision };
+			const result = await things.commit(pending, context);
+			if (result.kind === "committed") return { token, revision };
 		} catch (error) {
-			// A cancelled delivery may hide an add queued for commit. Read behind it on the same Things object.
-			await things
-				.isBound({ thing, tokenHash, reference, vault }, BACKGROUND_CONTEXT)
-				.then((bound) => (bound ? null : discard()))
-				.catch(() => {});
+			// A cancelled delivery may hide a commit. Keep ciphertext if the read-behind itself is inconclusive.
+			try {
+				if (!(await things.isBound({ thing, tokenHash, reference, vault }, BACKGROUND_CONTEXT))) await abandon();
+			} catch {
+				// Startup recovery resolves the ambiguous pending or unreferenced row without risking committed ciphertext.
+			}
 			throw error;
 		}
-		await discard().catch(() => {});
+		await abandon();
 	}
 	throw secretError("vault_failed");
+}
+
+/** Fences older writers, then removes every pending write before this Secrets object goes live. */
+async function activateWrites(
+	things: ThingSecretStore,
+	values: ValueStore,
+	writer: string,
+	context: Context,
+): Promise<void> {
+	// Fence ciphertext insertion first: an older object cannot write after recovery finds no row to discard.
+	await values.beginWrites({ writer }, context);
+	await things.beginWrites({ writer }, context);
+	for (;;) {
+		const pending = await things.claimPending({ writer }, context);
+		if (pending === null) break;
+		await values.discard({ reference: pending.reference, revision: pending.revision }, context);
+		await things.settlePending(pending, context);
+	}
+	let after: string | undefined;
+	for (;;) {
+		const page = await values.rows.all.page({}, RECOVERY_PAGE, context, after === undefined ? {} : { after });
+		for (const row of page.items) {
+			if (!(await things.isBound(valueBinding(row), context))) {
+				await values.discard({ reference: row.reference, revision: row.revision }, context);
+			}
+		}
+		if (page.next === undefined) return;
+		after = page.next;
+	}
 }
 
 /** Finds the Things row only when `token` belongs to `thing`; otherwise fails before any vault key lookup. */

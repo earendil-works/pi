@@ -1,4 +1,4 @@
-// Things-owned secret records: live and make-time owner eligibility, exact association and scoped removal.
+// Things-owned secret records: writer fencing, pending recovery, owner eligibility, exact association and removal.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -17,6 +17,7 @@ import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
 
 const BY = { kind: "plugin", plugin: "test" } as const;
+const WRITER = "writer";
 
 const TEST_SECRETS: PluginFacet<P4Principal> = {
 	name: "p4-test-secrets",
@@ -25,8 +26,13 @@ const TEST_SECRETS: PluginFacet<P4Principal> = {
 			const records = self.get(SecretRecords, {});
 			return {
 				secrets: records.secrets,
+				beginWrites: (args, ctx) => records.beginWrites(args, ctx),
 				checkOwner: (args, ctx) => records.checkOwner(args, ctx),
-				add: (args, ctx) => records.add(args, ctx),
+				reserve: (args, ctx) => records.reserve(args, ctx),
+				commit: (args, ctx) => records.commit(args, ctx),
+				claimPending: (args, ctx) => records.claimPending(args, ctx),
+				settlePending: (args, ctx) => records.settlePending(args, ctx),
+				cancelPending: (args, ctx) => records.cancelPending(args, ctx),
 				isBound: (args, ctx) => records.isBound(args, ctx),
 				remove: (args, ctx) => records.remove(args, ctx),
 				retire: async ({ thing }, ctx) => {
@@ -46,6 +52,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	t.after(() => running.close(context));
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secretRecords = await running.host.get(SecretRecords, {}, context);
+	await secretRecords.beginWrites({ writer: WRITER }, context);
 	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
 	const workspace = await things.makeWorkspace(
 		{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
@@ -56,18 +63,30 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 }
 
 function candidate(thing: string, vault = "file-vault") {
-	return { thing, vault, reference: "encrypted-value", tokenHash: "token-hash" };
+	return {
+		writer: WRITER,
+		thing,
+		vault,
+		reference: "encrypted-value",
+		tokenHash: "token-hash",
+		revision: "revision",
+	};
+}
+
+function binding({ thing, vault, reference, tokenHash }: ReturnType<typeof candidate>) {
+	return { thing, vault, reference, tokenHash };
 }
 
 describe("Secret records", () => {
-	it("checks a live ordinary owner and adds its exact fixed-vault association", async (t) => {
+	it("reserves before committing a live ordinary owner's exact fixed-vault association", async (t) => {
 		const { running, secretRecords, pi, thing } = await setup(t);
 		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
 		const secret = candidate(thing);
-		assert.deepEqual(await secretRecords.add(secret, context), { kind: "added" });
-		assert.equal(await secretRecords.isBound(secret, context), true);
-		assert.equal(await secretRecords.isBound({ ...secret, vault: "other-vault" }, context), false);
-		assert.deepEqual(await secretRecords.add({ ...secret, reference: "other-value" }, context), {
+		assert.deepEqual(await secretRecords.reserve(secret, context), { kind: "reserved" });
+		assert.deepEqual(await secretRecords.commit(secret, context), { kind: "committed" });
+		assert.equal(await secretRecords.isBound(binding(secret), context), true);
+		assert.equal(await secretRecords.isBound({ ...binding(secret), vault: "other-vault" }, context), false);
+		assert.deepEqual(await secretRecords.reserve({ ...secret, reference: "other-value" }, context), {
 			kind: "collision",
 		});
 		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, [
@@ -81,13 +100,31 @@ describe("Secret records", () => {
 		assert.equal(running.rows("secrets").length, 1);
 
 		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: pi }, context);
-		assert.equal(await secretRecords.isBound(secret, context), true);
+		assert.equal(await secretRecords.isBound(binding(secret), context), true);
 		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
 		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
 		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, []);
 	});
 
-	it("refuses a staged add once its pending ordinary make starts unwinding", async (t) => {
+	it("fences an older writer and lets the current writer claim and settle its pending metadata", async (t) => {
+		const { running, secretRecords, thing } = await setup(t);
+		const pending = candidate(thing);
+		assert.deepEqual(await secretRecords.reserve(pending, context), { kind: "reserved" });
+		await secretRecords.beginWrites({ writer: "next-writer" }, context);
+		assert.deepEqual(await secretRecords.reserve({ ...pending, tokenHash: "another-token" }, context), {
+			kind: "changed",
+		});
+		assert.deepEqual(await secretRecords.commit(pending, context), { kind: "changed" });
+		const claimed = await secretRecords.claimPending({ writer: "next-writer" }, context);
+		assert.deepEqual(claimed, { ...pending, writer: "next-writer" });
+		await secretRecords.cancelPending(pending, context);
+		assert.equal(running.rows("pending-secrets").length, 1);
+		await secretRecords.settlePending(claimed!, context);
+		assert.equal(await secretRecords.claimPending({ writer: "next-writer" }, context), null);
+		assert.equal(running.rows("pending-secrets").length, 0);
+	});
+
+	it("refuses a staged commit once its pending ordinary make starts unwinding", async (t) => {
 		const Maker = defineThing("test.failing-secret-thing", { version: 1, makers: "plugin", ticks: {} });
 		const entered = Promise.withResolvers<string>();
 		const failMake = Promise.withResolvers<void>();
@@ -120,28 +157,27 @@ describe("Secret records", () => {
 				return retired;
 			},
 		);
-		const add = SecretRecordWrites.prototype.add;
+		const commit = SecretRecordWrites.prototype.commit;
 		t.mock.method(
 			SecretRecordWrites.prototype,
-			"add",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof add>) {
-				const staged = await add.apply(this, args);
-				assert.deepEqual(staged, { kind: "added" });
+			"commit",
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
 				failMake.resolve();
 				await undoing.promise;
-				return staged;
+				return commit.apply(this, args);
 			},
 		);
 		const thing = await entered.promise;
 		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
 		const secret = candidate(thing);
+		assert.deepEqual(await secretRecords.reserve(secret, context), { kind: "reserved" });
 		try {
-			assert.deepEqual(await secretRecords.add(secret, context), { kind: "changed" });
+			assert.deepEqual(await secretRecords.commit(secret, context), { kind: "changed" });
 		} finally {
 			failMake.resolve();
 			await making;
 		}
-		assert.equal(await secretRecords.isBound(secret, context), false);
+		assert.equal(await secretRecords.isBound(binding(secret), context), false);
 	});
 
 	it("rejects workspaces and missing, archived or retired ordinary Things as owners", async (t) => {
@@ -153,6 +189,6 @@ describe("Secret records", () => {
 		await things.setArchived({ parent: pi, thing: workspace, archived: false }, context);
 		await things.unlink({ workspace, thing }, context);
 		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
-		assert.deepEqual(await secretRecords.add(candidate(thing), context), { kind: "changed" });
+		assert.deepEqual(await secretRecords.reserve(candidate(thing), context), { kind: "changed" });
 	});
 });

@@ -1,15 +1,17 @@
 // Secrets' private ciphertext table: exact binding checks and atomic revision replacement, with no plaintext or keys.
 
 import {
-	bool,
 	defineTable,
 	type FacetHost,
+	lit,
 	local,
 	method,
 	nul,
 	obj,
 	opt,
 	type P4Principal,
+	queries,
+	query,
 	str,
 	union,
 } from "@earendil-works/p4/v1";
@@ -39,12 +41,26 @@ const EncryptedValues = defineTable("secrets.encrypted-values", {
 	key: ["reference"],
 });
 
+const SecretWriter = defineTable("secrets.writer", {
+	version: 1,
+	columns: { row: str(), writer: str() },
+	key: ["row"],
+});
+
+const InsertResult = union([
+	obj({ kind: lit("inserted") }),
+	obj({ kind: lit("collision") }),
+	obj({ kind: lit("changed") }),
+]);
+
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = local("secrets.encrypted-value-store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
-		insert: method(EncryptedValue, bool()),
+		rows: queries(EncryptedValue, { all: obj({}) }),
+		beginWrites: method(obj({ writer: str() })),
+		insert: method(obj({ writer: str(), row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
 		replace: method(obj({ row: EncryptedValue, expectedRevision: opt(str()) })),
 		discard: method(obj({ reference: str(), revision: str() })),
@@ -58,12 +74,44 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 		EncryptedValueStore,
 		(_params, self) => {
 			const values = self.table(EncryptedValues);
+			const writers = self.table(SecretWriter);
 			return {
-				insert: (row, context) =>
+				rows: self.queries(
+					values,
+					{
+						map: (row) => row,
+						reads: [
+							"reference",
+							"tokenHash",
+							"thing",
+							"vault",
+							"keyReference",
+							"nonce",
+							"ciphertext",
+							"tag",
+							"revision",
+						],
+					},
+					{
+						all: (_params: Record<string, never>) =>
+							query(EncryptedValues).orderBy((row) => row.reference, "asc"),
+					},
+				),
+				beginWrites: ({ writer }, context) =>
 					self.tx(async (tx) => {
-						if ((await tx.get(values, { reference: row.reference })) !== undefined) return false;
+						if ((await tx.get(writers, { row: "current" })) === undefined) {
+							tx.put(writers, { row: "current", writer });
+						} else {
+							tx.update(writers, { row: "current" }, { writer });
+						}
+						return null;
+					}, context),
+				insert: ({ writer, row }, context) =>
+					self.tx(async (tx) => {
+						if ((await tx.get(writers, { row: "current" }))?.writer !== writer) return { kind: "changed" };
+						if ((await tx.get(values, { reference: row.reference })) !== undefined) return { kind: "collision" };
 						tx.put(values, row);
-						return true;
+						return { kind: "inserted" };
 					}, context),
 				read: (binding, context) =>
 					self.tx(async (tx) => {

@@ -230,6 +230,23 @@ function encryptedValueCount(running: World): number {
 	}
 }
 
+function pendingSecretCount(running: World): number {
+	return running.rows("pending-secrets").length;
+}
+
+async function crashCopy(t: TestContext, running: World, name: string): Promise<string> {
+	const root = await mkdtemp(join(tmpdir(), name));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const path = join(root, "store.sqlite");
+	const database = new DatabaseSync(running.path, { readOnly: true });
+	try {
+		database.exec(`VACUUM INTO '${path.replaceAll("'", "''")}'`);
+	} finally {
+		database.close();
+	}
+	return path;
+}
+
 function secretMakingPlugin(
 	name: string,
 	afterPut: (thing: string, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
@@ -453,6 +470,134 @@ describe("Secrets operations", () => {
 		assert.equal(encryptedValueCount(next), 0);
 	});
 
+	it("startup clears a reservation abandoned before ciphertext", async (t) => {
+		const { running, openAt, probe, secrets, thing } = await setup(t);
+		const pause = probe.pauseNextActive();
+		const putting = secrets.put({ thing, value: FIRST }, context);
+		try {
+			await pause.started;
+			assert.equal(pendingSecretCount(running), 1);
+			assert.equal(encryptedValueCount(running), 0);
+			assert.equal(running.rows("secrets").length, 0);
+			const crashed = await crashCopy(t, running, "p4-secrets-before-ciphertext-");
+			pause.release();
+			await putting;
+
+			const next = await openAt(crashed);
+			await next.host.get(Secrets, {}, context);
+			assert.equal(pendingSecretCount(next), 0);
+			assert.equal(encryptedValueCount(next), 0);
+			assert.equal(next.rows("secrets").length, 0);
+		} finally {
+			pause.release();
+			await Promise.allSettled([putting]);
+		}
+	});
+
+	it("startup clears ciphertext abandoned before its Things commit", async (t) => {
+		const { running, openAt, secrets, thing } = await setup(t);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const commit = SecretRecordWrites.prototype.commit;
+		const mocked = t.mock.method(
+			SecretRecordWrites.prototype,
+			"commit",
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+				entered.resolve();
+				await release.promise;
+				return commit.apply(this, args);
+			},
+		);
+		const putting = secrets.put({ thing, value: FIRST }, context);
+		try {
+			await entered.promise;
+			assert.equal(pendingSecretCount(running), 1);
+			assert.equal(encryptedValueCount(running), 1);
+			assert.equal(running.rows("secrets").length, 0);
+			const crashed = await crashCopy(t, running, "p4-secrets-before-commit-");
+			release.resolve();
+			await putting;
+			mocked.mock.restore();
+
+			const next = await openAt(crashed);
+			await next.host.get(Secrets, {}, context);
+			assert.equal(pendingSecretCount(next), 0);
+			assert.equal(encryptedValueCount(next), 0);
+			assert.equal(next.rows("secrets").length, 0);
+		} finally {
+			release.resolve();
+			await Promise.allSettled([putting]);
+		}
+	});
+
+	it("startup sweeps an unreferenced encrypted row without pending metadata", async (t) => {
+		const { running, openAt, secrets, thing } = await setup(t);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const commit = SecretRecordWrites.prototype.commit;
+		const mocked = t.mock.method(
+			SecretRecordWrites.prototype,
+			"commit",
+			async function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+				entered.resolve();
+				await release.promise;
+				return commit.apply(this, args);
+			},
+		);
+		const putting = secrets.put({ thing, value: FIRST }, context);
+		try {
+			await entered.promise;
+			const crashed = await crashCopy(t, running, "p4-secrets-unreferenced-");
+			const database = new DatabaseSync(crashed);
+			try {
+				database.exec(`
+					DELETE FROM "things.store:things.pending-secrets";
+					WITH RECURSIVE sequence(n) AS (
+						SELECT 1
+						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
+					), source AS (
+						SELECT * FROM "secrets.encrypted-value-store:secrets.encrypted-values" LIMIT 1
+					)
+					INSERT INTO "secrets.encrypted-value-store:secrets.encrypted-values"
+						("$v", reference, tokenHash, thing, vault, keyReference, nonce, ciphertext, tag, revision)
+					SELECT "$v", printf('orphan-%03d', n), tokenHash, thing, vault, keyReference, nonce, ciphertext, tag, revision
+					FROM source CROSS JOIN sequence;
+				`);
+				const count = database
+					.prepare('SELECT COUNT(*) AS count FROM "secrets.encrypted-value-store:secrets.encrypted-values"')
+					.get() as { count: number };
+				assert.equal(count.count, 52);
+			} finally {
+				database.close();
+			}
+			release.resolve();
+			await putting;
+			mocked.mock.restore();
+
+			const next = await openAt(crashed);
+			await next.host.get(Secrets, {}, context);
+			assert.equal(encryptedValueCount(next), 0);
+			assert.equal(next.rows("secrets").length, 0);
+		} finally {
+			release.resolve();
+			await Promise.allSettled([putting]);
+		}
+	});
+
+	it("startup preserves a fully committed encrypted row", async (t) => {
+		const { running, openAt, secrets, thing } = await setup(t);
+		const { token, revision } = await secrets.put({ thing, value: FIRST }, context);
+		const crashed = await crashCopy(t, running, "p4-secrets-after-commit-");
+		const next = await openAt(crashed);
+		const recovered = await next.host.get(Secrets, {}, context);
+		const current = await recovered.get({ thing, token }, context);
+		assert.deepEqual([...current.value], [...FIRST]);
+		assert.equal(current.revision, revision);
+		assert.equal(pendingSecretCount(next), 0);
+		assert.equal(encryptedValueCount(next), 1);
+		assert.equal(next.rows("secrets").length, 1);
+	});
+
 	it("uses the fixed vault regardless of workspace Thing switches and defaults", async (t) => {
 		const { things, secrets, thingSecrets, workspace, thing, vault } = await setup(t);
 		await things.setDefaults({ workspace, showsThings: false }, context);
@@ -612,15 +757,15 @@ describe("Secrets operations", () => {
 		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
 		const cancel = new AbortController();
 		const aborted = new Error("caller cancelled delivery");
-		const add = SecretRecordWrites.prototype.add;
+		const commit = SecretRecordWrites.prototype.commit;
 		t.mock.method(
 			SecretRecordWrites.prototype,
-			"add",
-			function (this: SecretRecordWrites, ...args: Parameters<typeof add>) {
-				assert.equal(encryptedValueCount(running), 1, "Things add started before the encrypted value committed");
-				assert.equal(running.rows("secrets").length, 0, "a Things row existed before the final add");
+			"commit",
+			function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+				assert.equal(encryptedValueCount(running), 1, "Things commit started before the encrypted value committed");
+				assert.equal(running.rows("secrets").length, 0, "a Things row existed before the final commit");
 				args[0].check(() => cancel.abort(aborted));
-				return add.apply(this, args);
+				return commit.apply(this, args);
 			},
 		);
 		let checked!: (bound: boolean) => void;

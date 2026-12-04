@@ -169,6 +169,28 @@ export const Secrets = defineTable("things.secrets", {
 	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });
 
+/** One secret write not yet committed to `things.secrets`, fenced by the current Secrets object. */
+export const PendingSecrets = defineTable("things.pending-secrets", {
+	version: 1,
+	columns: {
+		writer: str(),
+		tokenHash: str(),
+		thing: str(),
+		vault: str(),
+		reference: str(),
+		revision: str(),
+	},
+	key: ["tokenHash"],
+	indexes: { by_writer: ["writer", "tokenHash"] },
+});
+
+/** The Secrets object currently allowed to reserve and commit secret writes. */
+export const SecretWriter = defineTable("things.secret-writer", {
+	version: 1,
+	columns: { row: str(), writer: str() },
+	key: ["row"],
+});
+
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
 export const WorkspaceMembers = defineTable("things.workspace-members", {
 	version: 1,
@@ -348,6 +370,8 @@ export type Tables = PeopleTables & {
 	readonly workspaces: TableOf<typeof Workspaces>;
 	readonly links: TableOf<typeof Links>;
 	readonly secrets: TableOf<typeof Secrets>;
+	readonly pendingSecrets: TableOf<typeof PendingSecrets>;
+	readonly secretWriter: TableOf<typeof SecretWriter>;
 	readonly workspaceMembers: TableOf<typeof WorkspaceMembers>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly ticks: TableOf<typeof TickRows>;
