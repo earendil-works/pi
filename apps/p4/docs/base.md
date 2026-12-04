@@ -1,11 +1,7 @@
 # The base
 
-The base is `apps/p4/src/`: what must exist before plugins load, nothing more. Everything else is a plugin, the
-built-in ones too: `runner` (how workers run), `control` (`stop`, `apply`, the owner's plugins view), `things`,
-`sign-in`, `sessions`, `harness`, `chrome`, `layout`.
-
-This doc is the reference for how the base, the API (`src/api/v1/`), its registries and runtimes work, what a
-plugin may rely on, and where to read when debugging.
+The base is `apps/p4/src/`: what must exist before plugins load. How workers run (`runner`) and the owner's `stop`
+and `apply` (`control`) are plugins too.
 
 ## What runs where
 
@@ -34,9 +30,9 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 
 **Principals are identity only:** `{ kind: "person", id, name, signIn? }`, `{ kind: "worker", session }`,
 `{ kind: "server" }`. Every host keys principals by `callerKey` (`person:<id>`), the one writer of that text: a
-person's phone and laptop are one caller. What someone may do, being the owner included, is data admissions read. The route to workers (`admitRoute`)
-lets the server in, never a worker, and a person while their answer on `SessionAgent` (declared by the base, served
-by the sessions plugin) is not `null`, followed live.
+person's phone and laptop are one caller. What someone may do, being the owner included, is data admissions read.
+The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAgent`
+([sessions.md](sessions.md)).
 
 ## The command, its sockets, the data directory
 
@@ -126,8 +122,7 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 
 Plugins test with `/v1/testing`: `testPlugin` (one facet beside the base's facet, whose `ServerRuntime` doesn't
 listen, start workers or apply) and `testServer` (the real server, workers as processes); see
-[testing.md](testing.md). A folder of `apps/p4/plugins/` is built in (`PLUGINS`, `src/install.ts`): `testServer`
-loads it already, so its `plugins` option names only plugins outside that root (a built-in passed there is a duplicate: `plugin "…" is in … already`). The base's own tests in `test/` add:
+[testing.md](testing.md). The base's own tests in `test/` add:
 
 | Tool | For |
 | --- | --- |
@@ -152,21 +147,17 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
    acquiring what it closes).
 2. **One runner; wraps change how workers run.** A wrap running sessions elsewhere answers `pids()` and `state()` for
    its own plus `inner`'s, reports through `workerReported`, and keeps its state in its contributing object.
-3. **A file `/v1` re-exports is base** (every built-in kind's `contract.ts`): editing it answers "restart needed",
-   and a name new in `/v1/web` reaches pages only after a restart.
-4. **A worker facet imports `/v1` and `/v1/worker` only;** a server facet `/v1` and `/v1/server`.
-5. **Check values from outside at your own trust boundary** with `checkValue`, never typed values.
 
 ## Latency and cost
 
 - **The store is synchronous SQLite:** a query blocks its process's event loop.
 - **Worker memory:** the budget is [testing.md](testing.md)'s; the base serves it with the V8 flags in `install.ts`
   and no server modules in a worker.
-- **Lazy:** the page base builds at the first page request or apply, base records at the first apply. A server
-  nobody applies on pays nothing for them.
+- **Lazy:** the page base builds at the first page request or apply, base records at the first apply (or once the
+  owner holds `control.plugins`). A server that served no page and applied nothing has paid for neither.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
-  starts warm. Importing `/v1/server` costs 350 to 500 ms per start, so the runner's stand-in worker imports
-  `src/api/v1/control.ts` alone (`plugins/runner/test/stand-in.ts:14`).
+  starts warm. The runner's stand-in worker imports `src/api/v1/control.ts` alone, not `/v1/server`, whose import its
+  comment puts at 350 to 500 ms per start (`plugins/runner/test/stand-in.ts:14`).
 - **The composed runner** is recomposed only when the runner or a wrap changes.
 
 ## Footguns
@@ -224,12 +215,13 @@ await t.apply(ctx);
 await until(await t.host.registry(WorkerRunners, ctx), (runner) => runner !== undefined, ctx);
 ```
 
-**Linux-only facts:** Android lacks `/proc/<pid>/task/<pid>/children` and forbids hard links. A process says its
-state over IPC or a marker file; a private file is written with `writePrivate` (temporary, synced, renamed).
+**Linux-only facts:** p4 failed on an Android phone whose kernel lacks `/proc/<pid>/task/<pid>/children` and which
+refused a hard link. A process says its state over IPC or a marker file; a private file is written with
+`writePrivate` (temporary, synced, renamed).
 
 ## Reference code
 
-At origin/main, under `apps/p4/`:
+Under `apps/p4/`:
 
 - `src/server.ts:549-573` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
   list in plugin order, keyed by name.
@@ -264,8 +256,6 @@ At origin/main, under `apps/p4/`:
   (planned; target-api §19).
 - Windows, where the sockets would be named pipes any local user reaches: [ERNDL-1059 Platform hardening of the command
   channel: Windows named pipes, the takeover guard](https://linear.app/earendil/issue/ERNDL-1059).
-- The server waking sleeping workers: [ERNDL-1414 The waker: sleeping workers stop, the server wakes
-  them](https://linear.app/earendil/issue/ERNDL-1414) (planned; target-api §9, "Keeping a session's work going").
 
 ## Where to read next
 
