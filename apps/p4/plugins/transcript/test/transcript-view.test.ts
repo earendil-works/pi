@@ -289,6 +289,35 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-senders-${look.name}-${look.scheme}.png`);
 			});
 
+			// Opus S2 and Astra's should, round 1: another plugin's message, which the transcript can't read, is someone's it
+			// doesn't know, committed and queued alike (never the reader's, never the agent's).
+			it("draws another plugin's message without a renderer as Someone's, committed and queued", async () => {
+				const foreign = await w.session("Foreign");
+				await w.writer(foreign, async (probe) => {
+					await probe.foreign({ text: "lunch?", queued: false }, context);
+					await probe.busy({ on: true }, context);
+					await probe.foreign({ text: "lunch, queued?", queued: true }, context);
+				});
+				await w.show(foreign);
+				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 2`);
+				const rows = await read<{ align: string | null; label: string | null; sender: string | null }[]>(
+					w,
+					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
+						align: row.getAttribute("data-align"),
+						label: row.getAttribute("aria-label"),
+						sender: row.querySelector("[data-transcript-sender]")?.textContent ?? null,
+					}))`,
+				);
+				assert.deepEqual(
+					rows,
+					[
+						{ align: "start", label: null, sender: "Someone" },
+						{ align: "start", label: null, sender: "Someone" },
+					],
+					"Someone's, committed and queued",
+				);
+			});
+
 			// Ramiz's c6fedb0e8 (p3), ERNDL-1485: a run of queued messages is one sender's, queued the same way.
 			it("puts one Queued note on each run of one sender queued the same way", async () => {
 				const queue = await w.session("Queue");

@@ -4,13 +4,11 @@
 
 import { type EntryRecord, useRegistry } from "@earendil-works/p4/v1/web";
 import { contentOf, imagesOf, textOf } from "../content.ts";
-import { EntryRenderers, type MessageSender } from "../contract.web.ts";
+import { EntryRenderers } from "../contract.web.ts";
+import { SOMEONE } from "../senders.ts";
 import { useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import { UserMessage } from "./user-row.tsx";
-
-/** Who sent another plugin's message, for a transcript that can't read its data: a person it doesn't know. */
-const SOMEONE: MessageSender = { kind: "person", name: undefined };
 
 /** An entry of another plugin's kind. */
 export function EntryRow({ entry }: { readonly entry: EntryRecord }) {

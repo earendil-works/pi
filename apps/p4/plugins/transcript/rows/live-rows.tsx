@@ -10,7 +10,7 @@ import { answerOf, imagesOf, saidOf, textOf } from "../content.ts";
 import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
-import { SendersContext, sameAuthor, senderOf } from "../senders.ts";
+import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { Notice } from "../stand-ins/notice.tsx";
 import { useLiveSlice } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
@@ -36,7 +36,9 @@ export function QueuedRow({ id }: { readonly id: number }) {
 	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
 	return (
 		<UserMessage
-			sender={senderOf(author, senders)}
+			// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
+			// plain input, placed as Durable's own `pi.user`.
+			sender={queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders)}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			pending

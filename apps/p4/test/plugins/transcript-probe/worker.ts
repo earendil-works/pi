@@ -190,6 +190,21 @@ export default defineFacet((host, self) => {
 					await (await open(ctx)).durable.commit((tx) => said(tx, from, content, now()), ctx);
 					return null;
 				},
+				foreign: async ({ text, queued }, ctx) => {
+					const durable = (await open(ctx)).durable;
+					const entry = { kind: "probe.foreign", data: { text } };
+					if (queued) {
+						const root = await durable.root(ctx);
+						await root.submit({ type: "input", content: text, entry, whenBusy: "followUp" }, ctx);
+						return null;
+					}
+					await durable.commit(
+						(tx) =>
+							tx.appendEntry(MAIN, { ...entry, model: [{ role: "user", content: text, timestamp: now() }] }),
+						ctx,
+					);
+					return null;
+				},
 				queue: async ({ text, from }, ctx) => {
 					const root = await (await open(ctx)).durable.root(ctx);
 					await root.submit({ ...inputDraft(from, text), whenBusy: "followUp" }, ctx);

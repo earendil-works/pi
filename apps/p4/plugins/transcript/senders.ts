@@ -48,6 +48,12 @@ export type Sender = { readonly kind: "reader" } | MessageSender;
 /** The reader. */
 const READER: Sender = { kind: "reader" };
 
+/**
+ * Who sent another plugin's message (an entry kind of its own with a model message), which the transcript can't read:
+ * a person it doesn't know ("Someone"), committed or queued.
+ */
+export const SOMEONE: MessageSender = { kind: "person", name: undefined };
+
 /** This session's own agent (a `pi.user` entry is Durable's own: a hook's continuation), unnamed: "Agent". */
 const OWN_AGENT: Sender = { kind: "agent", title: undefined };
 

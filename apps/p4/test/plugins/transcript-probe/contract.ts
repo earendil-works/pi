@@ -71,6 +71,11 @@ export const TranscriptProbe = remote("transcript-probe.writer", {
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
 		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
 		queue: method(obj({ text: str(), from: InputAuthor })),
+		/**
+		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
+		 * message, or `queued` as a follow-up input placed as that kind.
+		 */
+		foreign: method(obj({ text: str(), queued: bool() })),
 		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */
 		failed: method(obj({ error: str() })),
 		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */

@@ -305,7 +305,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (id !== undefined && !called.has(id)) activity.call(calls.ofResult(entry, id));",
 		replace: "",
 		tests: [`${T}/test/rows.test.ts`],
-		fails: "an input entry is a user row",
 	},
 	{
 		rule: "a call known only by its result gets the generic card",
@@ -534,10 +533,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: the session's own worker and the server send nothing through the feed",
 		file: `${T}/worker.ts`,
-		find: 'principal.kind === "person" ? { kind: "person", id: principal.id, name: principal.name } : undefined',
-		replace: '{ kind: "person", id: principal.kind, name: principal.kind }',
+		find: 'if (principal?.kind !== "person") throw forbidden(',
+		replace: "if (false) throw forbidden(",
 		tests: [`${T}/test/worker.test.ts`],
 		fails: "a worker refused",
+	},
+	{
+		rule: "ERNDL-1485: a send's author is the call's own caller, not the person the shared feed was made for",
+		file: `${T}/worker.ts`,
+		find: "const author = authorOf(ctx.principal);",
+		replace: "const author = authorOf(_principal);",
+		tests: [`${T}/test/worker.test.ts`],
+		fails: "the desktop sign-in's name",
 	},
 	{
 		rule: "ERNDL-1485: the senders change only with the reader or the people's rows (no message renders per entry)",
@@ -546,6 +553,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "}, [reader, rows, people]);",
 		tests: PAGE,
 		fails: "rows drawn before rendered again",
+	},
+	{
+		rule: "ERNDL-1485: another plugin's message without a renderer is Someone's",
+		file: `${T}/rows/entry-row.tsx`,
+		find: "<UserMessage sender={SOMEONE}",
+		replace: '<UserMessage sender={{ kind: "reader" }}',
+		tests: PAGE,
+		fails: "Someone's, committed and queued",
+	},
+	{
+		rule: "ERNDL-1485: a queued input of another plugin's kind is Someone's, not the agent's",
+		file: `${T}/rows/live-rows.tsx`,
+		find: "queued.entry !== undefined && author === undefined ? SOMEONE : ",
+		replace: "",
+		tests: PAGE,
+		fails: "Someone's, committed and queued",
 	},
 ];
 
