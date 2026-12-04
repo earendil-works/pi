@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 217, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 218, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -2248,3 +2248,31 @@ builds it.
        another plugin: the switcher's reach is page state of the chrome's bundle, which a second copy wouldn't see.
      - Next, each its own item when taken: the app and plugin builder, tiles for providers, people and groups, a Radius
        connection on first start, a tour of the tiles.
+
+## Who sent an input built (ERNDL-1485, 2026-12-04)
+
+218. DECIDED (Mario, "a custom user message entry with structured data e.g. kind + id", and "anyone who can see a
+     transcript surely can see the names of others in the transcript"; the main session on the plan of [ERNDL-1485 Who
+     sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485)): **every
+     input records who sent it, and the model is told.**
+     - **The entry:** Durable's input entry `harness.input` with data `{ author }` (`InputAuthor`: a person by id and
+       name, another session's agent by its session and name, a subagent's report by its conversation, name and
+       outcome); later fields come beside `author`, optional (the mentions of [ERNDL-1496 Structured inputs: mentions
+       that expand](https://linear.app/earendil/issue/ERNDL-1496)). Rejected: a `Caller` (no names, and a `server` no
+       input has); p3's text frame around a subagent's report (the data and the block carry its name and outcome).
+     - **The model:** a sender block the harness writes as the user message's first part (`<sender kind="person"
+       id="…" name="Anna"/>`, every value escaped, attributes in a fixed order per kind), and the harness's own
+       `senders` section, fixed text, right after code mode's. Readers never parse it: the author from the entry, the
+       said text from the parts after the block, by position.
+     - **Names at send time:** a person's as their sign-in recorded it (`principal.name`): a rename reaches the model's
+       blocks from their next sign-in, accepted; rejected: `SessionAgent` carrying the current name (a base change) and
+       the worker following the people list (a whole list per worker). The page draws the stored name at once and
+       refines a person's live by id from the session's people list, held once per page; no visibility check on a line.
+     - **Who writes:** the transcript's Send its admitted person, the request id that person's own; the session's own
+       worker and the server are refused there (Send is the people's tick) and submit through `SessionHarness`. A
+       subagent's report and the main agent's message to its subagent are [ERNDL-1266
+       Subagents](https://linear.app/earendil/issue/ERNDL-1266)'s; a coordinator's agent waits for a route between
+       sessions. A `pi.user` entry is Durable's own (a hook's continuation): drawn as "Agent", not as the reader's.
+     - **The page:** the reader's own message at the end side named "You" with the status room; anyone else's at the
+       start side under `SenderLine`; one "Queued" note per run of one sender queued the same way.
+

@@ -6,7 +6,7 @@ You know the chapters and need one item fast: its host, its shape, and the chapt
 whole API in one place, by host, each item with the chapter that introduces it. Nothing here is new. Items marked \* no
 chapter teaches; they are listed so the tables are complete, and the target API describes them. The source of truth is
 the target API, [`target-api.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/target-api.md) in the pi
-repository (`apps/p4/docs/`), with its decisions 1 to 217 in
+repository (`apps/p4/docs/`), with its decisions 1 to 218 in
 [`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md); section
 numbers below (§) are `target-api.md`'s. After the tables: what changes from main, the open points, the order the rework
 is built in, and a glossary. Rows marked "planned" name the item that builds them (the target API marks them the same
@@ -110,6 +110,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `constant`, `PluginError`, `withAbortSignal` | a fixed watchable; a plugin's own error; a Chord context from an abort signal (Chord's, re-exported) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md) |
 | `formatTime`, `until`, `partyKey`, `sourceKey`, `MAIN_CONVERSATION`, `conversationKey(id)` | times, waiting for a value, a party's key, a source's key (a member row's React key), the main conversation's key, a conversation's key | [1](01-hello-thing.md), [6](06-people.md), [7](07-who-may.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | `defineEntry<D>(kind)`, `UserEntry`, `AssistantEntry`, `ToolResultEntry`, `CompactionEntry`, `ResetEntry`, `SystemEntry`\* | an entry kind of a plugin's own (its data typed, never checked), drawn by `entryRenderer`; Durable's built-in ones | [11](11-sessions.md) |
+| `INPUT_ENTRY`\*, `InputAuthor`\* (`InputData`), `inputDraft`\*, `senderText`\*, `inputAuthor`\*, `saidParts`\* | who sent an input: the harness's input entry and its author, the model's sender block first, read back from the entry (target §6) | – |
 | `TranscriptFeed`\* (`EntriesPage`, `EntriesQuery`, `Send`, `ImageRef`, `ImageReference`) | a conversation on the session's worker: the view, earlier pages, an image's bytes, `submit`, `abort` (target §9) | – |
 | `SIGN_IN_STORAGE`\*, `LINK_PROTOCOL`\*, `TOKEN_PROTOCOL`\*, `SIGN_OUT_PATH`\*, `MySignIns`\* | where a page keeps its sign-in's token, the subprotocols its link offers, where it signs out, and a person's own sign-ins (§10) | [15](15-under-the-hood.md) |
 | types `Caller`, `Source`, `Party`, `ModelChoice`, `Location`, `ConversationKey`, `RequestOutcome`, `EventMember` (an event member on a reference: `useEvents`, `on`) | shared data | [1](01-hello-thing.md), [5](05-workspaces.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
@@ -348,7 +349,7 @@ contracts in place at version 1; from then every change bumps its version.
 This chapter adds no API. Use it to find the chapter that teaches an item; for the reasons behind a rule, follow the
 decisions the target API cites
 ([`things-decisions.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md), decisions 1
-to 217).
+to 218).
 
 ## Glossary
 
