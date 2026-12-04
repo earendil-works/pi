@@ -29,6 +29,7 @@ import {
 	type Target,
 	TopBarSlot,
 	targetPath,
+	useLocate,
 	useMessages,
 	useMessageText,
 	usePathRows,
@@ -129,8 +130,9 @@ function tabActions(latest: Latest): TabActions {
 	const go = (tab: TabKey, face: TabFace | undefined, piece: readonly string[]) =>
 		latest.current.route.go({ kind: "tab", tab, face }, piece);
 	return {
-		open: (tab, face) => {
+		open: (asked, face) => {
 			const { grid, focused } = latest.current;
+			const tab = openTab(grid, asked);
 			const key = keyText(tab);
 			const state = grid.tabs[key];
 			const next =
@@ -145,7 +147,8 @@ function tabActions(latest: Latest): TabActions {
 			if (focused?.key === key && sameFace(focused.face, next.face)) return;
 			go(tab, next.face, next.piece);
 		},
-		show: (tab, face) => {
+		show: (asked, face) => {
+			const tab = openTab(latest.current.grid, asked);
 			const state = latest.current.grid.tabs[keyText(tab)];
 			go(tab, face, face.kind === "view" && state?.view === face.view ? state.piece : []);
 		},
@@ -192,6 +195,19 @@ function tabActions(latest: Latest): TabActions {
 			else write((now) => withState(now, key, (kept) => withFace(kept, face, piece)));
 		},
 	};
+}
+
+/**
+ * The tab `asked` opens in `grid`: a thing already open from another workspace (seen from where it is linked, or from
+ * a workspace below it) is that tab, so one thing never has two tabs; anything else is `asked` itself.
+ */
+function openTab(grid: AdminGrid, asked: TabKey): TabKey {
+	if (asked.kind !== "thing" || grid.tabs[keyText(asked)] !== undefined) return asked;
+	for (const key of Object.keys(grid.tabs)) {
+		const open = tabOf(key);
+		if (open?.kind === "thing" && open.thing === asked.thing) return open;
+	}
+	return asked;
 }
 
 /** `grid` with tab `key`'s state changed by `change` (`grid` itself when the tab is gone meanwhile). */
@@ -483,23 +499,34 @@ const NO_FACE = { kind: "none" } as const;
 
 /**
  * The app that draws `target`'s full page, the page host's own pick with no face named (the nearest app anchored on
- * its path), with that page's address naming it; `undefined` while loading or where no app draws it.
+ * its path; a thing's path ends where it is linked, not where it is seen from; never a global app), with that page's
+ * address naming it; `undefined` while loading or where no app draws it.
  */
 function useAppOf(target: Target): { readonly app: RegisteredApp; readonly path: string } | undefined {
 	const apps = useRegistry(Apps);
 	const held = usePathRows(target);
 	const rows = held.kind === "ready" ? held.rows : undefined;
+	// A thing belongs where it is linked: one seen from below (from above there) is placed by its link's workspace.
+	const located = useLocate(
+		target.kind === "thing" ? { workspace: target.workspace, thing: target.thing } : undefined,
+	);
+	const from =
+		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
+			? located.row.from
+			: null;
 	return useMemo(() => {
 		if (rows === undefined) return undefined;
-		const pick = pickApp(NO_FACE, rows, apps);
+		const home = from === null ? rows : rows.slice(0, rows.findIndex(({ id }) => id === from) + 1);
+		const pick = pickApp(NO_FACE, home, apps);
 		if (pick.kind !== "app") return undefined;
+		const placed = from === null || target.kind !== "thing" ? target : { ...target, workspace: from };
 		const path = targetPath(
-			rows.map(({ id }) => id),
-			target,
+			home.map(({ id }) => id),
+			placed,
 			{ kind: "app", app: pick.app.app },
 		);
 		return { app: pick.app, path };
-	}, [apps, rows, target]);
+	}, [apps, rows, from, target]);
 }
 
 /**

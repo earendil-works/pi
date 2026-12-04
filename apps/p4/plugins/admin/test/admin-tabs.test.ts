@@ -201,4 +201,26 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await at(page, `${path}?app=admin.app`);
 		});
 	});
+
+	it(
+		"focuses a thing's open tab when the thing is clicked where it comes from above (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Mario, 2026-12-04: one thing opened from Pi and from a workspace below had two tabs.
+			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+				await page.open("/?app=admin.app");
+				await press(page, `[data-admin-things='${world.pi}'] [data-admin-thing='${world.recipes}']`);
+				await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=admin.app`);
+				await press(page, `[data-admin-node='${world.family}']`);
+				await at(page, `/-/w.${world.family}~settings?app=admin.app`);
+				await press(page, `[data-admin-fold='above.${world.family}']`);
+				await press(page, `[data-admin-things='${world.family}'] [data-admin-thing='${world.recipes}']`);
+				await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=admin.app`);
+				assert.deepEqual(await page.browser.evaluate(TABS), [
+					`t.${world.pi}.${world.recipes}`,
+					`w.${world.family}`,
+				]);
+			});
+		},
+	);
 });

@@ -332,4 +332,30 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			"level-phone",
 		);
 	});
+
+	it("offers nothing on a kind with no ticks: Pi's Local key vault, marked no access, its note on hover (desktop)", async () => {
+		// Mario, 2026-12-04: a kind with no ticks (the secrets plugin's file vault, `ticks: {}`) is held by Pi itself.
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			const vault = `[data-admin-things='${world.pi}'] [data-admin-thing][data-admin-sealed]`;
+			await shows(page, vault);
+			assert.equal(await page.browser.text(vault), "Local key vault");
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("${vault}").getAttribute("title")`),
+				"Held by Pi itself; nobody opens it",
+			);
+			assert.equal(
+				await page.browser.evaluate(
+					`document.querySelector("${vault}").parentElement.querySelector("[data-admin-bare]")?.textContent`,
+				),
+				"no access",
+			);
+			assert.ok(
+				await page.browser.evaluate(
+					`document.querySelector("${vault}").parentElement.querySelector("[data-admin-more], button") === null`,
+				),
+				"the vault's row offers nothing to open",
+			);
+		});
+	});
 });

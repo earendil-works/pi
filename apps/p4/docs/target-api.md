@@ -3723,7 +3723,8 @@ and the focus's tab (its key written into the address in place, its face resolve
     (deleting what was archived needs no restore first); a row opens nothing (archived is unreadable until restored);
     a closed fold runs nothing;
   - the things linked here (`useThings`; for Hide, Link and Manage ticks holders the management listing, bare rows
-    marked);
+    marked "no access"; a kind with no ticks, such as the secrets plugin's file vault, is held by Pi itself: its row
+    offers no Open and no Who may, plain text with the note "Held by Pi itself; nobody opens it");
   - **From above**, a fold: the things coming down from above, the same list's rows whose `from` names a workspace
     above (the management listing's for Hide, Link and Manage ticks holders, so a Hide holder sees an inherited thing
     they aren't let in on), each with where it comes from; **Hidden** folded inside it for Hide holders, with Hide here
@@ -3743,7 +3744,8 @@ and the focus's tab (its key written into the address in place, its face resolve
   navigation and type-ahead are [ERNDL-1435](https://linear.app/earendil/issue/ERNDL-1435), planned.
 - **Actions** (a node's ⋯ menu or right click; a sheet on long press on a phone) show only when the reference has the
   member their tick gives, so nothing is offered and then refused (the table below).
-- **Tabs:** one per target in the grid, keyed by the target only (`w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`);
+- **Tabs:** one per target in the grid, keyed by the target only (`w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`;
+  a thing clicked from another workspace than its open tab's, where it comes from above, focuses that tab);
   its face and the last piece of each face are the tab's state, so a View | Settings switch keeps the tab and restores
   that face's piece. The focused tab's face and piece come from the address (Back and Forward render what the entry
   names), and its stored state follows the address; focusing a tab pushes its face and piece from storage; `openTarget`
@@ -3756,8 +3758,8 @@ and the focus's tab (its key written into the address in place, its face resolve
   split button) is [ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433), planned. A tab's title is its target's
   name, "Not available" (naming nothing, its close label too) while the tab's own admission denies it. Its header has
   **View | Settings**, a View menu when the target has more than one view, and **Open in {app}** where an app draws the
-  target (the page host's own pick for its full page, the nearest app anchored on its path: that page in that app, a
-  push, so Back returns to the tab); on a phone they are the View sheet's "This tab", shown only with something to
+  target (the page host's own pick for its full page, the nearest app anchored on its path, a thing's path ending where
+  it is linked, never a global app: that page in that app, a push, so Back returns to the tab); on a phone they are the View sheet's "This tab", shown only with something to
   offer. A new tab opens in the first group. Opening, focusing or closing one tab renders the tab bar and that tab
   only, never another tab's contents (a tab's content renders again only for its own key, face or piece, and a tab
   whose group moves in the tree, the other side of its split closed, stays mounted). A

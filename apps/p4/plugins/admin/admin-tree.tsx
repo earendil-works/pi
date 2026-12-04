@@ -26,6 +26,7 @@ import {
 	type PartyRow,
 	type Reference,
 	SessionWorkspace,
+	ThingKindsView,
 	type ThingListRow,
 	type Workspace,
 	withTicks,
@@ -44,6 +45,7 @@ import {
 	useAction,
 	useArchived,
 	useComponent,
+	useHeld,
 	useManagedThings,
 	useMe,
 	useMessages,
@@ -614,16 +616,19 @@ function ThingRows({
 	const focusedAbove = useAdminMark(
 		(marks) => split?.above.some(({ row }) => marks.focused === `t.${id}.${row.id}`) === true,
 	);
+	// The installed kinds (one object for the page): a kind with no ticks is held by Pi itself, nobody opens it.
+	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	if (split === undefined) return null;
+	const sealed = ({ row }: ShownThing) => kinds?.[row.kind]?.ticks.length === 0;
 	return (
 		<Stack align="stretch" data-admin-things={id}>
 			{split.here.map((shown) => (
-				<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} />
+				<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} sealed={sealed(shown)} />
 			))}
 			{split.above.length === 0 ? null : (
 				<Fold label="fromAbove" marker={`above.${id}`} reveal={focusedAbove}>
 					{split.above.map((shown) => (
-						<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} />
+						<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} sealed={sealed(shown)} />
 					))}
 				</Fold>
 			)}
@@ -633,22 +638,25 @@ function ThingRows({
 
 /**
  * A thing row: its lock when fixed, its name (opening its tab when the reader is let in, or a bare row's Who may for a
- * Manage ticks holder), its marks (bare row, hidden), where it comes from, and its actions.
+ * Manage ticks holder; a kind with no ticks, `sealed`, opens nothing and says so), its marks (no access, hidden), where
+ * it comes from, and its actions.
  */
 function ThingNode({
 	workspace,
 	ws,
 	shown,
+	sealed,
 }: {
 	readonly workspace: string;
 	readonly ws: Reference<typeof Workspace>;
 	readonly shown: ShownThing;
+	readonly sealed: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const { row } = shown;
-	const actions = useThingActions({ workspace, ws, row, onlyHere: shown.onlyHere });
-	const opens = row.letIn || withTicks(ws, "manageTicks") !== undefined;
+	const actions = useThingActions({ workspace, ws, row, onlyHere: shown.onlyHere, sealed });
+	const opens = !sealed && (row.letIn || withTicks(ws, "manageTicks") !== undefined);
 	const focused = useAdminMark((marks) => marks.focused === `t.${workspace}.${row.id}`);
 	return (
 		<>
@@ -667,7 +675,12 @@ function ThingNode({
 						{row.name}
 					</Button>
 				) : (
-					<Text className={styles.name} data-admin-thing={row.id}>
+					<Text
+						className={styles.name}
+						data-admin-sealed={sealed ? "" : undefined}
+						data-admin-thing={row.id}
+						title={sealed ? t("sealed") : undefined}
+					>
 						{row.name}
 					</Text>
 				)}
@@ -680,7 +693,7 @@ function ThingNode({
 	);
 }
 
-/** A row's mark (bare row, hidden): a soft compact chip, its `data-admin-<data>` hook. */
+/** A row's mark (no access, hidden, owner): a soft compact chip, its `data-admin-<data>` hook. */
 function Mark({ data, text }: { readonly data: "bare" | "hidden" | "owner"; readonly text: string }) {
 	return (
 		<Chip.Root {...{ [`data-admin-${data}`]: "" }} density="compact" variant="soft">

@@ -124,4 +124,34 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 			});
 		},
 	);
+
+	it(
+		"offers no Open in app for a thing seen from below its app's root, only where it is linked (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Mario, 2026-12-04: Pi's Local key vault seen from a Coding workspace offered Open in Coding.
+			await adminPage(
+				"anna",
+				{ viewport: DESKTOP, plugins: ["test/plugins/test-app"] },
+				async (page, world, writes) => {
+					const apps = await writes.workspace("Apps", world.pi, APP);
+					const inside = await writes.thing("Inside", { workspace: apps });
+					await page.open(`/-/t.${apps}.${inside}~v.notes.notes?app=admin.app`);
+					await shows(page, `[data-admin-open-app='${APP}']`);
+					// Recipes is linked in Pi: seen from Apps (from above there) no app draws it.
+					await page.open(`/-/t.${apps}.${world.recipes}~v.notes.notes?app=admin.app`);
+					await shows(page, "[data-admin-tab-view='notes.notes']");
+					await page.browser.wait(
+						`document.querySelector("[data-pane-tab='t.${apps}.${world.recipes}'] [role='tab']")?.textContent === "Recipes"`,
+					);
+					await page.browser.evaluate(PAINTED);
+					assert.equal(
+						await page.browser.evaluate(`document.querySelector("[data-admin-open-app]") === null`),
+						true,
+						"a thing linked above the app's root offers no app",
+					);
+				},
+			);
+		},
+	);
 });
