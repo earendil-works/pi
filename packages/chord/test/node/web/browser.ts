@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
+import { pendingWait } from "../../pending.ts";
 
 /** The Chromium binary, or `undefined`. */
 export const CHROMIUM = findChromium();
@@ -24,17 +25,23 @@ function findChromium(): string | undefined {
 	return undefined;
 }
 
-/** Polls `check` until it is true (`timeoutMs` at most). */
-export async function poll(check: () => boolean | Promise<boolean>, timeoutMs: number, what: string): Promise<void> {
-	const end = Date.now() + timeoutMs;
-	for (;;) {
-		try {
-			if (await check()) return;
-		} catch {
-			// Not yet.
+/**
+ * Polls `check` until it is true; no deadline of its own (the case's timeout is the hang guard, and a case that times
+ * out names this wait by `what`).
+ */
+export async function poll(check: () => boolean | Promise<boolean>, what: string): Promise<void> {
+	const ended = pendingWait(() => what);
+	try {
+		for (;;) {
+			try {
+				if (await check()) return;
+			} catch {
+				// Not yet.
+			}
+			await new Promise((resolve) => setTimeout(resolve, 50));
 		}
-		if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
-		await new Promise((resolve) => setTimeout(resolve, 50));
+	} finally {
+		ended();
 	}
 }
 
@@ -77,11 +84,7 @@ export class Browser {
 			{ stdio: "ignore" },
 		);
 		const portFile = join(profile, "DevToolsActivePort");
-		await poll(
-			() => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"),
-			60_000,
-			"Chromium's port",
-		);
+		await poll(() => existsSync(portFile) && readFileSync(portFile, "utf8").includes("\n"), "Chromium's port");
 		const port = readFileSync(portFile, "utf8").split("\n")[0];
 		const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
 			readonly type: string;
@@ -126,8 +129,8 @@ export class Browser {
 	}
 
 	/** Waits until `expression` is truthy in the page. */
-	wait(expression: string, timeoutMs = 30_000): Promise<void> {
-		return poll(() => this.evaluate<boolean>(`Boolean(${expression})`), timeoutMs, expression);
+	wait(expression: string): Promise<void> {
+		return poll(() => this.evaluate<boolean>(`Boolean(${expression})`), expression);
 	}
 
 	/** Navigates to `url` and waits for its document. */
@@ -137,7 +140,7 @@ export class Browser {
 			readonly errorText?: string;
 		};
 		if (result.errorText !== undefined) throw new Error(result.errorText);
-		if (result.loaderId !== undefined) await poll(() => this.#loaded.has(result.loaderId!), 30_000, "the document");
+		if (result.loaderId !== undefined) await poll(() => this.#loaded.has(result.loaderId!), "the document");
 	}
 
 	/** Types `text` into the focused element. */
@@ -149,11 +152,10 @@ export class Browser {
 		await this.call("Browser.close").catch(() => {});
 		this.#socket.close();
 		const exited = (): boolean => this.#process.exitCode !== null || this.#process.signalCode !== null;
-		try {
-			await poll(exited, 10_000, "Chromium's exit");
-		} catch {
-			this.#process.kill("SIGTERM");
-		}
+		// Ten seconds of grace, then a signal: a policy of the close, not a wait of the test.
+		for (const end = Date.now() + 10_000; !exited() && Date.now() < end; )
+			await new Promise((resolve) => setTimeout(resolve, 50));
+		if (!exited()) this.#process.kill("SIGTERM");
 		rmSync(this.#profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	}
 

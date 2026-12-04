@@ -285,13 +285,13 @@ describe.skipIf(CHROMIUM === undefined)("a page's plugin stylesheets", () => {
 		try {
 			await hold("@test~g.", { kind: "delay", ms: 12_000 });
 			await edit(app, "g", partPlugin("part-g", "v2", ".g { color: rgb(5, 5, 5); }"));
-			await browser.wait('document.getElementById("part-g").textContent === "v2"', 30_000);
+			await browser.wait('document.getElementById("part-g").textContent === "v2"');
 			expect(
 				await browser.evaluate<unknown[]>(
 					'globalThis.errors.filter((error) => error.kind === "stylesheet_failed").map(({ reason }) => reason)',
 				),
 			).toEqual(["timeout"]);
-			await browser.wait(`${color("part-g")} === "rgb(5, 5, 5)"`, 30_000);
+			await browser.wait(`${color("part-g")} === "rgb(5, 5, 5)"`);
 		} finally {
 			await release();
 			await app.app.close(context);
@@ -304,7 +304,7 @@ describe.skipIf(CHROMIUM === undefined)("a page's plugin stylesheets", () => {
 			await hold("@test~h.", { kind: "stall" });
 			const start = Date.now();
 			await edit(app, "h", partPlugin("part-h", "v2", ".h { color: rgb(4, 4, 4); }"));
-			await browser.wait('document.getElementById("part-h").textContent === "v2"', 30_000);
+			await browser.wait('document.getElementById("part-h").textContent === "v2"');
 			expect(Date.now() - start).toBeGreaterThan(9_000);
 			// Stalled again, then the client stops: its update ends there, the new code never loaded.
 			await edit(app, "h", partPlugin("part-h", "v3", ".h { color: rgb(5, 5, 5); }"));

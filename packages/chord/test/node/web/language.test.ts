@@ -57,9 +57,9 @@ describe.skipIf(CHROMIUM === undefined)("the page's language", () => {
 			});
 			await signIn(browser, app.ownerLink());
 			// No later change of the pick: the current one is the page's language once it is followed.
-			await browser.wait('document.documentElement.dir === "rtl"', 10_000);
+			await browser.wait('document.documentElement.dir === "rtl"');
 			expect(await browser.evaluate<string>("document.documentElement.lang")).toBe("ar");
-			await browser.wait('document.getElementById("greeting")?.textContent === "مرحبا, 2 clicks"', 10_000);
+			await browser.wait('document.getElementById("greeting")?.textContent === "مرحبا, 2 clicks"');
 		} finally {
 			await app.close(context);
 		}

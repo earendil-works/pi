@@ -85,7 +85,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 			expect(rolloutFailures(result)).toEqual([]);
 
 			// Unbound `version` (§3): `failed { waiting }` with `contract_mismatch`.
-			await page.waitState("alpha", "failed:waiting:contract_mismatch", 5000);
+			await page.waitState("alpha", "failed:waiting:contract_mismatch");
 			// The last values stay on screen.
 			expect(await page.text("alpha", ".label")).toBe("v1:2");
 			expect(await page.text("alpha", ".count")).toBe("2");
@@ -114,7 +114,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 			expect(rolloutFailures(result)).toEqual([]);
 
 			// Unbound `not_served` (§3): `failed { waiting }` with `unavailable` ("X is not served here").
-			await page.waitState("alpha", "failed:waiting:unavailable", 5000);
+			await page.waitState("alpha", "failed:waiting:unavailable");
 			expect(await page.text("alpha", ".label")).toBe("v1:2");
 			expect(await page.text("alpha", ".count")).toBe("2");
 
@@ -141,7 +141,7 @@ describe.skipIf(CHROMIUM === undefined)("a reload changing a contract", () => {
 			await page.waitState("short", "live");
 			if (change === "the type is removed") await removeAndApply(app, "counter");
 			else await editAndApply(app, "counter", counterPlugin({ code: "v2", placement: "worker", contract: "v2" }));
-			await page.waitState("short", waiting, 5000);
+			await page.waitState("short", waiting);
 			const started = Date.now();
 			const failed = await page.result(await page.call("short", "add", 1));
 			expect(failed).toMatchObject({ status: "error", code });
