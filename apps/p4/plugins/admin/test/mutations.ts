@@ -216,6 +216,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: '"[data-view-sheet]") === null && !history.state?.p4sheet',
 	},
+	{
+		rule: "ERNDL-1274: Pi's People lists an owner reading it, marked Owner",
+		file: `${A}/admin-tree.tsx`,
+		find: 'if (me?.kind !== "person" || !me.owner) return null;',
+		replace: 'if (me?.kind !== "person" || me.owner) return null;',
+		tests: [`${A}/test/owner-row.test.ts`],
+		fails: "[data-admin-owner-row=",
+	},
 ];
 
 await mutate(MUTATIONS);

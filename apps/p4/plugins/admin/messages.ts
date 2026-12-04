@@ -17,6 +17,7 @@ export const messages = defineMessages("admin", {
 		actions: (name: string) => `Actions for ${name}`,
 		bareRow: "bare row",
 		hiddenMark: "hidden",
+		owner: "Owner",
 		fixed: "Part of its workspace",
 		anAgent: "an agent",
 		more: "More",

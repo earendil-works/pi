@@ -3731,7 +3731,9 @@ and the focus's tab (its key written into the address in place, its face resolve
   - **People**, a fold: `usePeople(ws)`, in Who is here's order (named parties, then unnamed agents, hidden ones last
     and marked; section 14). A person's or group's row opens their tab; a session's named agent is a party row, not a
     thing, and opens its session's tab (Not available there for a reader not present); an unnamed agent's opens
-    nothing.
+    nothing. Owners are no parties (their access is the owner route), so in Pi's People an owner reading it
+    sees their own row first, by their name (`useMe`), marked Owner, with nothing to open, take out or tick; none when a
+    party row names them already.
 
   Nodes off the caller's paths are left out, inert ones are levels only (named, no actions, no tab); fixed things
   carry a lock; each list is sorted by name on the page (`compareNames`), no count anywhere. The focused tab's row is
