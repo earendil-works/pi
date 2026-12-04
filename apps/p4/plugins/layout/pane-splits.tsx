@@ -4,12 +4,22 @@
 // split that group on that side, onto its middle to move into it; the drop's place is previewed and a ghost follows the
 // pointer, Escape cancels. Drops land only on this layout's own groups (`dropAt` with this layout's root), so a drag
 // never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed and taken where the host
-// accepts outside drops. The divider, the preview and the ghost's placement are design tokens over plain elements (not
+// accepts outside drops. Each group's active pane is rendered at one place for the layout's life (a portal
+// into its own element, which the group's body holds), so a pane whose group moves in the tree (the other side of its
+// split closed, a split around it) keeps its mounted view and state; switching a group's tab still mounts the other. The divider, the preview and the ghost's placement are design tokens over plain elements (not
 // in Elanor 0.1.3); the ghost itself is Elanor's chip.
 
 import { Chip } from "@earendil-works/elanor-react";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { Fragment, type PointerEvent as ReactPointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	Fragment,
+	type PointerEvent as ReactPointerEvent,
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import type { Pane, PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import {
@@ -44,6 +54,8 @@ type Shared = {
 	readonly panes: ReadonlyMap<string, Pane>;
 	readonly target: DropTarget | undefined;
 	readonly startDrag: (pane: string, event: ReactPointerEvent) => void;
+	/** Each active pane's own element, which its group's body holds and its content is portalled into. */
+	readonly bodyOf: (pane: string) => HTMLElement;
 };
 
 /** The split form of the layout, `root` being the layout's root element (its drops' scope). */
@@ -98,10 +110,17 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 		);
 	};
 	const ghost = drag?.ghost ?? outside.ghost;
-	const shared: Shared = { props, latest, panes, target: drag?.target ?? outside.target, startDrag };
+	const active = groupsOf(props.tree).flatMap((group) => (group.active === null ? [] : [group.active]));
+	const bodyOf = usePaneBodies(active);
+	const shared: Shared = { props, latest, panes, target: drag?.target ?? outside.target, startDrag, bodyOf };
 	return (
 		<div className={styles.root} data-dragging={drag === undefined ? undefined : ""}>
 			<NodeView node={props.tree} path={[]} shared={shared} />
+			{/* After the tree: a group's body holds its pane's element before the pane's own effects run. */}
+			{active.map((id) => {
+				const pane = panes.get(id);
+				return pane === undefined ? null : createPortal(pane.render(), bodyOf(id), id);
+			})}
 			{ghost === undefined ? null : (
 				<Chip.Root
 					className={styles.ghost}
@@ -117,6 +136,29 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 }
 
 const NONE = { target: undefined, ghost: undefined } as const;
+
+/**
+ * Each of the `active` panes' own element (a box-less `display: contents` one, so the body lays its view out as before),
+ * made once per pane while it stays active anywhere in the tree, dropped once it isn't.
+ */
+function usePaneBodies(active: readonly string[]): (pane: string) => HTMLElement {
+	const [bodies] = useState(() => new Map<string, HTMLElement>());
+	// One function for the layout's life: a group's body effect depends on it.
+	const [bodyOf] = useState(() => (pane: string) => {
+		let body = bodies.get(pane);
+		if (body === undefined) {
+			body = document.createElement("div");
+			body.className = styles.content;
+			bodies.set(pane, body);
+		}
+		return body;
+	});
+	useEffect(() => {
+		const kept = new Set(active);
+		for (const pane of bodies.keys()) if (!kept.has(pane)) bodies.delete(pane);
+	});
+	return bodyOf;
+}
 
 /**
  * Drops `pane` on `target`: moves it, or splits the target's group; the pane is its group's active tab. The focus stays
@@ -230,6 +272,16 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 		latest.onChange(activatePane(latest.tree, pane));
 		latest.onFocus(pane);
 	};
+	// The body holds its active pane's element (the pane's content is portalled into it from the layout's root).
+	const body = useRef<HTMLDivElement>(null);
+	const activeId = active?.id;
+	const { bodyOf } = shared;
+	useLayoutEffect(() => {
+		if (activeId === undefined) return;
+		const element = bodyOf(activeId);
+		body.current!.prepend(element);
+		return () => element.remove();
+	}, [activeId, bodyOf]);
 	return (
 		<section className={styles.group} data-focused={focused ? "" : undefined} data-pane-group={group.id}>
 			<TabBar
@@ -245,8 +297,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 					{active.header}
 				</div>
 			)}
-			<div className={styles.body} data-pane={active?.id} data-pane-body="">
-				{active === undefined ? null : <Fragment key={active.id}>{active.render()}</Fragment>}
+			<div className={styles.body} data-pane={active?.id} data-pane-body="" ref={body}>
 				{target?.kind === "body" ? <div className={styles.drop} data-drop={target.edge} /> : null}
 			</div>
 		</section>

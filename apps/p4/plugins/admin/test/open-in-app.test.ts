@@ -1,14 +1,29 @@
 // Super Admin's "Open in app" (ERNDL-1509): a tab whose target an app draws offers Open in {app} in its header (on a
 // phone in the View sheet's "This tab"): the target's full page in that app, a push, so Back returns to the tab; a tab
-// no app draws offers none. A tab itself still never applies an app (target §21).
+// no app draws offers none; a phone's View sheet showing only it closes, its entry with it, once the app goes. A tab
+// itself still never applies an app (target §21).
 
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The test app's anchored app, rooted at workspaces of its kind. */
 const APP = "test-app.app";
+
+/** A user-root plugin's app anchored on plain workspaces (test code), and the same plugin without it. */
+const PLAIN_APP = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+import { appView, FolderIcon } from "@earendil-works/p4/v1/web";
+const messages = defineMessages("plain-app", { en: { plain: "Plain" } });
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	appView(self, { app: "plain-app.one", title: messages.message("plain"), Icon: FolderIcon, View: () => null, root: { name: "things.plain" } });
+});
+`;
+const NO_APP = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 /**
  * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
@@ -34,11 +49,17 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					await press(page, `[data-admin-open-app='${APP}']`);
 					await at(page, `/w/${world.pi}/${apps}?app=${APP}`);
 					await shows(page, `[data-app='${APP}'][data-root='${apps}']`);
+					// Back returns to Super Admin with its tabs.
 					await page.browser.back();
 					await at(page, tab);
+					await shows(page, `[data-pane-tab='w.${apps}']`);
 					// Family is a plain workspace: its header has its view choices and no app to open in.
 					await press(page, `[data-admin-node='${world.family}']`);
 					await shows(page, `[data-admin-tab-header='w.${world.family}']`);
+					// Its title comes from the same path rows Open in app is picked from: they are there.
+					await page.browser.wait(
+						`document.querySelector("[data-pane-tab='w.${world.family}'] [role='tab']")?.textContent === "Family"`,
+					);
 					await page.browser.evaluate(PAINTED);
 					assert.equal(
 						await page.browser.evaluate(`document.querySelector("[data-admin-open-app]") === null`),
@@ -50,15 +71,57 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 		},
 	);
 
-	it("offers Open in app in the View sheet's This tab (phone)", { timeout: CASE_MS }, async () => {
-		await adminPage("anna", { viewport: PHONE, plugins: ["test/plugins/test-app"] }, async (page, world, writes) => {
-			const apps = await writes.workspace("Apps", world.pi, APP);
-			await page.open(`/-/w.${apps}~settings?app=admin.app`);
-			await shows(page, "[data-admin-tab-settings]");
-			await press(page, "[data-view-button]");
-			await press(page, `[data-view-sheet-tab] [data-admin-open-app='${APP}']`);
-			await at(page, `/w/${world.pi}/${apps}?app=${APP}`);
-			await shows(page, `[data-app='${APP}']`);
-		});
-	});
+	it(
+		"offers Open in app in the View sheet's This tab, Back returning to the tab (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			await adminPage(
+				"anna",
+				{ viewport: PHONE, plugins: ["test/plugins/test-app"] },
+				async (page, world, writes) => {
+					const apps = await writes.workspace("Apps", world.pi, APP);
+					const tab = `/-/w.${apps}~settings?app=admin.app`;
+					await page.open(tab);
+					await shows(page, "[data-admin-tab-settings]");
+					await press(page, "[data-view-button]");
+					const open = `[data-view-sheet-tab] [data-admin-open-app='${APP}']`;
+					await shows(page, open);
+					// Astra, ERNDL-1509 review, must 3: a 48 px touch target, as the bar's other controls.
+					const height = await page.browser.evaluate<number>(
+						`document.querySelector(${JSON.stringify(open)}).getBoundingClientRect().height`,
+					);
+					assert.ok(height >= 48, `Open in App is ${height} px high`);
+					await press(page, open);
+					await at(page, `/w/${world.pi}/${apps}?app=${APP}`);
+					await shows(page, `[data-app='${APP}']`);
+					// Back returns to Super Admin with its tab.
+					await page.browser.back();
+					await at(page, tab);
+					await shows(page, `[data-pane-chip='w.${apps}']`);
+					await shows(page, "[data-admin-tab-settings]");
+				},
+			);
+		},
+	);
+	it(
+		"closes the View sheet, its entry with it, when its only Open in app goes with the app (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1509 review, must 2: the sheet stayed open and empty, its history entry kept.
+			await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+				const plugin = join(page.server.userRoot, "plain-app.web.tsx");
+				await mkdir(page.server.userRoot, { recursive: true });
+				await writeFile(plugin, PLAIN_APP);
+				await page.server.apply(context);
+				await page.open(`/-/w.${world.family}~settings?app=admin.app`);
+				await press(page, "[data-view-button]");
+				await shows(page, "[data-view-sheet-tab] [data-admin-open-app='plain-app.one']");
+				await writeFile(plugin, NO_APP);
+				await page.server.apply(context);
+				await page.browser.wait(`document.querySelector("[data-view-button]") === null`);
+				// No empty View sheet nor its entry left.
+				await page.browser.wait(`document.querySelector("[data-view-sheet]") === null && !history.state?.p4sheet`);
+			});
+		},
+	);
 });

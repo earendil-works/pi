@@ -5,10 +5,10 @@
 // The page components' tokens (`Settings`, `WhatIsHere`, `WhoIsHere`, `AddThing`, `Invite`, `ShareAndTicks`,
 // `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`, `PersonDetails`), the list hooks and Who may's
 // (`lists-page.ts`, `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
-// (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`) and whether a component renders inside a hosted
-// view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base bundle carries this file (`/v1/web` re-exports
-// it); the components behind the tokens are the things plugin's web facet's (`web.tsx`), so a live apply of the plugin
-// changes them on every open page.
+// (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`) and whether a component renders
+// inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base bundle carries this file
+// (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web facet's (`web.tsx`), so a
+// live apply of the plugin changes them on every open page.
 
 import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
 import { defineComponent, type OnPiece, type Target, useHost } from "@earendil-works/p4/v1/web";

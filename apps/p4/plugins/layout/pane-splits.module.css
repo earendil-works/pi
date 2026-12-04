@@ -65,6 +65,11 @@
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 }
 
+/* An active pane's own element in its group's body: no box of its own, the view laid out in the body. */
+.content {
+	display: contents;
+}
+
 /* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */
 .body {
 	container-type: inline-size;
