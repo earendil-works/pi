@@ -560,7 +560,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "<UserMessage sender={SOMEONE}",
 		replace: '<UserMessage sender={{ kind: "reader" }}',
 		tests: PAGE,
-		fails: "Someone's, committed and queued",
+		fails: "each by a person the transcript does not know",
 	},
 	{
 		rule: "ERNDL-1485: a queued input of another plugin's kind is Someone's, not the agent's",
@@ -568,7 +568,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "queued.entry !== undefined && author === undefined ? SOMEONE : ",
 		replace: "",
 		tests: PAGE,
-		fails: "Someone's, committed and queued",
+		fails: "each by a person the transcript does not know",
 	},
 ];
 

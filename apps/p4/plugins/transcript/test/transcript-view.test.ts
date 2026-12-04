@@ -314,7 +314,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						{ align: "start", label: null, sender: "Someone" },
 						{ align: "start", label: null, sender: "Someone" },
 					],
-					"Someone's, committed and queued",
+					"each by a person the transcript does not know",
 				);
 			});
 
