@@ -72,8 +72,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 
 ### Tools
 
-- **Names** follow [names.md](names.md): `<plugin>_<verb>` (`notes_list`). Many actions: one tool with a tagged
-  action (`notes_write`'s `change`), never a flag parameter.
+- **Names** follow [names.md](names.md) (`notes_list`, `models_list`). Many actions: one tool with a tagged action
+  (`notes_write`'s `change`), never a flag parameter.
 - **Ids from `_list`.** Every other tool takes the id `_list` answered, so descriptions stay fixed text.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
