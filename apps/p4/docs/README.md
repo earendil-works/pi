@@ -133,7 +133,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.2k | the map; the process; one name per thing |
 | `plugins.md` | 5.9k | plugins and kinds; the shared rules |
-| `testing.md` | 6.3k | tests; "Performance and benches" (1.0k of it) for performance work only |
+| `testing.md` | 6.3k | tests; "Performance and benches" (0.9k of it) for performance work only |
 | `things.md` | 4.9k | the things layer |
 | `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 4.9k | the agent's worker side |
