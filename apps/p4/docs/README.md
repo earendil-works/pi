@@ -140,7 +140,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | `sessions.md` | 5.0k | sessions and the transcript |
 | `page.md` | 5.2k | the web facet; Elanor and Max's specs ("The look") |
 | `apps.md` | 4.0k | apps, the frame, settings, the switcher, Super Admin |
-| `recipes.md` | 31k | task-first checked code, by heading |
+| `recipes.md` | 29k | task-first checked code, by heading |
 | `target-api.md` | 118k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 63k | why the things layer is as it is, by item number |
 
