@@ -135,7 +135,7 @@ export const MOVES: readonly Mutation[] = [
 		find: "if (moving) at = targetAt(next.clientX, next.clientY);",
 		replace: "",
 		tests: [`${T}/test/move-drag.test.ts`],
-		fails: "released over B after one move: moved there",
+		fails: "released over B: dropped there",
 	},
 	{
 		rule: "ERNDL-1343: a page that showed a target follows its live path when it moved",

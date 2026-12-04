@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, ThisDevice, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
@@ -105,25 +106,32 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 
 	// Opus, ERNDL-1343 round 1: offered only where its step can pass, the builder's own decision, untested.
 	it("offers nothing without Configure, with the machine unusable to the mover, or the agents' Work withheld", async () => {
-		const w = await pageWorld({ role: "member", plugins: PLUGINS });
+		const w = await pageWorld({ role: "member", plugins: [...PLUGINS, "test/plugins/box-machine"] });
 		try {
 			const machine = await device(w);
 			const a = await w.workspace("A", w.team);
-			// Three destinations, each with defaults naming a folder on This device: one as it is, one where the mover's
-			// Use on the machine is withheld, one where the agents' Work is.
+			// Three destinations, each with defaults naming a folder: on This device as it is, on a box the mover is let in on
+			// (its Edit) with its Use withheld, and on This device with the agents' Work withheld.
 			const [b, noUse, noWork] = [
 				await w.workspace("B", w.team),
 				await w.workspace("C", w.team),
 				await w.workspace("D", w.team),
 			];
-			for (const to of [b, noUse, noWork]) {
-				await defaultsIn(w, to, machine, "/srv/b");
+			const box = await w.store((store, ctx) =>
+				store.make({ kind: EditBox.name, workspace: noUse, name: "Box", input: {}, by: BY }, ctx),
+			);
+			for (const [to, on] of [
+				[b, machine],
+				[noUse, box],
+				[noWork, machine],
+			] as const) {
+				await defaultsIn(w, to, on, "/srv/b");
 				await w.tick(to, "link", { workspace: to });
 			}
 			const session = await w.workspace("S", a, SessionWorkspace.name);
 			const { agent } = await locations(w, session);
 			await w.tick(a, "link", { workspace: a });
-			await w.tick(machine, "use", { workspace: noUse, gives: false });
+			await w.tick(box, "use", { workspace: noUse, gives: false });
 			await w.tick(machine, "work", { workspace: noWork, party: { kind: "agents" }, gives: false });
 			/** Whether the dialog on `to` offers the folder, once its report and offers are read. */
 			const offered = async (to: string) => {

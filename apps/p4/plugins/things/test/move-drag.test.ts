@@ -67,6 +67,40 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+// Astra, ERNDL-1343 round 1: where the release lands decides, not where the last move was.
+it("drops where it is released, though the last move was elsewhere", { skip: BROWSER_SKIP }, async () => {
+	const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+	try {
+		const a = await w.workspace("A", w.team);
+		const b = await w.workspace("B", w.team);
+		await w.probe("tree");
+		await w.shows(`[data-row="B"]`);
+		const start = await centre(w, `[data-row="A"]`);
+		const end = await centre(w, `[data-row="B"]`);
+		const mouse = (type: string, p: { x: number; y: number }, button: string, buttons: number) =>
+			w.page.browser.call("Input.dispatchMouseEvent", { type, ...p, button, buttons, clickCount: 1 });
+		await mouse("mousePressed", start, "left", 1);
+		// A drag begun over no target (well past the rows), then released over B with no move there first.
+		await mouse("mouseMoved", { x: start.x, y: start.y + 400 }, "none", 1);
+		await w.page.browser.wait(
+			`document.querySelector("[data-move-probe]").dataset.dragging === ${JSON.stringify(a)}`,
+		);
+		await mouse("mouseReleased", end, "left", 0);
+		await w.page.browser.wait(`document.querySelector("[data-move-probe]").dataset.dragging === ""`);
+		assert.equal(
+			await w.page.browser.evaluate("document.body.dataset.dropped ?? null"),
+			b,
+			"released over B: dropped there",
+		);
+		await eventually(
+			() => parentOf(w, a),
+			(parent) => parent === b,
+		);
+	} finally {
+		await w.close();
+	}
+});
+
 // Astra, ERNDL-1343 round 1: one coalesced pointer move, then the release.
 it("drops where it is released after one large pointer move", { skip: BROWSER_SKIP }, async () => {
 	const w = await pageWorld({ role: "owner", plugins: PLUGINS });

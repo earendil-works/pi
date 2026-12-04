@@ -84,7 +84,11 @@ function Tree({ w }: { readonly w: string }) {
 	const held = useWorkspace(w);
 	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
 	const moves = useMoveDrop();
-	const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+	const drag = useWorkspaceDrag((item, target) => {
+		// Told at once, before the drop's reads: a test sees the drop itself.
+		document.body.dataset.dropped = target.workspace;
+		moves.drop({ ...item, to: target.workspace, toName: target.name });
+	});
 	const rows = children?.rows ?? [];
 	return (
 		// What is dragged is an attribute, never text: a line appearing as a drag starts would move the rows under it.
