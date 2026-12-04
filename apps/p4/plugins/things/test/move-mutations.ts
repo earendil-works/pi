@@ -1,11 +1,12 @@
 // The mutation check's rules for moving a workspace (ERNDL-1343; testing.md rule 9), each undone: the move's check
-// and its group uses, the sweep by parent, the pre-move report's rules, a move's reach in the World, the page's drag
-// and follow. Spread into the things plugin's `mutations.ts`; the browser ones run with `P4_BROWSER_TESTS=1`.
+// and its group uses, the sweep by parent, the pre-move report's rules, a move's reach in the World, the page's
+// destination rule, dialog, drop, drag, paged lists and follow. Spread into the things plugin's `mutations.ts`; the browser ones run with `P4_BROWSER_TESTS=1`.
 
 import type { Mutation } from "../../../test/mutate.ts";
 
 const T = "plugins/things";
 const MOVE = `${T}/test/move-workspace.test.ts`;
+const DIALOG = `${T}/test/move-dialog.test.ts`;
 
 /** Moving a workspace's rules, each undone (see the file's head). */
 export const MOVES: readonly Mutation[] = [
@@ -100,19 +101,28 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: a failed contribution fails the report",
 		file: `${T}/store.ts`,
-		find: "referencesRegistry.value.map((references) => references.references(read.losses.things, under, ctx)),",
+		find: "referencesRegistry.value.map((references) => references.references(read.losses.things, read.under, ctx)),",
 		replace:
-			"referencesRegistry.value.map((references) => references.references(read.losses.things, under, ctx).catch(() => [])),",
+			"referencesRegistry.value.map((references) => references.references(read.losses.things, read.under, ctx).catch(() => [])),",
 		tests: [MOVE],
 		fails: "a failed choices read fails the report",
 	},
 	{
-		rule: "ERNDL-1343: the contributions read the subtree by its root's identity",
+		rule: "ERNDL-1343: the contributions get one snapshot of the subtree, taken at the report's turn",
 		file: `${T}/thing-references.ts`,
-		find: "const root = () => c.workspaces.get({ workspace })?.pathText;",
-		replace: "const captured = c.workspaces.get({ workspace })?.pathText;\n\tconst root = () => captured;",
+		find: "\t}\n\treturn { workspaces, things, thingsOfKind };\n}",
+		// The workspaces read from the World's index as a contribution iterates them, not taken at once.
+		replace: `\t}
+	const live = c.workspaces.index("under").get(root.pathText);
+	const lazy = {
+		get size() { return live.size; },
+		has: (id: string) => workspaces.has(id),
+		*[Symbol.iterator]() { for (const line of live.values()) yield line.workspace; },
+	};
+	return { workspaces: lazy as unknown as ReadonlySet<string>, things, thingsOfKind };
+}`,
 		tests: [MOVE],
-		fails: "an ancestor's move during the read keeps the choice counted",
+		fails: "the subtree is one snapshot for the whole read",
 	},
 	{
 		rule: "ERNDL-1343: a move reaches the views above its old place",
@@ -136,6 +146,62 @@ export const MOVES: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/move-drag.test.ts`],
 		fails: "released over B: dropped there",
+	},
+	{
+		rule: "ERNDL-1343: a destination is never where the workspace is now (dialog and drag)",
+		file: `${T}/move-read.ts`,
+		find: "destination.workspace !== moved.parent &&",
+		replace: "",
+		tests: [DIALOG, `${T}/test/move-drag.test.ts`],
+		fails: "its parent's Move here is disabled",
+	},
+	{
+		rule: "ERNDL-1343: a destination is never a leaf, decided without a hold",
+		file: `${T}/move-read.ts`,
+		find: "!holds.leaf &&",
+		replace: "",
+		tests: [DIALOG],
+		fails: "no hold to decide",
+	},
+	{
+		rule: "ERNDL-1343: a destination is a kind the moved kind's madeIn names",
+		file: `${T}/move-read.ts`,
+		find: "(madeIn === undefined || madeIn.includes(destination.kind))",
+		replace: "true",
+		tests: [DIALOG],
+		fails: "a kind the desk's madeIn doesn't name is disabled",
+	},
+	{
+		rule: "ERNDL-1343: the dialog opens on the destination given, at its level",
+		file: `${T}/move-dialog.tsx`,
+		find: "useState<string | undefined>(start ?? parent);",
+		replace: "useState<string | undefined>(parent);",
+		tests: [DIALOG],
+		fails: "opened on the destination's level, chosen",
+	},
+	{
+		rule: "ERNDL-1343: a drop that takes something opens the dialog",
+		file: `${T}/move-drop.ts`,
+		find: "if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {",
+		replace: "if (read.offers.some((offer) => offer.byDefault)) {",
+		tests: ["plugins/admin/test/admin-drag.test.ts"],
+		fails: "a drop that takes something: the dialog, no move at once",
+	},
+	{
+		rule: "ERNDL-1343: a drop with an option on by default opens the dialog",
+		file: `${T}/move-drop.ts`,
+		find: "if (!takesNothing(read.report) || read.offers.some((offer) => offer.byDefault)) {",
+		replace: "if (!takesNothing(read.report)) {",
+		tests: [`${T}/test/move-drop.test.ts`],
+		fails: "an option on by default: the dialog, no move at once",
+	},
+	{
+		rule: "ERNDL-1343: a paged window told empty while more follow asks its next page itself",
+		file: `${T}/lists-page.ts`,
+		find: "if (ref === undefined || list === undefined || !empty) return;",
+		replace: "return;",
+		tests: [`${T}/test/lists-page.test.ts`],
+		fails: 'a.rows[0].name === "m0"',
 	},
 	{
 		rule: "ERNDL-1343: a page that showed a target follows its live path when it moved",

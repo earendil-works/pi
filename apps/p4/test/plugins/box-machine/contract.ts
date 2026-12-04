@@ -1,5 +1,8 @@
 // A machine kind with a people tick of its own (test code): `box-machine.box`, implementing `environments.machine`,
-// with Edit beside the interface's Use, so a person can be let in on a box (Edit) while its Use is withheld there.
+// with Edit beside the interface's Use, so a person can be let in on a box (Edit) while its Use is withheld there
+// (`follow-folder.test.ts`: the option offered only where the machine is usable to the mover). Not `machines-probe`'s
+// `probe.box`: that plugin brings a page root, which can't sit beside the move probe's. Server only: no page draws the
+// Edit tick's label, so no facet contributes its `box-machine` catalog.
 
 import { defineThing, MachineV1, obj } from "@earendil-works/p4/v1";
 

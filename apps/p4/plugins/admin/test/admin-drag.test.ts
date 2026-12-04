@@ -108,6 +108,8 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 			await page.browser.drag(`[data-admin-node='${world.deploy}']`, to.x, to.y, () =>
 				shows(page, `[data-things-drop-target='${world.family}'][data-things-drop-over]`),
 			);
+			await shows(page, "[data-things-move], [data-things-moved]");
+			assert.ok(await gone(page, "[data-things-moved]"), "a drop that takes something: the dialog, no move at once");
 			await shows(page, `[data-things-move='${world.deploy}']`);
 			await page.browser.wait(
 				`document.querySelector("[data-things-move-lost]")?.textContent.includes("Plan") === true`,

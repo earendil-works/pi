@@ -1,8 +1,8 @@
 // The move probe (`move-dialog.test.ts`, `move-drop.test.ts`, `move-drag.test.ts`): the page's one slot, chosen by the
 // address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
 // when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged from
-// and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, with buttons dropping one row on another without a
-// pointer). A move option for `things.plain` workspaces when `option=on` (`MoveOptions`): its line (`probeStep`), on at
+// and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, `w=` itself a drop target above them, with buttons
+// dropping one row on another without a pointer). A move option for `things.plain` workspaces when `option=on` (`MoveOptions`): its line (`probeStep`), on at
 // first, and its step's runs shown; its texts (its server's stored choices in a report). Test code: plain elements.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
@@ -82,6 +82,7 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: str
 /** The workspaces right below `w` as drag sources and drop targets, and pointer-free drops. */
 function Tree({ w }: { readonly w: string }) {
 	const held = useWorkspace(w);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
 	const moves = useMoveDrop();
 	const drag = useWorkspaceDrag((item, target) => {
@@ -94,6 +95,14 @@ function Tree({ w }: { readonly w: string }) {
 		// What is dragged is an attribute, never text: a line appearing as a drag starts would move the rows under it.
 		<main data-dragging={drag.dragging?.workspace ?? ""} data-move-probe>
 			<p data-move-error>{moves.error ?? ""}</p>
+			{info === undefined ? null : (
+				<p
+					data-level=""
+					{...drag.target({ workspace: w, kind: info.kind, name: info.name, path: [w], link: true })}
+				>
+					{info.name}
+				</p>
+			)}
 			<ul>
 				{rows.map((row) => (
 					<li key={row.id}>
