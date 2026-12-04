@@ -392,6 +392,52 @@ describe("a new credential", () => {
 		assert.equal((await store.authorize({ thing }, context)).auth.apiKey, WINNER);
 	});
 
+	it("recovers a later committed replacement after an unreadable preparation", async () => {
+		const other = await s.thing();
+		const [unreadable, readable] = thing < other ? ([thing, other] as const) : ([other, thing] as const);
+		const secrets = await s.host.get(Secrets, {}, context);
+		let revision: string | undefined;
+		for (const thing of [unreadable, readable]) {
+			await store.create({ thing, provider: test.provider.id, credential: EXPIRED }, context);
+			const before = storedProvider(s.w, thing);
+			assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
+			assert.deepEqual(
+				await store.prepareCredential(
+					{
+						operation: "prepared-replacement",
+						kind: "signIn",
+						thing,
+						expectedRevision: before.revision,
+						change: { method: "api_key", models: ["fresh"], failedAt: 0, holder: "" },
+					},
+					context,
+				),
+				{ kind: "prepared" },
+			);
+			if (thing === unreadable) {
+				await secrets.remove({ thing, token: before.token }, context);
+			} else {
+				const value = Buffer.from(JSON.stringify({ type: "api_key", key: WINNER }));
+				try {
+					revision = await secrets.replace(
+						{ thing, token: before.token, value, expectedRevision: before.revision },
+						context,
+					);
+				} finally {
+					value.fill(0);
+				}
+			}
+		}
+
+		s = await s.restart();
+		store = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal(storedPendingCredentialCount(s.w, unreadable), 1);
+		assert.equal(storedPendingCredentialCount(s.w, readable), 0, "recovery left a later readable preparation");
+		assert.equal(storedProvider(s.w, readable)?.revision, revision);
+		assert.deepEqual((await rowOf(readable))?.models, ["fresh"]);
+		assert.equal((await store.authorize({ thing: readable }, context)).auth.apiKey, WINNER);
+	});
+
 	it("settles metadata when Secrets commits a replacement before result delivery fails", async () => {
 		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const originalRoot = s.host.root.bind(s.host);

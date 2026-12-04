@@ -2620,7 +2620,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   buffer, puts it in Secrets, clears the buffer, and stores only the opaque token, Secrets revision and safe account
   metadata. Before replacement it persists `providers.pending-credentials`; after `Secrets.replace` it settles the
   matching Provider metadata. A proven non-commit cancels the pending row; an ambiguous result is reconciled against
-  Secrets' current revision or retained for startup. The public provider row exposes neither token nor revision.
+  Secrets' current revision or retained for startup. Startup leaves unreadable replacements pending and checks other
+  accounts. The affected account cannot replace its credential until recovery can read it, but it can still be
+  retired without the key. After restoring the key, restart Pi to retry recovery. The public provider row exposes
+  neither token nor revision.
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
   only to construct request-scoped authorization; no stored credential, token, revision, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
@@ -4115,8 +4118,8 @@ Ciphertext is not a Things datum. The Secrets plugin's private `secrets.encrypte
 row per reference: the Things association, immutable key reference, nonce, ciphertext, authentication tag and opaque
 revision. Its `secrets.writer` row fences provisional inserts. The Providers plugin's private
 `providers.pending-credentials` table stores only an operation id and safe metadata prepared before a credential
-replacement; startup compares the current Secrets revision to settle or cancel it. None of these tables stores
-plaintext, a key or Provider response diagnostics.
+replacement; startup compares the current Secrets revision to settle or cancel it, or leaves it pending if the
+credential cannot be read (section 15). None of these tables stores plaintext, a key or Provider response diagnostics.
 
 What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete
 (`things.retire`, section 22, carrying the thing's kind: a delete waits for a plugin serving the kind), a cut

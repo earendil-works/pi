@@ -229,13 +229,13 @@ async function startProvidersServer(
 }
 
 /** Reads a provider's private persisted row without using its public projection. */
-export function storedProvider(w: World, thing: string) {
+export function storedProvider(w: Pick<World, "path">, thing: string) {
 	using db = new DatabaseSync(w.path, { readOnly: true });
 	return db.prepare(`SELECT * FROM "providers.model-providers:providers.model-providers" WHERE thing = ?`).get(thing);
 }
 
 /** How many crash-recovery records remain for model provider `thing`. */
-export function storedPendingCredentialCount(w: World, thing: string): number {
+export function storedPendingCredentialCount(w: Pick<World, "path">, thing: string): number {
 	using db = new DatabaseSync(w.path, { readOnly: true });
 	const row = db
 		.prepare(
