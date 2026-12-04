@@ -121,7 +121,7 @@ thing (the agent thing) that owns the session's data in its own store.
 ```text
 package.json         { "name": "@earendil-works/p4-sessions", "private": true, "type": "module" }
 contract.ts          the shared names every facet imports: the kinds, the worker's objects on the server (`OwnAgent`)
-contract.worker.ts   a registry for worker facets only (`SessionAgents`)
+contract.worker.ts   a registry for worker facets only (`Subagents`)
 tables.ts            the store's tables
 store.ts             the store (`AgentStore`, a `local`: server code of this plugin only), every write in it
 agent-thing.ts       the agent kind served from the store (`thingServer`); session.ts, the session workspace kind

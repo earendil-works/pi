@@ -4,7 +4,7 @@
 // conversation view (its newest entry: the conversation's last activity, a top-level conversation's newest message and
 // answer, and the model its agent uses), the open harness's deadline (its earliest sleep), and the session's settings
 // (a move changes where a conversation works, read again at the next report). The main conversation is always reported,
-// and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended and its observers
+// and each subagent the subagents plugin names (`Subagents`); one that leaves is reported ended and its observers
 // detached. It sends on a change of what a report carries (field by field: streamed partials and tool output change
 // none of it), one report at a time, the changes since the last applied one folded into the next; a worker's first
 // report, the next after `sendWhole` and the next after a report whose answer didn't arrive (applied or not: unknown)
@@ -39,14 +39,14 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { type ConversationInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
-import { SessionAgents, type SessionAgentsMap } from "./contract.worker.ts";
+import { Subagents, type SubagentsMap } from "./contract.worker.ts";
 
 /** Serves the reporter on `host`. */
 export function serveReporter(host: FacetHost<P4Principal>): void {
 	contribute(host, "sessions.reporter", (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harnesses = self.registry(SessionHarness);
-		const agents = self.registry(SessionAgents);
+		const agents = self.registry(Subagents);
 		// A move changes only the settings (a conversation's location, or the session's for those following it).
 		const settings = self.registry(SessionSettings);
 		const own = self.get(OwnAgent, { session: runtime.value.session });
@@ -111,7 +111,7 @@ type Now = Applied & { readonly harness: OpenHarness };
 /** The reporter of one worker (see the file's head). */
 class Reporter {
 	readonly #own: Reference<typeof OwnAgent>;
-	readonly #agents: RegistryValue<SessionAgentsMap>;
+	readonly #agents: RegistryValue<SubagentsMap>;
 	readonly #context: Context;
 	#harness: OpenHarness | undefined;
 	#stopDeadline: (() => void) | undefined;
@@ -123,7 +123,7 @@ class Reporter {
 	#dirty = false;
 	#gone = false;
 
-	constructor(own: Reference<typeof OwnAgent>, agents: RegistryValue<SessionAgentsMap>, context: Context) {
+	constructor(own: Reference<typeof OwnAgent>, agents: RegistryValue<SubagentsMap>, context: Context) {
 		this.#own = own;
 		this.#agents = agents;
 		this.#context = context;
