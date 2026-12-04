@@ -98,7 +98,7 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(server.errors, []);
 		});
 
-		it(`words a refusal by its reason: Guests taken out, a link that isn't one (${form})`, async () => {
+		it(`words a refusal by its reason: Guests taken out, a link that isn't one, a place gone (${form})`, async () => {
 			const { family } = await invited();
 			// A first guest makes the Guests group; a second link made before it is taken out.
 			const second = await server.host.root(async (ctx) => {
@@ -125,6 +125,24 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#nope.nope`);
 			await browser.wait(
 				`document.getElementById("status")?.textContent === "This link is used up or isn't a valid invite link."`,
+			);
+			// A link into a workspace out of the tree (archived).
+			const gone = await server.host.root(async (ctx) => {
+				const store = await ctx.get(ThingsStore, {});
+				const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
+				const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+				const club = await store.makeWorkspace(
+					{ kind: "things.plain", workspace: pi, name: "Club", input: {}, by },
+					ctx,
+				);
+				const link = await store.createInvite({ workspace: club, role: "member", by }, ctx);
+				await store.setArchived({ parent: pi, thing: club, archived: true }, ctx);
+				return link;
+			}, context);
+			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#${gone}`);
+			await browser.wait(
+				`document.getElementById("status")?.textContent === "The place this link leads to is gone."`,
 			);
 			assert.deepEqual(browser.errors, []);
 		});

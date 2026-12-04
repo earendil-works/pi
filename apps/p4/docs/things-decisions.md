@@ -1392,7 +1392,9 @@ problem and recommendation.
      contract per workspace kind (every holder would resolve a kind first).
 
 186. DECIDED (main session, 2026-12-01; plan of the presence, people and tick rules item, Mario's 147, 163 and 182
-     applied; its review round 1): **one cell is its manual row; invites and the Guests group.**
+     applied; its review round 1): **one cell is its manual row; invites and the Guests group.** Its Guests group part
+     ("never rows of its own", the store refusing a row naming it) and its redemption refusals are amended by 220 and
+     221.
      - **A cell write sets the manual source's row only** (`Workspace.setTick`): the cell's rows of other sources (the
        maker's, a kind's defaults, a share's later) stay and count as routes, so a ✕ beside a maker's ✓ withholds and
        clearing it gives again. Who clicked is not stored (`manual`, item 182); no cleanup takes the row back. Rejected:
@@ -2344,4 +2346,11 @@ builds it.
        a guests state on `Workspace` for a proactive notice (World work for one dialog).
      - **Refusals name their reason** (`invalid`, `expired`, `gone`, `inviter`, `guestsOut`, `groupGone`) to whoever
        holds the link's secret; an expired link stays until the sweep so it keeps saying "expired". Used up and never
-       valid stay one reason: a spent link leaves no row.
+       valid stay one reason: a spent link leaves no row. A link into a workspace gone (removed, or archived) is
+       cleared at its first visit, so a second says `invalid` (accepted).
+     - **Only the workspace's own Guests group** is marked in Who is here and asks before Take out (`PartyRow.guests`):
+       another workspace's Guests group put in here carries no guest link of this workspace's. The confirm counts its
+       members and says that anyone here only through it loses access; Take out waits for that count.
+     - **The wire moves with it:** `Workspace` goes to version 2 as an `evolve` of 1 (`putGuestsBack`, given by Manage
+       people), so a workspace's tick rows written at 1 keep reading through its history; the store's contract to 5;
+       the people lists and `Locate` to 3 (`guests` on a row; a move's report keeps its row without it).

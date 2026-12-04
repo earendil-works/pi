@@ -5,7 +5,8 @@
 // for nothing, a withheld one withholds every tick of the kind from its party there, each reported once (main's test,
 // carried). A Make tick is no tick of a contract: its row reads as written at any version. An uninstalled kind's rows
 // read through the tick history its record keeps: a given and a withheld row of an older version as before the kind
-// went, one of a version the record lacks failing closed.
+// went, one of a version the record lacks failing closed. The `Workspace` contract's version 1 rows read through its
+// history (version 2 added `putGuestsBack`).
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -24,6 +25,8 @@ import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
+/** Another source: Everyone's row beside the test's own (a source's `setTicks` replaces all its rows). */
+const KIND: Source = { kind: "plugin", plugin: "test-defaults" };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
@@ -118,6 +121,43 @@ describe("reading stored ticks", () => {
 		assert.equal(refused(), 1);
 		assert.ok(w.rows("ticks").some((row) => row.tick === "look"));
 		gives.release();
+	});
+
+	it("reads a workspace's tick rows written at Workspace's version 1 as before, given and withheld", async (t) => {
+		const ada = await personIn("Ada");
+		const bo = await personIn("Bo");
+		await writeRows(store, pi, pi, ada.party, ["link", "managePeople"], true);
+		// Everyone here links in Pi; Bo's ✕ takes it from him.
+		await store.setTicks(
+			{
+				source: KIND,
+				ticks: [{ workspace: pi, thing: pi, party: { kind: "everyone" }, tick: "link", gives: true }],
+			},
+			context,
+		);
+		await writeRows(store, pi, pi, bo.party, ["link"], false);
+		// A copy of the store whose workspace rows are at version 1, as a store written before `putGuestsBack` has them.
+		const copy = join(await mkdtemp(join(tmpdir(), "p4-workspace-v1-")), "store.sqlite");
+		t.after(() => rm(dirname(copy), { recursive: true, force: true }));
+		const db = new DatabaseSync(w.path, { readOnly: true });
+		db.exec(`VACUUM INTO '${copy}'`);
+		db.close();
+		const old = new DatabaseSync(copy);
+		const moved = old.prepare(`UPDATE "things.store:things.ticks" SET version = 1 WHERE thing = ?`).run(pi);
+		old.close();
+		assert.ok(Number(moved.changes) >= 4, "the rows are at version 1");
+		const refused = refusals(t);
+		const later = await world(context, [], { at: copy });
+		t.after(() => later.stop(context));
+		const answer = async (id: string) =>
+			(await later.host.get(Gives, { workspace: pi, caller: `person:${id}` }, context)).answers.value[pi]!.ticks;
+		assert.deepEqual(
+			(await answer(ada.id)).filter((tick) => tick !== "present"),
+			["link", "managePeople"],
+			"version 1's rows read through the history",
+		);
+		assert.ok(!(await answer(bo.id)).includes("link"), "a withholding at version 1 still withholds");
+		assert.equal(refused(), 0);
 	});
 
 	it("reads a Make tick's row as written at any version, where a workspace tick's at that version fails closed", async (t) => {

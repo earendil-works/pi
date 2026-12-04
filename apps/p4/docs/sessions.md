@@ -41,8 +41,9 @@ per-session rights over the agents:
 | `stop` | people | stop a run; includes Read |
 | `configure` | all | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 
-Defaults: Everyone here Read and Send, guests Read, the agents Configure (so an agent may switch its own model). The
-maker gets every tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
+Defaults: Everyone here Read and Send, guests Read, the agents Configure (so an agent may switch its own model). Who
+may's Guests line gives guests more, such as Send, as far as Everyone here has it (target §11). The maker gets every
+tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
 
 - **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
   shows the model and run state of dozens of sessions for free.

@@ -182,13 +182,36 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 		["phone", PHONE],
 		["desktop", DESKTOP],
 	] as const) {
-		it(`marks the Guests row and asks before Take out, naming how many guests go (${form})`, async () => {
+		it(`marks the Guests row and asks before Take out, naming how many members go (${form})`, async () => {
 			const w = await pageWorld({ ticks: ["managePeople"], viewport });
 			try {
 				const group = await guestsOfTeam(w, true);
+				// Pi's Guests group put in here too: another workspace's, whose links aren't Team's.
+				const piGuests = await w.store((store, ctx) =>
+					store.makeGroup(
+						{ name: "Guests", managedBy: { kind: "workspace", workspace: w.pi }, outside: true },
+						ctx,
+					),
+				);
+				await w.putIn({ kind: "group", group: piGuests }, w.team);
+				await w.recordFrames();
 				await w.probe("who");
 				await w.shows(`[data-things-party="group/${group}"] [data-things-guests-row]`);
+				await w.shows(`[data-things-party="group/${piGuests}"]`);
+				assert.ok(
+					await w.gone(`[data-things-party="group/${piGuests}"] [data-things-guests-row]`),
+					"only Team's own",
+				);
+				// The group's hold held back: the confirm waits for its count before Take out may run.
+				await gateFrames(w.page, group);
 				await w.page.browser.click(`[data-things-take-out="group/${group}"]`);
+				await w.shows("[data-things-take-out-guests-go]");
+				assert.equal(
+					await w.page.browser.evaluate(`document.querySelector("[data-things-take-out-guests-go]").disabled`),
+					true,
+					"Take out waits for the count",
+				);
+				await releaseFrames(w.page);
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-take-out-guests-count]")?.getAttribute("data-things-take-out-guests-count") === "2"`,
 				);
@@ -196,8 +219,8 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 					await w.page.browser.evaluate(
 						`document.querySelector("[data-things-take-out-guests-count]").textContent`,
 					),
-					"All 2 guests lose access here, and guest links stop working until Guests is put back.",
-					"the confirm names how many guests go",
+					"It has 2 members. Anyone here only through it loses access, and guest links stop working until Guests is put back.",
+					"the confirm names how many members go",
 				);
 				assert.ok(!(await w.gone(`[data-things-party="group/${group}"]`)), "nothing taken out before the confirm");
 				await w.page.browser.click("[data-things-take-out-guests-go]");
@@ -222,10 +245,33 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 				await w.page.browser.click("[data-things-invite-go]");
 				await w.shows("[data-things-invite-guests-out]");
 				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-things-invite-go]").textContent`),
+					await w.page.browser.evaluate(`document.querySelector("[data-things-invite-guests-out]").textContent`),
+					"Guests were taken out of here, so a guest link can't work. Putting Guests back restores access through the group for its current members.",
+					"the card promises only the group's current members",
+				);
+				const button = `document.querySelector("[data-things-invite-go]").textContent`;
+				assert.equal(
+					await w.page.browser.evaluate(button),
 					"Put Guests back and make the link",
 					"the button offers to put Guests back",
 				);
+				// A member link needs no Guests: the offer goes with the guest role.
+				await w.page.browser.click(`[data-things-invite-role="member"]`);
+				await w.page.browser.wait(`document.querySelector("[data-things-invite-guests-out]") === null`);
+				assert.equal(await w.page.browser.evaluate(button), "Make the link");
+				await w.page.browser.click(`[data-things-invite-role="guest"]`);
+				await w.page.browser.click("[data-things-invite-go]");
+				await w.shows("[data-things-invite-guests-out]");
+				// Guests put back, then the link refused for another reason (a note over 200): the failure shows, the card goes.
+				await w.page.browser.type("[data-things-invite-note]", "x".repeat(201));
+				await w.page.browser.click("[data-things-invite-go]");
+				await w.shows("[data-things-error]");
+				assert.ok(await w.gone("[data-things-invite-guests-out]"), "Guests are back: no card");
+				assert.equal(await w.page.browser.evaluate(button), "Make the link");
+				await w.page.browser.evaluate(
+					`(() => { const input = document.querySelector("[data-things-invite-note]"); input.select(); })()`,
+				);
+				await w.page.browser.call("Input.insertText", { text: "for Kim" });
 				await w.page.browser.click("[data-things-invite-go]");
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,

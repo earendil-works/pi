@@ -65,6 +65,8 @@ export type KindTicks = ReadonlyMap<
 		readonly guests: readonly string[];
 		/** The ticks each tick gives directly (Chord's ticks giving ticks). */
 		readonly gives: ReadonlyMap<string, readonly string[]>;
+		/** Its contract's version: what a workspace's own answer was read at. */
+		readonly version: number;
 	}
 >;
 
@@ -86,7 +88,8 @@ export function kindTicksOf(
 			const gives = new Map(
 				ticksOf(info.contract).map((tick) => [tick.name, tick.gives.filter((given) => ticks.has(given))] as const),
 			);
-			return [name, { ticks, stacking: info.stacking, guests: info.defaultTicks.guests ?? [], gives }];
+			const version = info.contract.version;
+			return [name, { ticks, stacking: info.stacking, guests: info.defaultTicks.guests ?? [], gives, version }];
 		}),
 	);
 }
@@ -275,6 +278,7 @@ export function ownFrom(
 	if (way === undefined) return undefined;
 	const kind = "things.workspace";
 	const ticksOf = kinds.get(kind)?.ticks ?? new Map();
+	const ownVersion = kinds.get(kind)?.version ?? 1;
 	// A workspace's own answer: its line's name, and no interface.
 	const facts = { name: way[way.length - 1]!.name, implements: "" };
 	const here = workspaceKindOf(all, workspace);
@@ -300,7 +304,7 @@ export function ownFrom(
 			)
 			.map(([tick]) => tick);
 		const makes = makesFrom(makeKinds, here, "person", (k) => !takenFromNamed.some((tick) => covers(tick, k)));
-		return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes };
+		return { kind, version: ownVersion, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes };
 	}
 	const state = walk(all, kinds, workspace, workspace);
 	const parties = counted(all, caller, state);
@@ -359,7 +363,7 @@ export function ownFrom(
 			return given && !rows.some((g) => !g.gives && covers(g.tick, k));
 		});
 	});
-	return { kind, version: 1, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes };
+	return { kind, version: ownVersion, ticks: closed(kinds, kind, ticks), depth: 0, ...facts, above, makes };
 }
 
 /**

@@ -45,13 +45,15 @@ export function placementOfGroup(c: PlacementReads, workspace: string, group: Gr
 }
 
 /** Whether `group` (its row) is a workspace's own Guests group: an outside group a workspace manages (target §10). */
-export function isGuestsGroup(group: GroupPlaced): boolean {
+export function isGuestsGroup(
+	group: GroupPlaced,
+): group is GroupPlaced & { readonly managedBy: Extract<ManagedBy, { readonly kind: "workspace" }> } {
 	return group.outside && group.managedBy.kind === "workspace";
 }
 
 /** Whether `group` (its row) is `workspace`'s own Guests group: the one its guest links bring guests into. */
 export function isGuestsGroupOf(group: GroupPlaced, workspace: string): boolean {
-	return isGuestsGroup(group) && group.managedBy.kind === "workspace" && group.managedBy.workspace === workspace;
+	return isGuestsGroup(group) && group.managedBy.workspace === workspace;
 }
 
 /** Whether `ancestor` is `workspace` or above it: a keyed walk up its lines (O(depth)); none for no line. */

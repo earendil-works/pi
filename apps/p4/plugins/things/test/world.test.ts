@@ -1330,6 +1330,27 @@ describe("the meaning rules, live (Astra's round 1)", () => {
 		assert.deepEqual(g.calls, [["read"], [], ["read"], [], ["read"]]);
 	});
 
+	it("a Guests row's ticks follow it and Everyone's row live, capped by Everyone's, telling only what changed", async (t) => {
+		const { store, team, row, kim, party, hold, reference, by } = await guests(t);
+		const g = await hold(`person:${kim}`);
+		const check = async (expected: string[], why: string) => {
+			await settle();
+			assert.deepEqual(g.read(), expected, why);
+			assert.deepEqual(reference({ kind: "person", person: kim }), expected, `${why} (the reference)`);
+		};
+		await store.putParty({ workspace: team, party, source: by }, context);
+		await check(["read"], "the default");
+		await row(party, "draw", true);
+		await check(["read"], "the Guests row's Draw, capped: Everyone can't draw");
+		await row({ kind: "everyone" }, "draw", true);
+		await check(["draw", "read"], "Everyone draws: so do the guests");
+		await row({ kind: "everyone" }, "draw", false);
+		await check(["read"], "Everyone's Draw withheld: capped again");
+		await row(party, "read", false);
+		await check([], "a ✕ on the guests' Read takes the default");
+		assert.deepEqual(g.calls, [["read"], ["draw", "read"], ["read"], []], "one tell per change of the answer");
+	});
+
 	it("a tick given by name reaches a person present only through the Guests group", async (t) => {
 		const { store, team, row, kim, party, hold, reference, by } = await guests(t);
 		await store.putParty({ workspace: team, party, source: by }, context);

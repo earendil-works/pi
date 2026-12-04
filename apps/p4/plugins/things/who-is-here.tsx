@@ -289,8 +289,9 @@ function MakeGroup({
 }
 
 /**
- * The confirm before Take out of the Guests group: how many guests go (its members, which its manager sees) and that
- * guest links stop working until Guests is put back.
+ * The confirm before Take out of the workspace's own Guests group: how many members it has (its manager sees them),
+ * that anyone here only through it loses access, and that guest links stop working until Guests is put back. Take out
+ * waits for the count; a hold that fails says so, and Cancel stays.
  */
 function TakeOutGuests({
 	group,
@@ -307,19 +308,20 @@ function TakeOutGuests({
 	const members = useWatch(held.kind === "ready" ? held.ref.members : undefined);
 	const action = useAction();
 	if (!open) return null;
-	// One row per source that put a person in: the guests are the distinct persons.
+	// One row per source that put a person in: the members are the distinct persons.
 	const count = members === undefined ? undefined : new Set(members.rows.map(({ id }) => id)).size;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("takeOutGuestsTitle")}>
 			<div className={styles.fields} data-things-take-out-guests="">
-				<Text data-things-take-out-guests-count={count}>
-					{count === undefined ? t("takeOutGuestsSome") : t("takeOutGuests", count)}
-				</Text>
+				{count === undefined ? null : (
+					<Text data-things-take-out-guests-count={count}>{t("takeOutGuests", count)}</Text>
+				)}
+				{held.kind === "denied" ? <ActionError text={t("membersHidden")} /> : null}
 				<ActionError text={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-take-out-guests-go=""
-						disabled={action.pending}
+						disabled={count === undefined || action.pending}
 						onClick={() =>
 							action.run(async (ctx) => {
 								await onTakeOut(ctx);
@@ -330,7 +332,7 @@ function TakeOutGuests({
 					>
 						{t("takeOut")}
 					</Button>
-					<Button hierarchy="secondary" onClick={sheet.close}>
+					<Button data-things-take-out-guests-cancel="" hierarchy="secondary" onClick={sheet.close}>
 						{t("cancel")}
 					</Button>
 				</Stack>

@@ -327,7 +327,8 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
-	version: 4,
+	// Version 5: `putGuestsBack`, and a refused redemption names its reason.
+	version: 5,
 	params: {},
 	members: {
 		things: queries(ThingRow, {

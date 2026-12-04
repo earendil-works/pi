@@ -38,10 +38,12 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 	const [group, setGroup] = useState<{ readonly group: string; readonly label: string } | undefined>(undefined);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
-	// A guest link was refused: Guests are taken out of here (the next click puts them back first).
+	// A guest link was refused: Guests are taken out of here.
 	const [guestsOut, setGuestsOut] = useState(false);
 	const action = useAction();
 	if (!open) return null;
+	// A guest link was refused because Guests are out: the next click puts them back first.
+	const restoring = guestsOut && role === "guest";
 	return (
 		<SheetFrame onClose={sheet.close} title={t("inviteTitle", info?.name ?? "")}>
 			<div className={styles.fields} data-things-invite={workspace}>
@@ -53,6 +55,8 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 							<Field.Description>{t("inviteNoteHint")}</Field.Description>
 						</Field.Root>
 						<SegmentedControl.Root
+							// Fixed while a request runs: a guest link's refusal belongs to the guest request it answers.
+							disabled={action.pending}
 							onValueChange={(value) => {
 								setRole(value[0] === "guest" ? "guest" : "member");
 								setGuestsOut(false);
@@ -91,20 +95,23 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 							</SegmentedControl.Root>
 						</Stack>
 						<GroupField group={group} onGroup={setGroup} workspace={workspace} />
-						{guestsOut ? (
+						{restoring ? (
 							<Card data-things-invite-guests-out="">
 								<Text>{t("guestsOutNotice")}</Text>
 							</Card>
-						) : (
-							<ActionError text={action.error} />
-						)}
+						) : null}
+						<ActionError text={action.error} />
 						<Button
 							data-things-invite-go=""
 							disabled={manage === undefined || action.pending}
 							onClick={() =>
 								action.run(async (ctx) => {
 									if (manage === undefined) return;
-									if (guestsOut) await manage.putGuestsBack({}, ctx);
+									// Only a guest link's request puts Guests back; once back, the card goes.
+									if (restoring) {
+										await manage.putGuestsBack({}, ctx);
+										setGuestsOut(false);
+									}
 									const trimmed = note.trim();
 									const args = {
 										...(trimmed === "" ? {} : { note: trimmed }),
@@ -114,7 +121,7 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 										group: group?.group,
 									};
 									const link = await manage.invite(args, ctx).catch((error: unknown) => {
-										if (!isGuestsOut(error)) throw error;
+										if (role !== "guest" || !isGuestsOut(error)) throw error;
 										setGuestsOut(true);
 										return undefined;
 									});
@@ -123,7 +130,7 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 								})
 							}
 						>
-							{guestsOut ? t("putGuestsBack") : t("makeLink")}
+							{restoring ? t("putGuestsBack") : t("makeLink")}
 						</Button>
 					</>
 				) : (

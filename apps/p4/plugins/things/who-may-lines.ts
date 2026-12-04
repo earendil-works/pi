@@ -345,8 +345,8 @@ function asked(table: Table, key: string): boolean {
 
 /**
  * One party as its cells read it: its key and party, for a person or a named agent whom they count as there, where it
- * stands there (`placementOf`: a group outside its manager's subtree gets no row), whether it is a Guests group usable
- * there, and then Everyone here's effect (`cap`: what its route is capped by, read once per line).
+ * stands there (`placementOf`: a group outside its manager's subtree gets no row), and for a Guests group usable there
+ * what its route starts from and is capped by (`guests`, read once per line).
  */
 type LineParty = {
 	readonly key: string;
@@ -356,9 +356,11 @@ type LineParty = {
 	/** Who makes as the party (a Make grant's kinds). */
 	readonly maker: Maker;
 	readonly placed: Placement["kind"];
-	readonly guests: boolean;
-	readonly cap: Effect | undefined;
+	readonly guests: GuestsLine | undefined;
 };
+
+/** A Guests group's line's route: its kind's guest defaults (`guestDefaultsOf`), capped by Everyone here's effect. */
+type GuestsLine = { readonly defaults: readonly string[]; readonly cap: Effect };
 
 /** Everyone here's line as a Guests line's cap reads it. */
 const EVERYONE_LINE: LineParty = {
@@ -368,8 +370,7 @@ const EVERYONE_LINE: LineParty = {
 	counted: undefined,
 	maker: "person",
 	placed: "free",
-	guests: false,
-	cap: undefined,
+	guests: undefined,
 };
 
 /** Party `key`'s line (`undefined`: a named party that is gone). */
@@ -385,9 +386,11 @@ function lineOf(table: Table, key: string, party: Party): Line | undefined {
 	const audience = audienceOf(party.kind);
 	const placed = placementOf(r.c, table.source.workspace, party).kind;
 	const maker = audience === "agents" ? "agent" : "person";
-	const guests = placed === "guests";
-	const cap = guests ? effectOf(table, table.given, EVERYONE_LINE) : undefined;
-	const line: LineParty = { key, party, who, counted, maker, placed, guests, cap };
+	const guests =
+		placed === "guests"
+			? { defaults: guestDefaultsOf(table), cap: effectOf(table, table.given, EVERYONE_LINE) }
+			: undefined;
+	const line: LineParty = { key, party, who, counted, maker, placed, guests };
 	// The line's routes as they stand, shared by its cells: a cell with a row of its own reads its own without it.
 	const effect = effectOf(table, table.given, line);
 	const cells: Record<string, Cell> = {};
@@ -438,16 +441,31 @@ type Effect = {
 function effectOf(table: Table, given: ThingHere | OwnHere, line: LineParty): Effect {
 	const kinds = table.r.kinds();
 	if (line.who === undefined) {
-		const defaults = line.guests ? guestDefaultsOf(table) : NO_GUESTS;
-		const direct = line.guests ? guestRoute(given, line.key, defaults, kinds) : (given.ticks.get(line.key) ?? NONE);
+		const { guests } = line;
+		// A Guests group's capped route: Everyone's effect is the line's own (a cell's write never changes Everyone's).
+		const direct =
+			guests === undefined
+				? (given.ticks.get(line.key) ?? NONE)
+				: guestRoute(given, line.key, guests.defaults, guests.cap.ticks);
+		const parties = [line.key];
 		const counted = {
-			parties: [line.key],
+			parties,
+			plain: guests === undefined ? parties : NO_GUEST_GROUPS,
 			named: undefined,
-			guests: line.guests ? [line.key] : NO_GUEST_GROUPS,
+			guests: guests === undefined ? NO_GUEST_GROUPS : parties,
 			agent: false,
 		};
 		const makes = table.own
-			? new Set(makesOf((given as OwnHere).make, counted, "person", table.kind, table.r.rules.catalog(), defaults))
+			? new Set(
+					makesOf(
+						(given as OwnHere).make,
+						counted,
+						"person",
+						table.kind,
+						table.r.rules.catalog(),
+						guests?.defaults ?? NO_GUESTS,
+					),
+				)
 			: NONE;
 		return { direct, ticks: effectiveTicks(given.kind, direct, kinds), makes };
 	}
@@ -568,14 +586,16 @@ function givenWith(table: Table, key: string, tick: string, rows: readonly TickE
 }
 
 /**
- * `given` with party `key`'s entries of tick `tick` (its grant, what is taken from it, the Agents row's veto) as
- * `partial` has them, computed from that tick's rows alone.
+ * `given` with party `key`'s entries of tick `tick` (its grant, what is taken from it, what its group row withholds,
+ * the Agents row's veto) as `partial` has them, computed from that tick's rows alone.
  */
 function withTick<T extends ThingHere>(given: T, key: string, tick: string, partial: ThingHere): T {
 	return {
 		...given,
 		ticks: withTickOf(given.ticks, key, tick, partial.ticks.get(key)),
 		takenFromNamed: withTickOf(given.takenFromNamed, key, tick, partial.takenFromNamed.get(key)),
+		// What a group's row withholds: a Guests group's ✕ takes a default away (a default is no row).
+		groupsWithheld: withTickOf(given.groupsWithheld, key, tick, partial.groupsWithheld.get(key)),
 		// Only the Agents row's rows veto (`withheld` of rules.ts).
 		vetoed: key === AGENTS ? withName(given.vetoed, tick, partial.vetoed.has(tick)) : given.vetoed,
 	};
@@ -607,7 +627,12 @@ function withName(names: ReadonlySet<string>, name: string, has: boolean): Reado
 function onlyTick(above: ThingHere, key: string, tick: string): ThingHere {
 	const one = (map: ReadonlyMap<string, ReadonlySet<string>>): ReadonlyMap<string, ReadonlySet<string>> =>
 		map.get(key)?.has(tick) === true ? new Map([[key, new Set([tick])]]) : new Map();
-	return { ...above, ticks: one(above.ticks), takenFromNamed: one(above.takenFromNamed) };
+	return {
+		...above,
+		ticks: one(above.ticks),
+		takenFromNamed: one(above.takenFromNamed),
+		groupsWithheld: one(above.groupsWithheld),
+	};
 }
 
 /** A map read as `base` with key `key`'s entry replaced by `value` (`undefined`: none), never copied. */
@@ -692,7 +717,8 @@ function kindsOfGrant(table: Table, maker: Maker, of: string): readonly string[]
 
 /** Every kind `maker` may make there under Make rows giving everyone `@make:*` (the ceiling's every kind). */
 function coveredBy(table: Table, maker: Maker): readonly string[] {
-	const counted = { parties: [EVERYONE], named: undefined, guests: NO_GUEST_GROUPS, agent: maker === "agent" };
+	const parties = [EVERYONE];
+	const counted = { parties, plain: parties, named: undefined, guests: NO_GUEST_GROUPS, agent: maker === "agent" };
 	return makesOf(ALL_ROWS, counted, maker, table.kind, table.r.rules.catalog(), NO_GUESTS);
 }
 
@@ -728,7 +754,7 @@ function offerOf(
 			? messages.message("whoMayVetoed")
 			: table.own && line.party.kind === "agents" && isManagementTick(tick)
 				? messages.message("managementToNamed")
-				: line.cap !== undefined && !inEffect(table, line.cap, EVERYONE_LINE, tableColumn)
+				: line.guests !== undefined && !inEffect(table, line.guests.cap, EVERYONE_LINE, tableColumn)
 					? messages.message("guestsCapped")
 					: undefined;
 	const at = CYCLE.indexOf(local);
@@ -783,7 +809,8 @@ function directRouteOf(table: Table, line: LineParty, tick: string): MessageData
 		}
 	}
 	if (line.who?.everything === true) return messages.message("whoMayOwner");
-	if (line.guests && !withheld && guestDefaultsOf(table).includes(tick)) return messages.message("whoMayGuestDefault");
+	if (line.guests !== undefined && !withheld && line.guests.defaults.includes(tick))
+		return messages.message("whoMayGuestDefault");
 	const { counted } = line;
 	if (counted === undefined) return undefined;
 	const via = (party: string) => table.given.ticks.get(party)?.has(tick) === true;

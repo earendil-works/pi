@@ -585,9 +585,67 @@ describe("the rules alone", () => {
 		assert.equal(ticksOf(below), undefined, "withheld below the link");
 		assert.deepEqual(ticksOf(top), ["read"], "the workspace above keeps it");
 		// Its rows give nothing to anyone but its members: Everyone here's answer is unchanged.
-		const counted = { parties: ["everyone"], named: undefined, guests: [], agent: false };
+		const counted = { parties: ["everyone"], plain: ["everyone"], named: undefined, guests: [], agent: false };
 		const withRow = shared([grantOf({}), guestsRow({ tick: "draw" })], guestsKinds);
 		assert.deepEqual(answerOf(withRow.things.get("sketch")!, counted, guestsKinds, 0, SKETCH)?.ticks, ["read"]);
+	});
+
+	it("reads Everyone's cap once per answer, however many Guests groups a guest counts through", () => {
+		let reads = 0;
+		const counting: KindsLookup = {
+			...lookup,
+			guestsOf: () => ["read"],
+			givenBy: () => {
+				reads++;
+				return new Set();
+			},
+		};
+		const two = {
+			owner: false,
+			groups: [
+				{ party: "group/guests", outside: true, guests: true },
+				{ party: "group/more", outside: true, guests: true },
+			],
+		};
+		const here = accessOf(
+			ABOVE_THE_ROOT,
+			entries({
+				links: new Map([["sketch", "k"]]),
+				members: new Set(["group/guests", "group/more"]),
+				ticks: [grantOf({})],
+			}),
+			counting,
+		);
+		const counted = personCounts(here, "person/bo", two);
+		assert.deepEqual(counted.guests, ["group/guests", "group/more"]);
+		reads = 0;
+		assert.deepEqual(answerOf(here.things.get("sketch")!, counted, counting, 0, SKETCH)?.ticks, ["read"]);
+		// Everyone's one tick closed once (the cap), the answer's one tick closed once.
+		assert.equal(reads, 2, "the cap read once for both groups");
+	});
+
+	it("splits a guest's parties once: plain groups beside the Guests groups add no reads of them (Astra)", () => {
+		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read"] };
+		/** How often an answer reads the Guests groups' list, for a person in 4 Guests groups and `plain` other groups. */
+		const reads = (plain: number) => {
+			const groups = [
+				...Array.from({ length: 4 }, (_, i) => ({ party: `group/guests${i}`, outside: true, guests: true })),
+				...Array.from({ length: plain }, (_, i) => ({ party: `group/plain${i}`, outside: false, guests: false })),
+			];
+			const here = { ...ABOVE_THE_ROOT, present: new Set(groups.map(({ party }) => party)) };
+			const counted = personCounts(here, "person/bo", { owner: false, groups });
+			let read = 0;
+			const guests = new Proxy(counted.guests, {
+				get: (list, key, receiver) => {
+					if (typeof key === "string" && /^\d+$/.test(key)) read++;
+					return Reflect.get(list, key, receiver);
+				},
+			});
+			const given = shared([grantOf({})], guestsKinds).things.get("sketch")!;
+			assert.deepEqual(answerOf(given, { ...counted, guests }, guestsKinds, 0, SKETCH)?.ticks, ["read"]);
+			return read;
+		};
+		assert.equal(reads(13), reads(1), "12 more plain groups read the Guests groups no more often");
 	});
 
 	it("the grants of a wide workspace are classified in linear time", () => {

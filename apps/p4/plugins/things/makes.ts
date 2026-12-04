@@ -94,6 +94,9 @@ export type MakeCatalog = {
 	ownerMakes(here: string): Makes;
 };
 
+/** No guest defaults, as a set: what a caller who is no guest is never asked about. */
+const NO_DEFAULTS: ReadonlySet<string> = new Set();
+
 /** A kind's or workspace kind's guests defaults when it declares none. */
 export const NO_GUESTS: readonly string[] = [];
 
@@ -183,27 +186,26 @@ export function makesOf(
 	const vetoed = counted.agent ? rows.withheld.get(AGENTS) : undefined;
 	const everyone = rows.given.get(EVERYONE);
 	const everyoneWithheld = rows.withheld.get(EVERYONE);
-	const guestDefaults = counted.guests.length === 0 ? undefined : new Set(guests);
+	const guestGroups = counted.guests;
+	// Built once a call, for a guest only.
+	const guestDefaults = guestGroups.length === 0 ? NO_DEFAULTS : new Set(guests);
 	const everyoneMakes = (kind: CatalogKind) =>
 		everyone !== undefined &&
 		covers(everyone, kind) &&
 		(everyoneWithheld === undefined || !covers(everyoneWithheld, kind));
 	// Per kind: a Guests group's route covers it (a default or its own row, not withheld on its row), capped by Everyone.
 	const guestsMake = (kind: CatalogKind) =>
-		guestDefaults !== undefined &&
-		counted.guests.some((group) => {
+		guestGroups.some((group) => {
 			const withheld = rows.withheld.get(group);
 			if (withheld !== undefined && covers(withheld, kind)) return false;
 			const given = rows.given.get(group);
 			return covers(guestDefaults, kind) || (given !== undefined && covers(given, kind));
-		}) &&
-		everyoneMakes(kind);
+		}) && everyoneMakes(kind);
 	return offerOf(catalog, here, maker, (kind) => {
 		if (takenFromNamed !== undefined && covers(takenFromNamed, kind)) return false;
 		if (vetoed !== undefined && covers(vetoed, kind)) return false;
 		if (guestsMake(kind)) return true;
-		for (const party of counted.parties) {
-			if (counted.guests.includes(party)) continue;
+		for (const party of counted.plain) {
 			const given = rows.given.get(party);
 			if (given === undefined || !covers(given, kind)) continue;
 			const withheld = rows.withheld.get(party);

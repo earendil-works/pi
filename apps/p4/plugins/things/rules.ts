@@ -143,13 +143,14 @@ export type PersonEntries = {
 };
 
 /**
- * Whom a caller counts as in a workspace: their counted parties, their own named party, a person's person or an
- * agent's session agent (the ticks withheld from it apply whatever route they are counted by), the Guests groups among
- * their parties (each one's route is capped by Everyone's: `guestRoute`) and whether they are an agent (the Agents row's
- * veto applies).
+ * Whom a caller counts as in a workspace: their counted parties, split once into the Guests groups among them (each
+ * one's route is capped by Everyone's: `guestRoute`) and the rest (`plain`, whose rows count as they are), their own
+ * named party, a person's person or an agent's session agent (the ticks withheld from it apply whatever route they are
+ * counted by), and whether they are an agent (the Agents row's veto applies).
  */
 export type Counted = {
 	readonly parties: readonly PartyKey[];
+	readonly plain: readonly PartyKey[];
 	readonly named: PartyKey | undefined;
 	readonly guests: readonly PartyKey[];
 	readonly agent: boolean;
@@ -187,7 +188,7 @@ export const GONE: WorkspaceAccess = {
 export const NO_GUEST_GROUPS: readonly PartyKey[] = [];
 
 /** Counts as nothing. */
-export const NOBODY: Counted = { parties: [], named: undefined, guests: NO_GUEST_GROUPS, agent: false };
+export const NOBODY: Counted = { parties: [], plain: [], named: undefined, guests: NO_GUEST_GROUPS, agent: false };
 
 const NO_TICKS: ReadonlyMap<PartyKey, ReadonlySet<string>> = new Map();
 const NO_NAMES_SET: ReadonlySet<string> = new Set();
@@ -458,7 +459,9 @@ export function personCounts(access: WorkspaceAccess, person: PartyKey, entries:
 	if (guests !== undefined && !self) parties.push(person);
 	if (partOfEveryone) parties.push(EVERYONE);
 	if (parties.length === 0) return NOBODY;
-	return { parties, named: person, guests: guests ?? NO_GUEST_GROUPS, agent: false };
+	// Split once here: every answer read for this counting walks the plain parties and the Guests groups apart.
+	const plain = guests === undefined ? parties : parties.filter((party) => !guests.includes(party));
+	return { parties, plain, named: person, guests: guests ?? NO_GUEST_GROUPS, agent: false };
 }
 
 /**
@@ -505,7 +508,8 @@ export function getsListing(ticks: readonly string[]): boolean {
 /** Rule 4 for an agent: its named party and the agents, if its named party is present. */
 export function agentCounts(access: WorkspaceAccess, agent: PartyKey): Counted {
 	if (!access.present.has(agent)) return NOBODY;
-	return { parties: [agent, AGENTS], named: agent, guests: NO_GUEST_GROUPS, agent: true };
+	const parties = [agent, AGENTS];
+	return { parties, plain: parties, named: agent, guests: NO_GUEST_GROUPS, agent: true };
 }
 
 /**
@@ -536,28 +540,33 @@ function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[]
 	const add = (tick: string) => {
 		if (taken?.has(tick) !== true && !(counted.agent && given.vetoed.has(tick))) union.add(tick);
 	};
-	for (const party of counted.parties) {
-		if (counted.guests.includes(party)) continue;
-		for (const tick of given.ticks.get(party) ?? []) add(tick);
-	}
-	for (const group of counted.guests) for (const tick of guestRoute(given, group, guests, kinds)) add(tick);
+	const guestGroups = counted.guests;
+	for (const party of counted.plain) for (const tick of given.ticks.get(party) ?? []) add(tick);
+	if (guestGroups.length === 0) return union;
+	// Everyone's route, read once for every Guests group: the cap.
+	const everyone = everyoneHas(given, kinds);
+	for (const group of guestGroups) for (const tick of guestRoute(given, group, guests, everyone)) add(tick);
 	return union;
 }
 
+/** What Everyone here has in effect of `given`: its route's ticks with every tick they give (a guest's cap). */
+export function everyoneHas(given: ThingHere, kinds: KindsLookup): ReadonlySet<string> {
+	return effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);
+}
+
 /**
- * What Guests group `group` gets of `given` (its rows capped by Everyone here, target §11): its given rows' ticks
- * and the kind's guest defaults `guests` less what its rows withhold, each kept only where Everyone has it in effect
- * there (the Everyone route's ticks with every tick they give: with Write given, a ✕ on Everyone's Read leaves Read).
+ * What Guests group `group` gets of `given` (its rows capped by Everyone here, target §11): its given rows' ticks and
+ * the kind's guest defaults `guests` less what its rows withhold, each kept only where `everyone` (`everyoneHas`) has
+ * it: with Write given to Everyone, a ✕ on Everyone's Read leaves the guests Read.
  */
 export function guestRoute(
 	given: ThingHere,
 	group: PartyKey,
 	guests: readonly string[],
-	kinds: KindsLookup,
+	everyone: ReadonlySet<string>,
 ): ReadonlySet<string> {
 	const own = given.ticks.get(group) ?? NO_NAMES_SET;
 	const withheld = given.groupsWithheld.get(group) ?? NO_NAMES_SET;
-	const everyone = effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);
 	const route = new Set<string>();
 	for (const tick of own) if (everyone.has(tick)) route.add(tick);
 	for (const tick of guests) if (!withheld.has(tick) && everyone.has(tick)) route.add(tick);

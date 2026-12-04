@@ -275,6 +275,7 @@ describe("Locate, served by the World", () => {
 				from: pi,
 				hidden: false,
 				owner: true,
+				guests: false,
 			},
 			null,
 		]);

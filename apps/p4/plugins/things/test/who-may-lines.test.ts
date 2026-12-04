@@ -29,6 +29,7 @@ import { Gives, ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
 import { thingServer } from "../thing-server.ts";
+import { toggled } from "../who-may.ts";
 import { whoMayList } from "../who-may-lines.ts";
 import type { World as Engine } from "../world.ts";
 import { BOARD_PLUGIN, Board, CHAINED_FACET, Chained } from "./kinds.ts";
@@ -335,6 +336,7 @@ describe("a Guests group's line (its rows capped by Everyone here)", () => {
 			["inherited", true, "whoMayGuestDefault", ["given", "withheld"]],
 			"a guest's default reads inherited",
 		);
+		assert.deepEqual(line.read!.canTurn, { on: false, off: true }, "a switch turns a guest's default off");
 		assert.deepEqual(
 			[line.draw!.effective, line.draw!.next, line.draw!.reason?.key],
 			[false, ["withheld"], "guestsCapped"],
@@ -355,10 +357,42 @@ describe("a Guests group's line (its rows capped by Everyone here)", () => {
 			["given", false, "guestsCapped"],
 			"a capped ✓ says why",
 		);
-		// A ✕ on the guests' Read takes the default away.
+		// A ✕ on the guests' Read takes the default away; the default is another route, so on clears the ✕.
 		await cell(team, note, guests, "read", false);
 		line = await cells();
-		assert.deepEqual([line.read!.look, line.read!.effective], ["withheld", false]);
+		assert.deepEqual(
+			[line.read!.look, line.read!.effective, line.read!.others, line.read!.canTurn],
+			["withheld", false, true, { on: true, off: false }],
+			"a ✕ on a default: the default is another route",
+		);
+		assert.equal(toggled(line.read!, true), "none", "turning it on clears the ✕");
+	});
+
+	it("on the workspace's own table: a Guests row given and withheld, capped by Everyone here", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const group = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
+			context,
+		);
+		const guests: Party = { kind: "group", group };
+		await store.putParty({ workspace: team, party: guests, source: BY }, context);
+		const link = async () => {
+			let read: Cell | undefined;
+			await holding(ann.principal, team, team, async (held) => {
+				read = held.line(`group/${group}`)!.cells.link!;
+			});
+			return read!;
+		};
+		assert.deepEqual((await link()).next, ["withheld"], "no ✓ while Everyone here can't link");
+		await cell(team, team, { kind: "everyone" }, "link", true);
+		await cell(team, team, guests, "link", true);
+		let read = await link();
+		assert.deepEqual([read.look, read.effective, read.canTurn.off], ["given", true, true]);
+		await cell(team, team, guests, "link", false);
+		read = await link();
+		assert.deepEqual([read.look, read.effective, read.others], ["withheld", false, false]);
 	});
 });
 

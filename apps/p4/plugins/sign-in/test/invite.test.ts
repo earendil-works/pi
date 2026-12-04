@@ -132,6 +132,12 @@ describe("a refused link names its reason", () => {
 		assert.deepEqual(await refusal(short), { status: 403, body: { refused: "expired" } }, "expired");
 		assert.deepEqual(await refusal(short), { status: 403, body: { refused: "expired" } }, "still expired");
 	});
+
+	it("answers 403 with gone while its workspace is out of the tree (archived)", async () => {
+		const token = await link();
+		await store.setArchived({ parent: pi, thing: family, archived: true }, context);
+		assert.deepEqual(await refusal(token), { status: 403, body: { refused: "gone" } }, "gone");
+	});
 });
 
 describe("the newcomer's name", () => {

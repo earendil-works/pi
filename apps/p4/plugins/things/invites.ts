@@ -2,17 +2,18 @@
 // (`Workspace.invite`), as a member (its redeemer put in by name) or a guest (into the workspace's own Guests group, an
 // outside group the workspace manages: never Everyone here), with an optional note of the inviter's ("for Leo"). A
 // newcomer names themself: a redemption without a name only asks for one (checked, nothing written), the note offered
-// as the name. A link is valid for a given time (7 days by default), used up by its first use unless it is for
-// several, and may make its redeemer join a group too. It is
-// `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both check, at the write's turn,
-// that the inviter holds Manage people in the invite's workspace (at redemption: still), passes the group's manager
-// check, and that a group a workspace manages is used only at or below it. A redemption writes nothing unless it can
-// do all the link says: a guest link while the Guests group is taken out of its workspace, or a link whose group is
-// gone, is refused; making a guest link meanwhile is refused too (`guestsOut`), and `putGuestsBack` puts the group in
-// again. A refused redemption names its reason (`RefusalReason`) to whoever holds the link's secret. What an invite puts in and the memberships it writes are its maker's acts (`actsAs`): by hand for
-// a person or an agent, so no cleanup of them takes back the people they brought in; an automated source's own, so
-// its cleanup does. A one-use link redeemed by a new person is marked with them until the sign-in plugin spends it,
-// so a failed sign-in spends nothing, and only the completion that spends it keeps its sign-in.
+// as the name. A link is valid for a given time (7 days by default), used up by its first use unless it is for several,
+// and may make its redeemer join a group too. It is `<invite>.<secret>`, the secret kept only as its hash. Making and
+// redeeming both check, at the write's turn, that the inviter holds Manage people in the invite's workspace (at
+// redemption: still), passes the group's manager check, and that a group a workspace manages is used only at or below
+// it. A redemption writes nothing unless it can do all the link says: a guest link while the Guests group is taken out
+// of its workspace, or a link whose group is gone, is refused; making a guest link meanwhile is refused too
+// (`guestsOut`), and `putGuestsBack` puts the group in again. A refused redemption names its reason (`RefusalReason`)
+// to whoever holds the link's secret. What an invite puts in and the memberships it writes are its maker's acts
+// (`actsAs`): by hand for a person or an agent, so no cleanup of them takes back the people they brought in; an
+// automated source's own, so its cleanup does. A one-use link redeemed by a new person is marked with them until the
+// sign-in plugin spends it, so a failed sign-in spends nothing, and only the completion that spends it keeps its
+// sign-in.
 
 import { invalid, lte, query, type RowOf, type TableDefinition, type Tx } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
@@ -214,12 +215,14 @@ export class InviteWrites {
 	 * Puts `workspace`'s own Guests group back in, as `source` (`Workspace.putGuestsBack`: the dialog's answer to a guest
 	 * link refused `guestsOut`): nothing while it is in, or before its first guest made it.
 	 */
-	async putGuestsBack(tx: Tx, workspace: string, source: Source): Promise<null> {
+	putGuestsBack(tx: Tx, workspace: string, source: Source): null {
 		this.#tree.mustBeWorkspace(workspace);
 		const guests = guestsGroupOf(this.#c, workspace);
 		if (guests === undefined) return null;
 		const party = { kind: "group", group: guests } as const;
-		if (!(await this.#tree.isPutIn(tx, workspace, party))) this.#tree.putIn(tx, { workspace, party, source });
+		// Out, as `guestsOf` reads it (the caches as of this write's turn): put back.
+		if (this.#c.members.get({ workspace, partyKey: partyKey(party) }) === undefined)
+			this.#tree.putIn(tx, { workspace, party, source });
 		return null;
 	}
 

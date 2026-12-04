@@ -1890,20 +1890,22 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   **Guests group**, an outside group the workspace manages (made and put in at its first guest; never Everyone here).
   Its ticks start from each kind's `guests` defaults; its own tick rows give more or withhold some, like any group's,
   and every tick of its route takes effect only as far as Everyone here has it in effect there (a Guests row giving
-  Send on a session's agent thing gives guests Send while Everyone here has Send; section 11). While its manager has taken the Guests group out of the workspace,
-  guest links are refused (putting it back would bring back every guest it held); putting it in again re-enables them.
-  Making a guest link meanwhile is refused too (`guestsOut`), and the invite dialog offers to put Guests back
-  (`Workspace.putGuestsBack({})`, Manage people: this workspace's own Guests group put in again, by hand) and then make
-  the link. Who is here marks the Guests row ("Everyone who joined by a guest link"), and its Take out asks
-  first, naming how many guests go and that guest links stop working until Guests is put back. A link whose
-  group is gone is refused, and a group's removal takes the links naming it. A refused redemption names its reason, and
-  the link's page words it: `invalid` (no such link, a wrong secret, or used up: a spent link leaves no row),
-  `expired` (an expired link stays until the sweep at the next new link, so it keeps saying so), `gone` (its workspace
-  removed), `inviter` (its maker may no longer bring people in there, or into its group), `guestsOut`, `groupGone`
- . What an invite puts in and the memberships it writes are its maker's
-  acts: by hand (`manual`) for a person or an agent, so removing them leaves the people they brought in; an automated
-  source's own (a share's), taken back with it. A source's cleanup takes the links it made, a removed person's go with
-  them, and a removed workspace's go with it.
+  Send on a session's agent thing gives guests Send while Everyone here has Send; section 11). While its manager has
+  taken the Guests group out of the workspace, guest links are refused (putting it back would bring back every guest
+  it held); putting it in again re-enables them. Making a guest link meanwhile is refused too (`guestsOut`), and the
+  invite dialog offers to put Guests back (`Workspace.putGuestsBack({})`, version 2 of `Workspace`, Manage people:
+  this workspace's own Guests group put in again, by hand) and then make the link; a member link never puts it back.
+  Who is here marks the workspace's own Guests row ("Everyone who joined by a guest link"; another workspace's Guests
+  group put in here is a group like any), and its Take out asks first, naming how many members it has, that anyone
+  here only through it loses access, and that guest links stop working until Guests is put back; Take out waits for
+  that count. A link whose group is gone is refused, and a group's removal takes the links naming it. A refused
+  redemption names its reason, and the link's page words it: `invalid` (no such link, a wrong secret, or used up: a
+  spent link leaves no row), `expired` (an expired link stays until the sweep at the next new link, so it keeps saying
+  so), `gone` (its workspace removed or archived: the link is cleared, so a second visit says `invalid`), `inviter`
+  (its maker may no longer bring people in there, or into its group), `guestsOut`, `groupGone`. What an invite puts in
+  and the memberships it writes are its maker's acts: by hand (`manual`) for a person or an agent, so removing them
+  leaves the people they brought in; an automated source's own (a share's), taken back with it. A source's cleanup takes
+  the links it made, a removed person's go with them, and a removed workspace's go with it.
 - **What people see of people** (picker, Who is here, `WhoMay`, group members) is checked on the server before search,
   sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into a
   workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no other
@@ -1996,12 +1998,14 @@ How ticks are given and withheld per party, what a cell of the Who may table mea
 | Group | its members | yes; hidden by a switch |
 | A session's agent | one session's agents | yes (a coordinator put into a workspace); labelled under the hidden-names rule |
 
-A workspace's guests (its Guests group, section 10) and a share's guests get their group's route, never Everyone here:
-the kind's `guests` defaults, plus the group's own given rows, less what its rows withhold. It is capped per tick:
+A workspace's guests (its Guests group, section 10) get their group's route, never Everyone here: the kind's
+`guests` defaults, plus the group's own given rows, less what its rows withhold. It is capped per tick:
 a guest has a tick only if Everyone here has it in effect (directly or through a tick that gives it: with Write given,
 a ✕ on Everyone's Read leaves the guests Read). The Who may table's Guests line shows a default as greyed ✓ ("A
 guest's default"), offers no ✓ where Everyone here lacks the tick in effect, and draws a ✓ the cap makes ineffective
-with "Guests get no more than Everyone here".
+with "Guests get no more than Everyone here". A share's guests get the share's guest grant, as one row for its guest
+group, never through Everyone here, capped the same way (shares and their levels are their own item, things-decisions
+186).
 
 ### Cells
 
@@ -2078,8 +2082,8 @@ Writes:
   source (`manual`, a person's or agent's act by hand; who clicked is not recorded and no cleanup takes it back),
   given, withheld or gone; other sources' rows of the cell (the maker's, a kind's defaults, a share's) stay, as routes.
   The store refuses a management tick given to the Agents row (withholding it there is a veto), an owner's Manage
-  ticks withheld, a workspace-managed group outside its subtree (a Guests group's rows are allowed, capped as above
- ), and `given` below the link; a cell of a thing that isn't available here is refused too.
+  ticks withheld, a workspace-managed group outside its subtree (a Guests group's rows are allowed, capped as above),
+  and `given` below the link; a cell of a thing that isn't available here is refused too.
 - `toggle(party, tick, on, ctx)`: the local cell, set so the effective value becomes `on`. Off withholds when another
   route gives the tick, else clears; on gives, or clears a local ✕ when another route gives it. Only where `canTurn`
   allows.

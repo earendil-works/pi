@@ -236,8 +236,8 @@ describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 		await write(team, team, agents, [MAKE_ANY, makeTick(Board), makeTick(TestSession)], true);
 		await write(team, team, ada, [makeTick(Login), makeTick(Plain)], true);
 		await write(team, team, ada, [makeTick(Board)], false);
-		assert.deepEqual(rowsOf(team, agents), [`${MAKE_ANY}/1`, `${makeTick(Board)}/1`, `${makeTick(TestSession)}/1`]);
-		assert.deepEqual(rowsOf(team, ada), [`!${makeTick(Board)}/1`, `${makeTick(Login)}/1`, `${makeTick(Plain)}/1`]);
+		assert.deepEqual(rowsOf(team, agents), [`${MAKE_ANY}/2`, `${makeTick(Board)}/2`, `${makeTick(TestSession)}/2`]);
+		assert.deepEqual(rowsOf(team, ada), [`!${makeTick(Board)}/2`, `${makeTick(Login)}/2`, `${makeTick(Plain)}/2`]);
 		// A kind or member only people make, to the agents; one only its plugin makes (Pi, the tools), to anyone.
 		await assert.rejects(write(team, team, agents, [makeTick(Login)], true), /cannot be given/);
 		await assert.rejects(write(team, team, agents, [makeTick(Plain)], true), /cannot be given/);
@@ -264,7 +264,7 @@ describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 		// Its owner isn't installed: the kind implementing it names it. Each kind of it is capped by its own makers
 		// where `makes` offers it, so the tick itself goes to the agents too.
 		await write(team, team, { kind: "agents" }, [makeTick(Machine)], true);
-		assert.deepEqual(rowsOf(team, { kind: "agents" }), [`${makeTick(Machine)}/1`]);
+		assert.deepEqual(rowsOf(team, { kind: "agents" }), [`${makeTick(Machine)}/2`]);
 		await assert.rejects(write(team, team, { kind: "agents" }, ["@make:test.no-interface"], true), /has no tick/);
 	});
 });

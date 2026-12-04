@@ -303,6 +303,25 @@ describe("redeeming a link", () => {
 		assert.equal((await store.redeemInvite({ link: linkOf(plain1.url), name: "Newcomer" }, context)).kind, "made");
 	});
 
+	it("says `gone` while its workspace is out of the tree (archived), clearing the link; then `invalid`", async () => {
+		const { ws, anna } = await family();
+		const { url } = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "member" }, ctx));
+		// Its maker's Manage people gone too: a cleanup no check holds back.
+		await give(ws, anna.party, ["managePeople"], false);
+		await store.setArchived({ parent: pi, thing: ws, archived: true }, context);
+		assert.deepEqual(
+			await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context),
+			{ kind: "refused", reason: "gone" },
+			"its workspace is gone",
+		);
+		assert.equal(w.rows("invites").length, 0, "the link is cleared");
+		// The row went with the first visit: a second one finds no link (accepted: the page says used up or not valid).
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context), {
+			kind: "refused",
+			reason: "invalid",
+		});
+	});
+
 	it("is refused once its workspace is removed: the workspace's links go with it", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>

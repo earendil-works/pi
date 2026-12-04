@@ -2,12 +2,12 @@
 // admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count there
 // only): anyone present is let in with zero workspace ticks (and the internal `present`) and sees its info, what they
 // may make there and the workspaces right below (`children`, a whole list followed only while watched); one on a path
-// to where they are present, not present here, is let in inert (no tick: `info` without facts, `children` toward
-// their presence, nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each
-// workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveWorkspace`,
-// `removeWorkspace`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`, `renameWorkspace`,
-// `setWorkspaceView`; Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`, `putGuestsBack`; Manage
-// ticks: `setTick`, one cell's manual row), and the internal tick `make` (`makeThing`) is granted while `makes` offers
+// to where they are present, not present here, is let in inert (no tick: `info` without facts, `children` toward their
+// presence, nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each workspace tick
+// they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`;
+// Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`, `renameWorkspace`, `setWorkspaceView`; Manage
+// people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`, `putGuestsBack`; Manage ticks:
+// `setTick`, one cell's manual row), and the internal tick `make` (`makeThing`) is granted while `makes` offers
 // anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
 // `manual`, no one's to take back), the server's the things plugin's; a make keeps who did it (the person, the agent or
 // the plugin) as history. What the design checks at the commit (a make's pair, a move's two ends, an archive's Link) is
