@@ -28,9 +28,8 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
 
 ## Build
 
-- Your own worktree: `git worktree add --detach ../p4-<issue> origin/main`, never the shared checkout. In it,
-  `npm install --ignore-scripts`, then `npm run hydrate:model-data` (pi-ai's generated model data, which git doesn't
-  hold; without it the checks fail in `packages/ai`).
+- Your own worktree: `git worktree add --detach ../p4-<issue> origin/main`, never the shared checkout; set it up as
+  `testing.md` "Commands" says.
 - Complete and solid, never "for later": no stubs, no TODOs, no hidden caps or O(n) walks (`plugins.md` §7). A
   deferral needs Mario's yes and a Linear issue.
 - Chord's primitives (lists, follows, queries, registries, admission), never a hand-made one. A missing primitive is

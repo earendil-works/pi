@@ -10,47 +10,30 @@ World answers who may do what and serves the lists. Pages are React on Elanor, f
 **Frozen layers.** The API, Chord, Durable, the base, the things layer, host registries and runtimes are frozen; a
 change there is a question for Mario first (`process.md`, "Build").
 
-This file is a map: find your task, read what it lists in order and in full, the rest only when the work needs it.
-"Lookup" at the end is read on need. Never read whole: `target-api.md`, `things-decisions.md`, Chord's design and
-decisions, Durable's spec; p2's code is never copied. Paths are under `apps/p4/` unless they start with `packages/`.
-Tokens are bytes / 3.5.
+Read your task's row in order and in full, "Lookup" only on need. Never read whole: `target-api.md`,
+`things-decisions.md`, Chord's design and decisions, Durable's spec. Paths are under `apps/p4/` unless they start with
+`packages/`. Tokens are bytes / 3.5.
 
-## The docs
-
-| Doc | Tokens | What it holds |
-| --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.5k | this map; how an item goes from its Linear issue to main; one name per thing |
-| `plugins.md` | 5.9k | a plugin and its kinds, the store, hooks, messages; the shared rules |
-| `testing.md` | 6.4k | test tiers and rules, a kind's tests, UI tests; "Performance and benches" (1.0k of it) only for performance work |
-| `things.md` | 4.9k | the things layer: writes, makes, the World, admission, the page host |
-| `base.md` | 5.2k | server, workers, runner, command, apply and restart, the API, the test harness |
-| `harness.md` | 4.9k | the agent's worker side: parts, tools, prompt, hooks, code mode, models |
-| `sessions.md` | 5.0k | sessions and the transcript: the agent thing, entries, composer, read marks |
-| `page.md` | 5.6k | the web facet: holds, first wave, lists, history, sheets, addresses; Elanor and Max's specs ("The look") |
-| `apps.md` | 4.1k | apps: `appView`, the frame, pieces, settings, the switcher, Super Admin |
-| `recipes.md` | 29k | task-first code, type-checked and run; read only the headings named |
-| `target-api.md` | 118k | the decided design, by named section only; "(ERNDL-…, planned)" marks the unbuilt |
-| `things-decisions.md` | 63k | why the things layer is as it is; by cited item number only |
-
-**Core** (every task but server code): this README to "Lookup", `process.md`, `names.md`, `plugins.md`, and
-`testing.md` up to "Performance and benches"; about 18k.
+**Core** (every task but server code): this README to "Lookup"; `process.md` ("Review" and "Land" when you get there);
+`names.md` ("The words" on need); `plugins.md`; `testing.md` up to "Performance and benches", less the task's skips;
+about 18k.
 
 ## Tasks
 
-Each task names its docs (with the total), recipes, target-api sections, model source, Chord and Durable parts, and
-what to skip. Read the docs; look up target-api, Chord and Durable only where a doc leaves a question open. The area
-doc's "Reference code" gives the source's line ranges, its "Don't copy" what not to copy; header history (issue keys,
-decision numbers) is never copied.
+target-api, Chord and Durable are lookups for questions a doc leaves open. The area doc's "Reference code" gives the
+source's line ranges, its "Don't copy" what not to copy; header history (issue keys, decision numbers) is never copied.
 
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
-  about 18k, 28k with both.
-- **Recipes:** "Kinds" (its first seven); "I want to test my kind's server side". Its tests: `testing.md` "A kind's
-  tests".
+  about 16k, 26k with both.
+- **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and default ticks", "I
+  want to say who may make one, and what a make hands over", "I want to test my kind's server side"; a setting, one
+  thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §14 for lists; §23 for stored data.
-- **Source:** `plugins/notes/` whole, the model plugin (`plugins.md` §10): its server side is `contract.ts`,
-  `store.ts`, `server.ts`, tested in `test/server.test.ts`, its plans checked in `plugins/things/test/plans.test.ts`.
-  The smallest kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`.
+- **Source:** notes, the model kind: `plugins/notes/contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63`, a paged
+  list per caller `server.ts:87-108`, a page read now `server.ts:114-142`; tested in `test/server.test.ts`, its plans
+  in `plugins/things/test/plans.test.ts:131-133`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
+  with tools and no view: `plugins/tools/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
 - **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
 
@@ -63,15 +46,16 @@ decision numbers) is never copied.
 - **Chord:** plugin-authoring "Contracts and versions"; design §27. **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)
-- **Docs:** core, `page.md` for its look; about 23k.
+- **Docs:** core, `page.md` for its look; about 21k.
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
 - **Source:** `plugins/coding/contract.ts`, `coding-kind.ts`, `project.ts`; `plugins/sessions/session.ts`.
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### A harness part: tools, prompt sections, hooks
-- **Docs:** core, `harness.md`; about 23k.
-- **Recipes:** "The agent" (all three); "I want to test an agent tool".
+- **Docs:** core, `harness.md`; about 21k.
+- **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
+  tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
 - **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; `plugins/harness/compose.ts`, `again-when.ts`,
   `installed-tool.ts` (`harness.md` "Reference code").
@@ -79,8 +63,8 @@ decision numbers) is never copied.
 - **Skip:** `testing.md` "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
 ### Sessions and the transcript
-- **Docs:** core, `sessions.md`; `harness.md` for worker or harness work, `page.md` for page
-  work; about 23k; `harness.md` adds 4.9k, `page.md` 5.6k.
+- **Docs:** core, `sessions.md` (page work: its "The transcript", "Read marks", "Footguns"); `harness.md` for worker
+  or harness work, `page.md` for page work; about 21k; `harness.md` adds 4.9k, `page.md` 5.6k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)".
 - **target-api:** §9.
@@ -91,8 +75,10 @@ decision numbers) is never copied.
 - **Skip:** `things.md`, `apps.md`, `base.md`.
 
 ### A view or other page UI
-- **Docs:** core, `page.md`; about 23k.
-- **Recipes:** "The page", from "I want a view for my kind" to "I want texts in the reader's language".
+- **Docs:** core, `page.md`; about 21k.
+- **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
+  "I want a sheet that Back closes", "I want the built-in Settings, Who is here and What is here", "I want texts in the
+  reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
   `plugins/things/lists-page.ts`, `plugins/coding/rail-level.tsx` (a list) (`page.md` "Reference code").
@@ -100,8 +86,9 @@ decision numbers) is never copied.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### An app
-- **Docs:** core, `page.md`, `apps.md`; about 27k.
-- **Recipes:** "I want an app" (the template) and the three after it; "I want a global app (home)".
+- **Docs:** core, `page.md`, `apps.md`; about 25k.
+- **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
+  level in my app", "I want a global app (home)" or the coding app's header only when you build that.
 - **target-api:** §20 up to "Sessions in lists", and "The view"; §21 "Views and apps", "Which app or view draws", "The
   address", "Back, reload, links".
 - **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),
@@ -109,18 +96,18 @@ decision numbers) is never copied.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
-- **Docs:** this README to "Lookup", `process.md`, `names.md`; `plugins.md` §1 and §7; `testing.md` "What runs where:
-  the tiers", "Helpers", "The rules", "A kind's tests"; about 14k plus the recipes.
+- **Docs:** this README to "Lookup", `process.md`, `names.md`; `plugins.md` §1; `testing.md` "Commands", "What runs
+  where: the tiers", "Helpers", "The rules"; about 11k plus the recipes.
 - **Recipes:** "I want to make a workspace and things in it from server code", "I want to put a person in, invite,
   and take out", "I want to give or withhold a tick", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
 - **target-api:** only to look up a call: §8 "`makes` and `make`", §10, §11, §9.
-- **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts:46-66` (re-exported by
+- **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts:41-66` (re-exported by
   `/v1/server`); a once-per-Pi seed: `plugins/coding/starter.ts`; tests: `testServer` in `src/api/v1/testing.ts`.
 - **Skip:** the rest of `plugins.md` and `testing.md`; `things.md`, `base.md`, `page.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the things layer
-- **Docs:** core, `things.md`; `page.md` for the page side; about 23k, 28k with `page.md`.
+- **Docs:** core, `things.md`; `page.md` for the page side; about 21k, 26k with `page.md`.
 - **target-api:** the section of the part in question: §3, §7, §8, §10, §11, §14, §22.
 - **Source:** `things.md` maps each part to its files: start at the write path in `plugins/things/store.ts`, then
   `checks.ts`, `access-rules.ts`, `world.ts`.
@@ -128,7 +115,7 @@ decision numbers) is never copied.
 - **Skip:** `harness.md`, `sessions.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the base (`src/`, the API, the runner, the test harness)
-- **Docs:** core, `base.md`; about 23k.
+- **Docs:** core, `base.md`; about 21k.
 - **target-api:** §2 (entry points), §19 (registries).
 - **Source:** `base.md` maps each part to its files: start at `src/server.ts`, `src/worker.ts`, `src/app.ts`,
   `src/api/v1/`, `plugins/runner/`.
@@ -140,13 +127,30 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 
 ## Lookup
 
+### The docs
+
+| Doc | Tokens | What it holds |
+| --- | --- | --- |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.3k | the map; the process; one name per thing |
+| `plugins.md` | 5.9k | plugins and kinds; the shared rules |
+| `testing.md` | 6.4k | tests; "Performance and benches" (1.0k of it) for performance work only |
+| `things.md` | 4.9k | the things layer |
+| `base.md` | 5.2k | server, workers, runner, command, apply, the API, the test harness |
+| `harness.md` | 4.9k | the agent's worker side |
+| `sessions.md` | 5.0k | sessions and the transcript |
+| `page.md` | 5.6k | the web facet; Elanor and Max's specs ("The look") |
+| `apps.md` | 4.1k | apps, the frame, settings, the switcher, Super Admin |
+| `recipes.md` | 29k | task-first checked code, by heading |
+| `target-api.md` | 118k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
+| `things-decisions.md` | 63k | why the things layer is as it is, by item number |
+
 ### The code
 
 | Path | What |
 | --- | --- |
 | `src/` | the base (a restart changes it): `bin.ts` (the command), `server.ts`, `worker.ts`, `app.ts`, `web/` |
 | `src/api/v1/` | the API plugins import |
-| `plugins/` | `things`, `runner`, `control`, `sign-in`, `harness`, `sessions`, `transcript`, `notes` (the model kind), `tools`, `environments` (machines), `providers` (models), `secrets`, `backup`, `layout`, `chrome`, `host-bridge`, `admin` (Super Admin), `coding` (the coding app), `home` (the home app); one line each in `../README.md` |
+| `plugins/` | the built-in plugins, one line each in `../README.md`; `notes` is the model kind |
 | `test/`, `bench/` | the base's tests, its harness, benches; a plugin's tests are in its `test/` |
 
 ### Chord: what to read for which question
