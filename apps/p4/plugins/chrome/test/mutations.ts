@@ -77,20 +77,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1507 the desktop switcher shows Pi settings at its bottom, beside Use as home for everyone",
 		file: `${C}/workspace-switcher.tsx`,
-		find: '{switcher.groups.map((group) => (\n\t\t\t\t\t\t\t<Fragment key={group.key}>\n\t\t\t\t\t\t\t\t<ProjectSwitcher.Separator />\n\t\t\t\t\t\t\t\t<ProjectSwitcher.Group data-switcher-group={group.key}>\n\t\t\t\t\t\t\t\t\t<ProjectSwitcher.GroupLabel>{texts.group(group)}</ProjectSwitcher.GroupLabel>\n\t\t\t\t\t\t\t\t\t{group.entries.map((entry) => (\n\t\t\t\t\t\t\t\t\t\t<SwitcherLink\n\t\t\t\t\t\t\t\t\t\t\tdata={{\n\t\t\t\t\t\t\t\t\t\t\t\t"data-switcher-app": entry.app.app,\n\t\t\t\t\t\t\t\t\t\t\t\t...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),\n\t\t\t\t\t\t\t\t\t\t\t}}\n\t\t\t\t\t\t\t\t\t\t\thref={href(entry.path)}\n\t\t\t\t\t\t\t\t\t\t\tkey={entry.key}\n\t\t\t\t\t\t\t\t\t\t\tpath={entry.path}\n\t\t\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\t\t\t{texts.entry(group, entry)}\n\t\t\t\t\t\t\t\t\t\t</SwitcherLink>\n\t\t\t\t\t\t\t\t\t))}\n\t\t\t\t\t\t\t\t</ProjectSwitcher.Group>\n\t\t\t\t\t\t\t</Fragment>\n\t\t\t\t\t\t))}\n\t\t\t\t\t\t{switcher.piSettings === undefined && switcher.setHome === undefined ? null : (\n\t\t\t\t\t\t\t<ProjectSwitcher.Separator />\n\t\t\t\t\t\t)}\n\t\t\t\t\t\t{switcher.piSettings === undefined ? null : (\n\t\t\t\t\t\t\t<SwitcherLink\n\t\t\t\t\t\t\t\tdata={{ "data-switcher-pi": "" }}\n\t\t\t\t\t\t\t\thref={href(switcher.piSettings)}\n\t\t\t\t\t\t\t\tpath={switcher.piSettings}\n\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t{t("piSettings")}\n\t\t\t\t\t\t\t</SwitcherLink>\n\t\t\t\t\t\t)}',
-		replace:
-			'{switcher.piSettings === undefined ? null : (\n\t\t\t\t\t\t\t<SwitcherLink\n\t\t\t\t\t\t\t\tdata={{ "data-switcher-pi": "" }}\n\t\t\t\t\t\t\t\thref={href(switcher.piSettings)}\n\t\t\t\t\t\t\t\tpath={switcher.piSettings}\n\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t{t("piSettings")}\n\t\t\t\t\t\t\t</SwitcherLink>\n\t\t\t\t\t\t)}\n\t\t\t\t\t\t{switcher.groups.map((group) => (\n\t\t\t\t\t\t\t<Fragment key={group.key}>\n\t\t\t\t\t\t\t\t<ProjectSwitcher.Separator />\n\t\t\t\t\t\t\t\t<ProjectSwitcher.Group data-switcher-group={group.key}>\n\t\t\t\t\t\t\t\t\t<ProjectSwitcher.GroupLabel>{texts.group(group)}</ProjectSwitcher.GroupLabel>\n\t\t\t\t\t\t\t\t\t{group.entries.map((entry) => (\n\t\t\t\t\t\t\t\t\t\t<SwitcherLink\n\t\t\t\t\t\t\t\t\t\t\tdata={{\n\t\t\t\t\t\t\t\t\t\t\t\t"data-switcher-app": entry.app.app,\n\t\t\t\t\t\t\t\t\t\t\t\t...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),\n\t\t\t\t\t\t\t\t\t\t\t}}\n\t\t\t\t\t\t\t\t\t\t\thref={href(entry.path)}\n\t\t\t\t\t\t\t\t\t\t\tkey={entry.key}\n\t\t\t\t\t\t\t\t\t\t\tpath={entry.path}\n\t\t\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\t\t\t{texts.entry(group, entry)}\n\t\t\t\t\t\t\t\t\t\t</SwitcherLink>\n\t\t\t\t\t\t\t\t\t))}\n\t\t\t\t\t\t\t\t</ProjectSwitcher.Group>\n\t\t\t\t\t\t\t</Fragment>\n\t\t\t\t\t\t))}\n\t\t\t\t\t\t{switcher.setHome === undefined ? null : <ProjectSwitcher.Separator />}',
+		find: "{groups}\n\t\t\t\t\t\t{bottom}",
+		replace: "{bottom}\n\t\t\t\t\t\t{groups}",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 		fails: "home group pi set-home",
 	},
 	{
 		rule: "ERNDL-1507 the places sheet shows Pi settings below the apps",
 		file: `${C}/page-sheets.tsx`,
-		find: '{switcher.groups.map((group) => (\n\t\t\t\t\t<SideNavigation.Group data-switcher-group={group.key} key={group.key}>\n\t\t\t\t\t\t<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>\n\t\t\t\t\t\t<SideNavigation.List>\n\t\t\t\t\t\t\t{group.entries.map((entry) => (\n\t\t\t\t\t\t\t\t<Entry\n\t\t\t\t\t\t\t\t\tdata={{\n\t\t\t\t\t\t\t\t\t\t"data-switcher-app": entry.app.app,\n\t\t\t\t\t\t\t\t\t\t...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),\n\t\t\t\t\t\t\t\t\t}}\n\t\t\t\t\t\t\t\t\thref={href(entry.path)}\n\t\t\t\t\t\t\t\t\tkey={entry.key}\n\t\t\t\t\t\t\t\t\tpath={entry.path}\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\t{texts.entry(group, entry)}\n\t\t\t\t\t\t\t\t</Entry>\n\t\t\t\t\t\t\t))}\n\t\t\t\t\t\t</SideNavigation.List>\n\t\t\t\t\t</SideNavigation.Group>\n\t\t\t\t))}\n\t\t\t\t{switcher.piSettings === undefined ? null : (\n\t\t\t\t\t<SideNavigation.Group>\n\t\t\t\t\t\t<SideNavigation.List>\n\t\t\t\t\t\t\t<Entry\n\t\t\t\t\t\t\t\tdata={{ "data-switcher-pi": "" }}\n\t\t\t\t\t\t\t\thref={href(switcher.piSettings)}\n\t\t\t\t\t\t\t\tpath={switcher.piSettings}\n\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t{t("piSettings")}\n\t\t\t\t\t\t\t</Entry>\n\t\t\t\t\t\t</SideNavigation.List>\n\t\t\t\t\t</SideNavigation.Group>\n\t\t\t\t)}',
-		replace:
-			'{switcher.piSettings === undefined ? null : (\n\t\t\t\t\t<SideNavigation.Group>\n\t\t\t\t\t\t<SideNavigation.List>\n\t\t\t\t\t\t\t<Entry\n\t\t\t\t\t\t\t\tdata={{ "data-switcher-pi": "" }}\n\t\t\t\t\t\t\t\thref={href(switcher.piSettings)}\n\t\t\t\t\t\t\t\tpath={switcher.piSettings}\n\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t{t("piSettings")}\n\t\t\t\t\t\t\t</Entry>\n\t\t\t\t\t\t</SideNavigation.List>\n\t\t\t\t\t</SideNavigation.Group>\n\t\t\t\t)}\n\t\t\t\t{switcher.groups.map((group) => (\n\t\t\t\t\t<SideNavigation.Group data-switcher-group={group.key} key={group.key}>\n\t\t\t\t\t\t<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>\n\t\t\t\t\t\t<SideNavigation.List>\n\t\t\t\t\t\t\t{group.entries.map((entry) => (\n\t\t\t\t\t\t\t\t<Entry\n\t\t\t\t\t\t\t\t\tdata={{\n\t\t\t\t\t\t\t\t\t\t"data-switcher-app": entry.app.app,\n\t\t\t\t\t\t\t\t\t\t...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),\n\t\t\t\t\t\t\t\t\t}}\n\t\t\t\t\t\t\t\t\thref={href(entry.path)}\n\t\t\t\t\t\t\t\t\tkey={entry.key}\n\t\t\t\t\t\t\t\t\tpath={entry.path}\n\t\t\t\t\t\t\t\t>\n\t\t\t\t\t\t\t\t\t{texts.entry(group, entry)}\n\t\t\t\t\t\t\t\t</Entry>\n\t\t\t\t\t\t\t))}\n\t\t\t\t\t\t</SideNavigation.List>\n\t\t\t\t\t</SideNavigation.Group>\n\t\t\t\t))}\n',
-		tests: [`${C}/test/page-sheets.test.ts`],
-		fails: "home group pi",
+		find: "{groups}\n\t\t\t\t{bottom}",
+		replace: "{bottom}\n\t\t\t\t{groups}",
+		tests: [`${C}/test/workspace-switcher.test.ts`],
+		fails: "home group pi set-home",
+	},
+	{
+		rule: "ERNDL-1507 keyboard focus stays on an entry the open menu regroups",
+		file: `${C}/workspace-switcher.tsx`,
+		find: "if (kept !== undefined) popup.current",
+		replace: "if (kept === null) popup.current",
+		tests: [`${C}/test/workspace-switcher.test.ts`],
+		fails: "focus kept on App",
 	},
 	{
 		rule: "the top bar's slot renders only into the open View sheet",

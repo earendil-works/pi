@@ -3880,8 +3880,8 @@ views above.
   address as Home. On a target it stays, opening the target's path with the app, another screen (Super Admin's tree
   starting there). The groups of the anchored apps with a root on the current path come first, then "Apps", then the
   other anchored apps' groups. At the bottom, "Pi settings" for a reader present at Pi (an owner, anyone put in there),
-  a link to Pi's Settings face (`/w/<pi>/settings`: on a fresh Pi, with no app to reach yet, the way to Pi; named so,
-  beside Home, it doesn't read as a second home), and nothing for a reader present only below; beside it, at home, an
+  a link to Pi's Settings face (`/w/<pi>/settings`: on a fresh Pi, with no app to reach yet, the way to Pi; so named,
+  it doesn't read as a second home), and nothing for a reader present only below; beside it, at home, an
   owner's "Use as home for everyone" (above). Each anchored app is listed once per workspace of its root kind the reader
   reaches, that is on the reader's own paths, inert ancestors included (the current path's rows and each reader root's,
   through `Locate`), or below the reader's roots where present (`DescendantsList`, section 14). Each entry is a link to
