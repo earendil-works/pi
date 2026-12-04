@@ -298,6 +298,29 @@ function useTabOf(tabKey: string): TabKey {
 	return useMemo(() => tabOf(tabKey)!, [tabKey]);
 }
 
+/**
+ * Each thing tab's admission, followed live whether or not the tabs are drawn (a phone's tree level shows none): a click
+ * on a thing reads it to retarget a tab of it the reader may no longer open (`openTab`). Mounted for the app's life.
+ */
+export function TabAdmissions({ tabs }: { readonly tabs: AdminTabs }) {
+	const { grid, act } = tabs;
+	return Object.keys(grid.tabs).map((key) =>
+		tabOf(key)?.kind === "thing" ? <TabAdmission key={key} tabKey={key} act={act} /> : null,
+	);
+}
+
+/** One thing tab's admission, told to `act` as it changes; its tab gone, nothing of it is kept. */
+function TabAdmission({ tabKey, act }: { readonly tabKey: string; readonly act: TabActions }) {
+	const tab = useTabOf(tabKey);
+	const pick = useViewOrder(tab.kind === "plugins" ? undefined : tab, { where: "tab" });
+	const denied = pick.kind === "denied";
+	useEffect(() => {
+		act.admitted(tabKey, !denied);
+		return () => act.admitted(tabKey, true);
+	}, [act, tabKey, denied]);
+	return null;
+}
+
 /** A tab's content inside `host`, its piece's changes to `act` (see `TabsArea`). */
 const TabContent = memo(
 	function TabContent({
@@ -574,11 +597,6 @@ function TabFacts({
 					: undefined;
 	useEffect(() => onName(tabKey, name), [tabKey, name, onName]);
 	useEffect(() => () => onName(tabKey, undefined), [tabKey, onName]);
-	const denied = pick.kind === "denied";
-	useEffect(() => {
-		act.admitted(tabKey, !denied);
-		return () => act.admitted(tabKey, true);
-	}, [act, tabKey, denied]);
 	const resolved: TabFace | undefined =
 		target === undefined || face?.kind === "settings"
 			? face

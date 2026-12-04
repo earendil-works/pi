@@ -272,6 +272,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${A}/test/admin-tree.test.ts`],
 		fails: "the vault's row offers nothing to open",
 	},
+	{
+		rule: "ERNDL-1274: a thing tab's admission is followed while a phone shows the tree",
+		file: `${A}/admin-app.tsx`,
+		find: "\t\t\t\t<TabAdmissions tabs={tabs} />\n",
+		replace: "\t\t\t\t{narrow ? null : <TabAdmissions tabs={tabs} />}\n",
+		tests: [`${A}/test/admin-tabs.test.ts`],
+		fails: "the occurrence tapped opened",
+	},
 ];
 
 await mutate(MUTATIONS);

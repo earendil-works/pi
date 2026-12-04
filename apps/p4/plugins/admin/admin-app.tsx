@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./admin.module.css";
 import { type AdminHost, AdminMarks, AdminProvider } from "./admin-context.ts";
 import { type AdminPiece, keyText } from "./admin-route.ts";
-import { type AdminTabs, TabsArea, useAdminTabs } from "./admin-tabs.tsx";
+import { type AdminTabs, TabAdmissions, TabsArea, useAdminTabs } from "./admin-tabs.tsx";
 import { AdminTree, TreeLevel } from "./admin-tree.tsx";
 import { messages } from "./messages.ts";
 
@@ -94,6 +94,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	return (
 		<AdminProvider value={admin}>
 			<div className={styles.app} data-admin-app={narrow ? "phone" : "desktop"}>
+				<TabAdmissions tabs={tabs} />
 				{narrow ? (
 					<PhoneAdmin tabs={tabs} host={host} route={route} />
 				) : (

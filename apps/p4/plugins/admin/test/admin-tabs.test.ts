@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /**
@@ -266,6 +266,38 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await shows(page, "[data-admin-tab-view='notes.notes']");
 				await page.browser.wait(`${TABS}.length === 2 && ${TABS}.includes("t.${world.coding}.${world.recipes}")`);
 				assert.ok(!(await page.browser.evaluate<string[]>(TABS)).includes(`t.${world.family}.${world.recipes}`));
+			});
+		},
+	);
+
+	it(
+		"retargets a denied tab when the admitted occurrence is tapped on a phone's tree level (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 recheck: the phone's tree level unmounted the tabs and forgot the denial.
+			await adminPage("leo", { viewport: PHONE }, async (page, world, writes) => {
+				await page.open("/?app=admin.app");
+				await press(page, `[data-admin-node='${world.family}']`);
+				await at(page, `/-/w.${world.family}~tree?app=admin.app`);
+				await press(page, `[data-admin-fold='above.${world.family}']`);
+				await press(page, `[data-admin-things='${world.family}'] button[data-admin-thing='${world.recipes}']`);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await writes.takeOut({ kind: "person", person: world.person.leo }, world.family);
+				await shows(page, "[data-admin-not-available]");
+				await page.browser.back();
+				await at(page, `/-/w.${world.family}~tree?app=admin.app`);
+				await page.browser.back();
+				await at(page, "/?app=admin.app");
+				await press(page, `[data-admin-node='${world.coding}']`);
+				await press(page, `[data-admin-fold='above.${world.coding}']`);
+				await press(page, `[data-admin-things='${world.coding}'] button[data-admin-thing='${world.recipes}']`);
+				await page.browser.wait(`location.pathname.startsWith("/-/t.")`);
+				assert.equal(
+					await address(page),
+					`/-/t.${world.coding}.${world.recipes}~v.notes.notes?app=admin.app`,
+					"the occurrence tapped opened",
+				);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
 			});
 		},
 	);
