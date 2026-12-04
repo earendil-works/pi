@@ -287,6 +287,40 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await b.evaluate<string>(`document.querySelector("[data-message]").innerText`), "my draft");
 			});
 
+			// The phone's answer foot: Copy and Quote drawn over each other (the touch rules assumed larger buttons).
+			it(
+				"on a touch screen the answer's Copy and Quote stand side by side, each a finger's target, on top",
+				{ skip: look.viewport.phone ? false : "a touch screen's rule" },
+				async () => {
+					await w.show(deploy);
+					await w.shows('[data-transcript-answer="final"] [data-transcript-quote]');
+					const foot = await read<{ label: string | null; box: number[]; hit: string | null | undefined }[]>(
+						w,
+						`[...[...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1).querySelectorAll("button")]
+							.map((button) => {
+								button.scrollIntoView({ block: "center" });
+								const r = button.getBoundingClientRect();
+								const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button");
+								return { label: button.getAttribute("aria-label"), box: [r.x, r.y, r.width, r.height],
+									hit: hit?.getAttribute("aria-label") };
+							})`,
+					);
+					const [copy, quote] = foot;
+					assert.deepEqual(
+						foot.map((each) => each.label),
+						["Copy answer", "Quote"],
+					);
+					assert.ok(
+						copy!.box[0]! + copy!.box[2]! <= quote!.box[0]!,
+						`Copy and Quote overlap: ${JSON.stringify(foot)}`,
+					);
+					for (const each of foot) {
+						assert.ok(each.box[2]! >= 44 && each.box[3]! >= 44, `a finger's target: ${JSON.stringify(each)}`);
+						assert.equal(each.hit, each.label, `a tap at its middle lands on it: ${JSON.stringify(each)}`);
+					}
+				},
+			);
+
 			// Ramiz's 4d05188c9 (p3): while a conversation loads, a question's bubble and an answer's lines, three times,
 			// as a progress bar.
 			it("while a conversation loads, a progress bar of question bubbles and answer lines", async () => {
