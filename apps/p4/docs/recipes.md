@@ -605,6 +605,7 @@ import { messages } from "./messages.ts";
     root: Hub,
     View: HubApp,
     route: hubRoute,
+  });
 ```
 ```tsx
 // rc-team/hub-app.tsx
@@ -651,10 +652,12 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
 ```
 
 - The focus shows its view by the view order, hosted with the app's piece; no view: its Settings face.
-- `root === null` (no hub on the path) is a screen of its own, before any hook that needs the root.
-- Which app draws, and moving inside it with `openTarget` (`?app=` kept): [`apps.md`](apps.md), [`page.md`](page.md).
-- A guest of one team gets the app with the hub an inert path row; the rail names inert rows and opens only present
-  ones.
+- `root === null` (no hub on the path) is its own screen, before any hook needing the root.
+- Which app draws; `openTarget` inside it: [`apps.md`](apps.md), [`page.md`](page.md).
+- A guest of one team gets the app, the hub an inert path row; the rail opens present rows.
+
+Test it from the switcher: [`testing.md`](testing.md) "UI tests" ("An app from the switcher"),
+`plugins/chrome/test/workspace-switcher.test.ts`.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "Views and
 apps"](target-api.md#views-and-apps).
