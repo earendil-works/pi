@@ -3,13 +3,16 @@
 // one local object per conversation (`Followed`) follows Durable's view once, however many people read it, across the
 // harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
 // and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
-// of the agent thing's ticks gives Read), so every holder shares that one follow.
+// of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's, recorded as the
+// input's author from the admitted principal (target §6, "Who sent an input").
 
 import {
 	type Context,
 	type ConversationKey,
 	conversationId,
 	defineFacet,
+	forbidden,
+	type InputAuthor,
 	invalid,
 	local,
 	str,
@@ -54,8 +57,13 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		TranscriptFeed,
-		({ conversation }, _principal, _admitted, self) => {
+		({ conversation }, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
+			// Who sends through this object: its admitted person, as their sign-in names them, never what the page says.
+			// The session's own worker and the server are admitted (every tick, `admitByAgent`) but send nothing here:
+			// Send is the people's tick, and their code submits through `SessionHarness` with an author of its own.
+			const author: InputAuthor | undefined =
+				principal.kind === "person" ? { kind: "person", id: principal.id, name: principal.name } : undefined;
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
 			// its caller's context lets it, and for the conversation, which a key of no conversation of the session
@@ -89,12 +97,13 @@ export default defineFacet((host) => {
 					const raw = await until(followed.raw, () => true, ctx);
 					return imageBytes(queuedContent(raw, ref.item), ref.part);
 				},
-				// The admission carries no identity, so the request id is scoped by itself alone: two writers who pick the
-				// same id send once. Clients choose random ids.
+				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
 				submit: async ({ text, requestId }, ctx) => {
+					if (author === undefined)
+						throw forbidden(`transcript: a ${principal.kind} sends through SessionHarness`);
 					await (await open(ctx)).harness.submit(
 						conversation,
-						{ text, requestId: `transcript:${requestId}` },
+						{ text, requestId: `transcript:${author.id}:${requestId}`, author },
 						ctx,
 					);
 					return null;

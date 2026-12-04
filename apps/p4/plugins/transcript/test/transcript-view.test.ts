@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type InputAuthor, type Reference, type Source } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import {
@@ -58,6 +58,8 @@ type SessionWorld = PageWorld & {
 	writer<T>(session: string, fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>): Promise<T>;
 	/** Opens the probe's page on `session` (`other`: the session the switch shows). */
 	show(session: string, other?: string): Promise<void>;
+	/** The page's reader as an input's author: their messages are the reader's own. */
+	readonly reader: InputAuthor;
 };
 
 async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld> {
@@ -71,6 +73,7 @@ async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld>
 			world.store((store, ctx) =>
 				store.makeWorkspace({ kind: "sessions.session", workspace: world.team, name, input: {}, by: BY }, ctx),
 			),
+		reader: { kind: "person", id: world.page.as.id, name: world.page.as.name },
 		writer: (session, fn) =>
 			world.page.server.host.root(async (ctx) => fn(await ctx.get(TranscriptProbe, { session })), context),
 		show: async (session, other = "") => {
@@ -169,7 +172,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			before(async () => {
 				w = await sessionWorld(look);
 				deploy = await w.session("Deploy fix");
-				await w.writer(deploy, (probe) => probe.seed({ count: 120 }, context));
+				await w.writer(deploy, (probe) => probe.seed({ from: w.reader, count: 120 }, context));
 			});
 			after(async () => {
 				if (w === undefined) return;
@@ -201,7 +204,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			it("without a composer, a running call committed with its entry shows running", async () => {
 				await w.page.open(`/probe?session=${deploy}&composer=0`);
 				await w.shows("[data-transcript-scroller] [data-row-key]");
-				await w.writer(deploy, (probe) => probe.say({ text: "before the call" }, context));
+				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "before the call" }, context));
 				const id = await w.writer(deploy, (probe) =>
 					probe.slot({ tool: "bash", what: "sleep 1", status: "running", output: "x" }, context),
 				);
@@ -223,14 +226,98 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-transcript-missing]");
 			});
 
-			// Opus, round 1 (should 7): every person's message was announced as the reader's.
-			it("names a person's message neutrally, never as the reader's", async () => {
-				await w.show(deploy);
-				const labels = await read<string[]>(
-					w,
-					`[...document.querySelectorAll("[data-transcript-user]")].map((e) => e.getAttribute("aria-label"))`,
+			// Ramiz's 0aadb2233 and c6fedb0e8 (p3), ERNDL-1485: who sent a message is the input entry's author.
+			it("draws the reader's own message at the end side named You, anyone else's at the start under its sender line", async () => {
+				const senders = await w.session("Senders");
+				const leo = await w.person("Leo", w.team);
+				await w.writer(senders, async (probe) => {
+					await probe.say({ from: w.reader, text: "mine" }, context);
+					// Stored as "Leo (then)": the page shows Leo's name now, looked up by id.
+					await probe.say({ from: { kind: "person", id: leo, name: "Leo (then)" }, text: "from Leo" }, context);
+					// Nobody of that id is here: the name the entry stored.
+					await probe.say({ from: { kind: "person", id: "gone", name: "Mara" }, text: "from Mara" }, context);
+					const report = { kind: "subagent", conversation: "3", name: "reviewer" } as const;
+					await probe.say({ from: { ...report, outcome: "answered" }, text: "looks fine" }, context);
+					await probe.say({ from: { ...report, outcome: "failed" }, text: "no model" }, context);
+					await probe.say(
+						{ from: { kind: "agent", session: "s2", name: "Deploy fix" }, text: "from a coordinator" },
+						context,
+					);
+					// Durable's own input (a hook's continuation): no author.
+					await probe.say({ text: "continue" }, context);
+				});
+				await w.show(senders);
+				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 7`);
+				await w.page.browser.wait(
+					`document.querySelector('[data-transcript-sender="person"]')?.textContent === "Leo"`,
 				);
-				assert.ok(labels.length > 0 && labels.every((label) => label === "Message"), JSON.stringify(labels));
+				const rows = await read<
+					{ align: string | null; label: string | null; sender: string | null; status: boolean; said: string }[]
+				>(
+					w,
+					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
+						align: row.getAttribute("data-align"),
+						label: row.getAttribute("aria-label"),
+						sender: row.querySelector("[data-transcript-sender]")?.textContent ?? null,
+						status: row.querySelector("time")?.previousElementSibling !== null,
+						said: [...row.querySelectorAll("p")].map((p) => p.textContent).join(" "),
+					}))`,
+				);
+				assert.deepEqual(
+					rows.map(({ align, label, sender, said }) => ({ align, label, sender, said })),
+					[
+						{ align: "end", label: "You", sender: null, said: "mine" },
+						{ align: "start", label: null, sender: "Leo", said: "from Leo" },
+						{ align: "start", label: null, sender: "Mara", said: "from Mara" },
+						{ align: "start", label: null, sender: "reviewer", said: "looks fine" },
+						{ align: "start", label: null, sender: "reviewer · failed", said: "no model" },
+						{ align: "start", label: null, sender: "Deploy fix", said: "from a coordinator" },
+						{ align: "start", label: null, sender: "Agent", said: "continue" },
+					],
+					"each message by its sender, the sender block never shown",
+				);
+				assert.equal(rows[0]!.status, true, "the reader's own has the status room before its time");
+				assert.ok(
+					rows.slice(1).every(({ status }) => !status),
+					"nobody else's has it",
+				);
+				const robots = await read<number>(
+					w,
+					`document.querySelectorAll('[data-transcript-sender="subagent"] svg, [data-transcript-sender="agent"] svg').length`,
+				);
+				assert.equal(robots, 4, "a robot before each agent's name");
+				await w.page.browser.screenshot(`${SHOTS}/transcript-senders-${look.name}-${look.scheme}.png`);
+			});
+
+			// Ramiz's c6fedb0e8 (p3), ERNDL-1485: a run of queued messages is one sender's, queued the same way.
+			it("puts one Queued note on each run of one sender queued the same way", async () => {
+				const queue = await w.session("Queue");
+				const leo = { kind: "person", id: "leo", name: "Leo" } as const;
+				await w.writer(queue, async (probe) => {
+					await probe.busy({ on: true }, context);
+					await probe.queue({ from: leo, text: "Leo one" }, context);
+					await probe.queue({ from: leo, text: "Leo two" }, context);
+					await probe.queue({ from: w.reader, text: "mine" }, context);
+				});
+				await w.show(queue);
+				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 3`);
+				const rows = await read<{ said: string; note: string | null; align: string | null }[]>(
+					w,
+					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
+						said: [...row.querySelectorAll("p")].map((p) => p.textContent).join(" "),
+						note: [...row.children].find((e) => /Queued/.test(e.textContent) && !e.querySelector("p"))?.textContent ?? null,
+						align: row.getAttribute("data-align"),
+					}))`,
+				);
+				assert.deepEqual(
+					rows,
+					[
+						{ said: "Leo one", note: null, align: "start" },
+						{ said: "Leo two", note: "Queued (follow-up)", align: "start" },
+						{ said: "mine", note: "Queued (follow-up)", align: "end" },
+					],
+					"a note at the end of each sender's run",
+				);
 			});
 
 			// Ramiz's 4d05188c9 (p3): the agent's answer is Markdown in an article of its own, never a Message; its foot is
@@ -358,9 +445,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const pictures = await w.session("Pictures");
 				const long = Array.from({ length: 40 }, (_, i) => `line ${i} of a long message`).join("\n");
 				await w.writer(pictures, async (probe) => {
-					await probe.say({ text: "one picture", images: 1 }, context);
-					await probe.say({ text: "five pictures", images: 5 }, context);
-					await probe.say({ text: long }, context);
+					await probe.say({ from: w.reader, text: "one picture", images: 1 }, context);
+					await probe.say({ from: w.reader, text: "five pictures", images: 5 }, context);
+					await probe.say({ from: w.reader, text: long }, context);
 				});
 				await w.show(pictures);
 				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 3`);
@@ -403,7 +490,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			it("shows a message's quote as a short reference in plain text, its own words below it", async () => {
 				const quoting = await w.session("Quoting");
 				await w.writer(quoting, (probe) =>
-					probe.say({ text: "> The **build** failed on `main`.\n> See the log.\n\nWhy did it fail?" }, context),
+					probe.say(
+						{ from: w.reader, text: "> The **build** failed on `main`.\n> See the log.\n\nWhy did it fail?" },
+						context,
+					),
 				);
 				await w.show(quoting);
 				await w.page.browser.wait(`document.querySelector("[data-transcript-user]") !== null`);
@@ -422,7 +512,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			it("the code in a reply right after a quote is the author's own, not a second quote", async () => {
 				const fenced = await w.session("Reply with fenced code");
 				const code = "```shell\n> logfile\n```";
-				await w.writer(fenced, (probe) => probe.say({ text: `> earlier suggestion\n${code}` }, context));
+				await w.writer(fenced, (probe) =>
+					probe.say({ from: w.reader, text: `> earlier suggestion\n${code}` }, context),
+				);
 				await w.show(fenced);
 				await w.page.browser.wait(`document.querySelector("[data-transcript-user]") !== null`);
 				const row = await read<{ quotes: string[]; own: string[] }>(
@@ -550,7 +642,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(await shortFrames(w), [], "opening: frames short of the end (px)");
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
 				await read(w, "(window.rowRenders = {}, window.paintedGaps = [])");
-				await w.writer(deploy, (probe) => probe.say({ text: "one new entry" }, context));
+				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one new entry" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one new entry")`);
 				await frames(w.page.browser, 10);
 				assert.deepEqual(await shortFrames(w), [], "a new entry: frames short of the end (px)");
@@ -617,7 +709,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-transcript-jump]");
 				const away = await rested(w);
 				const reading = away.rows.find((row) => row.top + row.height > 0)!;
-				await w.writer(deploy, (probe) => probe.say({ text: "one more" }, context));
+				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one more" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one more")`);
 				await frames(w.page.browser);
 				const still = (await scrolled(w.page.browser)).rows.find((row) => row.key === reading.key);
@@ -645,7 +737,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 
 			it("draws only the rows within 1.5 viewports each way, at the start, the middle and the end", async () => {
 				const big = await w.session("Two thousand");
-				await w.writer(big, (probe) => probe.seed({ count: 2000 }, context));
+				await w.writer(big, (probe) => probe.seed({ from: w.reader, count: 2000 }, context));
 				await w.show(big);
 				await loadAll(w.page.browser);
 				const limit = look.viewport.phone ? 60 : 80;
@@ -666,7 +758,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					const id =
 						anchoring === "the browser's" ? undefined : await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
 					const long = await w.session(`Anchored ${anchoring}`);
-					await w.writer(long, (probe) => probe.seed({ count: 600 }, context));
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 					await w.show(long);
 					await frames(w.page.browser, 3);
 					// The earlier page's call is held until the rows' places are read (its arguments name the order).
@@ -705,7 +797,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			it("keeps the first visible row in place by hand while a finger is down, and after it lifts", async () => {
 				const id = await beforeLoad(w.page.browser, NO_OVERFLOW_ANCHOR);
 				const long = await w.session("Anchored by hand, touched");
-				await w.writer(long, (probe) => probe.seed({ count: 600 }, context));
+				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 				await w.show(long);
 				await frames(w.page.browser, 3);
 				await gateFrames(w.page, '"descending"');
@@ -754,7 +846,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				},
 				async () => {
 					const scrolledOut = await w.session("Scrolled out");
-					await w.writer(scrolledOut, (probe) => probe.seed({ count: 600 }, context));
+					await w.writer(scrolledOut, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 					await w.show(scrolledOut);
 					await read(
 						w,
@@ -778,8 +870,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			it("loads earlier pages while following with less than a viewport above; the top edge keeps its height", async () => {
 				const tools = await w.session("Many calls");
 				await w.writer(tools, async (probe) => {
-					for (let i = 0; i < 30; i++) await probe.say({ text: `earlier message ${i}` }, context);
-					await probe.seed({ count: 301, callsPerTurn: 300 }, context);
+					for (let i = 0; i < 30; i++) await probe.say({ from: w.reader, text: `earlier message ${i}` }, context);
+					await probe.seed({ from: w.reader, count: 301, callsPerTurn: 300 }, context);
 				});
 				await w.show(tools);
 				// One activity row of 300 calls is under a viewport: earlier pages load until the people's messages show.
@@ -795,7 +887,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 
 			it("a conversation shown again lays out with its kept heights; a hidden transcript measures nothing", async () => {
 				const other = await w.session("Other");
-				await w.writer(other, (probe) => probe.seed({ count: 40 }, context));
+				await w.writer(other, (probe) => probe.seed({ from: w.reader, count: 40 }, context));
 				await w.show(deploy, other);
 				await frames(w.page.browser, 3);
 				const first = await scrolled(w.page.browser);
@@ -838,9 +930,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const cards = await w.session("Cards");
 				await w.writer(cards, async (probe) => {
 					await probe.call({ tool: "probe_tool", what: "the sky", result: "blue" }, context);
-					await probe.say({ text: "and the generic one" }, context);
+					await probe.say({ from: w.reader, text: "and the generic one" }, context);
 					await probe.call({ tool: "bash", what: "ls -la", result: "a\nb" }, context);
-					await probe.say({ text: "and an interrupted one" }, context);
+					await probe.say({ from: w.reader, text: "and an interrupted one" }, context);
 					await probe.call(
 						{ tool: "bash", what: "make", result: "", isError: true, code: "interrupted" },
 						context,
@@ -910,7 +1002,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 
 			it("reports an answer shown once, nothing while scrolled up or hidden, again for a newer one", async () => {
 				const shown = await w.session("Shown");
-				await w.writer(shown, (probe) => probe.seed({ count: 80 }, context));
+				await w.writer(shown, (probe) => probe.seed({ from: w.reader, count: 80 }, context));
 				await w.show(shown);
 				// The page settled before the reader acts: the composer shown (the viewport shrinks as it comes) and no
 				// earlier page loading (it moves the list under the wheel).

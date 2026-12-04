@@ -13,17 +13,17 @@ export function MessageSenderLine(props: SenderLineProps) {
 	const { t } = useMessages(messages);
 	switch (sender.kind) {
 		case "person":
-			return <Message.Sender>{sender.name ?? t("someone")}</Message.Sender>;
+			return <Message.Sender data-transcript-sender={sender.kind}>{sender.name ?? t("someone")}</Message.Sender>;
 		case "subagent":
 			return (
-				<Message.Sender>
+				<Message.Sender data-transcript-sender={sender.kind}>
 					<SmartToyIcon aria-label={t("anAgent")} />
 					{sender.intent === "failed" ? t("subagentFailed", sender.name) : sender.name}
 				</Message.Sender>
 			);
 		case "agent":
 			return (
-				<Message.Sender>
+				<Message.Sender data-transcript-sender={sender.kind}>
 					{/* Unnamed, the line reads "Agent": the robot needs no name of its own then. */}
 					<SmartToyIcon aria-label={sender.title === undefined ? undefined : t("anAgent")} />
 					{sender.title ?? t("anAgent")}

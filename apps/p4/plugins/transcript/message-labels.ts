@@ -5,11 +5,12 @@ import { useMemo } from "react";
 import { messages } from "./messages.ts";
 
 /**
- * `role` is a message's `aria-roledescription`, `showMore` and `showLess` are `Message.Text`'s labels, `queued(mode)`
- * is the note below a run of queued messages. Ramiz's `you` (the reader's own message's `aria-label`) comes with the
- * input's author (ERNDL-1485).
+ * `you` names the reader's own message (`Message.Root`'s `aria-label`: it has no sender line to name it), `role` is a
+ * message's `aria-roledescription`, `showMore` and `showLess` are `Message.Text`'s labels, `queued(mode)` is the note
+ * below a run of queued messages.
  */
 type MessageLabels = {
+	readonly you: string;
 	readonly role: string;
 	readonly showMore: string;
 	readonly showLess: string;
@@ -21,6 +22,7 @@ export function useMessageLabels(): MessageLabels {
 	const { t } = useMessages(messages);
 	return useMemo(
 		() => ({
+			you: t("you"),
 			role: t("messageRole"),
 			showMore: t("showMore"),
 			showLess: t("showLess"),

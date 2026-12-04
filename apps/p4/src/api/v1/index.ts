@@ -83,9 +83,9 @@ export {
 	Location,
 	MAIN_CONVERSATION,
 	ModelChoice,
-	THINKING_LEVELS,
 	saidParts,
 	senderText,
+	THINKING_LEVELS,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
