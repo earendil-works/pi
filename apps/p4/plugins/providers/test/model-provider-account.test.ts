@@ -68,7 +68,7 @@ describe("the account", () => {
 		);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create({ thing, workspace: s.pi, provider: "test-gated", credential: KEY }, context);
+		await store.create({ thing, provider: "test-gated", credential: KEY }, context);
 		const before = loads;
 		gate = open.promise;
 		let account: unknown;
@@ -97,7 +97,7 @@ describe("the account", () => {
 		]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create({ thing, workspace: s.pi, provider: "test-gated", credential: KEY }, context);
+		await store.create({ thing, provider: "test-gated", credential: KEY }, context);
 		const read = async (id: string, of: string) =>
 			(await s!.host.get(ModelProviderAccount, { thing: id, provider: of }, context)).account.value;
 		assert.equal(await read("no-row", "test-gated"), null);
@@ -128,7 +128,7 @@ describe("the account", () => {
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const things = [await s.thing(), await s.thing()];
 		for (const thing of things) {
-			await store.create({ thing, workspace: s.pi, provider: "test-counted", credential: KEY }, context);
+			await store.create({ thing, provider: "test-counted", credential: KEY }, context);
 		}
 		const [one, two] = await Promise.all(
 			things.map(
@@ -163,7 +163,7 @@ describe("the account", () => {
 		s = await providersServer([{ flow: "test.counted", provider: counted }], [other()]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create({ thing, workspace: s.pi, provider: "test-counted", credential: KEY }, context);
+		await store.create({ thing, provider: "test-counted", credential: KEY }, context);
 		await s.host.root(async (ctx) => {
 			const account = await ctx.get(ModelProviderAccount, { thing, provider: "test-counted" });
 			assert.notEqual(account.account.value, null);
@@ -178,7 +178,7 @@ describe("the account", () => {
 		s = await providersServer([{ flow: "test.gated", provider }]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create({ thing, workspace: s.pi, provider: "test-gated", credential: KEY }, context);
+		await store.create({ thing, provider: "test-gated", credential: KEY }, context);
 		const kept = await s.host.root(async (ctx) => {
 			const account = await ctx.get(ModelProviderAccount, { thing, provider: "test-gated" });
 			return new WeakRef(account.account.value!.infos[0]!);

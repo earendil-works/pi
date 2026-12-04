@@ -23,11 +23,11 @@ const SecretWrite = obj({ token: SecretToken, revision: Revision });
  * cannot hold this contract.
  */
 export const Secrets = local("secrets.secrets", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
-		/** Stores `value` for `thing` in the nearest eligible vault and returns its opaque token and initial revision. */
-		put: method(obj({ thing: str(), workspace: str(), value: SecretBytes }), SecretWrite),
+		/** Stores `value` for `thing` in Pi's fixed file vault and returns its opaque token and initial revision. */
+		put: method(obj({ thing: str(), value: SecretBytes }), SecretWrite),
 		/** Returns a fresh copy of the bytes and current revision only when `token` is bound to `thing`. */
 		get: method(obj({ thing: str(), token: SecretToken }), obj({ value: SecretBytes, revision: Revision })),
 		/** Replaces the bytes without moving their vault binding and returns the new revision. */

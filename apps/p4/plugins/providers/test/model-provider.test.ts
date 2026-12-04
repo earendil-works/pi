@@ -116,12 +116,11 @@ describe("making a model provider", () => {
 					facet: defineFacet((host) =>
 						thingServer(host, RefusedProvider, {
 							implement: () => ({}),
-							making: async ({ thing, workspace }, ctx) => {
+							making: async ({ thing }, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
 								await store.create(
 									{
 										thing,
-										workspace,
 										provider: "anthropic",
 										credential: { type: "api_key", key: "sk-faux-refused" },
 									},

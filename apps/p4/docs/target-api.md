@@ -3980,7 +3980,7 @@ named):
 | `things.links` (changed) | (as on main) | adds the index `by_kind` (`workspace`, `of`): one `stacking: "nearest"` thing per workspace, checked by key at make, link and move |
 | `things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, role, name, expiry, one use or several, the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
-| `things.secrets` | `token` | vault and owner; `reserved: true` while the owner isn't made yet (a vault reservation), section 15 |
+| `things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; pending-make eligibility is not stored, section 15 |
 | `things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 

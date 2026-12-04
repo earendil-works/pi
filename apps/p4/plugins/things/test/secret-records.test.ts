@@ -1,4 +1,4 @@
-// Things-owned secret records: make-time eligibility, nearest vault selection, exact association and scoped removal.
+// Things-owned secret records: live and make-time owner eligibility, exact association and scoped removal.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -9,39 +9,15 @@ import {
 	FileVaultKind,
 	type P4Principal,
 	type PluginFacet,
-	VaultV1,
 } from "@earendil-works/p4/v1";
 import { SecretRecords, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
-import { SecretVaultKinds, ThingsStore } from "../contract.server.ts";
+import { ThingsStore } from "../contract.server.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
 import { SecretRecordWrites } from "../secret-records.ts";
 import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
 
 const BY = { kind: "plugin", plugin: "test" } as const;
-const TestVault = defineThing(FileVaultKind.name, {
-	version: 1,
-	implements: VaultV1,
-	makers: "plugin",
-	ticks: {},
-});
-const OtherVault = defineThing("test.other-secret-vault", {
-	version: 1,
-	implements: VaultV1,
-	makers: "plugin",
-	ticks: {},
-});
-
-function vaultFacet(kinds: () => Iterable<string>): PluginFacet<P4Principal> {
-	return {
-		name: "p4-test-secret-vault",
-		facet: defineFacet((host, self) => {
-			thingServer(host, TestVault, { implement: () => ({}) });
-			thingServer(host, OtherVault, { implement: () => ({}) });
-			self.contribute(SecretVaultKinds, kinds);
-		}),
-	};
-}
 
 const TEST_SECRETS: PluginFacet<P4Principal> = {
 	name: "p4-test-secrets",
@@ -50,7 +26,7 @@ const TEST_SECRETS: PluginFacet<P4Principal> = {
 			const records = self.get(SecretRecords, {});
 			return {
 				secrets: records.secrets,
-				selectVault: (args, ctx) => records.selectVault(args, ctx),
+				checkOwner: (args, ctx) => records.checkOwner(args, ctx),
 				add: (args, ctx) => records.add(args, ctx),
 				isBound: (args, ctx) => records.isBound(args, ctx),
 				remove: (args, ctx) => records.remove(args, ctx),
@@ -67,8 +43,7 @@ const TEST_SECRETS: PluginFacet<P4Principal> = {
 };
 
 async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
-	const eligibleVaultKinds = new Set([FileVaultKind.name]);
-	const running = await world(context, [TEST_SECRETS, vaultFacet(() => eligibleVaultKinds), ...more]);
+	const running = await world(context, [TEST_SECRETS, ...more]);
 	t.after(() => running.close(context));
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secretRecords = await running.host.get(SecretRecords, {}, context);
@@ -78,157 +53,43 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
-	const vaultIn = (at: string, kind = TestVault.name) =>
-		things.make({ kind, workspace: at, name: "Vault", input: {}, by: BY }, context);
-	return { running, things, secretRecords, pi, request: { thing, workspace }, vaultIn, eligibleVaultKinds };
+	return { running, things, secretRecords, pi, workspace, thing };
+}
+
+function candidate(thing: string, vault = "file-vault") {
+	return { thing, vault, reference: "encrypted-value", tokenHash: "token-hash" };
 }
 
 describe("Secret records", () => {
-	it("selects without writing and adds only the exact nearest candidate", async (t) => {
-		const { running, secretRecords, pi, request, vaultIn } = await setup(t);
-		const root = await vaultIn(pi);
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault: root,
-			vaultKind: TestVault.name,
-		});
-		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing: request.thing }, 1, context)).items, []);
-
-		const near = [await vaultIn(request.workspace), await vaultIn(request.workspace)].sort();
-		const chosen = near[0]!;
-		const secret = {
-			...request,
-			vault: root,
-			vaultKind: TestVault.name,
-			reference: "encrypted-value",
-			tokenHash: "token-hash",
-		};
-		assert.deepEqual(await secretRecords.add(secret, context), { kind: "changed" });
-		assert.deepEqual(await secretRecords.add({ ...secret, vault: near[1]! }, context), { kind: "changed" });
-		assert.deepEqual(await secretRecords.add({ ...secret, vault: chosen, vaultKind: Board.name }, context), {
-			kind: "changed",
-		});
-		assert.deepEqual(await secretRecords.add({ ...secret, vault: chosen }, context), { kind: "added" });
-		const identity = {
-			thing: request.thing,
-			tokenHash: secret.tokenHash,
-			reference: secret.reference,
-			vault: chosen,
-			vaultKind: TestVault.name,
-		};
-		assert.equal(await secretRecords.isBound(identity, context), true);
-		assert.equal(await secretRecords.isBound({ ...identity, vault: root }, context), false);
-		assert.equal(await secretRecords.isBound({ ...identity, vaultKind: Board.name }, context), false);
-		assert.deepEqual(await secretRecords.add({ ...secret, vault: chosen, reference: "other-value" }, context), {
+	it("checks a live ordinary owner and adds its exact fixed-vault association", async (t) => {
+		const { running, secretRecords, pi, thing } = await setup(t);
+		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
+		const secret = candidate(thing);
+		assert.deepEqual(await secretRecords.add(secret, context), { kind: "added" });
+		assert.equal(await secretRecords.isBound(secret, context), true);
+		assert.equal(await secretRecords.isBound({ ...secret, vault: "other-vault" }, context), false);
+		assert.deepEqual(await secretRecords.add({ ...secret, reference: "other-value" }, context), {
 			kind: "collision",
 		});
-		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing: request.thing }, 1, context)).items, [
+		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, [
 			{
 				tokenHash: secret.tokenHash,
-				thing: request.thing,
-				vault: chosen,
-				vaultKind: TestVault.name,
+				thing,
+				vault: secret.vault,
+				vaultKind: FileVaultKind.name,
 				reference: secret.reference,
 			},
 		]);
 		assert.equal(running.rows("secrets").length, 1);
 
 		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: pi }, context);
-		assert.equal(await secretRecords.isBound(identity, context), true);
-		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: request.thing }, context);
-		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: request.thing }, context);
-		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing: request.thing }, 1, context)).items, []);
+		assert.equal(await secretRecords.isBound(secret, context), true);
+		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
+		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
+		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, []);
 	});
 
-	it("applies Thing switches and defaults only to inherited vaults", async (t) => {
-		const { things, secretRecords, pi, request, vaultIn } = await setup(t);
-		const inherited = [await vaultIn(pi), await vaultIn(pi)].sort();
-		const first = inherited[0]!;
-		const second = inherited[1]!;
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault: first,
-			vaultKind: TestVault.name,
-		});
-
-		await things.setSwitch(
-			{ workspace: request.workspace, item: { kind: "thing", thing: first }, shown: false },
-			context,
-		);
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault: second,
-			vaultKind: TestVault.name,
-		});
-		await things.setDefaults({ workspace: request.workspace, showsThings: false }, context);
-		assert.deepEqual(await secretRecords.selectVault(request, context), { kind: "none" });
-		await things.setSwitch(
-			{ workspace: request.workspace, item: { kind: "thing", thing: second }, shown: true },
-			context,
-		);
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault: second,
-			vaultKind: TestVault.name,
-		});
-
-		const here = await vaultIn(request.workspace);
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault: here,
-			vaultKind: TestVault.name,
-		});
-	});
-
-	it("uses only secrets.file when another installed kind implements the vault interface", async (t) => {
-		const { secretRecords, pi, request, vaultIn } = await setup(t);
-		const farther = await vaultIn(pi);
-		await vaultIn(request.workspace, OtherVault.name);
-		assert.deepEqual(await secretRecords.selectVault(request, context), {
-			kind: "selected",
-			vault: farther,
-			vaultKind: FileVaultKind.name,
-		});
-	});
-
-	it("rechecks secrets.file eligibility when the add transaction commits", async (t) => {
-		const { secretRecords, pi, request, vaultIn, eligibleVaultKinds } = await setup(t);
-		const vault = await vaultIn(pi);
-		const candidate = {
-			...request,
-			vault,
-			vaultKind: FileVaultKind.name,
-			reference: "encrypted-value",
-			tokenHash: "token-hash",
-		};
-		const add = SecretRecordWrites.prototype.add;
-		t.mock.method(
-			SecretRecordWrites.prototype,
-			"add",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof add>) {
-				const staged = await add.apply(this, args);
-				assert.deepEqual(staged, { kind: "added" });
-				eligibleVaultKinds.clear();
-				return staged;
-			},
-		);
-		assert.deepEqual(await secretRecords.add(candidate, context), { kind: "changed" });
-		assert.equal(
-			await secretRecords.isBound(
-				{
-					thing: request.thing,
-					tokenHash: candidate.tokenHash,
-					reference: candidate.reference,
-					vault: candidate.vault,
-					vaultKind: candidate.vaultKind,
-				},
-				context,
-			),
-			false,
-		);
-	});
-
-	it("refuses a staged add once its making Thing starts unwinding", async (t) => {
+	it("refuses a staged add once its pending ordinary make starts unwinding", async (t) => {
 		const Maker = defineThing("test.failing-secret-thing", { version: 1, makers: "plugin", ticks: {} });
 		const entered = Promise.withResolvers<string>();
 		const failMake = Promise.withResolvers<void>();
@@ -245,13 +106,9 @@ describe("Secret records", () => {
 				}),
 			),
 		};
-		const { things, secretRecords, pi, request, vaultIn } = await setup(t, [maker]);
-		const vault = await vaultIn(pi);
+		const { things, secretRecords, workspace } = await setup(t, [maker]);
 		const making = assert.rejects(
-			things.make(
-				{ workspace: request.workspace, kind: Maker.name, name: "Failing Thing", input: {}, by: BY },
-				context,
-			),
+			things.make({ workspace, kind: Maker.name, name: "Failing Thing", input: {}, by: BY }, context),
 			/test make failed/,
 		);
 		const undoing = Promise.withResolvers<void>();
@@ -278,52 +135,26 @@ describe("Secret records", () => {
 			},
 		);
 		const thing = await entered.promise;
-		const requestForMaking = { thing, workspace: request.workspace };
-		assert.deepEqual(await secretRecords.selectVault(requestForMaking, context), {
-			kind: "selected",
-			vault,
-			vaultKind: TestVault.name,
-		});
-		const identity = {
-			thing,
-			reference: "encrypted-value",
-			tokenHash: "token-hash",
-			vault,
-			vaultKind: TestVault.name,
-		};
+		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
+		const secret = candidate(thing);
 		try {
-			assert.deepEqual(await secretRecords.add({ ...requestForMaking, ...identity }, context), { kind: "changed" });
+			assert.deepEqual(await secretRecords.add(secret, context), { kind: "changed" });
 		} finally {
 			failMake.resolve();
 			await making;
 		}
-		assert.equal(await secretRecords.isBound(identity, context), false);
+		assert.equal(await secretRecords.isBound(secret, context), false);
 	});
 
-	it("rejects workspaces as Things and does not add after the Thing disappears", async (t) => {
-		const { things, secretRecords, request, vaultIn } = await setup(t);
-		const vault = await vaultIn(request.workspace);
-		await assert.rejects(
-			secretRecords.selectVault({ thing: request.workspace, workspace: request.workspace }, context),
-			/no secret Thing/,
-		);
-		await assert.rejects(
-			secretRecords.selectVault({ thing: request.thing, workspace: "missing" }, context),
-			/no live workspace/,
-		);
-		await things.unlink({ workspace: request.workspace, thing: request.thing }, context);
-		assert.deepEqual(
-			await secretRecords.add(
-				{
-					...request,
-					vault,
-					vaultKind: TestVault.name,
-					reference: "encrypted-value",
-					tokenHash: "token-hash",
-				},
-				context,
-			),
-			{ kind: "changed" },
-		);
+	it("rejects workspaces and missing, archived or retired ordinary Things as owners", async (t) => {
+		const { things, secretRecords, pi, workspace, thing } = await setup(t);
+		await assert.rejects(secretRecords.checkOwner({ thing: workspace }, context), /no secret Thing/);
+		await assert.rejects(secretRecords.checkOwner({ thing: "missing" }, context), /no secret Thing/);
+		await things.setArchived({ parent: pi, thing: workspace, archived: true }, context);
+		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
+		await things.setArchived({ parent: pi, thing: workspace, archived: false }, context);
+		await things.unlink({ workspace, thing }, context);
+		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
+		assert.deepEqual(await secretRecords.add(candidate(thing), context), { kind: "changed" });
 	});
 });

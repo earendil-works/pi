@@ -49,7 +49,6 @@ import {
 	type ArchivedOf,
 	type KindHook,
 	KindHooks,
-	SecretVaultKinds,
 	Selections,
 	SignOuts,
 	ThingInterfaces,
@@ -136,7 +135,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		const kinds = self.registry(ThingKinds);
 		const hooks = self.registry(KindHooks);
-		const secretVaultKinds = self.registry(SecretVaultKinds);
 		const workspaceKinds = self.registry(WorkspaceKinds);
 		const interfaces = self.registry(ThingInterfaces);
 		const signOutsRegistry = self.registry(SignOuts);
@@ -175,12 +173,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		const workspaceKind = (kind: string) => workspaceKinds.value.get(kind)?.value;
 		const cleanup = new Cleanup(t);
-		const secretRecords = new SecretRecordWrites(
-			t,
-			() => kinds.value,
-			() => secretVaultKinds.value?.() ?? [],
-			(thing) => pendingRun.makingThingKind(thing),
-		);
+		const secretRecords = new SecretRecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
 		const grants = new TickWrites(t, caches, kindItem, (name) =>
 			makeTargetOf(kindTable(), workspaceKinds.value, interfaces.value, name),
 		);
@@ -625,7 +618,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					structure: (asks) => marks.refusal(asks.reads, { person, ...args }, declared),
 				});
 			},
-			selectSecretVault: (args, ctx) => self.tx((tx) => secretRecords.selectVault(tx, args), ctx),
+			checkSecretOwner: ({ thing }, ctx) => self.tx((tx) => secretRecords.checkOwner(tx, thing), ctx),
 			addSecret: (args, ctx) => self.tx((tx) => secretRecords.add(tx, args), ctx).catch(refusedSecretAdd),
 			secretIsBound: (args, ctx) => self.tx((tx) => secretRecords.isBound(tx, args), ctx),
 			removeSecret: ({ tokenHash, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, tokenHash, thing), ctx),

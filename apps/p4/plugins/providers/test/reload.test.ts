@@ -61,7 +61,6 @@ describe("a reload of the providers plugin while used", () => {
 		await store.create(
 			{
 				thing,
-				workspace: s.pi,
 				provider: "test-oauth",
 				credential: { type: "oauth", access: "old", refresh: "faux-reload-original-token", expires: 1 },
 			},

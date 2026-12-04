@@ -67,13 +67,13 @@ export type ProviderChange = Static<typeof ProviderChange>;
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = local("providers.model-providers", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Model provider `thing`'s row, without its Secrets token or revision. */
 		rows: queries(ModelProviderRow, { one: obj({ thing: str() }) }),
-		/** Stores a new model provider's credential in the vault selected for its workspace. */
-		create: method(obj({ thing: str(), workspace: str(), provider: str(), credential: unknown() })),
+		/** Stores a new model provider's credential in Pi's fixed file vault. */
+		create: method(obj({ thing: str(), provider: str(), credential: unknown() })),
 		/** Replaces a model provider's credential, of the same provider (a sign-in again; another account allowed). */
 		replace: method(obj({ thing: str(), provider: str(), credential: unknown() })),
 		/** Removes a model provider's row. Safe to repeat. */

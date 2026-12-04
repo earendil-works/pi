@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
-	contribute,
 	defineFacet,
 	local,
 	method,
@@ -15,6 +14,7 @@ import {
 import {
 	hashToken,
 	newToken,
+	OneThing,
 	SecretRecords,
 	Secrets,
 	ServerRuntime,
@@ -22,7 +22,6 @@ import {
 	thingInterface,
 	thingServer,
 } from "@earendil-works/p4/v1/server";
-import { SecretVaultKinds } from "../things/contract.server.ts";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultBackend, provisionFileVaultKey } from "./file-vault.ts";
@@ -77,15 +76,12 @@ export default defineFacet((host) => {
 			},
 		};
 	});
-	contribute(host, "secrets.vault-kinds", (self) => {
-		self.contribute(SecretVaultKinds, () => [FileVaultKind.name]);
-	});
 	host.serve(ThingSecrets, (_params, self) => {
 		const records = self.get(SecretRecords, {});
 		const values = self.get(EncryptedValueStore, {});
 		return {
 			secrets: records.secrets,
-			selectVault: (args, ctx) => records.selectVault(args, ctx),
+			checkOwner: (args, ctx) => records.checkOwner(args, ctx),
 			add: (args, ctx) => records.add(args, ctx),
 			isBound: (args, ctx) => records.isBound(args, ctx),
 			remove: (args, ctx) => records.remove(args, ctx),
@@ -101,9 +97,18 @@ export default defineFacet((host) => {
 			const things = self.get(ThingSecrets, {});
 			const values = self.get(EncryptedValueStore, {});
 			const backends = self.registry(VaultBackends);
+			const fileVault = self.get(OneThing, { kind: FileVaultKind.name });
 			return {
-				put: ({ thing, workspace, value }, context) =>
-					put(things, values, () => backends.value, thing, workspace, value, context),
+				put: ({ thing, value }, context) =>
+					put(
+						things,
+						values,
+						() => backends.value,
+						() => fileVault.thing.value,
+						thing,
+						value,
+						context,
+					),
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					const row = await requiredRow(values, binding, context);
@@ -152,21 +157,21 @@ async function put(
 	things: ThingSecretStore,
 	values: ValueStore,
 	backends: () => VaultBackendMap,
+	fileVault: () => string,
 	thing: string,
-	workspace: string,
 	value: Uint8Array,
 	context: Context,
 ): Promise<{ token: string; revision: string }> {
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
+		await things.checkOwner({ thing }, context);
+		const vault = fileVault();
+		if (vault === "") throw secretError("vault_failed");
 		const token = newToken();
 		const tokenHash = hashToken(token);
 		const reference = randomUUID();
 		const revision = randomUUID();
-		const selected = await things.selectVault({ thing, workspace }, context);
-		if (selected.kind === "none") throw secretError("vault_failed");
-		const { vault, vaultKind } = selected;
 		const row = await encryptForVault(
-			backendFor(backends(), vaultKind),
+			backendFor(backends(), FileVaultKind.name),
 			{ reference, tokenHash, thing, vault, revision },
 			value,
 			context,
@@ -180,12 +185,12 @@ async function put(
 			throw error;
 		}
 		try {
-			const result = await things.add({ thing, workspace, tokenHash, reference, vault, vaultKind }, context);
+			const result = await things.add({ thing, tokenHash, reference, vault }, context);
 			if (result.kind === "added") return { token, revision };
 		} catch (error) {
 			// A cancelled delivery may hide an add queued for commit. Read behind it on the same Things object.
 			await things
-				.isBound({ thing, tokenHash, reference, vault, vaultKind }, BACKGROUND_CONTEXT)
+				.isBound({ thing, tokenHash, reference, vault }, BACKGROUND_CONTEXT)
 				.then((bound) => (bound ? null : discard()))
 				.catch(() => {});
 			throw error;
@@ -239,7 +244,7 @@ async function encryptForVault(
 	});
 }
 
-/** An installed backend for the selected or recorded kind, never a fallback. */
+/** An installed backend for the fixed or recorded kind, never a fallback. */
 function backendFor(backends: VaultBackendMap, kind: string): VaultBackend {
 	const backend = backends.get(kind)?.value;
 	if (backend === undefined) throw secretError("vault_failed");

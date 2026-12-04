@@ -132,7 +132,7 @@ async function replaceThroughThing(person: Person, workspace: string, thing: str
 
 describe("refreshing", () => {
 	it("refreshes an expired credential once for two requests at once; both get the rotated one, which is stored", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const [one, two] = await Promise.all([store.authorize({ thing }, context), store.authorize({ thing }, context)]);
 		assert.equal(test.state.refreshes, 1);
 		assert.deepEqual([one.auth.apiKey, two.auth.apiKey], ["access-1", "access-1"]);
@@ -197,7 +197,7 @@ describe("refreshing", () => {
 	it("refuses at once for two minutes after a failed refresh, logging no provider text; then one request tries again", async () => {
 		const logged: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		test.state.fail = true;
 		await assert.rejects(store.authorize({ thing }, context), signInAgain);
 		assert.equal((await rowOf(thing))?.status, "signInAgain");
@@ -214,7 +214,7 @@ describe("refreshing", () => {
 	it("keeps a rotated credential when its model cut fails without exposing provider diagnostics", async () => {
 		const logged: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		test.state.failModelCut = true;
 		assert.equal((await store.authorize({ thing }, context)).auth.apiKey, "access-1");
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
@@ -226,7 +226,7 @@ describe("refreshing", () => {
 
 describe("a refresh whose caller went away", () => {
 	it("keeps the refresh token its provider rotated", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const caller = withCancel(context);
 		const first = store.authorize({ thing }, caller.context).catch(() => undefined);
 		caller.cancel(new Error("the caller went away"));
@@ -242,12 +242,12 @@ describe("a refresh whose caller went away", () => {
 
 describe("a new credential", () => {
 	it("cuts models to the account's when the credential is written", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
 	});
 
 	it("bounds serialized UTF-8 bytes and leaves the existing credential unchanged", async () => {
-		await store.create({ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED }, context);
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		const original = await stored(thing, (_value, revision) => revision);
 		await assert.rejects(
 			store.replace(

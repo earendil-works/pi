@@ -42,13 +42,10 @@ export function serveBuiltInKind(
 				},
 			};
 		},
-		/** Stores the adopted credential through Secrets, selecting its vault from the workspace. */
-		making: async ({ thing, workspace, input, by }, ctx) => {
+		/** Stores the adopted credential through Secrets in Pi's fixed file vault. */
+		making: async ({ thing, input, by }, ctx) => {
 			const credential = await adopted(Kind.name, by, input.attempt, ctx);
-			await (await ctx.get(ModelProviderStore, {})).create(
-				{ thing, workspace, provider: provider.id, credential },
-				ctx,
-			);
+			await (await ctx.get(ModelProviderStore, {})).create({ thing, provider: provider.id, credential }, ctx);
 		},
 		/** Removes Provider-owned metadata; the credential follows the Thing's lifecycle. */
 		deleted: async (thing, ctx) => {

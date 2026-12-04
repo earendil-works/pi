@@ -5,8 +5,7 @@
 // derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
 // owner registrations (`ThingInterfaces`), Things-owned secret records and their Secrets integration (`SecretRecords`,
-// `ThingSecrets`) and Secrets' internal eligible vault kinds (`SecretVaultKinds`), the sign-ins of removed persons
-// (`SignOuts`), whether a
+// `ThingSecrets`), the sign-ins of removed persons (`SignOuts`), whether a
 // caller is an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing
 // what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
@@ -224,7 +223,7 @@ export const MadePending = obj({ thing: str(), attempts: int(), error: opt(str()
 /** The install's default app, its one row (`DefaultApp`). */
 export const HomeRow = obj({ app: str() });
 
-/** A secret associated with the ordinary Thing controlling its lifecycle, one vault and one encrypted-value row. */
+/** A secret associated with the ordinary Thing controlling its lifecycle, Pi's fixed vault and one encrypted row. */
 export const ThingSecretRow = obj({
 	tokenHash: str(),
 	thing: str(),
@@ -233,27 +232,17 @@ export const ThingSecretRow = obj({
 	reference: str(),
 });
 
-const SECRET_VAULT_FIELDS = { thing: str(), workspace: str() };
-
-/** What selecting the nearest vault needs. */
-export const SecretVaultArgs = obj(SECRET_VAULT_FIELDS);
-
-/** The nearest eligible vault, or none. Selection writes nothing. */
-export const SecretVaultSelection = union([
-	obj({ kind: lit("none") }),
-	obj({ kind: lit("selected"), vault: str(), vaultKind: str() }),
-]);
+const SECRET_OWNER_ARGS = obj({ thing: str() });
 
 /** A candidate secret to add after its encrypted-value row has been written. */
 export const SecretAddArgs = obj({
-	...SECRET_VAULT_FIELDS,
+	thing: str(),
 	tokenHash: str(),
 	reference: str(),
 	vault: str(),
-	vaultKind: str(),
 });
 
-/** Secret added, the token hash already exists, or the Thing, workspace or vault choice changed. */
+/** Secret added, the token hash already exists, or the owning Thing changed. */
 export const SecretAddResult = union([
 	obj({ kind: lit("added") }),
 	obj({ kind: lit("collision") }),
@@ -271,7 +260,6 @@ const SECRET_IDENTITY_ARGS = obj({
 	tokenHash: str(),
 	reference: str(),
 	vault: str(),
-	vaultKind: str(),
 });
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
@@ -305,7 +293,7 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -526,9 +514,9 @@ export const ThingsStore = local("things.store", {
 		 * declared mark (`ThingMarks`), refused unless the person is let in on the row in `workspace` (`MyMarks.set`).
 		 */
 		setMark: method(obj({ person: str(), workspace: str(), row: str(), mark: str(), value: unknown() })),
-		/** Selects the nearest eligible linked vault for an ordinary Thing without writing a secret row. */
-		selectSecretVault: method(SecretVaultArgs, SecretVaultSelection),
-		/** Adds a secret only if the supplied candidate is still the nearest eligible vault in this transaction. */
+		/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
+		checkSecretOwner: method(SECRET_OWNER_ARGS),
+		/** Adds a secret only while its owning Thing remains eligible. */
 		addSecret: method(SecretAddArgs, SecretAddResult),
 		/** Reads whether the exact secret is bound on the Things transaction line, behind any write already in flight. */
 		secretIsBound: method(SECRET_IDENTITY_ARGS, bool()),
@@ -539,9 +527,9 @@ export const ThingsStore = local("things.store", {
 
 const SECRET_RECORD_MEMBERS = {
 	secrets: queries(ThingSecretRow, SECRET_QUERIES),
-	/** Finds the vault candidate for a new secret without adding it. */
-	selectVault: method(SecretVaultArgs, SecretVaultSelection),
-	/** Rechecks the exact candidate and adds the secret after encryption. */
+	/** Refuses unless `thing` can own a new secret. */
+	checkOwner: method(SECRET_OWNER_ARGS),
+	/** Rechecks the owner and adds the secret after encryption. */
 	add: method(SecretAddArgs, SecretAddResult),
 	/** Checks whether this exact secret is bound after an ambiguous `add` delivery. */
 	isBound: method(SECRET_IDENTITY_ARGS, bool()),
@@ -551,14 +539,14 @@ const SECRET_RECORD_MEMBERS = {
 
 /** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = local("things.secret-records", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: SECRET_RECORD_MEMBERS,
 });
 
 /** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = local("things.secrets", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		...SECRET_RECORD_MEMBERS,
@@ -566,12 +554,6 @@ export const ThingSecrets = local("things.secrets", {
 		retire: method(obj({ thing: str() })),
 	},
 });
-
-/** The Secrets plugin's internal eligible key-custodian kind names; absent on hosts without Secrets. */
-export const SecretVaultKinds = defineRegistry<() => Iterable<string>, (() => Iterable<string>) | undefined>(
-	"things.secret-vault-kinds",
-	{ version: 1 },
-);
 
 /**
  * The things layer for server code of any plugin (target §2, §4): making a thing (what `makeThing` calls, with names:

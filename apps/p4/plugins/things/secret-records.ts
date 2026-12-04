@@ -1,39 +1,13 @@
-// Things-owned secret records: read-only nearest-vault selection and checked final association with a Thing and vault.
+// Things-owned secret records: owner eligibility and checked final association with Pi's fixed vault.
 
-import {
-	and,
-	eq,
-	type FacetHost,
-	inArray,
-	invalid,
-	type P4Principal,
-	query,
-	type Static,
-	type TableItem,
-	type Tx,
-	VaultV1,
-} from "@earendil-works/p4/v1";
-import {
-	type SecretAddArgs,
-	type SecretAddResult,
-	SecretRecords,
-	type SecretVaultArgs,
-	type SecretVaultSelection,
-	ThingsStore,
-} from "./contract.server.ts";
-import { itemKey } from "./contract.ts";
-import { sameIdentity } from "./interface.ts";
-import type { KindInfo } from "./kind.ts";
-import { Links, type Tables } from "./tables.ts";
+import { type FacetHost, FileVaultKind, invalid, type P4Principal, type Static, type Tx } from "@earendil-works/p4/v1";
+import { type SecretAddArgs, type SecretAddResult, SecretRecords, ThingsStore } from "./contract.server.ts";
+import type { Tables } from "./tables.ts";
 
-type SecretVault = Static<typeof SecretVaultArgs>;
-type VaultSelection = Static<typeof SecretVaultSelection>;
 type SecretAdd = Static<typeof SecretAddArgs>;
 type AddResult = Static<typeof SecretAddResult>;
-type KindTable = ReadonlyMap<string, TableItem<KindInfo>>;
 type ThingSecretPhase = "live" | "making" | "none";
-type VaultPath = readonly { readonly workspace: string; readonly showsThings: boolean }[];
-type ThingSecretTables = Pick<Tables, "workspaces" | "things" | "links" | "switches" | "secrets">;
+type ThingSecretTables = Pick<Tables, "things" | "secrets">;
 
 /** Serves the Things-owned record facade on `host`. */
 export function serveSecretRecords(host: FacetHost<P4Principal>): void {
@@ -41,7 +15,7 @@ export function serveSecretRecords(host: FacetHost<P4Principal>): void {
 		const store = self.get(ThingsStore, {});
 		return {
 			secrets: store.secrets,
-			selectVault: (args, ctx) => store.selectSecretVault(args, ctx),
+			checkOwner: (args, ctx) => store.checkSecretOwner(args, ctx),
 			add: (args, ctx) => store.addSecret(args, ctx),
 			isBound: (args, ctx) => store.secretIsBound(args, ctx),
 			remove: (args, ctx) => store.removeSecret(args, ctx),
@@ -49,65 +23,48 @@ export function serveSecretRecords(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** Selects vaults and writes Things-owned secret rows over one store object's tables. */
+/** Validates owners and writes Things-owned secret rows over one store object's tables. */
 export class SecretRecordWrites {
 	readonly #tables: ThingSecretTables;
-	readonly #kinds: () => KindTable;
-	readonly #vaultKinds: () => Iterable<string>;
 	readonly #makingThingKind: (thing: string) => string | undefined;
 
-	constructor(
-		tables: ThingSecretTables,
-		kinds: () => KindTable,
-		vaultKinds: () => Iterable<string>,
-		makingThingKind: (thing: string) => string | undefined,
-	) {
+	constructor(tables: ThingSecretTables, makingThingKind: (thing: string) => string | undefined) {
 		this.#tables = tables;
-		this.#kinds = kinds;
-		this.#vaultKinds = vaultKinds;
 		this.#makingThingKind = makingThingKind;
 	}
 
-	/** Finds the nearest eligible vault without adding a secret. */
-	async selectVault(tx: Tx, { thing, workspace }: SecretVault): Promise<VaultSelection> {
+	/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
+	async checkOwner(tx: Tx, thing: string): Promise<null> {
 		if ((await this.#thingPhase(tx, thing)) === "none") throw invalid("args", "things: no secret Thing");
-		const path = await this.#path(tx, workspace);
-		if (path === undefined) throw invalid("args", "things: no live workspace for secret");
-		return this.#nearest(tx, path, [...this.#eligibleKinds()]);
+		return null;
 	}
 
-	/** Adds only while the Thing is eligible and the candidate remains the nearest eligible vault. */
-	async add(tx: Tx, { thing, workspace, tokenHash, reference, vault, vaultKind }: SecretAdd): Promise<AddResult> {
+	/** Adds only while the owning Thing remains eligible. */
+	async add(tx: Tx, { thing, tokenHash, reference, vault }: SecretAdd): Promise<AddResult> {
 		const thingPhase = await this.#thingPhase(tx, thing);
 		if (thingPhase === "none") return CHANGED;
-		const path = await this.#path(tx, workspace);
-		if (path === undefined) return CHANGED;
-		const eligible = this.#eligibleKinds();
-		const nearest = await this.#nearest(tx, path, [...eligible]);
-		if (nearest.kind === "none" || nearest.vault !== vault || nearest.vaultKind !== vaultKind) return CHANGED;
 		if ((await tx.get(this.#tables.secrets, { tokenHash })) !== undefined) return { kind: "collision" };
-		// Registry and pending-make changes do not share the database transaction, so recheck them at its commit.
+		// A pending make does not share the database transaction, so recheck it at the commit.
 		tx.check(() => {
 			if (thingPhase === "making" && !this.#thingIsMaking(thing)) throw new SecretAddChanged();
-			if (!sameKinds(eligible, this.#eligibleKinds())) throw new SecretAddChanged();
 		});
-		tx.put(this.#tables.secrets, { tokenHash, thing, vault, vaultKind, reference });
+		tx.put(this.#tables.secrets, {
+			tokenHash,
+			thing,
+			vault,
+			vaultKind: FileVaultKind.name,
+			reference,
+		});
 		return { kind: "added" };
 	}
 
 	/** Whether this Thing and encrypted-value row exactly match the bound secret. */
 	async isBound(
 		tx: Tx,
-		{
-			thing,
-			tokenHash,
-			reference,
-			vault,
-			vaultKind,
-		}: Pick<SecretAdd, "thing" | "tokenHash" | "reference" | "vault" | "vaultKind">,
+		{ thing, tokenHash, reference, vault }: Pick<SecretAdd, "thing" | "tokenHash" | "reference" | "vault">,
 	): Promise<boolean> {
 		const row = await tx.get(this.#tables.secrets, { tokenHash });
-		return row?.thing === thing && row.reference === reference && row.vault === vault && row.vaultKind === vaultKind;
+		return row?.thing === thing && row.reference === reference && row.vault === vault;
 	}
 
 	/** Removes one Thing's secret; another Thing cannot remove it, and repetition is safe. */
@@ -124,79 +81,19 @@ export class SecretRecordWrites {
 		return this.#thingIsMaking(thing) ? "making" : "none";
 	}
 
-	/** An ordinary make accepts secrets only while its kind is still registered. */
+	/** Whether an ordinary Thing's make can still acquire secrets. */
 	#thingIsMaking(thing: string): boolean {
-		const kind = this.#makingThingKind(thing);
-		return kind !== undefined && this.#kinds().has(kind);
-	}
-
-	/** A remaining descendant line is not live once an ancestor has been cut or archived. */
-	async #path(tx: Tx, workspace: string): Promise<VaultPath | undefined> {
-		const line = await tx.get(this.#tables.workspaces, { workspace });
-		if (line?.archivedAt !== 0) return undefined;
-		const path: { workspace: string; showsThings: boolean }[] = [];
-		for (const id of line.path) {
-			const row = id === workspace ? line : await tx.get(this.#tables.workspaces, { workspace: id });
-			if (row?.archivedAt !== 0) return undefined;
-			path.push({ workspace: id, showsThings: row.showsThings });
-		}
-		return path;
-	}
-
-	/** Intersects eligible key-custodian names with installed kinds implementing this Vault interface version. */
-	#eligibleKinds(): Set<string> {
-		const kinds = this.#kinds();
-		const eligible = new Set<string>();
-		for (const name of this.#vaultKinds()) {
-			const face = kinds.get(name)?.value.interface;
-			// Kind declarations can come from different bundles; compare their identities, not object references.
-			if (face !== undefined && sameIdentity(face.identity, VaultV1.identity)) eligible.add(name);
-		}
-		return eligible;
-	}
-
-	/** Walks the live path nearest first, breaking ties by vault id. */
-	async #nearest(tx: Tx, path: VaultPath, eligible: readonly string[]): Promise<VaultSelection> {
-		if (eligible.length === 0) return { kind: "none" };
-		for (let i = path.length - 1; i >= 0; i--) {
-			const workspace = path[i]!.workspace;
-			const here = query(Links)
-				.where((link) => and(eq(link.workspace, workspace), eq(link.archivedAt, 0), inArray(link.of, eligible)))
-				.orderBy((link) => link.thing, "asc");
-			for await (const vault of tx.rows(this.#tables.links, here)) {
-				if (await this.#shownBelow(tx, path, i, vault.thing)) {
-					return { kind: "selected", vault: vault.thing, vaultKind: vault.of };
-				}
-			}
-		}
-		return { kind: "none" };
-	}
-
-	/** Whether a vault linked at `linkedAt` survives every descendant workspace's Thing switch or default. */
-	async #shownBelow(tx: Tx, path: VaultPath, linkedAt: number, vault: string): Promise<boolean> {
-		const key = itemKey({ kind: "thing", thing: vault });
-		for (let i = linkedAt + 1; i < path.length; i++) {
-			const { workspace, showsThings } = path[i]!;
-			const row = await tx.get(this.#tables.switches, { workspace, itemKey: key });
-			if (!(row?.archivedAt === 0 ? row.shown : showsThings)) return false;
-		}
-		return true;
+		return this.#makingThingKind(thing) !== undefined;
 	}
 }
 
 const CHANGED: AddResult = { kind: "changed" };
 
-/** The add's commit check found that its pending Thing or selected vault is no longer eligible. */
+/** The add's commit check found that its pending Thing is no longer eligible. */
 class SecretAddChanged extends Error {}
 
-/** Converts an eligibility race into `changed` and rethrows every other failure. */
+/** Converts an owner race into `changed` and rethrows every other failure. */
 export function refusedSecretAdd(error: unknown): AddResult {
 	if (error instanceof SecretAddChanged) return CHANGED;
 	throw error;
-}
-
-function sameKinds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-	if (a.size !== b.size) return false;
-	for (const kind of a) if (!b.has(kind)) return false;
-	return true;
 }

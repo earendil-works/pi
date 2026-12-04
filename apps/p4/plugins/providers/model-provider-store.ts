@@ -319,16 +319,14 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					// The key.
 					{ one: ({ thing }: { thing: string }) => query(Rows).where((row) => eq(row.thing, thing)) },
 				),
-				create: async ({ thing, workspace, provider, credential }, ctx) => {
+				create: async ({ thing, provider, credential }, ctx) => {
 					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
 					const saved = credential as Credential;
 					const change = await signedIn(provider, saved);
 					if ((await read(thing, ctx)) !== undefined) {
 						throw invalid("args", "providers: this model provider already has a credential");
 					}
-					const { token, revision } = await writeCredential(saved, (value) =>
-						secrets.put({ thing, workspace, value }, ctx),
-					);
+					const { token, revision } = await writeCredential(saved, (value) => secrets.put({ thing, value }, ctx));
 					const kept = await self.tx(async (tx) => {
 						if ((await tx.get(rows, { thing })) !== undefined) return false;
 						tx.put(rows, { thing, provider, token, revision, ...change });

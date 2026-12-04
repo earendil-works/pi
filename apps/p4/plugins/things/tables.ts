@@ -150,7 +150,7 @@ export const Links = defineTable("things.links", {
 });
 
 /**
- * Each secret associated with an ordinary Thing, including its selected vault and encrypted-value reference. Things
+ * Each secret associated with an ordinary Thing, including Pi's fixed vault and encrypted-value reference. Things
  * holds neither encrypted values nor keys.
  */
 export const Secrets = defineTable("things.secrets", {

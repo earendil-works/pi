@@ -14,8 +14,8 @@ agent carries on with Claude.
 - **The model provider interface** `providers.model-provider`: one kind per provider implementing it, people's Manage
   and the agents' Use (`authorize`), the interface-wide harness part's `providers` and `ready`, and `session.hold` for a
   session-scoped object.
-- **The vault:** `Secrets.put`, `get`, `replace`, with a sign-in attempt as the only way a secret comes in; vaults are
-  kinds implementing the interface `secrets.vault`, whose kind `secrets.file` has its `one` thing in Pi.
+- **The vault:** `Secrets.put`, `get`, `replace`, with a sign-in attempt as the only way a secret comes in; Pi's fixed
+  `secrets.file` vault has its `one` thing in Pi and is identified by the marker interface `secrets.vault`.
 - **Requests:** an agent's `thing_request` (`session.request`), the inbox, `Workspace.completeRequest` and
   `declineRequest`, and a request from a page (`Workspace.requestThing`) or from server code (`requestThing`).
 
@@ -101,16 +101,16 @@ references, exports and logs. And every plugin with a secret would need its own 
 
 **Example.** Anna's sign-in finishes on the server as a **sign-in attempt**, held by the providers plugin and bound to
 her. The add dialog hands the login's make step only the attempt's id. The login's `making` adopts the attempt once,
-puts the credential into the vault with `Secrets.put`, and keeps only the token it gets back. When an agent's model
-request needs auth, `authorize` reads the credential with `Secrets.get` on the server and answers the request auth, in
-memory, to the session's worker.
+puts the credential into Secrets with `Secrets.put`, and keeps only the token and revision it gets back. When an
+agent's model request needs auth, `authorize` reads the credential with `Secrets.get` on the server and answers the
+request auth, in memory, to the session's worker.
 
-**Rule.** A secret belongs to one thing, its owner, and goes with it. The vault is chosen once, on `put`: the nearest at
-or above the workspace the owner is made in. Vaults are themselves kinds implementing an interface,
-`secrets.vault`; p4 builds one, `secrets.file` (sealed on disk), whose `one` thing is made in Pi. A worker can't reach `Secrets` at all.
+**Rule.** A secret belongs to one ordinary thing and goes with it. Every `put` resolves Pi's fixed `secrets.file`
+`one` thing and refuses while that thing is unavailable. `secrets.file` seals its key on disk and is identified by the
+marker interface `secrets.vault`; workspaces are not secret owners. A worker can't reach `Secrets` at all.
 
-*Where Anna's OpenAI credential lives: the vault holds the value, the login's store the token, the worker only the auth
-of one request.*
+*Where Anna's OpenAI credential lives: Secrets holds the encrypted value, the file vault holds its key, the login's
+store the token, and the worker only the auth of one request.*
 
 ```mermaid
 flowchart TB
@@ -319,14 +319,18 @@ function loaderOf(id: string): () => Promise<Provider> {
 }
 ```
 
-With the vault (planned), `making` puts the credential there and the store keeps the token; `authorize` reads the
-value back for that owner and writes a refreshed one in place:
+With Secrets, `making` stores the credential and the provider store keeps its token and revision; `authorize` reads
+it for the owning thing, and an OAuth refresh replaces it only at the revision that was read:
 
 ```ts
-// excerpt: providers/store.ts, with the vault (ERNDL-1282, planned)
-const token = await (await ctx.get(Secrets, {})).put({ value: credential, owner: thing, workspace }, ctx);
-const value = await secrets.get({ token, owner: thing }, ctx);           // refused when the token isn't this owner's
-await secrets.replace({ token, owner: thing, value: refreshed }, ctx);   // an OAuth refresh: same token, same vault
+// excerpt: providers/store.ts
+const secrets = await ctx.get(Secrets, {});
+const { token, revision } = await secrets.put({ thing, value: credential }, ctx);
+const current = await secrets.get({ thing, token }, ctx); // refused when the token isn't this thing's
+const nextRevision = await secrets.replace(
+  { thing, token, value: refreshed, expectedRevision: current.revision },
+  ctx,
+);
 ```
 
 - **`CredentialFlows`** holds one flow per kind, named as the kind: its methods (OAuth, an API key) from the built-in
@@ -348,10 +352,10 @@ await secrets.replace({ token, owner: thing, value: refreshed }, ctx);   // an O
   here is in no `makes`.
 - **The credential reaches no caller:** the store's named query for `info` leaves it out; `authorize` answers only the
   request auth; a provider's error text reaches neither a caller nor the log.
-- **With the vault, `put` happens before the commit.** If `making` throws after it, or the make is refused afterwards
-  (Anna lost Make while `making` awaited), the things layer removes the secret with the failed make; after the kind's
-  `deleted`, its secret goes too. The vault is bound at `put`, and a vault in use stays (unlinking it is refused with
-  "vault in use", naming no owner).
+- **`put` happens before the make commits.** If `making` throws after it, or the make is refused afterwards (Anna lost
+  Make while `making` awaited), the things layer removes the secret with the failed make. A committed secret follows
+  its owning ordinary thing and is removed after the kind's `deleted` hook. Pi's fixed file vault cannot be unlinked
+  or deleted.
 
 ### `providers/worker.ts`: `providers`, `models_list` and `ready`
 
@@ -571,8 +575,7 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 3. Anna opens the item. It draws Anthropic's `Make`: the sign-in form runs the kind's flow (OAuth); the server holds
    the credential as Anna's attempt; `onReady({ attempt })`.
 4. The inbox calls `completeRequest({ request, name: "Anthropic", input: { attempt } })`. The kind's `making` adopts
-   the attempt and stores the credential (with the vault, planned: in Pi's file vault, the nearest at or above Deploy
-   fix, the store keeping the token).
+   the attempt and stores the credential using Pi's fixed file vault, the store keeping only the token and revision.
    One commit makes the login in Deploy fix, writes the Agents' Use and Anna's Manage, consumes the request and stores
    the reply. The request named no workspace, so the login sits in the session and serves only it; asking for
    `workspace: coding` would need the agent present in Coding, which a session's agent isn't (above).
@@ -596,8 +599,8 @@ export async function askForFirstLogin(coding: string, by: Source, ctx: Ctx): Pr
 | `ModelProviderModels { provider }`, `NewSessionModels { workspace }` | one model provider's rows, shared by every holder; the model providers a new session's agents there would get |
 | `CredentialFlows`, `CredentialSignIns { person }`, `CredentialSignIn` | the sign-in flows (one per kind), a person's attempts, the page's sign-in (server and page) |
 | `ModelProviderCode`, `ModelDefinitions` | a kind's request code on the worker, its models' definitions on the server, keyed by kind |
-| `Secrets.put({ value, owner, workspace })` | stores a secret in the nearest vault, answers its token (server only) |
-| `Secrets.get` / `replace` / `remove` | read, refresh in place, drop a secret, always with its owner |
+| `Secrets.put({ thing, value })` | stores a secret using Pi's fixed file vault, answers `{ token, revision }` (server only) |
+| `Secrets.get` / `replace` / `remove` | read, refresh in place, drop a secret, always with its owning thing |
 | `secrets.vault` (`VaultV1`), `secrets.file` | the vault interface and its sealed-file kind, Pi's `one` vault |
 | `thing_request`, `session.request(args, api, ctx)` | an agent asks people for a thing; answers at once, the reply comes as a notice |
 | `Workspace.requestThing({ kind, why })` | a person asks for a kind, or any kind of an interface (not guests) |
