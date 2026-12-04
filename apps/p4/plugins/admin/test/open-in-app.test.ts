@@ -154,4 +154,29 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 			);
 		},
 	);
+
+	it(
+		"opens an inherited thing in its app at the occurrence the reader is admitted to (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 after-landing review, finding 1: the linked workspace's address said Not available.
+			await adminPage(
+				"leo",
+				{ viewport: PHONE, plugins: ["test/plugins/test-app"] },
+				async (page, world, writes) => {
+					const root = await writes.workspace("Root", world.pi, APP);
+					const child = await writes.workspace("Child", root);
+					const thing = await writes.thing("Shared manual", { workspace: root });
+					await writes.putIn({ kind: "person", person: world.person.leo }, child);
+					await page.open(`/-/t.${child}.${thing}~v.notes.notes?app=admin.app`);
+					await shows(page, "[data-admin-tab-view='notes.notes']");
+					await press(page, "[data-view-button]");
+					await press(page, `[data-view-sheet-tab] [data-admin-open-app='${APP}']`);
+					await at(page, `/w/${world.pi}/${root}/${child}/t/${thing}?app=${APP}`);
+					await shows(page, `[data-app='${APP}'][data-root='${root}']`);
+					assert.equal(await page.browser.evaluate(`document.querySelector("[data-things-not-available]")`), null);
+				},
+			);
+		},
+	);
 });

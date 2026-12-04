@@ -3739,8 +3739,9 @@ and the focus's tab (its key written into the address in place, its face resolve
     (deleting what was archived needs no restore first); a row opens nothing (archived is unreadable until restored);
     a closed fold runs nothing;
   - the things linked here (`useThings`; for Hide, Link and Manage ticks holders the management listing, bare rows
-    marked "no access"; a kind with no ticks, such as the secrets plugin's file vault, is held by Pi itself: its row
-    offers no Open and no Who may, plain text with the note "Held by Pi itself; nobody opens it");
+    marked "no access"; a row opens only once its kind is known to have ticks; a kind with none, such as the secrets
+    plugin's file vault, is held by Pi itself: its row offers no Open and no Who may, plain text marked "held by Pi",
+    the mark's tooltip and description "Held by Pi itself; nobody opens it");
   - **From above**, a fold: the things coming down from above, the same list's rows whose `from` names a workspace
     above (the management listing's for Hide, Link and Manage ticks holders, so a Hide holder sees an inherited thing
     they aren't let in on), each with where it comes from; **Hidden** folded inside it for Hide holders, with Hide here
@@ -3761,7 +3762,9 @@ and the focus's tab (its key written into the address in place, its face resolve
 - **Actions** (a node's ⋯ menu or right click; a sheet on long press on a phone) show only when the reference has the
   member their tick gives, so nothing is offered and then refused (the table below).
 - **Tabs:** one per target in the grid, keyed by the target only (`w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`;
-  a thing clicked from another workspace than its open tab's, where it comes from above, focuses that tab);
+  a thing clicked or addressed from another workspace than its open tab's, where it comes from above, is that tab: a
+  click focuses it, an address takes it over with its own workspace, face and piece, and a click retargets it when the
+  reader may no longer open the tab's own occurrence);
   its face and the last piece of each face are the tab's state, so a View | Settings switch keeps the tab and restores
   that face's piece. The focused tab's face and piece come from the address (Back and Forward render what the entry
   names), and its stored state follows the address; focusing a tab pushes its face and piece from storage; `openTarget`
@@ -3774,11 +3777,12 @@ and the focus's tab (its key written into the address in place, its face resolve
   split button) is [ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433), planned. A tab's title is its target's
   name, "Not available" (naming nothing, its close label too) while the tab's own admission denies it. Its header has
   **View | Settings**, a View menu when the target has more than one view, and **Open in {app}** where an app draws the
-  target (the page host's own pick for its full page, the nearest app anchored on its path, a thing's path ending where
-  it is linked, never a global app: that page in that app, a push, so Back returns to the tab); on a phone they are the View sheet's "This tab", shown only with something to
-  offer. A new tab opens in the first group. Opening, focusing or closing one tab renders the tab bar and that tab
-  only, never another tab's contents (a tab's content renders again only for its own key, face or piece, and a tab
-  whose group moves in the tree, the other side of its split closed, stays mounted). A
+  target (the page host's own pick, the nearest app anchored on its path, a thing's path ending where it is linked,
+  never a global app: this tab's own address in that app, so the reader lands where they are admitted, a push, so Back
+  returns to the tab); on a phone they are the View sheet's "This tab", shown only with something to offer. A new tab
+  opens in the first group. Opening, focusing or closing one tab renders the tab bar and that tab only, never another
+  tab's contents (a tab's content renders again only for its own key, face or piece, and a tab whose group moves in the
+  tree, the other side of its split closed, stays mounted). A
   workspace's tab opens by the order inside a tab, a thing's by the thing order above (a kind with no view: its
   interface's views, else Settings), a person's or group's its view, a bare row Who may only; no app is ever applied
   inside a tab (apps inside tabs: [ERNDL-1508](https://linear.app/earendil/issue/ERNDL-1508), planned). Super Admin
@@ -3839,7 +3843,7 @@ Super Admin's actions:
 
 | Action | On | Needs | Does |
 |---|---|---|---|
-| Open | anything | let in; a bare row: Manage ticks (its tab shows Who may only) | opens or focuses its tab |
+| Open | anything but a thing whose kind has no ticks (or isn't known yet) | let in; a bare row: Manage ticks (its tab shows Who may only) | opens or focuses its tab; a thing open from another workspace focuses that tab (retargets it where the reader may no longer open it) |
 | Open to the side | anything let in | let in | its tab in the other group ([ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433), planned) |
 | Go to | anything let in | let in | its own address, full page, keeping an open tab's hosted piece; Back returns ([ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433), planned) |
 | New | a workspace | Make (`makes` not empty) | `AddThing`: workspace kinds first, then kinds; what it made opens in its tab |
@@ -3852,7 +3856,7 @@ Super Admin's actions:
 | Move to (a workspace) | a live workspace right below | Link in its parent and at the destination | `MoveDialog`; by drag and drop onto a workspace node through `useWorkspaceDrag` and `useMoveDrop` (desktop; the phone through its sheet), `view` at the top of the tree |
 | Archive | a workspace right below | Link in its parent | `archiveWorkspace({ workspace, archived: true })` on the parent; no confirm |
 | Restore | a row of an Archived fold | Link in the fold's workspace | `archiveWorkspace({ workspace, archived: false })` there |
-| Who may | any thing, the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |
+| Who may | any thing (not one whose kind has no ticks or isn't known yet), the workspace itself | Manage ticks (others let in: read-only; a bare row: Manage ticks only) | `ShareAndTicks` |
 | Invite, Make group | a workspace | Manage people | `Invite`, `makeGroup` |
 | Copy link | anything let in | let in | the tab's address in the home form with Super Admin (`/-/<tab key>…?app=admin.app`: another home default would draw another app; [ERNDL-1433](https://linear.app/earendil/issue/ERNDL-1433), planned) |
 

@@ -360,9 +360,15 @@ export type ThingRowRef = {
 	readonly ws: Reference<typeof Workspace>;
 	readonly row: ThingListRow;
 	readonly onlyHere: boolean;
-	/** Its kind has no ticks: held by Pi itself, nobody opens it (no Open, no Who may). */
-	readonly sealed: boolean;
+	/** Whether its kind has ticks (`unknown` while the kinds load). */
+	readonly ticks: KindTicks;
 };
+
+/**
+ * Whether a thing's kind has ticks: `some`, `none` (held by Pi itself, nobody opens it), or `unknown` while the
+ * installed kinds load. Only a known kind with ticks is opened.
+ */
+export type KindTicks = "some" | "none" | "unknown";
 
 /** A dialog a thing row's action opened. */
 type ThingDialog =
@@ -373,14 +379,17 @@ type ThingDialog =
 /**
  * A thing row's actions: Open (a bare row: for a Manage ticks holder, its Who may), Rename and Delete or Remove from
  * here (linked here; not for a fixed thing), Who may (read only without Manage ticks; a bare row's for its holder);
- * neither Open nor Who may for a kind with no ticks (`sealed`).
+ * Open and Who may only for a known kind with ticks.
  */
-export function useThingActions({ workspace, ws, row, onlyHere, sealed }: ThingRowRef): Actions {
+export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRowRef): Actions & {
+	/** Whether the row opens a tab (its name a button): the same rule as its Open. */
+	readonly opens: boolean;
+} {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const [dialog, setDialog] = useState<ThingDialog | undefined>(undefined);
 	const manages = withTicks(ws, "manageTicks") !== undefined;
-	const opens = !sealed && (row.letIn || manages);
+	const opens = ticks === "some" && (row.letIn || manages);
 	const rename = withTicks(ws, "rename");
 	const link = withTicks(ws, "link");
 	const here = row.from === null;
@@ -403,7 +412,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, sealed }: ThingR
 				: { id: "remove", label: t("remove"), kind: "do", run: opened({ kind: "unlink", expect: "remove" }) },
 		);
 	if (opens) items.push({ id: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
-	return { items, dialog: dialog === undefined ? null : thingDialog(dialog) };
+	return { items, dialog: dialog === undefined ? null : thingDialog(dialog), opens };
 
 	function thingDialog(shown: ThingDialog): ReactNode {
 		const close = () => setDialog((now) => (now === shown ? undefined : now));

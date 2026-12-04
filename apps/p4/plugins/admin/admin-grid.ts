@@ -1,7 +1,7 @@
 // Super Admin's stored grid (target §21, "Super Admin", "The pane grid"): the pane tree and each tab's state (its face,
 // and its last view face with that view's piece), as `useStoredGrid` keeps it per person, device and the path Super
-// Admin is opened on; what the address's focused tab makes of it (`withFocused`); and the grid read back from storage
-// (`parseGrid`, a trust boundary).
+// Admin is opened on; what the address's focused tab makes of it (`withFocused`; one tab per thing, whichever workspace
+// it is seen from: `thingTab`); and the grid read back from storage (`parseGrid`, a trust boundary).
 
 import {
 	activatePane,
@@ -68,9 +68,12 @@ export function withFace(state: TabState, face: TabFace, piece: readonly string[
 
 /**
  * `grid` with the focused tab in it, active in its group, its state the address's (an unresolved face keeps what was
- * stored); `grid` itself when nothing changes, so the stored grid is written only on a change.
+ * stored); `grid` itself when nothing changes, so the stored grid is written only on a change. A thing open in a tab
+ * under another key (seen from another workspace) is that tab, taking the address's key: one thing, one tab.
  */
-export function withFocused(grid: AdminGrid, focused: FocusedTab): AdminGrid {
+export function withFocused(start: AdminGrid, focused: FocusedTab): AdminGrid {
+	const other = start.tabs[focused.key] === undefined ? thingTab(start, focused.key) : undefined;
+	const grid = other === undefined ? start : renamed(start, other, focused.key);
 	const old = grid.tabs[focused.key];
 	const state: TabState =
 		focused.face === undefined ? (old ?? UNRESOLVED) : withFace(old ?? UNRESOLVED, focused.face, focused.piece);
@@ -89,6 +92,32 @@ export function withFocused(grid: AdminGrid, focused: FocusedTab): AdminGrid {
 		samePiece(old.piece, state.piece);
 	if (tree === grid.tree && same) return grid;
 	return { tree, tabs: { ...grid.tabs, [focused.key]: state } };
+}
+
+/** The key another tab of the thing tab `key` names is open under (`undefined`: none, or `key` names no thing). */
+export function thingTab(grid: AdminGrid, key: string): string | undefined {
+	const tab = tabOf(key);
+	if (tab?.kind !== "thing") return undefined;
+	return Object.keys(grid.tabs).find((other) => {
+		const open = tabOf(other);
+		return other !== key && open?.kind === "thing" && open.thing === tab.thing;
+	});
+}
+
+/** `grid` with tab `from` renamed `to`, in its place in the tree, its state kept. */
+function renamed(grid: AdminGrid, from: string, to: string): AdminGrid {
+	const { [from]: state, ...tabs } = grid.tabs;
+	return { tree: renamedPane(grid.tree, from, to), tabs: { ...tabs, [to]: state } };
+}
+
+/** `node` with pane `from` named `to` (in its group's tabs and as its active pane). */
+function renamedPane(node: PaneNode, from: string, to: string): PaneNode {
+	if (node.kind === "split") return { ...node, children: node.children.map((child) => renamedPane(child, from, to)) };
+	return {
+		...node,
+		tabs: node.tabs.map((pane) => (pane === from ? to : pane)),
+		active: node.active === from ? to : node.active,
+	};
 }
 
 /** Whether two pieces hold the same segments, in order. */

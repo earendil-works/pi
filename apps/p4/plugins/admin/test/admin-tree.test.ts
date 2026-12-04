@@ -151,6 +151,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				await press(page, `[data-admin-toggle='${world.coding}']`);
 				await shows(page, `[data-admin-thing='${secret}']`);
 				await shows(page, "[data-admin-bare]");
+				assert.equal(await page.browser.text("[data-admin-bare]"), "no access");
 				await press(page, `[data-admin-toggle='${crew}']`);
 				await shows(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
 			},
@@ -333,28 +334,53 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("offers nothing on a kind with no ticks: Pi's Local key vault, marked no access, its note on hover (desktop)", async () => {
+	it("offers nothing on a kind with no ticks: Pi's Local key vault, marked held by Pi with its reason (desktop)", async () => {
 		// Mario, 2026-12-04: a kind with no ticks (the secrets plugin's file vault, `ticks: {}`) is held by Pi itself.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=admin.app");
-			const vault = `[data-admin-things='${world.pi}'] [data-admin-thing][data-admin-sealed]`;
-			await shows(page, vault);
-			assert.equal(await page.browser.text(vault), "Local key vault");
-			assert.equal(
-				await page.browser.evaluate(`document.querySelector("${vault}").getAttribute("title")`),
-				"Held by Pi itself; nobody opens it",
-			);
-			assert.equal(
+			const mark = `[data-admin-things='${world.pi}'] [data-admin-sealed-mark]`;
+			await shows(page, mark);
+			const row = `document.querySelector("${mark}").parentElement`;
+			// Opus, ERNDL-1274 after-landing review, should 1: a visible mark, its reason its description.
+			assert.deepEqual(
 				await page.browser.evaluate(
-					`document.querySelector("${vault}").parentElement.querySelector("[data-admin-bare]")?.textContent`,
+					`(() => { const mark = ${row}.querySelector("[data-admin-sealed-mark]"); return [${row}.querySelector("[data-admin-thing]").textContent, mark.textContent, mark.getAttribute("aria-description"), ${row}.querySelector("[data-admin-bare]")]; })()`,
 				),
-				"no access",
+				["Local key vault", "held by Pi", "Held by Pi itself; nobody opens it", null],
 			);
 			assert.ok(
-				await page.browser.evaluate(
-					`document.querySelector("${vault}").parentElement.querySelector("[data-admin-more], button") === null`,
-				),
+				await page.browser.evaluate(`${row}.querySelector("[data-admin-more], button") === null`),
 				"the vault's row offers nothing to open",
+			);
+		});
+	});
+
+	it("never offers Open on a row while its kind isn't known yet (desktop)", async () => {
+		// Astra, ERNDL-1274 after-landing review, finding 4: the things answer arriving before the kinds' answer.
+		await adminPage("anna", { viewport: DESKTOP }, async (page) => {
+			// Holds back only the kinds' request, letting the things list arrive first; released once the rows show.
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `const send = WebSocket.prototype.send;
+					WebSocket.prototype.send = function (data) {
+						if (typeof data !== "string" && new TextDecoder().decode(data).includes("things.kinds"))
+							window.releaseKinds = () => send.call(this, data);
+						else send.call(this, data);
+					};`,
+			});
+			await page.open("/?app=admin.app");
+			await page.browser.wait(
+				`window.releaseKinds && [...document.querySelectorAll("[data-admin-thing]")].some((n) => n.textContent === "Local key vault")`,
+			);
+			const clickable = await page.browser.evaluate(
+				`[...document.querySelectorAll("button[data-admin-thing]")].some((n) => n.textContent === "Local key vault")`,
+			);
+			const marked = await page.browser.evaluate(`document.querySelector("[data-admin-sealed-mark]") !== null`);
+			await page.browser.evaluate("window.releaseKinds()");
+			await shows(page, "[data-admin-sealed]");
+			assert.deepEqual(
+				[clickable, marked],
+				[false, false],
+				"Local key vault opens or explains before its kind is known",
 			);
 		});
 	});

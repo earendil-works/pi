@@ -17,6 +17,7 @@ export const messages = defineMessages("admin", {
 		actions: (name: string) => `Actions for ${name}`,
 		bareRow: "no access",
 		sealed: "Held by Pi itself; nobody opens it",
+		sealedMark: "held by Pi",
 		hiddenMark: "hidden",
 		owner: "Owner",
 		fixed: "Part of its workspace",

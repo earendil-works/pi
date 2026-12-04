@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /**
  * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
@@ -215,11 +215,57 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await at(page, `/-/w.${world.family}~settings?app=admin.app`);
 				await press(page, `[data-admin-fold='above.${world.family}']`);
 				await press(page, `[data-admin-things='${world.family}'] [data-admin-thing='${world.recipes}']`);
-				await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=admin.app`);
+				await page.browser.wait(`location.pathname.startsWith("/-/t.")`);
+				assert.equal(
+					await address(page),
+					`/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=admin.app`,
+					"Recipes' open tab focused",
+				);
 				assert.deepEqual(await page.browser.evaluate(TABS), [
 					`t.${world.pi}.${world.recipes}`,
 					`w.${world.family}`,
 				]);
+			});
+		},
+	);
+
+	it(
+		"keeps one tab for a thing when a copied address names it from another workspace (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 after-landing review, finding 3: the address took its own key beside the open tab.
+			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
+				await page.open(`/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=admin.app`);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await page.open(`/-/t.${world.family}.${world.recipes}~v.notes.notes?app=admin.app`);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await page.browser.wait(`${TABS}.length === 1 && ${TABS}[0] === "t.${world.family}.${world.recipes}"`);
+			});
+		},
+	);
+
+	it(
+		"retargets a thing's tab the reader may no longer open to the occurrence clicked (desktop)",
+		{ timeout: CASE_MS },
+		async () => {
+			// Astra, ERNDL-1274 after-landing review, finding 2: the stale denied tab captured the click.
+			await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
+				await page.open(`/-/t.${world.family}.${world.recipes}~v.notes.notes?app=admin.app`);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await writes.takeOut({ kind: "person", person: world.person.leo }, world.family);
+				await shows(page, "[data-admin-not-available]");
+				await press(page, `[data-admin-node='${world.coding}']`);
+				await press(page, `[data-admin-fold='above.${world.coding}']`);
+				await press(page, `[data-admin-things='${world.coding}'] button[data-admin-thing='${world.recipes}']`);
+				await page.browser.wait(`location.pathname.startsWith("/-/t.")`);
+				assert.equal(
+					await address(page),
+					`/-/t.${world.coding}.${world.recipes}~v.notes.notes?app=admin.app`,
+					"the occurrence clicked opened",
+				);
+				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await page.browser.wait(`${TABS}.length === 2 && ${TABS}.includes("t.${world.coding}.${world.recipes}")`);
+				assert.ok(!(await page.browser.evaluate<string[]>(TABS)).includes(`t.${world.family}.${world.recipes}`));
 			});
 		},
 	);

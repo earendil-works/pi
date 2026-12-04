@@ -18,7 +18,7 @@
 // a phone drags nothing, its sheet has Move to. The rows are a stand-in built from Elanor's buttons: Elanor's file tree
 // takes the whole tree as data, which per-node holds can't give.
 
-import { Button, Chip, IconButton, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Chip, IconButton, Stack, Text, Tooltip } from "@earendil-works/elanor-react";
 import {
 	type ArchivedRow,
 	type ChildRow,
@@ -60,7 +60,13 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import styles from "./admin.module.css";
-import { useArchivedActions, useThingActions, useWorkspaceActions, WithActions } from "./admin-actions.tsx";
+import {
+	type KindTicks,
+	useArchivedActions,
+	useThingActions,
+	useWorkspaceActions,
+	WithActions,
+} from "./admin-actions.tsx";
 import { AdminDrag, useAdmin, useAdminDrag, useAdminMark } from "./admin-context.ts";
 import { type AdminPiece, keyText } from "./admin-route.ts";
 import { messages } from "./messages.ts";
@@ -619,16 +625,19 @@ function ThingRows({
 	// The installed kinds (one object for the page): a kind with no ticks is held by Pi itself, nobody opens it.
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	if (split === undefined) return null;
-	const sealed = ({ row }: ShownThing) => kinds?.[row.kind]?.ticks.length === 0;
+	const ticksOf = ({ row }: ShownThing): KindTicks => {
+		const kind = kinds?.[row.kind];
+		return kind === undefined ? "unknown" : kind.ticks.length === 0 ? "none" : "some";
+	};
 	return (
 		<Stack align="stretch" data-admin-things={id}>
 			{split.here.map((shown) => (
-				<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} sealed={sealed(shown)} />
+				<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
 			))}
 			{split.above.length === 0 ? null : (
 				<Fold label="fromAbove" marker={`above.${id}`} reveal={focusedAbove}>
 					{split.above.map((shown) => (
-						<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} sealed={sealed(shown)} />
+						<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
 					))}
 				</Fold>
 			)}
@@ -638,31 +647,30 @@ function ThingRows({
 
 /**
  * A thing row: its lock when fixed, its name (opening its tab when the reader is let in, or a bare row's Who may for a
- * Manage ticks holder; a kind with no ticks, `sealed`, opens nothing and says so), its marks (no access, hidden), where
- * it comes from, and its actions.
+ * Manage ticks holder; only a known kind with ticks opens), its marks (no access; held by Pi for a kind with no ticks;
+ * hidden), where it comes from, and its actions.
  */
 function ThingNode({
 	workspace,
 	ws,
 	shown,
-	sealed,
+	ticks,
 }: {
 	readonly workspace: string;
 	readonly ws: Reference<typeof Workspace>;
 	readonly shown: ShownThing;
-	readonly sealed: boolean;
+	readonly ticks: KindTicks;
 }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const { row } = shown;
-	const actions = useThingActions({ workspace, ws, row, onlyHere: shown.onlyHere, sealed });
-	const opens = !sealed && (row.letIn || withTicks(ws, "manageTicks") !== undefined);
+	const actions = useThingActions({ workspace, ws, row, onlyHere: shown.onlyHere, ticks });
 	const focused = useAdminMark((marks) => marks.focused === `t.${workspace}.${row.id}`);
 	return (
 		<>
 			<WithActions name={row.name} items={actions.items} narrow={admin.narrow}>
 				{row.fixed ? <LockIcon aria-label={t("fixed")} data-admin-lock="" role="img" /> : null}
-				{opens ? (
+				{actions.opens ? (
 					<Button
 						{...rowButton(admin.narrow)}
 						data-admin-focused={focused ? "" : undefined}
@@ -677,19 +685,42 @@ function ThingNode({
 				) : (
 					<Text
 						className={styles.name}
-						data-admin-sealed={sealed ? "" : undefined}
+						data-admin-sealed={ticks === "none" ? "" : undefined}
 						data-admin-thing={row.id}
-						title={sealed ? t("sealed") : undefined}
 					>
 						{row.name}
 					</Text>
 				)}
-				{row.letIn ? null : <Mark data="bare" text={t("bareRow")} />}
+				{ticks === "none" ? <SealedMark /> : row.letIn ? null : <Mark data="bare" text={t("bareRow")} />}
 				{row.hidden ? <Mark data="hidden" text={t("hiddenMark")} /> : null}
 				{row.from === null ? null : <FromLabel from={row.from} />}
 			</WithActions>
 			{actions.dialog}
 		</>
+	);
+}
+
+/**
+ * A kind with no ticks' mark: "held by Pi", visible on every screen, its reason ("nobody opens it") its description
+ * and its tooltip.
+ */
+function SealedMark() {
+	const { t } = useMessages(messages);
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<Chip.Root aria-description={t("sealed")} data-admin-sealed-mark="" density="compact" variant="soft" />
+				}
+			>
+				<Chip.Label>{t("sealedMark")}</Chip.Label>
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup>{t("sealed")}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }
 
