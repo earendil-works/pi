@@ -22,6 +22,7 @@ export const messages = defineMessages("chrome", {
 		thisTab: "This tab",
 		thisWorkspace: "This workspace",
 		useAsHome: "Use as home for everyone",
+		piSettings: "Pi settings",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
 		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",

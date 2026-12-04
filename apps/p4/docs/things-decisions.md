@@ -1935,6 +1935,13 @@ builds it.
      draws there), the same on the phone's places sheet; a reader present only below gets none. Why: on a fresh Pi, with
      no app to reach yet, the switcher offered an owner only Home and no way to Pi. Rejected: a "Workspaces" group with
      Pi's children (the switcher lists apps).
+     207 addendum ([ERNDL-1507](https://linear.app/earendil/issue/ERNDL-1507), Mario, 2026-12-03): an anchored app
+     reaching exactly one workspace of its root kind is one entry under Apps, named by the app, opening that workspace;
+     with two or more it keeps its group, an entry per workspace by name. Apps lists those on the current path first,
+     then the global apps, then the rest. Why: a fresh Pi's coding app read twice, a group "Coding" holding "Coding".
+     Rejected: always grouping by app and naming the places only when there are several (one-entry groups stay). And
+     the Pi entry above becomes "Pi settings" at the menu's bottom, beside "Use as home for everyone", opening Pi's
+     Settings face: right under Home, "Pi" read as a second home; the Settings face is what the name says.
 
 ## The people pages (ERNDL-1273, 2026-12-03)
 
