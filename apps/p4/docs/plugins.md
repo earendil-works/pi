@@ -311,7 +311,7 @@ Under `apps/p4/plugins/`, at origin/main.
 - **sign-in**: `mine.ts:11-41` (a person's own list), `providers.ts:15-44` (registry-driven routes),
   `sign-ins.ts:121-143` (a timed job off a live query).
 - **backup**: `store.ts:276-295` (field-by-field comparison), `server.ts:78-115` (the session from the admission),
-  `targets.ts:60-102` (an extension registry with a schema per type).
+  `targets.ts:43-69`, `:81-96` (an extension registry with a schema per type, checked at every open).
 - **providers**: `model-provider-account.ts:57-71` (a `WeakMap` module cache).
 
 ## 11. Don't copy

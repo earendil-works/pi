@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the coding app's rules (ERNDL-1275, 1277, 1278): the
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the coding app's rules (ERNDL-1275, 1277, 1278): the
 // project's fixed Defaults from its make input and the nearest defaults, the machine rule at its make, the main area by
 // focus (a thing with no view its Settings face), the first-login condition, the rail's levels and sessions and their
 // orders, inert rows as text, a level on the path opened and then kept, the rows' full-path address with the app kept,

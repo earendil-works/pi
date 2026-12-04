@@ -7,7 +7,7 @@
 // a safe one cut off run again, an unsafe one `interrupted`), also while it waits on a parked nested call, which holds
 // its invocation; a computing script blocks no other conversation, Stop ends it at once, `timeout_ms` at its deadline,
 // the heap cap with an out-of-memory error; a changed heap cap ends an interrupted script ("the sandbox changed"); the
-// sandbox and the harness are collected after close. Tutorial chapter 02 runs through code mode on the notes plugin's
+// sandbox and the harness are collected after close. The notes tools run through code mode on the notes plugin's
 // real part (`kindServer`: real references, held as the session's worker) installed as the harness installs it.
 
 import assert from "node:assert/strict";
@@ -645,7 +645,7 @@ describe("closing", () => {
 	});
 });
 
-describe("tutorial chapter 02 through code mode", () => {
+describe("the notes tools through code mode", () => {
 	// The notes plugin's real part, given the agent's real references (held as the session's worker), installed as the
 	// harness installs a kind's part, in Durable with code mode; the end-to-end walk on a test server is ERNDL-1250's.
 	const ROOT = fileURLToPath(new URL("../../notes/", import.meta.url));

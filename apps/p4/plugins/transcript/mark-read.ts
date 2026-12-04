@@ -1,4 +1,4 @@
-// Marking a session read from what a view shows (target §20's frame, tutorial ch12): the reader's `ReadAt` set to the
+// Marking a session read from what a view shows (target §20's frame): the reader's `ReadAt` set to the
 // newest answer shown. The mark only rises: a lower value (another device read further) is refused with the message
 // key `markBelow`, which is done, not a failure.
 

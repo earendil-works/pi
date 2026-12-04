@@ -1,6 +1,6 @@
 // The facet's setup-scoped collector (`collect.ts`, target §19): several helper calls in one setup make one
 // contribution per registry, every call's entries in it; the collector keeps nothing of a setup once its host is gone
-// (testing.md rule 7: its cache is a `WeakMap` by setup); the registries compose the arrays by key, a key taken twice
+// (testing.md rule 8: its cache is a `WeakMap` by setup); the registries compose the arrays by key, a key taken twice
 // reported (by another plugin or the same setup) and the first kept; a workspace kind is served once.
 
 import assert from "node:assert/strict";

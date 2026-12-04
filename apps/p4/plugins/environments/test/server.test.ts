@@ -1,5 +1,5 @@
 // The environments plugin on the server (`kindServer`: its server facet beside the things plugin's, and a second
-// machine kind's plugin, `test.box`), target §3 (`one`), §7, tutorial chapter 9: This device is made in Pi at the first
+// machine kind's plugin, `test.box`), target §3 (`one`), §7: This device is made in Pi at the first
 // start, found again after a restart and fixed there: its last link can't be removed (`OneThing`); its status is
 // `ready` while its plugin serves it; who gets what (a person present and the owner Use, the agents Work, a share's
 // guest nothing); `@make:environments.machine` offers every machine kind people may make, never This device;

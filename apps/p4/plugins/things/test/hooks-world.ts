@@ -7,7 +7,7 @@
 // one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading on the page for as
 // long as the test needs, with no timing of its own. With `scheduleLongTimers` the page's long
 // timers (10 s and more: a lingering reference's release) wait for the test to fire them. The hooks are logic, so the
-// world runs at one look (DESKTOP, light) unless a case names another (testing.md, "Every case").
+// world runs at one look (DESKTOP, light) unless a case names another (testing.md, "UI tests").
 
 import assert from "node:assert/strict";
 import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";

@@ -15,7 +15,7 @@
 //   processor (pi-images on the worker's thread: a 3000x2000 and a 4000x3000 PNG, each read at its peak and settled
 //   after it, then five 4000x3000 PNGs 35 s apart, two in a quick run, settled after the last; the PNGs made before).
 //   Each worker's USS is sampled every 250 ms once its fleet's workers all started, until its run ends, and read
-//   settled by p3's memory test's rule (`support/memory.ts`): the memory test of performance.md (p3's old base,
+//   settled by p3's memory test's rule (`support/memory.ts`): the old base's memory test (p3's old base,
 //   `753bc0bb2:apps/p3/old/test/release/memory.test.ts`), ported: its idle, answer and burst rows, and the settled
 //   rows after the images, carry the 55 MiB budget in a release run (`--release`; the images' peaks carry none: the
 //   budget is for settled memory), and such a run exits non-zero when a worker passed it
@@ -236,7 +236,7 @@ async function workers(): Promise<void> {
 		const fleet = await Fleet.start(P4, join(root, "lazy"), HBENCH, env, WORKERS);
 		await fleet.run(() => memoryTest(fleet));
 		await processorAlone();
-		// p3's old base, as performance.md records its memory test (4 workers, with the coding tools, a subagent tool, two
+		// p3's old base, as its memory test recorded it (4 workers, with the coding tools, a subagent tool, two
 		// providers and telemetry; not rerunnable on today's p3): printed beside the rows, not a metric.
 		console.log(
 			"p3's old base, recorded: idle 17.9, after the answer 28.6, burst peak 41.4, after the burst 33.8 MiB",

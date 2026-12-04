@@ -1,4 +1,4 @@
-// The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: the start reads the earliest
+// The plans of the sign-in plugin's reads (testing.md rule 6), as SQLite runs them: the start reads the earliest
 // sign-in by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one read, a search
 // of the key; `rows.ofPersonByLastUse` searches `by_person_last_used` (backwards: the latest used first),
 // `rows.ofIdentity` `by_identity`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes

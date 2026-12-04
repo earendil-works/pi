@@ -1,5 +1,5 @@
-// The walk's worker facet: the provider kind's part (a faux provider per provider thing, scripted with chapter 02's
-// turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the `walk_wait`
+// The walk's worker facet: the provider kind's part (a faux provider per provider thing, scripted with the notes
+// tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the `walk_wait`
 // tool, and `Walk`, through which the test sends to the main conversation.
 
 import { allow, constant, defineFacet, deny, obj, until } from "@earendil-works/p4/v1";
@@ -17,7 +17,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 
-/** Chapter 02's script for notebook `notebook`, waiting at the gate between its two writes. */
+/** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */
 const script = (notebook: string) =>
 	[
 		`await tools.notes_write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Eggs" } });`,

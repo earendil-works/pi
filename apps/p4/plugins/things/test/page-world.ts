@@ -392,7 +392,7 @@ export const LOOKS: readonly Look[] = [
 ];
 
 /**
- * The test matrix of a component (testing.md, "Every case"): `check` on a world of its own for each role (owner,
+ * The test matrix of a component (testing.md, "UI tests"): `check` on a world of its own for each role (owner,
  * member, guest) at each width, light and dark, one `it` each; every case ends with a screenshot (`SHOTS`) and with
  * nothing logged as an error by the page or reported by the server.
  */

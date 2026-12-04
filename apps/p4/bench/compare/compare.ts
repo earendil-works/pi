@@ -1,5 +1,5 @@
 // `npm run bench:compare` (ERNDL-1288): p4's benches run A/B, a base against this checkout, alternating in the same run
-// on the same machine (`performance.md`, "How to measure"), and judged metric by metric through the rounds' pairs
+// on the same machine (`testing.md`, "Benches"), and judged metric by metric through the rounds' pairs
 // (`verdict.ts`).
 //
 //   npm run bench:compare -- [--base <ref or directory> | --against p3] [--head <directory>] [--quick] [--prepare]

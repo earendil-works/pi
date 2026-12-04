@@ -1,7 +1,7 @@
 // `checkValue` (`src/api/v1/check-value.ts`, in `/v1` and again in `/v1/server`): a value checked against a schema at
 // a plugin's own trust boundary answers `undefined` when it has the schema's shape, else its first error with the JSON
 // Pointer path (`/` for the root); a schema's compiled validator is kept while the schema lives and goes with it
-// (testing.md rule 7). On the page, a web facet's `checkValue` of `/v1` (the packages probe,
+// (testing.md rule 8). On the page, a web facet's `checkValue` of `/v1` (the packages probe,
 // `test/plugins/packages-probe/`) passes a good value and refuses a bad one with its path: once, at the desktop's width
 // in light, as it draws nothing of its own; skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

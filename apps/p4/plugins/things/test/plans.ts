@@ -1,4 +1,4 @@
-// The plan check's tools (testing.md rule 5), shared by the plugins' plans tests: a SQLite database in memory that
+// The plan check's tools (testing.md rule 6), shared by the plugins' plans tests: a SQLite database in memory that
 // records the reads of the stores it is asked about, and the plans SQLite makes of them.
 
 import assert from "node:assert/strict";

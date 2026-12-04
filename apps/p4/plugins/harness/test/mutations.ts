@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
 // code mode's (ERNDL-1252) and a kind's hooks' (ERNDL-1360).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts

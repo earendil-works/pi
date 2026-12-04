@@ -9,9 +9,9 @@
 // - an apply after the worker plugin's script changed (`version.ts` rewritten, then 1 s for the server's watcher to
 //   mark it): it ships to all 20; checked: the workers step lists each of the 20 sessions reloaded with no plugin
 //   failed, and every held object then shows the new version; 20 rounds (10 quick), the first apart as the cold run (on
-//   p4 it also records the bases, `performance.md`);
+//   p4 it also records the bases, `testing.md`, "Performance");
 // - an apply with nothing changed right after each, the 20 workers running (checked: no step stopped, nothing failed);
-// - memory before the rollouts and after them: the server's USS and each worker's, read settled (`performance.md`; the
+// - memory before the rollouts and after them: the server's USS and each worker's, read settled (`testing.md`, "Performance"; the
 //   server after a full garbage collection, through the bench's `gc` plugin, with its V8 heap and external memory right
 //   after it), each worker's with the budget's 55 MiB, so a rollout's growth shows.
 // Every number is a metric of the result format (`support/result.ts`); quick runs (`P4_BENCH_QUICK=1`) measure 10

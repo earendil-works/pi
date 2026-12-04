@@ -1,4 +1,4 @@
-// A harness on a test worker (testing.md, "A plugin's tests"): a host at session `s1`'s address with the worker's
+// A harness on a test worker (testing.md, "What runs where: the tiers"): a host at session `s1`'s address with the worker's
 // principal, on a SQLite store in a file of its own, loaded as a session's worker loads its plugins: a stand-in of the
 // base's worker facet (`WorkerRuntime` with a real image processor, `WorkerBusy`), the things plugin's and the harness
 // plugin's worker facets (imported as modules, as the things plugin's own test host loads its facets), a fixture that

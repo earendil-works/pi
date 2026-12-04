@@ -113,7 +113,11 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	{
 		name: "the recipe's mark that only rises",
 		code: () => {
-			const body = cut("recipes.md", "action.run((ctx) =>", ");", "export const SeenAt");
+			// The recipe's `useMarkSeen` returns this call, indented two levels inside it.
+			const body = cut("recipes.md", "action.run((ctx) =>", "    );", "export const SeenAt")
+				.split("\n")
+				.map((line) => line.slice(4))
+				.join("\n");
 			return `const mark = (workspace, tally, shown, SeenAt) => {\n${body}\n}`;
 		},
 		call: "(session, value) => mark(session, session, value, ReadAt)",

@@ -1,4 +1,4 @@
-// The reference model (testing.md: the differential test's other side): the rules of the access model, deliberately
+// The reference model (the differential test's other side): the rules of the access model, deliberately
 // dumb. It reads the store's whole SQLite file for every question, through a connection of its own, and walks from the
 // root with arrays and filters: no memory, no sharing, no index, no code of the plugin (it makes its own key texts).
 // The differential test compares the things plugin's answers with it. Every kind runs at version 1 there. An archived

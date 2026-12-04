@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the tools plugin's rules ([ERNDL-1268 Coding
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules ([ERNDL-1268 Coding
 // Tools](https://linear.app/earendil/issue/ERNDL-1268)): the coding tools kind's declaration and its harness part.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts

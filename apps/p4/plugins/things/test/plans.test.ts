@@ -1,4 +1,4 @@
-// The plans of the things store's named queries (testing.md rule 5), as SQLite runs them: each read (its first page and
+// The plans of the things store's named queries (testing.md rule 6), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
 // a guest's redemption, a workspace's removal) search an index too. No table of the store is read whole (what is due

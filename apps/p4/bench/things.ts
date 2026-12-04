@@ -1,4 +1,4 @@
-// The things layer's numbers (ERNDL-1244, performance.md "A kind's numbers" and the access index) at main's scenario
+// The things layer's numbers (ERNDL-1244, testing.md, "Performance" and the access index) at main's scenario
 // S2: Pi > Org > 5 teams > 20 projects > 2,000 sessions; 30 things in Pi, 3 per team, 2 per project, 3 per session; 50
 // persons, 10 groups, two put into each team; each session's agent put into it. 100 sessions' agents hold every board
 // their session gives them, 30 persons 15 each, every hold over an in-memory link from a client host of its own, as a
@@ -29,7 +29,7 @@
 // with 400 sessions below archived and restored with 100 `Workspace` holders below, `Things.archivedOf` over the 2,000
 // sessions, the own answer per call at each depth, a workspace kind installed and removed with those 100 holders
 // offered it.
-// Every number is recorded in the result format (`support/result.ts`, performance.md "A bench and the result format"):
+// Every number is recorded in the result format (`support/result.ts`, testing.md, "Benches"):
 // a run's samples (a measure repeated within a run) and each run's single readings make a metric's samples; counted
 // work comes from the one recorded run. Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`):
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/things.ts [--app p3]

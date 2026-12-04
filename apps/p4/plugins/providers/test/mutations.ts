@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the providers plugin's rules, the harness's
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the providers plugin's rules, the harness's
 // interface-wide parts and readiness, and the things layer's `model` requirement. Run by hand (through `heavy.sh
 // test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/providers/test/mutations.ts [--rule=<rule>...]

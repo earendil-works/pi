@@ -1,4 +1,4 @@
-// The providers plugin reloaded while used (testing.md rule 4): a refresh in flight across the reload, ending only after
+// The providers plugin reloaded while used (testing.md rule 5): a refresh in flight across the reload, ending only after
 // the old store object is gone, has its rotated refresh token written by the next one (never lost), and the next request uses
 // it without refreshing again; a sign-in running across the reload goes with it and a new one runs; a session's
 // model list held across the reload comes back complete with the same providers. The worker side across a reload of a

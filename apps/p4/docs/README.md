@@ -19,20 +19,20 @@ needs it. Paths are under `apps/p4/` unless they start with `packages/`.
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md`, `process.md`, `names.md` | ?k | this map; how an item goes from its Linear issue to main; one name per thing |
-| `plugins.md` | ?k | a plugin and its kinds: files, `defineThing`, the store, hooks, messages, the shared rules |
-| `testing.md` | ?k | test tiers and rules, the memory budget, performance, benches |
-| `things.md` | ?k | the things layer: the store's writes, makes, the World, admission, the page host |
-| `base.md` | ?k | the server, workers, runner, the command, apply and restart, the API, the test harness |
-| `harness.md` | ?k | the agent in a session's worker: parts, tools, prompt, hooks, code mode, models |
-| `sessions.md` | ?k | sessions and the transcript: the agent thing, entries, the composer, read marks |
-| `page.md` | ?k | the web facet: holds, the first wave, lists, history, sheets, addresses; Elanor and Max's design specs ("The look") |
-| `apps.md` | ?k | apps: `appView`, the frame, pieces and settings, the switcher, Super Admin |
-| `recipes.md` | ?k | task-first code, type-checked and run; read only the headings of your steps |
-| `reference/target-api.md` | 98k | the decided design; read only the sections named below. "(ERNDL-…, planned)" marks what is not built yet |
+| `README.md`, `process.md`, `names.md` | 6.0k | this map; how an item goes from its Linear issue to main; one name per thing |
+| `plugins.md` | 5.0k | a plugin and its kinds: files, `defineThing`, the store, hooks, messages, the shared rules |
+| `testing.md` | 5.2k | test tiers and rules, the memory budget, performance, benches |
+| `things.md` | 4.4k | the things layer: the store's writes, makes, the World, admission, the page host |
+| `base.md` | 4.3k | the server, workers, runner, the command, apply and restart, the API, the test harness |
+| `harness.md` | 4.2k | the agent in a session's worker: parts, tools, prompt, hooks, code mode, models |
+| `sessions.md` | 4.3k | sessions and the transcript: the agent thing, entries, the composer, read marks |
+| `page.md` | 4.6k | the web facet: holds, the first wave, lists, history, sheets, addresses; Elanor and Max's design specs ("The look") |
+| `apps.md` | 3.4k | apps: `appView`, the frame, pieces and settings, the switcher, Super Admin |
+| `recipes.md` | 25k | task-first code, type-checked and run; read only the headings of your steps |
+| `reference/target-api.md` | 94k | the decided design; read only the sections named below. "(ERNDL-…, planned)" marks what is not built yet |
 | `reference/things-decisions.md` | 52k | why the things layer is as it is; read an item by number when a doc cites it |
 
-**Core** (every task): `README.md`, `process.md`, `names.md`, `plugins.md`, `testing.md`, about ?k.
+**Core** (every task): `README.md`, `process.md`, `names.md`, `plugins.md`, `testing.md`, about 16k.
 
 ## Tasks
 
@@ -41,7 +41,7 @@ Chord and Durable parts, and what to skip. Source ranges are judged good code; a
 what is not.
 
 ### A kind: a thing with a store, ticks, a view and tools
-- **Docs:** core, `page.md` (its view), `harness.md` (its tools); about ?k.
+- **Docs:** core, `page.md` (its view), `harness.md` (its tools); about 25k.
 - **target-api:** §3, §4, §24; §14 for lists; §23 for stored data.
 - **Source:** `plugins/notes/` whole (the model plugin): `contract.ts:60-97`, `store.ts:34-145`,
   `server.ts:31-163`, `worker.ts:27-134`, `notes-view.tsx:24-151`, `notes-settings.tsx`, `messages.ts`, `test/`. The
@@ -50,7 +50,7 @@ what is not.
 - **Skip:** `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
 
 ### An interface, or a kind implementing one
-- **Docs:** as for a kind; about ?k.
+- **Docs:** as for a kind; about 25k.
 - **target-api:** §7.
 - **Source:** `plugins/environments/` (`contract.ts`, `contract.server.ts`, `machines.ts`); the smallest implementing
   kind: `src/api/v1/test-model-provider.ts` with `src/api/v1/faux-model-provider/`.
@@ -58,14 +58,14 @@ what is not.
 - **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)
-- **Docs:** core, `page.md` for its look; about ?k.
+- **Docs:** core, `page.md` for its look; about 21k.
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
 - **Source:** `plugins/coding/contract.ts:17-49`, `plugins/coding/coding-kind.ts:11-17`,
   `plugins/coding/project.ts:30-66`, `plugins/sessions/session.ts:15-42`.
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### A harness part: tools, prompt sections, hooks
-- **Docs:** core, `harness.md`; about ?k.
+- **Docs:** core, `harness.md`; about 20k.
 - **target-api:** §6 with "Code mode".
 - **Source:** `plugins/notes/worker.ts:27-134`, `plugins/tools/worker.ts`, `plugins/harness/compose.ts:12-65`,
   `plugins/harness/again-when.ts:12-37`, `plugins/harness/installed-tool.ts:22-41`.
@@ -73,7 +73,7 @@ what is not.
 - **Skip:** `page.md`, `apps.md`, `things.md`, `base.md`.
 
 ### Sessions and the transcript
-- **Docs:** core, `sessions.md`, `harness.md`; `page.md` for page work; about ?k.
+- **Docs:** core, `sessions.md`, `harness.md`; `page.md` for page work; about 25k, 29k with `page.md`.
 - **target-api:** §9.
 - **Source:** `plugins/sessions/agent-thing.ts:16-46`, `store.ts:66-418` (the report fence), `start-pass.ts:48-116`,
   `facts.ts:83-161`; `plugins/transcript/contract.ts:76-93`, `worker.ts:34-109`, `rows.ts`, `live-store.ts:66-146`.
@@ -81,7 +81,7 @@ what is not.
 - **Skip:** `things.md`, `apps.md`, `base.md`.
 
 ### A view or other page UI
-- **Docs:** core, `page.md`; about ?k.
+- **Docs:** core, `page.md`; about 21k.
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx:24-151`, `plugins/things/thing-page.ts:151-350`,
   `src/api/v1/held.ts:46-96`, `plugins/things/lists-page.ts`, `plugins/things/contract.web.ts:214-258` (`useAction`,
@@ -90,7 +90,7 @@ what is not.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### An app
-- **Docs:** core, `page.md`, `apps.md`; about ?k.
+- **Docs:** core, `page.md`, `apps.md`; about 24k.
 - **target-api:** §20, §21.
 - **Source:** `plugins/admin/web.tsx:11-20` (global), `plugins/coding/web.tsx:16-30` (anchored),
   `plugins/coding/coding-app.tsx:36-80`, `app-frame.tsx:21-94`, `app-route.ts`, `settings-screen.tsx:50-131`;
@@ -98,14 +98,14 @@ what is not.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
-- **Docs:** core, `recipes.md` by heading; about ?k.
+- **Docs:** core, `recipes.md` by heading; about 16k plus the recipes you need.
 - **target-api:** §8 "`makes` and `make`", §10, §11, §9 for sessions.
 - **Source:** `makeThing`, `makeWorkspace` in `src/api/v1/server.ts`; a once-per-Pi seed:
   `plugins/coding/starter.ts:34-85`; tests: `testServer` in `src/api/v1/testing.ts:257-444`.
 - **Skip:** `things.md`, `base.md`, `page.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the things layer
-- **Docs:** core, `things.md`; `page.md` for the page side; about ?k.
+- **Docs:** core, `things.md`; `page.md` for the page side; about 20k, 25k with `page.md`.
 - **target-api:** the section of the part in question: §3, §7, §8, §10, §11, §14, §22.
 - **Source:** `things.md` maps each part to its files. Start at the write path `plugins/things/store.ts:293-346`, then
   `checks.ts`, `access-rules.ts`, `world.ts`; test helpers `test/kind-server.ts`, `test/plans.ts`, `test/page-world.ts`.
@@ -113,7 +113,7 @@ what is not.
 - **Skip:** `harness.md`, `sessions.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the base (`src/`, the API, the runner, the test harness)
-- **Docs:** core, `base.md`; about ?k.
+- **Docs:** core, `base.md`; about 20k.
 - **target-api:** §2 (entry points), §19 (registries).
 - **Source:** `base.md` maps each part to its files. Start at `src/server.ts:276-626`, `src/worker.ts`, `src/app.ts`,
   `src/api/v1/{index,server,worker,web,testing}.ts` (pinned by `test/entry-points.test.ts`), `test/until.ts`,

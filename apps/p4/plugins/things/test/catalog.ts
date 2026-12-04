@@ -1,4 +1,4 @@
-// A kind's messages check (testing.md, "A kind's tests": every kind's `messages.test.ts`): every key of a plugin's own
+// A kind's messages check (testing.md, "What runs where: the tiers": every kind's `messages.test.ts`): every key of a plugin's own
 // catalog has a text, and a second catalog of the same keys renders in its place.
 
 import assert from "node:assert/strict";

@@ -4,8 +4,7 @@
 //   results, a tool that parks until stopped, one that marks a call): idle with code mode installed and unused; each
 //   worker's first script (it compiles the wasm and starts the first thread), send to its first call and send to
 //   settled; later scripts, send to settled (a failed script fails the bench, it is never timed); settled after 1, 10,
-//   50 and 100 scripts (measured once at 29 to 41 MiB against 20 idle, moving with no trend: performance.md, "Code
-//   mode"); one and three scripts computing at once, and one and three waiting on a parked nested call, each settled
+//   50 and 100 scripts (measured once at 29 to 41 MiB against 20 idle, moving with no trend); one and three scripts computing at once, and one and three waiting on a parked nested call, each settled
 //   while they run (a worker thread with its VM each: no parking); another conversation's answer while three scripts
 //   compute, against one while none does; settled once they ended.
 // - In this process, Durable with code mode (`plugins/harness/codemode.ts`) on SQLite: a script that made 10 or 100

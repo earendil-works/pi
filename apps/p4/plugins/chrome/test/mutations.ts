@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the chrome's rules and the parts it brings with it (the
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the chrome's rules and the parts it brings with it (the
 // sign-in plugin's `MySignIns` and sign-out route, the page's holds, `signOut`, `testServer`'s `leaveOut`, the hosted
 // view's mark). Run by
 // hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:

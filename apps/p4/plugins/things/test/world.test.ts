@@ -1,4 +1,4 @@
-// The World's access against the reference model (testing.md: the differential test, main's randomized proof ported
+// The World's access against the reference model (the differential test, main's randomized proof ported
 // from the access index): random trees (plain workspaces and leaves), things (some of a `nearest` kind), persons (the
 // machine's owner among them), groups (some outside), agents and sources, written through `ThingsStore`; watchers
 // holding `Gives`; then random writes, renames, archives and restores among them. After every write the dumb reference
@@ -1330,7 +1330,7 @@ describe("the meaning rules, live (Astra's round 1)", () => {
 		assert.deepEqual(g.calls, [["read"], [], ["read"], [], ["read"]]);
 	});
 
-	it("a tick given by name reaches a person present only through the Guests group (tutorial ch. 7's Kim)", async (t) => {
+	it("a tick given by name reaches a person present only through the Guests group", async (t) => {
 		const { store, team, row, kim, party, hold, reference, by } = await guests(t);
 		await store.putParty({ workspace: team, party, source: by }, context);
 		const g = await hold(`person:${kim}`);

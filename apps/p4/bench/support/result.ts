@@ -46,7 +46,7 @@ export type Metric = {
 	/** The first (cold) run, measured apart from the others. */
 	readonly cold?: number;
 	readonly threshold: Threshold;
-	/** A ceiling no value of the head may pass, whatever the base measured (a worker's 55 MiB, `performance.md`). */
+	/** A ceiling no value of the head may pass, whatever the base measured (a worker's 55 MiB, `testing.md`, "Performance"). */
 	readonly budget?: number;
 };
 

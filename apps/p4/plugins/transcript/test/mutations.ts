@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): images as
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): images as
 // references, the rows' identity cache, the live slices notified per key once per frame, the
 // open block's lex, the DOM bound, anchoring by hand, the kept heights' bound, a row leaving the DOM unobserved,
 // following only the reader's input, and rows memoized.

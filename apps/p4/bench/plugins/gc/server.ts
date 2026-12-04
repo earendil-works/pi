@@ -3,7 +3,7 @@
 // its settled USS, and answers what the V8 heap and its external memory hold then (`heapUsed`, `external`, bytes).
 // Without it the reading depended on whether V8's memory reducer had run: the same server after the runner's rollouts
 // read about 65 or about 95 MiB from run to run, the 30 MiB its V8 heap held (heapTotal 22 or 51 MiB) until a
-// collection, and an idle minute more did not shrink it (`performance.md`, "Readings").
+// collection, and an idle minute more did not shrink it (`testing.md`, "Benches").
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";

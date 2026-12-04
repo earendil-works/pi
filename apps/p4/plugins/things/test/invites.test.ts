@@ -400,7 +400,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 	});
 });
 
-describe("a reload while held (testing.md rule 4)", () => {
+describe("a reload while held (testing.md rule 5)", () => {
 	it("the things plugin reloaded under a held `Workspace`: `setTick`, `invite`, an older link work", async () => {
 		const { ws, anna } = await family();
 		await give(ws, anna.party, ["manageTicks"]);

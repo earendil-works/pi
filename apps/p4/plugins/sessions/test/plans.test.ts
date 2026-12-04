@@ -1,4 +1,4 @@
-// The plans of the agent thing's store's reads (testing.md rule 5; ERNDL-1250 test 19), as SQLite runs them: each named
+// The plans of the agent thing's store's reads (testing.md rule 6; ERNDL-1250 test 19), as SQLite runs them: each named
 // query searches its index or the key (first page and the page after a bookmark), `agents.all` walks the key in its
 // order (the facts' start pass), none sorts in a temporary B-tree; the report reads A's row by `by_session` and the
 // rows it names by key.

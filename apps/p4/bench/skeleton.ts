@@ -10,7 +10,7 @@
 // - an apply with nothing changed with the workers running (the owner's `apply` over the data directory's socket until
 //   its answer; one that is not a rollout to every host ends the bench): the first also records the bases (the page's
 //   build and the base scans) and is the cold run, the next build nothing;
-// - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`performance.md`; the
+// - memory: USS of the server and of each idle worker (the budget's 55 MiB), each read settled (`testing.md`, "Performance"; the
 //   server after a full garbage collection, through the bench's `gc` plugin), and the server's V8 heap and external
 //   memory right after that collection.
 // Times are medians of 20 runs (10 quick) with min and max, the first (cold) run apart. Every number is a metric of the

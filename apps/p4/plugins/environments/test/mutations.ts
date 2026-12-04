@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the environments plugin's rules ([ERNDL-1261 p4:
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the environments plugin's rules ([ERNDL-1261 p4:
 // environments reimplemented](https://linear.app/earendil/issue/ERNDL-1261)): the machine interface and This device,
 // the machine rule, the machine picker's projection, the worker's environments and part, and `Location`'s full path.
 // Run by hand (through `heavy.sh test`), not by `npm test`:

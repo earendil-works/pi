@@ -1,4 +1,4 @@
-// A kind's tests' server (testing.md, "A kind's tests"): the kind's server facet beside the things plugin's on the
+// A kind's tests' server (testing.md, "What runs where: the tiers"): the kind's server facet beside the things plugin's on the
 // things plugin's test host (`world`: a SQLite store, counted work), and the facets the kind needs beside it, with what
 // a kind's cases set up there: people put into a workspace, workspaces with a session's agent put in, things of the
 // kind, ticks given or withheld, a thing held by one caller or several at once, the counted work, a reload of the

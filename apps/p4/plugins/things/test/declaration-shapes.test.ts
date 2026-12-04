@@ -1,4 +1,4 @@
-// The tutorial's declarations (chapters 9 to 12) against p4's types, so an example that stops compiling fails the check
+// Declaration shapes the docs teach, against p4's types, so an example that stops compiling fails the check
 // (the step-5 review's probe): a kind implementing an interface with `ticks: {}`, a worker part reading a registry from a
 // host-lifetime object's `self`, workspace kinds without `version`, and a page make of a workspace through Make.
 
@@ -85,7 +85,7 @@ export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 	return make.makeWorkspace({ kind: Project.name, name: "S", input: { folder: "/x" } }, ctx);
 }
 
-it("declares the tutorial's kinds, interfaces and workspace kinds as written", () => {
+it("declares the docs' kinds, interfaces and workspace kinds as written", () => {
 	assert.deepEqual(
 		[ThisDevice.name, OpenAI.name, Project.name, Coding.name, typeof start],
 		["environments.this-device", "providers.openai", "coding.project", "coding.coding", "function"],

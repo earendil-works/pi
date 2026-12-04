@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for Super Admin's rules. Run by hand (through
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for Super Admin's rules. Run by hand (through
 // `heavy.sh test`, with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/admin/test/mutations.ts [--rule=<rule>...]
 

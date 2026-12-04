@@ -282,7 +282,7 @@ Paths under `apps/p4/` at origin/main.
 | Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 164-186` |
 | A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:28-109`, `chrome/reach-store.ts:21-70` |
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
-| A sheet: `open`, render while `isOpen`, `SheetFrame`; a dialog opened on mount | `plugins/chrome/corner-button.tsx:35-64`, `things/sheet-frame.tsx:16-59`, `things/dialog.ts:1-20` |
+| A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `things/sheet-frame.tsx:16-59` |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `chrome/view-menu.tsx:78-100` |
 | A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:246-263`, `chrome/workspace-switcher.tsx:99-115` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `things/page-view.tsx:98-139` |

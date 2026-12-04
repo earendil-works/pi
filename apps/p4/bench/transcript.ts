@@ -1,4 +1,4 @@
-// The transcript's numbers (ERNDL-1267; performance.md, "The transcript"): a real server with the sessions, harness and
+// The transcript's numbers (ERNDL-1267; testing.md, "Performance"): a real server with the sessions, harness and
 // transcript plugins and the transcript probe (`test/plugins/transcript-probe`), a session whose main conversation
 // holds the fixture (2,000 entries: 30 % person messages, 30 % answers with Markdown and code, 40 % tool calls with
 // outputs up to 200 lines; 300 in a quick run), the probe's page in a headless Chromium at the phone's viewport with
