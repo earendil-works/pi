@@ -12,6 +12,16 @@ import { askServer } from "../../../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
 import { launch } from "../../../test/support.ts";
 
+/**
+ * The guard of a case whose work is builds, CPU-bound: a copied p4 launched, its page built, its bases scanned (14 + 13
+ * + 9 s alone at load 92, 50 + 44 + over 23 s four at once at load 118) (ERNDL-1516; ERNDL-1515 would cut the work). A
+ * hang still fails it.
+ */
+const BUILDS = { timeout: 600_000 };
+
+/** How long the socket ask waits: as long as the case may (past its time an ask answers `silent`). */
+const ASK_MS = BUILDS.timeout;
+
 let copy: CopiedApp;
 
 before(async () => {
@@ -23,7 +33,7 @@ after(async () => {
 });
 
 describe("the Plugins tab's restart banner", { skip: BROWSER_SKIP }, () => {
-	it("names an edited base file to the owner before any apply (desktop)", async (t) => {
+	it("names an edited base file to the owner before any apply (desktop)", BUILDS, async (t) => {
 		const dataDir = join(tmpdir(), `p4-restart-banner-${process.pid}`);
 		await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 		const server = await launch(copy.command, dataDir);
@@ -36,7 +46,7 @@ describe("the Plugins tab's restart banner", { skip: BROWSER_SKIP }, () => {
 			await server.stop();
 			await rm(dataDir, { recursive: true, force: true });
 		});
-		const link = await askServer(dataDir, { kind: "command", name: "owner-link" }, 30_000);
+		const link = await askServer(dataDir, { kind: "command", name: "owner-link" }, ASK_MS);
 		assert.ok(
 			link.kind === "answered" && link.answer.kind === "answer" && typeof link.answer.value === "string",
 			JSON.stringify(link),
