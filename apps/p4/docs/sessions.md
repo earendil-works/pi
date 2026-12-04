@@ -7,7 +7,7 @@ server and worker side.
 
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
-| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-agent.ts` (`SessionAgent`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
+| server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts` | `worker.ts`: `TranscriptFeed`, one follow per conversation |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `transcript.session` |
 
@@ -64,7 +64,7 @@ nothing; it waits until the current choices are applied.
 
 ### Reaching the worker
 
-**`SessionAgent { session, caller }`** (declared by the base, served by the sessions plugin) answers `null` or
+**`SessionAccess { session, caller }`** (declared by the base, served by the sessions plugin) answers `null` or
 `{ agent, ticks }`: the caller's ticks on the session's own agent thing, each with what it gives (Send alone is
 `["read", "send"]`). It reads only the World and the store, never the worker.
 
@@ -72,7 +72,7 @@ nothing; it waits until the current choices are applied.
   `null`, followed live. The server's own holds pass; a worker never reaches another session's worker.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
-- **Worker objects admit with `admitByAgent(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
+- **Worker objects admit with `admitBySessionAccess(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
   the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
   does). Name your contract's ticks like A's.
 
@@ -84,7 +84,7 @@ ticks: {
 	stop: { gives: ["abort"] },
 },
 // transcript/worker.ts
-host.serve(TranscriptFeed, factory, { admit: admitByAgent(TranscriptFeed) });
+host.serve(TranscriptFeed, factory, { admit: admitBySessionAccess(TranscriptFeed) });
 ```
 
 ### Reports, the start pass
@@ -128,7 +128,7 @@ await feed!.submit({ text, requestId: crypto.randomUUID() }, ctx); // ctx: the p
 ```
 
 A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
-hold worker objects (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but an input has an
+hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
 **Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `harness.input`
@@ -172,7 +172,7 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 
 - Lists never read A or the worker: they read the session's World row and summary.
 - A choice goes through A's methods, never into Durable on the worker: the harness overwrites a change made there.
-- A worker object of yours admits with `admitByAgent` and names its ticks like A's; every tick on A includes Read, so
+- A worker object of yours admits with `admitBySessionAccess` and names its ticks like A's; every tick on A includes Read, so
   your `read` must give what every holder reads.
 - A component that shows one session or conversation is keyed by it ([page.md](page.md#memo-and-keys)).
 - What shows a session marks it read; the transcript never writes the mark.
@@ -238,7 +238,7 @@ Paths under `apps/p4/plugins/`.
 - Publishing a projection after your own commit: `sessions/facts.ts:83-161`; the start pass:
   `sessions/start-pass.ts:48-116`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:76-93`, `transcript/worker.ts:38-113`.
+- `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:77-94`, `transcript/worker.ts:38-113`.
 - The page model and rows: `transcript/conversation-model.ts:45-204`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`, `transcript/write-order.ts:24-64`.
 - Extension points: `transcript/contract.web.ts:171-282`; the smallest card: `transcript/codemode-card.ts:8-12`.
@@ -270,5 +270,5 @@ Paths under `apps/p4/plugins/`.
   cards), §20 "Sessions in lists" (read marks, the rail).
 - Durable (`packages/durable`): README "Watching a Conversation" (views, `ConversationTranscript`), "Busy
   Conversations" (steer, follow-up, write), "Abort and Subagents"; `docs/spec.md` §9.3 (the conversation view).
-- Source: `plugins/sessions/store.ts` (`fence`), `session-agent.ts`, `own-agent.ts`, `start-pass.ts`;
+- Source: `plugins/sessions/store.ts` (`fence`), `session-access.ts`, `own-agent.ts`, `start-pass.ts`;
   `plugins/transcript/worker.ts`, `session-view.tsx`, `conversation-model.ts`, `rows.ts`.

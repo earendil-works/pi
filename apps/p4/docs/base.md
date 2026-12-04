@@ -31,7 +31,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 **Principals are identity only:** `{ kind: "person", id, name, signIn? }`, `{ kind: "worker", session }`,
 `{ kind: "server" }`. Every host keys principals by `callerKey` (`person:<id>`), the one writer of that text: a
 person's phone and laptop are one caller. What someone may do, being the owner included, is data admissions read.
-The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAgent`
+The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAccess`
 ([sessions.md](sessions.md)).
 
 ## The command, its sockets, the data directory
@@ -106,8 +106,8 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 | Entry point | For | Holds (target-api §2 lists every name) |
 | --- | --- | --- |
 | `@earendil-works/p4/v1` | every facet; browser-safe | Chord's root, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`; the things layer's shared names, every built-in kind and contract |
-| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, `SessionAgent`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
-| `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, the harness's parts, `chord`, `admitByAgent` |
+| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
+| `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, the harness's parts, `chord`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, icons, the things page side, chrome and layout |
 | `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `openPage`, `Browser`, `testModelProvider` |
 
@@ -227,15 +227,15 @@ Under `apps/p4/`:
   list in plugin order, keyed by name.
 - `src/server.ts:575-610` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
   keeps no request.
-- `src/server.ts:619-626` `admitRoute`; `src/api/v1/admit-by-agent.ts:25-49` `admitByAgent`: live admission over
-  `SessionAgent`.
+- `src/server.ts:619-626` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live admission over
+  `SessionAccess`.
 - `src/server.ts:432-458` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
   `:484-494` `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts:185-213` `workerEnding` (latch, `allSettled`, then `close`); `:228-233` `workerCoreFacet`.
 - `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
 - `src/api/v1/index.ts:201-210` `contribute`, `:218-239` `until`.
 - Contracts to cite per field: `src/api/v1/server.ts:153-223` (`ServerRuntime`), `:285-373` (runner, wraps),
-  `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-agent.ts`, `check-value.ts`,
+  `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
   `chord-scope.ts`.
 - The server's start: `src/server.ts:276-300` (the route), `:324-348` (`ServerRuntime`), `:349-360` (core facets).
 - Tests: `test/until.ts`; `src/api/v1/testing.ts:86-138` (`testPlugin`), `:257-444` (`testServer`).

@@ -32,7 +32,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
 | mark | a per-person value a plugin declares on rows (`defineMark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
-| agent thing | the thing in a session holding its agents (`SessionAgent`) | |
+| agent thing | the thing in a session holding its agents (`AgentKind`, `sessions.agent`) | |
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
 | entry | one item in a transcript: a message, a tool call, a marker | |
