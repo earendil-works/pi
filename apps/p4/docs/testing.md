@@ -190,7 +190,9 @@ and restarts nothing. Never edit the checkout's own base files in a test.
    `plugins/harness/test/mutations.ts` do. A test must fail at the rule's own assertion, not elsewhere (a page that
    never loads fails every case): a mutation's `fails` names what its check must print (the assertion's message, or
    the expression a wait gave up on), and a check failing without it counts as not caught (`ELSEWHERE`); a `fails` text
-   the passing check prints already (a test's title) is refused before any mutant runs. Chord is
+   the passing check prints already (a test's title) is refused before any mutant runs. A case a mutant hangs times
+   out at two minutes, as in `npm test` (rule 2), so its file goes on and prints the failures that name the rule
+   before the check's kill at five minutes. Chord is
    linked into the copy, not copied: a rule of a Chord hook `/v1/web` re-exports is undone by shadowing the re-export
    with a broken hook, which an explicit export does.
 10. **Serial and loaded:** the suite passes with `--test-concurrency=1` and with four `npm test` at once.
@@ -316,8 +318,8 @@ names here the test files that cover it:
 | `plugins/things/default-app.ts` | `default-app-object.test.ts` (who holds it, `set` for owners only, the id rule), `plugins/chrome/test/frame.test.ts` (the page hold), `workspace-switcher.test.ts` (the owner's "Use as home for everyone") |
 | `plugins/things/who-may-page.ts` | `share-and-ticks.test.ts` (`useWhoMay` with `set` and `toggle`) |
 | `plugins/things/page-messages.ts` | `page-messages.test.ts` (the catalog) and every component's test (its texts) |
-| `plugins/things/moves.ts`, `move-report.ts`, `thing-references.ts` | `move-workspace.test.ts` (the move and its races, the pre-move report: lost things named and counted, a nearest-stacking thing replaced is no loss, the group uses, a test plugin's `ThingReferences`), `plugins/sessions/test/references.test.ts` (the sessions plugin's contribution through `moveReport`, the two reads alike) |
-| `plugins/things/move-read.ts`, `move-options.ts`, `moved-notice.tsx` | `move-dialog.test.ts` (the report and the options' offers read for a destination, run after the move), `move-drop.test.ts` (a drop moving at once with `MovedNotice`'s Undo, else the dialog), `plugins/sessions/test/follow-folder.test.ts` (a kind's option, a refused step shown) |
+| `plugins/things/moves.ts`, `move-report.ts`, `thing-references.ts` | `move-workspace.test.ts` (the move and its races, the pre-move report: lost things named and counted, a nearest-stacking thing replaced is no loss, the group uses, a test plugin's `ThingReferences`, by the thing and by key, the subtree one snapshot while an ancestor moves; the archived flags through partial restores and a move), `plugins/sessions/test/references.test.ts` (the sessions plugin's contribution through `moveReport`, the two reads alike) |
+| `plugins/things/move-read.ts`, `move-options.ts`, `moved-notice.tsx` | `move-dialog.test.ts` (the report and the options' offers read for a destination, run after the move; opened on the destination given; `mayGo`: where it is now, a leaf held for nothing, `madeIn`), `move-drag.test.ts` (the drag's marks by the same rule, the release hit-tested), `move-drop.test.ts` (a drop moving at once with `MovedNotice`'s Undo, else the dialog), `plugins/sessions/test/follow-folder.test.ts` (a kind's option, a refused step shown) |
 | `plugins/things/shown-targets.ts` | `page-follow.test.ts` (an open page and a Back to an entry from before a move follow the new path; a reload's old path not available) |
 | `plugins/things/web.tsx` | every page test of the things plugin |
 | `plugins/layout/pane-chips.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-drag.ts`, `contract.web.ts`, `web.tsx` | `plugins/layout/test/pane-layout.test.ts` (outside drags included); `messages.ts`: `messages.test.ts` |
