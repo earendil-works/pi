@@ -1,10 +1,7 @@
 # The things layer
 
-How the things plugin (`apps/p4/plugins/things/`) works, for building on it and debugging: its store, its World,
-its admissions, its lists and the page's data side. It is a frozen layer ([process.md](process.md)). Writing a kind
-is [plugins.md](plugins.md); the words are [names.md](names.md)'s; the decided target is
-[target-api.md](target-api.md). Every file starts with a comment saying what it is for: read the
-heads first, then the file your question leads to.
+How the things plugin (`apps/p4/plugins/things/`) works, for reading and debugging; the decided target is
+[target-api.md](target-api.md). Each file in it starts with a comment saying what it is for: read the heads first.
 
 ## What runs where
 
@@ -105,9 +102,9 @@ denied.
 | A tick a kind renamed, an old tick row | `entries.ts` (`tickMapping`, rows of unknown versions fail closed), `kind-forms.ts` |
 | An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |
 
-Test helpers (`test/`) that reproduce a case: `world.ts` (the plugin on a SQLite file with counted work, `reload`,
-`rows`), `kind-server.ts` (your kind beside the things plugin), `page-world.ts` (pages over the real store),
-`world-probe.ts` (the World alone), `reference.ts` (the dumb model the differential test compares with).
+The layer's own test hosts: `test/world.ts` (the plugin on a SQLite file with counted work, `reload`, `rows`),
+`test/world-probe.ts` (the World alone), `test/reference.ts` (the dumb model the differential test compares with);
+the rest are [testing.md](testing.md)'s.
 
 ## What the layer guarantees
 
@@ -115,8 +112,10 @@ Test helpers (`test/`) that reproduce a case: `world.ts` (the plugin on a SQLite
   meanwhile.
 - **No existence oracle.** A refused caller gets the same refusal whether the target exists or not; `Locate`,
   admissions and lists give one identical `denied` for missing, hidden and not let in.
-- **Answers are complete:** their `ticks` hold every tick the given ticks give, as a reference's `granted` does.
-- **A write's frames come before its answer.** When a write resolves, every hold and list it changed has been told.
+- **Answers are complete:** an answer's `ticks` hold every tick the given ticks give (`rules.ts:519-532`). They are
+  ticks only; a reference's `granted` also holds the members those ticks give (`thing-server.ts:33-40`).
+- **A write's frames are published before its answer.** When a write resolves, every hold and list it changed has
+  been told on this server; another client receives the frames over its own link, later.
 - **Unchanged keeps its identity:** a value that didn't change sends no frame and keeps its object.
 - **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` survive a crash and
   are retried with backoff (so they must be safe to repeat: [plugins.md](plugins.md) §3).
@@ -148,14 +147,14 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
 - The store has one line. Every things write, including `setRowFacts` and marks, queues behind the one before it,
   and an archive holds the line for its whole commit (`bench/archive.ts` measures a 10,188-session project). Hot
   values stay out of listed tables ([plugins.md](plugins.md) §7).
-- An admission reads its answer from memory: holding a thing runs no query.
+- A person's or agent's admission reads its answer from the World in memory and runs no query; the server's follows
+  the thing's row (`serverRow`, `admission.ts:45-78`).
 - Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archived
   fold, the agents picker).
-- `Things.archivedOf` is two keyed reads, never the World: use it for many workspaces at once.
+- `Things.archivedOf` never asks the World: one keyed read of the lines, and one of their ancestors when some are
+  missing (`store.ts:639-670`). Use it for many workspaces at once.
 
 ## Footguns
-
-Each "right" side is code on main, cited.
 
 **Expanding an answer by hand.** Answers already hold every tick their ticks give.
 
@@ -166,9 +165,8 @@ const mayRead = answer.ticks.includes("read") || answer.ticks.includes("write");
 return answer?.ticks.includes("work") === true;
 ```
 
-**Reading the things store from another plugin.** `ThingsStore` is internal; its shapes are no contract. The
-built-in plugins' tests use it to make people (`createPerson`, `machineOwner`); `/v1/testing` has no such helper for
-third-party tests yet (a gap of the frozen API, a question for Mario).
+**Reading the things store from another plugin.** `ThingsStore` is internal; its shapes are no contract (what tests
+may import: [testing.md](testing.md)).
 
 ```ts
 // wrong
@@ -182,14 +180,15 @@ const [world] = await things.factsOf({ rows: [session] }, context);
 ```ts
 // wrong
 await self.tx(async (tx) => { tx.put(t.agents, row); await setRowFacts(things, SessionWorkspace, facts, ctx); }, ctx);
-// right: read the kind's committed row, then publish (sessions/facts.ts:115-119)
+// right: read the kind's committed row, then publish (sessions/facts.ts:115-119, excerpt)
 const [row] = (await store.agents.ofSession.page({ session }, 1, context)).items;
 if (row === undefined) return;
 await setRowFacts(things, SessionWorkspace, { row: session, ...factsOf(row) }, context);
 ```
 
-**A background write that brings back a removed thing's row.** Removal clears through `deleted`; a later `put`
-stays forever.
+**A background write that brings back a removed thing's row.** Removal clears through `deleted`, run once per
+delete; the things layer does not remove a write that lands after it (running `deleted` again after calls under way is
+planned, below). A later `put` stays forever.
 
 ```ts
 // wrong: a routine
@@ -247,11 +246,13 @@ To understand how the layer works (read, don't copy into plugins):
 
 ## Planned (target-api)
 
-Not built: §22 step 3, calls counted per thing and `deleted` run again after them (ERNDL-1251); §8 "Moving a
-workspace" (ERNDL-1343); §7, §14 `thingsSourceOf` (ERNDL-1427); §3, §8 no view ids in kinds (ERNDL-1404); §8 the
-agent thing has the session's id (ERNDL-1484); §6, §8 `session.make` and `session.makes` on `HarnessSession`
-(ERNDL-1419). Built today: `makeAsAgent` (`/v1/worker`, `held-make.ts`), given the session's held `Workspace` and its
-held list.
+Not built, things-layer parts only (the other planned items are their area docs'):
+- §22 step 3: calls counted per thing, `deleted` run again after them ([ERNDL-1251 Deleting a thing: option R in the
+  things layer](https://linear.app/earendil/issue/ERNDL-1251)).
+- §8 "Moving a workspace": `moveWorkspace`, `moveReport` ([ERNDL-1343 Moving
+  workspaces](https://linear.app/earendil/issue/ERNDL-1343)).
+- §7, §14: interface and kind lists for server code ([ERNDL-1427
+  thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427)).
 
 ## Where to read next
 
