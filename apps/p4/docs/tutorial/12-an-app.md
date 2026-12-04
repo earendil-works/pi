@@ -1041,12 +1041,14 @@ inherited" unlinks Coding's: the row reads "from Pi" again. (A session can overr
 defaults change no session below it.)
 
 **Anna moves Deploy fix from p3 to pi-mono.** She drags its row in the rail onto pi-mono (the rail's drop calls
-`useMoveDrop`). The move's report is read first: nothing stops coming (both projects are in Coding), but the sessions
-plugin's line in the Move dialog offers "Work in the new place's folder (This device:/home/anna/pi-mono)", on at first:
-pi-mono's nearest Defaults names that folder and Deploy fix works in p3's. Since an option is on, the drop opens the
-dialog instead of moving at once. Anna presses Move: one commit puts Deploy fix under pi-mono, then the option's step
-calls the agent thing's `moveLocation` for the session's default and for its main conversation, each checked as any
-move (Configure on its agents, This device usable there). Her open tab follows to `/w/<pi>/<coding>/<pi-mono>/<deploy-fix>`.
+`useMoveDrop`; the rail's drag is [ERNDL-1513](https://linear.app/earendil/issue/ERNDL-1513) (planned): until then Super
+Admin's tree drags it, or Move to opens the same dialog). The move's report is read first: nothing stops coming (both
+projects are in Coding), but the sessions plugin's line in the Move dialog offers "Work in the new place's folder (This
+device:/home/anna/pi-mono)", on at first: pi-mono's nearest Defaults names that folder and Deploy fix works in p3's.
+Since an option is on, the drop opens the dialog instead of moving at once. Anna presses Move: one commit puts Deploy
+fix under pi-mono, then the option's step calls the agent thing's `moveLocation` for the session's default and for its
+main conversation, each checked as any move (Configure on its agents, This device usable there). Her open tab follows to
+`/w/<pi>/<coding>/<pi-mono>/<deploy-fix>`.
 
 ```ts
 // excerpt: sessions/web.tsx, the folder option (follow-folder.ts)

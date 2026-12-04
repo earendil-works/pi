@@ -310,9 +310,9 @@ the harness, the coding tools and a subagent tool: never compare the two.
   present there: its opening (to its first page) 94.9 ms (75.9 on b5f4a6331), a session archived until the open fold
   shows it 78.9 ms (each a read of the three statements and the judging), and the heap the open fold holds 1.5 MiB after
   full collections (about 150 bytes per archived child: its row in the fold's source; nothing while closed).
-- **Moving a workspace** (`bench/move.ts`, ERNDL-1343, with its quick test `bench/test/move.test.ts`; its prototype's one
-  `heavy.sh bench` run, e0f7dc090, peak load 13.2): the archive's project (10,188 live sessions, 512 archived: 10,701
-  lines rewritten, 139,229 tick rows). The move to the write's answer 412 ms (393 to 451; about 38 µs a line: the
+- **Moving a workspace** (`bench/move.ts`, ERNDL-1343, with its quick test `bench/test/move.test.ts`; its prototype's
+  one `heavy.sh bench` run, e0f7dc090, peak load 13.2): the archive's project (10,188 live sessions, 512 archived:
+  10,701 lines rewritten, 139,229 tick rows). The move to the write's answer 412 ms (393 to 451; about 38 µs a line: the
   statement's three `pathText` indexes and the cached `byPrefix` indexes refiling each line), of which the World's part
   of the commit 3.3 ms with no list open; a report queued behind it waits as long (413 ms). The first move, also
   removing 101 put-ins, 100 tick rows and an invite, 447 ms. With a member's lists open (the project's children, a

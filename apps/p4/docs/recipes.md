@@ -20,7 +20,8 @@ interface). Copy a recipe's files into `apps/p4/plugins/<name>/`, rename, and go
   [another transcript or a header item in the coding
   app](#i-want-another-transcript-or-a-header-item-in-the-coding-app) ·
   [a settings screen per level in my app](#i-want-a-settings-screen-per-level-in-my-app) ·
-  [moving one](#i-want-people-to-move-a-workspace) · [a line in the Move dialog](#i-want-a-line-of-my-own-in-the-move-dialog)
+  [moving one](#i-want-people-to-move-a-workspace) · [a line in the Move
+  dialog](#i-want-a-line-of-my-own-in-the-move-dialog)
 - Making things: [from server code](#i-want-to-make-a-thing-from-server-code) ·
   [from the page](#i-want-to-make-a-thing-from-the-page)
 - People and Who may: [invite](#i-want-an-invite-button) · [a Who may form](#i-want-a-who-may-form-of-my-own) ·
@@ -1008,7 +1009,8 @@ await w.shows(`[data-things-move-option="takeLayout"][data-checked]`);
 await w.page.browser.click("[data-things-move-confirm]");
 ```
 
-See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace), [§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`);
+See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace),
+[§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`);
 the sessions plugin's `follow-folder.ts`.
 
 ---

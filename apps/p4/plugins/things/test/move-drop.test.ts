@@ -1,4 +1,4 @@
-// `useMoveDrop` (`move-drop.ts`; target §8 "Moving a workspace", D751), in a browser on the move probe's tree, over the
+// `useMoveDrop` (`move-drop.ts`; target §8 "Moving a workspace"), in a browser on the move probe's tree, over the
 // real things store: a drop whose report takes nothing and no option on by default moves at once, shows its notice,
 // and Undo moves it back; a drop an option is on for opens `MoveDialog` on that destination; a refused drop shows the
 // refusal. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.

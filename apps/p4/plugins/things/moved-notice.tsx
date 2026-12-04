@@ -1,7 +1,8 @@
 // `MovedNotice` (target §8, "Moving a workspace"): what a drop that moved a workspace at once says, with its Undo (a
 // move back), for a few seconds or until the page navigates; announced to screen readers. The app places it in its own
-// layout (Super Admin at the top of its tree, never over a composer). A stand-in until Elanor has a toast (D756):
-// built from Elanor's Card, Text and Button and `announce`; replaced by Elanor's toast when it comes.
+// layout (Super Admin at the top of its tree, never over a composer). A stand-in until Elanor has a toast,
+// rather than a toast of our own: built from Elanor's Card, Text and Button and `announce`; replaced by Elanor's toast
+// when it comes.
 
 import { announce, Button, Card, Stack, Text } from "@earendil-works/elanor-react";
 import { useMessages, useRoute } from "@earendil-works/p4/v1/web";

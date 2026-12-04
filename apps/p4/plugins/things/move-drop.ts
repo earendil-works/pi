@@ -1,9 +1,9 @@
-// `useMoveDrop` (target §8, "Moving a workspace"; D751): the one rule for a workspace dropped on another, shared by
-// every app that drags workspaces (Super Admin, the coding rail). It reads the move's report and the kinds' options;
-// when the move takes nothing and no option is on by default, it moves at once and shows `MovedNotice` with its Undo
-// (a move back to where it was); otherwise it opens `MoveDialog` on that destination. The app renders `view` where it
-// shows such things, and `error` (a refused read or move) as it shows errors. Hook only: the base bundle carries this
-// file through `/v1/web`, the components are the tokens'.
+// `useMoveDrop` (target §8, "Moving a workspace"): the one rule for a workspace dropped on another, shared through
+// `/v1/web` by every app that drags workspaces (Super Admin; later the coding rail). It reads the move's report and the
+// kinds' options; when the move takes nothing and no option is on by default, it moves at once and shows `MovedNotice`
+// with its Undo (a move back to where it was); otherwise it opens `MoveDialog` on that destination. The app renders
+// `view` where it shows such things, and `error` (a refused read or move) as it shows errors. Hook only: the base
+// bundle carries this file through `/v1/web`, the components are the tokens'.
 
 import type { P4Principal } from "@earendil-works/p4/v1";
 import { useHost, useRegistry } from "@earendil-works/p4/v1/web";

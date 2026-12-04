@@ -1170,19 +1170,19 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
   and their links in the World's caches), and the cheaper of each plugin's two reads (its choices by the thing, or what
   the subtree holds by key), decided by reading no more index entries than the subtree has workspaces.
 - **The page:** `MoveDialog` (a token; a destination picked level by level over `useWorkspace(x).children`, opened on
-  the destination given, enabled where the caller has Link, the kind may go, it isn't where the workspace is now nor
-  the moved workspace or below it, the same rule the drag's targets follow, a row's `Workspace` held only to read Link
-  where the rest allows it; the report; the kinds' options; Move) and `useMoveDrop()` → `{ drop, view, error }`, the one drop rule for apps that drag workspaces: a drop
-  whose report takes nothing and that no option is on for moves at once, `view` showing `MovedNotice` with its Undo (a
-  move back), else `view` is `MoveDialog` on that destination. `useWorkspaceDrag(onDrop)` gives the props a row spreads
-  as a drag source and drop target (pointer drags, Escape cancels; the phone moves through Move to). A workspace kind's
-  plugin adds a line of its own with `moveOption(self, { kinds, offer })`: `offer({ workspace, kind, to, host }, ctx)`
-  answers `{ label, byDefault, run(ctx) }` or nothing; chosen lines run after the move. The sessions plugin's: a moved
-  session works in its new project's folder (its nearest Defaults' location), through the agent thing's `moveLocation`
-  for the session and its main conversation, each checked as any move of a location; offered, on at first, only where
-  the session works elsewhere and the mover may make the choice (Configure on the agent thing, the machine usable at
-  the destination to them and to the agents). `MovedNotice` is built from Elanor's Card, Text and Button until Elanor
-  has a toast.
+  the destination given, enabled where the caller has Link, the kind may go, it isn't where the workspace is now nor the
+  moved workspace or below it, the same rule the drag's targets follow, a row's `Workspace` held only to read Link where
+  the rest allows it; the report; the kinds' options; Move) and `useMoveDrop()` → `{ drop, view, error }`, the one drop
+  rule for apps that drag workspaces: a drop whose report takes nothing and that no option is on for moves at once,
+  `view` showing `MovedNotice` with its Undo (a move back), else `view` is `MoveDialog` on that destination.
+  `useWorkspaceDrag(onDrop)` gives the props a row spreads as a drag source and drop target (pointer drags, Escape
+  cancels; the phone moves through Move to). A workspace kind's plugin adds a line of its own with `moveOption(self, {
+  kinds, offer })`: `offer({ workspace, kind, to, host }, ctx)` answers `{ label, byDefault, run(ctx) }` or nothing;
+  chosen lines run after the move. The sessions plugin's: a moved session works in its new project's folder (its nearest
+  Defaults' location), through the agent thing's `moveLocation` for the session and its main conversation, each checked
+  as any move of a location; offered, on at first, only where the session works elsewhere and the mover may make the
+  choice (Configure on the agent thing, the machine usable at the destination to them and to the agents). `MovedNotice`
+  is built from Elanor's Card, Text and Button until Elanor has a toast.
 - **Cost:** the commit is one statement over the subtree's lines (the proof's largest project, 10,188 sessions:
   about 0.4 s, against 3.4 s to archive it); the World's part asks only what the move reaches (section 14).
 

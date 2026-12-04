@@ -1,11 +1,12 @@
-// Dragging a workspace onto another (target §8 "Moving a workspace", §21; D751): the drag source and drop target
-// helper every app that drags workspace rows uses (Super Admin's tree, the coding rail), beside the layout plugin's
-// `startPaneDrag`. One hook per tree (`useWorkspaceDrag`): its rows spread `source(item)` and `target(target)` on
-// their elements; a drag starts once the pointer moved a few pixels with its button down (pointer events: mouse and
-// pen; the phone moves through Move to), a target under the pointer is highlighted when the move is allowed there
-// (Link there, it holds workspaces, the dragged kind's `madeIn` names it, neither the dragged workspace nor below it),
-// a target hovered for a while asks to open (`onHover`: a tree expands it), Escape cancels, and a release over an
-// allowed target calls `onDrop` (the app calls `useMoveDrop`'s `drop`). Its state is the hook's: no module state.
+// Dragging a workspace onto another (target §8 "Moving a workspace", §21): the drag source and drop target helper,
+// shared through `/v1/web` so every app that drags workspace rows (Super Admin's tree; later the coding rail) drags
+// alike, beside the layout plugin's `startPaneDrag`. One hook per tree (`useWorkspaceDrag`): its rows spread
+// `source(item)` and `target(target)` on their elements; a drag starts once the pointer moved a few pixels with its
+// button down (pointer events: mouse and pen; the phone moves through Move to), a target under the pointer is
+// highlighted when the move is allowed there (Link there, it holds workspaces, the dragged kind's `madeIn` names it,
+// neither the dragged workspace nor below it), a target hovered for a while asks to open (`onHover`: a tree expands
+// it), Escape cancels, and a release over an allowed target calls `onDrop` (the app calls `useMoveDrop`'s `drop`). Its
+// state is the hook's: no module state.
 
 import { useHeld, useWatch } from "@earendil-works/p4/v1/web";
 import { type PointerEvent, useCallback, useRef, useState } from "react";
