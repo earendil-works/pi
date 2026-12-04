@@ -1,8 +1,5 @@
 # Apps
 
-An app draws the whole main area under the chrome, its own way: the coding app (a rail beside a session), Super Admin
-(a tree beside tabs).
-
 ## What runs where
 
 Apps are page data: the server never reads which workspace kind roots which app.
@@ -60,7 +57,8 @@ frame survives every move inside it.
 first global app by plugin name (`pickHomeApp`). A fresh Pi's default is the home plugin's global app `home.app`: its
 server calls `Things.offerDefaultApp({ app })` at start, which sets the default only while none is set, so an owner's
 choice ("Use as home for everyone" in the switcher) is never replaced. It draws every app the reader reaches as tiles
-(`AppTiles`, `/v1/web`: the switcher's entries); at home the switcher and the tiles leave out the app home draws.
+(`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app home resolves to without
+`?app=` (`chrome/switcher.ts:100-130`); the tiles also leave out the app drawing the page.
 
 ## Rules
 
@@ -96,18 +94,18 @@ groups. Entries link to their real destination; for a root the reader holds iner
 At the bottom, for a reader present at Pi, "Pi settings" (`/w/<pi>/settings`) and an owner's "Use as home for
 everyone".
 
-Test hooks, desktop and phone alike: `[data-switcher]` opens `[data-switcher-popup]`, or on a phone `[data-place]`
-opens `[data-places-sheet]`; groups `[data-switcher-group="group:apps"]` or `"group:<app>"`; entries
-`[data-switcher-home]`, `[data-switcher-app="<app>"]`, `[data-switcher-root="<workspace>"]`, `[data-switcher-pi]`,
-`[data-switcher-set-home]` (`chrome/test/workspace-switcher.test.ts`).
+Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); groups are `[data-switcher-group="group:apps"]` or
+`"group:<app>"`.
 
 ### An anchored app with no root
 
 Named where no workspace of its root kind is on the path (`/?app=reading.app`), the app gets `root: null`. To list
-the roots the reader reaches, walk as the switcher does: Pi's `children` (`useWorkspace(undefined, { follow:
-["children"] })`); an inert row is a level on the way, walked the same way; below each row the reader is present in,
-`useDescendants(row.id, { kinds: [Root] })` (it admits only readers present there). Model:
-`chrome/app-reach.tsx:28-109`. Pi's `children` alone miss roots below a reader's places.
+the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:28-109`):
+1. Pi's `children` (`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked
+   the same way; a row the reader is present in is a place.
+2. Per place, both halves of `PlaceReach`: the rows of its own path of the root kind (`useLocate({ workspace: place
+   })`: the place itself and its ancestors, which `useDescendants` never lists), and
+   `useDescendants(place, { kinds: [Root] })` below it (it admits only readers present there).
 
 ### Settings screens
 
@@ -134,7 +132,8 @@ One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports
 
 ## Footguns
 
-**Chrome held where it is drawn.** A closed drawer unmounts; each reopening holds again and waits.
+**Chrome held where it is drawn.** A closed drawer unmounts; a reopening after its holds' linger ended fetches again
+and waits.
 
 ```tsx
 // wrong: the drawer's rail holds its own levels
@@ -178,7 +177,6 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Reference code
 
-Paths under `apps/p4/plugins/`, lines at origin/main.
 - Registration: `admin/web.tsx:11-20` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
 - `AppProps` dispatch: `coding/coding-app.tsx:36-80` (`root === null` empty state, one provider keyed by root, the
   main area by focus and path row kind; the fallback for other targets follows at `:88-128`).
@@ -202,7 +200,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 - Internals imported by path, the `useDialog` copy, the `LiveRef` cast, the hard-coded bar height:
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:25`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
-- `admin/admin-tabs.tsx:372-386` rebuilds a narrowed target.
+- `admin/admin-tabs.tsx:367-381` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:518`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={path}`, wrong under a framing host's link base; links take
   `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:100-116`).
