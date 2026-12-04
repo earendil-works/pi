@@ -21,7 +21,7 @@ p2's code is never copied. Paths are under `apps/p4/` unless they start with `pa
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.4k | this map; how an item goes from its Linear issue to main; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.5k | this map; how an item goes from its Linear issue to main; one name per thing |
 | `plugins.md` | 5.9k | a plugin and its kinds, the store, hooks, messages; the shared rules |
 | `testing.md` | 6.2k | test tiers and rules, a kind's tests, UI tests; "Performance and benches" (1.5k of it) only for performance work |
 | `things.md` | 5.2k | the things layer: writes, makes, the World, admission, the page host |
@@ -66,7 +66,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)
-- **Docs:** core, `page.md` for its look; about 22k.
+- **Docs:** core, `page.md` for its look; about 23k.
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
 - **Source:** `plugins/coding/contract.ts`, `coding-kind.ts`, `project.ts`; `plugins/sessions/session.ts`.
@@ -92,7 +92,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **Skip:** `things.md`, `apps.md`, `base.md`.
 
 ### A view or other page UI
-- **Docs:** core, `page.md`; about 22k.
+- **Docs:** core, `page.md`; about 23k.
 - **Recipes:** "The page", from "I want a view for my kind" to "I want texts in the reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
@@ -110,7 +110,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `names.md`; `plugins.md` §1 and §7; `testing.md` "What runs where:
-  the tiers", "Helpers", "The rules"; about 14k plus the recipes.
+  the tiers", "Helpers", "The rules", "A kind's tests"; about 14k plus the recipes.
 - **Recipes:** "I want to make a workspace and things in it from server code", "I want to put a person in, invite,
   and take out", "I want to give or withhold a tick", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
