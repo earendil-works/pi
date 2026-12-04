@@ -230,8 +230,8 @@ const agent = useLive(useHeld(AgentKind.contract,
 
 Paths under `apps/p4/plugins/`.
 
-- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:12-18`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:147-277`; worker-server objects `:284-381`.
+- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
+- Kind, workspace, summary and mark: `sessions/contract.ts:150-280`; worker-server objects `:287-384`.
 - A private store and its tables: `sessions/store.ts:88-511`, `sessions/tables.ts:53-121`; the smallest kind with its
   own data: `sessions/defaults.ts:71-133`.
 - The agent thing: `sessions/agent-thing.ts:16-46`; the session's `making`: `sessions/session.ts:15-42`;
@@ -245,7 +245,7 @@ Paths under `apps/p4/plugins/`.
 - The page model and rows: `transcript/conversation-model.ts:43-198`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
 - Extension points: `transcript/contract.web.ts:157-268`; the smallest card: `transcript/codemode-card.ts:8-12`.
-- Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:52-75`, `transcript/mark-read.ts:9-20`.
+- Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:51-74`, `transcript/mark-read.ts:9-20`.
 
 ## Don't copy
 

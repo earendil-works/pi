@@ -107,7 +107,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** the rest of `plugins.md` and `testing.md`; `things.md`, `base.md`, `page.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the things layer
-- **Docs:** core, `things.md`; `page.md` for the page side; about 21k, 27k with `page.md`.
+- **Docs:** core, `things.md`; `page.md` for the page side; about 22k, 27k with `page.md`.
 - **target-api:** the section of the part in question: §3, §7, §8, §10, §11, §14, §22.
 - **Source:** `things.md` maps each part to its files: start at the write path in `plugins/things/store.ts`, then
   `checks.ts`, `access-rules.ts`, `world.ts`.
@@ -139,9 +139,9 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.2k | the map; the process; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.3k | the map; the process; one name per thing |
 | `plugins.md` | 5.8k | plugins and kinds; the shared rules |
-| `testing.md` | 5.5k | tests |
+| `testing.md` | 5.6k | tests |
 | `performance.md` | 4.7k | benches, profiles, counters, the worker budget, cost rules |
 | `things.md` | 5.7k | the things layer |
 | `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |

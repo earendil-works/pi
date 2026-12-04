@@ -263,7 +263,7 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:47-135` |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73` |
-| A mark written once the marks are held | `plugins/transcript/session-view.tsx:52-75` |
+| A mark written once the marks are held | `plugins/transcript/session-view.tsx:51-74` |
 | Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-118` |
 
 ## Don't copy
