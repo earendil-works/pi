@@ -114,9 +114,10 @@ card with `toolCard(self, name, card)`.
 **Components** (`/v1/web` tokens, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, the model and thinking
-  pickers over A in its footer (disabled without Configure). Renders nothing without Send.
+  pickers over A in its footer (disabled without Configure). Renders nothing without Send. A pick and a send go out
+  at once, unordered: a send right after a pick may go to the previous model.
 - `Composer`: the field alone. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across
-  page loads. Picks and sends leave in order (`WriteOrder`): a send goes to the model picked before it.
+  page loads.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them.
 
@@ -239,8 +240,8 @@ Paths under `apps/p4/plugins/`.
   `sessions/start-pass.ts:48-116`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
 - `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:77-94`, `transcript/worker.ts:38-113`.
-- The page model and rows: `transcript/conversation-model.ts:45-204`, `transcript/live-store.ts:70-150`,
-  `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`, `transcript/write-order.ts:24-64`.
+- The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
+  `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
 - Extension points: `transcript/contract.web.ts:171-282`; the smallest card: `transcript/codemode-card.ts:8-12`.
 - Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:52-75`, `transcript/mark-read.ts:9-20`.
 
@@ -248,8 +249,8 @@ Paths under `apps/p4/plugins/`.
 
 - `sessions/reporter.ts:435-441`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:37-40`,
-  `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
-  (`transcript/conversation-model.ts:78-82`).
+  `transcript/session-composer.tsx:43-46`): it resubscribes every render. Keep it stable
+  (`transcript/conversation-model.ts:75-79`).
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
   understand, don't imitate. `transcript/stand-ins/` waits for Elanor components.
 

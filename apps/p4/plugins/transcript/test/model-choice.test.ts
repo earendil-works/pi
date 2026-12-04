@@ -1,8 +1,7 @@
 // A conversation's model choice as the pickers show it (`model-choice.ts`, Ramiz's rules): a pick shows over the saved
 // choices it was made over and goes once the saved choice moves on (taken, or changed from outside); a model pick
 // keeps the thinking level, a level pick keeps the model, a level without a model sets nothing. The hook's wiring (a
-// pick shown at once, the rollback with a named notice, sends in the conversation's order) is pinned in the page
-// (`composer.test.ts`), the order in `write-order.test.ts`.
+// pick shown at once, the rollback with a named notice) is pinned in the page (`composer.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

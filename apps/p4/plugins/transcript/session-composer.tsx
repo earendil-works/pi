@@ -2,10 +2,10 @@
 // the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
 // agent works for a holder with Stop; in its footer, the model and thinking pickers of the session's agent thing
 // (Ramiz's, ported from p3's max-roam: the conversation's choice, set with `setModel` by a holder of Configure,
-// disabled for anyone else; a pick shows at once, a refused one comes back with a notice above the field). Picks and
-// sends leave in the conversation's order (`WriteOrder`, shared by every placement), so a send goes to the model picked
-// before it. Nothing for a reader without Send (no disabled composer). It holds the same feed as the transcript
-// (`useHeld`) and keeps the conversation's model following while it shows.
+// disabled for anyone else; a pick shows at once, a refused one comes back with a notice above the field). A pick and a
+// send go out at once, unordered against each other: the session's settings reach the worker eventually, so a send
+// right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled composer). It
+// holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while it shows.
 
 import {
 	AgentKind,
@@ -18,12 +18,11 @@ import {
 import { useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { TranscriptFeed } from "./contract.ts";
-import { Composer, REFUSED_WITH_NOTICE, type SessionComposerProps } from "./contract.web.ts";
+import { Composer, type SessionComposerProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { modelFacts } from "./model-facts.ts";
 import { ModelPickers } from "./model-pickers.tsx";
-import { PickRefused } from "./write-order.ts";
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
@@ -71,7 +70,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 				: (choice, ctx) => configure.setModel({ conversation, model: choice }, ctx),
 		[configure, conversation],
 	);
-	const choice = useModelChoice(saved, setter, model.writes);
+	const choice = useModelChoice(saved, setter);
 	const models = useSessionModels(session);
 	const facts = useMemo(() => modelFacts(models, choice.chosen ?? null), [models, choice.chosen]);
 	const footer = useMemo(
@@ -80,18 +79,9 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 		),
 		[setter, saved, facts, choice.choose],
 	);
-	const { by } = choice;
-	// In the conversation's order: after the picks before it (by any placement), so it goes to the model picked; a pick
-	// it waited on that is refused refuses it, told by this placement's notice when the pick was its own.
 	const send = useCallback(
-		(text: string, ctx: Context) =>
-			model.writes
-				.send(() => feed.submit({ text, requestId: crypto.randomUUID() }, ctx))
-				.catch((error: unknown) => {
-					if (error instanceof PickRefused) throw error.by === by ? REFUSED_WITH_NOTICE : error.reason;
-					throw error;
-				}),
-		[model, feed, by],
+		(text: string, ctx: Context) => feed.submit({ text, requestId: crypto.randomUUID() }, ctx),
+		[feed],
 	);
 	const stopper = withTicks(feed, "stop");
 	const stop = useMemo(() => stopper && ((ctx: Context) => stopper.abort(ctx)), [stopper]);

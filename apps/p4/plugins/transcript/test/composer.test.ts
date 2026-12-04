@@ -149,22 +149,6 @@ async function modelBecomes(world: PageWorld, agent: string, expected: unknown):
 	assert.deepEqual(await mainModel(world, agent), expected, "the main conversation's model");
 }
 
-/** The model of session `session`'s last answer, as its entries have it. */
-async function lastAnswerModel(world: PageWorld, session: string): Promise<string | undefined> {
-	return world.page.server.host.root(async (ctx) => {
-		const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "read")!;
-		const { items } = await feed.entries({ limit: 50, order: "descending" }, ctx);
-		// The newest answer: the assistant entry of the highest id in the newest page.
-		let newest: { id: number; model?: string } | undefined;
-		for (const item of items as { id: number; model?: { role: string; model?: string }[] }[]) {
-			const message = item.model?.[0];
-			if (message?.role === "assistant" && (newest === undefined || item.id > newest.id))
-				newest = { id: item.id, model: message.model };
-		}
-		return newest?.model;
-	}, context);
-}
-
 /** Presses Backspace in the focused element. */
 async function backspace(world: PageWorld): Promise<void> {
 	for (const type of ["rawKeyDown", "keyUp"] as const) {
@@ -445,52 +429,27 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(await mainModel(w.world, w.agent), { provider, model: "faux-1", thinking: "medium" });
 			});
 
-			/** A test model provider in Team, Configure for the person, the probe page open at `query`: its pickers. */
-			const pickers = async (query = "") => {
-				const provider = await testModelProvider(
-					w.world.page.server,
-					{ workspace: w.world.team, by: w.world.page.as as Person },
-					context,
-				);
-				await w.tick(w.world.party, "configure", true);
-				await w.show(query);
-				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`,
-				);
+			// Astra, round 2 (must 3): two refused sends came back in the reverse order.
+			it("refused sends come back in the order they were sent, before what was written since", async () => {
+				await w.show("&controlled=1");
 				const b = w.world.page.browser;
-				let dropped = false;
-				return {
-					provider,
-					b,
-					/** Picks model `id` in the first composer's model list. */
-					pick: async (id: string) => {
-						await b.click("[data-composer-model]");
-						await b.click(`[data-composer-model-item="${id}"]`);
-						await b.wait(`document.querySelector("[data-composer-model]").textContent.includes("${id}")`);
-					},
-					/** Sends `text` from the composer in `scope` (the first one: ""). */
-					send: async (text: string, scope = "") => {
-						await b.type(`${scope} [data-message]`.trim(), text);
-						await b.click(`${scope} [data-composer-send]`.trim());
-						await b.wait(
-							`document.querySelector(${JSON.stringify(`${scope} [data-message]`.trim())}).textContent.trim() === ""`,
-						);
-					},
-					/**
-					 * Unlinks the provider (once: the server refuses its models from now), then lets any held frames go (a
-					 * case that failed may have left some).
-					 */
-					drop: async () => {
-						if (!dropped) {
-							dropped = true;
-							await w.world.store((store, ctx) =>
-								store.unlink({ workspace: w.world.team, thing: provider }, ctx),
-							);
-						}
-						await releaseFrames(w.world.page);
-					},
-				};
-			};
+				await w.world.shows("[data-composer] [data-message]");
+				for (const text of ["first send", "second send"]) {
+					await b.type("[data-message]", text);
+					await b.click("[data-composer-send]");
+					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
+				}
+				await b.type("[data-message]", "third unsent");
+				await b.evaluate(`window.answerSend["first send"](true)`);
+				await b.evaluate(`window.answerSend["second send"](true)`);
+				await b.wait(
+					`["first send", "second send", "third unsent"].every((s) => document.querySelector("[data-message]").innerText.includes(s))`,
+				);
+				assert.match(
+					await b.evaluate<string>(`document.querySelector("[data-message]").innerText`),
+					/first send\s+second send\s+third unsent/,
+				);
+			});
 
 			// Astra, round 2 recheck (item 3): refusals answered out of order came back in the order they were answered.
 			it("refused sends come back in the order sent, also when answered out of order", async () => {
@@ -582,107 +541,21 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// Astra, round 2 (must 1): a pick made after Send was written before that send went out.
-			it("a pick made after Send waits behind it: the message goes to the model picked before it", async () => {
-				const { provider, b, pick, send, drop } = await pickers();
-				try {
-					await gateFrames(w.world.page, '"faux-thinking"');
-					await pick("faux-thinking");
-					await gatedFrames(w.world.page);
-					await send("send to thinking");
-					await pick("faux-1");
-					await releaseFrames(w.world.page);
-					await modelBecomes(w.world, w.agent, { provider, model: "faux-1", thinking: "medium" });
-					// The answer to the message came from the model picked before it.
-					for (let tries = 0; tries < 600 && (await lastAnswerModel(w.world, w.session)) === "m1"; tries++)
-						await frames(b, 1);
-					assert.equal(await lastAnswerModel(w.world, w.session), "faux-thinking");
-				} finally {
-					await drop();
-				}
-			});
-
-			// Astra, round 2 (must 1, two placements): a send in a second composer of the draft went past the first's
-			// pick.
-			it("two placements of one conversation share its order: a send waits for the other's pick, refused with it", async () => {
-				const { b, pick, send, drop } = await pickers("&twins=1");
-				try {
-					await pick("faux-1");
-					await gateFrames(w.world.page, '"faux-thinking"');
-					await pick("faux-thinking");
-					await gatedFrames(w.world.page);
-					await send("wait for pick", "[data-second-composer]");
-					await drop();
-					await releaseFrames(w.world.page);
-					await w.world.shows('[data-composer] [data-notice="negative"]');
-					await b.wait(`document.querySelector("[data-message]").innerText.includes("wait for pick")`);
-					assert.equal(
-						(await b.text("[data-transcript]")).includes("wait for pick"),
-						false,
-						"sent although the pick before it was refused",
-					);
-				} finally {
-					await drop();
-				}
-			});
-
-			// Astra, round 2 (must 3): two refused sends came back in the reverse order.
-			it("refused sends come back in the order they were sent, before what was written since", async () => {
-				const { b, pick, send, drop } = await pickers();
-				try {
-					await gateFrames(w.world.page, '"faux-thinking"');
-					await pick("faux-thinking");
-					await gatedFrames(w.world.page);
-					await send("first send");
-					await send("second send");
-					await b.type("[data-message]", "third unsent");
-					await drop();
-					await releaseFrames(w.world.page);
-					await b.wait(
-						`["first send", "second send", "third unsent"].every((s) => document.querySelector("[data-message]").innerText.includes(s))`,
-					);
-					assert.match(
-						await b.evaluate<string>(`document.querySelector("[data-message]").innerText`),
-						/first send\s+second send\s+third unsent/,
-					);
-				} finally {
-					await drop();
-				}
-			});
-
-			// Opus, round 2 (should 5): a send waiting on a refused pick, then the next send.
-			it("a send waiting on a refused pick comes back with the pick's notice only; the next send goes", async () => {
-				const { b, pick, send, drop } = await pickers();
-				try {
-					await pick("faux-1");
-					await gateFrames(w.world.page, '"faux-thinking"');
-					await pick("faux-thinking");
-					await gatedFrames(w.world.page);
-					await send("waited text");
-					await b.type("[data-message]", "next draft");
-					await w.tick(w.world.party, "configure", false);
-					await releaseFrames(w.world.page);
-					await w.world.shows('[data-composer] [data-notice="negative"]');
-					await b.wait(`document.querySelector("[data-message]").innerText.includes("waited text")`);
-					assert.match(await field(w.world), /waited text\s*next draft/);
-					assert.equal(
-						await b.evaluate(`document.querySelectorAll('[data-composer] [data-notice="negative"]').length`),
-						1,
-					);
-					await b.click("[data-composer-send]");
-					await b.wait(
-						`[...document.querySelectorAll("[data-transcript-user]")].some((row) => row.innerText.includes("waited text"))`,
-					);
-				} finally {
-					await drop();
-				}
-			});
-
 			// Astra, round 2 (must 6): an open model list stayed open over the entry Back landed on.
 			it("an open model list closes when the page goes Back; a pick gives the focus back to the text", async () => {
-				const { b, pick, drop } = await pickers();
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.tick(w.world.party, "configure", true);
+				await w.show();
+				const b = w.world.page.browser;
+				await b.wait(`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`);
 				try {
-					await pick("faux-1");
+					await b.click("[data-composer-model]");
+					await b.click('[data-composer-model-item="faux-1"]');
+					await b.wait(`document.querySelector("[data-composer-model]").textContent.includes("faux-1")`);
 					// Ramiz's 5923e8a88: the focus goes back to the text, not on a touch screen (the keyboard would come
 					// up).
 					const focused = await b.evaluate<boolean>(
@@ -696,7 +569,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					await b.wait(`location.hash === ""`);
 					await b.wait(`document.querySelector("[data-composer-model]").getAttribute("aria-expanded") !== "true"`);
 				} finally {
-					await drop();
+					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
 				}
 			});
 		});

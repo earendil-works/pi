@@ -10,7 +10,6 @@ import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import type { Entry } from "./model-facts.ts";
 import { usedProvider } from "./model-list.ts";
-import type { WriteOrder } from "./write-order.ts";
 
 /** What a pick asks for: a model or a thinking level. */
 export type Choice =
@@ -23,7 +22,7 @@ export type Choice =
  */
 export type ModelSetter = (model: ModelChoice, context: Context) => Promise<unknown>;
 
-/** The choice to show, the notice of refused picks, the picks, and when they apply. */
+/** The choice to show, the notice of refused picks, and the picks. */
 export type ShownModelChoice = {
 	/**
 	 * The last pick until the session's row moves on from the choices it was made over or the server refuses it; else
@@ -34,10 +33,6 @@ export type ShownModelChoice = {
 	readonly notice: ComposerProps["notice"];
 	/** Picks a model, or a thinking level for the shown model. */
 	readonly choose: (choice: Choice) => void;
-	/**
-	 * Who made this placement's picks: a send refused for a pick of its own is told by its notice (`PickRefused.by`).
-	 */
-	readonly by: object;
 };
 
 /**
@@ -47,14 +42,13 @@ export type ShownModelChoice = {
 export type Pending = { readonly choice: ModelChoice; readonly over: readonly (ModelChoice | null | undefined)[] };
 
 /**
- * The choice to show: `saved`, or the pick in flight through `setter` (`undefined`: the person may not choose), written
- * in the conversation's order (`writes`: after the sends before it, before those after it). Where p3 kept its own
- * chain of answers per mount (`applied`), the order is the conversation's, shared by every placement of its composer.
+ * The choice to show: `saved`, or the pick in flight through `setter` (`undefined`: the person may not choose). A pick
+ * is written at once, unordered against the conversation's sends: a send right after it may still go to the previous
+ * model (the session's settings reach the worker eventually).
  */
 export function useModelChoice(
 	saved: ModelChoice | null | undefined,
 	setter: ModelSetter | undefined,
-	writes: WriteOrder,
 ): ShownModelChoice {
 	const [pending, setPending] = useState<Pending>();
 	const [notice, setNotice] = useState<ComposerProps["notice"]>();
@@ -63,7 +57,6 @@ export function useModelChoice(
 	if (pending !== undefined && showing === undefined) setPending(undefined);
 	const chosen = showing === undefined ? saved : showing.choice;
 	const dismiss = useCallback(() => setNotice(undefined), []);
-	const by = useRef({}).current;
 	// `useErrorText` and `t` may be new functions each render; read through a ref when a pick fails, so `choose` keeps
 	// its identity while an answer streams (the footer is memoized on it).
 	const errorText = useErrorText();
@@ -84,32 +77,30 @@ export function useModelChoice(
 			};
 			setPending(mine);
 			setNotice(undefined);
-			void writes
-				.pick(() => setter(next, BACKGROUND_CONTEXT), by)
-				.then(
-					() => {
-						// Taken: drop the pick's own choice from `over`. Else after picks medium, high, medium the pick stays
-						// pending while the row is medium and hides a later change back to high from outside.
-						setPending((now) =>
-							now === mine ? { ...mine, over: mine.over.filter((each) => !sameChoice(each, mine.choice)) } : now,
-						);
-						if (choice.kind === "model") usedProvider(choice.entry.providerName);
-					},
-					(error: unknown) => {
-						setPending((now) => (now === mine ? undefined : now));
-						// Names the pick: two picks in flight may both be refused, or one after a later pick was taken.
-						const { errorText, t } = latest.current;
-						const line =
-							choice.kind === "model"
-								? t("modelRefused", choice.entry.model.name, errorText(error))
-								: t("levelRefused", choice.level, errorText(error));
-						setNotice((now) => ({ text: now === undefined ? line : `${now.text}; ${line}`, onClose: dismiss }));
-					},
-				);
+			void setter(next, BACKGROUND_CONTEXT).then(
+				() => {
+					// Taken: drop the pick's own choice from `over`. Else after picks medium, high, medium the pick stays
+					// pending while the row is medium and hides a later change back to high from outside.
+					setPending((now) =>
+						now === mine ? { ...mine, over: mine.over.filter((each) => !sameChoice(each, mine.choice)) } : now,
+					);
+					if (choice.kind === "model") usedProvider(choice.entry.providerName);
+				},
+				(error: unknown) => {
+					setPending((now) => (now === mine ? undefined : now));
+					// Names the pick: two picks in flight may both be refused, or one after a later pick was taken.
+					const { errorText, t } = latest.current;
+					const line =
+						choice.kind === "model"
+							? t("modelRefused", choice.entry.model.name, errorText(error))
+							: t("levelRefused", choice.level, errorText(error));
+					setNotice((now) => ({ text: now === undefined ? line : `${now.text}; ${line}`, onClose: dismiss }));
+				},
+			);
 		},
-		[setter, writes, by, chosen, saved, showing, dismiss],
+		[setter, chosen, saved, showing, dismiss],
 	);
-	return { chosen, notice, choose, by };
+	return { chosen, notice, choose };
 }
 
 /**

@@ -16,7 +16,6 @@ import {
 import type { EntriesPage, EntriesQuery, ImageRef } from "./contract.ts";
 import { LiveStore, type Schedule } from "./live-store.ts";
 import type { Gap } from "./rows.ts";
-import { WriteOrder } from "./write-order.ts";
 
 /** The parts of a feed's reference the model uses (granted Read). */
 export type FeedRef = {
@@ -45,8 +44,6 @@ const PAGE = 100;
 export class ConversationModel {
 	readonly live: LiveStore;
 	readonly feed: FeedRef;
-	/** The order its model picks and sends leave the page in, shared by every composer of it. */
-	readonly writes = new WriteOrder();
 	readonly #transcript: ConversationTranscript;
 	#items: readonly TranscriptItem[] = [];
 	#earlier: Earlier = "start";
