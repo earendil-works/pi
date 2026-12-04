@@ -211,15 +211,8 @@ it opened, once.
 
 ## 6. Versions and migrations
 
-- **Until the first lasting deploy** (the team's own p4, not p4.mariozechner.at) tables and contracts change in place
-  at version 1; stored data may be wiped.
-- **After it,** stored data survives updates. A table's columns, key and indexes are its version: a change is
-  `evolveTable` with what each old row becomes, plus a test opening the old store. A `json` column or a document
-  migrates with `migrate(old, from)`.
-- **A kind's next version** is `Prev.evolve((e) => e.removeTick("export"), data?)`: Chord's member and tick edits, the
-  things data in `data`. Tick rows follow the history. Older holders are served through `accepts`, or `"refuse"`d.
-- A contract's `version` is the wire's: nothing stored migrates with it. A pending make's stored input must still
-  pass the new `input` (new fields optional).
+Every change to stored data (a table, a `json` column, a document, a kind's ticks or input) bumps its version, with a
+migration and a test that opens the old store; nothing is edited in place. How: [data.md](data.md).
 
 ## 7. The shared rules
 

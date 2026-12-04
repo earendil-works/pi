@@ -29,13 +29,22 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and default ticks", "I
   want to say who may make one, and what a make hands over", "I want to test my kind's server side"; a setting, one
   thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
-- **target-api:** §3, §4, §24; §14 for lists; §23 for stored data.
+- **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
 - **Source:** notes, the model kind: `plugins/notes/contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63`, a paged
   list per caller `server.ts:87-108`, a page read now `server.ts:114-142`; tested in `test/server.test.ts`, its plans
   in `plugins/things/test/plans.test.ts:130-132`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
   with tools and no view: `plugins/tools/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
 - **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
+
+### Changing a table, a document or a kind's stored data
+- **Docs:** core, `data.md`; about 19k.
+- **Recipes:** "I want to change a kind after it shipped".
+- **target-api:** §4 "Older holders", §23.
+- **Source:** `packages/chord/test/examples/22-migrations.ts` (a table over two deployments); Chord's
+  `src/store/table-evolve.ts`, `table-history.ts`; `src/documents/README.md`.
+- **Chord:** design §10 (the bullets "Table versions", "`json(…)` columns", "Eager `rows` migrations"), §27.
+- **Skip:** `testing.md` "UI tests"; `things.md`, `base.md`, `page.md`, `harness.md`, `sessions.md`, `apps.md`; Durable.
 
 ### An interface, or a kind implementing one
 - **Docs:** as for a kind.
@@ -140,7 +149,8 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.3k | the map; the process; one name per thing |
-| `plugins.md` | 5.8k | plugins and kinds; the shared rules |
+| `plugins.md` | 5.7k | plugins and kinds; the shared rules |
+| `data.md` | 2.8k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 5.6k | tests |
 | `performance.md` | 4.7k | benches, profiles, counters, the worker budget, cost rules |
 | `things.md` | 5.7k | the things layer |

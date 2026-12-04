@@ -40,7 +40,7 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   waits. Another plugin is its owner's: agree with them.
 - A reviewer's edge case is not a requirement: ask whether it is in scope before building for it.
 - UI: designed for desktop and phone first, Back right everywhere (`page.md`).
-- Stored data: `plugins.md` §6.
+- Stored data changes bump the version, with a migration and a test opening the old store: `data.md`.
 - Docs change with the code, in the same series. A doc found wrong or silent is fixed in the commit that shows it.
 
 ## Check while building
