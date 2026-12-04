@@ -1303,6 +1303,62 @@
 			]
 		},
 		{
+			"name": "a crash under the fallback takes Show anyway away: the document is gone",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+				},
+				{
+					"event": { "kind": "scriptFailed" },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "scriptFailed" },
+					"view": { "state": "fallback", "recovered": false, "reason": "notReady" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "fallback", "recovered": false, "reason": "notReady" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "showAnyway" },
+					"view": { "state": "fallback", "recovered": false, "reason": "notReady" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "signInStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				}
+			]
+		},
+		{
 			"name": "a failed script on a shown page: one fresh hello; delivered, a later failure asks again; failed, the page stays shown",
 			"apps": "both",
 			"steps": [
@@ -1403,6 +1459,49 @@
 					"event": { "kind": "navigationEnded", "settled": true },
 					"view": { "state": "loading", "recovered": false },
 					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a navigation that ended unsettled may still commit: a failed script is owed, not asked again",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "navigationEnded", "settled": false },
+					"view": { "state": "shown", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "scriptFailed" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "shown", "recovered": false },
+					"effects": [{ "kind": "hello" }]
 				}
 			]
 		},

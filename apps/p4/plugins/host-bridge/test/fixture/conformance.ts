@@ -568,6 +568,19 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
+		name: "a crash under the fallback takes Show anyway away: the document is gone",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
+			at({ kind: "scriptFailed" }, state("loading"), sayHello),
+			at({ kind: "scriptFailed" }, { state: "fallback", recovered: false, reason: "notReady" }),
+			at({ kind: "crashed" }, { state: "fallback", recovered: false, reason: "notReady" }),
+			at({ kind: "showAnyway" }, { state: "fallback", recovered: false, reason: "notReady" }),
+			at({ kind: "signInStarted" }, state("connecting"), giveAgain, ask),
+		],
+	},
+	{
 		name: "a failed script on a shown page: one fresh hello; delivered, a later failure asks again; failed, the page stays shown",
 		apps: "both",
 		steps: [
@@ -593,6 +606,17 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 			at({ kind: "scriptFailed" }, state("shown")),
 			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
 			at({ kind: "navigationEnded", settled: true }, state("loading")),
+		],
+	},
+	{
+		name: "a navigation that ended unsettled may still commit: a failed script is owed, not asked again",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			...show(),
+			at({ kind: "navigationEnded", settled: false }, state("shown")),
+			at({ kind: "scriptFailed" }, state("shown")),
+			at({ kind: "navigationEnded", settled: true }, state("shown"), sayHello),
 		],
 	},
 	{

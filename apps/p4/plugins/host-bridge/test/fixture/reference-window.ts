@@ -201,8 +201,9 @@ export class ReferenceWindow {
 				return event.document ? [{ kind: "hello" }, { kind: "checkSignedIn" }] : [{ kind: "hello" }];
 			}
 			case "navigationEnded":
+				// Not settled: another navigation may still commit (one whose start went unseen), so one is under way.
+				this.#navigating = !event.settled;
 				if (!event.settled) return [];
-				this.#navigating = false;
 				if (this.#retry !== "owed") return [];
 				this.#retry = "asking";
 				return [{ kind: "hello" }];
@@ -256,6 +257,10 @@ export class ReferenceWindow {
 				if (this.#state !== "fallback" || !this.#document) return [];
 				this.#to("shown");
 				this.#recovered = false;
+				return [];
+			case "crashed":
+				// The document is gone: Show anyway would show nothing.
+				if (this.#state === "fallback") this.#document = false;
 				return [];
 			case "browserGone":
 				// The person's Reload or Sign in needs a web view to sign in with.
