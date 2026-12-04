@@ -41,10 +41,8 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-row='${w.p3}']`);
 			await browser.wait(`document.querySelector("[data-coding-project='${w.p3}']") !== null`);
 			await browser.wait(`${expandedOf(w.p3)} === "true"`);
-			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`),
-				true,
-			);
+			// The fold turns at once; the level's rows come with its children's answer, after it.
+			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
 		} finally {
 			await w.close();
 		}
