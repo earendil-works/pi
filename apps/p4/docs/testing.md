@@ -56,7 +56,7 @@ a manager can put one in (`Workspace.putIn`), but `/v1` cannot make a person or 
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
 | `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |
 
-A test of a things module imports `@earendil-works/p4/v1` first (a circular import).
+A things module's test imports `@earendil-works/p4/v1` first.
 
 ## The rules
 
@@ -139,8 +139,8 @@ afterEach(() => n.close());
 
 - **The driver** (`Browser`, `src/api/v1/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
-  it keeps `console` and `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
-  that throws counts as "not yet": a typo hangs until the case timeout.
+  it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
+  that throws counts as "not yet": a typo hangs until the timeout.
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
   `page.server.errors` empty, and closes the page in `finally`. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`page-world.ts:387`) with `openPage`.
@@ -163,14 +163,14 @@ afterEach(() => n.close());
 
   To prove nothing more moved, `evaluate(TRACK_TRAVERSALS)`, then `evaluate(TRAVERSALS_SETTLED)`
   (`test/held-traversals.ts`), never a count of frames.
-- **What the page sends:** `recordFrames(page)`, then `sentHolds(page)` (each hold's id, contract and params) and
-  `sentFrames(page)` (holds, releases, calls, follows). A `follow` frame after its hold means the view read a member
+- **What the page sends:** after `recordFrames(page)`, `sentHolds` (id, contract, params) and `sentFrames` (holds,
+  releases, calls, follows). A `follow` frame after its hold means the view read a member
   its hold didn't name: one more wave. `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
 - **The first wave** (the base's waves counter is local to `test/open-request-waves.test.ts`): open the workspace's
   `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
   frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
-  `things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns at the first frame);
+  `things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   `releaseFrames(page)`; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; on a desktop click `[data-switcher]` (`[data-switcher-popup]`), on a phone `[data-place]`
@@ -181,10 +181,11 @@ afterEach(() => n.close());
   (`plugins/transcript/test/session-view.test.ts:180-188`), or `test/plugins/page-opener` (`openTarget`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
-- **An apply while open:** a new plugin goes into `server.userRoot`, and the next `apply` loads it (it gets no dirty
-  mark: waiting for one hangs; `plugins/chrome/test/plugins-chip.test.ts:52-55`). For a built-in, `leaveOut: [name]` and pass a copy
-  in `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
-  (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, and check each step's `failed`
+- **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
+  `plugins/chrome/test/plugins-chip.test.ts:52-55`). A built-in: copy it into one root with every built-in it imports
+  by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
+  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
+  (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
   (`plugins/control/test/plugins-e2e.test.ts:152`).
 
 ## Footguns
