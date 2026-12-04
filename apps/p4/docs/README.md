@@ -64,7 +64,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### Sessions and the transcript
 - **Docs:** core, `sessions.md` (page work: its "The transcript", "Read marks", "Footguns"); `harness.md` for worker
-  or harness work, `page.md` for page work; about 21k; `harness.md` adds 4.9k, `page.md` 5.6k.
+  or harness work, `page.md` for page work; about 21k; `harness.md` adds 4.9k, `page.md` 5.2k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)".
 - **target-api:** §9.
@@ -133,13 +133,13 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.2k | the map; the process; one name per thing |
 | `plugins.md` | 5.9k | plugins and kinds; the shared rules |
-| `testing.md` | 6.4k | tests; "Performance and benches" (1.0k of it) for performance work only |
+| `testing.md` | 6.3k | tests; "Performance and benches" (1.0k of it) for performance work only |
 | `things.md` | 4.9k | the things layer |
-| `base.md` | 5.2k | server, workers, runner, command, apply, the API, the test harness |
+| `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 4.9k | the agent's worker side |
 | `sessions.md` | 5.0k | sessions and the transcript |
-| `page.md` | 5.6k | the web facet; Elanor and Max's specs ("The look") |
-| `apps.md` | 4.1k | apps, the frame, settings, the switcher, Super Admin |
+| `page.md` | 5.2k | the web facet; Elanor and Max's specs ("The look") |
+| `apps.md` | 4.0k | apps, the frame, settings, the switcher, Super Admin |
 | `recipes.md` | 29k | task-first checked code, by heading |
 | `target-api.md` | 118k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 63k | why the things layer is as it is, by item number |
