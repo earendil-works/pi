@@ -34,10 +34,22 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
 			await page.browser.click("[data-view-menu]");
 			await page.browser.wait(`${CHOICES}.includes("*view:test-app.wide")`);
+			// The menu open for good before Escape (seen: an Escape during its opening left it open): settled, and its popup
+			// holding the focus, which it takes a moment after it is drawn.
+			await page.browser.settled("[data-view-popup]");
+			await page.browser.wait(
+				`document.querySelector("[data-view-popup]")?.contains(document.activeElement) === true`,
+			);
 			await page.browser.escape();
+			// The closed menu's popup animates out: until it is gone, the next open's queries and clicks can meet it
+			// (seen: a click aimed at its Settings landed on the page under it, closing the new menu).
+			await page.browser.wait(`document.querySelector("[data-view-popup]") === null`);
 			await page.browser.back();
 			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
 			await page.browser.click("[data-view-menu]");
+			// The whole list, settled: a choice drawn later moves Settings, the last one, under the click.
+			await page.browser.wait(`${CHOICES} === ${JSON.stringify(choices)}`);
+			await page.browser.settled("[data-view-popup]");
 			await page.browser.click(`[data-view-popup] [data-view-choice="settings"]`);
 			await at(page, pathTo([pi, A, C], "/settings"));
 		});
