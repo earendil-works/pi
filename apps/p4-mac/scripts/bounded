@@ -1,0 +1,34 @@
+#!/usr/bin/perl
+# Runs a command in a process group of its own and kills the whole group after a number of seconds (exit 124), so a
+# step that hangs fails, with every process it started that stayed in its group (a daemon that leaves it, as p4's
+# supervisor does, is its own command's to stop). An interrupt or a termination of this script reaches the group too.
+#
+#   scripts/bounded <seconds> <command> [arguments…]
+use strict;
+use warnings;
+
+my $seconds = shift;
+die "usage: bounded <seconds> <command> [arguments…]\n" unless defined $seconds && $seconds =~ /^\d+$/ && @ARGV;
+my $pid = fork() // die "bounded: fork: $!\n";
+if ($pid == 0) {
+	setpgrp(0, 0);
+	exec { $ARGV[0] } @ARGV or die "bounded: $ARGV[0]: $!\n";
+}
+# Also here: the group must exist before a signal below names it, whichever process runs first.
+setpgrp($pid, $pid);
+sub stop {
+	my ($signal) = @_;
+	kill $signal, -$pid;
+	waitpid($pid, 0);
+}
+$SIG{INT} = sub { stop('INT'); exit 130 };
+$SIG{TERM} = sub { stop('TERM'); exit 143 };
+$SIG{ALRM} = sub {
+	print STDERR "bounded: $ARGV[0] ran longer than $seconds s and was killed with its process group\n";
+	stop('KILL');
+	exit 124;
+};
+alarm $seconds;
+waitpid($pid, 0);
+alarm 0;
+exit(($? & 127) ? 128 + ($? & 127) : $? >> 8);

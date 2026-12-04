@@ -19,8 +19,12 @@
 #   P4_MAC_RELEASE_DIR   where release:p4:local builds, kept afterwards (an absolute path outside the repository; one
 #                        build at a time; default: a folder of this run's own in $TMPDIR, removed at the end)
 set -euo pipefail
-case "${P4_MAC_RELEASE_DIR:-/}" in /*) ;; *) echo "payload: P4_MAC_RELEASE_DIR must be an absolute path" >&2; exit 1 ;; esac
+case "${P4_MAC_RELEASE_DIR:-/}" in
+	/*) ;;
+	*) echo "payload: P4_MAC_RELEASE_DIR must be an absolute path" >&2 && exit 1 ;;
+esac
 cd "$(dirname "$0")/.."
+scripts="$PWD/scripts"
 root="$(cd ../.. && pwd)"
 source scripts/node.env
 
@@ -53,8 +57,8 @@ cp "$unpacked/LICENSE" "$runtime/node/LICENSE"
 
 # p4's release, built, packed and installed by the pinned Node and its npm. Its release test runs later, against the
 # bundle (smoke-app.sh).
-# Killed after 30 minutes (an alarm survives exec): a build that hangs fails the payload.
-(cd "$root" && PATH="$unpacked/bin:$PATH" perl -e 'alarm shift; exec @ARGV or die "exec: $!\n"' 1800 \
+# Killed with what it started after 30 minutes (scripts/bounded): a build that hangs fails the payload.
+(cd "$root" && PATH="$unpacked/bin:$PATH" "$scripts/bounded" 1800 \
 	npm run release:p4:local -- --out "$release" --force --skip-test)
 mkdir "$runtime/p4"
 ditto "$release/install/node_modules" "$runtime/p4/node_modules"
@@ -81,6 +85,7 @@ if [ -n "$links" ]; then
 	echo "$links" >&2
 	exit 1
 fi
-[ -f "$runtime/p4/node_modules/@earendil-works/p4/dist/p4.js" ] || { echo "payload: p4's command is missing" >&2; exit 1; }
+[ -f "$runtime/p4/node_modules/@earendil-works/p4/dist/p4.js" ] ||
+	{ echo "payload: p4's command is missing" >&2; exit 1; }
 du -sh "$runtime/node" "$runtime/p4" "$runtime/p4/node_modules/@esbuild"
 echo "$runtime"

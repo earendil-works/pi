@@ -22,6 +22,7 @@ set -euo pipefail
 app="$(cd "${1:?usage: smoke-app.sh <Pi.app> [team]}" && pwd -P)"
 expected_team="${2:-}"
 cd "$(dirname "$0")/.."
+scripts="$PWD/scripts"
 p4_dir="$(cd ../p4 && pwd)"
 runtime="$app/Contents/Resources/runtime"
 # Short paths: a Pi's socket paths must fit macOS's 103 bytes, and the release test makes data directories in $TMPDIR.
@@ -29,9 +30,8 @@ work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
 mkdir -p "$work/home" "$work/tmp"
 fail() { echo "smoke: $*" >&2; exit 1; }
-# Runs a command, killed after $1 seconds (an alarm survives exec): a step that hangs fails the test, whatever it hangs
-# in.
-bounded() { perl -e 'alarm shift; exec @ARGV or die "exec $ARGV[0]: $!\n"' "$@"; }
+# Every step that runs something has a hard deadline: a hang fails the test (scripts/bounded).
+bounded() { "$scripts/bounded" "$@"; }
 # The copy's p4, in the bare environment, bounded.
 p4() { bounded 120 "${bare[@]}" "$node" "$p4js" "$@"; }
 # The Pis this run started, stopped on every way out (`killed`: stopped by force, and gone). A Pi that does not stop
@@ -66,8 +66,11 @@ team="$(echo "$app_signature" | field TeamIdentifier)"
 	fail "the app is signed as $bundle_id, not as Config/App.xcconfig's bundle id"
 # A release's signature: a Developer ID Application certificate of the team, which notarization takes (a development
 # certificate of the same team would pass every other check here).
+# Read whole first: `grep -q` would stop reading at its match, and codesign, cut off, would fail the pipe.
 developer_id() {
-	codesign -dvv "$1" 2>&1 | grep -qx "Authority=Developer ID Application: .* ($expected_team)" ||
+	local authorities
+	authorities="$(codesign -dvv "$1" 2>&1)"
+	grep -qx "Authority=Developer ID Application: .* ($expected_team)" <<<"$authorities" ||
 		fail "$1 is not signed with the Developer ID Application certificate of $expected_team"
 }
 if [ -n "$expected_team" ]; then
@@ -209,8 +212,8 @@ echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted
 # - "under a nested install too" installs the release again from its tarballs with npm: a test of npm's layouts, not
 #   of this install. Neither is here: the tarballs are removed after the build (payload.sh), and the bare PATH has no
 #   npm.
-(cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$work/tmp" \
-	P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
+(cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" \
+	TMPDIR="$work/tmp" P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
 	--test-concurrency=1 --test-timeout=900000 --test-force-exit \
 	--test-skip-pattern="forks a session's worker" --test-skip-pattern="under a nested install too" \
 	"test/release/release.test.ts")
