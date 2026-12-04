@@ -203,7 +203,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 - `admin/admin-tabs.tsx:233-235` re-parses keys `parseGrid` checked; `:372-386` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:518`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={path}`, wrong under a framing host's link base; links take
-  `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:99-115`).
+  `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:100-116`).
 - Not models: `admin/admin-tabs.tsx:92-201` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
   (nested ternaries).
 

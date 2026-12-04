@@ -269,7 +269,7 @@ Paths under `apps/p4/` at origin/main.
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `plugins/chrome/view-menu.tsx:78-100` |
-| A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:246-263`, `plugins/chrome/workspace-switcher.tsx:99-115` |
+| A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:254-271`, `plugins/chrome/workspace-switcher.tsx:100-116` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:98-139` |
 | `defineComponent`, `componentOf`, `useComponent` | `src/api/v1/web.ts:323-381`, `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
@@ -284,10 +284,10 @@ Paths under `apps/p4/` at origin/main.
 
 | What | Where | Why |
 | --- | --- | --- |
-| `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `plugins/chrome/me-page.tsx:36`, `plugins/chrome/switcher.ts:237`, `plugins/admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `plugins/coding/session-frame.tsx:35` does |
+| `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `plugins/chrome/me-page.tsx:36`, `plugins/chrome/switcher.ts:243`, `plugins/admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `plugins/coding/session-frame.tsx:35` does |
 | Another plugin's internals imported by path | `plugins/coding/new-project.tsx:11` (`../things/dialog.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
 | A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:464-475` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:64`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:99-115` |
+| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:64`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:100-116` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:145-153` | Split the component, or pass `undefined` params with the real contract |
 | A hard-coded bar height | `plugins/admin/admin.module.css:8` | Compute from tokens, as `plugins/coding/coding.module.css:8-13` does |
 
