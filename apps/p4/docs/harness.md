@@ -91,7 +91,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 
 A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
-content does. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is reserved. The machine part's
+content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
+starts with a sender block (ERNDL-1485). A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is reserved. The machine part's
 section reads the request's environment:
 
 ```ts

@@ -74,7 +74,7 @@ nothing; it waits until the current choices are applied.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
 - **Worker objects admit with `admitByAgent(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
-  the answer carries; the session's own worker and the server get all. Name your contract's ticks like A's.
+  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit` does). Name your contract's ticks like A's.
 
 ```ts
 // transcript/contract.ts
@@ -128,20 +128,22 @@ card with `toolCard(self, name, card)`.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them.
 
-**Sending from server code:** hold the feed as the server (admitted with every tick) and submit (type-checked):
+**Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
 
 ```ts
-const runtime = self.registry(ServerRuntime); // in an object of your server facet
-await runtime.value.host.root(async (ctx) => {
-	const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "send");
-	await feed!.submit({ text, requestId }, ctx);
-}, context);
+const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "send");
+await feed!.submit({ text, requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
-A `requestId` sent twice is taken once; clients choose random ids.
+A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
+hold worker objects (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but an input has an
+author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** no entry records it today (the feed's admission carries no identity), so a transcript can't
-name the sender; `SenderLine` exists for when entries do (Planned).
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `harness.input`
+with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
+with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
+(`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
+own "You".
 
 ### Read marks
 
@@ -247,7 +249,8 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Planned (target-api §9, §20)
 
-- Entries that record who sent an input ([ERNDL-1485 Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485)).
+- Who sent an input, as described above, lands with [ERNDL-1485 Who sent an input: recorded in the entry and told to
+  the model](https://linear.app/earendil/issue/ERNDL-1485); until then the feed records no author.
 - The agent thing gets the session's id ([ERNDL-1484 A session's agent thing has the session's id](https://linear.app/earendil/issue/ERNDL-1484)).
 - Archiving subagents: the `archive` tick, `archiveAgent`, `archivedConversations`
   ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
