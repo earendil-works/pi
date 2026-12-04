@@ -23,7 +23,7 @@ p2's code is never copied. Paths are under `apps/p4/` unless they start with `pa
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.4k | this map; how an item goes from its Linear issue to main; one name per thing |
 | `plugins.md` | 5.9k | a plugin and its kinds, the store, hooks, messages; the shared rules |
-| `testing.md` | 6.2k | test tiers and rules, UI tests; "Performance" and "Benches" (1.3k of it) only for performance work |
+| `testing.md` | 6.2k | test tiers and rules, a kind's tests, UI tests; "Performance and benches" (1.5k of it) only for performance work |
 | `things.md` | 5.2k | the things layer: writes, makes, the World, admission, the page host |
 | `base.md` | 5.2k | server, workers, runner, command, apply and restart, the API, the test harness |
 | `harness.md` | 5.0k | the agent's worker side: parts, tools, prompt, hooks, code mode, models |
@@ -35,7 +35,7 @@ p2's code is never copied. Paths are under `apps/p4/` unless they start with `pa
 | `reference/things-decisions.md` | 62k | why the things layer is as it is; by cited item number only |
 
 **Core** (every task but server code): this README to "Lookup", `process.md`, `names.md`, `plugins.md`, and
-`testing.md` without "Performance" and "Benches"; about 17k.
+`testing.md` up to "Performance and benches"; about 17k.
 
 ## Tasks
 
@@ -45,8 +45,9 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
-  about 17k, 28k with both.
-- **Recipes:** "Kinds" (its first seven); "I want to test my kind's server side".
+  about 17k, 27k with both.
+- **Recipes:** "Kinds" (its first seven); "I want to test my kind's server side". Its tests: `testing.md` "A kind's
+  tests".
 - **target-api:** §3, §4, §24; §14 for lists; §23 for stored data.
 - **Source:** `plugins/notes/` whole, the model plugin (`plugins.md` §10): its server side is `contract.ts`,
   `store.ts`, `server.ts`, tested in `test/server.test.ts`, its plans checked in `plugins/things/test/plans.test.ts`.
@@ -64,7 +65,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)
-- **Docs:** core, `page.md` for its look; about 23k.
+- **Docs:** core, `page.md` for its look; about 22k.
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
 - **Source:** `plugins/coding/contract.ts`, `coding-kind.ts`, `project.ts`; `plugins/sessions/session.ts`.
@@ -90,7 +91,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **Skip:** `things.md`, `apps.md`, `base.md`.
 
 ### A view or other page UI
-- **Docs:** core, `page.md`; about 23k.
+- **Docs:** core, `page.md`; about 22k.
 - **Recipes:** "The page", from "I want a view for my kind" to "I want texts in the reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
