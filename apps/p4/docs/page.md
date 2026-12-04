@@ -13,14 +13,11 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | `plugins/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address; `openTarget` |
 | `src/api/v1/{held,route,sheet,page-history,popup,viewport}.ts` (base) | holds, the address, sheets, history, menus, the phone form |
 
-- Imports: `/v1`, `/v1/web` and the host packages (React, React DOM, `@earendil-works/elanor-react`, Marked,
-  Elanor's Base UI parts), never in your `package.json`; icons from `/v1/web`. Never another plugin by path.
-- **The page's base is frozen**: `/v1/web` (tokens, contexts, registries, `useHeld`, the address, sheets, history)
-  and the things layer's page host and hooks. Build on them; a change to them is a question for Mario first
-  ([process.md](process.md)). Your plugin's own components, views and apps apply live.
-- A context or token several plugins share comes through `/v1/web`; one imported by path is another copy that
-  nothing provides.
-- Texts come from `messages.ts` (`useMessages(messages).t`), never English in a view.
+- Imports: [plugins.md](plugins.md) §1. A web facet also gets the host packages (React, React DOM,
+  `@earendil-works/elanor-react`, Marked, Elanor's Base UI parts) and its icons from `/v1/web`. A context or token
+  several plugins share comes through `/v1/web`; one imported by path is another copy that nothing provides.
+- `/v1/web` and the things layer's page host are frozen ([process.md](process.md)); your own views apply live.
+- Texts come from `messages.ts` (`useMessages(messages).t`).
 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
 
@@ -44,6 +41,10 @@ const action = useAction();
 Call `action.run((ctx) => write.add({ text }, ctx))` from a handler, never during render; `action.error` is the
 refusal's text.
 
+`views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title`
+and `Icon` (`views: []`, `plugins/tools/web.tsx:11`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
+(`plugins/things/thing-page.ts:147-183`). Where the order ends at Settings: [apps.md](apps.md).
+
 ## Holds and follow sets
 
 - **One reference per object per page**: `useHeld(Type, params, { follow })`, shared by every component; the things
@@ -53,7 +54,8 @@ refusal's text.
   first answer carries it: `useThing(Kind, ws, id, { follow: ["list"] })`, `useWorkspace(ws, { follow:
   ["children"] })`, or `follow: ["list"]` on a view's registration (the view holds nothing itself). `"all"` names
   every one; plain members always come. Nothing derives a follow set.
-- A reference no component uses lingers 30 s (at most 32), still following: Back within that time sends nothing.
+- A reference no component uses lingers 30 s, at most 32 at once (`src/api/v1/held.ts:27-30`), still following:
+  Back within that time sends nothing.
 - A refused hold is reported once, never thrown: `useHeldOutcome` answers `refused`, the list hooks `failed`.
 - `useHeldAll(Type, params[])`: a changing list of objects, the same array while the references are the same.
 
@@ -65,20 +67,25 @@ linger 0.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
-- A hold whose params come from another answer is a wave later: hold side by side what needs no answer. The page host
-  holds `Locate` beside the address's own object (`Workspace`, or the `?view=` view's object with its `follow`).
+- A hold whose params come from another answer is a wave later: hold side by side what needs no answer.
+- **A thing's address names its view to open in one wave.** With `?view=<id>` the page host holds that view's object,
+  with its registered `follow`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to pick the view, then holds
+  it: two waves. A row that knows its view opens it with `openTarget(target, { kind: "view", view })` (What is here
+  does it through the internal `useOpenThing`, `plugins/things/use-view-order.ts:226-238`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on every open ([apps.md](apps.md)).
 - A page hold that walks levels (the anchored apps' reach) adds a wave per level: keep chains out of page holds.
 
 ## Lists on the page
 
-- **Whole lists** (`useThings`, `usePeople`, `useManagedThings`, `useDescendants`, `usePicker`; stated sizes) come
-  whole: no More, no count. Sort and filter on the page (`compareNames`, `matchesWords`).
-- **Paged lists** (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`
-  on the same object, so only new rows travel. Never chain pages, grow "the first n", or cap.
-- A paged list is per screen: `screen` defaults to the history entry's key, so Back finds its ends. One that
-  outlives navigation in an app names the app's screen (`useSelection(…, { under, screen: "coding.app" })`).
+The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On the page:
+
+- Whole lists (`useThings`, `usePeople`, `useManagedThings`, `useDescendants`, `usePicker`) are sorted and filtered
+  on the page (`compareNames`, `matchesWords`).
+- Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
+- The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
+  entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
+  (`useSelection(…, { under, screen: "coding.app" })`). A kind's own `listOf` lives on its held reference.
 
 ## Memo and keys
 
@@ -86,7 +93,7 @@ linger 0.
   renders one row, if the props are stable: callbacks built once (`useMemo`), never inline in the `map`.
 - **Key a component that shows one session, conversation or target by its id.** The page keeps a view mounted when
   another workspace shows in it, so its state (a shown tracker, a refusal, a draft) leaks into the next:
-  `<SessionContents key={props.workspace} …/>` (`transcript/session-view.tsx`).
+  `<SessionContents key={props.workspace} …/>` (`plugins/transcript/session-view.tsx`).
 - No cross-tab machinery: out of scope.
 
 ## Components taken once per list
@@ -121,11 +128,12 @@ list, call `useComponent(Token)` once, before any early return, and pass the imp
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
-- Sheets draw in `SheetFrame` (modal from 48rem, drawer below). Phone touch targets: 48 px.
+- Sheets draw in `SheetFrame` (modal from 48rem, drawer below). Phone touch targets: at least
+  `var(--semantic-dimension-size-x-large)` (3rem, 48 px).
 - The top view's controls go into `TopBarSlot` (the phone's View sheet, "This tab"); inside a hosted view it renders
   nothing.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
-  invisible sheet keeps a history entry (`coding/app-frame.tsx`).
+  invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in `useStoredGrid`.
 
 ## Back and history
@@ -158,48 +166,30 @@ const sheet = useSheet();
 /w/<pi>/<…>/<ws>[/t/<thing> | /p/<person> | /g/<group>][/settings][/-/<piece>][?app=<app> | ?view=<view>]
 ```
 
-- **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>`.
+- **The path is every workspace id from Pi down**; any other path is "Not available". Never `/w/<id>` for anything below Pi (`/w/<pi>` is Pi's own path).
 - Code holding only ids (a tool card, a notification) calls `useViewHost().openTarget(target, face?)`: it looks up
   the path, keeps an app where that app draws the target, and inside a host (a Super Admin tab) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
-  no lookup (the coding rail's rows).
+  no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
 
 ## Browser tests
 
-They run with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; each case starts its own server and browser:
+The rules, the driver and a full example are [testing.md](testing.md) "UI tests" (wait on the effect, visibility not
+existence, exact history moves). What the page adds:
 
-```ts
-// plugins/chrome/test/top-bar-slot.test.ts:21-36 (chromePage wraps openPage and closes it)
-it("renders into the open View sheet on a phone, and goes with it", async () => {
-	await chromePage(
-		"anna",
-		async (page, { pi, A }) => {
-			await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
-			await page.browser.wait(`document.querySelector("[data-tabs]") !== null`);
-			assert.equal(await page.browser.evaluate(`${SLOT} === null`), true);
-			await page.browser.click("[data-view-button]");
-			await page.browser.wait(`${SLOT}?.closest("[data-view-sheet-tab]") !== null`);
-			await page.browser.back();
-			await page.browser.wait(`${SLOT} === null`);
-		},
-		{ viewport: PHONE },
-	);
-});
-```
-
-Your own start with `openPage({ plugins, as, viewport }, context)` (`/v1/testing`).
-
-- **Wait on the effect** (`browser.wait`, `until`): no sleep, deadline or frame count. `back()` returns before the
-  page moved: wait on the address or the element after it.
-- **Assert visibility**: an element exists on a blank page too. `browser.click` and `browser.settled` check it is
-  visible and on top; for an assertion, `checkVisibility()` or a hit test (`chrome/test/breadcrumb.test.ts:74-101`).
-  Never `element.click()` from `evaluate`.
-- **Pin exact history steps**: `browser.history()` (`index`, `urls`): a first sheet is one step, its close none
-  (`chrome/test/history-moves.test.ts`).
-- Both `PHONE` and `DESKTOP`; select by `data-*` attributes; switch between two sessions and check nothing leaks.
-- Running them and the mutation check: [testing.md](testing.md).
+- Every UI case at `PHONE` and `DESKTOP`; select by `data-*` attributes.
+- A sheet's moves, as `historyMoves` records them (`recordHistory` before `page.open`; baseline once the page
+  shows): its open one `["pushState"]` at the same URL, its close button one `["traverseTo"]`, a pick that navigates
+  from it `["pushState", "replaceState"]`. The browser's Back records nothing and lands on the index before the sheet;
+  let traversals settle first ([testing.md](testing.md); `plugins/chrome/test/history-moves.test.ts:81-100`).
+- The first wave, in built-in tests (`plugins/things/test/page-world.ts`, internal): `recordFrames` before the open,
+  `gateFrames(page, "")`, click the row, `gatedFrames`; `heldFrames` must hold `Locate` and the thing's hold
+  together. After `releaseFrames`, `sentFrames` has no `follow` frame for the thing's hold id: the follow set rode in
+  the hold. A third-party test has no such helper yet.
+- Switch between two sessions or targets in one document and check nothing of the first shows on the second. A
+  missing `key` shows only on A → B → A (a session the page still holds); the case to copy: [testing.md](testing.md).
 
 ## Footguns
 
@@ -225,12 +215,7 @@ export function SessionView(props: WorkspaceViewProps) { return <SessionContents
 export function SessionView(props: WorkspaceViewProps) { return <SessionContents key={props.workspace} {...props} />; } // right
 ```
 
-**Writing before the hold is there.**
-
-```tsx
-markRead(marks!, session, at, ctx); // wrong: throws before MyMarks is held
-if (marks === undefined) { waiting.current = at; return; } // right: written once marks arrive
-```
+**Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
 
 **Moving the history yourself, or after the sheet closed.**
 
@@ -275,37 +260,36 @@ Paths under `apps/p4/` at origin/main.
 
 | What | Where |
 | --- | --- |
-| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `notes/notes-view.tsx:24-136` |
-| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:16-39`, `chrome/plugins-chip.tsx:25-31` |
+| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `plugins/notes/notes-view.tsx:24-151` |
+| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:16-39`, `plugins/chrome/plugins-chip.tsx:25-31` |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:30` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-295` |
 | Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 164-186` |
-| A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:28-109`, `chrome/reach-store.ts:21-70` |
+| A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:28-109`, `plugins/chrome/reach-store.ts:21-70` |
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
-| A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `things/sheet-frame.tsx:16-59` |
-| `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `chrome/view-menu.tsx:78-100` |
-| A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:246-263`, `chrome/workspace-switcher.tsx:99-115` |
-| A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `things/page-view.tsx:98-139` |
+| A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
+| `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `plugins/chrome/view-menu.tsx:78-100` |
+| A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:246-263`, `plugins/chrome/workspace-switcher.tsx:99-115` |
+| A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:98-139` |
 | `defineComponent`, `componentOf`, `useComponent` | `src/api/v1/web.ts:322-380`, `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
-| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:11-18`, `chrome/account-menu.tsx:65-84` |
-| The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `layout/tree.ts`, `layout/grid-store.ts` |
-| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `coding/rail-tree.tsx:47-135` |
-| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73`, `coding/rail-row.tsx:14-72` |
+| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:11-18`, `plugins/chrome/account-menu.tsx:65-84` |
+| The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
+| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:47-135` |
+| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-73` |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:52-75` |
-| Browser tests: a short flow; real visibility; exact history moves | `plugins/chrome/test/top-bar-slot.test.ts:1-55`, `chrome/test/breadcrumb.test.ts:74-101`, `chrome/test/history-moves.test.ts:21-79` |
+| Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-100` |
 
 ## Don't copy
 
 | What | Where | Why |
 | --- | --- | --- |
-| `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `chrome/me-page.tsx:36`, `chrome/switcher.ts:212`, `admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `coding/session-frame.tsx:35` does |
-| Another plugin's internals imported by path | `coding/new-project.tsx:11` (`../things/dialog.ts`), `coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
-| A second copy of `useDialog` in the repo | `admin/admin-actions.tsx:464-475` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `chrome/plugins-chip.tsx:64` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path |
-| A placeholder contract to keep the hook order | `things/page-view.ts:145-153` | Split the component, or pass `undefined` params with the real contract |
-| A hard-coded bar height | `admin/admin.module.css:8` | Compute from tokens, as `coding/coding.module.css:8-13` does |
-| `press`: `element.click()` after a presence check | `admin/test/admin-page.ts:131-134` | No real input, no visibility check: a hidden button "works". Use `browser.click` |
+| `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `plugins/chrome/me-page.tsx:36`, `plugins/chrome/switcher.ts:212`, `plugins/admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `plugins/coding/session-frame.tsx:35` does |
+| Another plugin's internals imported by path | `plugins/coding/new-project.tsx:11` (`../things/dialog.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
+| A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:464-475` | A helper two built-ins need belongs in one exported place |
+| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:64`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:99-115` |
+| A placeholder contract to keep the hook order | `plugins/things/page-view.ts:145-153` | Split the component, or pass `undefined` params with the real contract |
+| A hard-coded bar height | `plugins/admin/admin.module.css:8` | Compute from tokens, as `plugins/coding/coding.module.css:8-13` does |
 
 ## Where to read next
 
