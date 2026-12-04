@@ -2278,3 +2278,27 @@ builds it.
      - **The page:** the reader's own message at the end side named "You" with the status room; anyone else's at the
        start side under `SenderLine`; one "Queued" note per run of one sender queued the same way.
 
+
+## The newcomer names themself (ERNDL-1502, 2026-12-04)
+
+220. DECIDED (Mario, 2026-12-03, agreed: "the invitee picks their name"; the main session on the build of [ERNDL-1502
+     Invites and guests](https://linear.app/earendil/issue/ERNDL-1502)): **an invite carries the inviter's note; the
+     newcomer types their own name.** Amends 186's redemption.
+     - **The note:** `Workspace.invite({ note? })`, optional, 1 to 200 characters ("for Leo"), stored on the link; the
+       dialog labels the made link with it. It names no one: no list of open links shows it yet (a list with revoke is
+       its own item). Rejected: the inviter naming the person (whoever joins is named as the inviter guessed, and
+       renames themself only later).
+     - **The redemption asks first:** `redeemInvite` without a person and without a name answers `asks` with the note,
+       after the same checks as a redemption (the maker's Manage people, the group's manager and subtree, the Guests
+       group put in, expiry), writing nothing, so a link that can't work says so before anyone types. With a name, the
+       person is made with it. A one-use link already marked with its new person answers that person again, asked or
+       named (the retry after a failed sign-in), so a second name never makes a second person. A signed-in browser is
+       never asked: it joins as the person it is.
+     - **The trust boundary is the invite route:** the posted name must be a text, 1 to 200 characters once trimmed,
+       else 400 and nothing written; the store's schema bounds it again.
+     - **The link page stays plain HTML** (it runs before any sign-in, without the page's bundle; the CSP allows
+       stylesheets from the origin only): its name form links the page's own stylesheets (Inter, the brand's tokens)
+       and a stylesheet the sign-in plugin serves beside each provider's page (`link.css`), setting it in Elanor's
+       tokens as Elanor's Field, Input and primary Button do. Rejected: drawing the link page through the React page
+       (a base change for one form).
+     - **The table moved to version 2** (`things.invites`, `name` renamed `note`): an old link's name reads as its note.

@@ -204,7 +204,7 @@ for (const { id, board } of sessions.slice(0, GROUP_SESSIONS)) {
 	await store.putParty({ workspace: id, party: groupParty, source: BY }, context);
 	await store.setTick({ workspace: id, thing: board, party: groupParty, tick: "write", gives: true }, context);
 }
-await store.createInvite({ workspace: project, name: "Reviewer", role: "member", group, by: BY }, context);
+await store.createInvite({ workspace: project, note: "Reviewer", role: "member", group, by: BY }, context);
 const reporter = await tree.session(elsewhere, "reporter");
 // The stored choices: each live session's agent thing names Coding A's first two boards (location, model); more name
 // them from sessions this World doesn't hold, more name other things.

@@ -317,10 +317,10 @@ describe("Locate, served by the World", () => {
 		// A guest of Team (through its Guests group) sees no group's members.
 		const owner = (await store.machineOwner({}, context)).person;
 		const link = await store.createInvite(
-			{ workspace: team, name: "Kim", role: "guest", by: { kind: "person", person: owner } },
+			{ workspace: team, role: "guest", by: { kind: "person", person: owner } },
 			context,
 		);
-		const redeemed = await store.redeemInvite({ link }, context);
+		const redeemed = await store.redeemInvite({ link, name: "Kim" }, context);
 		assert.equal(redeemed.kind, "made");
 		const kim: P4Principal = { kind: "person", id: redeemed.kind === "made" ? redeemed.person : "", name: "Kim" };
 		assert.equal((await located(kim, { workspace: team, person: leo.id })).kind, "denied");

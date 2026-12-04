@@ -107,7 +107,7 @@ describe("people", () => {
 	it("invites by a link whose secret is only in its fragment", async () => {
 		const { url } = await as(owner, async (ctx) => {
 			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-			return manage.invite({ name: "For Bo", role: "member", uses: "one" }, ctx);
+			return manage.invite({ note: "for Bo", role: "member", uses: "one" }, ctx);
 		});
 		assert.match(url, /^\/_p4\/sign-in\/invite\/#.+/);
 	});

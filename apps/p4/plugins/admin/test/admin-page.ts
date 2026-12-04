@@ -101,10 +101,10 @@ async function plant(ctx: Ctx<P4Principal>): Promise<World> {
 	for (const workspace of [family, coding])
 		await store.putParty({ workspace, party: { kind: "person", person: leo }, source: BY }, ctx);
 	const link = await store.createInvite(
-		{ workspace: deploy, name: "kim", role: "guest", by: { kind: "person", person: owner.person } },
+		{ workspace: deploy, role: "guest", by: { kind: "person", person: owner.person } },
 		ctx,
 	);
-	const redeemed = await store.redeemInvite({ link }, ctx);
+	const redeemed = await store.redeemInvite({ link, name: "kim" }, ctx);
 	if (redeemed.kind !== "made") throw new Error(`a guest invite redeemed as ${redeemed.kind}`);
 	return {
 		pi,

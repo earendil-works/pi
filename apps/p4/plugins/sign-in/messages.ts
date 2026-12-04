@@ -9,5 +9,8 @@ export const messages = defineMessages("sign-in", {
 		invite: "Invite link",
 		signingIn: "Signing in…",
 		linkUsed: "This link is used up or expired.",
+		yourName: "Your name",
+		yourNameHint: "The name the others here see.",
+		join: "Join",
 	},
 });

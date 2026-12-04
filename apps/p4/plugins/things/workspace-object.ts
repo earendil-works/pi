@@ -149,11 +149,11 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					store.setSwitch({ workspace, item: { kind: "party", party }, shown }, ctx),
 				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source }, ctx),
-				invite: async ({ name, role, uses, expires, group }, ctx) => {
+				invite: async ({ note, role, uses, expires, group }, ctx) => {
 					const link = await store.createInvite(
 						{
 							workspace,
-							name,
+							...(note === undefined ? {} : { note }),
 							role,
 							...(uses === undefined ? {} : { uses }),
 							...(expires === undefined ? {} : { expires }),

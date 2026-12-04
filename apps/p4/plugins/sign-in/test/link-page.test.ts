@@ -1,0 +1,99 @@
+// The sign-in links' page (`link-page.ts`) in a browser, on a phone and a desktop: an invite link opened by a browser
+// signed in as no one asks "Your name", offering the inviter's note, in the brand's look (its stylesheets load, the
+// field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
+// workspace; the link used up, the page says so.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, Browser, DESKTOP, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
+
+let server: TestServer;
+let browser: Browser;
+
+beforeEach(async () => {
+	server = await testServer({}, context);
+	browser = await Browser.start();
+});
+
+afterEach(async () => {
+	try {
+		await browser.close();
+	} finally {
+		await server.close(context);
+	}
+});
+
+/** Family under Pi and a one-use member link into it made by the owner, noted "for Leo". */
+async function invited(): Promise<{ readonly pi: string; readonly family: string; readonly link: string }> {
+	return server.host.root(async (ctx) => {
+		const store = await ctx.get(ThingsStore, {});
+		const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+		const owner = (await store.machineOwner({}, ctx)).person;
+		const by = { kind: "person", person: owner } as const;
+		const family = await store.makeWorkspace(
+			{ kind: "things.plain", workspace: pi, name: "Family", input: {}, by },
+			ctx,
+		);
+		const link = await store.createInvite({ workspace: family, note: "for Leo", role: "member", by }, ctx);
+		return { pi, family, link };
+	}, context);
+}
+
+/** Whether the element `selector` matches is drawn: visible, not transparent. */
+const drawn = (selector: string) =>
+	`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
+
+describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
+	for (const [form, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		it(`asks a newcomer their name, offering the note, then joins as them (${form})`, async () => {
+			const { pi, family, link } = await invited();
+			await browser.size(viewport);
+			const url = `http://127.0.0.1:${server.port}${INVITE_PATH}#${link}`;
+			await browser.open(url);
+			await browser.wait(`${drawn("#join")} && document.getElementById("name").value === "for Leo"`);
+			assert.equal(await browser.evaluate(`document.getElementById("status").hidden`), true);
+			// The brand's look: its tokens load, the page's UI font, and the touch targets are a phone's.
+			assert.equal(
+				await browser.evaluate(
+					`getComputedStyle(document.body).getPropertyValue("--semantic-color-background-canvas").trim() !== ""`,
+				),
+				true,
+			);
+			assert.match(
+				await browser.evaluate<string>(`getComputedStyle(document.querySelector("label")).fontFamily`),
+				/^"Inter Variable"/,
+			);
+			for (const target of ["#name", "#join button"]) {
+				const height = await browser.evaluate<number>(
+					`document.querySelector(${JSON.stringify(target)}).getBoundingClientRect().height`,
+				);
+				assert.ok(height >= 48, `${target}: ${height}`);
+			}
+			await browser.click("#name");
+			await browser.evaluate(`document.getElementById("name").select()`);
+			await browser.call("Input.insertText", { text: "Leonardo" });
+			await browser.click("#join button");
+			await browser.wait(`location.pathname === "/w/${pi}/${family}"`);
+			const people = await server.host.root(
+				async (ctx) => (await ctx.get(ThingsStore, {})).persons.all.page({}, 10, ctx),
+				context,
+			);
+			assert.equal(people.items.length, 2, "the owner and the newcomer");
+			assert.ok(
+				people.items.some((row) => row.name === "Leonardo"),
+				"named as they typed",
+			);
+			// The link was for one use: opened again, the page says it is used up.
+			await browser.open(url);
+			await browser.wait(`document.getElementById("status")?.textContent === "This link is used up or expired."`);
+			assert.equal(await browser.evaluate(`document.getElementById("join").hidden`), true);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(server.errors, []);
+		});
+	}
+});

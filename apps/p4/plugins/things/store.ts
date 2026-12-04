@@ -61,7 +61,7 @@ import {
 } from "./contract.server.ts";
 import { type Attention, managedByOf, WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
-import { InviteWrites, inviteRefusal, makeCheck, refusedRedemption } from "./invites.ts";
+import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
@@ -646,10 +646,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => inviteRefusal(asks.reads, args),
 					),
 				),
-			redeemInvite: ({ link, person }, ctx) =>
-				write((tx) => invites.redeem(tx, link, person, (checked) => checks.put(tx, checked)), ctx).catch(
-					refusedRedemption,
-				),
+			redeemInvite: ({ link, person, name }, ctx) =>
+				write(
+					(tx) => invites.redeem(tx, link, redeemerOf(person, name), (checked) => checks.put(tx, checked)),
+					ctx,
+				).catch(refusedRedemption),
 			spendInvite: ({ link, person }, ctx) => write((tx) => invites.spend(tx, link, person), ctx),
 			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),

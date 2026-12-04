@@ -193,12 +193,13 @@ export const Workspace = remote("things.workspace", {
 		/**
 		 * An invite link into here (target §10): `member` puts its redeemer in by name, `guest` into this workspace's
 		 * Guests group; for one use (the default) or several, valid `expires` ms (7 days when left out), joining `group`
-		 * too. Answers its path, the secret only in the fragment (kept hashed). Checked in the write: the group's
-		 * manager check passed by the caller, and a group a workspace manages used only at or below it.
+		 * too; `note` the inviter's ("for Leo"), offered to the newcomer, who names themself. Answers its path, the
+		 * secret only in the fragment (kept hashed). Checked in the write: the group's manager check passed by the
+		 * caller, and a group a workspace manages used only at or below it.
 		 */
 		invite: method(
 			obj({
-				name: str({ min: 1, max: 200 }),
+				note: opt(str({ min: 1, max: 200 })),
 				role: oneOf("member", "guest"),
 				uses: opt(oneOf("one", "several")),
 				expires: opt(int({ min: MINUTE, max: 90 * DAY })),

@@ -5,7 +5,9 @@
 // answering that person again meanwhile; a signed-in person's redemption uses it up at once; several uses serve many.
 // Making checks the group's manager and subtree; redeeming checks again (the maker's Manage people, the group manager,
 // expiry, the workspace) and writes nothing when refused. Expired links are swept, a bounded batch per new link; a
-// source's cleanup takes the links it made, a removed workspace's go with it.
+// source's cleanup takes the links it made, a removed workspace's go with it. The inviter's note is optional; a
+// newcomer names themself: without a name the link is only checked and answers that it asks (with the note), nothing
+// written; with one, the person is made with that name (1 to 200 characters), never the note.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -104,7 +106,7 @@ describe("making a link (`Workspace.invite`, Manage people)", () => {
 	it("answers the invite provider's path with the secret in the fragment, kept only hashed", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "Kim", role: "guest" }, ctx),
+			ref.invite!({ note: "Kim", role: "guest" }, ctx),
 		);
 		assert.ok(url.startsWith(`${INVITE_PATH}#`));
 		const [row] = w.rows("invites");
@@ -121,18 +123,18 @@ describe("making a link (`Workspace.invite`, Manage people)", () => {
 		const clubbers = await store.makeWorkspaceGroup({ workspace: club, name: "Clubbers", source: BY }, context);
 		const owners = await store.makeGroup({ name: "Owners'", managedBy: { kind: "people" }, outside: false }, context);
 		await asManager(anna.principal, ws, async (ref, ctx) => {
-			await ref.invite!({ name: "Leo", role: "member", group: kids }, ctx);
-			await assert.rejects(ref.invite!({ name: "Leo", role: "member", group: owners }, ctx), /may not add people/);
-			await assert.rejects(ref.invite!({ name: "Leo", role: "member", group: clubbers }, ctx), /may not add people/);
+			await ref.invite!({ note: "Leo", role: "member", group: kids }, ctx);
+			await assert.rejects(ref.invite!({ note: "Leo", role: "member", group: owners }, ctx), /may not add people/);
+			await assert.rejects(ref.invite!({ note: "Leo", role: "member", group: clubbers }, ctx), /may not add people/);
 		});
 		// An owner passes a people-managed group's manager check (and holds Manage people everywhere).
 		const owner = await store.machineOwner({}, context);
 		await asManager({ kind: "person", id: owner.person, name: owner.name }, ws, (ref, ctx) =>
-			ref.invite!({ name: "Leo", role: "member", group: owners }, ctx),
+			ref.invite!({ note: "Leo", role: "member", group: owners }, ctx),
 		);
 		// Server code skips the manager check, never the subtree.
 		await assert.rejects(
-			store.createInvite({ workspace: ws, name: "x", role: "member", group: clubbers, by: BY }, context),
+			store.createInvite({ workspace: ws, note: "x", role: "member", group: clubbers, by: BY }, context),
 			/managed by/,
 		);
 		assert.equal(w.rows("invites").length, 2);
@@ -143,41 +145,46 @@ describe("redeeming a link", () => {
 	it("an expired link used is cleared, also when its maker no longer holds Manage people: no one brought in", async (t) => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "late", role: "member", expires: 60_000 }, ctx),
+			ref.invite!({ note: "late", role: "member", expires: 60_000 }, ctx),
 		);
 		await give(ws, anna.party, ["managePeople"], false);
 		const later = Date.now() + 60_001;
 		t.mock.method(Date, "now", () => later);
 		const persons = w.rows("persons").length;
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(url) }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context), { kind: "refused" });
 		assert.deepEqual([w.rows("invites").length, w.rows("persons").length - persons], [0, 0]);
 	});
 
 	it("as a member: a new person put in by name, by hand; a one-use link answers them again until spent", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "Leo", role: "member" }, ctx),
+			ref.invite!({ note: "for Leo", role: "member" }, ctx),
 		);
 		const link = linkOf(url);
-		const made = await store.redeemInvite({ link }, context);
+		const made = await store.redeemInvite({ link, name: "Leo" }, context);
 		assert.equal(made.kind, "made");
 		if (made.kind !== "made") return;
 		assert.deepEqual([made.name, made.workspace], ["Leo", ws]);
 		assert.ok(putIn(ws).includes(`person/${made.person}<manual`));
 		const leo = w.rows("persons").find((row) => row.person === made.person)!;
 		assert.equal(leo.madeByKey, `person/${anna.id}`, "its maker kept as history");
-		assert.deepEqual(await store.redeemInvite({ link }, context), made, "the same person until spent");
+		assert.deepEqual(
+			await store.redeemInvite({ link, name: "Leonardo" }, context),
+			made,
+			"the same person until spent",
+		);
+		assert.deepEqual(await store.redeemInvite({ link }, context), made, "asked again: no name needed");
 		await store.spendInvite({ link, person: made.person }, context);
-		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link, name: "Leo" }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, 3, "the owner, Anna and Leo: no second person");
 	});
 
 	it("as a guest: into the workspace's own Guests group (outside, made and put in at its first guest)", async () => {
 		const { ws, anna } = await family();
-		const kim = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ name: "Kim", role: "guest" }, ctx));
-		const sam = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ name: "Sam", role: "guest" }, ctx));
-		const first = await store.redeemInvite({ link: linkOf(kim.url) }, context);
-		const second = await store.redeemInvite({ link: linkOf(sam.url) }, context);
+		const kim = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ note: "Kim", role: "guest" }, ctx));
+		const sam = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ note: "Sam", role: "guest" }, ctx));
+		const first = await store.redeemInvite({ link: linkOf(kim.url), name: "Newcomer" }, context);
+		const second = await store.redeemInvite({ link: linkOf(sam.url), name: "Newcomer" }, context);
 		assert.ok(first.kind === "made" && second.kind === "made");
 		const guests = w.rows("groups").filter((row) => row.outside === 1);
 		assert.equal(guests.length, 1);
@@ -198,7 +205,7 @@ describe("redeeming a link", () => {
 		const leo = await person("Leo", other);
 		const kids = await store.makeWorkspaceGroup({ workspace: ws, name: "Kids", source: BY }, context);
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "Leo", role: "member", group: kids }, ctx),
+			ref.invite!({ note: "Leo", role: "member", group: kids }, ctx),
 		);
 		const link = linkOf(url);
 		// Where the page opens it: the workspace's ids from Pi down.
@@ -213,7 +220,7 @@ describe("redeeming a link", () => {
 		assert.deepEqual(await store.redeemInvite({ link, person: leo.id }, context), { kind: "refused" });
 		// Anna's own entry is kept as it was.
 		const again = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "Anna", role: "member" }, ctx),
+			ref.invite!({ note: "Anna", role: "member" }, ctx),
 		);
 		await store.redeemInvite({ link: linkOf(again.url), person: anna.id }, context);
 		assert.ok(putIn(ws).includes(`person/${anna.id}<plugin/test`));
@@ -227,10 +234,10 @@ describe("redeeming a link", () => {
 	it("for several uses: each redemption a new person; the link stays", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "Fan", role: "member", uses: "several" }, ctx),
+			ref.invite!({ note: "Fan", role: "member", uses: "several" }, ctx),
 		);
-		const a = await store.redeemInvite({ link: linkOf(url) }, context);
-		const b = await store.redeemInvite({ link: linkOf(url) }, context);
+		const a = await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context);
+		const b = await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context);
 		assert.ok(a.kind === "made" && b.kind === "made" && a.person !== b.person);
 		await store.spendInvite({ link: linkOf(url), person: a.person }, context);
 		assert.equal(w.rows("invites").length, 1);
@@ -239,63 +246,163 @@ describe("redeeming a link", () => {
 	it("rechecks Manage people, the group's manager, expiry, the secret: refused, no writes", async (t: TestContext) => {
 		const { ws, anna } = await family();
 		const kids = await store.makeWorkspaceGroup({ workspace: ws, name: "Kids", source: BY }, context);
-		const plain1 = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ name: "a", role: "member" }, ctx));
+		const plain1 = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ note: "a", role: "member" }, ctx));
 		const grouped = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "b", role: "member", group: kids }, ctx),
+			ref.invite!({ note: "b", role: "member", group: kids }, ctx),
 		);
 		const short = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "c", role: "member", expires: 60_000 }, ctx),
+			ref.invite!({ note: "c", role: "member", expires: 60_000 }, ctx),
 		);
 		const persons = w.rows("persons").length;
 		const wrong = `${linkOf(plain1.url).split(".")[0]}.not-the-secret`;
 		for (const link of [wrong, "no link", `${crypto.randomUUID()}.x`]) {
-			assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
+			assert.deepEqual(await store.redeemInvite({ link, name: "Newcomer" }, context), { kind: "refused" });
 		}
 		const later = Date.now() + 60_001;
 		t.mock.method(Date, "now", () => later);
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(short.url) }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(short.url), name: "Newcomer" }, context), {
+			kind: "refused",
+		});
 		assert.equal(w.rows("invites").length, 2, "an expired link goes when used");
 		t.mock.restoreAll();
 		// Anna's Manage people withheld: neither link works; the group link also needs her the group's manager.
 		await store.setTick({ workspace: ws, thing: ws, party: anna.party, tick: "managePeople", gives: false }, context);
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(plain1.url) }, context), { kind: "refused" });
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(grouped.url) }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(plain1.url), name: "Newcomer" }, context), {
+			kind: "refused",
+		});
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(grouped.url), name: "Newcomer" }, context), {
+			kind: "refused",
+		});
 		assert.equal(w.rows("persons").length, persons, "nothing made");
 		assert.equal(w.rows("invites").length, 2, "nothing used up");
 		await store.setTick({ workspace: ws, thing: ws, party: anna.party, tick: "managePeople" }, context);
-		assert.equal((await store.redeemInvite({ link: linkOf(plain1.url) }, context)).kind, "made");
+		assert.equal((await store.redeemInvite({ link: linkOf(plain1.url), name: "Newcomer" }, context)).kind, "made");
 	});
 
 	it("is refused once its workspace is removed: the workspace's links go with it", async () => {
 		const { ws, anna } = await family();
 		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
-			ref.invite!({ name: "a", role: "member" }, ctx),
+			ref.invite!({ note: "a", role: "member" }, ctx),
 		);
 		await store.removeWorkspace({ workspace: ws }, context);
 		await eventually(
 			() => w.rows("invites").length,
 			(n) => n === 0,
 		);
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(url) }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context), { kind: "refused" });
+	});
+});
+
+describe("the newcomer names themself", () => {
+	it("a link needs no note; one made with a note keeps it", async () => {
+		const { ws, anna } = await family();
+		await asManager(anna.principal, ws, async (ref, ctx) => {
+			await ref.invite!({ role: "member" }, ctx);
+			await ref.invite!({ note: "for Leo", role: "guest" }, ctx);
+		});
+		assert.deepEqual(
+			w
+				.rows("invites")
+				.map((row) => row.note)
+				.sort(),
+			["", "for Leo"],
+		);
+	});
+
+	it("without a name the link only asks, with the inviter's note: nothing written, nothing marked", async () => {
+		const { ws, anna } = await family();
+		const noted = await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.invite!({ note: "for Leo", role: "member" }, ctx),
+		);
+		const bare = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "guest" }, ctx));
+		const before = { persons: w.rows("persons").length, members: w.rows("workspace-members").length };
+		assert.deepEqual(
+			await store.redeemInvite({ link: linkOf(noted.url) }, context),
+			{ kind: "asks", note: "for Leo" },
+			"without a name it asks, offering the note",
+		);
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(bare.url) }, context), { kind: "asks", note: "" });
+		assert.deepEqual(
+			{ persons: w.rows("persons").length, members: w.rows("workspace-members").length },
+			before,
+			"asking makes no one and puts no one in",
+		);
+		assert.deepEqual(
+			w.rows("invites").map((row) => row.redeemedBy),
+			["", ""],
+			"asking marks no link",
+		);
+		assert.equal(w.rows("groups").filter((row) => row.outside === 1).length, 0, "no Guests group made");
+	});
+
+	it("asking refuses what a redemption refuses: a wrong secret, the maker's Manage people gone, Guests taken out", async () => {
+		const { ws, anna } = await family();
+		const member = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "member" }, ctx));
+		const guest = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "guest" }, ctx));
+		const wrong = `${linkOf(member.url).split(".")[0]}.not-the-secret`;
+		assert.deepEqual(await store.redeemInvite({ link: wrong }, context), { kind: "refused" });
+		// A first guest makes the Guests group; taken out, guest links are refused, also when only asking.
+		assert.equal((await store.redeemInvite({ link: linkOf(guest.url), name: "Kim" }, context)).kind, "made");
+		const guests: Party = { kind: "group", group: String(w.rows("groups").find((row) => row.outside === 1)!.group) };
+		await asManager(anna.principal, ws, (ref, ctx) => ref.takeOut!({ party: guests }, ctx));
+		const later = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "guest" }, ctx));
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(later.url) }, context), { kind: "refused" });
+		await store.setTick({ workspace: ws, thing: ws, party: anna.party, tick: "managePeople", gives: false }, context);
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(member.url) }, context), { kind: "refused" });
+	});
+
+	it("makes the person with the name they gave, never the note", async () => {
+		const { ws, anna } = await family();
+		const { url } = await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.invite!({ note: "for Leo", role: "member" }, ctx),
+		);
+		const made = await store.redeemInvite({ link: linkOf(url), name: "Leonardo" }, context);
+		assert.equal(made.kind === "made" && made.name, "Leonardo");
+		const person = made.kind === "made" ? made.person : "";
+		assert.equal(
+			w.rows("persons").find((row) => row.person === person)?.name,
+			"Leonardo",
+			"the person bears the name they gave",
+		);
+	});
+
+	it("takes a name of 1 to 200 characters, a note too", async () => {
+		const { ws, anna } = await family();
+		const { url } = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "member" }, ctx));
+		for (const name of ["", "x".repeat(201)]) {
+			await assert.rejects(store.redeemInvite({ link: linkOf(url), name }, context), { code: "invalid" });
+		}
+		await asManager(anna.principal, ws, async (ref, ctx) => {
+			for (const note of ["", "x".repeat(201)]) {
+				await assert.rejects(ref.invite!({ note, role: "member" }, ctx), { code: "invalid" });
+			}
+		});
+		assert.equal(
+			(await store.redeemInvite({ link: linkOf(url), name: "x".repeat(200) }, context)).kind,
+			"made",
+			"200 characters",
+		);
 	});
 });
 
 describe("a redemption does all the link says, or nothing (round 1)", () => {
 	it("refuses a guest while the Guests group is taken out; putting it in again re-enables guests", async () => {
 		const { ws, anna } = await family();
-		const invite = (name: string) =>
-			asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ name, role: "guest" }, ctx));
+		const invite = (note: string) =>
+			asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ note, role: "guest" }, ctx));
 		const kim = await invite("Kim");
-		assert.equal((await store.redeemInvite({ link: linkOf(kim.url) }, context)).kind, "made");
+		assert.equal((await store.redeemInvite({ link: linkOf(kim.url), name: "Newcomer" }, context)).kind, "made");
 		const guests: Party = { kind: "group", group: String(w.rows("groups").find((row) => row.outside === 1)!.group) };
 		await asManager(anna.principal, ws, (ref, ctx) => ref.takeOut!({ party: guests }, ctx));
 		const sam = await invite("Sam");
 		const before = { persons: w.rows("persons").length, members: w.rows("group-members").length };
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(sam.url) }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(sam.url), name: "Newcomer" }, context), {
+			kind: "refused",
+		});
 		assert.deepEqual({ persons: w.rows("persons").length, members: w.rows("group-members").length }, before);
 		assert.ok(!putIn(ws).some((entry) => entry.startsWith(partyKey(guests))), "not put back by a redemption");
 		await store.putParty({ workspace: ws, party: guests, source: BY }, context);
-		assert.equal((await store.redeemInvite({ link: linkOf(sam.url) }, context)).kind, "made");
+		assert.equal((await store.redeemInvite({ link: linkOf(sam.url), name: "Newcomer" }, context)).kind, "made");
 	});
 
 	it("rechecks the group's manager on its own: Manage people kept here, lost where the group is managed", async () => {
@@ -305,25 +412,27 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		await give(shop, anna.party, ["managePeople"]);
 		const kids = await store.makeWorkspaceGroup({ workspace: fam, name: "Kids", source: BY }, context);
 		const grouped = await asManager(anna.principal, shop, (ref, ctx) =>
-			ref.invite!({ name: "Leo", role: "member", group: kids }, ctx),
+			ref.invite!({ note: "Leo", role: "member", group: kids }, ctx),
 		);
 		const ungrouped = await asManager(anna.principal, shop, (ref, ctx) =>
-			ref.invite!({ name: "Ada", role: "member" }, ctx),
+			ref.invite!({ note: "Ada", role: "member" }, ctx),
 		);
 		await store.setTick(
 			{ workspace: fam, thing: fam, party: anna.party, tick: "managePeople", gives: false },
 			context,
 		);
-		assert.deepEqual(await store.redeemInvite({ link: linkOf(grouped.url) }, context), { kind: "refused" });
-		assert.equal((await store.redeemInvite({ link: linkOf(ungrouped.url) }, context)).kind, "made");
+		assert.deepEqual(await store.redeemInvite({ link: linkOf(grouped.url), name: "Newcomer" }, context), {
+			kind: "refused",
+		});
+		assert.equal((await store.redeemInvite({ link: linkOf(ungrouped.url), name: "Newcomer" }, context)).kind, "made");
 	});
 
 	it("retires a link with its group: a group's removal takes the links naming it", async () => {
 		const { ws } = await family();
 		const provider: Source = { kind: "provider", name: "directory" };
 		const team = await store.makeGroup({ name: "Team", managedBy: provider, outside: false }, context);
-		await store.createInvite({ workspace: ws, role: "member", name: "x", group: team, by: BY }, context);
-		const kept = await store.createInvite({ workspace: ws, role: "member", name: "y", by: BY }, context);
+		await store.createInvite({ workspace: ws, role: "member", note: "x", group: team, by: BY }, context);
+		const kept = await store.createInvite({ workspace: ws, role: "member", note: "y", by: BY }, context);
 		await store.deleteEverythingFrom({ source: provider }, context);
 		assert.deepEqual(
 			w.rows("invites").map((row) => row.invite),
@@ -334,7 +443,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 	it("refuses a link whose group is gone (whoever made it), writing nothing", async () => {
 		const { ws } = await family();
 		const team = await store.makeWorkspaceGroup({ workspace: ws, name: "Team", source: BY }, context);
-		const link = await store.createInvite({ workspace: ws, role: "member", name: "x", group: team, by: BY }, context);
+		const link = await store.createInvite({ workspace: ws, role: "member", note: "x", group: team, by: BY }, context);
 		// The group's row gone without its cleanup (a hand-edited store): the link must still not lose its group.
 		const database = new DatabaseSync(w.path);
 		database.prepare(`DELETE FROM "things.store:things.groups" WHERE "group" = ?`).run(team);
@@ -343,7 +452,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		await w.reload(THINGS.name, context);
 		store = await w.host.get(ThingsStore, {}, context);
 		const persons = w.rows("persons").length;
-		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link, name: "Newcomer" }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, persons);
 	});
 
@@ -351,7 +460,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		const { ws } = await family();
 		const club = await plain("Club");
 		const team = await store.makeWorkspaceGroup({ workspace: ws, name: "Team", source: BY }, context);
-		const link = await store.createInvite({ workspace: ws, role: "member", name: "x", group: team, by: BY }, context);
+		const link = await store.createInvite({ workspace: ws, role: "member", note: "x", group: team, by: BY }, context);
 		// Its manager changed under the link (a hand-edited store; once workspaces move, a move): the rule still holds.
 		const managedBy = { kind: "workspace", workspace: club };
 		const database = new DatabaseSync(w.path);
@@ -362,7 +471,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		await w.reload(THINGS.name, context);
 		store = await w.host.get(ThingsStore, {}, context);
 		const persons = w.rows("persons").length;
-		assert.deepEqual(await store.redeemInvite({ link }, context), { kind: "refused" });
+		assert.deepEqual(await store.redeemInvite({ link, name: "Newcomer" }, context), { kind: "refused" });
 		assert.equal(w.rows("persons").length, persons);
 	});
 
@@ -376,11 +485,11 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 			{ source: provider, ticks: [{ workspace: ws, thing: ws, party, tick: "managePeople", gives: true }] },
 			context,
 		);
-		const brought = await store.createInvite({ workspace: ws, by: party, name: "Pat", role: "member" }, context);
-		const pat = await store.redeemInvite({ link: brought }, context);
+		const brought = await store.createInvite({ workspace: ws, by: party, note: "Pat", role: "member" }, context);
+		const pat = await store.redeemInvite({ link: brought, name: "Newcomer" }, context);
 		assert.equal(pat.kind, "made");
 		await store.spendInvite({ link: brought, person: pat.kind === "made" ? pat.person : "" }, context);
-		await store.createInvite({ workspace: ws, by: party, name: "Open", role: "member" }, context);
+		await store.createInvite({ workspace: ws, by: party, note: "Open", role: "member" }, context);
 		await store.deleteEverythingFrom({ source: provider }, context);
 		assert.ok(!w.rows("persons").some((row) => row.person === sam), "Sam went with the provider");
 		assert.equal(w.rows("invites").filter((row) => row.byKey === `person/${sam}`).length, 0);
@@ -389,8 +498,8 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 
 	it("spending answers who won: `spent` once, `lost` for a second spend, another person or no such link", async () => {
 		const { ws } = await family();
-		const link = await store.createInvite({ workspace: ws, role: "member", name: "A", by: BY }, context);
-		const made = await store.redeemInvite({ link }, context);
+		const link = await store.createInvite({ workspace: ws, role: "member", note: "A", by: BY }, context);
+		const made = await store.redeemInvite({ link, name: "Newcomer" }, context);
 		assert.equal(made.kind, "made");
 		const person = made.kind === "made" ? made.person : "";
 		assert.deepEqual(await store.spendInvite({ link, person: "someone else" }, context), { kind: "lost" });
@@ -408,15 +517,15 @@ describe("a reload while held (testing.md rule 5)", () => {
 			async (ctx) => {
 				const ref = await ctx.get(Workspace, { workspace: ws }, { readyTimeout: 500 });
 				await until(ref.state, () => ref.invite !== undefined && ref.setTick !== undefined, within("ticks", ctx));
-				const before = await ref.invite!({ name: "Before", role: "member" }, ctx);
+				const before = await ref.invite!({ note: "Before", role: "member" }, ctx);
 				await w.reload(THINGS.name, context);
 				// The held reference is admitted again by the new code: a call while that happens is refused `unavailable`.
-				const after = await eventually(() => ref.invite!({ name: "After", role: "member" }, ctx));
+				const after = await eventually(() => ref.invite!({ note: "After", role: "member" }, ctx));
 				await eventually(() =>
 					ref.setTick!({ thing: ws, party: { kind: "everyone" }, tick: "link", value: "given" }, ctx),
 				);
 				for (const { url } of [before, after]) {
-					assert.equal((await store.redeemInvite({ link: linkOf(url) }, context)).kind, "made");
+					assert.equal((await store.redeemInvite({ link: linkOf(url), name: "Newcomer" }, context)).kind, "made");
 				}
 			},
 			context,
@@ -430,20 +539,20 @@ describe("expired links and cleanup", () => {
 	it("sweeps expired links, a bounded batch (100) at each new link", async (t: TestContext) => {
 		const { ws } = await family();
 		for (let i = 0; i < 101; i++) {
-			await store.createInvite({ workspace: ws, name: `n${i}`, role: "member", expires: 1000, by: BY }, context);
+			await store.createInvite({ workspace: ws, note: `n${i}`, role: "member", expires: 1000, by: BY }, context);
 		}
 		const later = Date.now() + 2000;
 		t.mock.method(Date, "now", () => later);
-		await store.createInvite({ workspace: ws, name: "fresh", role: "member", by: BY }, context);
+		await store.createInvite({ workspace: ws, note: "fresh", role: "member", by: BY }, context);
 		assert.equal(w.rows("invites").length, 2, "100 swept, one left, the fresh one");
 	});
 
 	it("an automated source's cleanup takes its links, their memberships, the persons nothing keeps", async () => {
 		const { ws } = await family();
 		const share: Source = { kind: "thing", thing: "share-1" };
-		const link = await store.createInvite({ workspace: ws, name: "Kim", role: "guest", by: share }, context);
-		const kept = await store.createInvite({ workspace: ws, name: "Gus", role: "guest", by: BY }, context);
-		const kim = await store.redeemInvite({ link }, context);
+		const link = await store.createInvite({ workspace: ws, note: "Kim", role: "guest", by: share }, context);
+		const kept = await store.createInvite({ workspace: ws, note: "Gus", role: "guest", by: BY }, context);
+		const kim = await store.redeemInvite({ link, name: "Newcomer" }, context);
 		assert.equal(kim.kind, "made");
 		if (kim.kind !== "made") return;
 		assert.ok(memberships(kim.person)[0]!.endsWith("<thing/share-1"));

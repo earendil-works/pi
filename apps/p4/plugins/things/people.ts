@@ -11,6 +11,7 @@ import {
 	defineColumns,
 	defineTable,
 	eq,
+	evolveTable,
 	int,
 	invalid,
 	json,
@@ -94,14 +95,10 @@ export const OwnerMark = defineTable("things.owner", {
 });
 
 /**
- * An invite link (target §10; `invites.ts`): into which workspace, as `member` or `guest`, the name it makes its new
- * person with, until when (ms), for several uses or one, the group it joins too (`""`: none), who made it (`by`: a
- * person or an agent, kept to check their Manage people again at redemption, or an automated source, whose cleanup
- * takes it), and for a one-use link redeemed by a new person whose sign-in is not issued yet, that person
- * (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By expiry (the sweep), by maker (a source's or a
- * removed person's cleanup), by workspace (a removed workspace's), by group (a removed group's).
+ * An invite link as first stored: the name its new person was made with (`name`); the rest as in `Invites`. Kept as
+ * the start of the table's history: a store written by it migrates to the newest version when the store opens.
  */
-export const Invites = defineTable("things.invites", {
+export const InvitesV1 = defineTable("things.invites", {
 	version: 1,
 	columns: {
 		invite: str(),
@@ -119,6 +116,18 @@ export const Invites = defineTable("things.invites", {
 	key: ["invite"],
 	indexes: { by_expiry: ["expires"], by_maker: ["byKey"], by_workspace: ["workspace"], by_group: ["group"] },
 });
+
+/**
+ * An invite link (target §10; `invites.ts`): into which workspace, as `member` or `guest`, the inviter's note (`""`:
+ * none; "for Leo", the name the page offers its newcomer, who picks their own), until when (ms), for several uses or
+ * one, the group it joins too (`""`: none), who made it (`by`: a person or an agent, kept to check their Manage people
+ * again at redemption, or an automated source, whose cleanup takes it), and for a one-use link redeemed by a new person
+ * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none). Its secret is kept only as its hash. By
+ * expiry (the sweep), by maker (a source's or a removed person's cleanup), by workspace (a removed workspace's), by
+ * group (a removed group's). Version 2: the name the inviter typed is their note (an old link's name kept as its
+ * note), as the newcomer names themself.
+ */
+export const Invites = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
 
 /** The people tables, as the store's factory opened them. */
 export type PeopleTables = {

@@ -9,7 +9,7 @@ import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from 
 import { ThingsStore } from "../things/contract.server.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
-import { linkAnswer, linkPage } from "./link-page.ts";
+import { linkAnswer, linkPage, linkStylesheet } from "./link-page.ts";
 import { messages } from "./messages.ts";
 
 /** How long an owner link is valid: 10 minutes. */
@@ -31,6 +31,7 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 			title: messages.message("owner"),
 			routes: {
 				"GET /": async (request) => ({ kind: "html", body: linkPage(OWNER_PATH, request.nonce) }),
+				"GET /link.css": linkStylesheet,
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown } | null;
 					// A trust boundary: anyone may post here.

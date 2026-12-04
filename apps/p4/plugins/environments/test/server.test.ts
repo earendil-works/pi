@@ -159,12 +159,12 @@ describe("who gets what", () => {
 			async (ctx) => {
 				const pi = await ctx.get(Workspace, { workspace: n.pi }, { readyTimeout: 500 });
 				await until(pi.state, () => pi.invite !== undefined, within("Manage people", ctx));
-				return pi.invite!({ name: "Kim", role: "guest" }, ctx);
+				return pi.invite!({ note: "Kim", role: "guest" }, ctx);
 			},
 			context,
 			{ principal: anna },
 		);
-		const redeemed = await n.things.redeemInvite({ link: url.slice(url.indexOf("#") + 1) }, context);
+		const redeemed = await n.things.redeemInvite({ link: url.slice(url.indexOf("#") + 1), name: "Kim" }, context);
 		assert.equal(redeemed.kind, "made");
 		const kim = redeemed.kind === "made" ? redeemed.person : "";
 		const things = await n.host.get(Things, {}, context);

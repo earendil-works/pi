@@ -83,11 +83,7 @@ describe("a checked write decides the caller's permission before its target", ()
 			],
 			[
 				"invite",
-				() =>
-					store.createInvite(
-						{ workspace: team, name: "x", role: "member", group: "missing", by: BY, caller },
-						context,
-					),
+				() => store.createInvite({ workspace: team, role: "member", group: "missing", by: BY, caller }, context),
 				/may not add people/,
 			],
 			[
@@ -152,7 +148,7 @@ describe("a checked write decides the caller's permission before its target", ()
 		// Server code skips the permission: the structure decides.
 		await assert.rejects(store.link({ workspace: team, thing: "missing" }, context), /no thing missing/);
 		await assert.rejects(
-			store.createInvite({ workspace: team, name: "x", role: "member", group: "missing", by: BY }, context),
+			store.createInvite({ workspace: team, role: "member", group: "missing", by: BY }, context),
 			/no group missing/,
 		);
 	});

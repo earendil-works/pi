@@ -58,8 +58,11 @@ export async function codingWorld(
 					if (role === "owner") return { kind: "person", id: owner, name: "Anna" } as const;
 					const invited =
 						role === "guest" ? { workspace: ids.deployFix, name: "Kim" } : { workspace: ids.p3, name: "Leo" };
-					const link = await store.createInvite({ ...invited, role, by: { kind: "person", person: owner } }, ctx);
-					const redeemed = await store.redeemInvite({ link }, ctx);
+					const link = await store.createInvite(
+						{ workspace: invited.workspace, role, by: { kind: "person", person: owner } },
+						ctx,
+					);
+					const redeemed = await store.redeemInvite({ link, name: invited.name }, ctx);
 					if (redeemed.kind !== "made") throw new Error(`an invite redeemed as ${redeemed.kind}`);
 					return { kind: "person", id: redeemed.person, name: invited.name } as const;
 				}, ctx),

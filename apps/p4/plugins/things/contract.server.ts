@@ -74,12 +74,15 @@ import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
 /**
- * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a person signed in already put
- * in (`joined`); a new person made and put in, or the one a one-use link made before whose sign-in is not issued yet
- * (`made`; `several`: the link is for several uses, so there is nothing to spend).
+ * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a newcomer asked for their name
+ * first (`asks`: the link checked as a redemption would be, nothing written; `note` the inviter's, `""` for none); a
+ * person signed in already put in (`joined`); a new person made with the name they gave and put in, or the one a
+ * one-use link made before whose sign-in is not issued yet (`made`; `several`: the link is for several uses, so there
+ * is nothing to spend).
  */
 export const Redeemed = union([
 	obj({ kind: lit("refused") }),
+	obj({ kind: lit("asks"), note: str() }),
 	obj({ kind: lit("joined"), workspace: str(), path: arr(str()) }),
 	obj({ kind: lit("made"), person: str(), name: str(), workspace: str(), path: arr(str()), several: bool() }),
 ]);
@@ -500,13 +503,14 @@ export const ThingsStore = local("things.store", {
 		removeMember: method(obj({ group: str(), person: str() })),
 		/**
 		 * Writes an invite link into `workspace` (target §10; see `Workspace.invite`) made by `by` (a person or an agent,
-		 * kept to check again at redemption; or an automated source); answers `<invite>.<secret>`. With `caller` (a
-		 * person's or an agent's `Workspace.invite`), the group's manager check is asked at the write's turn.
+		 * kept to check again at redemption; or an automated source), with the inviter's `note`; answers
+		 * `<invite>.<secret>`. With `caller` (a person's or an agent's `Workspace.invite`), the group's manager check is
+		 * asked at the write's turn.
 		 */
 		createInvite: method(
 			obj({
 				workspace: str(),
-				name: str({ min: 1, max: 200 }),
+				note: opt(str({ min: 1, max: 200 })),
 				role: oneOf("member", "guest"),
 				uses: opt(oneOf("one", "several")),
 				expires: opt(int({ min: 0 })),
@@ -517,12 +521,16 @@ export const ThingsStore = local("things.store", {
 			str(),
 		),
 		/**
-		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person: rechecked
-		 * at the write's turn (its maker's Manage people there, its group's manager check), then put in as it says.
-		 * Answers `refused`, `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one
-		 * again until `spendInvite`).
+		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person named
+		 * `name` (what they typed, trimmed): rechecked at the write's turn (its maker's Manage people there, its group's
+		 * manager check), then put in as it says. Answers `refused`, `asks` (no person and no name: nothing written),
+		 * `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one again until
+		 * `spendInvite`, whatever name comes).
 		 */
-		redeemInvite: method(obj({ link: str({ max: 1000 }), person: opt(str()) }), Redeemed),
+		redeemInvite: method(
+			obj({ link: str({ max: 1000 }), person: opt(str()), name: opt(str({ min: 1, max: 200 })) }),
+			Redeemed,
+		),
 		/**
 		 * Spends one-use link `link`, marked with new person `person`, once their sign-in is issued: `spent` for the one
 		 * completion that removes it, `lost` for any other (its sign-in must not stand).

@@ -1,8 +1,8 @@
 // Who is here (`who-is-here.tsx`) and the invite dialog (`invite-dialog.tsx`) in a browser, on the real store with the
 // people list the World serves: a Manage people holder gets the rows' switches (from above), Take out (put in here;
 // never a session's own agent there), the default "Show people from above", Make group (made through the real store),
-// Add (the picker; a put-in the store refuses at its turn shows its message), Invite (the link answered; a name typed
-// at once after it opens kept, at both widths); a reader
+// Add (the picker; a put-in the store refuses at its turn shows its message), Invite (the link answered, labelled with
+// the inviter's optional note, made without one too; a note typed at once after it opens kept, at both widths); a reader
 // without Manage people gets the rows only, an agent they may not name as "an agent"; a guest sees only their own row;
 // a person's or group's name opens their page through the view host, an agent's opens nothing.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -83,11 +83,15 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			// The invite groups come whole as the sheet opens: typed once they are in (the sheet grows with them).
 			await w.shows(`[data-things-picker="inviteGroup"] [data-things-pick]`);
 			await w.page.browser.settled("[data-sheet-frame]");
-			await w.page.browser.type("[data-things-invite-name]", "Kim");
+			await w.page.browser.type("[data-things-invite-note]", "for Kim");
 			await w.page.browser.click(`[data-things-invite-role="guest"]`);
 			await w.page.browser.click("[data-things-invite-go]");
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,
+			);
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-things-invite-for]").textContent`),
+				"The invite link (for Kim)",
 			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
@@ -126,7 +130,7 @@ describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 		["desktop", DESKTOP],
 	] as const) {
-		it(`keeps a name typed at once after it opens (${form})`, async () => {
+		it(`keeps a note typed at once after it opens (${form})`, async () => {
 			const w = await pageWorld({ ticks: ["managePeople"], viewport });
 			try {
 				await w.probe("who");
@@ -134,7 +138,7 @@ describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
 				// The field takes the focus the moment it appears, as a tap while the sheet opens does: before the
 				// frame's own focus move, which must leave it there.
 				await w.page.browser.evaluate(`void new MutationObserver((_, observer) => {
-					const field = document.querySelector("[data-things-invite-name]");
+					const field = document.querySelector("[data-things-invite-note]");
 					if (field === null) return;
 					field.focus();
 					observer.disconnect();
@@ -142,7 +146,7 @@ describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.click("[data-things-invite-open]");
 				await w.page.browser.settled("[data-sheet-frame]");
 				await w.page.browser.call("Input.insertText", { text: "Kim" });
-				await w.page.browser.wait(`document.querySelector("[data-things-invite-name]").value === "Kim"`);
+				await w.page.browser.wait(`document.querySelector("[data-things-invite-note]").value === "Kim"`);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
@@ -188,7 +192,7 @@ describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
 		}
 		await w.shows("[data-things-invite-open]");
 		await w.page.browser.click("[data-things-invite-open]");
-		await w.page.browser.type("[data-things-invite-name]", "Kim");
+		// No note: the newcomer names themself.
 		await w.page.browser.click("[data-things-invite-go]");
 		await w.page.browser.wait(
 			`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,

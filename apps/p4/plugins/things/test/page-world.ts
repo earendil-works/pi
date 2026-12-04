@@ -235,10 +235,10 @@ async function personAs(
 		case "guest": {
 			const owner = (await store.machineOwner({}, ctx)).person;
 			const link = await store.createInvite(
-				{ workspace: team, name, role: "guest", by: { kind: "person", person: owner } },
+				{ workspace: team, role: "guest", by: { kind: "person", person: owner } },
 				ctx,
 			);
-			const redeemed = await store.redeemInvite({ link }, ctx);
+			const redeemed = await store.redeemInvite({ link, name }, ctx);
 			if (redeemed.kind !== "made") throw new Error(`a guest invite redeemed as ${redeemed.kind}`);
 			return redeemed.person;
 		}

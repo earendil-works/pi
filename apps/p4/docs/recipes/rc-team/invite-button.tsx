@@ -19,7 +19,7 @@ export function InviteButton({ workspace }: { readonly workspace: string }) {
 				data-team-invite
 				onClick={() =>
 					action.run(async (ctx) => {
-						const { url: path } = await manage.invite({ name: "", role: "member" }, ctx);
+						const { url: path } = await manage.invite({ role: "member" }, ctx);
 						setUrl(`${location.origin}${path}`);
 					})
 				}

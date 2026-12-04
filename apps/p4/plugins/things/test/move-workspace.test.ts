@@ -200,7 +200,7 @@ describe("moving a workspace", () => {
 			const party = { kind: "group", group } as const;
 			await store.putParty({ workspace: w1, party, source: BY }, context);
 			await store.setTick({ workspace: s1, thing: board, party, tick: "write", gives: true }, context);
-			await store.createInvite({ workspace: w1, name: "x", role: "member", group, by: BY }, context);
+			await store.createInvite({ workspace: w1, role: "member", group, by: BY }, context);
 		}
 		assert.deepEqual(
 			await store.moveWorkspace({ parent: a, workspace: w1, to: b }, context),

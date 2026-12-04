@@ -1,6 +1,8 @@
-// `Invite` (target §10, §18): the invite dialog, in a sheet. Member or guest, one use or several, how long it is valid,
-// and an optional group (only the groups an invite from here may join: the picker's `inviteGroup` list, searched); it
-// answers the link to copy (`Workspace.invite`, Manage people). The link's secret is only in its fragment.
+// `Invite` (target §10, §18): the invite dialog, in a sheet. An optional note of the inviter's ("for Leo": the newcomer
+// names themself, the link's page offering the note), member or guest, one use or several, how long it is valid, and
+// an optional group (only the groups an invite from here may join: the picker's `inviteGroup` list, searched); it
+// answers the link to copy (`Workspace.invite`, Manage people), labelled with the note. The link's secret is only in
+// its fragment.
 
 import { Button, CopyButton, Field, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
@@ -25,22 +27,24 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const manage = held.kind === "ready" ? withTicks(held.ref, "managePeople") : undefined;
-	const [name, setName] = useState("");
+	const [note, setNote] = useState("");
 	const [role, setRole] = useState<"member" | "guest">("member");
 	const [uses, setUses] = useState<"one" | "several">("one");
 	const [days, setDays] = useState<(typeof VALID_DAYS)[number]>(7);
 	const [group, setGroup] = useState<{ readonly group: string; readonly label: string } | undefined>(undefined);
-	const [url, setUrl] = useState<string | undefined>(undefined);
+	// The link made, and the note it was made with.
+	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
 	const action = useAction();
 	if (!open) return null;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("inviteTitle", info?.name ?? "")}>
 			<div className={styles.fields} data-things-invite={workspace}>
-				{url === undefined ? (
+				{made === undefined ? (
 					<>
 						<Field.Root>
-							<Field.Label>{t("inviteName")}</Field.Label>
-							<Input data-things-invite-name="" onValueChange={(value: string) => setName(value)} value={name} />
+							<Field.Label>{t("inviteNote")}</Field.Label>
+							<Input data-things-invite-note="" onValueChange={(value: string) => setNote(value)} value={note} />
+							<Field.Description>{t("inviteNoteHint")}</Field.Description>
 						</Field.Root>
 						<SegmentedControl.Root
 							onValueChange={(value) => setRole(value[0] === "guest" ? "guest" : "member")}
@@ -81,15 +85,22 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 						<ActionError text={action.error} />
 						<Button
 							data-things-invite-go=""
-							disabled={manage === undefined || name.trim() === "" || action.pending}
+							disabled={manage === undefined || action.pending}
 							onClick={() =>
 								action.run(async (ctx) => {
 									if (manage === undefined) return;
-									const made = await manage.invite(
-										{ name: name.trim(), role, uses, expires: days * DAY, group: group?.group },
+									const trimmed = note.trim();
+									const link = await manage.invite(
+										{
+											...(trimmed === "" ? {} : { note: trimmed }),
+											role,
+											uses,
+											expires: days * DAY,
+											group: group?.group,
+										},
 										ctx,
 									);
-									setUrl(new URL(made.url, location.origin).href);
+									setMade({ url: new URL(link.url, location.origin).href, note: trimmed });
 								})
 							}
 						>
@@ -98,9 +109,11 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 					</>
 				) : (
 					<Stack gap="small">
-						<Text>{t("inviteLink")}</Text>
-						<Input data-things-invite-url="" readOnly value={url} />
-						<CopyButton data-things-invite-copy="" value={url}>
+						<Text data-things-invite-for="">
+							{made.note === "" ? t("inviteLink") : t("inviteLinkFor", made.note)}
+						</Text>
+						<Input data-things-invite-url="" readOnly value={made.url} />
+						<CopyButton data-things-invite-copy="" value={made.url}>
 							{t("copy")}
 						</CopyButton>
 					</Stack>

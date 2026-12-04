@@ -1810,7 +1810,7 @@ things plugin: no other plugin writes people. Server code of other plugins reads
 const held = useWorkspace(family);                                    // loading | denied | ready { ref }
 const ws = held.kind === "ready" ? held.ref : undefined;
 const manage = ws && withTicks(ws, "managePeople");                  // absent without Manage people
-action.run(async (ctx) => setUrl((await manage.invite({ name: "Kim", role: "guest" }, ctx)).url));
+action.run(async (ctx) => setUrl((await manage.invite({ note: "for Kim", role: "guest" }, ctx)).url));
 
 // a group's page: members, and changes for whoever passes the manager check
 // Reference<Group> | undefined: info { group, name, managedBy }, members listOf({ id, name, source }), whole
@@ -1825,10 +1825,11 @@ const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ name, role, uses?, expires?, group? })`** answers `{ url }`, the invite provider's path with the
-  link's secret after `#` (kept only hashed; the page adds its origin); `role` is `"member"` or `"guest"`, `uses`
-  `"one"` (the default) or `"several"`, `expires` in ms (7 days when left out; between a minute and 90 days, the wire's
-  bound). Making a group is `Workspace.makeGroup({ name })` (Manage people), managed by that workspace.
+- **`Workspace.invite({ note?, role, uses?, expires?, group? })`** answers `{ url }`, the invite provider's path with the
+  link's secret after `#` (kept only hashed; the page adds its origin); `note` is the inviter's own ("for Kim", 1 to 200
+  characters): the newcomer picks their name on the link's page, which offers the note; `role` is `"member"` or
+  `"guest"`, `uses` `"one"` (the default) or `"several"`, `expires` in ms (7 days when left out; between a minute and 90
+  days, the wire's bound). Making a group is `Workspace.makeGroup({ name })` (Manage people), managed by that workspace.
 - **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ id, name, source }` in the one row
   shape, `id` the person's, one row per source that put the person in, whole: a group is at most an organization's
   size) for those who may see them, and `addMember({ person })`, `removeMember({ person })` (the tick `change`) for its
@@ -1909,8 +1910,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   and signs them in. The `invite` provider's page posts the fragment's token, with the browser's own sign-in as a bearer
   token when it keeps one: a browser signed in as a person who exists is put in as that person and keeps its sign-in (so
   a signed-in person lured to a link is put in as themself: a link always comes from someone with Manage people here);
-  an anonymous one gets a new person, made and put in in one commit, then signed in (`SignInFlow.identify` and
-  `complete` with `makes: "none"`), then a one-use link is spent. Until then the link stays marked with its new person,
+  an anonymous one is asked its name first: posted without one, the link is checked as a redemption would be and the
+  answer asks, offering the inviter's note, nothing written; the page shows "Your name" and posts again with what was
+  typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made and put in in one
+  commit, then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`), then a one-use link is spent. Until then the link stays marked with its new person,
   so a failed sign-in spends nothing and the next post signs the same person in; of two completions racing, only the one
   that spends the link keeps its sign-in (the other's is revoked, as is one whose spend fails). A several-use link marks
   no one: a redemption whose sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new

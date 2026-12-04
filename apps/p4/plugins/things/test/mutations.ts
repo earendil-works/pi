@@ -1197,6 +1197,34 @@ const RESHAPED: Mutation[] = [
 ];
 
 /** The mutations, one per rule or fix the design names. */
+/** The newcomer names themself (ERNDL-1502 part 2). */
+const NEWCOMER: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1502: a redemption without a name only asks, writing nothing",
+		file: `${T}/invites.ts`,
+		find: 'return name === undefined ? UNNAMED : { kind: "named", name };',
+		replace: 'return { kind: "named", name: name ?? "someone" };',
+		tests: [`${T}/test/invites.test.ts`],
+		fails: "without a name it asks, offering the note",
+	},
+	{
+		rule: "ERNDL-1502: the newcomer is made with the name they gave, never the note",
+		file: `${T}/invites.ts`,
+		find: "{ name: who.name, madeBy: row.by }",
+		replace: "{ name: row.note, madeBy: row.by }",
+		tests: [`${T}/test/invites.test.ts`],
+		fails: "the person bears the name they gave",
+	},
+	{
+		rule: "ERNDL-1502: the invite route refuses a blank name",
+		file: "plugins/sign-in/invite.ts",
+		find: "name.length === 0 || name.length > NAME_MAX",
+		replace: "name.length > NAME_MAX",
+		tests: ["plugins/sign-in/test/invite.test.ts"],
+		fails: "a blank name is refused",
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",
@@ -4811,6 +4839,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...RESHAPED,
 	...PEOPLE_PAGES,
 	...MOVES,
+	...NEWCOMER,
 ];
 
 await mutate(MUTATIONS);

@@ -1,7 +1,9 @@
-// Invite links (target §10; decisions 46, 110; ERNDL-1272 part 2): whoever holds Manage people in a workspace makes
-// one (`Workspace.invite`), as a member (its redeemer put in by name) or a guest (into the workspace's own Guests
-// group, an outside group the workspace manages: never Everyone here). A link is valid for a given time (7 days by
-// default), used up by its first use unless it is for several, and may make its redeemer join a group too. It is
+// Invite links (target §10; decisions 46, 110): whoever holds Manage people in a workspace makes one
+// (`Workspace.invite`), as a member (its redeemer put in by name) or a guest (into the workspace's own Guests group, an
+// outside group the workspace manages: never Everyone here), with an optional note of the inviter's ("for Leo"). A
+// newcomer names themself: a redemption without a name only asks for one (checked, nothing written), the note offered
+// as the name. A link is valid for a given time (7 days by default), used up by its first use unless it is for
+// several, and may make its redeemer join a group too. It is
 // `<invite>.<secret>`, the secret kept only as its hash. Making and redeeming both check, at the write's turn,
 // that the inviter holds Manage people in the invite's workspace (at redemption: still), passes the group's manager
 // check, and that a group a workspace manages is used only at or below it. A redemption writes nothing unless it can
@@ -33,7 +35,8 @@ const SWEEP = 100;
 /** What making a link takes. */
 export type InviteArgs = {
 	readonly workspace: string;
-	readonly name: string;
+	/** The inviter's note ("for Leo"), offered to the newcomer as their name. */
+	readonly note?: string;
 	readonly role: "member" | "guest";
 	readonly uses?: "one" | "several";
 	readonly expires?: number;
@@ -44,6 +47,22 @@ export type InviteArgs = {
 	 */
 	readonly by: Source;
 };
+
+/**
+ * Who redeems a link: a person signed in already, a newcomer who gave their name, or a newcomer not yet asked for it.
+ */
+export type Redeemer =
+	| { readonly kind: "signed-in"; readonly person: string }
+	| { readonly kind: "named"; readonly name: string }
+	| { readonly kind: "unnamed" };
+
+const UNNAMED: Redeemer = { kind: "unnamed" };
+
+/** The redeemer `redeemInvite`'s arguments name: `person` signed in (any `name` unused), else a newcomer. */
+export function redeemerOf(person: string | undefined, name: string | undefined): Redeemer {
+	if (person !== undefined) return { kind: "signed-in", person };
+	return name === undefined ? UNNAMED : { kind: "named", name };
+}
 
 const REFUSED: Redeemed = { kind: "refused" };
 const SPENT: Spent = { kind: "spent" };
@@ -91,7 +110,7 @@ export class InviteWrites {
 			hash: hashToken(secret),
 			workspace,
 			role: args.role,
-			name: args.name,
+			note: args.note ?? "",
 			expires: now + (args.expires ?? DEFAULT_EXPIRES),
 			several: args.uses === "several",
 			group: group ?? "",
@@ -103,19 +122,21 @@ export class InviteWrites {
 	}
 
 	/**
-	 * Redeems `link` for `person` (signed in) or, without, for a new person named as the link says: puts them in as
-	 * the link says (an entry of theirs there kept as it is), into the Guests group for a guest (made and put in at its
-	 * first guest), into the link's group too. A one-use link goes when a signed-in person redeems it; redeemed by a new
-	 * person it is marked with them (`spend` removes it once their sign-in is issued), and a link so marked answers that
-	 * person again without redeeming. Refused, writing nothing, for a link unknown or with a wrong secret (no row to
-	 * redeem). An expired link, or one into a workspace gone, is only cleared (it goes; a cleanup no check holds back).
-	 * Every other refusal is its check's, at the write's turn (`redeemable`): the link's maker no longer holding Manage
-	 * people there or its group's manager check, a signed-in person who doesn't exist, a link expired by then, a guest
-	 * link while the Guests group is taken out of the workspace (its manager took every guest out: putting it back
-	 * would bring them all back), a link whose group is gone. The body stages the redemption; a refused check takes all
-	 * of it back. Every refusal answers the one `REFUSED` (`refusedRedemption`).
+	 * Redeems `link` for `who`: a person signed in, or a new person made with the name they gave. Puts them in as the
+	 * link says (an entry of theirs there kept as it is), into the Guests group for a guest (made and put in at its
+	 * first guest), into the link's group too. A newcomer who gave no name is asked for one (`asks`, with the
+	 * inviter's note): the link checked as for a redemption, nothing written. A one-use link goes when a signed-in
+	 * person redeems it; redeemed by a new person it is marked with them (`spend` removes it once their sign-in is
+	 * issued), and a link so marked answers that person again to a newcomer without redeeming, whatever name comes.
+	 * Refused, writing nothing, for a link unknown or with a wrong secret (no row to redeem). An expired link, or one
+	 * into a workspace gone, is only cleared (it goes; a cleanup no check holds back). Every other refusal is its
+	 * check's, at the write's turn (`redeemable`): the link's maker no longer holding Manage people there or its
+	 * group's manager check, a signed-in person who doesn't exist, a link expired by then, a guest link while the
+	 * Guests group is taken out of the workspace (its manager took every guest out: putting it back would bring them
+	 * all back), a link whose group is gone. The body stages the redemption; a refused check takes all of it back.
+	 * Every refusal answers the one `REFUSED` (`refusedRedemption`).
 	 */
-	async redeem(tx: Tx, link: string, person: string | undefined, check: CheckIn): Promise<Redeemed> {
+	async redeem(tx: Tx, link: string, who: Redeemer, check: CheckIn): Promise<Redeemed> {
 		// The row read at the write's turn (the body holds the store's line).
 		const row = await this.#valid(tx, link);
 		if (row === undefined) return REFUSED;
@@ -128,18 +149,26 @@ export class InviteWrites {
 		// Marked with its new person until spent: that person again, while its maker may still bring people in.
 		if (row.redeemedBy !== "") {
 			check({ permission: makerMay(row) });
-			return person === undefined ? made(row, row.redeemedBy, path) : REFUSED;
+			const marked = this.#c.persons.get({ person: row.redeemedBy });
+			if (who.kind === "signed-in" || marked === undefined) return REFUSED;
+			return made(row, marked.person, marked.name, path);
 		}
-		check(redeemable(row, person));
-		const who = person ?? (await this.#people.createPerson(tx, { name: row.name, madeBy: row.by }));
+		check(redeemable(row, who.kind === "signed-in" ? who.person : undefined));
+		if (who.kind === "unnamed") return { kind: "asks", note: row.note };
+		const person =
+			who.kind === "signed-in"
+				? who.person
+				: await this.#people.createPerson(tx, { name: who.name, madeBy: row.by });
 		// What it brings them into, as of this turn; without any, the check refuses everything staged here.
 		const into = destinationOf(this.#c, row);
-		if (into !== undefined) await this.#bringIn(tx, row, into, who);
+		if (into !== undefined) await this.#bringIn(tx, row, into, person);
 		if (!row.several) {
-			if (person === undefined) tx.put(this.#t.invites, { ...row, redeemedBy: who });
+			if (who.kind === "named") tx.put(this.#t.invites, { ...row, redeemedBy: person });
 			else tx.delete(this.#t.invites, { invite: row.invite });
 		}
-		return person === undefined ? made(row, who, path) : { kind: "joined", workspace: row.workspace, path };
+		return who.kind === "named"
+			? made(row, person, who.name, path)
+			: { kind: "joined", workspace: row.workspace, path };
 	}
 
 	/**
@@ -206,9 +235,12 @@ export class InviteWrites {
 	}
 }
 
-/** A newcomer's redemption of `row` into the workspace at `path` (a first one, or again while a one-use link waits). */
-function made(row: InviteRow, person: string, path: string[]): Redeemed {
-	return { kind: "made", person, name: row.name, workspace: row.workspace, path, several: row.several };
+/**
+ * A newcomer's redemption of `row` as `person` named `name`, into the workspace at `path` (a first one, or again while
+ * a one-use link waits).
+ */
+function made(row: InviteRow, person: string, name: string, path: string[]): Redeemed {
+	return { kind: "made", person, name, workspace: row.workspace, path, several: row.several };
 }
 
 /** A stored invite link. */

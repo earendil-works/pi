@@ -72,7 +72,8 @@ export const page = defineMessages("things-page", {
 		cellEmpty: (tick: string) => `${tick}: not given`,
 		cellLocked: (tick: string) => `${tick}: an owner's, can't be taken away`,
 		inviteTitle: (name: string) => `Invite to ${name}`,
-		inviteName: "Their name",
+		inviteNote: "Note (optional)",
+		inviteNoteHint: "Only for you, such as “for Leo”. They choose their own name when they join.",
 		member: "Member",
 		guest: "Guest",
 		usesOne: "One use",
@@ -83,6 +84,7 @@ export const page = defineMessages("things-page", {
 		noGroup: "No group",
 		makeLink: "Make the link",
 		inviteLink: "The invite link",
+		inviteLinkFor: (note: string) => `The invite link (${note})`,
 		copy: "Copy",
 		// The person and group pages (target §10) and `/me`'s details.
 		personView: "Person",

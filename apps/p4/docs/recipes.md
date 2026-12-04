@@ -848,7 +848,7 @@ describe("people", () => {
   it("invites by a link whose secret is only in its fragment", async () => {
     const { url } = await as(owner, async (ctx) => {
       const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-      return manage.invite({ name: "For Bo", role: "member", uses: "one" }, ctx);
+      return manage.invite({ note: "for Bo", role: "member", uses: "one" }, ctx);
     });
     assert.match(url, /^\/_p4\/sign-in\/invite\/#.+/);
   });
@@ -858,12 +858,13 @@ describe("people", () => {
 - `putIn` takes a party the picker offers the caller (`usePicker`); one no longer offered is refused.
 - Taking out removes this workspace's row; one present from above stays (`hideParty` hides them).
 - Links expire (7 days by default, at most 90: `invite` in `plugins/things/workspace.ts`).
+- `note` is only for the inviter ("for Bo"); the newcomer types their own name on the link's page, which offers it.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
 ### I want an invite button
 
-On the page, `Workspace.invite({ name, role, uses?, expires?, group? })` answers the link's path (its secret after
+On the page, `Workspace.invite({ note?, role, uses?, expires?, group? })` answers the link's path (its secret after
 `#`) and the page adds its origin. It is given by Manage people, so `withTicks(ws, "managePeople")` decides whether to
 draw anything.
 

@@ -205,7 +205,7 @@ export const MovedNotice = defineComponent<{
 	readonly onDone: () => void;
 }>("things.moved-notice");
 
-/** The invite dialog: member or guest, uses, expiry, an optional group; the link to copy. */
+/** The invite dialog: an optional note, member or guest, uses, expiry, an optional group; the link to copy. */
 export const Invite = defineComponent<{ readonly workspace: string; readonly onClose: () => void }>("things.invite");
 
 /** Which party lines Who may shows (all by default). */
