@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API (`target-api.md`), items 1 to 215, newest last, with who decided and why. Later
+The decisions behind the target API (`target-api.md`), items 1 to 216, newest last, with who decided and why. Later
 items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -1573,7 +1573,7 @@ builds it.
      seeds; fixed things come with their workspace's own make; workspace kinds lose `resolved`, `making`'s `input`
      answer and `made`.**
      Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185. Amended by 205: `fixed` becomes `things`
-     (fixed or starter things) and workspace kinds get `made` back. Its open point answered by 214.
+     (fixed or starter things) and workspace kinds get `made` back. Its open point answered by 215.
      - **Seeds go from the design** (none were built): the table `things.seeds` and its keys, `makeThing`'s `seed` and
        its answers, waiting seeds, `info.seeds` and `ChildRow.seeds`, and the reserved key `@one` (a kind's `one` thing
        is found as the one thing of its kind its plugin made). Coding's `making` answers its coding tools and subagents
@@ -1598,7 +1598,7 @@ builds it.
        after a workspace's make, come back as their own design ([ERNDL-1408 p4: starter things an app's workspace comes
        with (not fixed), and work after a workspace's make](https://linear.app/earendil/issue/ERNDL-1408)). Where the
        coding app asks for its first login, and what reads a project's start folder (its make input), both of which
-       `made` did: answered by 214.
+       `made` did: answered by 215.
      - Private creation and `requires` stay: the workspace, its switches, its maker's rows and its fixed things in one
        commit, the requirements rechecked in it.
 196. DECIDED (Mario, 2026-12-02: "stuff on agent seems fine"; the main session's answers on the plan; built with
@@ -2108,7 +2108,7 @@ builds it.
 
 ## The transcript built (ERNDL-1267, 2026-12-03)
 
-213. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
+214. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
      Mario's ask that the transcript perform, taking p2's and Max roam's lessons): **what the transcript's rows, live
      state and list promise.**
      - **The worker serves a conversation once:** `TranscriptFeed { session, conversation }` is admitted by the caller's
@@ -2142,7 +2142,7 @@ builds it.
 
 ## The coding app built (ERNDL-1275, ERNDL-1277, ERNDL-1278, 2026-12-03)
 
-214. DECIDED (the main session on the plans of [ERNDL-1275 The coding and project workspace kinds and the app
+215. DECIDED (the main session on the plans of [ERNDL-1275 The coding and project workspace kinds and the app
      view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 The
      rail](https://linear.app/earendil/issue/ERNDL-1277) and [ERNDL-1278 The session pane and tool
      cards](https://linear.app/earendil/issue/ERNDL-1278); Mario for the app holding its chrome and the Active section):
@@ -2190,7 +2190,7 @@ builds it.
 
 ## The flat settings screens built (ERNDL-1279, 2026-12-03)
 
-215. DECIDED (the main session on the plan of [ERNDL-1279 Coding app: flat settings
+216. DECIDED (the main session on the plan of [ERNDL-1279 Coding app: flat settings
      screens](https://linear.app/earendil/issue/ERNDL-1279)): **how a level's settings screen reads and writes.** Builds
      154 and 157 on today's API.
      - **The app's own piece, not the Settings face:** every gear inside the coding app opens the settings screen of the
