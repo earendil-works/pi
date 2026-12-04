@@ -27,7 +27,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Context, BACKGROUND_CONTEXT as context, type Link, Session, withCancel } from "@earendil-works/p4/v1";
-import type { PluginScript, WorkerIncarnation } from "@earendil-works/p4/v1/server";
+import { type PluginScript, processLock, type WorkerIncarnation } from "@earendil-works/p4/v1/server";
 import { workerScripts } from "@earendil-works/p4/v1/testing";
 import { WORKER } from "../../../src/install.ts";
 import { FORCED_EXIT_MS } from "../../../src/worker.ts";
@@ -819,7 +819,7 @@ describe("the local runner and a lost link", () => {
 		assert.equal(kill.mock.calls.filter(({ arguments: [target] }) => target === -pid).length, 1);
 		mock.timers.reset();
 		kill.mock.restore();
-		process.kill(-pid, "SIGKILL");
+		process.kill(pid, "SIGKILL");
 		assert.deepEqual(await stateOf(t.runner, "a", (status) => status === "failed"), {
 			status: "failed",
 			reason: "its link was lost (closed by the server)",
@@ -861,7 +861,7 @@ describe("the local runner and a lost link", () => {
 		assert.equal(kill.mock.calls.filter(({ arguments: [target] }) => target === -pid).length, 1);
 		mock.timers.reset();
 		kill.mock.restore();
-		process.kill(-pid, "SIGKILL");
+		process.kill(pid, "SIGKILL");
 		await assert.rejects(next, /its link closed and it did not exit within 5 s/);
 	});
 
@@ -1018,24 +1018,14 @@ describe("the local runner with the real worker", () => {
 	// Astra B4, review round 3: taking the lock after the store opened passed every test, two workers on one store.
 	it("a worker opens no store while its session's lock is held; once it is free, it does", async () => {
 		const dir = join(t.runtime.dataDir, "workers", "a");
-		// The lock held as Chord's `processLock` holds it on Linux: a worker waiting for it connects, so the test knows
-		// the worker reached its wait (a timeout would not: under load a worker may not get there in time).
-		const waiting: Socket[] = [];
-		const reached = Promise.withResolvers<void>();
-		const holder = createServer((socket) => {
-			waiting.push(socket);
-			reached.resolve();
-		});
-		await new Promise<void>((resolve) => holder.listen(`\0${lockName(`p4-session:${dir}`)}`, resolve));
+		const holder = await processLock(`p4-session:${dir}`, context);
 		try {
 			await t.runner.start(Session({ id: "a" }), context);
-			await reached.promise;
-			assert.deepEqual(await readdir(dir), [], "no store while the lock is held");
+			assert.deepEqual(await eventually(() => readdir(dir)), [], "no store while the lock is held");
 			const { pid } = t.runner.state().a as { readonly pid: number };
 			assert.deepEqual(t.runner.state().a, { status: "starting", pid, waiting: "lock" });
 		} finally {
-			for (const socket of waiting) socket.destroy();
-			await new Promise((resolve) => holder.close(resolve));
+			await holder.release();
 		}
 		await stateOf(t.runner, "a", (status) => status === "running");
 		assert.ok((await readdir(dir)).includes("store.sqlite"));
