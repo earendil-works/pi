@@ -1,6 +1,6 @@
 // p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
 // serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
+// workers holds (`SessionAccess`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
 // (a plugin's own trust boundary).
 // The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
@@ -148,7 +148,7 @@ export { callerKey } from "../../app.ts";
 export { checkValue } from "./check-value.ts";
 export * from "./control.ts";
 export { loadProvider } from "./providers.ts";
-export { SessionAgent } from "./session-agent.ts";
+export { SessionAccess } from "./session-access.ts";
 
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {

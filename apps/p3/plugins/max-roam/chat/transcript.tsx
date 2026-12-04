@@ -19,6 +19,7 @@ import {
 	WarningIcon,
 } from "@earendil-works/p3/v1/web";
 import {
+	type ComponentType,
 	createContext,
 	Fragment,
 	memo,
@@ -30,13 +31,17 @@ import {
 	useContext,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import {
+	MessagePictures,
+	type MessagePicturesProps,
 	type MessageSender,
 	type PersonNameOf,
 	SenderLine,
+	type SenderLineProps,
 	useMessageLabels,
 	useMessageTime,
 } from "../../transcript/contract.web.tsx";
@@ -60,7 +65,7 @@ import styles from "./chat.module.css";
 import { ErrorNotice } from "./error-detail.tsx";
 import { useTouchOnly } from "./media.ts";
 import { messageParts, plainText } from "./quote-text.ts";
-import { MessageImages, ResultsView } from "./results.tsx";
+import { ResultsView } from "./results.tsx";
 import { useReveal, useRevealing } from "./reveal.ts";
 
 /** An answer to quote: its row's key (which names it) and its text. */
@@ -153,6 +158,15 @@ const NO_NAMES: PersonNameOf = () => undefined;
 /** The names of the people writing in the conversation, for its sender lines (`ConversationPane` provides them). */
 const PersonNames = createContext<PersonNameOf>(NO_NAMES);
 
+/** The transcript plugin's components a bubble places; each `undefined` while no plugin offers it. */
+type PlacedParts = {
+	readonly SenderLine: ComponentType<SenderLineProps> | undefined;
+	readonly Pictures: ComponentType<MessagePicturesProps> | undefined;
+};
+
+/** Read once in `ConversationPane`, not per row: the registry subscriptions are per transcript, not per message. */
+const Placed = createContext<PlacedParts>({ SenderLine: undefined, Pictures: undefined });
+
 /** Whether two messages are from one sender: a subagent by its conversation, a session by its id, a person by id. */
 function sameSender(one: SenderFields, other: SenderFields): boolean {
 	if (one.agent || other.agent) return one.agent?.from.conversationId === other.agent?.from.conversationId;
@@ -187,7 +201,7 @@ function PersonMessage({ message, reader, said }: { message: SaidMessage; reader
 	const names = useContext(PersonNames);
 	const sender = senderOf(message, reader, names);
 	const own = sender.kind === "reader";
-	const PlacedSenderLine = useComponent(SenderLine);
+	const { SenderLine: PlacedSenderLine, Pictures: PlacedPictures } = useContext(Placed);
 	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
 	const sent = said.kind === "sent" && said.at !== undefined && Number.isFinite(said.at) ? time(said.at) : undefined;
 	const note = said.kind === "sent" ? said.note : said.note === undefined ? undefined : labels.queued(said.note);
@@ -202,8 +216,9 @@ function PersonMessage({ message, reader, said }: { message: SaidMessage; reader
 		>
 			<Message.Bubble className={styles.bubble}>
 				{sender.kind === "reader" || PlacedSenderLine === undefined ? null : <PlacedSenderLine sender={sender} />}
-				{/* PORT: whole pictures, as p2 Elanor had them, until max-roam takes the shared `MessagePictures`. */}
-				{message.images.length === 0 ? null : <MessageImages images={message.images} />}
+				{message.images.length === 0 || PlacedPictures === undefined ? null : (
+					<PlacedPictures images={message.images} />
+				)}
 				{/* Show more is forgotten when VirtualList draws the row again (owner, D7: ERNDL-1471). */}
 				<Message.Text showMoreLabel={labels.showMore} showLessLabel={labels.showLess}>
 					<SaidText text={message.text} />
@@ -888,6 +903,12 @@ export const ConversationPane = memo(function ConversationPane({
 		const timer = setTimeout(() => setLeaving(undefined), leaveTime());
 		return () => clearTimeout(timer);
 	}, [leaving]);
+	const PlacedSenderLine = useComponent(SenderLine);
+	const PlacedPictures = useComponent(MessagePictures);
+	const placed = useMemo(
+		() => ({ SenderLine: PlacedSenderLine, Pictures: PlacedPictures }),
+		[PlacedSenderLine, PlacedPictures],
+	);
 	const drawItem = useCallback(
 		(item: ChatItem, last: boolean) => (
 			<div className={styles.row}>
@@ -930,50 +951,52 @@ export const ConversationPane = memo(function ConversationPane({
 						    roll only for what the reader sees happen. */}
 							<CaughtUpAt.Provider value={resyncedAt}>
 								<PersonNames.Provider value={names}>
-									<VirtualList
-										ref={list}
-										className={leaving ? styles.arriving : undefined}
-										items={items}
-										itemKey={itemKey}
-										heights={heights}
-										followEnd
-										growing={working || revealing}
-										holdEnd={working || revealing}
-										resyncedAt={resyncedAt}
-										onEndChange={setAtEnd}
-										onStartReached={onLoadEarlier}
-										startPlaceholder={
-											<div className={`${styles.row} ${styles.loadingEarlier}`}>
-												<Text className={styles.marker}>Loading earlier messages…</Text>
-											</div>
-										}
-										footer={
-											<>
-												{/* The marker the compaction will leave, already in its place and saying that it is going on. */}
-												{compacting && (
-													<div className={styles.row}>
-														<Marker active>
-															<CompressIcon />
-															Compacting context…
-														</Marker>
-													</div>
-												)}
-												<QueuedMessages
-													queued={queued}
-													reader={reader}
-													folding={folding}
-													onEdit={onEditQueued}
-												/>
-												{retrying && (
-													<div className={styles.row}>
-														<Retrying retry={retrying} />
-													</div>
-												)}
-											</>
-										}
-									>
-										{drawItem}
-									</VirtualList>
+									<Placed.Provider value={placed}>
+										<VirtualList
+											ref={list}
+											className={leaving ? styles.arriving : undefined}
+											items={items}
+											itemKey={itemKey}
+											heights={heights}
+											followEnd
+											growing={working || revealing}
+											holdEnd={working || revealing}
+											resyncedAt={resyncedAt}
+											onEndChange={setAtEnd}
+											onStartReached={onLoadEarlier}
+											startPlaceholder={
+												<div className={`${styles.row} ${styles.loadingEarlier}`}>
+													<Text className={styles.marker}>Loading earlier messages…</Text>
+												</div>
+											}
+											footer={
+												<>
+													{/* The marker the compaction will leave, already in its place and saying that it is going on. */}
+													{compacting && (
+														<div className={styles.row}>
+															<Marker active>
+																<CompressIcon />
+																Compacting context…
+															</Marker>
+														</div>
+													)}
+													<QueuedMessages
+														queued={queued}
+														reader={reader}
+														folding={folding}
+														onEdit={onEditQueued}
+													/>
+													{retrying && (
+														<div className={styles.row}>
+															<Retrying retry={retrying} />
+														</div>
+													)}
+												</>
+											}
+										>
+											{drawItem}
+										</VirtualList>
+									</Placed.Provider>
 								</PersonNames.Provider>
 							</CaughtUpAt.Provider>
 						</Stack>

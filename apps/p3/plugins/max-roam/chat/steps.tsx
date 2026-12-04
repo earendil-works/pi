@@ -22,7 +22,6 @@ import {
 import { CodeSnippet, Markdown, Timeline } from "../ui/index.ts";
 import { ICONS, Words } from "./activity.tsx";
 import styles from "./chat.module.css";
-import { imageSrc } from "./images.ts";
 
 type Activity = Extract<ChatItem, { type: "activity" }>;
 
@@ -71,7 +70,7 @@ function CallStep({ step, tools }: { step: Step; tools: ToolActivityTable }) {
 								// biome-ignore lint/suspicious/noArrayIndexKey: a result's images never change.
 								key={index}
 								className={styles.stepImage}
-								src={imageSrc(image)}
+								src={`data:${image.mimeType};base64,${image.data}`}
 								loading="lazy"
 								alt={`Image ${index + 1} of the result`}
 							/>

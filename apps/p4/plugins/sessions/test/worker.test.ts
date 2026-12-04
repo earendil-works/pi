@@ -46,7 +46,7 @@ import { type HarnessWorld, harnessWorld, SENDER, type WorldOptions } from "../.
 import runnerWorker from "../../runner/worker.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
 import { OwnAgent, type Report, SessionStart } from "../contract.ts";
-import { SessionAgents, type SessionAgentsMap } from "../contract.worker.ts";
+import { Subagents, type SubagentsMap } from "../contract.worker.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
 
@@ -70,8 +70,8 @@ afterEach(async () => {
 /** What the interface-wide part was last called with, by thing. */
 const called = { devices: [] as string[] };
 
-/** The subagents the test names in `SessionAgents`. */
-let named: Writable<SessionAgentsMap> | undefined;
+/** The subagents the test names in `Subagents`. */
+let named: Writable<SubagentsMap> | undefined;
 
 /** A sleep an hour ahead (stored work with a deadline). */
 const Sleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
@@ -171,8 +171,8 @@ const parts = defineFacet((_host, self) => {
 		defineExtension({ name: "test.sleeps", tasks: [Sleeper, FixedSleeper, Counted, Holder] }),
 	]);
 	contribute(_host, "test.subagents", (object) => {
-		named = object.writable<SessionAgentsMap>(new Map());
-		object.contribute(SessionAgents, named);
+		named = object.writable<SubagentsMap>(new Map());
+		object.contribute(Subagents, named);
 	});
 });
 

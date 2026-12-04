@@ -5,7 +5,7 @@
 // - the agent thing held by the 30 persons in each of 50 sessions (10 quick): the first values cold (every hold at
 //   once, after a reload), and the heap per held agent thing, settled;
 // - a choice (`setModel`) reaching the last of 100 holders of one agent thing;
-// - `SessionAgent`: an answer cold (after a reload), and the heap per (session, caller) held;
+// - `SessionAccess`: an answer cold (after a reload), and the heap per (session, caller) held;
 // - reports through the fence with their facts (`OwnAgent.report`: A's commit, then the World's: a session busy and
 //   idle in turn), per second;
 // - the facts' start pass over every session, nothing stale and with 1 % stale (reports committed, their facts not
@@ -18,7 +18,7 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
-import { callerKey, SessionAgent, Things } from "@earendil-works/p4/v1/server";
+import { callerKey, SessionAccess, Things } from "@earendil-works/p4/v1/server";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
 import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
 import { SESSIONS as PLUGIN, sessionsServer } from "../plugins/sessions/test/sessions.ts";
@@ -106,7 +106,7 @@ const reached: number[] = [];
 }
 results.time("a choice reaching the last of 100 holders of the agent thing", reached);
 
-// `SessionAgent`: an answer cold, the heap per (session, caller).
+// `SessionAccess`: an answer cold, the heap per (session, caller).
 const answers: number[] = [];
 const perAnswer: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {
@@ -117,7 +117,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		let count = 0;
 		for (const session of held) {
 			for (const person of persons) {
-				await ctx.get(SessionAgent, { session, caller: callerKey(person) });
+				await ctx.get(SessionAccess, { session, caller: callerKey(person) });
 				count++;
 			}
 		}
@@ -125,8 +125,8 @@ for (let round = 0; round < ROUNDS; round++) {
 		perAnswer.push(((await heap()) - before) / count);
 	}, context);
 }
-results.time("SessionAgent: an answer, cold", answers);
-results.size("SessionAgent: the heap per session and caller", perAnswer);
+results.time("SessionAccess: an answer, cold", answers);
+results.size("SessionAccess: the heap per session and caller", perAnswer);
 
 // Reports through the fence with their facts.
 const perSecond: number[] = [];

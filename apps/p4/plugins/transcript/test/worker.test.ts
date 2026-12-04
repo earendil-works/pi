@@ -1,7 +1,7 @@
 // The transcript plugin on a session's worker (ERNDL-1267 tests 1 to 4): `TranscriptFeed` admitted from the caller's
-// answer on the session's agent thing, the real `SessionAgent` of the sessions plugin on a test server the worker links
-// to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with Read; Configure
-// Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
+// answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the worker
+// links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with Read;
+// Configure Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
 // conversation however many people read it, and a reload of the harness
 // plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
 // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author

@@ -1,6 +1,6 @@
 // The probe's contracts: what the tests drive a session's worker with (`Probe`), and the answers the agents probe
-// serves as `SessionAgent` (`ProbeAgents`), which the route to session workers holds before it admits a caller (the
-// sessions plugin serves `SessionAgent` in a Pi; a test loads the agents probe in its place).
+// serves as `SessionAccess` (`ProbeAgents`), which the route to session workers holds before it admits a caller (the
+// sessions plugin serves `SessionAccess` in a Pi; a test loads the agents probe in its place).
 
 import { arr, bool, local, method, num, obj, queries, remote, Session, str } from "@earendil-works/p4/v1";
 
@@ -37,7 +37,7 @@ export const Probe = remote("probe.probe", {
 	},
 });
 
-/** Who the probe lets in on a session's agent thing (server code only): what `SessionAgent` answers, by caller. */
+/** Who the probe lets in on a session's agent thing (server code only): what `SessionAccess` answers, by caller. */
 export const ProbeAgents = local("probe.agents", {
 	version: 1,
 	params: {},
@@ -46,7 +46,7 @@ export const ProbeAgents = local("probe.agents", {
 		answers: queries(obj({ ticks: arr(str()) }), { one: obj({ session: str(), caller: str() }) }),
 		/** Lets `caller` in on session `session`'s agent thing with `ticks`. */
 		letIn: method(obj({ session: str(), caller: str(), ticks: arr(str()) })),
-		/** Takes `caller` out again: `SessionAgent` answers `null`. */
+		/** Takes `caller` out again: `SessionAccess` answers `null`. */
 		shut: method(obj({ session: str(), caller: str() })),
 	},
 });

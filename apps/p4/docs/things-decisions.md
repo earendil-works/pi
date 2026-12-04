@@ -1518,9 +1518,9 @@ problem and recommendation.
 193. DECIDED (Mario, 2026-12-02: "isn't that 'a tick gives another tick' functionality general ... so granted gives
      the set of actually granted state/events/methods/flags?"): **every answer the things layer hands out lists the
      ticks given and every tick they give.** Problem: Chord's `granted` is already that closure, but an answer read as
-     data (`things.answerOf`, `givesTo`, `Gives`, `SessionAgent`) listed only the ticks given directly, so a worker
+     data (`things.answerOf`, `givesTo`, `Gives`, `SessionAccess`) listed only the ticks given directly, so a worker
      checking `answer.ticks.includes("read")` refused a notes Write holder, whom Write gives Read (item 190). Options:
-     close only the answers some reader needs (the Agents party's, then `SessionAgent`'s: one list per reader that
+     close only the answers some reader needs (the Agents party's, then `SessionAccess`'s: one list per reader that
      drifts), or close every answer once in the rules (the kind's tick graph, computed once per kind). Taken: every
      answer closed where it is made, the owner's, a guest's and the agents' alike; admission is unchanged (Chord closing
      a closed set changes nothing). A guest's ticks are the kind's `guests` defaults capped by what Everyone has in
@@ -1608,7 +1608,7 @@ builds it.
      `behind`, the holding per part and binding).
      - **One plugin owns the session:** the agent kind is `sessions.agent`, declared and served by the sessions plugin
        beside the session workspace kind, the session defaults, the store, the facts, the start pass and the sweep; it
-       also serves the base's `SessionAgent`. Rejected: `harness.agent` with a server facet in the harness plugin
+       also serves the base's `SessionAccess`. Rejected: `harness.agent` with a server facet in the harness plugin
        writing another plugin's kind's facts.
      - **Its own store:** the kind's tables, keyed by thing with the session as an indexed column, hold what people and
        agents chose (model, location, per-conversation settings), what the worker reported (run states, conversations,
@@ -1975,7 +1975,7 @@ builds it.
 ## The agent thing built (ERNDL-1250, 2026-12-03)
 
 209. DECIDED (the main session, reversible; built with [ERNDL-1250 p4: The agent thing and
-     SessionAgent](https://linear.app/earendil/issue/ERNDL-1250), item 196's design): **how the session's work is kept
+     SessionAccess](https://linear.app/earendil/issue/ERNDL-1250), item 196's design): **how the session's work is kept
      going without a waker, how reports stay ordered, and how the worker holds what its agent is given.**
      - **A start pass per change of the runner the route uses:** a runner appearing (the server's start, a reload of
        the runner plugin) or a wrap over it changing runs one pass: the sweep, then every session whose agent thing's
@@ -2121,11 +2121,11 @@ builds it.
      Mario's ask that the transcript perform, taking p2's and Max roam's lessons): **what the transcript's rows, live
      state and list promise.**
      - **The worker serves a conversation once:** `TranscriptFeed { session, conversation }` is admitted by the caller's
-       answer on the agent thing (`admitByAgent`; its ticks named like A's: `read`, `send`, `stop`, giving `view`,
-       `entries`, `image`; `submit`; `abort`, since a tick is never a member's name); one local object per conversation
-       follows Durable's view across the harnesses (Chord's follow over a changing source) for every reader, and maps it
-       once to images as references (an unchanged entry stays the same object). Rejected: an HTTP route for image bytes
-       (a second access path to check).
+       answer on the agent thing (`admitBySessionAccess`; its ticks named like A's: `read`, `send`, `stop`, giving
+       `view`, `entries`, `image`; `submit`; `abort`, since a tick is never a member's name); one local object per
+       conversation follows Durable's view across the harnesses (Chord's follow over a changing source) for every
+       reader, and maps it once to images as references (an unchanged entry stays the same object). Rejected: an HTTP
+       route for image bytes (a second access path to check).
      - **Committed rows only per commit:** the page merges every view into Durable's `ConversationTranscript` (a value
        adding no entry keeps the items array) and builds rows only when the items change; each row comes from an
        identity cache (its inputs compared by identity), so an unchanged row is the same object and its memoized
@@ -2267,7 +2267,7 @@ builds it.
        Readers never parse it: the author from the entry, the said text from the parts after the block, by position.
      - **Names at send time:** a person's as the sign-in that sends recorded it (`principal.name` of the call's own
        caller, not of the person's shared feed object): a rename reaches the model's blocks from their next sign-in,
-       accepted; rejected: `SessionAgent` carrying the current name (a base change) and
+       accepted; rejected: `SessionAccess` carrying the current name (a base change) and
        the worker following the people list (a whole list per worker). The page draws the stored name at once and
        refines a person's live by id from the session's people list, held once per page; no visibility check on a line.
      - **Who writes:** the transcript's Send its admitted person, the request id that person's own; the session's own

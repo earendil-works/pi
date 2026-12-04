@@ -46,7 +46,7 @@ with an error for that); what it prints is in `<data directory>/logs/server.log`
 ## Session workers
 
 A session's worker starts when someone holds an object on it and the route admits them: the server's own code always,
-anyone else only while the session's agent thing lets them in (`SessionAgent`, declared by the base, served by the
+anyone else only while the session's agent thing lets them in (`SessionAccess`, declared by the base, served by the
 sessions plugin; `docs/sessions.md`). A worker never reaches another session's worker. The runner plugin forks one
 process per session, stops it after its idle time, and fails a session whose worker crashed (or lost its link) until a
 retry or an apply; a stopped session stays stopped until a retry, an apply included.

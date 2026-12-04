@@ -1,4 +1,4 @@
-// `SessionAgent` served (target §9, "Reaching the worker"): a caller's answer on a session's agent thing, the contract
+// `SessionAccess` served (target §9, "Reaching the worker"): a caller's answer on a session's agent thing, the contract
 // the base declares and its route to session workers holds per caller before it starts or reaches a worker. A session
 // S is found once for all its callers (`SessionOf`: S a `sessions.session`, and its agent thing A by the store's keyed
 // read), and each caller's answer is `Gives { S, caller }`'s on A (linked in S, of the agent kind), with every tick its
@@ -6,7 +6,7 @@
 // a worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
 
 import { type FacetHost, forbidden, local, type P4Principal, str } from "@earendil-works/p4/v1";
-import { callerKey, SessionAgent } from "@earendil-works/p4/v1/server";
+import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { Gives, ThingsStore } from "../things/contract.server.ts";
 import { AgentKind, SessionWorkspace } from "./contract.ts";
 import { AgentStore } from "./store.ts";
@@ -21,11 +21,11 @@ export const SessionOf = local("sessions.session-of", {
 	members: { agent: str() },
 });
 
-/** A caller's answer on a session's agent thing (`SessionAgent`'s). */
-type AgentAnswer = { agent: string; ticks: string[] } | null;
+/** A caller's answer on a session's agent thing (`SessionAccess`'s). */
+type SessionAccessAnswer = { agent: string; ticks: string[] } | null;
 
-/** Serves `SessionOf` and `SessionAgent` on `host`. */
-export function serveSessionAgent(host: FacetHost<P4Principal>): void {
+/** Serves `SessionOf` and `SessionAccess` on `host`. */
+export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 	host.serve(SessionOf, ({ session }, self) => {
 		const things = self.get(ThingsStore, {});
 		const store = self.get(AgentStore, {});
@@ -38,12 +38,12 @@ export function serveSessionAgent(host: FacetHost<P4Principal>): void {
 			),
 		};
 	});
-	host.serve(SessionAgent, ({ session, caller }, principal, self) => {
+	host.serve(SessionAccess, ({ session, caller }, principal, self) => {
 		mayAsk(principal, session, caller);
 		const agent = self.get(SessionOf, { session }).agent;
 		const answers = self.get(Gives, { workspace: session, caller }).answers;
 		// The index keeps an answer's object while it is unchanged: so is this one, and no holder is told anew.
-		let last: { readonly from: unknown; readonly answer: AgentAnswer } = { from: undefined, answer: null };
+		let last: { readonly from: unknown; readonly answer: SessionAccessAnswer } = { from: undefined, answer: null };
 		return {
 			answer: self.derive([agent, answers], ([id, given]) => {
 				const found = id === "" ? undefined : given[id];

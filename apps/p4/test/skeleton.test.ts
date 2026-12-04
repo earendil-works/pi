@@ -1,5 +1,5 @@
 // The skeleton end to end: the real server in this process, its session workers as real processes, a client signed in
-// as a test person over WebSocket. One case per rule of the base and the runner: the route admits by `SessionAgent`
+// as a test person over WebSocket. One case per rule of the base and the runner: the route admits by `SessionAccess`
 // (served by the probe as a test sets it), workers start, idle, crash and take reloads.
 
 import assert from "node:assert/strict";

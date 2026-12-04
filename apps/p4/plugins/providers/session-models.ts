@@ -23,7 +23,7 @@ import {
 	type Watchable,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { AGENTS, callerKey, givesTo, ServerRuntime, SessionAgent } from "@earendil-works/p4/v1/server";
+import { AGENTS, callerKey, givesTo, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions, NewSessionModelSet, SessionModelSet } from "./contract.server.ts";
 import {
 	type ModelInfo,
@@ -264,7 +264,7 @@ const NOT_LET_IN = deny("providers: not let in on this session's agent", message
 
 /**
  * Admits the server and the session's own worker with the worker's tick, and anyone the session's agent thing lets in
- * (`SessionAgent`, live) without it.
+ * (`SessionAccess`, live) without it.
  */
 function admitSession(
 	{ session }: { readonly session: string },
@@ -274,7 +274,7 @@ function admitSession(
 	if (principal.kind === "server" || (principal.kind === "worker" && principal.session === session)) {
 		return constant(WORKER);
 	}
-	const agent = self.get(SessionAgent, { session, caller: callerKey(principal) }).answer;
+	const agent = self.get(SessionAccess, { session, caller: callerKey(principal) }).answer;
 	return self.derive([agent], ([answer]) => (answer === null ? NOT_LET_IN : READER));
 }
 

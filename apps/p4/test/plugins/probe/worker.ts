@@ -13,7 +13,7 @@ export default defineFacet((host) => {
 		busy = self.writable(0);
 		self.contribute(WorkerBusy, busy);
 	});
-	// Whoever reaches the worker passed the route's admission (`SessionAgent`): the probe admits every caller.
+	// Whoever reaches the worker passed the route's admission (`SessionAccess`): the probe admits every caller.
 	host.serve(Probe, (_params, _principal, self) => {
 		const runtime = self.registry(WorkerRuntime);
 		return {

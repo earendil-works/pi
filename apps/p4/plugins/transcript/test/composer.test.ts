@@ -22,7 +22,7 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { SessionAgent } from "@earendil-works/p4/v1/server";
+import { SessionAccess } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -67,7 +67,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		),
 	);
 	const agent = await world.page.server.host.root(
-		async (ctx) => (await ctx.get(SessionAgent, { session, caller: world.caller })).answer.value!.agent,
+		async (ctx) => (await ctx.get(SessionAccess, { session, caller: world.caller })).answer.value!.agent,
 		context,
 	);
 	const tick = (party: Party, tick: string, gives: boolean) =>
@@ -336,7 +336,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 				const agent = await w.world.page.server.host.root(
 					async (ctx) =>
-						(await ctx.get(SessionAgent, { session: running, caller: w.world.caller })).answer.value!.agent,
+						(await ctx.get(SessionAccess, { session: running, caller: w.world.caller })).answer.value!.agent,
 					context,
 				);
 				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness):

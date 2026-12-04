@@ -1,8 +1,8 @@
 // The topology tier (`test/topology.ts`): the server and session workers as hosts in one process. What it pins of the
-// base: the route's admission (a caller reaches a session's worker only while `SessionAgent` lets it in, followed live;
-// a worker never reaches another session's worker; the server's own holds are admitted without asking; no worker starts
-// for a refused caller), the runner's and the control plugin's facets reloaded while in use, and what a hold of a
-// session's worker costs in counted reads.
+// base: the route's admission (a caller reaches a session's worker only while `SessionAccess` lets it in, followed
+// live; a worker never reaches another session's worker; the server's own holds are admitted without asking; no worker
+// starts for a refused caller), the runner's and the control plugin's facets reloaded while in use, and what a hold of
+// a session's worker costs in counted reads.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -117,7 +117,7 @@ describe("reloads while in use", () => {
 });
 
 describe("counted work", () => {
-	// The route's admission follows the caller's `SessionAgent`: one read (the probe's answer) per caller, shared by
+	// The route's admission follows the caller's `SessionAccess`: one read (the probe's answer) per caller, shared by
 	// every hold of that caller; the worker's own start reads nothing on the server.
 	it("a hold of a session's worker costs the caller's one agent-thing read; a second hold of the same caller none", async () => {
 		const { t, id } = await withSession();

@@ -146,7 +146,7 @@ export const ModelProviderModels = remote("providers.model-provider-models", {
 
 /**
  * The model providers session `session`'s agent may Use, nearest last, for everyone the session's agent thing lets in
- * (`SessionAgent`). `complete` once the agent's answers are in and every listed provider has its rows; while not, only
+ * (`SessionAccess`). `complete` once the agent's answers are in and every listed provider has its rows; while not, only
  * providers listed before stay listed (a provider is never listed before its models; what takes away applies at
  * once). The session's own worker and the server (`worker`) also get one model's definition (pi-ai's `Model`) as its
  * provider's account has it now, and the merged rows filtered by a search.
