@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { access, chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ type Ran = { readonly code: number; readonly out: string };
  * failed (or a mutated server that does not obey `p4 stop`) leaves nothing behind, and no other process is hit.
  */
 async function homeOf(t: TestContext) {
-	const home = await mkdtemp(join(tmpdir(), "p4-home-"));
+	const home = await realpath(await mkdtemp(join(tmpdir(), "p4-home-")));
 	const p4 = async (...args: string[]): Promise<Ran> => {
 		try {
 			const env = { ...process.env, HOME: home };
