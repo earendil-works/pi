@@ -16,7 +16,7 @@ Read your task's row in order and in full, "Lookup" only on need. Never read who
 
 **Core** (every task but server code): this README to "Lookup"; `process.md` ("Review" and "Land" when you get there);
 `names.md` ("The words" on need); `plugins.md`; `testing.md` up to "Performance and benches", less the task's skips;
-about 18k.
+about 16k.
 
 ## Tasks
 
@@ -131,7 +131,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.3k | the map; the process; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.2k | the map; the process; one name per thing |
 | `plugins.md` | 5.9k | plugins and kinds; the shared rules |
 | `testing.md` | 6.4k | tests; "Performance and benches" (1.0k of it) for performance work only |
 | `things.md` | 4.9k | the things layer |
