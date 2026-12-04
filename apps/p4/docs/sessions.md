@@ -74,7 +74,8 @@ nothing; it waits until the current choices are applied.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
 - **Worker objects admit with `admitByAgent(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
-  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit` does). Name your contract's ticks like A's.
+  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
+  does). Name your contract's ticks like A's.
 
 ```ts
 // transcript/contract.ts
