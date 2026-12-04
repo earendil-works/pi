@@ -1,8 +1,8 @@
 // What the window shows, as one explicit state machine (owner, 2026-11-30; the same states and debug strings as the
-// macOS app's): a pure function from the state and an event to the next state and its effects. The window covers the
-// page in every state but `Shown`, and while covered shows the state's debug string, with a progress indicator while
-// it loads (`Describe`, `Loads`). The fallback for a Pi that cannot be reached is ERNDL-1185 (on ERNDL-1474's section
-// 5: ERNDL-1214).
+// macOS app's, but for its "cut off", which this app keeps in `NavigationIds` and does not show): a pure function from
+// the state and an event to the next state and its effects. The window covers the page in every state but `Shown`, and
+// while covered shows the state's debug string, with a progress indicator while it loads (`Describe`, `Loads`). The
+// fallback for a Pi that cannot be reached is ERNDL-1185 (on ERNDL-1474's section 5: ERNDL-1214).
 //
 //   SigningIn      the channel is asked for the Pi and an owner link
 //   WaitingForPi   no Pi answered; asked again every second
