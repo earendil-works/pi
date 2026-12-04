@@ -109,6 +109,18 @@ public sealed class TitlebarLayoutTests
 		Assert.IsNull(layout.Pointer(new PhysicalPoint(30, 72)), "the first row out");
 		Assert.IsNotNull(layout.Pointer(new PhysicalPoint(1427, 30)), "the last column in");
 		Assert.IsNull(layout.Pointer(new PhysicalPoint(1428, 30)), "the first column out");
+		// Buttons on the left (Astra, the fix review of round 12): the area starts at 118.5 CSS pixels, 222.1875
+		// physical; column 222 (118.4) is the gap's, so the area's first column is 223, covered and shown, and every
+		// point given lies in the area.
+		layout.Measure(Windowed with { TextScale = 1.25, Bar = new CaptionBar(72, 207, 0) });
+		var area = areas[^1].TitlebarArea;
+		Assert.AreEqual(118.5, area.X);
+		Assert.AreEqual(223, captions[^1].Single().X, "covered");
+		layout.Cover(false);
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(222, 30)), "the gap's column");
+		var first = layout.Pointer(new PhysicalPoint(223, 30));
+		Assert.IsNotNull(first);
+		Assert.IsTrue(first.Value.X >= area.X && first.Value.X < area.Right, $"{first} in the area");
 	}
 
 	[TestMethod]

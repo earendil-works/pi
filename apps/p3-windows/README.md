@@ -167,11 +167,12 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   measured and its caption (`TitlebarLayout.cs`), what the window shows, as one state machine (`WindowState.cs`, with
   `NavigationIds.cs`), what the page is given again after a failed script, as a second state machine (`RetryState.cs`),
   the model of the page that drives both with the web view's events, the sign-in and the failures of calls into the
-  web view (`PageModel.cs`), the window's recoveries before a page is shown again (`RecoveryBudget.cs`),
-  a script's failure heard on a later turn (`ScriptFailure.cs`), work nobody awaits (`Unawaited.cs`), the crash log's
-  line (the app's own reason in words, never another error's message; `CrashLine.cs`), where a link goes
-  (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name
-  (`PiProfile.cs`), the page's background colour (`PageBackground.cs`).
+  web view (`PageModel.cs`), the window's recoveries before a page is shown again (`RecoveryBudget.cs`), a script's
+  failure heard on a later turn (`ScriptFailure.cs`), a script's stamps when it was run and when it failed
+  (`ScriptStamp.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the app's own reason in words, never
+  another error's message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
+  (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background
+  colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
   keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is.
   `PageHost.cs` is one web view: it tells the model of the page WebView2's events and does what the model asks, and runs

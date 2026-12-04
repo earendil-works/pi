@@ -142,12 +142,13 @@ public sealed class TitlebarLayout(
 	}
 
 	/// <summary>
-	/// <paramref name="rect"/> in physical pixels, each edge rounded on its own; none when it covers no pixel (full
-	/// screen's titlebar area of no height).
+	/// <paramref name="rect"/> in physical pixels: its start rounded up and its end rounded, so the point of every pixel
+	/// in it (its top-left corner, what the page is given) lies in <paramref name="rect"/>; none when it covers no pixel
+	/// (full screen's titlebar area of no height).
 	/// </summary>
 	PhysicalRect? Physical(CssRect rect)
 	{
-		int left = (int)Math.Round(rect.X * pixels), top = (int)Math.Round(rect.Y * pixels);
+		int left = (int)Math.Ceiling(rect.X * pixels), top = (int)Math.Ceiling(rect.Y * pixels);
 		int right = (int)Math.Round(rect.Right * pixels), bottom = (int)Math.Round(rect.Bottom * pixels);
 		return right > left && bottom > top ? new(left, top, right - left, bottom - top) : null;
 	}
