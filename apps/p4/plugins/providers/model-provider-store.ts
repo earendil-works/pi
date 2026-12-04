@@ -323,7 +323,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			 * Holds model provider `thing` for a refresh: waits while another request of this process holds it (one of the
 			 * store's previous object, after a reload), then takes it; `gone` once the model provider is, `cooling` while the
 			 * last refresh failed a moment ago (the one this request waited for, perhaps), `busy` when the one it waited for
-			 * still runs.
+			 * still runs, or `pending` while a replacement owns the credential's next write.
 			 */
 			const lease = async (thing: string, context: Context) => {
 				const until = performance.now() + WAIT_MS;
@@ -333,6 +333,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						if (row === undefined) return { kind: "gone" } as const;
 						if (cooling(row.failedAt)) return { kind: "cooling" } as const;
 						if (row.holder === me) return { kind: "held" } as const;
+						if ((await tx.get(pendingCredentials, { thing })) !== undefined) return { kind: "pending" } as const;
 						tx.update(rows, { thing }, { holder: me });
 						return { kind: "leased", row } as const;
 					}, context);
@@ -366,9 +367,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					}
 					// Not a failed refresh: the request fails (`authFailed`), the model provider stays as it is.
 					if (leased.kind === "busy") throw new Error("providers: a refresh of this model provider still runs");
+					if (leased.kind === "pending") throw new Error("providers: a credential replacement has not settled");
 					const { row } = leased;
 					try {
 						const { credential: current, revision } = await credentialOf(row, context);
+						// Sign-in can commit a new credential after the lease was taken. Do not rotate a revision
+						// whose rotation this lease could not prepare and save.
+						if (revision !== row.revision) throw new Error("providers: the credential changed");
 						let next: Credential | undefined;
 						try {
 							next = await fn(current);

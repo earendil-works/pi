@@ -1,5 +1,5 @@
-// The model providers' store: refresh leases, persisted rotation, explicit sign-in winning over a stale refresh across
-// the Providers and Secrets stores, cooling, cancellation, sanitized failures, model cuts after rotation, and the
+// The model providers' store: refresh leases, persisted rotation, refresh gated on settled credentials, explicit
+// sign-in winning over a stale refresh, cooling, cancellation, sanitized failures, model cuts after rotation, and the
 // serialized credential bound.
 
 import assert from "node:assert/strict";
@@ -198,6 +198,78 @@ describe("refreshing", () => {
 			pause.release.resolve();
 			await stale;
 		}
+	});
+
+	// ERNDL-1282: a sign-in can commit Secrets before its Provider metadata settles.
+	it("does not refresh during a prepared sign-in and can rotate the credential once sign-in settles", async (t) => {
+		await store.create({ thing, provider: test.provider.id, credential: EXPIRED }, context);
+		const prepared = Promise.withResolvers<void>();
+		const write = Promise.withResolvers<void>();
+		const committed = Promise.withResolvers<void>();
+		const deliver = Promise.withResolvers<void>();
+		const root = s.host.root.bind(s.host);
+		const gate = t.mock.method(s.host, "root", async (...args: Parameters<typeof root>) => {
+			gate.mock.restore();
+			prepared.resolve();
+			await write.promise;
+			const result = await root(...args);
+			committed.resolve();
+			await deliver.promise;
+			return result;
+		});
+		const signIn = store.replace(
+			{ thing, provider: test.provider.id, credential: { ...EXPIRED, refresh: "faux-reauth" } },
+			context,
+		);
+		try {
+			await prepared.promise;
+			assert.equal(storedPendingCredentialCount(s.w, thing), 1);
+			await assert.rejects(store.authorize({ thing }, context), { code: "providers.authFailed" });
+			assert.equal(test.state.refreshes, 0, "refreshed while sign-in owned the pending row");
+
+			write.resolve();
+			await committed.promise;
+			const revision = await stored(thing, (_, revision) => revision);
+			assert.notEqual(storedProvider(s.w, thing)?.revision, revision);
+			await assert.rejects(store.authorize({ thing }, context), { code: "providers.authFailed" });
+			assert.equal(
+				test.state.refreshes,
+				0,
+				"refreshed the newly written credential while sign-in was still pending",
+			);
+			assert.equal((await rowOf(thing))?.status, "signedIn");
+		} finally {
+			write.resolve();
+			deliver.resolve();
+			await signIn;
+		}
+		assert.equal((await store.authorize({ thing }, context)).auth.apiKey, "access-1");
+		assert.equal(test.state.refreshes, 1);
+		assert.equal(await stored(thing, (_, revision) => revision), storedProvider(s.w, thing)?.revision);
+	});
+
+	it("does not refresh a newer Secrets revision even if no preparation remains", async () => {
+		await store.create({ thing, provider: test.provider.id, credential: EXPIRED }, context);
+		const before = storedProvider(s.w, thing);
+		assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
+		// An older build could lose the pending record across reload and leave the two stores at different revisions.
+		const value = Buffer.from(JSON.stringify({ ...EXPIRED, refresh: "faux-unsettled" }));
+		try {
+			await (await s.host.get(Secrets, {}, context)).replace(
+				{ thing, token: before.token, value, expectedRevision: before.revision },
+				context,
+			);
+		} finally {
+			value.fill(0);
+		}
+		await assert.rejects(
+			store.authorize({ thing }, context),
+			{ code: "providers.authFailed" },
+			"authorization accepted an untracked Secrets revision",
+		);
+		assert.equal(test.state.refreshes, 0, "refreshed a credential not represented by the leased row");
+		assert.equal(storedProvider(s.w, thing)?.holder, "", "the refused refresh stranded its lease");
+		assert.equal((await rowOf(thing))?.status, "signedIn");
 	});
 
 	it("refuses at once for two minutes after a failed refresh, logging no provider text; then one request tries again", async () => {

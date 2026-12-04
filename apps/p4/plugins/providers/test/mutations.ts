@@ -39,6 +39,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "reopening discarded the live credential preparation",
 	},
 	{
+		rule: "a pending sign-in blocks refresh",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if ((await tx.get(pendingCredentials, { thing })) !== undefined) return { kind: "pending" } as const;',
+		replace: "",
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "refreshed while sign-in owned the pending row",
+	},
+	{
+		rule: "refresh requires the leased credential revision",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (revision !== row.revision) throw new Error("providers: the credential changed");',
+		replace: "",
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "authorization accepted an untracked Secrets revision",
+	},
+	{
 		rule: "a failed refresh refuses at once for a while",
 		file: `${P}/model-provider-store.ts`,
 		find: "return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;",
