@@ -53,6 +53,7 @@ import {
 	login,
 	other,
 	runs,
+	SENDER,
 	type Server,
 	type Step,
 	says,
@@ -67,7 +68,6 @@ async function reported(server: Server, states: string[]): Promise<void> {
 	await eventually(
 		() => server.reports,
 		(reports) => reports.length >= states.length,
-		5000,
 	);
 	assert.deepEqual(server.reports, states);
 }
@@ -176,7 +176,7 @@ describe("the harness plugin on a worker", () => {
 		const held = [login("login", "faux", script), coding()];
 		const server = await start(held);
 		const open = await harness();
-		await open.submit(undefined, { text: "go", requestId: "go" }, context);
+		await open.submit(undefined, { text: "go", requestId: "go", author: SENDER }, context);
 		await eventually(() => existsSync(join(folder, "started")), Boolean);
 		server.hold([held[0]!]);
 		await writeFile(join(folder, "gate"), "");
@@ -225,7 +225,6 @@ describe("the harness plugin on a worker", () => {
 		await eventually(
 			() => server.readies,
 			(readies) => readies > 0,
-			5000,
 		);
 		server.hold([fallback, chosen]);
 		complete();
@@ -330,7 +329,7 @@ describe("the harness plugin on a worker", () => {
 		const open = await harness();
 		const release = Promise.withResolvers<void>();
 		server.slow(release.promise);
-		const submitted = open.submit(undefined, { text: "hi", requestId: "hi" }, context);
+		const submitted = open.submit(undefined, { text: "hi", requestId: "hi", author: SENDER }, context);
 		await new Promise((resolve) => setTimeout(resolve, 50));
 		const root = await open.durable.root(context);
 		assert.deepEqual(
@@ -352,17 +351,17 @@ describe("the harness plugin on a worker", () => {
 		]);
 		const open = await harness();
 		const busy = await tested().host.registry(WorkerBusy, context);
-		await open.submit(undefined, { text: "go", requestId: "go" }, context);
+		await open.submit(undefined, { text: "go", requestId: "go", author: SENDER }, context);
 		await until(busy, (count) => count === 1, within("busy", context));
 		await writeFile(join(folder, "gate"), "");
-		await until(busy, (count) => count === 0, within("idle", context, 5000));
+		await until(busy, (count) => count === 0, within("idle", context));
 	});
 
 	it("schedules nothing for an archived session and refuses its submit", async () => {
 		await start([login("login", "faux", [says("", "ok")])], { archivedAt: 5 });
 		const open = await harness();
 		await assert.rejects(
-			open.submit(undefined, { text: "hi", requestId: "hi" }, context),
+			open.submit(undefined, { text: "hi", requestId: "hi", author: SENDER }, context),
 			(error) => isChordError(error) && error.code === "forbidden",
 		);
 		assert.equal((await open.durable.inspect(context)).scheduling, "paused");
@@ -508,7 +507,7 @@ describe("the harness plugin on a worker", () => {
 				.map(({ last }) => last.trim())
 				.filter((last) => last.startsWith(folder));
 		const ranIn = async (where: string, times: number) =>
-			eventually(ran, (folders) => folders.filter((at) => at === where).length >= times, 5000);
+			eventually(ran, (folders) => folders.filter((at) => at === where).length >= times);
 		await ask("@spawn");
 		await ranIn(folder, 1);
 		const [session] = sessions;
@@ -583,7 +582,7 @@ describe("the harness plugin on a worker", () => {
 		const held = [login("login", "faux", [says("", "ok")]), coding()];
 		const server = await start([], {}, [], { ready: false });
 		const open = await harness();
-		const submitted = open.submit(undefined, { text: "hi", requestId: "hi" }, context);
+		const submitted = open.submit(undefined, { text: "hi", requestId: "hi", author: SENDER }, context);
 		// The holding is slow: nothing reached the model while it was not ready.
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.deepEqual(requests(), []);
@@ -598,7 +597,7 @@ describe("the harness plugin on a worker", () => {
 		const held = [login("login", "faux", [says("", "ok")])];
 		const server = await start(held, {}, [], { ready: false });
 		const open = await harness();
-		const pending = open.submit(undefined, { text: "hello", requestId: "hi" }, context);
+		const pending = open.submit(undefined, { text: "hello", requestId: "hi", author: SENDER }, context);
 		server.row({ archivedAt: 5 });
 		const facts = await tested().host.get(SessionFacts, {}, context);
 		await until(facts.session, (row) => row?.archivedAt === 5, within("the archive on the worker", context));

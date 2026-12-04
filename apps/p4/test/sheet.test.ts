@@ -1,32 +1,52 @@
-// The sheet coordinator (`src/api/v1/sheet.ts`) on a recorded window (`recorded-window.ts`): nested sheets and Back; an
-// open pushes its entry, then shows the sheet once that was painted; a close hides at once, then goes back to the entry
-// below once that was painted; `close()` closes its owner's topmost sheet and those above; a navigation leaves every
-// sheet entry first (a picker over a confirm choosing B leaves `previous, A, B`); Forward onto a closed sheet's entry
-// goes back to the deepest live entry; a page loaded on a sheet entry (a reload on A+2) goes back to A; ids are their
-// owner's; an open id opened again, or any open while one is opening (a second tap), pushes nothing; an open while a
-// close is pending runs after it; a close while its sheet is still opening leaves no entry; `release()` (an owner
-// unmounted) closes all of its sheets, a pending top too, where `close()` closes one; an opener is told once when its
-// sheet ended (closed, cancelled, or its open ignored), and only once the operation ended: a navigation it asks follows
-// the close, an open it asks is kept; its callback is held no longer than its sheet; a close tells only the closed
-// sheets, comparing nothing of the stack kept; a navigation over a sheet still queued goes back nowhere (its stage says
-// so); callbacks closing the next sheet five deep each see the operation before; each callback is called on its own (a
-// throw reported, the rest still called); a history write the browser refused leaves later callbacks coming; a dead
-// entry landed on is repaired after the person's traversal or a reload, never on the way of the owner's own moves; the
-// person's Back during any of these waits leaves nothing shown and nothing moving later; a window's coordinator goes
-// with its window. In a browser, on the base probe (`test/plugins/base-probe/`), at the phone's and the desktop's
-// width: `useSheet` with `SheetFrame` (a modal wide, a full-screen drawer narrow), two components with one id, Back,
-// Forward, the close button, Escape, a reload on a sheet entry and a navigation from a sheet on the real history; an
-// address replaced in place while a sheet is open keeps the sheet's entry, so a reload still returns to its base. Frame
-// by frame: two replaces during a close land in the order asked, an owner unmounted with two sheets leaves neither
-// entry, the newest of two pushes during a close wins and a reload in that wait forgets both.
+// The sheet coordinator (`src/api/v1/sheet.ts`) on a recorded window (`recorded-window.ts`): the open sheets are one
+// history entry. The first sheet pushes the stack's entry and shows once that push was made, a sheet above pushes
+// nothing; an inner sheet's close closes only it and moves nothing, the last one's close hides it and goes back to the
+// entry under the stack; Back off the stack's entry closes the whole stack; `close()` closes its owner's topmost sheet
+// and those above it; a navigation with sheets open replaces the stack's entry at any depth (previous, A, B, no
+// traversal); a stack's entry with no stack open is passed in the person's direction: Forward onto it, or a forward
+// traversal loading a document on it, goes on to the entry after it (the last entry: under it), Back from a later page
+// or a reload to the entry under it; the page's start
+// keys the entry it settles on (under a keyed stack's entry, the base; an entry with its key gets no write); a state
+// update or a redirect on the open stack's entry keeps the stack, and on a stack's entry left repairs nothing; a
+// redirect while an inner sheet closes leaves the base alone; an open asked during a stack's close waits for its commit
+// and shows on its own push, a state update meanwhile showing nothing; ids are their owner's; a second tap while the
+// first push waits opens nothing, Back meanwhile drops it; a close while the first sheet waits leaves no entry;
+// `release()` closes all of an owner's sheets and one waiting; an opener is told once when its sheet ended (closed,
+// Back, a navigation, cancelled, ignored), and only once the operation ended: a navigation it asks follows the close,
+// an open it asks is kept; its callback, and a waiting opening's, is held no longer than its sheet; a close tells only
+// the closed sheets; callbacks closing the next sheet five deep each see the operation before; each callback on its
+// own; an operation that threw leaves later callbacks coming; the person's Back during a stack's close leaves nothing
+// shown and nothing moving later, a reload in it goes to the base; a navigation asked during a stack's close goes after
+// it, from the base entry, and one over a first sheet still waiting ends it. In a browser, on the base probe
+// (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
+// full-screen drawer narrow), two components with one id, an inner close, Back closing the stack, Forward, the close
+// button, Escape, a reload on a stack's entry and a navigation from a sheet on the real history; an address replaced in
+// place while a sheet is open keeps the stack's entry, so a reload still returns to its base. Inside a stack's close (a
+// step asked in the same task as the close): two replaces land in the order asked, an owner unmounted with two sheets
+// leaves the stack's entry, a navigation from the lower sheet takes the stack's entry, a navigation over a waiting
+// open, a reload while pushes wait forgets them, both of two pushes are made, a state update while a sheet waits to
+// reopen is not its push; a state update or a redirect on a live nested stack leaves both sheets open. Gone by
+// construction since the stack is one entry, each still asked here where it can be: a state update taken for a sheet's
+// push, a redirect during an inner close making the pick replace the base, a stale entry of the same id taking a
+// waiting reopen, a deeper stack going back then pushing. Only the history owner touches navigation (target §21): no
+// case here cancels or refuses a move. The person's own moves on the real history besides: a close with a navigation or
+// an open waiting, then Back and Forward or a reload; an owner unmounted with both sheets; an address typed while a
+// sheet is open, then Back and Forward reaching it; a forward jump from the history menu, from the same document or
+// another, reaching the page after a stack's entry left behind; another site's page after it, out of Forward's reach
+// (target §21's limit) but in the history menu's; a reload while Forward passes a stack's entry going to its base.
 
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { historyOf } from "../src/api/v1/page-history.ts";
+import { startHistoryOf } from "../src/api/v1/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/sheet.ts";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "./held-traversals.ts";
 import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected, eventually } from "./until.ts";
 
@@ -36,284 +56,398 @@ function sheetsOn(urls: readonly string[]): { readonly window: RecordedWindow; r
 	return { window, sheets: sheetsOf(window) };
 }
 
-/** Opens `key` and paints until it shows. */
-function opened(window: RecordedWindow, sheets: SheetCoordinator, key: string): void {
+/** Opens `key`: shown in the same call (the stack's push made at once, or above an open stack). */
+function opened(sheets: SheetCoordinator, key: string): void {
 	sheets.open(key);
-	window.paint(2);
-	window.paint(2);
 	assert.equal(sheets.isOpen(key), true, key);
 }
 
-/** Paints and lets the owner's traversals land until the page is on depth `depth`. */
-async function settled(window: RecordedWindow, depth: number): Promise<void> {
-	for (let step = 0; step < 10 && window.depth() !== depth; step++) {
-		window.paint();
-		await turn();
-	}
-	assert.equal(window.depth(), depth);
+/** Lets the owner's traversals land, a few rounds over. */
+async function drained(): Promise<void> {
+	for (let round = 0; round < 6; round++) await turn();
 }
 
-/** Makes the window's next `pushState` throw as a browser refusing it does (WebKit past 100 calls in 10 s). */
-function refusingOnce(window: RecordedWindow): void {
-	const real = window.history.pushState;
-	window.history.pushState = () => {
-		window.history.pushState = real;
-		throw new DOMException("Attempt to use history.pushState() more than 100 times per 10 seconds", "SecurityError");
-	};
-}
-
-/** Paints and lets every traversal land, a few rounds over. */
-async function drained(window: RecordedWindow): Promise<void> {
-	for (let round = 0; round < 6; round++) {
-		window.paint(4);
-		await turn();
+/** Runs `fn` with `console.error` collected (the owner's reports), restored however it ends. */
+async function reporting(fn: (reported: unknown[]) => Promise<void> | void): Promise<void> {
+	const reported: unknown[] = [];
+	const error = console.error;
+	console.error = (...args: unknown[]) => reported.push(args[0]);
+	try {
+		await fn(reported);
+	} finally {
+		console.error = error;
 	}
 }
 
 const traversals = (window: RecordedWindow) => window.calls.filter((call) => call.startsWith("traverseTo")).length;
 
-describe("sheets in the history", () => {
-	it("nests: each open is an entry with the same address; Back closes the topmost first", () => {
+/** A navigation, as `navigate` makes it. */
+const go = (window: RecordedWindow, url: string) => historyOf(window).push(url, () => ({}));
+
+describe("a stack of sheets in one history entry", () => {
+	it("the first sheet pushes the stack's entry and shows once it was made; a sheet above pushes nothing", () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:add");
-		opened(window, sheets, "q:confirm");
-		assert.deepEqual(sheets.stack, ["p:add", "q:confirm"]);
-		assert.deepEqual(window.urls(), ["/w/a", "/w/a", "/w/a"]);
-		window.traverse(-1);
-		assert.deepEqual(sheets.stack, ["p:add"]);
-		window.traverse(-1);
-		assert.deepEqual(sheets.stack, []);
+		opened(sheets, "p:confirm");
+		assert.deepEqual([window.entries.length, window.onStack()], [2, true]);
+		opened(sheets, "q:picker");
+		assert.deepEqual(
+			[sheets.stack, window.entries.length, window.calls],
+			[["p:confirm", "q:picker"], 2, ["pushState"]],
+		);
 	});
 
-	// Mario on his phone, ERNDL-1271: a back transition shows an entry as it was last painted.
-	it("moves the history only from a painted state without the sheet: an open pushes, then shows; a close hides, then goes", async () => {
+	it("an inner sheet's close closes only it and moves nothing; the last one's close goes back under the stack", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		sheets.open("p:add");
-		assert.equal(window.entries.length, 2, "the entry is pushed at once");
-		assert.deepEqual(sheets.stack, [], "the sheet is not shown before the page left was painted without it");
-		window.paint(1);
-		assert.deepEqual(sheets.stack, []);
-		window.paint(1);
-		assert.deepEqual(sheets.stack, ["p:add"]);
-		window.paint(2);
+		opened(sheets, "p:confirm");
+		opened(sheets, "q:picker");
+		sheets.close("q");
+		assert.deepEqual([sheets.stack, traversals(window)], [["p:confirm"], 0], "the inner close: memory only");
 		sheets.close("p");
-		assert.deepEqual(sheets.stack, [], "hidden at once");
-		window.paint(1);
-		assert.equal(traversals(window), 0, "not before the hidden state was painted");
-		window.paint(1);
-		assert.equal(traversals(window), 1);
-		await settled(window, 0);
-		assert.equal(window.index, 0);
+		assert.deepEqual(
+			[sheets.stack, window.calls],
+			[[], ["pushState", "traverseTo e0"]],
+			"hidden, and gone back, at once",
+		);
+		await drained();
+		assert.deepEqual([window.index, window.onStack(), sheets.stack], [0, false, []]);
 	});
 
-	it("close() closes its owner's topmost sheet and those above it", async () => {
+	it("Back off the stack's entry closes the whole stack, each opener told once", () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:add");
-		opened(window, sheets, "q:confirm");
-		window.paint();
+		const ended: string[] = [];
+		sheets.open("p:confirm", () => ended.push("confirm"));
+		sheets.open("q:picker", () => ended.push("picker"));
+		window.traverse(-1);
+		assert.deepEqual([sheets.stack, ended], [[], ["confirm", "picker"]]);
+	});
+
+	it("close() closes its owner's topmost sheet and every sheet above it", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(sheets, "p:add");
+		opened(sheets, "q:confirm");
+		opened(sheets, "p:over");
+		sheets.close("p");
+		assert.deepEqual(sheets.stack, ["p:add", "q:confirm"]);
 		sheets.close("p");
 		sheets.close("q");
-		assert.deepEqual(sheets.stack, []);
-		await settled(window, 0);
-		assert.equal(traversals(window), 1, "one traversal to the entry below them");
+		await drained();
+		assert.deepEqual([sheets.stack, traversals(window)], [[], 1], "one traversal, however many closes ask it");
 		sheets.close("p");
-		window.paint();
 		assert.equal(traversals(window), 1, "nothing open: nothing to close");
 	});
 
-	it("a navigation leaves every sheet entry first: a picker over a confirm choosing B leaves previous, A, B", async () => {
-		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
-		opened(window, sheets, "p:confirm");
-		opened(window, sheets, "q:picker");
-		window.paint();
-		historyOf(window).push("/w/b", () => ({}));
-		assert.deepEqual(sheets.stack, [], "hidden at once");
-		await eventually(
-			async () => {
-				window.paint();
-				await turn();
-				return window.url;
-			},
-			(url) => url === "/w/b",
-			2000,
-		);
-		assert.deepEqual(window.urls(), ["/w/previous", "/w/a", "/w/b"]);
+	// Mario on his phone, ERNDL-1271: Chrome counts a push after a page-made Back as made without a tap.
+	it("a navigation with sheets open replaces the stack's entry, at any depth: previous, A, B, with no traversal", () => {
+		for (const depth of [1, 2]) {
+			const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+			const ended: string[] = [];
+			sheets.open("p:confirm", () => ended.push("confirm"));
+			if (depth === 2) sheets.open("q:picker", () => ended.push("picker"));
+			go(window, "/w/b");
+			assert.deepEqual(
+				[window.urls(), window.index, window.onStack(), sheets.stack, ended.length, traversals(window)],
+				[["/w/previous", "/w/a", "/w/b"], 2, false, [], depth, 0],
+				`depth ${depth}`,
+			);
+			window.traverse(-1);
+			assert.deepEqual([window.url, window.onStack()], ["/w/a", false], "Back is the page the navigation left");
+		}
 	});
 
-	it("Forward onto a closed sheet's entry goes back to the deepest live entry; the sheet below stays open", async () => {
+	it("Forward or a reload onto a stack's entry with no stack open goes back to the entry under it", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:add");
-		opened(window, sheets, "q:confirm");
-		window.traverse(-1);
-		assert.deepEqual(sheets.stack, ["p:add"]);
-		window.traverse(1);
-		await settled(window, 1);
-		assert.deepEqual(sheets.stack, ["p:add"], "never reopened");
+		opened(sheets, "p:places");
+		opened(sheets, "q:over");
 		window.traverse(-1);
 		window.traverse(1);
-		window.traverse(1);
-		await settled(window, 0);
-		assert.deepEqual(sheets.stack, []);
-	});
-
-	it("a page loaded on a sheet entry (a reload on A+2) goes back to A's base entry", async () => {
-		const marker = (key: string, depth: number) => ({ view: "kept", [SHEET_STATE]: { key, depth, base: "e1" } });
-		const window = new RecordedWindow([
+		await drained();
+		assert.deepEqual([window.index, window.onStack(), sheets.stack], [0, false, []], "Forward");
+		const marked = { view: "kept", [SHEET_STATE]: { base: "e1" } };
+		const reloaded = new RecordedWindow([
 			{ url: "/w/previous" },
 			{ url: "/w/a", state: { view: "kept" } },
-			{ url: "/w/a", state: marker("r1:add", 1) },
-			{ url: "/w/a", state: marker("r2:confirm", 2) },
+			{ url: "/w/a", state: marked },
+		]);
+		const fresh = sheetsOf(reloaded);
+		await drained();
+		assert.deepEqual([reloaded.index, reloaded.url, fresh.stack], [1, "/w/a", []], "a reload");
+	});
+
+	// Astra, ERNDL-1271 follow-up round 3: the keyed stack's entry hid an unkeyed base from the startup's keying.
+	it("the page's start keys the entry it settles on: under a keyed stack's entry, the base; an entry with its key, no write", async () => {
+		const window = new RecordedWindow([
+			{ url: "/w/a", state: {} },
+			{ url: "/w/a", state: { p4entry: "kept", [SHEET_STATE]: { base: "e0" } } },
+		]);
+		startHistoryOf(window);
+		await drained();
+		assert.deepEqual([window.index, typeof (window.history.state as { p4entry?: unknown }).p4entry], [0, "string"]);
+		const keyed = new RecordedWindow([{ url: "/w/a", state: { p4entry: "k0" } }]);
+		startHistoryOf(keyed);
+		await drained();
+		assert.deepEqual(keyed.calls, [], "no write");
+	});
+
+	// Astra, ERNDL-1271 follow-up round 5: Forward onto a stack's entry left behind was sent back, so the page after it
+	// could not be reached.
+	it("Forward onto a stack's entry left behind goes on to the page after it; the last entry, to its base", async () => {
+		const window = new RecordedWindow(
+			[{ url: "/w/a" }, { url: "/w/a", state: { [SHEET_STATE]: { base: "e0" } } }, { url: "/w/b" }],
+			0,
+		);
+		const sheets = sheetsOf(window);
+		window.traverse(1);
+		await drained();
+		assert.deepEqual([window.index, window.url, sheets.stack], [2, "/w/b", []], "on to the page after it");
+		window.traverse(-1);
+		await drained();
+		assert.deepEqual([window.index, window.url], [0, "/w/a"], "Back onto it: to its base");
+	});
+
+	// Astra, ERNDL-1271 follow-up round 6: a forward history-menu jump from another document loads the stack's entry
+	// afresh, and its start went back to the base.
+	it("a document loaded on a stack's entry by a forward traversal goes on to the page after it; any other load, to its base", async () => {
+		const entries = [
+			{ url: "/w/x" },
+			{ url: "/w/a" },
+			{ url: "/w/a", state: { [SHEET_STATE]: { base: "e1" } } },
+			{ url: "/w/b" },
+		];
+		const loads = [
+			{ activation: { from: { index: 0 } }, url: "/w/b", case: "a forward jump" },
+			{ activation: { from: { index: 3 } }, url: "/w/a", case: "Back" },
+			{ activation: { from: null }, url: "/w/a", case: "from another site" },
+			{ activation: { from: { index: 2 } }, url: "/w/a", case: "a reload" },
+			{ activation: null, url: "/w/a", case: "no activation" },
+		];
+		for (const load of loads) {
+			const window = new RecordedWindow(entries, 2, load.activation);
+			const sheets = sheetsOf(window);
+			await drained();
+			assert.deepEqual([window.url, window.onStack(), sheets.stack], [load.url, false, []], load.case);
+		}
+		const last = new RecordedWindow(entries.slice(0, 3), 2, { from: { index: 0 } });
+		sheetsOf(last);
+		await drained();
+		assert.deepEqual([last.index, last.url], [1, "/w/a"], "a forward jump onto the last entry: to its base");
+	});
+
+	it("Back from a later page onto a stack's entry left behind goes on to the entry under it", async () => {
+		const window = new RecordedWindow([
+			{ url: "/w/a" },
+			{ url: "/w/a", state: { [SHEET_STATE]: { base: "e0" } } },
+			{ url: "/w/b" },
 		]);
 		const sheets = sheetsOf(window);
-		await settled(window, 0);
-		assert.deepEqual([window.index, window.url, sheets.stack], [1, "/w/a", []]);
+		window.traverse(-1);
+		await drained();
+		assert.deepEqual([window.index, window.onStack(), sheets.stack], [0, false, []]);
+	});
+
+	// Astra, ERNDL-1271 follow-up round 2: `navigation.updateCurrentEntry` was taken for a sheet's push.
+	it("a state update or a redirect on the open stack's entry keeps the stack; on a stack's entry left, they repair nothing", async () => {
+		const { window, sheets } = sheetsOn(["/w/a"]);
+		opened(sheets, "p:places");
+		window.updateNavigationState();
+		historyOf(window).replace("/w/a?canonical", (state) => ({ ...(state as object) }));
+		assert.deepEqual([sheets.stack, window.url, window.onStack()], [["p:places"], "/w/a?canonical", true]);
+		sheets.close("p");
+		window.updateNavigationState();
+		await drained();
+		assert.deepEqual([traversals(window), window.index, sheets.stack], [1, 0, []]);
+	});
+
+	// Astra, ERNDL-1271 follow-up round 1: a redirect during the upper close made the lower sheet's pick replace the
+	// base.
+	it("a redirect while an inner sheet closes leaves the base alone: the pick takes the stack's entry", async () => {
+		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+		opened(sheets, "p:lower");
+		opened(sheets, "q:upper");
+		sheets.close("q");
+		historyOf(window).replace("/w/a?canonical", (state) => ({ ...(state as object) }));
+		go(window, "/w/b");
+		await drained();
+		assert.deepEqual(
+			[window.urls(), window.index, sheets.stack, traversals(window)],
+			[["/w/previous", "/w/a", "/w/b"], 2, [], 0],
+		);
+	});
+
+	// Astra, ERNDL-1271 follow-up rounds 1 and 2: a landing on an older entry, or a state update, took a waiting reopen.
+	it("an open asked during a stack's close waits for its commit and shows on its own push; a state update meanwhile shows nothing", async () => {
+		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+		opened(sheets, "a:lower");
+		opened(sheets, "b:upper");
+		sheets.close("b");
+		sheets.close("a");
+		let ended = 0;
+		sheets.open("a:lower", () => {
+			ended += 1;
+		});
+		window.updateNavigationState();
+		const pushes = () => window.calls.filter((call) => call === "pushState").length;
+		assert.equal(pushes(), 1, "not on a state update: its push still waits");
+		await drained();
+		assert.deepEqual([sheets.stack, window.index, window.onStack(), ended, pushes()], [["a:lower"], 2, true, 0, 2]);
 	});
 
 	it("keys sheets by owner: two owners with one id open apart; an open id opened again pushes nothing", () => {
 		const window = new RecordedWindow([{ url: "/w/a", state: { view: "kept" } }]);
 		const sheets = sheetsOf(window);
-		opened(window, sheets, "r1:new-session");
+		opened(sheets, "r1:new-session");
 		sheets.open("r1:new-session");
-		window.paint(4);
 		assert.equal(window.entries.length, 2);
 		assert.equal(sheets.isOpen("r2:new-session"), false);
-		assert.deepEqual(window.history.state, {
-			view: "kept",
-			[SHEET_STATE]: { key: "r1:new-session", depth: 1, base: "e0" },
-		});
+		assert.deepEqual(window.history.state, { view: "kept", [SHEET_STATE]: { base: "e0" } });
 	});
 
-	it("an open while a close is pending runs once the close landed", async () => {
+	// Astra, ERNDL-1271 polish round 1: a second tap queued a second open, which Back then replayed.
+	it("a second tap while the first sheet's push waits opens nothing; Back meanwhile drops it, its opener told", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:add");
-		sheets.close("p");
-		sheets.open("q:invite");
-		assert.deepEqual(sheets.stack, []);
-		await eventually(
-			async () => {
-				window.paint();
-				await turn();
-				return sheets.stack;
-			},
-			(stack) => stack[0] === "q:invite",
-			2000,
-		);
-		assert.equal(window.entries.length, 2, "the closed sheet's entry was replaced");
+		opened(sheets, "o:first");
+		sheets.close("o");
+		const ended: string[] = [];
+		sheets.open("p:places", () => ended.push("places"));
+		sheets.open("p:places");
+		sheets.open("q:other", () => ended.push("other"));
+		window.traverse(-1);
+		await drained();
+		assert.deepEqual([sheets.stack, window.index, ended], [[], 0, ["other", "places"]]);
 	});
 
 	// Opus, ERNDL-1271 polish round 1: a close in the open's wait (an unmount's) left the entry.
-	it("a close while its sheet is still opening leaves no sheet and no entry", async () => {
+	it("a close while the first sheet waits to open leaves no sheet and no entry", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		sheets.open("p:add");
+		opened(sheets, "p:first");
 		sheets.close("p");
-		await settled(window, 0);
-		window.paint(4);
-		assert.deepEqual([sheets.stack, window.index], [[], 0]);
+		sheets.open("q:add");
+		sheets.close("q");
+		await drained();
+		assert.deepEqual([sheets.stack, window.index, window.entries.length], [[], 0, 2]);
 	});
 
 	// Astra, ERNDL-1271 polish round 2: an owner unmounted with two sheets left a dead entry.
-	it("release() closes all of an owner's sheets, from its lowest, a pending top too; close() one", async () => {
+	it("release() closes all of an owner's sheets from its lowest, and one waiting; close() one", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:same");
-		opened(window, sheets, "p:over");
+		opened(sheets, "p:same");
+		opened(sheets, "p:over");
 		sheets.close("p");
-		await settled(window, 1);
 		assert.deepEqual(sheets.stack, ["p:same"], "close(): the topmost only");
-		opened(window, sheets, "p:over");
-		sheets.open("q:top");
+		opened(sheets, "q:mid");
+		opened(sheets, "p:over");
 		sheets.release("p");
-		await settled(window, 0);
-		window.paint(4);
+		await drained();
 		assert.deepEqual([sheets.stack, window.index], [[], 0]);
+		opened(sheets, "r:x");
+		sheets.close("r");
+		sheets.open("p:waiting");
+		sheets.release("p");
+		await drained();
+		assert.deepEqual([sheets.stack, window.index, window.entries.length], [[], 0, 2]);
 	});
 
 	// Astra, ERNDL-1271 polish rounds 2 and 3: a dialog cancelled or ignored before it showed kept its trigger dead.
-	it("tells an opener once when its sheet ended: closed, cancelled before it showed, or the open ignored", async () => {
+	it("tells an opener once when its sheet ended: closed, Back, a navigation, cancelled, ignored", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
 		const ended: string[] = [];
 		const open = (key: string) => sheets.open(key, () => ended.push(key));
-		open("p:shown");
-		window.paint(4);
+		open("p:closed");
 		sheets.close("p");
-		await settled(window, 0);
-		open("q:cancelled");
+		await drained();
+		open("q:back");
 		window.traverse(-1);
-		open("r:first");
-		open("s:ignored");
-		open("r:first");
-		window.paint(4);
-		sheets.release("r");
-		await settled(window, 0);
-		window.paint(4);
-		assert.deepEqual(
-			ended,
-			["p:shown", "q:cancelled", "s:ignored", "r:first"],
-			"each once, the repeated open of r none",
-		);
+		open("r:navigated");
+		go(window, "/w/b");
+		opened(sheets, "s:x");
+		sheets.close("s");
+		open("t:cancelled");
+		open("u:ignored");
+		open("t:cancelled");
+		sheets.close("t");
+		await drained();
+		assert.deepEqual(ended, ["p:closed", "q:back", "r:navigated", "u:ignored", "t:cancelled"]);
 	});
 
 	// Astra, ERNDL-1271 polish round 4: a callback ran while its operation was mid-update.
 	it("calls an opener back once the operation ended: a navigation it asks follows the close", async () => {
 		const { window, sheets } = sheetsOn(["/prev", "/base"]);
-		const history = historyOf(window);
 		let ended = 0;
 		sheets.open("p:1", () => {
 			ended += 1;
-			history.push("/selected", () => ({}));
+			go(window, "/selected");
 		});
-		window.paint(4);
 		sheets.close("p");
-		await drained(window);
+		await drained();
 		assert.deepEqual(
 			[ended, window.url, window.urls(), sheets.stack],
 			[1, "/selected", ["/prev", "/base", "/selected"], []],
 		);
 	});
 
-	it("keeps an open asked by the opener of an open a menu dropped; a later tap opens", async () => {
+	// Astra, ERNDL-1271 polish round 4: an open asked by a dropped opener was erased.
+	it("keeps an open asked by the opener of an open the person's Back dropped; a later tap opens", async () => {
 		const { window, sheets } = sheetsOn(["/prev", "/base"]);
-		const history = historyOf(window);
 		let first = 0;
-		history.changed();
+		opened(sheets, "o:x");
+		sheets.close("o");
 		sheets.open("p:first", () => {
 			first += 1;
 			sheets.open("p:next");
 		});
-		history.popup(() => undefined)();
-		await drained(window);
+		window.traverse(-1);
+		await drained();
 		assert.deepEqual([first, sheets.isOpen("p:next")], [1, true]);
 		sheets.release("p");
-		await drained(window);
+		await drained();
 		sheets.open("q:usable");
-		await drained(window);
 		assert.equal(sheets.isOpen("q:usable"), true);
 	});
 
 	it("holds an opener's callback no longer than its sheet: released, it can be collected", async () => {
-		const { window, sheets } = sheetsOn(["/prev", "/base"]);
+		const { sheets } = sheetsOn(["/prev", "/base"]);
 		const start = () => {
 			const owner = { ended: 0 };
 			sheets.open("p:1", () => {
 				owner.ended += 1;
 			});
-			window.paint(4);
 			sheets.release("p");
 			return new WeakRef(owner);
 		};
 		const ref = start();
-		await drained(window);
+		await drained();
 		assert.ok(await collected([ref]), "the released opener's callback outlives its sheet");
 	});
 
-	it("tells only the closed sheets: one close at depth 32 compares nothing of the stack kept", async () => {
-		const { window, sheets } = sheetsOn(["/prev", "/base"]);
+	// Astra, ERNDL-1271 follow-up round 3 (a control): a released waiting opening's callback, with the page alive.
+	it("holds a waiting first sheet's callback no longer than its opening, the coordinator alive", async () => {
+		const { sheets } = sheetsOn(["/p"]);
+		opened(sheets, "old:one");
+		sheets.close("old");
 		let ended = 0;
-		for (let i = 0; i < 32; i++) {
-			sheets.open(`p:${i}`, () => {
+		const capture = () => {
+			const owner = { n: 0 };
+			sheets.open("wait:two", () => {
+				owner.n += 1;
 				ended += 1;
 			});
-			window.paint(4);
-		}
+			sheets.release("wait");
+			return new WeakRef(owner);
+		};
+		const ref = capture();
+		await turn();
+		assert.ok(await collected([ref]), "the released opening's callback outlives it");
+		await drained();
+		assert.equal(ended, 1);
+		opened(sheets, "third:yes");
+	});
+
+	it("tells only the closed sheets: one close at depth 32 compares nothing of the stack kept", async () => {
+		const { sheets } = sheetsOn(["/prev", "/base"]);
+		let ended = 0;
+		for (let i = 0; i < 32; i++)
+			sheets.open(`p${i}:s`, () => {
+				ended += 1;
+			});
 		const includes = Array.prototype.includes;
 		const filter = Array.prototype.filter;
 		let scans = 0;
@@ -326,95 +460,77 @@ describe("sheets in the history", () => {
 			return filter.apply(this, args);
 		} as typeof filter;
 		try {
-			sheets.close("p");
+			sheets.close("p31");
 		} finally {
 			Array.prototype.includes = includes;
 			Array.prototype.filter = filter;
 		}
-		await drained(window);
-		assert.deepEqual([ended, scans], [1, 0]);
+		await drained();
+		assert.deepEqual([sheets.stack.length, ended, scans], [31, 1, 0]);
 	});
 
-	// Astra, ERNDL-1271 polish round 5: the closer took a queued opening dropped by the navigation for a pushed one.
-	it("a navigation over a sheet still queued leaves no entry and goes back nowhere: its stage says it never pushed", async () => {
+	// Astra, ERNDL-1271 polish round 5: a navigation over a sheet still waiting went back to the page before.
+	it("a navigation over a first sheet still waiting ends it and goes back nowhere more", async () => {
 		const { window, sheets } = sheetsOn(["/prev", "/a"]);
-		const history = historyOf(window);
-		opened(window, sheets, "p:old");
+		opened(sheets, "p:old");
 		sheets.close("p");
-		await drained(window);
-		history.push("/b", () => ({}));
-		window.paint(4);
-		history.changed();
 		let ended = 0;
 		sheets.open("p:unshown", () => {
 			ended += 1;
 		});
-		history.push("/c", () => ({}));
-		await drained(window);
-		assert.deepEqual([ended, window.url, window.urls(), sheets.stack], [1, "/c", ["/prev", "/a", "/b", "/c"], []]);
+		go(window, "/c");
+		await drained();
+		assert.deepEqual(
+			[ended, window.url, window.urls(), sheets.stack, traversals(window)],
+			[1, "/c", ["/prev", "/a", "/c"], [], 1],
+		);
 	});
 
 	it("callbacks closing the next sheet, five deep, each see the operation before applied", async () => {
 		const { window, sheets } = sheetsOn(["/prev", "/a"]);
-		const history = historyOf(window);
 		const seen: number[] = [];
-		for (let i = 0; i < 5; i++) {
+		for (let i = 0; i < 5; i++)
 			sheets.open(`p${i}:s`, () => {
 				seen.push(sheets.stack.length);
 				if (i > 0) sheets.close(`p${i - 1}`);
-				else history.push("/done", () => ({}));
+				else go(window, "/done");
 			});
-			window.paint(4);
-		}
 		sheets.close("p4");
-		await drained(window);
+		await drained();
 		assert.deepEqual([seen, window.urls(), sheets.stack], [[4, 3, 2, 1, 0], ["/prev", "/a", "/done"], []]);
 	});
 
 	// Astra and Opus, ERNDL-1271 polish round 5: a throwing callback lost the ones after it.
 	it("calls each callback on its own: a throwing opener or subscriber is reported, the others are still called", async () => {
-		const { window, sheets } = sheetsOn(["/prev", "/a"]);
-		const history = historyOf(window);
-		const called: string[] = [];
-		const reported: unknown[] = [];
-		const error = console.error;
-		console.error = (...args: unknown[]) => reported.push(args[0]);
-		try {
+		await reporting(async (reported) => {
+			const { window, sheets } = sheetsOn(["/prev", "/a"]);
+			const called: string[] = [];
 			sheets.open("a:s", () => {
 				called.push("a");
 				throw new Error("an opener failed");
 			});
-			window.paint(4);
 			sheets.open("b:s", () => called.push("b"));
-			window.paint(4);
 			sheets.subscribe(() => {
 				called.push("subscriber 1");
 				throw new Error("a subscriber failed");
 			});
 			sheets.subscribe(() => called.push("subscriber 2"));
-			const release = history.popup(() => {
-				called.push("menu");
-				release();
-			});
-			history.push("/done", () => ({}));
-			await drained(window);
+			go(window, "/done");
+			await drained();
 			assert.deepEqual(
 				[called, sheets.stack, window.url, reported.length],
-				[["subscriber 1", "subscriber 2", "a", "b", "menu"], [], "/done", 2],
+				[["subscriber 1", "subscriber 2", "a", "b"], [], "/done", 2],
 			);
-		} finally {
-			console.error = error;
-		}
+		});
 	});
 
-	// Astra and Opus, ERNDL-1271 polish round 5: a history write the browser refused left the depth raised.
+	// Astra and Opus, ERNDL-1271 polish round 5: an operation that threw left the depth raised.
 	it("goes on after an operation threw: its error is the caller's, later callbacks still come", async () => {
 		const { window, sheets } = sheetsOn(["/prev", "/a"]);
-		const history = historyOf(window);
 		const failed = new Error("an entry's state could not be made");
 		assert.throws(
 			() =>
-				history.replace("/bad", () => {
+				historyOf(window).replace("/bad", () => {
 					throw failed;
 				}),
 			(error) => error === failed,
@@ -427,130 +543,36 @@ describe("sheets in the history", () => {
 		sheets.open("p:s", () => {
 			ended += 1;
 		});
-		await drained(window);
 		const shown = sheets.isOpen("p:s");
 		sheets.close("p");
-		await drained(window);
-		assert.deepEqual([shown, changes, ended, window.depth()], [true, 2, 1, 0]);
+		await drained();
+		assert.deepEqual([shown, changes, ended, window.onStack()], [true, 2, 1, false]);
 	});
 
-	// Opus, ERNDL-1271 polish round 6: a sheet push the browser refused was never resolved, and no sheet opened again.
-	it("a sheet push the browser refuses is dropped and reported, idle or at its turn: the next sheet opens", async () => {
-		for (const at of ["idle", "turn"] as const) {
-			const { window, sheets } = sheetsOn(["/a"]);
-			const reported: unknown[] = [];
-			const error = console.error;
-			console.error = (...args: unknown[]) => reported.push(args[0]);
-			try {
-				if (at === "turn") {
-					opened(window, sheets, "p:first");
-					sheets.close("p");
-				}
-				let ended = 0;
-				if (at === "idle") refusingOnce(window);
-				sheets.open("p:add", () => {
-					ended += 1;
-				});
-				if (at === "turn") {
-					// The close's traversal commits; then p:add's turn, which the browser refuses.
-					window.paint(2);
-					await turn();
-					refusingOnce(window);
-				}
-				window.paint(4);
-				let invited = 0;
-				sheets.open("q:invite", () => {
-					invited += 1;
-				});
-				await drained(window);
-				assert.deepEqual(
-					[sheets.stack, window.depth(), ended, invited, reported.length],
-					[["q:invite"], 1, 1, 0, 1],
-					at,
-				);
-			} finally {
-				console.error = error;
-			}
-		}
-	});
-
-	// Astra, ERNDL-1271 polish round 3: a landing on a dead entry, on the way of the owner's own moves, was repaired
-	// behind a newer move and undid it.
-	it("repairs a dead entry after the person's traversal or a reload only, never on the owner's own way", async () => {
-		for (const next of ["push", "open"] as const) {
-			const { window, sheets } = sheetsOn(["/prev", "/base"]);
-			opened(window, sheets, "p:1");
-			opened(window, sheets, "p:2");
-			sheets.close("p");
-			sheets.release("p");
-			if (next === "push") historyOf(window).push("/new", () => ({}));
-			else sheets.open("other:1");
-			for (let step = 0; step < 6; step++) {
-				window.paint(4);
-				await turn();
-			}
-			if (next === "push")
-				assert.deepEqual([window.url, window.urls(), sheets.stack], ["/new", ["/prev", "/base", "/new"], []]);
-			else assert.deepEqual([window.depth(), sheets.stack], [1, ["other:1"]]);
-		}
-	});
-
-	// Astra, ERNDL-1271 polish round 1: a second tap queued a second open, which Back then replayed.
-	it("a second open while one is opening pushes nothing; Back before it shows leaves nothing", async () => {
-		const taps = sheetsOn(["/w/a"]);
-		taps.sheets.open("p:places");
-		taps.sheets.open("p:places");
-		taps.sheets.open("q:other");
-		taps.window.paint(4);
-		taps.window.paint(4);
-		assert.deepEqual([taps.sheets.stack, taps.window.entries.length], [["p:places"], 2]);
+	it("Back during a stack's close leaves nothing shown and no traversal after it; a reload in it goes to the base", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		sheets.open("p:places");
-		sheets.open("p:places");
-		window.traverse(-1);
-		window.paint(4);
-		await turn();
-		window.paint(4);
-		assert.deepEqual([sheets.stack, window.index, window.calls.length], [[], 0, 1]);
-	});
-
-	it("Back during a close's wait leaves nothing shown and no traversal after it; a reload in it goes to the base", async () => {
-		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:places");
+		opened(sheets, "p:places");
 		sheets.close("p");
 		window.traverse(-1);
-		window.paint(4);
-		await turn();
-		assert.deepEqual([sheets.stack, window.index, traversals(window)], [[], 0, 0]);
-		// Forward onto that entry, closed: back to its base.
+		await drained();
+		assert.deepEqual([sheets.stack, window.index, traversals(window)], [[], 0, 1]);
 		window.traverse(1);
-		await settled(window, 0);
-		assert.deepEqual([sheets.stack, window.index], [[], 0]);
-		// A reload in a close's wait: the new document's coordinator goes to the base.
-		opened(window, sheets, "p:places");
+		await drained();
+		assert.deepEqual([sheets.stack, window.index], [[], 0], "Forward onto that entry: back to its base");
+		opened(sheets, "p:places");
 		sheets.close("p");
 		const reloaded = new SheetCoordinator(window);
-		await settled(window, 0);
-		assert.deepEqual(reloaded.stack, []);
+		await drained();
+		assert.deepEqual([reloaded.stack, window.onStack()], [[], false]);
 	});
 
-	// Astra, ERNDL-1271 polish round 1: a click in a close's wait was popped by the close's delayed go.
-	it("a navigation asked during a close's wait goes after it, from the base entry: no dead entry behind it", async () => {
+	// Astra, ERNDL-1271 polish round 1: a click during a close was popped by the close's delayed go.
+	it("a navigation asked during a stack's close goes after it, from the base entry: no entry left behind", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
-		opened(window, sheets, "p:places");
+		opened(sheets, "p:places");
 		sheets.close("p");
-		historyOf(window).push("/w/a/child", () => ({}));
-		await eventually(
-			async () => {
-				window.paint();
-				await turn();
-				return window.url;
-			},
-			(url) => url === "/w/a/child",
-			2000,
-		);
-		window.paint(4);
-		await turn();
+		go(window, "/w/a/child");
+		await drained();
 		assert.deepEqual([window.urls(), window.index, sheets.stack], [["/w/a", "/w/a/child"], 1, []]);
 	});
 });
@@ -595,14 +617,22 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.settled(`[data-sheet-frame]`);
 				await browser.screenshot(join(SHOTS, `sheet-${form}.png`));
-				// Nested: Back closes the topmost first; Forward never reopens.
+				// Nested: one entry for both; the inner close closes only it; Back closes the whole stack; Forward reopens
+				// nothing.
+				await browser.click(`[data-sheet="a"] [data-open-over]`);
+				await browser.wait(shown(`[data-sheet-over="a"]`));
+				assert.equal((await browser.history()).index, base + 1, "the stack is one entry");
+				await browser.settled(`[data-sheet-frame]:has([data-sheet-over])`);
+				await browser.click(`[data-sheet-frame]:has([data-sheet-over]) [data-sheet-close]`);
+				await browser.wait(gone(`[data-sheet-over="a"]`));
+				assert.deepEqual(
+					[await browser.evaluate(shown(`[data-sheet="a"]`)), (await browser.history()).index],
+					[true, base + 1],
+				);
 				await browser.click(`[data-sheet="a"] [data-open-over]`);
 				await browser.wait(shown(`[data-sheet-over="a"]`));
 				await browser.back();
-				await browser.wait(gone(`[data-sheet-over="a"]`));
-				assert.equal(await browser.evaluate(shown(`[data-sheet="a"]`)), true);
-				await browser.back();
-				await browser.wait(gone(`[data-sheet="a"]`));
+				await browser.wait(`${gone(`[data-sheet-over="a"]`)} && ${gone(`[data-sheet="a"]`)}`);
 				await browser.forward();
 				await eventually(
 					async () => (await browser.history()).index,
@@ -638,7 +668,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 					async () => (await browser.history()).index,
 					(index) => index === base,
 				);
-				// finish: every sheet entry popped, then the navigation; no sheet entry is left behind.
+				// A navigation from the sheet: the new page takes the sheet's entry; no sheet entry is left behind.
 				await browser.click(`[data-owner="a"] [data-open]`);
 				await browser.wait(shown(`[data-sheet="a"]`));
 				await browser.click(`[data-sheet="a"] [data-finish]`);
@@ -677,10 +707,10 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.click(`[data-sheet="a"] [data-normalize]`);
 			await browser.wait(`location.search.endsWith("v=canonical")`);
-			assert.deepEqual(await browser.evaluate(`[history.state.p4entry, history.state.${SHEET_STATE}?.depth]`), [
-				key,
-				1,
-			]);
+			assert.deepEqual(
+				await browser.evaluate(`[history.state.p4entry, history.state.${SHEET_STATE} !== undefined]`),
+				[key, true],
+			);
 			await browser.reload();
 			await browser.wait(`document.querySelector("[data-open]") !== null`);
 			await eventually(
@@ -695,23 +725,12 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-/** Holds the page's animation frames until `resumeFrames()`: a step lands inside a wait. */
-const HOLD_FRAMES = `(() => {
-	const native = requestAnimationFrame.bind(window);
-	const held = [];
-	window.requestAnimationFrame = (frame) => held.push(frame);
-	window.resumeFrames = () => {
-		window.requestAnimationFrame = native;
-		for (const frame of held.splice(0)) native(frame);
-	};
-})()`;
+/** Clicks each of `selectors` in one task: every step after the first lands inside a close's traversal. */
+const inOneTask = (...selectors: readonly string[]) =>
+	selectors.map((selector) => `document.querySelector(${JSON.stringify(selector)}).click();`).join(" ");
 
-/** Four frames from now: whatever a resumed wait asked for has run. */
-const FRAMES =
-	"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))))";
-
-// Astra, ERNDL-1271 polish round 2: steps landing inside the history's waits, at the owner's boundaries.
-describe("sheets on the page, frame by frame", { skip: BROWSER_SKIP }, () => {
+// Astra, ERNDL-1271 polish rounds 2 to 5: steps landing inside the history's waits, at the owner's boundaries.
+describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP }, () => {
 	/** The base probe's sheets page at the phone's width, settled. */
 	const probe = async (fn: (page: OpenedPage) => Promise<void>) => {
 		const page = await openPage(
@@ -726,7 +745,7 @@ describe("sheets on the page, frame by frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			await page.open("/w/pi?probe=sheets");
 			await page.browser.wait(`document.querySelector("[data-open]") !== null`);
-			await page.browser.evaluate(FRAMES);
+			await page.browser.evaluate(TRACK_TRAVERSALS);
 			await fn(page);
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
@@ -734,139 +753,411 @@ describe("sheets on the page, frame by frame", { skip: BROWSER_SKIP }, () => {
 		}
 	};
 
-	it("two replaces during a close land on the base entry in the order asked", async () => {
+	it("two replaces during a stack's close land on the base entry in the order asked", async () => {
 		await probe(async ({ browser }) => {
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.settled("[data-sheet-frame]");
-			await browser.evaluate(HOLD_FRAMES);
-			await browser.click("[data-sheet-close]");
-			await browser.evaluate(`document.querySelector("[data-replace-twice]").click(); window.resumeFrames()`);
+			await browser.evaluate(inOneTask("[data-sheet-close]", "[data-replace-twice]"));
 			await browser.wait("history.state?.p4sheet === undefined");
-			await browser.evaluate(FRAMES);
+			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.equal(await browser.evaluate("location.search"), "?probe=sheets&v=2");
 		});
 	});
 
-	it("an owner unmounted with two sheets open leaves neither entry", async () => {
+	it("an owner unmounted with two sheets open leaves the stack's entry", async () => {
 		await probe(async ({ browser }) => {
 			const base = (await browser.history()).index;
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.click("[data-open-over]");
 			await browser.wait(
-				`history.state?.p4sheet?.depth === 2 && document.querySelector("[data-sheet-over]") !== null`,
+				`history.state?.p4sheet !== undefined && document.querySelector("[data-sheet-over]") !== null`,
 			);
-			await browser.evaluate(FRAMES);
-			await browser.evaluate(HOLD_FRAMES);
-			await browser.evaluate(`document.querySelector("[data-unmount]").click()`);
+			await browser.evaluate(inOneTask("[data-unmount]"));
 			await browser.wait(`document.querySelector("[data-unmounted]") !== null`);
-			await browser.evaluate("window.resumeFrames()");
 			await browser.wait("history.state?.p4sheet === undefined");
-			await browser.evaluate(FRAMES);
+			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.deepEqual(
-				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet?.depth ?? 0")],
-				[base, 0],
+				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet ?? null")],
+				[base, null],
 			);
 		});
 	});
 
 	// Astra, ERNDL-1271 polish round 3: the upper sheet's close, landing on the lower's entry after Finish closed it,
-	// was repaired behind Finish's push and took the page back.
-	it("a navigation from the lower sheet during the upper's close stays where it went", async () => {
+	// was repaired behind Finish's push and took the page back. Now the upper's close moves nothing.
+	it("a navigation from the lower sheet right after the upper's close takes the stack's entry, Back the page it left", async () => {
 		await probe(async ({ browser }) => {
+			const base = (await browser.history()).index;
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.click("[data-open-over]");
 			await browser.wait(`document.querySelector("[data-sheet-over]") !== null`);
-			await browser.evaluate(FRAMES);
-			await browser.evaluate(HOLD_FRAMES);
-			await browser.click("[data-sheet-frame]:has([data-sheet-over]) [data-sheet-close]");
-			await browser.wait(
-				`document.querySelector("[data-sheet-over]") === null && document.querySelector('[data-sheet="a"]') !== null`,
+			await browser.evaluate(
+				inOneTask("[data-sheet-frame]:has([data-sheet-over]) [data-sheet-close]", "[data-finish]"),
 			);
-			await browser.click("[data-finish]");
-			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
-			await browser.evaluate("window.resumeFrames()");
 			await browser.wait(`location.pathname === "/w/done"`);
-			await browser.evaluate(FRAMES);
-			await browser.evaluate(FRAMES);
-			assert.equal(await browser.evaluate("location.pathname"), "/w/done");
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			assert.deepEqual(
+				[await browser.evaluate("location.pathname"), (await browser.history()).index],
+				["/w/done", base + 1],
+			);
+			await browser.back();
+			await browser.wait(`location.search === "?probe=sheets"`);
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			assert.deepEqual(
+				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet ?? null")],
+				[base, null],
+			);
 		});
 	});
 
-	// Astra, ERNDL-1271 polish round 5: a navigation over a queued open went back to the page before.
-	it("Back after a navigation over a sheet still queued is the page the navigation left", async () => {
+	// Astra, ERNDL-1271 polish round 5: a navigation over a waiting open went back to the page before.
+	it("a navigation over a sheet still waiting to open: Back is the page the navigation left", async () => {
 		await probe(async ({ browser }) => {
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.settled("[data-sheet-frame]");
-			await browser.click("[data-sheet-close]");
-			await browser.wait("history.state?.p4sheet === undefined");
-			await browser.evaluate(FRAMES);
-			await browser.click("[data-push-twice]");
+			await browser.evaluate(inOneTask("[data-sheet-close]", `[data-owner="b"] [data-open]`, "[data-push-twice]"));
 			await browser.wait(`location.search.endsWith("newest=1")`);
-			await browser.evaluate(FRAMES);
-			const key = await browser.evaluate<string>("navigation.currentEntry.key");
-			// The frames held after an in-place correction, so the open's push stays queued.
-			await browser.evaluate(HOLD_FRAMES);
-			await browser.click("[data-replace-twice]");
-			await browser.click(`[data-owner="a"] [data-open]`);
-			assert.equal(await browser.evaluate("history.state?.p4sheet?.depth ?? 0"), 0);
-			await browser.click("[data-push-twice]");
-			await browser.evaluate("window.resumeFrames()");
-			await browser.wait(
-				`location.search.endsWith("newest=1") && navigation.currentEntry.key !== ${JSON.stringify(key)}`,
-			);
-			await browser.evaluate(FRAMES);
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-sheet-frame]") === null`), true);
 			await browser.back();
-			await browser.wait(`!location.search.endsWith("newest=1")`);
-			assert.equal(await browser.evaluate("location.search"), "?probe=sheets&v=2");
+			await browser.wait(`location.pathname === "/first"`);
+			await browser.back();
+			await browser.wait(`location.search === "?probe=sheets"`);
+			assert.equal(await browser.evaluate("history.state?.p4sheet ?? null"), null);
 		});
 	});
 
-	// Astra, ERNDL-1271 polish round 5: a history write the browser refused stopped every later callback.
-	it("opens a sheet after the browser refused a history write", async () => {
+	// Astra, ERNDL-1271 polish round 2: a reload while moves waited behind a close.
+	it("a reload while two pushes wait behind a close forgets them: the page is back on its base entry", async () => {
 		await probe(async ({ browser }) => {
-			await browser.evaluate(`(() => {
-				const original = history.replaceState;
-				history.replaceState = function (state, title) {
-					history.replaceState = original;
-					try {
-						return original.call(history, state, title, "http://[");
-					} catch (error) {
-						window.refused = error.name;
-						throw error;
-					}
-				};
-			})()`);
-			await browser.click("[data-replace-twice]");
-			await browser.wait("window.refused !== undefined");
-			// The refusal is the click handler's error, as the browser reports it.
-			browser.errors.splice(0);
+			const base = (await browser.history()).index;
 			await browser.click(`[data-owner="a"] [data-open]`);
-			await browser.wait("history.state?.p4sheet?.depth === 1");
-			await browser.wait(`document.querySelector("[data-sheet-frame]") !== null`);
+			await browser.settled("[data-sheet-frame]");
+			await browser.evaluate(HOLD_TRAVERSALS);
+			await browser.evaluate(inOneTask("[data-sheet-close]", "[data-push-twice]"));
+			await browser.reload();
+			await browser.wait(`document.querySelector("[data-open]") !== null && history.state?.p4sheet === undefined`);
+			assert.deepEqual(
+				[await browser.evaluate("location.search"), (await browser.history()).index],
+				["?probe=sheets", base],
+			);
 		});
 	});
 
-	it("the newest of two pushes during a close wins; a reload in the wait forgets both", async () => {
+	// Astra, ERNDL-1271 follow-up round 2: a state update was taken for the waiting sheet's push.
+	it("a state update while a sheet waits to reopen is not its push: it opens on its own", async () => {
 		await probe(async ({ browser }) => {
-			for (const reload of [false, true]) {
-				await browser.click(`[data-owner="a"] [data-open]`);
-				await browser.settled("[data-sheet-frame]");
-				await browser.evaluate(HOLD_FRAMES);
-				await browser.evaluate(`document.querySelector("[data-push-twice]").click()`);
-				if (reload) {
-					await browser.reload();
-					await browser.wait(
-						`document.querySelector("[data-open]") !== null && history.state?.p4sheet === undefined`,
-					);
-				} else {
-					await browser.evaluate("window.resumeFrames()");
+			const base = (await browser.history()).index;
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.settled("[data-sheet-frame]");
+			await browser.evaluate(
+				`${inOneTask("[data-sheet-close]", `[data-owner="a"] [data-open]`)} navigation.updateCurrentEntry({ state: { scroll: 200 } });`,
+			);
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			await browser.wait(`document.querySelector('[data-sheet="a"]') !== null`);
+			assert.deepEqual(
+				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet !== undefined")],
+				[base + 1, true],
+			);
+		});
+	});
+
+	// Astra, ERNDL-1271 follow-up round 1: a canonicalization during the upper close made Finish replace the base.
+	it("an address replaced in place after the upper sheet's close: the lower sheet's pick still keeps the base", async () => {
+		await probe(async ({ browser, origin }) => {
+			const base = (await browser.history()).index;
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.click("[data-open-over]");
+			await browser.settled("[data-sheet-frame]:has([data-sheet-over])");
+			await browser.evaluate(
+				inOneTask(
+					"[data-sheet-frame]:has([data-sheet-over]) [data-sheet-close]",
+					"[data-normalize]",
+					"[data-finish]",
+				),
+			);
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			await browser.wait(`location.pathname === "/w/done"`);
+			const after = await browser.history();
+			// The base entry is the page left; the correction was asked of the stack's entry, which the pick took.
+			assert.deepEqual(
+				[after.index, after.urls[base], after.urls[base + 1]],
+				[base + 1, `${origin}/w/pi?probe=sheets`, `${origin}/w/done`],
+			);
+		});
+	});
+
+	// Astra, ERNDL-1271 follow-up round 1: reopening the lower sheet during both closes was taken by a landing.
+	it("the lower sheet reopened during the stack's close opens on its own push", async () => {
+		await probe(async ({ browser }) => {
+			const base = (await browser.history()).index;
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.click("[data-open-over]");
+			await browser.settled("[data-sheet-frame]:has([data-sheet-over])");
+			await browser.evaluate(
+				inOneTask(
+					"[data-sheet-frame]:has([data-sheet-over]) [data-sheet-close]",
+					"[data-sheet-frame]:has([data-finish]) [data-sheet-close]",
+					`[data-owner="a"] [data-open]`,
+				),
+			);
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			assert.deepEqual(
+				[
+					(await browser.history()).index,
+					await browser.evaluate("history.state?.p4sheet !== undefined"),
+					await browser.evaluate(`document.querySelector('[data-sheet="a"]') !== null`),
+				],
+				[base + 1, true, true],
+			);
+		});
+	});
+
+	// Astra, ERNDL-1271 follow-up round 3 (a control): the Navigation API's state and the legacy state are apart.
+	it("a state update or a redirect on a live nested stack leaves both sheets open", async () => {
+		await probe(async ({ browser }) => {
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.click("[data-open-over]");
+			await browser.settled("[data-sheet-frame]:has([data-sheet-over])");
+			assert.deepEqual(
+				await browser.evaluate(`(() => {
+					navigation.updateCurrentEntry({ state: { scroll: 200 } });
+					return [history.state?.scroll ?? null, history.state?.p4sheet !== undefined, navigation.currentEntry.getState().scroll, document.querySelector("[data-sheet-over]") !== null];
+				})()`),
+				[null, true, 200, true],
+			);
+			await browser.evaluate(`document.querySelector("[data-normalize]").click()`);
+			assert.equal(
+				await browser.evaluate(
+					`history.state?.p4sheet !== undefined && document.querySelector("[data-sheet-over]") !== null`,
+				),
+				true,
+			);
+		});
+	});
+
+	it("both of two pushes during a stack's close are made, from the base entry", async () => {
+		await probe(async ({ browser }) => {
+			const base = (await browser.history()).index;
+			await browser.click(`[data-owner="a"] [data-open]`);
+			await browser.settled("[data-sheet-frame]");
+			await browser.evaluate(inOneTask("[data-sheet-close]", "[data-push-twice]"));
+			await browser.wait(`location.search.endsWith("newest=1")`);
+			const after = await browser.history();
+			assert.deepEqual([after.index, after.urls.length], [base + 2, base + 3]);
+			await browser.back();
+			await browser.wait(`location.pathname === "/first"`);
+			await browser.back();
+			await browser.wait(`location.search === "?probe=sheets"`);
+		});
+	});
+});
+
+/** The base probe's sheets page, and a later visit to it with its own address. */
+const SHEETS_PAGE = "/w/pi?probe=sheets";
+const VISITED = `${SHEETS_PAGE}&visited=B`;
+
+/** The probe's page is drawn. */
+const PROBE_READY = `document.querySelector("[data-open]") !== null`;
+
+// Astra, ERNDL-1271 follow-up round 5: the person's own moves around an open sheet, on the real history, no veto.
+describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, () => {
+	/** The base probe's sheets page (`SHEETS_PAGE`) at the phone's width, its history yet to come. */
+	const onProbe = async (fn: (page: OpenedPage) => Promise<void>) => {
+		const page = await openPage(
+			{
+				plugins: ["test/plugins/base-probe"],
+				leaveOut: ["chrome"],
+				as: { kind: "person", id: "anna", name: "Anna" },
+				viewport: PHONE,
+			},
+			context,
+		);
+		try {
+			await page.open(SHEETS_PAGE);
+			await page.browser.wait(PROBE_READY);
+			await fn(page);
+			assert.deepEqual(page.browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	};
+
+	/** Opens sheet `a` on the page's entry; answers that entry's key, the stack's base. */
+	const openSheet = async ({ browser }: OpenedPage): Promise<string> => {
+		const base = await browser.evaluate<string>("navigation.currentEntry.key");
+		await browser.click(`[data-owner="a"] [data-open]`);
+		await browser.settled("[data-sheet-frame]");
+		return base;
+	};
+
+	/** The probe's page with sheet `a` open: `fn` gets the base entry's key. */
+	const withSheet = (fn: (page: OpenedPage, base: string) => Promise<void>) =>
+		onProbe(async (page) => {
+			const base = await openSheet(page);
+			await page.browser.evaluate(TRACK_TRAVERSALS);
+			await fn(page, base);
+		});
+
+	/** Back from a later document onto the stack's entry left behind, and on to its base. */
+	const backToBase = async ({ browser }: OpenedPage, base: string) => {
+		await browser.back();
+		await browser.wait(PROBE_READY);
+		// The browser may restore the document from its back-forward cache, sheet still open: its close goes back. A
+		// fresh document goes back to the base itself.
+		if (await browser.evaluate(`document.querySelector('[data-sheet="a"]') !== null`))
+			await browser.click("[data-sheet-close]");
+		await browser.wait(`navigation.currentEntry.key === ${JSON.stringify(base)}`);
+	};
+
+	/** The DevTools id of the entry the page is on, for a jump from the browser's history menu. */
+	const entryId = async ({ browser }: OpenedPage): Promise<number> => {
+		const { currentIndex, entries } = (await browser.call("Page.getNavigationHistory")) as {
+			readonly currentIndex: number;
+			readonly entries: readonly { readonly id: number }[];
+		};
+		return entries[currentIndex]!.id;
+	};
+
+	it("a close with a navigation waiting: Back, Back, then Forward reaches the navigation's page", async () => {
+		await withSheet(async ({ browser }, base) => {
+			await browser.evaluate(inOneTask("[data-sheet-close]", "[data-push-twice]"));
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			await browser.wait(`location.search.endsWith("newest=1")`);
+			await browser.back();
+			await browser.wait(`location.pathname === "/first"`);
+			await browser.back();
+			await browser.wait(`navigation.currentEntry.key === ${JSON.stringify(base)}`);
+			await browser.forward();
+			await browser.wait(`location.pathname === "/first"`);
+		});
+	});
+
+	it("a close with an open waiting: one entry for the new stack; a reload, then Forward, back to the keyed base", async () => {
+		await withSheet(async ({ browser }, base) => {
+			const key = await browser.evaluate<string>("history.state.p4entry");
+			await browser.evaluate(inOneTask("[data-sheet-close]", `[data-owner="b"] [data-open]`));
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			await browser.wait(`document.querySelector('[data-sheet="b"]') !== null`);
+			assert.equal(await browser.evaluate("history.state.p4sheet.base"), base);
+			await browser.reload();
+			await browser.wait(
+				`document.querySelector("[data-open]") !== null && navigation.currentEntry.key === ${JSON.stringify(base)}`,
+			);
+			await browser.evaluate(
+				`window.landings = []; navigation.addEventListener("currententrychange", (event) => landings.push(event.navigationType))`,
+			);
+			await browser.forward();
+			await browser.wait(`landings.length === 2 && navigation.currentEntry.key === ${JSON.stringify(base)}`);
+			assert.equal(await browser.evaluate("history.state.p4entry"), key);
+		});
+	});
+
+	it("an owner unmounted with both sheets: the page is back on its base entry with no marker", async () => {
+		await withSheet(async ({ browser }, base) => {
+			await browser.click("[data-open-over]");
+			await browser.settled("[data-sheet-frame]:has([data-sheet-over])");
+			await browser.evaluate(inOneTask("[data-unmount]"));
+			await browser.wait(`document.querySelector("[data-unmounted]") !== null`);
+			await browser.evaluate(TRAVERSALS_SETTLED);
+			assert.deepEqual(
+				[
+					await browser.evaluate("navigation.currentEntry.key"),
+					await browser.evaluate("history.state?.p4sheet ?? null"),
+				],
+				[base, null],
+			);
+		});
+	});
+
+	it("an address typed while a sheet is open: after Back to the base, Forward reaches the typed page", async () => {
+		await withSheet(async (page, base) => {
+			const { browser } = page;
+			await browser.open(page.origin + VISITED);
+			await browser.wait(`${PROBE_READY} && location.search.endsWith("visited=B")`);
+			await backToBase(page, base);
+			await browser.forward();
+			await browser.wait(`location.search.endsWith("visited=B")`);
+		});
+	});
+
+	// Astra, ERNDL-1271 follow-up round 6: a forward jump from the history menu loaded the stack's entry as a new
+	// document, and its start went back to the base.
+	for (const earlier of ["the same document", "another document"] as const)
+		it(`a forward jump from ${earlier} onto a stack's entry left behind reaches the page after it`, async () => {
+			await onProbe(async (page) => {
+				const { browser } = page;
+				const first = await entryId(page);
+				if (earlier === "the same document") {
+					await browser.click("[data-push-twice]");
 					await browser.wait(`location.search.endsWith("newest=1")`);
-					await browser.back();
-					await browser.wait(`location.search === "?probe=sheets"`);
+				} else {
+					await browser.open(`${page.origin}${SHEETS_PAGE}&second=1`);
+					await browser.wait(PROBE_READY);
 				}
-				await browser.evaluate(FRAMES);
-				assert.equal(await browser.evaluate("location.search"), "?probe=sheets", reload ? "reload" : "Back");
-			}
+				const base = await openSheet(page);
+				const marked = await entryId(page);
+				await browser.open(page.origin + VISITED);
+				await browser.wait(PROBE_READY);
+				await backToBase(page, base);
+				await browser.call("Page.navigateToHistoryEntry", { entryId: first });
+				await browser.wait(
+					`location.pathname + location.search === ${JSON.stringify(SHEETS_PAGE)} && ${PROBE_READY}`,
+				);
+				await browser.call("Page.navigateToHistoryEntry", { entryId: marked });
+				await browser.wait(`location.search.endsWith("visited=B")`);
+			});
+		});
+
+	// Astra, ERNDL-1271 follow-up round 6: the page sees no entry of another site, so Forward past a stack's entry left
+	// behind stops at its base (target §21 states it); the history menu still reaches the other site's page.
+	it("another site's page after a stack's entry left behind: Forward goes to the base; the history menu reaches it", async () => {
+		const site = createServer((_request, response) => {
+			response.setHeader("content-type", "text/html");
+			response.end('<p id="another-site">Another site</p>');
+		});
+		site.listen(0, "127.0.0.1");
+		await once(site, "listening");
+		const other = `http://127.0.0.1:${(site.address() as AddressInfo).port}/page`;
+		try {
+			await withSheet(async (page, base) => {
+				const { browser } = page;
+				await browser.open(other);
+				await browser.wait(`document.querySelector("#another-site") !== null`);
+				const away = await entryId(page);
+				await backToBase(page, base);
+				await browser.evaluate(
+					`window.landings = 0; navigation.addEventListener("currententrychange", () => { window.landings += 1; })`,
+				);
+				await browser.forward();
+				// Two landings: Forward's on the stack's entry, then the page's on its base.
+				await browser.wait(`window.landings === 2 && navigation.currentEntry.key === ${JSON.stringify(base)}`);
+				assert.equal((await browser.history()).urls.at(-1), other, "still in the history");
+				await browser.call("Page.navigateToHistoryEntry", { entryId: away });
+				await browser.wait(`document.querySelector("#another-site") !== null`);
+			});
+		} finally {
+			site.closeAllConnections();
+			await new Promise<void>((closed) => site.close(() => closed()));
+		}
+	});
+
+	// Astra, ERNDL-1271 follow-up round 6: a control.
+	it("a reload on a stack's entry left behind while Forward passes it goes to the base; Forward and Back then work", async () => {
+		await withSheet(async (page, base) => {
+			const { browser } = page;
+			await browser.open(page.origin + VISITED);
+			await browser.wait(PROBE_READY);
+			await backToBase(page, base);
+			await browser.evaluate(HOLD_TRAVERSALS);
+			await browser.forward();
+			await browser.wait("history.state?.p4sheet !== undefined");
+			await browser.reload();
+			await browser.wait(`${PROBE_READY} && navigation.currentEntry.key === ${JSON.stringify(base)}`);
+			await browser.forward();
+			await browser.wait(`location.search.endsWith("visited=B")`);
+			await backToBase(page, base);
+			assert.equal(await browser.evaluate("history.state?.p4sheet ?? null"), null);
 		});
 	});
 });

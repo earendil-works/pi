@@ -4,10 +4,24 @@
 // (`sourceOfPrincipal`) and the one its acts are kept as in history (`actorOfPrincipal`).
 
 import { invalid, type P4Principal } from "@earendil-works/p4/v1";
-import { type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
+import { AGENTS, type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
 
 /** The server as a caller. */
 export const SERVER: Caller = { kind: "server" };
+
+/**
+ * Who asks what a workspace gives (`Gives`): a caller, or the Agents party (`AGENTS`, its caller key `agents`: what
+ * every session's agents get there, target §11). Only server code names the Agents party; no principal is it.
+ */
+export type Asker = Caller | { readonly kind: "agents" };
+
+/** The Agents party as an asker. */
+export const THE_AGENTS: Asker = { kind: "agents" };
+
+/** The asker of a `Gives` caller key: a caller key's caller (`callerOfKey`), or the Agents party for `agents`. */
+export function askerOfKey(key: string): Asker {
+	return key === AGENTS ? THE_AGENTS : callerOfKey(key);
+}
 
 /** The caller of a caller key (`person:<id>`, `worker:<session>`, `server`); `invalid` for any other text. */
 export function callerOfKey(key: string): Caller {
@@ -35,7 +49,7 @@ export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
 /**
  * The source of what `principal` does by hand (a put-in, a member added, a group made): `manual` for a person or a
  * session's agent (their acts for others stay when they go: no cleanup reaches them), the things plugin (`THINGS`) for
- * the server. Not who made or archived a thing: that is `actorOfPrincipal`.
+ * the server. Not who made a thing: that is `actorOfPrincipal`.
  */
 export function sourceOfPrincipal(principal: P4Principal): Source {
 	return principal.kind === "server" ? THINGS : MANUAL;
@@ -53,8 +67,8 @@ export function actsAs(by: Source): Source {
 }
 
 /**
- * Who acts as `principal`, kept as history (a thing's `madeBy`, a workspace's `archivedBy`): a person, a session's
- * agent, or (the server) the things plugin (`THINGS`).
+ * Who acts as `principal`, kept as history (a thing's or a workspace's `madeBy`): a person, a session's agent, or (the
+ * server) the things plugin (`THINGS`).
  */
 export function actorOfPrincipal(principal: P4Principal): Source {
 	switch (principal.kind) {

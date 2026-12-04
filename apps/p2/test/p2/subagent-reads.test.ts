@@ -159,7 +159,7 @@ describe("the subagents worker's reads", () => {
 		await fixture.host.registry(Extensions, BACKGROUND_CONTEXT);
 		const sorted = (values: readonly number[]) => values.toSorted((a, b) => a - b);
 		const report = async (count: number, what: string) => {
-			await poll(() => reports.length >= count, 10_000, what);
+			await poll(() => reports.length >= count, what);
 			// Nothing else is pending: a later report would show in the counts below.
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			assert.equal(reports.length, count, `${what}: exactly one report`);

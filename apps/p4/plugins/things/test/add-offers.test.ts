@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { defaultsOf, groupOffers, listed, matches, withoutOf, wordsOf } from "../add-offers.ts";
+import { defaultsOf, groupOffers, listed, withoutOf } from "../add-offers.ts";
 
 const offer = (kind: string, plugin: string, title: string, face = "") =>
 	({ of: "thing", kind, plugin, implements: face, title }) as const;
@@ -35,10 +35,6 @@ describe("the add dialog's offers", () => {
 	});
 
 	it("filters by the search's words at word starts, folded", () => {
-		assert.deepEqual(wordsOf("Ärger  Box-2"), ["arger", "box", "2"]);
-		assert.equal(matches("This device", ["dev"]), true);
-		assert.equal(matches("This device", ["vice"]), false);
-		assert.equal(matches("Cloud box", ["bo", "cl"]), true);
 		const found = groupOffers(offers, "box");
 		assert.deepEqual(found, [
 			{

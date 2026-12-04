@@ -19,10 +19,18 @@ import type { SessionSyncStore } from "@earendil-works/p3/v1/server";
 import type { TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** An open target: where sync writes a store's slots, and this Pi as the slots name it. */
+/**
+ * An open target: where sync writes a store's slots, this Pi as the slots name it, and the deletion of a session's
+ * backup (a session deleted on this Pi; Chord's sync remote has none: its clients never delete).
+ */
 export type OpenTarget = {
 	readonly remote: SessionSyncStore;
 	readonly device: string;
+	/**
+	 * Deletes session `session`'s backup (its slots, snapshots and metadata); nothing when there is none. Its copies
+	 * (`<session>.<id>`: another Pi's version of it) stay.
+	 */
+	deleteSession(session: string, context: Context): Promise<void>;
 	/** Ends what the open started (a connection); nothing for a folder. */
 	close(context: Context): Promise<void>;
 };

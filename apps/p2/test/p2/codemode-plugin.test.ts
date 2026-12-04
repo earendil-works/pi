@@ -51,21 +51,21 @@ describe("codemode plugin", () => {
 			["codemode"],
 		);
 		// The `codemode` setting's switch: on without a setting, off with `false`, the registration untouched.
-		await poll(() => switches.value.get("codemode") === true, 5000, "the switch to be on");
+		await poll(() => switches.value.get("codemode") === true, "the switch to be on");
 		set?.({ codemode: false }, BACKGROUND_CONTEXT as Ctx);
-		await poll(() => switches.value.get("codemode") === false, 5000, "the switch to follow the setting");
+		await poll(() => switches.value.get("codemode") === false, "the switch to follow the setting");
 		assert.equal(extensions.value.get("codemode"), first);
 		set?.({}, BACKGROUND_CONTEXT as Ctx);
-		await poll(() => switches.value.get("codemode") === true, 5000, "the switch to follow the setting");
+		await poll(() => switches.value.get("codemode") === true, "the switch to follow the setting");
 
 		// A reload with a new facet value replaces the extension.
 		await fixture.reload([natives, { ...codemodeWorker }]);
-		await poll(() => ![undefined, first].includes(extensions.value.get("codemode")), 5000, "the reloaded extension");
+		await poll(() => ![undefined, first].includes(extensions.value.get("codemode")), "the reloaded extension");
 
 		// Removing the plugin removes the extension; loading it again brings it back.
 		await fixture.reload([natives]);
-		await poll(() => extensions.value.get("codemode") === undefined, 5000, "the extension to go");
+		await poll(() => extensions.value.get("codemode") === undefined, "the extension to go");
 		await fixture.reload([natives, codemodeWorker]);
-		await poll(() => extensions.value.get("codemode") !== undefined, 5000, "the extension again");
+		await poll(() => extensions.value.get("codemode") !== undefined, "the extension again");
 	});
 });

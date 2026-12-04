@@ -1,10 +1,10 @@
 // The app under test, driven as a person would: launched from `PI_APP`, read through UI Automation (FlaUI: the cover's
-// `loading`, and the stand-in page's values by their element ids, which WebView2 gives UI Automation), and moved with
-// real input (SendInput through FlaUI) and Windows' own hit test (WM_NCHITTEST). Points are the client area's DIPs; the
-// test process is per-monitor DPI aware, so what it gets from Windows is physical pixels. Each launch has a WebView2
-// user data folder of its own (WebView2's own variable, which overrides the app's folder), removed once the app ended:
-// no two launches share a browser, and the developer's own stays as it is (Astra, review round 1). A launch owns its
-// process from the start: one whose window never comes is ended all the same.
+// `loading`, and the stand-in page's control, which WebView2 gives UI Automation; what the page shows: StandIn.cs), and
+// moved with real input (SendInput through FlaUI) and Windows' own hit test (WM_NCHITTEST). Points are the client
+// area's DIPs; the test process is per-monitor DPI aware, so what it gets from Windows is physical pixels. Each launch
+// has a WebView2 user data folder of its own (WebView2's own variable, which overrides the app's folder), removed once
+// the app ended: no two launches share a browser, and the developer's own stays as it is (Astra, review round 1). A
+// launch owns its process from the start: one whose window never comes is ended all the same.
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
@@ -14,6 +14,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.Core.Input;
 using FlaUI.Core.WindowsAPI;
 using FlaUI.UIA3;
@@ -148,7 +149,7 @@ sealed partial class PiApp : IDisposable
 		Environment.GetEnvironmentVariable("PI_APP")
 			?? throw new InvalidOperationException("PI_APP names no app: run tools/vm ui-test");
 
-	/// <summary>Waits until the cover went and the page shows its values, both in one look.</summary>
+	/// <summary>Waits until the cover went and the page's control is there, both in one look.</summary>
 	public void WaitForPage() => Until(() => "the page shown", () => Shown);
 
 	/// <summary>Waits until the cover is up.</summary>
@@ -158,17 +159,40 @@ sealed partial class PiApp : IDisposable
 	/// Asserts that the cover stays up for <paramref name="seconds"/>, looked at again and again: no moment shown, and
 	/// at least ten looks that UI Automation answered (a look it gave up on proves nothing; Astra, the Polish review).
 	/// </summary>
-	public void AssertCoveredFor(double seconds, string why)
+	public void AssertCoveredFor(double seconds, string why) => AssertCoverStays(true, seconds, why);
+
+	/// <summary>
+	/// Asserts that the cover stays down for <paramref name="seconds"/>, as <see cref="AssertCoveredFor"/>.
+	/// </summary>
+	public void AssertUncoveredFor(double seconds, string why) => AssertCoverStays(false, seconds, why);
+
+	void AssertCoverStays(bool up, double seconds, string why)
 	{
 		var clock = Stopwatch.StartNew();
 		int seen = 0;
 		while (clock.Elapsed < TimeSpan.FromSeconds(seconds) || seen < 10)
 		{
 			if (clock.Elapsed > Patience) throw new AssertFailedException($"only {seen} looks answered: {why}");
-			var up = CoverUp;
-			Assert.AreNotEqual(false, up, $"the cover went: {why}");
-			if (up == true) seen++;
+			var now = CoverUp;
+			Assert.AreNotEqual(!up, now, $"the cover {(up ? "went" : "came")}: {why}");
+			if (now == up) seen++;
 			Thread.Sleep(50);
+		}
+	}
+
+	/// <summary>The colour on the screen at the client point (<paramref name="x"/>, <paramref name="y"/>).</summary>
+	public Rgb ColorAt(double x, double y)
+	{
+		var point = ToScreen(x, y);
+		var screen = GetDC(0);
+		try
+		{
+			uint pixel = GetPixel(screen, point.X, point.Y);
+			return new Rgb((byte)(pixel & 0xFF), (byte)((pixel >> 8) & 0xFF), (byte)((pixel >> 16) & 0xFF));
+		}
+		finally
+		{
+			ReleaseDC(0, screen);
 		}
 	}
 
@@ -189,7 +213,7 @@ sealed partial class PiApp : IDisposable
 	}
 
 	/// <summary>
-	/// Whether the cover is down and the page shows its values (not yet, while UI Automation times out).
+	/// Whether the cover is down and the page's control is there (not yet, while UI Automation times out).
 	/// </summary>
 	public bool Shown
 	{
@@ -197,8 +221,7 @@ sealed partial class PiApp : IDisposable
 		{
 			try
 			{
-				return Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is null &&
-					Window.FindFirstDescendant(cf => cf.ByAutomationId("titlebar-area")) is not null;
+				return Window.FindFirstDescendant(cf => cf.ByAutomationId("loading")) is null && FindControl() is not null;
 			}
 			catch (COMException)
 			{
@@ -208,33 +231,18 @@ sealed partial class PiApp : IDisposable
 		}
 	}
 
-	/// <summary>What the stand-in page shows in the element <paramref name="id"/>, once it is there.</summary>
-	public string Value(string id)
-	{
-		string? value = null;
-		Until(
-			() => $"the page's {id}",
-			() => (value = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))?.Name) is { Length: > 0 });
-		return value!;
-	}
-
 	/// <summary>
-	/// Waits until the page shows in <paramref name="id"/> what <paramref name="done"/> accepts; returns it.
+	/// The stand-in page's control (`[data-stand-in-control]`, a button named <c>Control</c>), if UI Automation finds
+	/// it.
 	/// </summary>
-	public string ValueUntil(string id, Func<string, bool> done)
-	{
-		string value = "";
-		Until(() => $"the page's {id} as expected (last: {value})", () => done(value = Value(id)));
-		return value;
-	}
+	AutomationElement? FindControl() =>
+		Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName("Control")));
 
-	/// <summary>The page's element <paramref name="id"/>, in client DIPs.</summary>
-	public CssRect Element(string id)
+	/// <summary>The stand-in page's control in its top bar, in client DIPs.</summary>
+	public CssRect Control()
 	{
 		AutomationElement? element = null;
-		Until(
-			() => $"the page's element {id}",
-			() => (element = Window.FindFirstDescendant(cf => cf.ByAutomationId(id))) is not null);
+		Until(() => "the page's control", () => (element = FindControl()) is not null);
 		var box = element!.BoundingRectangle;
 		var origin = ToScreen(0, 0);
 		return new CssRect((box.X - origin.X) / Scale, (box.Y - origin.Y) / Scale, box.Width / Scale, box.Height / Scale);
@@ -327,13 +335,21 @@ sealed partial class PiApp : IDisposable
 	}
 
 	/// <summary>
+	/// Moves the pointer to the client point (<paramref name="x"/>, <paramref name="y"/>), the window in front.
+	/// </summary>
+	public void Hover(double x, double y)
+	{
+		Window.SetForeground();
+		Mouse.MoveTo(ToScreen(x, y));
+	}
+
+	/// <summary>
 	/// Presses at the client point, moves by (<paramref name="dx"/>, <paramref name="dy"/>) DIPs, releases.
 	/// </summary>
 	public void Drag(double x, double y, double dx, double dy)
 	{
-		Window.SetForeground();
+		Hover(x, y);
 		var from = ToScreen(x, y);
-		Mouse.MoveTo(from);
 		Mouse.Down(MouseButton.Left);
 		try
 		{
@@ -483,6 +499,15 @@ sealed partial class PiApp : IDisposable
 
 	[LibraryImport("user32.dll")]
 	private static partial uint GetDpiForWindow(nint hwnd);
+
+	[LibraryImport("user32.dll")]
+	private static partial nint GetDC(nint hwnd);
+
+	[LibraryImport("user32.dll")]
+	private static partial int ReleaseDC(nint hwnd, nint dc);
+
+	[LibraryImport("gdi32.dll")]
+	private static partial uint GetPixel(nint dc, int x, int y);
 
 	[LibraryImport("user32.dll")]
 	[return: MarshalAs(UnmanagedType.Bool)]

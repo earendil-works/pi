@@ -21,9 +21,16 @@ import {
 	type TableOf,
 	type Tx,
 } from "@earendil-works/p4/v1";
-import type { Touched } from "./access.ts";
+import type { Reads } from "./caches.ts";
 import { THINGS } from "./callers.ts";
-import { ManagedBy, managedByKey, type Source, Source as SourceSchema, sourceKey } from "./contract.ts";
+import {
+	ManagedBy,
+	managedByKey,
+	type Source,
+	Source as SourceSchema,
+	sourceKey,
+	takenByRemoveMember,
+} from "./contract.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
 export const PersonColumns = defineColumns("things.person-columns", {
@@ -49,9 +56,9 @@ export const Persons = defineTable("things.persons", {
 	exposes: PersonColumns,
 });
 
-/** A group's id and whether it is outside, joined to its members' rows. */
+/** A group's id, name, manager's key and whether it is outside, joined to its members' rows. */
 export const GroupColumns = defineColumns("things.group-columns", {
-	columns: { group: str(), outside: bool() },
+	columns: { group: str(), name: str(), managedByKey: str(), outside: bool() },
 	key: ["group"],
 });
 
@@ -66,7 +73,7 @@ export const Groups = defineTable("things.groups", {
 		outside: bool(),
 	},
 	key: ["group"],
-	// By manager (a source's cleanup); by manager and outside (a workspace's Guests group).
+	// By manager (a source's cleanup, a manager's groups); by manager and outside (a workspace's Guests group).
 	indexes: { by_manager: ["managedByKey"], outside_of: ["managedByKey", "outside"] },
 	exposes: GroupColumns,
 });
@@ -133,7 +140,7 @@ export function openPeopleTables(self: StoreSelf<P4Principal>): PeopleTables {
 	};
 }
 
-/** The writes on persons and groups inside a store transaction: each says whom it touched; none checks a caller. */
+/** The writes on persons and groups inside a store transaction; none checks a caller. */
 export class PeopleWrites {
 	readonly #t: PeopleTables;
 
@@ -164,6 +171,14 @@ export class PeopleWrites {
 		return null;
 	}
 
+	/** Renames person `person` (target §10: their own rename, `Person.renamePerson`); refused for none. */
+	async renamePerson(tx: Tx, { person, name }: { person: string; name: string }): Promise<null> {
+		const row = await tx.get(this.#t.persons, { person });
+		if (row === undefined) throw invalid("args", `things: no person ${person}`);
+		tx.put(this.#t.persons, { ...row, name });
+		return null;
+	}
+
 	/** Makes a group managed by `managedBy`, outside or not (a share's guest group is outside); answers its id. */
 	async makeGroup(
 		tx: Tx,
@@ -175,27 +190,19 @@ export class PeopleWrites {
 	}
 
 	/** Puts `person` into `group` as `source` did (a second source: a second row). */
-	async addToGroup(
-		tx: Tx,
-		touched: Touched,
-		{ group, person, source }: { group: string; person: string; source: Source },
-	): Promise<null> {
-		await this.#mustBeGroup(tx, group);
-		await this.#mustBePerson(tx, person);
+	addToGroup(tx: Tx, { group, person, source }: { group: string; person: string; source: Source }): null {
+		// Decided by the write's check (`addToGroupRefusal`): both exist.
 		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
-		touched.persons.add(person);
 		return null;
 	}
 
 	/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
-	async removeMember(tx: Tx, touched: Touched, { group, person }: { group: string; person: string }): Promise<null> {
+	async removeMember(tx: Tx, { group, person }: { group: string; person: string }): Promise<null> {
 		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
-			if (row.source.kind !== "provider" && row.source.kind !== "thing") {
+			if (takenByRemoveMember(row.source))
 				tx.delete(this.#t.groupMembers, { group, person, sourceKey: row.sourceKey });
-			}
 		}
-		touched.persons.add(person);
 		return null;
 	}
 
@@ -206,7 +213,6 @@ export class PeopleWrites {
 	 */
 	async setProviderGroups(
 		tx: Tx,
-		touched: Touched,
 		{ provider, person, groups: names }: { provider: string; person: string; groups: readonly string[] },
 	): Promise<null> {
 		await this.#mustBePerson(tx, person);
@@ -235,18 +241,15 @@ export class PeopleWrites {
 			}
 		}
 		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key });
-		touched.persons.add(person);
 		return null;
 	}
 
 	/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 	async removeFromGroup(
 		tx: Tx,
-		touched: Touched,
 		{ group, person, source }: { group: string; person: string; source: Source },
 	): Promise<null> {
 		tx.delete(this.#t.groupMembers, { group, person, sourceKey: sourceKey(source) });
-		touched.persons.add(person);
 		return null;
 	}
 
@@ -261,9 +264,13 @@ export class PeopleWrites {
 		if ((await tx.get(this.#t.persons, { person })) === undefined)
 			throw invalid("args", `things: no person ${person}`);
 	}
+}
 
-	/** Throws (`invalid`) unless group `group` exists. */
-	async #mustBeGroup(tx: Tx, group: string): Promise<void> {
-		if ((await tx.get(this.#t.groups, { group })) === undefined) throw invalid("args", `things: no group ${group}`);
-	}
+/** Throws unless group `group` and person `person` exist in `c` (`PeopleWrites.addToGroup`'s check). */
+export function addToGroupRefusal(
+	c: Pick<Reads, "groups" | "persons">,
+	{ group, person }: { readonly group: string; readonly person: string },
+): void {
+	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
+	if (c.persons.get({ person }) === undefined) throw invalid("args", `things: no person ${person}`);
 }

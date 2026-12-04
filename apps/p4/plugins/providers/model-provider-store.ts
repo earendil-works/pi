@@ -1,0 +1,543 @@
+// The model providers' server store keeps an opaque Secrets token, its revision and account metadata per thing. The
+// named query each holder reads leaves out the token and revision. Only the server resolves the credential, and authorize returns request
+// auth, never stored credentials or provider diagnostics.
+//
+// A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads;
+// background settlement outlives the caller and store object so a rotation is not lost. The Secrets revision orders
+// both credential writes and the Provider metadata derived from them. A lease belongs to the server process and runs
+// out only with its refresh: a refresh still running (its
+// provider may ignore the abort pi-ai gives it) never has its refresh token sent a second time; a request waiting for it gives
+// up after a while instead. A lease of a process that is gone (a restart) holds nothing; so a release that could not
+// be written (the store closing) holds its model provider until the next start.
+
+import {
+	type Api,
+	type AuthContext,
+	type AuthResult,
+	arr,
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Credential,
+	type CredentialStore,
+	defineTable,
+	eq,
+	type FacetHost,
+	type Host,
+	int,
+	invalid,
+	isChordError,
+	json,
+	type Model,
+	nul,
+	type P4Principal,
+	PluginError,
+	type Provider,
+	query,
+	type Reference,
+	reportError,
+	sleep,
+	str,
+	type Tx,
+	union,
+} from "@earendil-works/p4/v1";
+import {
+	createModels,
+	MAX_SECRET_VALUE_BYTES,
+	ModelsError,
+	Secrets,
+	ServerRuntime,
+	withSecret,
+} from "@earendil-works/p4/v1/server";
+import { ModelProviderStore, ModelProviderTypes, type ProviderChange } from "./contract.server.ts";
+import { type RequestAuth, SignInMethod } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { Turns } from "./turns.ts";
+
+/**
+ * Every model provider: its provider, how it signs in, its opaque Secrets token and revision, when its last refresh
+ * failed (0: it did not), its model ids (`null`: all of the provider's), and which server process holds it for a
+ * refresh (`""`: none).
+ */
+const Rows = defineTable("providers.model-providers", {
+	version: 1,
+	columns: {
+		thing: str(),
+		provider: str(),
+		method: json(SignInMethod, { version: 1 }),
+		token: str(),
+		revision: str(),
+		failedAt: int(),
+		models: json(union([arr(str()), nul()]), { version: 1 }),
+		holder: str(),
+	},
+	key: ["thing"],
+});
+
+/** This Pi's device id, one row (`device` `"pi"`), made by the first sign-in that needs it. */
+const Device = defineTable("providers.device", {
+	version: 1,
+	columns: { device: str(), id: str() },
+	key: ["device"],
+});
+
+/**
+ * No ambient credentials: a model provider resolves only what it stored, never the server's environment variables or
+ * files (the Pi's own keys become model providers of their own).
+ */
+const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
+
+/**
+ * How long a model provider whose refresh failed is refused at once before one request tries again: pi-ai reports a
+ * refusal and a network failure alike.
+ */
+const RETRY_AFTER_MS = 2 * 60_000;
+
+/**
+ * How long a request waits for a refresh this process runs (pi-ai's refresh times out after 15 s, unless its provider
+ * ignores the abort) before it fails, on the monotonic clock; and how often it looks.
+ */
+const WAIT_MS = 60_000;
+const POLL_MS = 50;
+
+/** A lease released: nobody holds the model provider. */
+const RELEASED = { holder: "" } as const;
+
+/** What a request learned of its refresh: whether it failed (or was refused at once, after a failed one). */
+type Refresh = { failed: boolean };
+
+type Settlement = Parameters<Reference<typeof ModelProviderStore>["settleCredential"]>[0];
+
+/** Serves `ModelProviderStore` on `host`. */
+export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
+	host.serve(
+		ModelProviderStore,
+		(_params, self) => {
+			const rows = self.table(Rows);
+			const device = self.table(Device);
+			const types = self.registry(ModelProviderTypes);
+			const runtime = self.registry(ServerRuntime);
+			const secrets = self.get(Secrets, {});
+			const turns = new Turns();
+			const read = (thing: string, context: Context) => self.tx((tx: Tx) => tx.get(rows, { thing }), context);
+			const credentialOf = (row: NonNullable<Awaited<ReturnType<typeof read>>>, context: Context) =>
+				withSecret(
+					secrets,
+					{ thing: row.thing, token: row.token },
+					(value, revision) => ({ credential: decodeCredential(value), revision }),
+					context,
+				);
+			/** pi-ai's provider `id`, loaded at its first use (the registry's entry keeps it). */
+			const providerOf = async (id: string): Promise<Provider> => {
+				const found = types.value.get(id)?.value;
+				if (found === undefined) throw new PluginError("providers.unknown", `providers: no provider ${id} here`);
+				try {
+					return await found.load();
+				} catch {
+					throw new PluginError("providers.providerFailed", "providers: its provider could not load");
+				}
+			};
+			// This server process: its id and its start; a process id alone comes back after a restart.
+			const me = `${process.pid}@${performance.timeOrigin}`;
+			/** Changes model provider `thing` while its metadata still represents `expectedRevision`. */
+			const settle = (
+				thing: string,
+				expectedRevision: string,
+				change: ProviderChange,
+				context: Context,
+				nextRevision = expectedRevision,
+			) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
+					tx.update(rows, { thing }, { ...change, revision: nextRevision });
+					return true;
+				}, context);
+			/**
+			 * `settle` under a context nothing ends (neither the request's caller nor this object's routine). A refresh that
+			 * outlived this object (a reload stopped waiting for it after its drain bound, 5 s, while a refresh may take 15)
+			 * has its successor write it: the refresh token its provider rotated is never lost.
+			 */
+			const ifStill = async (
+				host: Host<P4Principal>,
+				thing: string,
+				expectedRevision: string,
+				change: ProviderChange,
+			) => {
+				try {
+					await settle(thing, expectedRevision, change, BACKGROUND_CONTEXT);
+				} catch {
+					await host.root(async (ctx) => {
+						await (await ctx.get(ModelProviderStore, {})).settle({ thing, expectedRevision, change }, ctx);
+					}, BACKGROUND_CONTEXT);
+				}
+			};
+			const settleCredential = async (
+				{ kind, thing, expectedRevision, revision, change }: Settlement,
+				ctx: Context,
+			) => {
+				if (await settle(thing, expectedRevision, change, ctx, revision)) return null;
+				// A refresh can read a new sign-in's revision before its metadata write. Reconcile the model cut,
+				// but leave the current lease and cooling state alone.
+				const { method, models } = change;
+				const metadata = kind === "signIn" ? change : { method, ...(models === undefined ? {} : { models }) };
+				for (;;) {
+					const row = await read(thing, ctx);
+					if (row === undefined || row.revision === revision) break;
+					const current = await withSecret(secrets, { thing, token: row.token }, (_, rev) => rev, ctx);
+					// A newer credential superseded this write; never rewrite the credential to settle metadata.
+					if (revision !== current || (await settle(thing, row.revision, metadata, ctx, revision))) break;
+				}
+				return null;
+			};
+			const persistMetadata = async (host: Host<P4Principal>, args: Settlement): Promise<null> => {
+				try {
+					// While this object drains the successor may still be waiting on it. Use this store first.
+					return await settleCredential(args, BACKGROUND_CONTEXT);
+				} catch (error) {
+					if (!isChordError(error, "released") && !isChordError(error, "unavailable")) throw error;
+					return host.root(
+						async (ctx) => (await ctx.get(ModelProviderStore, {})).settleCredential(args, ctx),
+						BACKGROUND_CONTEXT,
+					);
+				}
+			};
+			/**
+			 * Holds model provider `thing` for a refresh: waits while another request of this process holds it (one of the
+			 * store's previous object, after a reload), then takes it; `gone` once the model provider is, `cooling` while the
+			 * last refresh failed a moment ago (the one this request waited for, perhaps), `busy` when the one it waited for
+			 * still runs.
+			 */
+			const lease = async (thing: string, context: Context) => {
+				const until = performance.now() + WAIT_MS;
+				for (;;) {
+					const leased = await self.tx(async (tx) => {
+						const row = await tx.get(rows, { thing });
+						if (row === undefined) return { kind: "gone" } as const;
+						if (cooling(row.failedAt)) return { kind: "cooling" } as const;
+						if (row.holder === me) return { kind: "held" } as const;
+						tx.update(rows, { thing }, { holder: me });
+						return { kind: "leased", row } as const;
+					}, context);
+					if (leased.kind !== "held") return leased;
+					if (performance.now() >= until) return { kind: "busy" } as const;
+					await sleep(POLL_MS, context);
+				}
+			};
+			/** Model provider `thing`'s credential as pi-ai's store (one provider: its own), read fresh at every use. */
+			const credentialsOf = (
+				host: Host<P4Principal>,
+				thing: string,
+				provider: Provider,
+				refresh: Refresh,
+				context: Context,
+			): CredentialStore => ({
+				read: async () => {
+					const row = await read(thing, context);
+					return row === undefined ? undefined : (await credentialOf(row, context)).credential;
+				},
+				list: async () => {
+					const row = await read(thing, context);
+					return row === undefined ? [] : [{ providerId: provider.id, type: row.method }];
+				},
+				modify: async (_provider, fn) => {
+					const leased = await lease(thing, context);
+					if (leased.kind === "gone") return undefined;
+					if (leased.kind === "cooling") {
+						refresh.failed = true;
+						throw new Error("providers: the last refresh failed a moment ago");
+					}
+					// Not a failed refresh: the request fails (`authFailed`), the model provider stays as it is.
+					if (leased.kind === "busy") throw new Error("providers: a refresh of this model provider still runs");
+					const { row } = leased;
+					try {
+						const { credential: current, revision } = await credentialOf(row, context);
+						let next: Credential | undefined;
+						try {
+							next = await fn(current);
+						} catch (error) {
+							refresh.failed = true;
+							throw error;
+						}
+						if (next === undefined) {
+							await ifStill(host, thing, row.revision, RELEASED);
+							return current;
+						}
+						// The old store's reference can be gone by now. Do not use the caller's context after a rotation.
+						const written = await replaceCredential(host, row, next, revision);
+						const models = rotatedModels(thing, provider, next, context);
+						await persistMetadata(host, {
+							kind: "refresh",
+							thing,
+							expectedRevision: row.revision,
+							revision: written,
+							change: {
+								...RELEASED,
+								method: next.type,
+								...(models === undefined ? {} : { models }),
+								failedAt: 0,
+							},
+						});
+						return next;
+					} catch (error) {
+						// Vault errors and a stale revision release the lease without cooling the account.
+						await ifStill(
+							host,
+							thing,
+							row.revision,
+							refresh.failed ? { ...RELEASED, failedAt: Date.now() } : RELEASED,
+						);
+						throw error;
+					}
+				},
+				delete: async () => {
+					throw new Error("providers: a model provider is removed through its store");
+				},
+			});
+			const signedIn = async (id: string, credential: Credential) => {
+				const provider = await providerOf(id);
+				let models: string[] | null;
+				try {
+					models = modelsOf(provider, credential);
+				} catch {
+					throw new PluginError("providers.modelsFailed", "providers: its provider could not tell its models");
+				}
+				return { method: credential.type, models, failedAt: 0, ...RELEASED };
+			};
+			return {
+				rows: self.queries(
+					rows,
+					{
+						map: ({ thing, provider, method, failedAt, models }) => ({
+							thing,
+							provider,
+							method,
+							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
+							models,
+						}),
+						// The Secrets token and revision are never read for the many holders of a model provider.
+						reads: ["thing", "provider", "method", "failedAt", "models"],
+					},
+					// The key.
+					{ one: ({ thing }: { thing: string }) => query(Rows).where((row) => eq(row.thing, thing)) },
+				),
+				create: async ({ thing, provider, credential }, ctx) => {
+					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
+					const saved = credential as Credential;
+					const change = await signedIn(provider, saved);
+					if ((await read(thing, ctx)) !== undefined) {
+						throw invalid("args", "providers: this model provider already has a credential");
+					}
+					const { token, revision } = await writeCredential(saved, (value) => secrets.put({ thing, value }, ctx));
+					const kept = await self.tx(async (tx) => {
+						if ((await tx.get(rows, { thing })) !== undefined) return false;
+						tx.put(rows, { thing, provider, token, revision, ...change });
+						return true;
+					}, ctx);
+					if (!kept) {
+						await secrets.remove({ thing, token }, ctx);
+						throw invalid("args", "providers: this model provider already has a credential");
+					}
+					return null;
+				},
+				replace: async ({ thing, provider, credential }, ctx) => {
+					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
+					const saved = credential as Credential;
+					const metadata = await signedIn(provider, saved);
+					const row = await read(thing, ctx);
+					if (row?.provider !== provider)
+						throw invalid("args", "providers: this model provider cannot sign in again");
+					ctx.abortSignal?.throwIfAborted();
+					const { host } = runtime.value;
+					// After replacing the credential, settle its metadata even if the caller or old object goes away.
+					const revision = await replaceCredential(host, row, saved);
+					return persistMetadata(host, {
+						kind: "signIn",
+						thing,
+						expectedRevision: row.revision,
+						revision,
+						change: metadata,
+					});
+				},
+				remove: ({ thing }, ctx) =>
+					self.tx(async (tx) => {
+						tx.delete(rows, { thing });
+						return null;
+					}, ctx),
+				authorize: ({ thing }, ctx) =>
+					turns.run(thing, async () => {
+						const row = await read(thing, ctx);
+						if (row === undefined) throw invalid("args", `providers: no model provider ${thing}`);
+						if (cooling(row.failedAt)) throw needsSignIn(thing);
+						const { host } = runtime.value;
+						const provider = await providerOf(row.provider);
+						const refresh: Refresh = { failed: false };
+						const models = createModels({
+							credentials: credentialsOf(host, thing, provider, refresh, ctx),
+							authContext: NO_AMBIENT,
+						});
+						models.setProvider(provider);
+						let result: AuthResult | undefined;
+						try {
+							result = await models.getAuth(provider.id);
+						} catch (error) {
+							reportError(`providers: model provider ${thing}: its request auth failed`, nameOf(error), ctx);
+							// A refresh that failed (refused, or the network): refused for a while, then tried again.
+							if (refresh.failed) throw needsSignIn(thing);
+							throw new PluginError(
+								"providers.authFailed",
+								`providers: model provider ${thing}: its request auth failed`,
+							);
+						}
+						if (result === undefined) {
+							await ifStill(host, thing, row.revision, { failedAt: Date.now() });
+							throw needsSignIn(thing);
+						}
+						// Working again without a refresh (a refresh wrote a new revision, its own clearing).
+						if (row.failedAt > 0) await settle(thing, row.revision, { failedAt: 0 }, ctx);
+						return requestAuth(result);
+					}),
+				settle: async ({ thing, expectedRevision, change }, ctx) => {
+					await settle(thing, expectedRevision, change, ctx);
+					return null;
+				},
+				settleCredential,
+				device: (_args, ctx) =>
+					self.tx(async (tx) => {
+						const found = await tx.get(device, { device: "pi" });
+						if (found !== undefined) return found.id;
+						const id = crypto.randomUUID();
+						tx.put(device, { device: "pi", id });
+						return id;
+					}, ctx),
+			};
+		},
+		{ untraced: true },
+	);
+}
+
+/** Replaces on a fresh reference that outlives an old Providers object or a cancelled caller. */
+function replaceCredential(
+	host: Host<P4Principal>,
+	row: { readonly thing: string; readonly token: string },
+	credential: Credential,
+	expectedRevision?: string,
+): Promise<string> {
+	return host.root(async (root) => {
+		const vault = await root.get(Secrets, {});
+		return writeCredential(credential, (value) =>
+			vault.replace(
+				{
+					thing: row.thing,
+					token: row.token,
+					value,
+					...(expectedRevision === undefined ? {} : { expectedRevision }),
+				},
+				root,
+			),
+		);
+	}, BACKGROUND_CONTEXT);
+}
+
+const credentialDecoder = new TextDecoder("utf-8", { fatal: true });
+
+/** Reads authenticated bytes that only this store serialized. */
+function decodeCredential(value: Uint8Array): Credential {
+	try {
+		return JSON.parse(credentialDecoder.decode(value)) as Credential;
+	} catch {
+		throw new PluginError("providers.credentialInvalid", "providers: the stored credential is invalid");
+	}
+}
+
+/** Clears the serialized credential after Secrets settles. */
+async function writeCredential<T>(credential: Credential, write: (value: Uint8Array) => Promise<T>): Promise<T> {
+	const value = encodeCredential(credential);
+	try {
+		return await write(value);
+	} finally {
+		value.fill(0);
+	}
+}
+
+/** Bounds the byte allocation and leaves no serialized string in the waiting write. */
+function encodeCredential(credential: Credential): Uint8Array {
+	let text: string;
+	try {
+		text = JSON.stringify(credential);
+	} catch {
+		throw new PluginError("providers.credentialInvalid", "providers: the credential is not JSON");
+	}
+	if (Buffer.byteLength(text, "utf8") > MAX_SECRET_VALUE_BYTES) {
+		throw invalid("args", "providers: the credential is too large");
+	}
+	return Buffer.from(text, "utf8");
+}
+
+/** The ids of the models `credential`'s account has among its provider's (`null`: the provider says all of them). */
+function modelsOf(provider: Provider, credential: Credential): string[] | null {
+	if (provider.filterModels === undefined) return null;
+	return provider.filterModels(provider.getModels() as readonly Model<Api>[], credential).map(({ id }) => id);
+}
+
+/** The models of model provider `thing`'s account after rotation. A failed cut leaves the known model list alone. */
+function rotatedModels(
+	thing: string,
+	provider: Provider,
+	next: Credential,
+	context: Context,
+): string[] | null | undefined {
+	try {
+		return modelsOf(provider, next);
+	} catch {
+		// Nothing of the thrown value: a provider's (its name, its text) may carry anything, or throw itself.
+		reportError(`providers: model provider ${thing}: its models`, "its provider could not tell them", context);
+		return undefined;
+	}
+}
+
+/** Whether a refresh failed (at `failedAt`, 0: none did) a moment ago: its model provider is refused at once. */
+function cooling(failedAt: number): boolean {
+	return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;
+}
+
+/** The error of a model provider that needs a sign-in again: a fixed text, never the provider's. */
+function needsSignIn(thing: string): PluginError {
+	return new PluginError("providers.signInAgain", `providers: model provider ${thing} needs a sign-in again`, {
+		message: messages.message("signInFirst"),
+	});
+}
+
+/** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is logged. */
+const CODES: ReadonlySet<unknown> = new Set([
+	"model_source",
+	"model_validation",
+	"provider",
+	"stream",
+	"auth",
+	"oauth",
+]);
+
+/**
+ * A thrown value as the log may name it: pi-ai's `ModelsError` by its code, anything else as an error. A provider's
+ * error (its name, its text) may carry what its server answered, access or refresh tokens among it, and its fields may throw.
+ */
+export function nameOf(error: unknown): string {
+	try {
+		if (error instanceof ModelsError && CODES.has(error.code)) return `ModelsError(${error.code})`;
+	} catch {
+		// A provider's value whose field throws: named as any other.
+	}
+	return "an error";
+}
+
+/** pi-ai's request auth as the contract carries it: absent fields left out. */
+function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
+	return {
+		auth: {
+			...(auth.apiKey === undefined ? {} : { apiKey: auth.apiKey }),
+			...(auth.headers === undefined ? {} : { headers: auth.headers }),
+			...(auth.baseUrl === undefined ? {} : { baseUrl: auth.baseUrl }),
+		},
+		...(env === undefined ? {} : { env }),
+		...(source === undefined ? {} : { source }),
+	};
+}

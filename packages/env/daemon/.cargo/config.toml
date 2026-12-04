@@ -1,0 +1,6 @@
+# Build AWS-LC (aws-lc-rs, rustls' cryptography) from the vendored source and link it statically: an AWS-LC found on
+# the build machine (OPENSSL_DIR, pkg-config) would be linked from there, and the daemon runs on other hosts. Cargo reads
+# this file only when run from this directory; builds from elsewhere pass it with `--config` (packages/env's
+# `build:daemon`, apps/p3/scripts/build-daemon.ts).
+[env]
+AWS_LC_SYS_USE_SYSTEM = "0"

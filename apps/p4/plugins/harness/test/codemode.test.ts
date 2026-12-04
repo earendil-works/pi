@@ -64,6 +64,7 @@ import {
 	ModelProviderKind,
 	PROVIDER,
 	partFacet,
+	SENDER,
 	SETTINGS,
 } from "./world.ts";
 
@@ -128,7 +129,7 @@ const answer = (text: string) => fauxAssistantMessage([fauxText(text)]);
 
 /** Submits `text` to the main conversation; its submission's id. */
 const submit = (harness: OpenHarness, text: string, requestId: string) =>
-	harness.submit(undefined, { text, requestId }, context);
+	harness.submit(undefined, { text, requestId, author: SENDER }, context);
 
 /** Submits `text` and waits until it is answered; its status. */
 async function ask(harness: OpenHarness, text: string, requestId: string): Promise<string> {
@@ -696,7 +697,7 @@ describe("tutorial chapter 02 through code mode", () => {
 							}),
 						],
 					});
-					const kind = extensionOf(NotesKind.name, part, part.tasks);
+					const kind = extensionOf(NotesKind.name, part, part.tasks, part.hooks);
 					const opened = await durableWith(new MemoryStorage(), fromSource, [kind, pause]);
 					try {
 						const titles = takeBack ? ["Milk", "Bread"] : ["Eggs", "Coffee"];

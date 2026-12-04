@@ -14,7 +14,17 @@ import { WorkerRunners } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { askServer } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import { ANN, alive, constantContract, constantPlugin, letIn, PROBE, shut } from "./support.ts";
+import {
+	AGENTS_PROBE,
+	ANN,
+	alive,
+	constantContract,
+	constantPlugin,
+	letIn,
+	PROBE,
+	shut,
+	WITHOUT_SESSIONS,
+} from "./support.ts";
 import { eventually, within } from "./until.ts";
 
 let running: TestServer | undefined;
@@ -29,7 +39,7 @@ afterEach(async () => {
 
 /** A server with one session Ann is let in on; its id. */
 async function withSession(): Promise<{ readonly t: TestServer; readonly id: string }> {
-	running = await testServer({ plugins: [PROBE] }, context);
+	running = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
 	const id = "s1";
 	await letIn(running.host, id, ANN, context);
 	return { t: running, id };
@@ -205,7 +215,7 @@ export default defineFacet((_host, self) =>
  * Waits until the watcher's marks pass `marked`, then applies once with the command `apply`; asserts no step stopped.
  */
 async function applied(t: TestServer, marked: (marks: typeof t.plugins.value) => boolean): Promise<void> {
-	await until(t.plugins, marked, within("the watcher's marks", context, 10_000));
+	await until(t.plugins, marked, within("the watcher's marks", context));
 	const reply = await askServer(t.dataDir, { kind: "command", name: "apply" }, 60_000);
 	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
 	assert.equal((reply.answer.value as { readonly stopped: unknown }).stopped, null);

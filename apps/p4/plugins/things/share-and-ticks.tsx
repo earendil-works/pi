@@ -5,8 +5,8 @@
 // server computed; nothing offered: no click). On a workspace the Make grants fold into one Make column whose
 // cell reads All, Some or None and opens a popover (a sheet on a phone) with a row per `@make:*`, each interface with
 // its kinds, and the other kinds, each cycling as any cell. A party is added through the picker: its line shows until
-// a cell is set for it. Two layouts, `table` and `cards` (one card per party), by the component's own width unless
-// `layout` names one. The warnings of target §11 are ERNDL-1250's.
+// a cell is set for it. Two layouts, `table` and `cards` (one card per party), by the viewport (cards on a phone's)
+// unless `layout` names one. The warnings of target §11 are ERNDL-1250's.
 
 import { Button, Card, Heading, Popover, Stack, Table, Tooltip } from "@earendil-works/elanor-react";
 import type { Cell, CellValue, Column, Context, Line, MessageData, Party } from "@earendil-works/p4/v1";
@@ -20,6 +20,7 @@ import {
 	useHeld,
 	useMessages,
 	useMessageText,
+	useNarrowViewport,
 	useRegistry,
 	useSheet,
 	useWatch,
@@ -32,9 +33,9 @@ import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
-import { useNarrow } from "./use-narrow.ts";
 
 /** A line as the table draws it: the server's, or one the picker added that has no cell set yet. */
 type Shown = { readonly party: Party; readonly key: string; readonly label: string; readonly cells: Line["cells"] };
@@ -55,19 +56,24 @@ export function ShareAndTicks({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const [narrow, box] = useNarrow();
+	const narrow = useNarrowViewport();
 	const form = useWhoMay(workspace, thing, { ticks, parties });
 	const action = useAction();
 	const [added, setAdded] = useState<readonly Shown[]>([]);
 	const [adding, setAdding] = useState(false);
-	if (form.kind !== "ready") return <div ref={box} />;
+	const partyLabel = usePartyLabel();
+	if (form.kind !== "ready") return null;
 	const tickColumns = form.ticks.filter((column) => column.kind === "tick");
 	const makeColumns = form.ticks.filter((column) => column.kind === "make");
 	const present = new Set(form.lines.map((line) => line.key));
 	const pending = added.filter((line) => !present.has(line.key));
-	const lines: readonly Shown[] = [...form.lines, ...pending];
+	// Each line labelled in the reader's words where the server sends no label (the fixed lines, an unnamed agent).
+	const lines: readonly Shown[] = [...form.lines, ...pending].map((line) => ({
+		...line,
+		label: partyLabel(line.party, line.label),
+	}));
 	const cellAt = (line: Shown, tick: string): Cell | undefined =>
-		line.cells[tick] ?? (pending.includes(line) ? PENDING : undefined);
+		line.cells[tick] ?? (present.has(line.key) ? undefined : PENDING);
 	const write = (party: Party, tick: string, value: CellValue) =>
 		action.run((ctx: Context) => form.set(party, tick, value, ctx));
 	const cellOf = (line: Shown, column: Column): ReactNode => (
@@ -89,7 +95,7 @@ export function ShareAndTicks({
 		);
 	const cards = (layout ?? (narrow ? "cards" : "table")) === "cards";
 	return (
-		<div className={styles.part} data-things-who-may={cards ? "cards" : "table"} ref={box}>
+		<div className={styles.part} data-things-who-may={cards ? "cards" : "table"}>
 			<ActionError text={action.error} />
 			{cards ? (
 				<Stack gap="small">
@@ -272,7 +278,9 @@ function Reason({
 
 /**
  * A line's one Make cell: All (`@make:*` in effect), Some (any other Make grant in effect) or None; it opens the
- * Make grants, each a cell: in a popover on a wide container, in a sheet on a narrow one.
+ * Make grants, each a cell: in a popover on a wide viewport, in a sheet on a phone's. One opened stays a sheet until it
+ * closes while this cell stays mounted (cards a caller chose), also when the viewport widens; where the cards turn into
+ * the table, the cell unmounts and takes its sheet with it.
  */
 function MakeCell({
 	line,
@@ -294,7 +302,8 @@ function MakeCell({
 	const some = columns.some((column) => cellAt(column.name)?.effective === true);
 	const summary = all ? t("makeAll") : some ? t("makeSome") : t("makeNone");
 	const grants = <MakeGrants cellAt={cellAt} columns={columns} onWrite={onWrite} />;
-	if (narrow)
+	// An open sheet stays a sheet across a rotation: its entry is in the history, so Back must find it shown.
+	if (narrow || sheet.isOpen(MAKE_SHEET))
 		return (
 			<>
 				<Button
@@ -406,10 +415,10 @@ function AddParty({
 				<PartyPicker
 					label={t("search")}
 					onPick={(row) => {
-						onPick(row.party, row.key, row.label);
+						onPick(row.party, row.id, row.name);
 						sheet.close();
 					}}
-					purpose="party"
+					purpose="people"
 					workspace={workspace}
 				/>
 			</div>

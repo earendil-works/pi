@@ -44,14 +44,16 @@ import {
 	type ServerError,
 	serverCoreFacet,
 	startServer,
+	usedRunner,
 } from "../../server.ts";
-import { WORKER_MODULES, workerCoreFacet } from "../../worker.ts";
+import { WORKER_MODULES, workerCoreFacet, workerEnding } from "../../worker.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
+export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 
 /**
  * Which facet of a plugin a test loads: its server facet, or its worker facet on session `session`'s worker. Each gets
@@ -86,8 +88,9 @@ export async function testPlugin(
 	facet: TestedFacet,
 	context: Context,
 ): Promise<TestedPlugin<P4Principal>> {
-	// The test's own folder: its directory and its work root inside, so its close removes only what it made.
-	const own = await mkdtemp(join(tmpdir(), "p4-test-plugin-"));
+	// The test's own folder: its directory and its work root inside, so its close removes only what it made. A real
+	// path, as `ServerRuntime.dataDir` promises (on macOS the temporary folder is behind a link).
+	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-test-plugin-")));
 	const dir = join(own, "data");
 	await mkdir(dir, { mode: 0o700 });
 	let server: Host<P4Principal> | undefined;
@@ -172,6 +175,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		context,
 	);
 	const failures = new PluginFailures();
+	const used = usedRunner(host, context);
 	const runtime: ServerRuntime = {
 		dataDir,
 		workRoot,
@@ -186,6 +190,9 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		apply: () => Promise.reject(new Error("testPlugin: the plugin tier applies nothing")),
 		plugins: idlePluginsView(failures),
 		workerReported: (session, report) => failures.worker(session, report),
+		// The plugin tier starts no session worker: none is current.
+		currentWorker: () => undefined,
+		runner: (ctx) => used.now(ctx),
 		stop: () => {},
 		// The plugin tier opens no link.
 		closeLinks: () => {},
@@ -201,6 +208,8 @@ function workerStubs(
 	dir: string,
 	images: ImageProcessor,
 ) {
+	const close = facet.close ?? (() => {});
+	const ending = workerEnding(facet.session, close);
 	const runtime = {
 		session: facet.session,
 		host,
@@ -210,7 +219,12 @@ function workerStubs(
 		images,
 		// From source and from an install's compiled API alike, pi-codemode finds its own worker file.
 		codemode: { worker: undefined },
-		close: facet.close ?? (() => {}),
+		close,
+		end: ending.end,
+		atEnd: ending.atEnd,
+		get ending() {
+			return ending.ending;
+		},
 	};
 	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
 }
@@ -321,7 +335,8 @@ async function startTestServer(
 	owned: string | undefined,
 	context: Context,
 ): Promise<TestServer> {
-	const root = owned ?? (await mkdtemp(join(tmpdir(), "p4-test-")));
+	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
+	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p4-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
 	const workRoot = join(root, "work");
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
@@ -487,12 +502,9 @@ async function clientWith(
 	// Node's WebSocket (undici) takes an init object with headers; the DOM type knows only protocols.
 	const init = { headers } as unknown as string[];
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, init);
-	const client = createHost<P4Principal>({
-		// A first hold may wait for the worker plugins' first build and a fork: 30 s covers four suites at once on a busy
-		// machine (10 s did not, at a load of 40 on 32 threads).
-		readyTimeout: 30_000,
-		onError: (error) => console.error("client:", error),
-	});
+	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
+	// build and a fork, and no deadline of a test's own races the machine (ERNDL-1412; 10 s, then 30 s, failed under load).
+	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;

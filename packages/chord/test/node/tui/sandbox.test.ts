@@ -108,7 +108,7 @@ describe.skipIf(TUI_NODE === undefined)("the sandbox", () => {
 			launched.kill();
 			await app.close(context);
 		}
-	}, 60_000);
+	});
 
 	it("gives raw downloaded code no builtin and no import(), whatever it puts on Object.prototype", () => {
 		const script = [

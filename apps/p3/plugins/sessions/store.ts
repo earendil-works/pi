@@ -305,6 +305,13 @@ export function serveStore(host: FacetHost<P3Principal>): void {
 					}
 					return ids;
 				}, ctx),
+			all: (_args, ctx) =>
+				self.tx(async (tx) => {
+					// Every row, no cap: a session left out would never be backed up. Ids only, a few kB for thousands.
+					const ids: string[] = [];
+					for await (const row of tx.rows(rows, query(Rows))) ids.push(row.id.params.id);
+					return ids;
+				}, ctx),
 		};
 	});
 }

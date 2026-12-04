@@ -5,8 +5,10 @@
 // `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes its own
 // instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
 // (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
-// `Workspace`, the shared types), every built-in kind (`NotesKind`) and the control plugin's `ControlPlugins`; later
-// items add theirs. Their files are base files.
+// `Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's `MachineV1`,
+// `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup plugin's
+// `BackupKind`, the tools plugin's `CodingToolsKind`) and the control plugin's `ControlPlugins`; later items add theirs.
+// Their files are base files.
 // Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
 // first), never a name this module defines itself.
 
@@ -29,6 +31,8 @@ import type { P4Principal } from "../../app.ts";
 // Chord's.
 export * from "@earendil-works/chord";
 export {
+	/** Waits for `promise` until it settles or `context` aborts (the abort rejects this wait only; the work goes on). */
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
 	/** A child of a context that also aborts with `signal` (a deadline: `AbortSignal.timeout(ms)`). */
@@ -53,21 +57,52 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
-// The harness's shared names: how a conversation is named outside Durable, where one works and which model it runs.
+// Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`defineEntry<D>(kind)`, the
+// transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.
+export {
+	AssistantEntry,
+	CompactionEntry,
+	defineEntry,
+	type Entry,
+	ResetEntry,
+	SystemEntry,
+	ToolResultEntry,
+	UserEntry,
+} from "@earendil-works/pi-durable";
+// The harness's shared names: how a conversation is named outside Durable, where one works and which model it runs;
+// who sent an input (its entry, its author and the sender block the model reads first).
 export {
 	ConversationKey,
 	conversationId,
 	conversationKey,
+	INPUT_ENTRY,
+	InputAuthor,
+	type InputData,
+	inputAuthor,
+	inputDraft,
 	Location,
 	MAIN_CONVERSATION,
 	ModelChoice,
+	saidParts,
+	senderText,
+	THINKING_LEVELS,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
 // import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
-export { Caller, Origin, Party, partyKey, Source, sourceKey } from "../../../plugins/things/contract.ts";
+export {
+	ATTENTION,
+	type Attention,
+	Caller,
+	Party,
+	partyKey,
+	Source,
+	sourceKey,
+	VIEW_ID_PATTERN,
+} from "../../../plugins/things/contract.ts";
+export { DefaultApp } from "../../../plugins/things/default-app.ts";
 export { Group } from "../../../plugins/things/group.ts";
 export {
 	defineInterface,
@@ -77,11 +112,19 @@ export {
 } from "../../../plugins/things/interface.ts";
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
 export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
+export { KindView, ThingKindsView } from "../../../plugins/things/kinds-view.ts";
 export {
-	ArchivedMark,
+	AgentsPage,
+	AgentsPicker,
+	ArchivedList,
+	ArchivedRow,
+	ArchivedRowOrder,
+	ChildPresence,
 	ChildRow,
 	ChildRowOrder,
-	ChildrenList,
+	DescendantRow,
+	DescendantRowOrder,
+	DescendantsList,
 	LinkableList,
 	ManagedRow,
 	ManagedRowOrder,
@@ -93,13 +136,39 @@ export {
 	PickerRow,
 	PickerRowOrder,
 	QUERY_MAX,
-	RootsList,
+	SelectionList,
 	ThingListRow,
 	ThingRowOrder,
 	ThingsList,
 } from "../../../plugins/things/lists.ts";
-export { Locate, LocateAnswer } from "../../../plugins/things/locate.ts";
+export { Locate, LocateAnswer, PathRow } from "../../../plugins/things/locate.ts";
 export { MAKE_ANY, type Makes, makeTick, mayMake } from "../../../plugins/things/makes.ts";
+export { defineMark, type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
+export { ChoiceCount, LostThing, MovedUses, MoveReport } from "../../../plugins/things/moves.ts";
+export { Person, PersonGroup, PersonInfo } from "../../../plugins/things/person.ts";
+export {
+	allOf,
+	anyOf,
+	attention,
+	type ConditionField,
+	defineSelection,
+	marked,
+	type Selection,
+	type SelectionDefinition,
+	type SelectionKinds,
+	SelectionRow,
+	SelectionRowOrder,
+	SelectionSpec,
+	touchedSince,
+	unread,
+} from "../../../plugins/things/selection-spec.ts";
+export {
+	type DefinedSummary,
+	defineSummary,
+	type SummaryDeclaration,
+	type SummaryField,
+	type SummaryFieldRef,
+} from "../../../plugins/things/summary.ts";
 export { Cell, CellValue, Column, Line, LineOrder, WhoMay } from "../../../plugins/things/who-may.ts";
 export { defineWorkspace, Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export {
@@ -171,7 +240,7 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
 
 /**
  * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that
- * crashed, a start the waker could not make), in `context`'s work. For now one line on stderr, which reaches
+ * crashed, a start the sessions plugin could not make), in `context`'s work. For now one line on stderr, which reaches
  * `logs/server.log` for a background server (a worker's stderr is the server's); with the telemetry package
  * (ERNDL-715) it records the failure on `context`'s telemetry instead, and call sites stay as they are. It never
  * throws: any value is a valid `error`, a cyclic object or a BigInt included.
@@ -221,6 +290,10 @@ function causeOf(error: Error): string {
 	return ` (cause: ${error.cause instanceof Error ? error.cause.message : described(error.cause)})`;
 }
 
+// The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
+// above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
+// The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
+export { BackupKind } from "../../../plugins/backup/contract.ts";
 // The control plugin's contract: the owner's live view of plugins and Apply (target §21).
 export {
 	AppliedHost,
@@ -238,6 +311,49 @@ export {
 	RunningHost,
 	ServerBase,
 } from "../../../plugins/control/contract.ts";
-// The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
-// above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
+export {
+	MachineRow,
+	MachineStatus,
+	Machines,
+	MachineV1,
+	ThisDevice,
+} from "../../../plugins/environments/contract.ts";
 export { NotesKind } from "../../../plugins/notes/contract.ts";
+// The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
+// and the model lists.
+export {
+	BUILT_IN_MODEL_PROVIDERS,
+	type BuiltInModelProvider,
+	ModelInfo,
+	ModelProviderInfo,
+	ModelProviderModels,
+	ModelProviderV1,
+	NewSessionModels,
+	ProviderRows,
+	SessionModels,
+} from "../../../plugins/providers/contract.ts";
+export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
+// The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and
+// its readers' read mark, the session defaults, a conversation's run, where a session starts, and the nullable choices.
+export {
+	AgentKind,
+	LocationOrNull,
+	ModelChoiceOrNull,
+	ReadAt,
+	RunState,
+	SessionDefaultsKind,
+	SessionSummary,
+	SessionWorkspace,
+	StartLocation,
+} from "../../../plugins/sessions/contract.ts";
+export { CodingToolsKind } from "../../../plugins/tools/contract.ts";
+// The transcript plugin's contract (target §9, "Reaching the worker"): a conversation of a session on its worker, and
+// what its members take and answer.
+export {
+	EntriesPage,
+	EntriesQuery,
+	ImageRef,
+	type ImageReference,
+	Send,
+	TranscriptFeed,
+} from "../../../plugins/transcript/contract.ts";

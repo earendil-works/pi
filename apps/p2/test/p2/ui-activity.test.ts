@@ -37,7 +37,7 @@ describe("activity panel in the app", { skip: !browserTests }, () => {
 		).id;
 		const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await chat.send({ text: "bash", requestId: "bash" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: bash"), 30_000);
+		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: bash"));
 		chat.release();
 		browser = await Browser.start();
 		await browser.signIn(fixture.owner);

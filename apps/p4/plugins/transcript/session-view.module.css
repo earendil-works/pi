@@ -1,0 +1,11 @@
+/*
+ * The session's own view: the transcript filling the pane above the composer. Elanor's tokens only.
+ */
+
+.view {
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+}

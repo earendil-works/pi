@@ -1,6 +1,6 @@
 import { defineProvider, modelsDevModels, withInputLimits } from "../define.ts";
 import { googleThinkingLevels } from "../families/google.ts";
-import { modelsDevChatModels, modelsDevCost } from "../sources/models-dev.ts";
+import { modelsDevCost, modelsDevModelsOfType } from "../sources/models-dev.ts";
 
 // Rolling aliases take their metadata from the model they currently point to.
 export const GOOGLE_ALIAS_TARGETS: Record<string, string> = {
@@ -11,7 +11,9 @@ export const GOOGLE_ALIAS_TARGETS: Record<string, string> = {
 export default defineProvider({
 	id: "google",
 	models: (ctx) => {
-		const sources = new Map(modelsDevChatModels(ctx.sources.modelsDev, "google").map((model) => [model.id, model]));
+		const sources = new Map(
+			modelsDevModelsOfType(ctx.sources.modelsDev, "google", "chat").map((model) => [model.id, model]),
+		);
 		return modelsDevModels(ctx, "google", {
 			api: "google-generative-ai",
 			baseUrl: "https://generativelanguage.googleapis.com/v1beta",

@@ -5,7 +5,7 @@
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { hostKind } from "../../../src/contracts/index.ts";
 import { createHost } from "../../../src/host/index.ts";
@@ -14,6 +14,7 @@ import { createPlugins, type Plugins } from "../../../src/node/plugins/index.ts"
 import { scriptsFacet } from "../../../src/node/surfaces/current.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
 import { SurfaceBuild } from "../../../src/node/surfaces/surface-build.ts";
+import { waitFor } from "../../wait-for.ts";
 import { tempDir } from "../app/support.ts";
 import { feedPipe, holdPipe, makePipe, readerHolds, untilHeld } from "../pipes.ts";
 import { writePlugin } from "../plugins/support.ts";
@@ -89,7 +90,7 @@ describe("one shared first build", () => {
 			const base = first.kind === "built" ? first.base : "";
 			expect(base).toMatch(/^[0-9a-f]{16}$/);
 			expect(building.built).toEqual(first);
-			await vi.waitFor(() => expect(seen.map((state) => state.kind)).toEqual(["building", "built"]));
+			await waitFor(() => expect(seen.map((state) => state.kind)).toEqual(["building", "built"]));
 			expect(seen[1]).toMatchObject({ set: { base } });
 			expect((await building.file(`${WEB_PREFIX}base.${base}.js`)).kind).not.toBe("error");
 			scripts.release();
@@ -120,7 +121,6 @@ describe("a rollout step during the first build", () => {
 				await close();
 			}
 		},
-		30_000,
 	);
 });
 
@@ -155,7 +155,6 @@ describe("rollouts during the first build", () => {
 				await close();
 			}
 		},
-		30_000,
 	);
 });
 
@@ -188,10 +187,9 @@ describe("the close", () => {
 			const built = building.build();
 			await untilHeld(join(dir, "held.ts"));
 			await close();
-			await vi.waitFor(() => expect(readerHolds(join(dir, "held.ts"))).toBe(false), { timeout: 5_000 });
+			await waitFor(() => expect(readerHolds(join(dir, "held.ts"))).toBe(false));
 			held.close();
 			expect((await built).kind).toBe("failed");
 		},
-		30_000,
 	);
 });

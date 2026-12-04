@@ -45,6 +45,15 @@ export const InterfaceHarnessParts = defineRegistry<
 >("things.interface-harness-parts", { version: 1 });
 
 /**
+ * The slot of plugin `plugin`'s interface-wide part for interface `name` (`InterfaceHarnessParts`):
+ * `<interface>@<plugin>`, where the holding lists the things held as that interface for it, and the name its extension
+ * is installed under (a kind's slot is its name; `@` is in no kind's name).
+ */
+export function interfaceSlot(name: string, plugin: string): string {
+	return `${name}@${plugin}`;
+}
+
+/**
  * Registers `Kind` on this worker and, with `part`, gives the agent what the things of the kind it holds give: `part`
  * is called with every held thing of the kind, nearest last (by depth, then id), again whenever that list or a grant
  * changes, and also with none.

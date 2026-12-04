@@ -88,10 +88,10 @@ async function send(client: Host<P3Principal>, session: string, text: string): P
 }
 
 /** Waits until `session`'s row (as the owner holds the session) is in `state`. */
-async function reaches(client: Host<P3Principal>, session: string, state: SessionState, ms = 10_000): Promise<void> {
+async function reaches(client: Host<P3Principal>, session: string, state: SessionState): Promise<void> {
 	await client.root(async (ctx) => {
 		const held = await ctx.get(SessionObject, { workspace: session, thing: session });
-		await until(held.row, (row) => row.state === state, within(`the row ${state}`, ctx, ms));
+		await until(held.row, (row) => row.state === state, within(`the row ${state}`, ctx));
 	}, context);
 }
 
@@ -351,7 +351,7 @@ describe("the harness end to end", () => {
 		const t = await restart(first);
 		// The waker starts the working session's worker; the interrupted call's result goes to the model.
 		const client = await t.client(context);
-		await reaches(client, id, "settled", 20_000);
+		await reaches(client, id, "settled");
 		const seen = await requests(client, id);
 		assert.equal(seen.length, 1, "one request after the restart");
 		assert.deepEqual(t.errors, []);
@@ -422,8 +422,8 @@ describe("the harness end to end", () => {
 		}, context);
 		const t = await restart(first);
 		const client = await t.client(context);
-		await reaches(client, before, "settled", 20_000);
-		await reaches(client, after, "settled", 20_000);
+		await reaches(client, before, "settled");
+		await reaches(client, after, "settled");
 	});
 
 	it("finishes a run when the harness plugin is reloaded mid-call, and nothing fails on the worker", async () => {
@@ -443,7 +443,7 @@ describe("the harness end to end", () => {
 		// A real edit (a comment alone builds the same script, which reloads nothing; Astra, round 1).
 		const file = join(built, "harness", "worker.ts");
 		await writeFile(file, `${await readFile(file, "utf8")}\nexport const RELOADED = 1;\n`);
-		await until(t.plugins, (marks) => marks.dirty.length > 0, within("the watcher's marks", context, 10_000));
+		await until(t.plugins, (marks) => marks.dirty.length > 0, within("the watcher's marks", context));
 		const { steps } = await t.apply(context);
 		const workers = steps.find((step) => step.name === "workers");
 		assert.ok(
@@ -451,12 +451,12 @@ describe("the harness end to end", () => {
 			`the session's worker reloaded: ${JSON.stringify(steps)}`,
 		);
 		await writeFile(join(folder, "gate"), "");
-		await reaches(client, id, "settled", 20_000);
+		await reaches(client, id, "settled");
 		// The held transcript follows the next harness and shows the answer.
 		await until(
 			transcript.view,
 			(view) => JSON.stringify(view).includes("after the reload"),
-			within("the answer in the held transcript", context, 10_000),
+			within("the answer in the held transcript", context),
 		);
 		assert.deepEqual(t.errors, []);
 		// The held transcript's follower followed the next harness: the old one's close failed no object.
@@ -468,7 +468,7 @@ describe("the harness end to end", () => {
 describe("the faux login over a link", () => {
 	it("is scripted from an owner client signed in over the network", async () => {
 		const t = await start();
-		const client = await ownerClient(t.dataDir, t.port, context, 5000);
+		const client = await ownerClient(t.dataDir, t.port, context);
 		try {
 			const id = await newSession(client, "bench", context);
 			const login = await scriptFauxAs(client, id, [{ when: "", reply: [{ kind: "text", text: "ok" }] }], context);

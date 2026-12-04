@@ -76,6 +76,7 @@ import {
 	transported,
 	valuesOf,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 const List = defineDocument("list", { schema: obj({ items: arr(str()) }), version: 1, initial: () => ({ items: [] }) });
 const COUNTER = { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) } as const;
@@ -1510,7 +1511,7 @@ describe("reload: a restart's readiness while the old attempt drains", () => {
 		);
 		const pure = await host.get(Pure, {}, context);
 		const down = host.hold(Flaky, { id: 1 }, context);
-		await vi.waitFor(() => expect(down.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(down.state.value.kind).toBe("failed"));
 		const running = pure.bump(context);
 		await flushed();
 		const needsFlaky = (h: FacetHost) =>
@@ -1529,7 +1530,7 @@ describe("reload: a restart's readiness while the old attempt drains", () => {
 		expect(pure.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
 		failing = false;
 		down.retry();
-		await vi.waitFor(() => expect(down.state.value.kind).toBe("live"));
+		await waitFor(() => expect(down.state.value.kind).toBe("live"));
 		// Recovered during the drain: the old attempt is shown again, and a new call waits for the new code.
 		expect(pure.state.value).toEqual({ kind: "live" });
 		const next = pure.bump(context);
@@ -2545,7 +2546,7 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 			await (await server.get(Gate, {}, context)).set("deny", context);
 			const holder = where === "on its host" ? server : client;
 			const ref = holder.hold(V2, {}, context);
-			await vi.waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
+			await waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
 			await server.reload(plugins(1), context);
 			await flushed();
 			expect(shown(ref)).toBe("failed waiting contract_mismatch");
@@ -2560,14 +2561,14 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 				await server.reload(plugins(2, { e0: "map", slow }), context);
 				const holder = where === "on its host" ? server : client;
 				const ref = holder.hold(V1, {}, context);
-				await vi.waitFor(() => expect(shown(ref)).toBe("live"));
+				await waitFor(() => expect(shown(ref)).toBe("live"));
 				await (await server.get(Gate, {}, context)).set("deny", context);
-				await vi.waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
+				await waitFor(() => expect(shown(ref)).toBe("failed denied forbidden"));
 				// The provider refuses v1 a member now: the denial is no answer for its holder, as for a fresh hold.
 				await server.reload(plugins(2, { e0: "refuse", slow }), context);
-				await vi.waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
+				await waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
 				const fresh = holder.hold(V1, {}, context);
-				await vi.waitFor(() => expect(shown(fresh)).toBe("failed waiting contract_mismatch"));
+				await waitFor(() => expect(shown(fresh)).toBe("failed waiting contract_mismatch"));
 				await client.close(context);
 				await server.close(context);
 			});
@@ -2579,10 +2580,10 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 			await (await server.get(Gate, {}, context)).set("deny", context);
 			const holder = where === "on its host" ? server : client;
 			const current = holder.hold(V2, {}, context);
-			await vi.waitFor(() => expect(shown(current)).toBe("failed denied forbidden"));
+			await waitFor(() => expect(shown(current)).toBe("failed denied forbidden"));
 			// Refusals are static per provider and version: the denial is no answer for v1.
 			const older = holder.hold(V1, {}, context);
-			await vi.waitFor(() => expect(shown(older)).toBe("failed waiting contract_mismatch"));
+			await waitFor(() => expect(shown(older)).toBe("failed waiting contract_mismatch"));
 			await client.close(context);
 			await server.close(context);
 		});
@@ -2592,14 +2593,14 @@ describe("versions and grants together (review round 2, granttest F3 and F5)", (
 			await server.reload(plugins(2), context);
 			const holder = where === "on its host" ? server : client;
 			const ref = holder.hold(V1, {}, context);
-			await vi.waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
+			await waitFor(() => expect(shown(ref)).toBe("failed waiting contract_mismatch"));
 			// Refusals are static per provider and version: the grant going changes nothing for it.
 			await (await server.get(Gate, {}, context)).set("none", context);
 			await delivered();
 			expect(shown(ref)).toBe("failed waiting contract_mismatch");
 			// A publication whose provider takes v1 as it is binds it.
 			await server.reload(plugins(1), context);
-			await vi.waitFor(() => expect(shown(ref)).toBe("live"));
+			await waitFor(() => expect(shown(ref)).toBe("live"));
 			// Bound, granted nothing: the gate says none.
 			expect([[...ref.granted], ref.e0]).toEqual([[], undefined]);
 			await client.close(context);
@@ -2640,14 +2641,14 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 		const working = ref.work(context);
 		await flushed();
 		const reloading = host.reload([{ name: "test", facet: v2 }], context);
-		await vi.waitFor(() => expect(holding.at(-1)!.deref()!.openOldAttempt).toBeDefined());
+		await waitFor(() => expect(holding.at(-1)!.deref()!.openOldAttempt).toBeDefined());
 		expect(ref.state.value.kind).toBe("live");
 		const acting = rejection(ref.act(context));
 		await flushed();
 		gate.resolve();
 		await working;
 		await reloading;
-		await vi.waitFor(() => expect(ref.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(ref.state.value.kind).toBe("failed"));
 		expect([await acting, ran.mock.calls.length]).toEqual([
 			expect.objectContaining({ code: "contract_mismatch" }),
 			0,
@@ -2662,7 +2663,7 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 		const facet = defineFacet((h) => h.serve(V2, () => ({}), { accepts: { 1: { state: { x: "refuse" } } } }));
 		await host.load([{ name: "test", facet }], context);
 		const older = host.hold(V1, {}, context);
-		await vi.waitFor(() => expect(older.state.value.kind).toBe("failed"));
+		await waitFor(() => expect(older.state.value.kind).toBe("failed"));
 		const store = watchStore(older.state);
 		expect(Object.is(store.snapshot(), store.snapshot())).toBe(true);
 		await host.close(context);
@@ -2682,10 +2683,10 @@ describe("a version refused while its object lives (review round 3, Astra 1, 3 a
 		const one = defineFacet((h) => h.serve(V1, () => ({}), denying));
 		await host.load([{ name: "test", facet: two }], context);
 		const ref = host.hold(V2, {}, context);
-		await vi.waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
 		const object = holding.at(-1)!.deref()!;
 		await host.reload([{ name: "test", facet: one }], context);
-		await vi.waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+		await waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
 		ref.release();
 		await flushed();
 		expect(object.state.kind).toBe("ended");
@@ -2723,7 +2724,7 @@ describe("a holder refused at its version: one state, refused once per reload (r
 			const { server, client } = await linked(() => {});
 			await server.reload(identityPlugins("a"), context);
 			const older = (where === "on its host" ? server : client).hold(IdentityV1, {}, context);
-			await expect.poll(() => older.state.value.kind).toBe("failed");
+			await waitFor(async () => expect(await (() => older.state.value.kind)()).toBe("failed"));
 			// A native watch compares states by identity (`ref-state.ts`), as React's external store does.
 			expect(older.state.value).toBe(older.state.value);
 			const states = statesOf(await older.state.watch(context));
@@ -2769,7 +2770,9 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 				context,
 			);
 			const held = host.hold(V1, {}, context);
-			await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+			await waitFor(async () =>
+				expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }),
+			);
 			const first = held.state.value;
 			expect(held.state.value === first).toBe(true);
 		} finally {
@@ -2846,7 +2849,9 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 		try {
 			const sameHost = server.hold(V1, {}, context);
 			const peer = client.hold(V1, {}, context);
-			await expect.poll(() => [sameHost.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]);
+			await waitFor(async () =>
+				expect(await (() => [sameHost.state.value.kind, peer.state.value.kind])()).toEqual(["failed", "failed"]),
+			);
 			const watch = await sameHost.state.watch(context);
 			const seen: string[] = [];
 			watch.start(async (call) => {
@@ -2979,7 +2984,9 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 				context,
 			);
 			const held = host.hold(V2, {}, context);
-			await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+			await waitFor(async () =>
+				expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "denied" } }),
+			);
 			await host.reload(
 				[
 					{ name: "dependency", facet: dependency },
@@ -2990,7 +2997,7 @@ describe("a holder refused a member (review round 2, Sol)", () => {
 			await expect
 				.poll(() => held.state.value)
 				.toMatchObject({ kind: "failed", cause: { kind: "waiting", error: { code: "contract_mismatch" } } });
-			await expect.poll(() => closed).toBe(1);
+			await waitFor(async () => expect(await (() => closed)()).toBe(1));
 		} finally {
 			await host.close(context);
 		}
@@ -3074,7 +3081,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			curr.release();
 			expect(server.activity.value.lingering).toBe(1);
 			const old = server.hold(V1, params, context);
-			await vi.waitFor(() => expect(old.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+			await waitFor(() => expect(old.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
 			// Refused, it holds nothing: the object lingers on, its timer running.
 			expect(server.activity.value.lingering).toBe(1);
 			await gate.set("none", context);
@@ -3091,14 +3098,14 @@ describe("refusals are static per provider and version (final review, Astra and 
 		const { server, client } = await linked(setup);
 		try {
 			const wrong = client.hold(V3, { id: "B" }, context);
-			await vi.waitFor(() => expect(wrong.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(wrong.state.value.kind).toBe("failed"));
 			const frames = statesOf(await wrong.state.watch(context));
 			await delivered();
 			const at = frames.length;
 			const p = { id: "A" },
 				gate = await server.get(FinalGate, p, context),
 				a = server.hold(V1, p, context);
-			await vi.waitFor(() => expect(a.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(a.state.value.kind).toBe("failed"));
 			await gate.set("none", context);
 			await delivered();
 			await delivered();
@@ -3187,7 +3194,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			);
 			const ref = host.hold(V1, { id: "a" }, context);
 			waiting = ref;
-			await vi.waitFor(() => expect(ref.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(ref.state.value.kind).toBe("failed"));
 			// The object its hold was refused by, made for it.
 			const object = held.at(-1)!;
 			await host.reload([], context);
@@ -3219,7 +3226,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 		try {
 			const local = server.hold(one, {}, context),
 				peer = client.hold(one, {}, context);
-			await vi.waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]));
+			await waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]));
 			await server.reload([], context);
 			const p = server.reload(
 				[
@@ -3246,7 +3253,7 @@ describe("refusals are static per provider and version (final review, Astra and 
 			const states = [local.state.value.kind, peer.state.value.kind];
 			opening.resolve();
 			await p;
-			await vi.waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["live", "live"]));
+			await waitFor(() => expect([local.state.value.kind, peer.state.value.kind]).toEqual(["live", "live"]));
 			expect(states).toEqual(["loading", "loading"]);
 		} finally {
 			opening.resolve();
@@ -3342,7 +3349,9 @@ describe("refusals are static per provider and version (final review, Astra and 
 		try {
 			const local = server.hold(V1, {}, context);
 			const peer = client.hold(V1, {}, context);
-			await expect.poll(() => [local.state.value.kind, peer.state.value.kind]).toEqual(["failed", "failed"]);
+			await waitFor(async () =>
+				expect(await (() => [local.state.value.kind, peer.state.value.kind])()).toEqual(["failed", "failed"]),
+			);
 			await server.reload([], context);
 			await server.reload(
 				[
@@ -3437,7 +3446,7 @@ describe("a restart's old attempt and the versions it refuses (final check, Astr
 			expect(() => ref.x.value).toThrow(expect.objectContaining({ code: "not_ready" }));
 			gate.resolve();
 			await working;
-			await vi.waitFor(() => expect(ref.x.value).toBe("new"));
+			await waitFor(() => expect(ref.x.value).toBe("new"));
 		} finally {
 			gate.resolve();
 			await host.close(context);
@@ -3492,7 +3501,7 @@ describe("a restart's old attempt and the versions it refuses (final check, Astr
 			expect(() => ref.rows.all.page({}, 1, context)).toThrow(expect.objectContaining({ code: "not_ready" }));
 			gate.resolve();
 			await working;
-			await vi.waitFor(() => expect(ref.state.value.kind).toBe("live"));
+			await waitFor(() => expect(ref.state.value.kind).toBe("live"));
 			expect((await ref.rows.all.page({}, 1, context)).items).toEqual(["new"]);
 		} finally {
 			gate.resolve();
@@ -3533,9 +3542,9 @@ describe("a failed successor and the versions it refuses (final check, Astra)", 
 			const holder = where === "on its host" ? server : client;
 			const existing = await holder.get(V1, {}, context);
 			await server.reload([{ name: "@test/app", facet: failing }], context);
-			await vi.waitFor(() => expect(existing.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(existing.state.value.kind).toBe("failed"));
 			const fresh = holder.hold(V1, {}, context);
-			await vi.waitFor(() => expect(fresh.state.value.kind).toBe("failed"));
+			await waitFor(() => expect(fresh.state.value.kind).toBe("failed"));
 			// The failure is no answer for v1: both wait for a provider that serves it, and nobody is listed.
 			for (const ref of [existing, fresh]) {
 				expect(ref.state.value).toMatchObject({ cause: { kind: "waiting", error: { code: "contract_mismatch" } } });
@@ -3566,5 +3575,5 @@ describe("what an object keeps (hold memory)", () => {
 		expect(each).toBeLessThan(4.5 * 1024);
 		for (const reference of [...warm, ...held]) reference.release();
 		await host.close(context);
-	}, 30_000);
+	});
 });

@@ -368,7 +368,6 @@ setInterval(() => {}, 1000);
 						data: string;
 					},
 				() => true,
-				30_000,
 			);
 			const second = await compare("--base", base, "--head", head, "--quick");
 			assert.equal(second.code, 1);
@@ -469,7 +468,6 @@ setInterval(() => {}, 1000);
 				async () =>
 					JSON.parse(await readFile(join(base, "bench", "running"), "utf8")) as { json: string; escaped: number },
 				() => true,
-				30_000,
 			);
 			escaped = running.escaped;
 			const exited = new Promise<number | null>((resolve) => compared.once("exit", resolve));
@@ -520,7 +518,6 @@ setInterval(() => {}, 1000);
 		await eventually(
 			() => access(join(dir, "running")),
 			() => true,
-			30_000,
 		);
 		return holder;
 	}

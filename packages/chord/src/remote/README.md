@@ -67,22 +67,27 @@ within each link's limits, compression at the origin, activation chains and revo
   admitted. Compressed params (on any link) and compressed arguments from a child are protocol errors: params are never
   compressed, and clients never send compressed parts. Holds of a principal being revoked that hold nothing (before the
   publication, refused, relayed and waiting for their link) end with `gone` (`revokeUnbound`).
-- **The window** (K = 2, `ProviderSide`): at most two of this host's own `bound` and `state` messages unacknowledged
-  per origin; every other message is control and never waits. The consumer sends `ack` with the origin after applying
-  each. The side keeps the sender of every message in flight in order (`local`, or the upstream link a relayed one came
-  from); each `ack` answers the oldest: its own frees a slot, a relayed one goes to that upstream link as `ack` with
-  the origin's number there. One with nothing in flight is ignored.
+- **The window** (K = 2, `ProviderSide`; decision "Answers go past the window", design §3's invariants): at most two of
+  this host's own `bound` and `state` messages unacknowledged per origin; past it only a turn's first bindings and a
+  call's answer, each with the one waiting-state message it sends first (at most two messages per `hold` the consumer
+  sent), counted; a relay forwards a downstream hold's first `bound` after its own waiting state, as a call's answer.
+  Every other message is control and never waits. The consumer sends `ack` with the origin after applying each. The side
+  keeps the sender of every message in flight in order (`local`, or the upstream link a relayed one came from); each
+  `ack` answers the oldest: its own frees a slot, a relayed one goes to that upstream link as `ack` with the origin's
+  number there. One with nothing in flight is ignored.
   - At the end of a batch, with a slot free and nothing waiting, one `state` message carries an entry per hold the
     batch touched. Otherwise each touched hold's ops join its members' pending queues (`PendingOps` from `delta/`: raw
     ops, folded by the leaf index, past 10,000 only "replace with the current value") and the hold waits.
-  - A hold that goes live binds now when a slot is free and nothing waits, else waits for a slot; its snapshot and
-    subscription are taken in one synchronous step when its `bound` is sent (race 2).
+  - A hold that goes live for the first time answers its `hold` (`answer`): every such hold of the origin in one turn
+    goes in one `bound` at the turn's end (a microtask), after the waiting state, past the window. One that goes live
+    again, or arrived marked `rebind` by a relay, is a rebinding (`rebind`): now when a slot is free and nothing waits,
+    else it waits for a slot. Its snapshot and subscription are taken in one synchronous step when its `bound` is sent
+    (race 2).
   - When an `ack` frees a slot: waiting state goes out as one `state` message (each waiting member's pending ops encoded
-    once, or `[["r", value]]` after an overflow), waiting bindings as one `bound` with every waiting hold; when both
-    wait they take turns, state first, so neither a hold that keeps changing nor a stream of new holds starves the
+    once, or `[["r", value]]` after an overflow), waiting rebindings as one `bound` with every waiting hold; when both
+    wait they take turns, state first, so neither a hold that keeps changing nor a stream of rebindings starves the
     other.
-  - A live object stays live until it ends, so a hold waiting for its slot never goes back to pending; slice 7's
-    reload adds that.
+  - A hold whose object leaves `live` while its `bound` waits goes back to pending.
 - **Events** (decision "Events: fire-and-forget members"): at the host's event flush each served hold's tap hands its
   entries to its provider side (`queueEvent`). It admits an entry only while this host's event window has room
   (`eventWindow` of its own messages unacknowledged; the window cannot change during a flush): else the entry is
@@ -146,25 +151,27 @@ within each link's limits, compression at the origin, activation chains and revo
   one, fail the hold broken `too_large/part`; a cycle its chain closes, broken `invalid/cycle` (`host.serving`). It
   counts as one of the host's `references` (`host.activity`) from its arrival to its end, bound or not (relayed, it
   counts at its destination instead).
-- `RelayedHold` (a hold this host neither serves nor parses, `host.place` decided it): id `h` of its downstream
-  origin, held with the same id on its path's current link under that origin's number, as the arriving hold's caller,
-  from its kept `hold` message (params copied once out of the received message, so no view keeps the buffer). `abort`,
-  `retry` and `release` go upstream at once; a call with no upstream link is answered `unavailable`, else it waits in
-  the upstream link's window for its origin (`relayWindow` on that link's consumer side: the upstream's N, none when it
-  announced none) and is forwarded as a slot frees (`RelayedCall`: `sent` once forwarded). A queued call of the hold is
-  rejected `unavailable` before its `loading` is forwarded and before a relayed `bound`'s `ack` goes upstream (it
-  carries the old indexes), with the cause before its `failed` or `gone`; an `abort` takes a queued one out unsent, a
-  release goes upstream first, then drops them and frees its forwarded ones' slots (so a call another hold waits with
-  reaches the upstream after that release, which ended the forwarded ones there), the upstream's drop fails them all
-  `unavailable`. What
-  comes back with the origin reaches its downstream `ProviderSide` (`forward`), which sends it whole with its own
-  origin, ids and parts untouched. A link answers only for what was relayed over it: an entry, notice or reply whose
-  hold (or call) is not relayed over the link it came from is dropped (Q1), a `bound`/`state` left empty is
-  acknowledged to that link at once, and a link the origin relayed nothing to is ignored whole. Answers travel
-  unchecked and unparsed: the end that parses a part checks it against its own link's limits. A revocation ends a
-  relayed hold of the principal still waiting for its path's link (`revoked`: `gone` downstream), since the link it
-  would be held on next gets no past `revoke`. Two downstream holds are two upstream holds with their own encoders
-  (R1).
+- `RelayedHold` (a hold this host neither serves nor parses, `host.place` decided it): id `h` of its downstream origin,
+  held with the same id on its path's current link under that origin's number, as the arriving hold's caller, from its
+  kept `hold` message (params copied once out of the received message, so no view keeps the buffer), marked `rebind`
+  once a `bound` for it from the link it is held on, or on which a denial released it (one from another link answers an
+  earlier hold of the id), was forwarded downstream, even empty (its entry filtered: its provider spent the answer all
+  the same), which the provider binds as a push. `abort`, `retry` and `release` go upstream at once; a call with no
+  upstream link is answered `unavailable`, else it waits in the upstream link's window for its origin (`relayWindow` on
+  that link's consumer side: the upstream's N, none when it announced none) and is forwarded as a slot frees
+  (`RelayedCall`: `sent` once forwarded). A queued call of the hold is rejected `unavailable` before its `loading` is
+  forwarded and before a relayed `bound`'s `ack` goes upstream (it carries the old indexes), with the cause before its
+  `failed` or `gone`; an `abort` takes a queued one out unsent, a release goes upstream first, then drops them and frees
+  its forwarded ones' slots (so a call another hold waits with reaches the upstream after that release, which ended the
+  forwarded ones there), the upstream's drop fails them all `unavailable`. What comes back with the origin reaches its
+  downstream `ProviderSide` (`forward`), which sends it whole with its own origin, ids and parts untouched. A link
+  answers only for what was relayed over it: an entry, notice or reply whose hold (or call) is not relayed over the link
+  it came from is dropped (Q1), a `bound`/`state` left empty is forwarded empty with its sender in the FIFO (the
+  downstream's ack credits it in order, as for events), and a link the origin relayed nothing to is ignored whole.
+  Answers travel unchecked and unparsed: the end that parses a part checks it against its own link's limits. A
+  revocation ends a relayed hold of the principal still waiting for its path's link (`revoked`: `gone` downstream),
+  since the link it would be held on next gets no past `revoke`. Two downstream holds are two upstream holds with their
+  own encoders (R1).
   - Upstream drop (its path tells it): relayed calls in flight `unavailable` (never resent), `loading` downstream; the
     path's next link holds it again with the same id and origin, and its `bound` is forwarded.
   - Downstream drop: the origin's provider side forgets its relayed holds and sends one `closed { origin }` to each
@@ -195,14 +202,16 @@ within each link's limits, compression at the origin, activation chains and revo
   `result` or `error`, its `abort` (when sent), its hold's `release` or `gone`, or the link's close. A call still
   waiting when its hold gets `loading` is rejected `unavailable` (it may name a method of the old binding); one sent
   already waits for its reply.
-- `Path` (the parent, or one route address): its current link and its holders (`RemoteObject`s and `RelayedHold`s),
-  held on that link and again on every next one; when the link drops, every holder is told (`dropped`). `changed`
-  tells its owner (a route) what happened without a link: a holder `attached`, the link `dropped`, the last holder
-  `released`. `unreachable(error)` fails every holder `failed { waiting }` (a route's `resolve` failed, a suspension):
-  a `RemoteObject` moves there, a `RelayedHold` sends `failed` downstream; the next link binds them again.
-  `requested(holder)`: a reference joined a holder it has already; without a link that counts as an `attached` (a
-  route whose resolve failed resolves again). `suspended` tells whether its route suspended it (never for the parent's
-  or the unplaced path): a new reference then holds on its own.
+- `Path` (the parent, or one route address): its current link and its holders (`RemoteObject`s and `RelayedHold`s), held
+  on that link and again on every next one; when the link drops, every holder is told (`dropped`). `changed` tells its
+  owner (a route) what happened without a link: a holder `attached`, the link `dropped`, the last holder `released`.
+  `unreachable(error)` fails every holder `failed { waiting }` (a route's `resolve` failed, a suspension): a
+  `RemoteObject` moves there, a `RelayedHold` sends `failed` downstream; the next link binds them again.
+  `requested(holder)`: a reference joined a holder it has already; without a link that counts as an `attached` (a route
+  whose resolve failed resolves again). `releasedOn(holder, link)`: whether a denial released the holder on `link`, the
+  current link, and its fence has not held it there again (what still comes from that link answers its released hold: a
+  relayed hold's first `bound`). `suspended` tells whether its route suspended it (never for the parent's or the
+  unplaced path): a new reference then holds on its own.
 - `RemoteObject` (one per sharing key, owned by its host across the links of its path; decision "References share one
   wire hold"): the host's table per path (`ChordHost.#shared`, a `WeakMap` from the path) maps the key (type, version,
   fingerprint, params key, placed address, the caller's principal JSON and incarnation) to it; it is stored and its

@@ -1,0 +1,220 @@
+// A workspace kind's requirements (`requires.ts`, target §8): checked in the make's commit for every caller; an
+// `answer` requirement lost while `making` awaited refuses the make (`forbidden`, `requirementLost`) and runs the
+// parts' `deleted` (the fixed thing's too), with and without `tick`; with `tick`, an answer without it refuses too;
+// `"agents"` asks for the Agents party's answer: given, withheld where the thing is linked, and vetoed below on the
+// Agents row. A `model` requirement (ERNDL-1260) asks whether a new session's agents there are offered the model, just
+// before the commit: offered makes; not offered, no models there, or lost while `making` awaited (Use withheld, the
+// model provider unlinked) refuses the make (`forbidden`, `modelNotOffered`) and runs the parts' `deleted`.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, isChordError, type Reference, until } from "@earendil-works/p4/v1";
+import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
+import { eventually } from "../../../test/until.ts";
+import { providersServer } from "../../providers/test/server-world.ts";
+import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
+import type { Party, Source } from "../contract.ts";
+import type { Requirement } from "../requires.ts";
+import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestRoom } from "./kinds.ts";
+import { type World, world } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: "test" };
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: string;
+let team: string;
+let ada: { readonly source: Source; readonly party: Party; readonly person: string };
+
+beforeEach(async () => {
+	w = await world(context, [FIXED_FACET]);
+	store = await w.host.get(ThingsStore, {}, context);
+	await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	team = await store.makeWorkspace({ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY }, context);
+	const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+	ada = { source: { kind: "person", person }, party: { kind: "person", person }, person };
+	await store.putParty({ workspace: team, party: ada.party, source: BY }, context);
+	resetFixed();
+});
+
+afterEach(() => w.close(context));
+
+/** A seeded thing (Use for everyone and the agents) linked in `workspace`. */
+const seeded = (workspace: string) =>
+	store.make({ kind: Seeded.name, name: "Machine", workspace, input: {}, by: BY }, context);
+
+/** A room made in Team by Ada. */
+const room = () =>
+	store.makeWorkspace({ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: ada.source }, context);
+
+/** Withholds `tick` on `thing` in `workspace` from `party`. */
+const withhold = (workspace: string, thing: string, party: Party, tick = "use") =>
+	store.setTicks({ source: BY, ticks: [{ workspace, thing, party, tick, gives: false }] }, context);
+
+/** The rejection `promise` ends in: its code and message key, or `made` when it stands. */
+async function outcome(promise: Promise<unknown>): Promise<string> {
+	try {
+		await promise;
+		return "made";
+	} catch (error) {
+		if (!isChordError(error)) throw error;
+		const details = error.details as { readonly message?: { readonly key?: string } } | undefined;
+		return `${error.code} ${details?.message?.key ?? ""}`.trim();
+	}
+}
+
+describe("an `answer` requirement", () => {
+	it("lost while `making` awaited refuses the make in its commit and runs every part's `deleted`", async () => {
+		const caller = { kind: "person", person: ada.person } as const;
+		for (const tick of ["use", undefined]) {
+			resetFixed();
+			const machine = await seeded(team);
+			const requirement: Requirement = {
+				kind: "answer",
+				workspace: team,
+				thing: machine,
+				caller,
+				...(tick === undefined ? {} : { tick }),
+			};
+			FIXED.requires = [requirement];
+			assert.equal(await outcome(room()), "made", `${tick}: held`);
+			const gate = Promise.withResolvers<void>();
+			FIXED.gate = gate.promise;
+			const made = outcome(room());
+			await eventually(
+				() => FIXED.making.length,
+				(n) => n === 3,
+			);
+			// With `tick`: Use withheld from Ada; without: the thing gone from Team, so no answer at all.
+			if (tick === undefined) await store.unlink({ workspace: team, thing: machine }, context);
+			else await withhold(team, machine, ada.party);
+			gate.resolve();
+			assert.equal(await made, "forbidden requirementLost", String(tick));
+			const [refusedRoom, refusedFixture] = FIXED.making.slice(2);
+			await eventually(
+				() => [...FIXED.deleted].sort(),
+				(deleted) => deleted.join() === [refusedRoom, refusedFixture].sort().join(),
+			);
+		}
+		const rooms = w.rows("workspaces").filter((line) => line.kind === TestRoom.name);
+		const fixtures = w.rows("things").filter((row) => row.kind === Fixture.name);
+		assert.deepEqual([rooms.length, fixtures.length], [2, 2]);
+	});
+
+	it("with `tick` holds only when the answer has it: an answer without it refuses", async () => {
+		const board = await store.make({ kind: Board.name, name: "Board", workspace: team, input: {}, by: BY }, context);
+		const caller = { kind: "person", person: ada.person } as const;
+		// Ada's answer on the board is Read (its default for everyone): an answer, without Moderate.
+		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller, tick: "read" }];
+		assert.equal(await outcome(room()), "made");
+		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller }];
+		assert.equal(await outcome(room()), "made");
+		FIXED.requires = [{ kind: "answer", workspace: team, thing: board, caller, tick: "moderate" }];
+		assert.equal(await outcome(room()), "forbidden requirementLost");
+	});
+
+	it("of the Agents party: given passes; withheld where the thing is linked, or vetoed below on its row, refuses", async () => {
+		const requiring = (thing: string) => {
+			FIXED.requires = [{ kind: "answer", workspace: team, thing, caller: "agents", tick: "use" }];
+		};
+		// Linked in Pi, coming down to Team: the agents' default Use.
+		const given = await seeded(pi);
+		requiring(given);
+		assert.equal(await outcome(room()), "made");
+		const withheld = await seeded(pi);
+		await withhold(pi, withheld, { kind: "agents" });
+		requiring(withheld);
+		assert.equal(await outcome(room()), "forbidden requirementLost");
+		const vetoed = await seeded(pi);
+		await withhold(team, vetoed, { kind: "agents" });
+		requiring(vetoed);
+		assert.equal(await outcome(room()), "forbidden requirementLost");
+		// Ada's own answer there stands: the requirement asked the Agents party's.
+		FIXED.requires = [
+			{
+				kind: "answer",
+				workspace: team,
+				thing: vetoed,
+				caller: { kind: "person", person: ada.person },
+				tick: "use",
+			},
+		];
+		assert.equal(await outcome(room()), "made");
+	});
+});
+
+describe("a `model` requirement (ERNDL-1260)", () => {
+	/** The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`. */
+	async function models() {
+		const p = await providersServer([], [FIXED_FACET, { name: "p4-test-model-provider", facet: fauxServer }]);
+		await until(await p.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+		const ada = await p.person("Ada");
+		const space = await p.things.makeWorkspace(
+			{ kind: "things.plain", workspace: p.pi, name: "Space", input: {}, by: BY },
+			context,
+		);
+		const room = () =>
+			p.things.makeWorkspace(
+				{ kind: TestRoom.name, name: "Room", workspace: space, input: {}, by: { kind: "person", person: ada.id } },
+				context,
+			);
+		return { p, ada, space, room };
+	}
+
+	it("makes with a model offered there; refuses one not offered, and any in a workspace with no models", async () => {
+		const { p, ada, space, room } = await models();
+		try {
+			const require = (provider: string, model: string) => {
+				FIXED.requires = [{ kind: "model", workspace: space, model: { provider, model, thinking: "off" } }];
+			};
+			require("no-provider", "faux-1");
+			assert.equal(await outcome(room()), "forbidden modelNotOffered", "no models here");
+			const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
+			require(thing, "faux-1");
+			assert.equal(await outcome(room()), "made");
+			require(thing, "no-such-model");
+			assert.equal(await outcome(room()), "forbidden modelNotOffered");
+		} finally {
+			await p.close();
+		}
+	});
+
+	it("lost while `making` awaited (the agents' Use withheld, or the provider unlinked) refuses the make and runs its parts' `deleted`", async () => {
+		const { p, ada, space, room } = await models();
+		try {
+			for (const lose of ["withhold", "unlink"] as const) {
+				resetFixed();
+				const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
+				FIXED.requires = [
+					{ kind: "model", workspace: space, model: { provider: thing, model: "faux-1", thinking: "off" } },
+				];
+				const gate = Promise.withResolvers<void>();
+				FIXED.gate = gate.promise;
+				const made = outcome(room());
+				await eventually(
+					() => FIXED.making.length,
+					(n) => n > 0,
+				);
+				if (lose === "withhold")
+					await p.things.setTicks(
+						{
+							source: BY,
+							ticks: [{ workspace: space, thing, party: { kind: "agents" }, tick: "use", gives: false }],
+						},
+						context,
+					);
+				else await p.things.unlink({ workspace: space, thing }, context);
+				gate.resolve();
+				assert.equal(await made, "forbidden modelNotOffered", lose);
+				await eventually(
+					() => FIXED.deleted.length,
+					(n) => n >= FIXED.making.length,
+				);
+			}
+		} finally {
+			await p.close();
+		}
+	});
+});

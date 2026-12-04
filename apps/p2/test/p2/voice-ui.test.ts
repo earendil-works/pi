@@ -60,7 +60,7 @@ describe("voice mode in the browser", { skip: !browserTests }, () => {
 			JSON.stringify(value?.entries ?? []).includes("Echo: What time is it?"),
 		);
 		assert(view);
-		await poll(() => speech.spoken.some((said) => said.text === "Echo: What time is it?"), 20_000, "answer spoken");
+		await poll(() => speech.spoken.some((said) => said.text === "Echo: What time is it?"), "answer spoken");
 		assert.deepEqual(
 			{ engine: speech.spoken.at(-1)?.engine, voice: speech.spoken.at(-1)?.voice },
 			{ engine: "supertonic", voice: "supertonic-F1" },
@@ -69,13 +69,13 @@ describe("voice mode in the browser", { skip: !browserTests }, () => {
 		await browser.wait('!document.querySelector(".voice-orb.speaking, .voice-orb.preparing")');
 		await browser.click(".voice-mute");
 		await browser.wait('document.querySelector(".voice-mute")?.getAttribute("aria-pressed") === "true"');
-		await poll(() => speech.commands.some(({ command }) => command.type === "reset"), 5000, "reset on mute");
+		await poll(() => speech.commands.some(({ command }) => command.type === "reset"), "reset on mute");
 		const heard = speech.received.length;
 		await new Promise((resolve) => setTimeout(resolve, 1500));
 		assert.equal(speech.received.length, heard, "nothing sent while muted");
 		assert(await browser.evaluate<boolean>('Boolean(document.querySelector(".voice-orb"))'), "voice mode stays on");
 		await browser.click(".voice-mute");
-		await poll(() => speech.received.length > heard, 5000, "audio again once unmuted");
+		await poll(() => speech.received.length > heard, "audio again once unmuted");
 		// Leaving the conversation (home here; a subagent's the same) suspends voice mode: the orb goes, the switch stays
 		// on. Coming back starts it again.
 		await browser.evaluate('(history.pushState(null, "", "/"), dispatchEvent(new PopStateEvent("popstate")), true)');

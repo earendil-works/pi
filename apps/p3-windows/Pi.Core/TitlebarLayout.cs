@@ -1,8 +1,16 @@
 // The window's titlebar as the page and Windows get it: from what the window measures (its width, the text scale, its
 // rasterization scale, the caption bar in physical pixels or none in full screen) come the page's safe areas
-// (SafeAreas.cs), and from those and the page's controls the window's caption in physical pixels (CaptionRegions.cs).
-// Each is made again only when what it is made from changed, and given on only when it came out different: a resize
-// that changes nothing (Windows reports one for every move of a maximized window's frame, say) costs one comparison.
+// (SafeAreas.cs); from the cursor, the pointer the page hears of (PagePointer); and from the cover and the page's
+// answers, the window's caption in physical pixels, where Windows drags the window, snaps it, opens its system menu and
+// maximizes it on a double click (the app marks it with `InputNonClientPointerSource`; the caption buttons stay the
+// system's, and with them Snap Layouts). Each is given on only when it came out different: a resize that changes
+// nothing (Windows reports one for every move of a maximized window's frame, say) costs one comparison.
+//
+// The caption (ERNDL-1474, section 6): while the cover is up, the whole titlebar area, as nothing of the page is on
+// screen and a window that waits for its Pi stays movable. With the page shown, only the pixel of the point given to
+// the page last, once the page answered that very pointer with no control there (`Drag`): Windows hit-tests at the
+// press, before the app could ask the page, so any other point stays the page's. A press while the pointer moves goes
+// to the page.
 //
 // Lengths: the page's CSS pixels are DIPs divided by the text scale (Settings, Accessibility, Text size: WebView2 in
 // WinUI zooms the page by it, measured), and Windows takes the caption in physical pixels, CSS pixels times the
@@ -16,22 +24,47 @@ namespace Pi.Core;
 /// <param name="Bar">The caption bar in physical pixels; none in full screen.</param>
 public readonly record struct WindowMeasure(double Width, double TextScale, double RasterizationScale, CaptionBar? Bar);
 
-/// <summary>The window's safe areas and caption, made again only when what they come from changed.</summary>
+/// <summary>A rectangle in physical pixels of the window's client area.</summary>
+public readonly record struct PhysicalRect(int X, int Y, int Width, int Height);
+
+/// <summary>A point in physical pixels of the window's client area: the pixel there.</summary>
+public readonly record struct PhysicalPoint(int X, int Y);
+
+/// <summary>The window's safe areas, the pointer in its titlebar area and its caption.</summary>
 /// <param name="areasChanged">Takes safe areas that differ from those before.</param>
 /// <param name="captionChanged">Takes a caption that differs from the one before.</param>
-public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<PhysicalRect[]> captionChanged)
+/// <param name="pointerLeft">The point given to the page last is no more (a new measure): the page hears that the
+/// pointer left, so the next look gives it anew with a new number.</param>
+public sealed class TitlebarLayout(
+	Action<SafeAreas> areasChanged, Action<PhysicalRect[]> captionChanged, Action pointerLeft)
 {
 	/// <summary>What the safe areas were made from last.</summary>
 	WindowMeasure? measure;
 	/// <summary>Physical pixels per CSS pixel, as measured last.</summary>
 	double pixels = 1;
-	IReadOnlyList<CssRect> controls = [];
+	/// <summary>
+	/// The cursor's pixel and its point in the titlebar area, as looked at last (while covered, the page got none).
+	/// </summary>
+	(PhysicalPoint Pixel, CssPoint Point)? pointer;
+	/// <summary>The point the page answered as free to drag from, as told last.</summary>
+	CssPoint? drag;
+	/// <summary>The caption given last.</summary>
+	PhysicalRect[] caption = [];
 
 	/// <summary>The safe areas measured last; none before the first measure.</summary>
 	public SafeAreas? Areas { get; private set; }
 
-	/// <summary>The caption given last.</summary>
-	public PhysicalRect[] Caption { get; private set; } = [];
+	/// <summary>
+	/// Whether the cover is up (it is from the start): the whole titlebar area is caption, and the page hears of no
+	/// pointer.
+	/// </summary>
+	public bool Covered { get; private set; } = true;
+
+	/// <summary>
+	/// Whether the cursor, as looked at last, is in a shown page's titlebar area: it is looked at again each frame then
+	/// (CursorWatch), every 100 ms otherwise (covered, the whole bar is caption, and the page hears of no pointer).
+	/// </summary>
+	public bool LookEachFrame => pointer is not null && !Covered;
 
 	/// <summary>Takes what the window measured: the safe areas and the caption again, if it changed.</summary>
 	public void Measure(WindowMeasure next)
@@ -49,32 +82,74 @@ public sealed class TitlebarLayout(Action<SafeAreas> areasChanged, Action<Physic
 				: null);
 		bool changed = !areas.Equals(Areas);
 		if (changed) Areas = areas;
-		// The caption is in physical pixels: a new scale needs it again, also with the same areas.
-		if (changed || scale != pixels)
-		{
-			pixels = scale;
-			MarkCaption();
-		}
+		pixels = scale;
+		// The point given last, and the page's answer for it, were of the layout before (in full screen there is no
+		// titlebar area): the pointer leaves, the next look gives it anew, and until the page answered that, it is the
+		// page's (also a point the same in CSS pixels: a control may have moved there).
+		bool given = pointer is not null;
+		pointer = null;
+		drag = null;
+		MarkCaption();
+		if (given) pointerLeft();
 		if (changed) areasChanged(areas);
 	}
 
 	/// <summary>
-	/// The page reported <paramref name="reported"/> as its controls: the caption again, if they changed.
+	/// The cursor is at the pixel <paramref name="cursor"/> of the client area (none: not over the window): the point
+	/// in the titlebar area to give the page, none outside it (over the caption buttons, below the bar, in full screen;
+	/// while the cover is up, PagePointer gives the page none).
 	/// </summary>
-	public void Controls(IReadOnlyList<CssRect> reported)
+	public CssPoint? Pointer(PhysicalPoint? cursor)
 	{
-		if (reported.SequenceEqual(controls)) return;
-		controls = reported;
+		(PhysicalPoint Pixel, CssPoint Point)? now = null;
+		if (cursor is { } pixel && Areas?.TitlebarArea is { } area)
+		{
+			var point = new CssPoint(pixel.X / pixels, pixel.Y / pixels);
+			if (point.X >= area.X && point.X < area.Right && point.Y >= area.Y && point.Y < area.Bottom)
+				now = (pixel, point);
+		}
+		if (now != pointer)
+		{
+			pointer = now;
+			MarkCaption();
+		}
+		return now?.Point;
+	}
+
+	/// <summary>The page answered <paramref name="at"/> as free to drag from (none: nowhere).</summary>
+	public void Drag(CssPoint? at)
+	{
+		drag = at;
 		MarkCaption();
 	}
 
-	/// <summary>The titlebar area less the page's controls is the window's caption; given on when it changed.</summary>
+	/// <summary>The cover is up (<paramref name="up"/>) or down.</summary>
+	public void Cover(bool up)
+	{
+		Covered = up;
+		MarkCaption();
+	}
+
+	/// <summary>The caption as it is now; given on when it changed.</summary>
 	void MarkCaption()
 	{
 		if (Areas is null) return;
-		var rects = CaptionRegions.Physical(CaptionRegions.Of(Areas.TitlebarArea, controls), pixels);
-		if (rects.SequenceEqual(Caption)) return;
-		Caption = rects;
+		PhysicalRect[] rects = Covered ? [.. Physical(Areas.TitlebarArea)]
+			: pointer is { } given && given.Point == drag ? [new(given.Pixel.X, given.Pixel.Y, 1, 1)]
+			: [];
+		if (rects.SequenceEqual(caption)) return;
+		caption = rects;
 		captionChanged(rects);
+	}
+
+	/// <summary>
+	/// <paramref name="rect"/> in physical pixels, each edge rounded on its own; nothing when it covers no pixel (full
+	/// screen's titlebar area of no height).
+	/// </summary>
+	IEnumerable<PhysicalRect> Physical(CssRect rect)
+	{
+		int left = (int)Math.Round(rect.X * pixels), top = (int)Math.Round(rect.Y * pixels);
+		int right = (int)Math.Round(rect.Right * pixels), bottom = (int)Math.Round(rect.Bottom * pixels);
+		if (right > left && bottom > top) yield return new(left, top, right - left, bottom - top);
 	}
 }

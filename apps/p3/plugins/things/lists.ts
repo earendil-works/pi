@@ -23,9 +23,18 @@ import {
 	type Watchable,
 } from "@earendil-works/p3/v1";
 import type { Answers, Look, Probe } from "./access.ts";
-import { callerOf } from "./admission.ts";
 import { AccessHandles, Gives, ThingsStore } from "./contract.server.ts";
-import { type Caller, kindOfMakeTick, MAKE_ANY, makeTick, OPEN, type Party, partyKey, partyOf } from "./contract.ts";
+import {
+	type Caller,
+	callerOf,
+	kindOfMakeTick,
+	MAKE_ANY,
+	makeTick,
+	OPEN,
+	type Party,
+	partyKey,
+	partyOf,
+} from "./contract.ts";
 import { type KindInfo, ThingKinds, type TickFor } from "./kind.ts";
 import { messages } from "./messages.ts";
 import { readAll, readWhole } from "./reader.ts";

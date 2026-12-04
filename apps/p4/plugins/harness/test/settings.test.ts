@@ -70,7 +70,11 @@ async function opened(initial: SessionSettings | undefined | null) {
 }
 
 /** Settings naming `model` for new top-level conversations, `conversations` of their own. */
-const settingsOf = (model: ModelChoice | null, conversations: SessionSettings["conversations"] = new Map()) => ({
+const settingsOf = (
+	model: ModelChoice | null,
+	conversations: SessionSettings["conversations"] = new Map(),
+): SessionSettings => ({
+	ended: false,
 	model,
 	location: MACHINE,
 	conversations,
@@ -551,11 +555,11 @@ describe("a conversation's own choice", () => {
 			}
 		}
 		const conversations = new Counted(Array.from({ length: 512 }, (_, i) => [String(i + 2), { location: null }]));
-		const t = await opened({ model: null, location: null, conversations });
+		const t = await opened({ ended: false, model: null, location: null, conversations });
 		await t.durable.root(context);
 		await t.settings.follow(context);
 		reads = 0;
-		t.state.settings = { model: null, location: MACHINE, conversations };
+		t.state.settings = { ended: false, model: null, location: MACHINE, conversations };
 		await t.settings.follow(context);
 		assert.equal(reads, 0);
 	});

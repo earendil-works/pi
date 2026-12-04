@@ -172,7 +172,7 @@ export function orderColumns(
 	names: readonly string[],
 	what: string,
 ): readonly string[] {
-	return checkedColumns(byName, names, what, ORDER_TYPES, "a non-opt str() or int() column");
+	return checkedColumns(byName, names, what, KEY_COLUMN_TYPES, "a non-opt str() or int() column");
 }
 
 /**
@@ -184,12 +184,14 @@ export function indexColumns(
 	names: readonly string[],
 	what: string,
 ): readonly string[] {
-	return checkedColumns(byName, names, what, INDEX_TYPES, "a non-opt str(), int() or bool() column");
+	return checkedColumns(byName, names, what, INDEX_COLUMN_TYPES, "a non-opt str(), int() or bool() column");
 }
 
-const ORDER_TYPES: ReadonlySet<string> = new Set(["str", "int"]);
+/** The column types of a key and an order: stored scalars that order. The applier checks recorded keys by them too. */
+export const KEY_COLUMN_TYPES: ReadonlySet<string> = new Set(["str", "int"]);
 
-const INDEX_TYPES: ReadonlySet<string> = new Set(["str", "int", "bool"]);
+/** The column types of an index: a key's, and `bool`. The applier checks recorded indexes by them too. */
+export const INDEX_COLUMN_TYPES: ReadonlySet<string> = new Set(["str", "int", "bool"]);
 
 /** `names` checked as columns of `byName` of the `types` given (`allowed` names them in errors), none twice. */
 function checkedColumns(

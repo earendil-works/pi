@@ -1,10 +1,11 @@
-// The probe on the server: `SessionAgent` served from the answers a test set (`ProbeAgents`), so the route to session
-// workers admits whom a test names, as the harness plugin's answer does in a Pi; `GET /_probe/principal`, which answers
-// who a request signed in as (401 for nobody: the route is not public); and commands over the data directory's socket
-// for a launched `p4 server`, which no test can sign in to: `probe.start` starts the worker of a new session (held by
-// the server until it closes) and answers its session and pid, `probe.image` has the last started worker fit an image
-// (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`), `probe.commit` commits
-// one row.
+// The probe on the server: the answers a test sets (`ProbeAgents`), which the agents probe
+// (`test/plugins/agents-probe`) serves as `SessionAgent` in the sessions plugin's place; `GET /_probe/principal`, which
+// answers who a request signed in as (401 for nobody: the route is not public); and commands over the data directory's
+// socket for a launched `p4 server`, which no test can sign in to: `probe.start` makes a new session in Pi as the
+// server and starts its worker (held by the server until it closes), answering its session and pid (a real session: the
+// sessions plugin stops the worker of a session that is no workspace), `probe.image` has the last started worker fit an
+// image (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`), `probe.commit`
+// commits one row.
 
 import {
 	and,
@@ -14,14 +15,14 @@ import {
 	defineFacet,
 	defineTable,
 	eq,
-	forbidden,
 	json,
 	query,
 	type Reference,
+	SessionWorkspace,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { Http, ServerCommands, ServerRuntime, SessionAgent } from "@earendil-works/p4/v1/server";
+import { Http, makeWorkspace, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { Probe, ProbeAgents } from "./contract.ts";
 
 /** One row per caller let in on a session's agent thing, with its ticks. */
@@ -30,6 +31,9 @@ const Answers = defineTable("probe.answers", {
 	columns: { session: str(), caller: str(), ticks: json(arr(str()), { version: 1 }) },
 	key: ["session", "caller"],
 });
+
+/** Who makes the probe's sessions: the probe, as plugin server code. */
+const PROBE_SOURCE = { kind: "plugin", plugin: "p4-test-probe" } as const;
 
 export default defineFacet((host) => {
 	host.serve(ProbeAgents, (_params, self) => {
@@ -56,20 +60,11 @@ export default defineFacet((host) => {
 				}, ctx),
 		};
 	});
-	host.serve(SessionAgent, ({ session, caller }, principal, self) => {
-		// Asked by the route's admission (the server), as the harness plugin's answer is.
-		if (principal.kind !== "server") throw forbidden("probe: the server asks");
-		const rows = self.liveQuery(self.get(ProbeAgents, {}).answers.one, { session, caller }, { first: 1 });
-		return {
-			answer: self.derive([rows], ([{ rows: found }]) =>
-				found[0] === undefined ? null : { agent: `agent-of-${session}`, ticks: found[0].ticks },
-			),
-		};
-	});
 	/** The workers `probe.start` started, each held until its object ends (the server's close, a reload of the probe). */
 	const held: Reference<typeof Probe>[] = [];
 	contribute(host, "probe.start", (self) => {
 		const runtime = self.registry(ServerRuntime);
+		const things = self.get(Things, {});
 		// The server's holds end with this object (the server's close, a reload of the probe).
 		self.open(
 			async () => held,
@@ -80,7 +75,12 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "probe.start",
 			run: async (ctx) => {
-				const session = `probe-${held.length + 1}`;
+				const { workspace: session } = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{ workspace: await things.pi({}, ctx), name: `probe-${held.length + 1}`, input: {}, by: PROBE_SOURCE },
+					ctx,
+				);
 				// Held past the command's answer, until this object ends.
 				const probe = runtime.value.host.hold(Probe, { session }, BACKGROUND_CONTEXT);
 				held.push(probe);

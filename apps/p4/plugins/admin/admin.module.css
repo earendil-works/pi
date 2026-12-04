@@ -1,0 +1,126 @@
+/* Super Admin (admin-app.tsx): the tree beside the pane grid on a desktop, one level or one tab at a time on a phone.
+ * Barebones: the app's height under the top bar is a stand-in (the main area gives an app no definite height yet).
+ * Elanor's tokens only. */
+
+.app {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-medium);
+	block-size: calc(100dvh - 8rem);
+	min-block-size: 24rem;
+}
+
+.app[data-admin-app="phone"] {
+	flex-direction: column;
+}
+
+.treePane {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-sidebar);
+	overflow: auto;
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.grid {
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.tabs {
+	flex: 1;
+	min-block-size: 0;
+	block-size: 100%;
+	display: flex;
+	flex-direction: column;
+}
+
+.tree,
+.level {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+.name {
+	flex: 1;
+	min-inline-size: 0;
+	justify-content: flex-start;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.name[data-admin-focused] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.name[data-admin-inert] {
+	opacity: 0.7;
+}
+
+.more {
+	flex: none;
+}
+
+/* A workspace dragged over the tree: where it may not go dimmed, the row under the pointer where it may go outlined. */
+.row[data-things-drop="refused"] {
+	opacity: 0.5;
+}
+
+.row[data-things-drop-over] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	border-radius: var(--semantic-dimension-radius-small);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-border-information);
+}
+
+.children {
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+}
+
+.fold {
+	display: flex;
+	flex-direction: column;
+}
+
+.notice {
+	padding: var(--semantic-dimension-space-padding-x-small);
+}
+
+.dialog {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.plugins {
+	padding: var(--semantic-dimension-space-padding-medium);
+	overflow: auto;
+}
+
+.lines {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.phoneBar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}

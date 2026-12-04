@@ -106,7 +106,6 @@ describe("installDependencies: git dependencies (slice 12 §2)", () => {
 			expect(source).toContain("notes at v1");
 			expect(source).not.toContain("notes at v2");
 		},
-		60_000,
 	);
 
 	it.skipIf(NPM_REFUSES_GIT)(
@@ -140,7 +139,6 @@ describe("installDependencies: git dependencies (slice 12 §2)", () => {
 			await installDependencies(plugins[0]!, context);
 			expect(await workerOf(root, "@test/stats")).toContain("notes inside a repository of several");
 		},
-		60_000,
 	);
 });
 
@@ -208,7 +206,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(JSON.parse(await readFile(join(root, "@bob", "clock", "package.json"), "utf8"))).toMatchObject({
 			version: "1.2.0",
 		});
-	}, 60_000);
+	});
 
 	it("reads npm 12's pack output, the packed tarballs by package name", async () => {
 		const source = await tempRoot();
@@ -244,7 +242,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(JSON.parse(await readFile(join(root, "@bob", "clock", "package.json"), "utf8"))).toMatchObject({
 			version: "1.2.0",
 		});
-	}, 60_000);
+	});
 
 	it("installs exactly the folders a package's chord.plugins lists", async () => {
 		const repository = await gitRepository(

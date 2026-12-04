@@ -218,7 +218,7 @@ export type Voted = Static<typeof Voted>;
  */
 export const PollsKind = defineThing("polls.poll", {
   version: 1,
-  views: ["polls.poll"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   makers: "anyone",
   state: {
     question: str(),
@@ -853,4 +853,4 @@ votes: 3 }, { choice: "Saturday", votes: 0 }] }`, and writes "Pizza on Friday it
 | `call.session`, tool result `details` | the card's session, and which thing the tool made there |
 | `session.make`, `mayMake` | the agent makes a poll in its session |
 
-Next: [14 · Approvals and more](14-approvals-and-more.md), gates before a tool runs, preferences, export.
+Next: [14 · Approvals and more](14-approvals-and-more.md), approvals with a hook, preferences, export.

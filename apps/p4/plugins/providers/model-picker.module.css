@@ -1,0 +1,60 @@
+/*
+ * The model picker: its chip, and its body (the search field, the groups of models, the thinking levels) in a popover
+ * on a wide viewport or a sheet on a phone. Elanor's tokens only; a model's row keeps its name and context window on
+ * one line, the name taking the room.
+ */
+
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.popup {
+	inline-size: min(28rem, 90vw);
+}
+
+.body {
+	min-inline-size: 0;
+}
+
+/* The groups scroll under the search field, never the field itself. */
+.groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-block-size: 50vh;
+	overflow-y: auto;
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+}
+
+.groupName {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.row {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.row[aria-pressed="true"] {
+	font-weight: bold;
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+}

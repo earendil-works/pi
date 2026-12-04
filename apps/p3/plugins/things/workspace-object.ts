@@ -21,9 +21,8 @@ import {
 	type Watchable,
 } from "@earendil-works/p3/v1";
 import { INVITE_PATH } from "../sign-in/contract.ts";
-import { callerOf } from "./admission.ts";
 import { Gives, ThingsStore, type WorkspaceRow } from "./contract.server.ts";
-import type { Source } from "./contract.ts";
+import { callerOf, type Source } from "./contract.ts";
 import { ThingKinds, WORKSPACE_TICKS, type WorkspaceTick } from "./kind.ts";
 import { messages } from "./messages.ts";
 import { readWhole } from "./reader.ts";

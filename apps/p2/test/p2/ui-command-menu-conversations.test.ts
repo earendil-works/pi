@@ -53,7 +53,6 @@ describe("command menu conversations", { skip: !browserTests }, () => {
 				chat.view,
 				// SAFETY: Durable keeps the run state in the "pi.live" document as a LiveState.
 				(view) => !(view?.docs["pi.live"] as LiveState | undefined)?.run && reports(view) >= before + reported,
-				30_000,
 			);
 		} finally {
 			chat.release();

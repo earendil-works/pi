@@ -1,5 +1,5 @@
-// What the device and the view are, as the conversation needs to know them: a view as narrow as a phone, a screen worked
-// by touch alone.
+// What the device and the view are, as the conversation needs to know them: a view as narrow as a phone, a touch
+// screen, a screen worked by touch alone.
 import { type RefObject, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 /** A media query as a store for `useSyncExternalStore`: one subscription function per query, made once. */
@@ -44,3 +44,9 @@ export function useNarrowView(element: RefObject<HTMLElement | null>): boolean {
 const TOUCH_ONLY = mediaQuery("(hover: none) and (pointer: coarse)");
 
 export const useTouchOnly = (): boolean => useSyncExternalStore(TOUCH_ONLY.subscribe, TOUCH_ONLY.matches);
+
+/** `TOUCH` of transcript/composer.tsx: the composer's footer and the composer agree on what is touch. */
+const COARSE_POINTER = mediaQuery("(pointer: coarse)");
+
+/** Whether the pointer is coarse, so focusing the composer's text raises the keyboard; broader than `useTouchOnly`. */
+export const useCoarsePointer = (): boolean => useSyncExternalStore(COARSE_POINTER.subscribe, COARSE_POINTER.matches);

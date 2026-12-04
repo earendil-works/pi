@@ -2,8 +2,7 @@
 // dragged to reorder, move or split (its drag begins here), closed by its × (Elanor's icon button), a middle click or
 // its context menu (Close, Close others, Close to the right, Close all: the group's tabs), and a bar wider than its
 // group scrolls, with "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host
-// (`onClose`), which closes them and moves the history; its menus are popups of the page's history (`usePopup`), so
-// a move that leaves an entry waits until the closed menu has been painted.
+// (`onClose`), which closes them and moves the history; its menus close when the page traverses (`usePopup`).
 
 import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, ExpandMoreIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
@@ -63,7 +62,7 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 
 /**
  * One tab with its context menu (Close, Close others, Close to the right, Close all, of the closable panes among the
- * group's `shown` tabs, chosen at the click); the menu is a popup of the page's history (`usePopup`).
+ * group's `shown` tabs, chosen at the click); the menu closes when the page traverses (`usePopup`).
  */
 function PaneTab({
 	id,
@@ -129,7 +128,7 @@ function PaneTab({
 	);
 }
 
-/** "+n": the tabs out of sight, one shown on a pick (its step waits until the closed menu has been painted). */
+/** "+n": the tabs out of sight, one shown on a pick. */
 function HiddenTabs(props: {
 	readonly hidden: readonly string[];
 	readonly panes: ReadonlyMap<string, Pane>;

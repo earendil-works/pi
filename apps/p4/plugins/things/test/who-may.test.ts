@@ -11,6 +11,7 @@ const line = (key: string, rank: number, sort: string): Line => ({
 	key,
 	rank,
 	label: sort,
+	unnamed: false,
 	sort,
 	cells: {},
 });

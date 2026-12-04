@@ -33,7 +33,19 @@ if (CARGO === undefined) {
 const TARGET = join(dirname(MANIFEST), "target");
 execFileSync(
 	CARGO,
-	["build", "--release", "--locked", "--quiet", "--manifest-path", MANIFEST, "--target-dir", TARGET],
+	[
+		"build",
+		"--release",
+		"--locked",
+		"--quiet",
+		"--manifest-path",
+		MANIFEST,
+		// Cargo reads the daemon's config (a static, vendored AWS-LC) only when run from its directory.
+		"--config",
+		join(dirname(MANIFEST), ".cargo", "config.toml"),
+		"--target-dir",
+		TARGET,
+	],
 	{
 		stdio: "inherit",
 	},

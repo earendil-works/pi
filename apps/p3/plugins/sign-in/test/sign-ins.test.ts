@@ -295,7 +295,6 @@ describe("the plugin's SignIns", () => {
 		await eventually(
 			() => listed(t),
 			(rows) => rows.some((row) => row.id === issued.id && row.lastUsed === start + 61_000),
-			2000,
 		);
 		assert.deepEqual(t.errors.slice(loaded), []);
 	});
@@ -342,6 +341,32 @@ describe("one person's sign-ins, and the sign-ins version 1 kept", () => {
 			assert.deepEqual(await ofMax(), []);
 			assert.deepEqual([await verify(t, first.token), await verify(t, second.token)], [null, null]);
 			assert.deepEqual(await verify(t, other.token), OWNER);
+		} finally {
+			await t.close(context);
+		}
+	});
+
+	// ERNDL-1412: two made in one millisecond were listed by their random ids.
+	it("lists sign-ins made in one millisecond in the order they were made", async () => {
+		const t = await signInPlugin();
+		try {
+			mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+			const made: string[] = [];
+			for (const label of ["a", "b", "c", "d", "e", "f"]) made.push((await issue(t, MAX, "device", label)).id);
+			const rows = (
+				await t.root(
+					async (ctx) => (await ctx.get(SignIns, {})).rows.ofPerson.page({ person: MAX.id }, 10, ctx),
+					context,
+				)
+			).items;
+			assert.deepEqual(
+				rows.map(({ id }) => id),
+				made,
+			);
+			assert.deepEqual(
+				rows.map(({ created }) => created),
+				[1_000_000, 1_000_001, 1_000_002, 1_000_003, 1_000_004, 1_000_005],
+			);
 		} finally {
 			await t.close(context);
 		}

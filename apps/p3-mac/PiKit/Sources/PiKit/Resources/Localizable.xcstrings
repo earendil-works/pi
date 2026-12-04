@@ -24,6 +24,14 @@
     "Cancel": {
       "comment": "A button of the page's confirm and prompt dialogs",
       "extractionState": "manual"
+    },
+    "An embedded page at %@ says:": {
+      "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page from another site; %@ is that site's origin, as https://example.com",
+      "extractionState": "manual"
+    },
+    "An embedded page says:": {
+      "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page whose site has no name (a sandboxed frame)",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

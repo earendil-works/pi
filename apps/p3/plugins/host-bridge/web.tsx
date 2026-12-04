@@ -1,7 +1,19 @@
-// The host bridge plugin's web facet: the page's side of the bridge to the app that shows it (`page-bridge.ts`), the
-// start of the host bridge (ERNDL-1202; the whole of it: ERNDL-1106). In a browser it does nothing.
+// The host bridge plugin's web facet: the page's side of the bridge to the host that shows it (`page-bridge.ts`; the
+// spec every host implements: ERNDL-1474). In a browser it does nothing.
 
-import { defineFacet } from "@earendil-works/p3/v1";
-import { servePageBridge } from "./page-bridge.ts";
+import { contribute, defineFacet } from "@earendil-works/p3/v1";
+import { pageBridge } from "./page-bridge.ts";
+import { withdrawLayout } from "./safe-areas.ts";
 
-export default defineFacet((host) => servePageBridge(host));
+export default defineFacet((host) => {
+	contribute(host, "host-bridge.page", (self) => {
+		self.open(
+			async () => pageBridge(),
+			(bridge, reason) => {
+				bridge?.stop();
+				// The plugin removed (`end`); replaced (`reload`), the next code takes the layout over as it is.
+				if (reason.kind === "end") withdrawLayout();
+			},
+		);
+	});
+});

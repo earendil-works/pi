@@ -1,6 +1,6 @@
-// The chrome's texts (everything that reaches the page is a message): the bar, the breadcrumb, the switcher, the View
-// menu and sheet, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins, the
-// page's notes and what a view that throws shows.
+// The chrome's texts (everything that reaches the page is a message): the bar, the breadcrumb, the app switcher, the
+// View menu and sheet, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins,
+// the page's notes and what a view that throws shows.
 
 import { defineMessages, formatTime } from "@earendil-works/p4/v1";
 
@@ -13,6 +13,7 @@ export const messages = defineMessages("chrome", {
 		wordmark: "Pi",
 		home: "Home",
 		workspaces: "Workspaces",
+		apps: "Apps",
 		more: "More",
 		breadcrumb: "Where you are",
 		view: "View",
@@ -20,6 +21,8 @@ export const messages = defineMessages("chrome", {
 		settings: "Settings",
 		thisTab: "This tab",
 		thisWorkspace: "This workspace",
+		useAsHome: "Use as home for everyone",
+		piSettings: "Pi settings",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
 		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",

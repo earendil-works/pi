@@ -219,8 +219,11 @@ export interface VirtualListProps<Item> {
 	readonly items: readonly Item[];
 	/** A row's key: unique, and the same for as long as the row is the same thing. */
 	readonly itemKey: (item: Item) => string;
-	/** Draws a row. Give the same function at every render, and rows whose item is the same object are not drawn again. */
-	readonly children: (item: Item) => ReactNode;
+	/**
+	 * Draws a row; `last` is true for the list's last row. Give the same function at every render: a row is drawn again
+	 * only when its item is another object or its `last` changes.
+	 */
+	readonly children: (item: Item, last: boolean) => ReactNode;
 	/**
 	 * Starts at the end, and stays there while the list grows, as long as the reader is there: a conversation. The
 	 * reader leaves the end by scrolling away and comes back by scrolling to it.
@@ -273,15 +276,16 @@ export interface VirtualListProps<Item> {
 interface RowProps<Item> {
 	readonly item: Item;
 	readonly id: string;
-	readonly draw: (item: Item) => ReactNode;
+	readonly last: boolean;
+	readonly draw: (item: Item, last: boolean) => ReactNode;
 	readonly observe: (element: HTMLDivElement) => () => void;
 }
 
-/** One row: drawn again only when its item is another object. Its height is watched. */
-const Row = memo(function Row<Item>({ item, id, draw, observe }: RowProps<Item>) {
+/** One row, its height watched: drawn again only when its item is another object or `last` changes. */
+const Row = memo(function Row<Item>({ item, id, last, draw, observe }: RowProps<Item>) {
 	return (
 		<div className={styles.row} data-key={id} ref={observe}>
-			{draw(item)}
+			{draw(item, last)}
 		</div>
 	);
 }) as <Item>(props: RowProps<Item>) => ReactNode;
@@ -1035,7 +1039,9 @@ export function VirtualList<Item>({
 		const item = items[index];
 		const id = keys[index];
 		if (item === undefined || id === undefined) continue;
-		drawn.push(<Row key={id} id={id} item={item} draw={children} observe={observe} />);
+		drawn.push(
+			<Row key={id} id={id} item={item} last={index === items.length - 1} draw={children} observe={observe} />,
+		);
 	}
 	return (
 		<div ref={root} className={classes(styles.root, className)}>

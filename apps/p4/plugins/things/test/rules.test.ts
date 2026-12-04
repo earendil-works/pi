@@ -14,14 +14,17 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, method, obj, type Reference, str } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { type Party, partyOf, type Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
 import {
 	ABOVE_THE_ROOT,
 	accessHere,
+	agentCounts,
 	answerOf,
 	GONE,
 	type KindsLookup,
+	ownerAnswer,
+	ownerOwnAnswer,
 	ownHere,
 	personCounts,
 	type TickEntry,
@@ -159,7 +162,7 @@ describe("what the parties get", () => {
 	it("two sources' grants for one party add up; removing one leaves the other", async () => {
 		await grant(c.team, c.sketch, person(c.ada), ["moderate"]);
 		await grant(c.team, c.sketch, person(c.ada), ["write"], { kind: "plugin", plugin: "review" });
-		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate", "write"]);
+		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate", "read", "write"]);
 		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "review" } }, context);
 		assert.deepEqual(await ticks(c.team, c.sketch, `person:${c.ada}`), ["draw", "moderate"]);
 	});
@@ -380,7 +383,6 @@ describe("the rules alone", () => {
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
 		id: "w",
 		kind: "things.plain",
-		archived: undefined,
 		name: "w",
 		ownTicks: [],
 		parent: "",
@@ -396,7 +398,9 @@ describe("the rules alone", () => {
 		tickFor,
 		ticksOf: () => names,
 		peopleTicksOf: () => names.filter((tick) => tickFor("board", tick) !== "agents").sort(),
+		givenBy: () => new Set(),
 		versionOf: () => 1,
+		guestsOf: () => [],
 		stackingOf: () => "all",
 		interfaceOf: () => "",
 	});
@@ -454,5 +458,138 @@ describe("the rules alone", () => {
 		assert.equal(answer(grantOf({ party: "person/ada", tick: "fly" })), undefined);
 		assert.deepEqual(answer(grantOf({ party: "person/ada" })), ["read"]);
 		assert.equal(answer(grantOf({}), grantOf({ gives: false })), undefined);
+	});
+
+	/** Sketch linked in a workspace where Ada, her group, Bo's Guests group and session s's agent are present. */
+	const shared = (ticks: TickEntry[], kinds = lookup) =>
+		accessOf(
+			ABOVE_THE_ROOT,
+			entries({
+				links: new Map([["sketch", "k"]]),
+				members: new Set(["person/ada", "agent/s", "group/guests", "person/ann"]),
+				ticks,
+			}),
+			kinds,
+		);
+	const agent = (here: WorkspaceAccess) => agentCounts(here, "agent/s");
+	const who = (party: string): Party => partyOf(party);
+
+	it("a ✕ on the Agents row vetoes the tick for every agent route: a named agent's row counts for nothing under it", () => {
+		const here = shared([
+			grantOf({ party: "agent/s", who: who("agent/s"), audience: "agents", tick: "draw" }),
+			grantOf({ party: "agents", who: who("agents"), audience: "agents", tick: "read" }),
+			grantOf({ party: "agents", who: who("agents"), audience: "agents", tick: "draw", gives: false }),
+		]);
+		const given = here.things.get("sketch")!;
+		assert.deepEqual([...given.vetoed], ["draw"]);
+		assert.deepEqual(answerOf(given, agent(here), lookup, 0, SKETCH)?.ticks, ["read"]);
+		// A person is untouched by the agents' veto.
+		const ada = personCounts(here, "person/ada", { owner: false, groups: [] });
+		assert.deepEqual(
+			answerOf(
+				shared([
+					grantOf({ party: "person/ada", who: who("person/ada"), tick: "draw" }),
+					grantOf({ party: "agents", who: who("agents"), audience: "agents", tick: "draw", gives: false }),
+				]).things.get("sketch")!,
+				ada,
+				lookup,
+				0,
+				SKETCH,
+			)?.ticks,
+			["draw"],
+		);
+		// Withheld on the Agents row below the link: the veto comes down from there.
+		const below = accessOf(
+			here,
+			entries({
+				id: "b",
+				parent: "w",
+				members: new Set(["agent/t"]),
+				ticks: [grantOf({ party: "agents", who: who("agents"), audience: "agents", tick: "read", gives: false })],
+			}),
+			lookup,
+		);
+		assert.equal(answerOf(below.things.get("sketch")!, agentCounts(below, "agent/t"), lookup, 1, SKETCH), undefined);
+	});
+
+	it("the owner's route can be withheld like anyone's; on a workspace never their Manage ticks", () => {
+		const here = shared([grantOf({ party: "person/ann", who: who("person/ann"), tick: "draw", gives: false })]);
+		const taken = here.things.get("sketch")!.takenFromNamed.get("person/ann");
+		assert.deepEqual(ownerAnswer("k", lookup, 0, SKETCH, taken)?.ticks, ["read"]);
+		const all = shared([
+			grantOf({ party: "person/ann", who: who("person/ann"), tick: "draw", gives: false }),
+			grantOf({ party: "person/ann", who: who("person/ann"), tick: "read", gives: false }),
+		]);
+		assert.equal(
+			ownerAnswer("k", lookup, 0, SKETCH, all.things.get("sketch")!.takenFromNamed.get("person/ann")),
+			undefined,
+		);
+		const workspaceTicks = kindsOf(() => "all", ["manageTicks", "rename"]);
+		const own = new Set(["manageTicks", "rename"]);
+		assert.deepEqual(ownerOwnAnswer("things.workspace", workspaceTicks, { name: "w" }, own).ticks, ["manageTicks"]);
+	});
+
+	it("a Guests group counts as itself only, never Everyone; its ticks live: the kind's guests defaults Everyone has here", () => {
+		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read", "draw"] };
+		const bo = { owner: false, groups: [{ party: "group/guests", outside: true, guests: true }] };
+		const withRead = shared([grantOf({})], guestsKinds);
+		const counted = personCounts(withRead, "person/bo", bo);
+		// Never Everyone; their own person counts (a row naming them reaches them), Everyone's rows never do.
+		assert.deepEqual(counted.parties, ["group/guests", "person/bo"]);
+		// Everyone has Read here: the guest gets Read (Draw is a guests default, but Everyone has no Draw).
+		assert.deepEqual(answerOf(withRead.things.get("sketch")!, counted, guestsKinds, 0, SKETCH)?.ticks, ["read"]);
+		// A ✕ on Everyone here takes it from the guests too, with no write of theirs.
+		const withheld = shared([grantOf({}), grantOf({ gives: false })], guestsKinds);
+		assert.equal(
+			answerOf(withheld.things.get("sketch")!, personCounts(withheld, "person/bo", bo), guestsKinds, 0, SKETCH),
+			undefined,
+		);
+		// A row naming the guest adds up as for anyone, where they are put in by name too.
+		const named = accessOf(
+			ABOVE_THE_ROOT,
+			entries({
+				links: new Map([["sketch", "k"]]),
+				members: new Set(["group/guests", "person/bo"]),
+				ticks: [grantOf({ party: "person/bo", who: who("person/bo"), tick: "draw" })],
+			}),
+			guestsKinds,
+		);
+		const both = personCounts(named, "person/bo", bo);
+		assert.deepEqual(answerOf(named.things.get("sketch")!, both, guestsKinds, 0, SKETCH)?.ticks, ["draw"]);
+	});
+
+	it("the grants of a wide workspace are classified in linear time", () => {
+		const n = 128;
+		let visits = 0;
+		const ids = Array.from({ length: n }, (_, i) => String(i));
+		const grants = ids.map((id) => ({
+			...grantOf({ thing: id }),
+			get thing() {
+				visits++;
+				return id;
+			},
+		}));
+		accessOf(ABOVE_THE_ROOT, entries({ links: new Map(ids.map((id) => [id, "k"])), ticks: grants }), lookup);
+		assert.ok(visits <= 2 * n, `${visits} reads of a grant's thing for ${n} links and ${n} grants`);
+	});
+
+	it("the withheld rows of a wide workspace are applied in linear time", () => {
+		const n = 128;
+		const ids = Array.from({ length: n }, (_, i) => String(i));
+		const top = accessOf(
+			ABOVE_THE_ROOT,
+			entries({ links: new Map(ids.map((id) => [id, "k"])), ticks: ids.map((id) => grantOf({ thing: id })) }),
+			lookup,
+		);
+		let visits = 0;
+		const withheld = ids.map((id) => ({
+			...grantOf({ thing: id, gives: false }),
+			get thing() {
+				visits++;
+				return id;
+			},
+		}));
+		accessOf(top, entries({ id: "b", parent: "w", ticks: withheld }), lookup);
+		assert.ok(visits <= 3 * n, `${visits} reads of a withheld row's thing for ${n} rows`);
 	});
 });

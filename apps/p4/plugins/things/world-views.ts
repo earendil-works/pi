@@ -1,0 +1,1008 @@
+// The World's open views (target §14, "Views"; kept current per commit as the World page proved it): each spec's view
+// opened once and shared by every screen showing it, filed by scope (those right in a workspace, those under it) and by
+// viewer, and kept current commit by commit. It classifies no commit: each changed row of each table maps to "re-check
+// these rows in these views":
+// - a workspace line: that row, in the views whose scope can hold it (found by walking its path's ancestors) and that
+//   select its kind; a view reading no changed field only takes the new record in the old one's slot; a line's
+//   `showsPeople` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
+//   names places are ordered by: a container's, every row's below it (the views ordering by places are built again),
+//   another's, the things linked there (those rows checked again); a move changes every scope (rare: built again); a
+//   cut forgets the names at and below it, and a leaf put back brings the things linked there back;
+// - a link or a thing: the thing's row at that link, in the views covering the workspace;
+// - a member or a people switch at W: in the views of the viewers it concerns (by party key; everyone's and the
+//   agents': every viewer), the rows at and under W checked again; a view at or below W, or W a container, is marked
+//   stale and built again at the end of the commit's `apply`;
+// - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
+// - a group membership, a group, a person: that viewer's parties read again, their views stale;
+// - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark.
+//
+// The World hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's
+// rows, settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds
+// them), tells their observers in the commit, and builds the views marked stale again at its end. A change of what a
+// spec means (`redeclared`) builds every view again at once; a change of kinds' summaries only the views whose spec
+// selects one of them (`redeclaredFor`).
+
+import {
+	type CachedChange,
+	type Context,
+	invalid,
+	type OrderedValueObserver,
+	reportError,
+	type TableItem,
+} from "@earendil-works/p4/v1";
+import type {
+	Caches,
+	GroupLine,
+	LinkLine,
+	MarkLine,
+	MemberLine,
+	SwitchLine,
+	ThingLine,
+	TickLine,
+	WorkspaceLine,
+} from "./caches.ts";
+import { partyKey } from "./contract.ts";
+import { addTo, removeFrom } from "./keyed-sets.ts";
+import type { ChildRow } from "./lists.ts";
+import type { Mark, MarkValue } from "./marks.ts";
+import type { PathAsker, PathsHold } from "./presence-paths.ts";
+import { type SelectionRow, sortRefusal, type ViewShape, type ViewSpec } from "./selection-spec.ts";
+import type { SummaryReads } from "./summaries.ts";
+import { pathOf } from "./tables.ts";
+import {
+	type Befores,
+	type Candidate,
+	conditionsOf,
+	join,
+	type Ref,
+	type Resolved,
+	View,
+	type ViewerState,
+	type ViewOp,
+	type WorldReads,
+} from "./world-view.ts";
+
+/** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
+export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report"> & {
+	/** The summaries in use, and rows' summaries read in their shape. */
+	readonly summaries: SummaryReads;
+	/** The workspace kinds and thing kinds `of` selects now (every one, an interface's, or those named). */
+	kindsOf(of: ViewSpec["of"]): { readonly lines: ReadonlySet<string>; readonly things: ReadonlySet<string> };
+	/** Whether `of` selects kind `kind` now, asked of `of` alone (no walk of the kinds). */
+	selects(of: ViewSpec["of"], kind: string): boolean;
+	/** The declared marks now. */
+	marks(): ReadonlyMap<string, TableItem<Mark>>;
+	/** Whether person `person` is an owner now. */
+	isOwner(person: string): boolean;
+	/** Holds the paths to presence of `viewer` (a person or an agent), for a children view (`presence-paths.ts`). */
+	holdPaths(viewer: PathAsker): PathsHold;
+	/** The party keys of person `person` now (their person, their groups). */
+	partiesOf(person: string): readonly string[];
+};
+
+/** One adopted commit's changes to the tables the views read (each a cache's `commit.changes`). */
+export type ViewsCommit = {
+	readonly lines: readonly CachedChange<WorkspaceLine>[];
+	readonly things: readonly CachedChange<ThingLine>[];
+	readonly links: readonly CachedChange<LinkLine>[];
+	readonly members: readonly CachedChange<MemberLine>[];
+	readonly switches: readonly CachedChange<SwitchLine>[];
+	readonly ticks: readonly CachedChange<TickLine>[];
+	readonly marks: readonly CachedChange<MarkLine>[];
+	readonly groups: readonly CachedChange<GroupLine>[];
+	/** The persons whose row or group memberships changed. */
+	readonly persons: ReadonlySet<string>;
+};
+
+/** The open views of one World. */
+export class Views implements WorldReads {
+	readonly c: Caches;
+	readonly #w: ViewsWorld;
+	readonly #context: Context;
+	readonly #views = new Set<View>();
+	readonly #byId = new Map<string, View>();
+	/** Views by scope: right in it (`here`), and under it (`below`, `everything`). */
+	readonly #here = new Map<string, Set<View>>();
+	readonly #deep = new Map<string, Set<View>>();
+	readonly #byViewer = new Map<string, Set<View>>();
+	readonly #viewers = new Map<string, ViewerState>();
+	/** The viewers by each of their party keys: what a change of a party's presence or a group concerns, by key. */
+	readonly #viewersOf = new Map<string, Set<ViewerState>>();
+	/**
+	 * The viewers that keep a place key of each container (`ViewerState.paths`; a leaf's is its parent's and its own
+	 * part, not kept): what a rename, a cut or a move forgets, by key.
+	 */
+	readonly #memoized = new Map<string, Set<ViewerState>>();
+	/** The views ordering by places (`group` or a text sort `where`): a container's rename builds them again. */
+	readonly #placeReaders = new Set<View>();
+	/** The views of registered Selections, each with its name and the spec it was opened with (`attach`). */
+	readonly #named = new Map<View, Named>();
+	/** The screens attached (`attach`): ended when the World closes. */
+	readonly #holds = new Set<ViewHold>();
+
+	/** The key its line reads take, reused (a cached table's `get` reads its key and keeps nothing). */
+	readonly #lineKey = { workspace: "" };
+
+	constructor(c: Caches, world: ViewsWorld, context: Context) {
+		this.c = c;
+		this.#w = world;
+		this.#context = context;
+	}
+
+	seesLine(state: ViewerState, line: WorkspaceLine): boolean {
+		return this.#w.seesLine(state, line);
+	}
+
+	ownerSeesLink(state: ViewerState, row: ThingLine, workspace: string): boolean {
+		return this.#w.ownerSeesLink(state, row, workspace);
+	}
+
+	summaryIn(kind: string) {
+		return this.#w.summaries.of(kind);
+	}
+
+	summaryOf(row: WorkspaceLine | ThingLine) {
+		return this.#w.summaries.summaryOf(row, this.#context);
+	}
+
+	isLeaf(kind: string): boolean {
+		return this.#w.isLeaf(kind);
+	}
+
+	/**
+	 * The place key of `workspace` for `state` (`WorldReads.pathNames`): each workspace's folded name where the viewer is
+	 * present, else its id; memoized in the viewer's state for workspaces holding others.
+	 */
+	pathNames(state: ViewerState, workspace: string): string {
+		const known = state.paths.get(workspace);
+		if (known !== undefined) return known;
+		this.#lineKey.workspace = workspace;
+		const line = this.c.workspaces.get(this.#lineKey);
+		if (line === undefined) return "";
+		// A root's names are none (the names start below it).
+		const part = this.#w.seesLine(state, line) ? line.sort : line.workspace;
+		const names = line.parent === "" ? "" : join(this.pathNames(state, line.parent), part);
+		if (this.c.workspaces.index("children").get(workspace).size > 0) {
+			state.paths.set(workspace, names);
+			addTo(this.#memoized, workspace, state);
+		}
+		return names;
+	}
+
+	knownNames(state: ViewerState, workspace: string): string | undefined {
+		return state.paths.get(workspace);
+	}
+
+	report(error: unknown): void {
+		reportError("things: a view's observer failed", error, this.#context);
+	}
+
+	/** Forgets every viewer's place key of `workspace`. */
+	#forget(workspace: string): void {
+		for (const state of this.#memoized.get(workspace) ?? []) state.paths.delete(workspace);
+		this.#memoized.delete(workspace);
+	}
+
+	/** Forgets `state`'s place keys of the workspaces at and below path text `pathText` (`""`: every one). */
+	#forgetFor(state: ViewerState, pathText: string): void {
+		for (const workspace of [...state.paths.keys()]) {
+			const line = this.c.workspaces.get({ workspace });
+			if (line !== undefined && !line.pathText.startsWith(pathText)) continue;
+			state.paths.delete(workspace);
+			removeFrom(this.#memoized, workspace, state);
+		}
+	}
+
+	/**
+	 * The view of spec `spec` under key `id` (the spec's own text, made once by its caller): the open one, else one
+	 * opened now, checked (`checkSpec`), built, filed by scope and viewer.
+	 */
+	open(id: string, spec: ViewSpec): View {
+		const open = this.#byId.get(id);
+		if (open !== undefined) return open;
+		const resolved = this.#resolve(spec);
+		const state = this.#viewer(spec.viewer);
+		for (const name of resolved.marks.keys()) this.#readMarks(state, name);
+		const view = new View(id, spec, resolved, state, this);
+		view.build();
+		this.#views.add(view);
+		this.#byId.set(id, view);
+		this.#file(view);
+		return view;
+	}
+
+	/** Closes `view` (its last screen went): its viewer goes with its last view. */
+	close(view: View): void {
+		if (!this.#views.delete(view)) return;
+		view.paths?.release();
+		this.#byId.delete(view.id);
+		this.#named.delete(view);
+		this.#unfile(view);
+		const state = view.state;
+		const left = this.#byViewer.get(state.key);
+		if (left === undefined) {
+			this.#viewers.delete(state.key);
+			for (const party of state.parties) removeFrom(this.#viewersOf, party, state);
+			this.#forgetFor(state, "");
+		} else this.#keepMarksRead(state);
+	}
+
+	/**
+	 * Closes every view (the World closed with its store attempt): every screen attached ends `failed` with `error`
+	 * (its source attaches again to the next World).
+	 */
+	closeAll(error: unknown): void {
+		const holds = [...this.#holds];
+		this.#holds.clear();
+		for (const view of [...this.#views]) this.close(view);
+		for (const hold of holds) hold.observer.end({ kind: "failed", error });
+	}
+
+	/**
+	 * Attaches one screen's `observer` to the view of registered Selection `name` (its spec now `registered`,
+	 * `undefined`: no plugin registers it) as `frame` sees it: the open view of the same key, else one opened now. A
+	 * spec that does not resolve (no registration; a mark nobody declares, a summary field a kind lacks, things for a
+	 * non-owner) holds nothing, reported. The key is built once.
+	 */
+	attach(
+		name: string,
+		registered: ViewShape | undefined,
+		frame: ViewFrame,
+		observer: OrderedValueObserver<Ref>,
+		context: Context,
+	): ViewHold {
+		return this.#hold({ name, registered, built: false }, frame, observer, context);
+	}
+
+	/**
+	 * Attaches one screen's `observer` to the view the things layer builds itself as `name` with `shape` (a children
+	 * list's), as `frame` sees it: `attach`'s, but no registration changes it (`reregistered` leaves it).
+	 */
+	attachBuilt(
+		name: string,
+		shape: ViewShape,
+		frame: ViewFrame,
+		observer: OrderedValueObserver<Ref>,
+		context: Context,
+	): ViewHold {
+		return this.#hold({ name, registered: shape, built: true }, frame, observer, context);
+	}
+
+	#hold(named: Named, frame: ViewFrame, observer: OrderedValueObserver<Ref>, context: Context): ViewHold {
+		const hold = new ViewHold(this, observer, this.#viewOf(named, frame), context);
+		hold.view.observers.add(hold.told);
+		this.#holds.add(hold);
+		return hold;
+	}
+
+	/** Lets go of `hold` (its screen's source detached): its view closed with its last screen. */
+	detach(hold: ViewHold): void {
+		if (!this.#holds.delete(hold)) return;
+		hold.view.observers.delete(hold.told);
+		if (hold.view.observers.size === 0) this.close(hold.view);
+	}
+
+	/**
+	 * The registrations changed (`registeredOf`: each name's spec now, `undefined`: none): each view of a name whose
+	 * spec is another resolved and built again with it (its viewer, scope and `since` kept, the marks it reads
+	 * copied and those its viewer's views no longer read dropped), its screens told its rows whole; one no longer
+	 * registered holds nothing, reported.
+	 */
+	reregistered(registeredOf: (name: string) => ViewShape | undefined): void {
+		const viewers = new Set<ViewerState>();
+		for (const [view, named] of [...this.#named]) {
+			if (named.built) continue;
+			const registered = registeredOf(named.name);
+			if (registered === named.registered) continue;
+			named.registered = registered;
+			this.#unfile(view);
+			const frame = { viewer: view.spec.viewer, under: view.spec.under, since: view.since };
+			const spec = specOf(registered, frame);
+			view.respec(spec, this.#resolveNamed(named.name, registered, spec));
+			// The marks the new spec reads, copied before it builds (as an opening does); those no view reads, dropped.
+			for (const mark of view.resolved.marks.keys()) this.#readMarks(view.state, mark);
+			viewers.add(view.state);
+			this.#file(view);
+			this.#rebuild(view);
+		}
+		for (const state of viewers) this.#keepMarksRead(state);
+	}
+
+	/** The open view of `name` seen as `frame`, else one opened (see `attach`). */
+	#viewOf(named: Named, frame: ViewFrame): View {
+		const { name, registered } = named;
+		const key = viewKey(name, frame);
+		const open = this.#byId.get(key);
+		if (open !== undefined) return open;
+		const spec = specOf(registered, frame);
+		const resolved = this.#resolveNamed(name, registered, spec);
+		const state = this.#viewer(spec.viewer);
+		// A children list shows the workspaces toward its viewer's presence too (inert): it reads their paths.
+		const paths = named.built ? this.#pathsOf(spec.viewer) : undefined;
+		const view = new View(key, spec, resolved ?? UNRESOLVED, state, this, paths);
+		view.redeclare(resolved);
+		for (const mark of view.resolved.marks.keys()) this.#readMarks(state, mark);
+		view.build();
+		this.#views.add(view);
+		this.#byId.set(key, view);
+		this.#file(view);
+		this.#named.set(view, { ...named });
+		return view;
+	}
+
+	/** The paths to presence a children view of `viewer` reads: a person's or an agent's, none for anyone else. */
+	#pathsOf(viewer: ViewSpec["viewer"]): PathsHold | undefined {
+		switch (viewer.kind) {
+			case "person":
+			case "agent":
+				return this.#w.holdPaths(viewer);
+			default:
+				return undefined;
+		}
+	}
+
+	/** `spec` (Selection `name`'s, registered as `registered`) resolved, or `undefined` (reported): it holds nothing. */
+	#resolveNamed(name: string, registered: ViewShape | undefined, spec: ViewSpec): Resolved | undefined {
+		if (registered === undefined) {
+			reportError(`things: no plugin registers the Selection ${name}; it holds nothing`, undefined, this.#context);
+			return undefined;
+		}
+		try {
+			return this.#resolve(spec);
+		} catch (error) {
+			reportError(`things: the Selection ${name} does not resolve; it holds nothing`, error, this.#context);
+			return undefined;
+		}
+	}
+
+	/** Files `view` by its scope and viewer (and as a reader of places). */
+	#file(view: View): void {
+		addTo(view.spec.depth === "here" ? this.#here : this.#deep, view.spec.under, view);
+		addTo(this.#byViewer, view.state.key, view);
+		if (view.reads.has("where")) this.#placeReaders.add(view);
+	}
+
+	/** Takes `view` out of the files `#file` put it in. */
+	#unfile(view: View): void {
+		this.#placeReaders.delete(view);
+		removeFrom(view.spec.depth === "here" ? this.#here : this.#deep, view.spec.under, view);
+		removeFrom(this.#byViewer, view.state.key, view);
+	}
+
+	/**
+	 * What a spec means changed (kinds, workspace kinds, interfaces' owners, declared marks): every view resolved again
+	 * (one a spec no longer resolves holds nothing, reported) and built again now, its observers told.
+	 */
+	redeclared(): void {
+		this.#redeclare(this.#views);
+	}
+
+	/**
+	 * Kinds `kinds`' summaries in use changed: the views whose spec selects any of them resolved and built again
+	 * (`redeclared`). By what the spec selects, not what the view resolved to: one that no longer resolved (a summary
+	 * field gone) selects nothing, and the change restoring the field is its to hear.
+	 */
+	redeclaredFor(kinds: readonly string[]): void {
+		if (kinds.length === 0) return;
+		const reading = [...this.#views].filter((view) => kinds.some((kind) => this.#w.selects(view.spec.of, kind)));
+		this.#redeclare(reading);
+	}
+
+	/** `views` resolved and built again; each viewer's mark copies kept only for the marks its views still read. */
+	#redeclare(views: Iterable<View>): void {
+		const viewers = new Set<ViewerState>();
+		for (const view of views) {
+			let resolved: Resolved | undefined;
+			try {
+				resolved = this.#resolve(view.spec);
+			} catch (error) {
+				reportError(`things: view ${view.id} no longer resolves; it holds nothing`, error, this.#context);
+			}
+			view.redeclare(resolved);
+			for (const name of view.resolved.marks.keys()) this.#readMarks(view.state, name);
+			viewers.add(view.state);
+			this.#rebuild(view);
+		}
+		for (const state of viewers) this.#keepMarksRead(state);
+	}
+
+	/** Drops `state`'s copies of the marks none of its open views reads. */
+	#keepMarksRead(state: ViewerState): void {
+		const views = this.#byViewer.get(state.key) ?? [];
+		for (const name of [...state.marks.keys()]) {
+			if (![...views].some((view) => view.readsMark(name))) state.marks.delete(name);
+		}
+	}
+
+	/** How many views are open, and the viewers, their parties' files, marks and path names kept for them. */
+	held(): {
+		readonly views: number;
+		readonly viewers: number;
+		readonly parties: number;
+		readonly marks: number;
+		readonly paths: number;
+	} {
+		let marks = 0;
+		for (const state of this.#viewers.values()) for (const rows of state.marks.values()) marks += rows.size;
+		let paths = 0;
+		for (const state of this.#viewers.values()) paths += state.paths.size;
+		return {
+			views: this.#views.size,
+			viewers: this.#viewers.size,
+			parties: this.#viewersOf.size,
+			marks,
+			paths,
+		};
+	}
+
+	/** Every spec rule the types can't state, checked at open: the marks it names exist, its sort keys fit, its kinds. */
+	#resolve(spec: ViewSpec): Resolved {
+		const declared = this.#w.marks();
+		// Its rows carry every mark the viewer has on them: it reads every declared mark.
+		const marks = new Map<string, Mark>();
+		for (const [name, { value }] of declared) marks.set(name, value);
+		const need = (name: string) => {
+			if (!marks.has(name)) throw invalid("args", `things: no mark ${name}`);
+		};
+		for (const condition of conditionsOf(spec.where))
+			if (condition.op === "mine" || condition.op === "before") need(condition.mark);
+		for (const sort of spec.sort) if (sort.by === "mark") need(sort.mark);
+		const sorted = sortRefusal(spec.sort);
+		if (sorted !== undefined) throw invalid("args", `things: ${sorted}`);
+		const { lines, things } = this.#w.kindsOf(spec.of);
+		const owner = spec.viewer.kind === "person" && this.#w.isOwner(spec.viewer.person);
+		if (things.size > 0 && !owner) {
+			throw invalid("args", "things: a view of things is an owner's (anyone else's things are a workspace's lists)");
+		}
+		const fields = [
+			...conditionsOf(spec.where).flatMap((condition) =>
+				condition.op === "since" || condition.op === "before" ? [condition.field] : [],
+			),
+			...spec.sort.flatMap((sort) => (sort.by === "summary" ? [`summary.${sort.field}`] : [])),
+		];
+		for (const field of fields.filter((each) => each.startsWith("summary."))) {
+			const name = field.slice("summary.".length);
+			// Every selected kind's summary in use declares it (a kind with none declares no field).
+			for (const kind of [...lines, ...things]) {
+				const fieldsOf: readonly string[] = this.#w.summaries.of(kind)?.fields ?? [];
+				if (!fieldsOf.includes(name)) throw invalid("args", `things: ${kind}'s summary declares no field ${name}`);
+			}
+		}
+		const texts = new Set<string>();
+		for (const sort of spec.sort) {
+			if (sort.by !== "summary") continue;
+			if (!this.#textField(sort.field, [...lines, ...things])) continue;
+			// A text sorts ascending, as names do (a row's order fields are compared ascending).
+			if (sort.dir === "desc")
+				throw invalid("args", `things: summary field ${sort.field} is a text: it sorts ascending`);
+			texts.add(sort.field);
+		}
+		return { lineKinds: spec.of.kind === "lines" ? "every" : lines, thingKinds: things, marks, texts };
+	}
+
+	/**
+	 * Whether summary field `field` holds texts in every one of `kinds` (their summaries in use: a field is declared a
+	 * number or a text, `SummaryField`, in any form its schema allows: `str()`, a `lit` or `oneOf` of texts), or numbers;
+	 * a field holding both, in one kind or across them, sorts no list.
+	 */
+	#textField(field: string, kinds: readonly string[]): boolean {
+		const types = new Set<FieldType>();
+		for (const kind of kinds) {
+			// A summary's schema is an object (`defineSummary`), a JSON Schema whose properties carry their types.
+			const schema = this.#w.summaries.of(kind)?.schema as
+				| { readonly properties?: Readonly<Record<string, FieldSchema>> }
+				| undefined;
+			const property = schema?.properties?.[field];
+			if (property !== undefined) for (const type of typesOf(property)) types.add(type);
+		}
+		if (types.size > 1) throw invalid("args", `things: summary field ${field} holds texts and numbers`);
+		return types.has("text");
+	}
+
+	/** The viewer state of `viewer`, made once while a view of it is open. */
+	#viewer(viewer: ViewSpec["viewer"]): ViewerState {
+		const key = viewerKey(viewer);
+		let state = this.#viewers.get(key);
+		if (state === undefined) {
+			state = { key, viewer, owner: false, parties: [], marks: new Map(), paths: new Map() };
+			this.#fill(state);
+			this.#viewers.set(key, state);
+		}
+		return state;
+	}
+
+	/** Reads `state`'s owner flag and parties again, filed under each party. */
+	#fill(state: ViewerState): void {
+		for (const party of state.parties) removeFrom(this.#viewersOf, party, state);
+		const { viewer } = state;
+		switch (viewer.kind) {
+			case "person":
+				state.owner = this.#w.isOwner(viewer.person);
+				state.parties = this.#w.partiesOf(viewer.person);
+				break;
+			case "group":
+			case "agent":
+				state.parties = [state.key];
+				break;
+			case "server":
+				state.owner = true;
+				break;
+		}
+		for (const party of state.parties) addTo(this.#viewersOf, party, state);
+	}
+
+	/**
+	 * `state`'s marks of `name`, read into its own map once (index `mine`); kept by each commit's `apply` from then on.
+	 */
+	#readMarks(state: ViewerState, name: string): void {
+		if (state.viewer.kind !== "person" || state.marks.has(name)) return;
+		const rows = new Map<string, MarkValue>();
+		for (const mark of this.c.marks.index("mine").get(state.viewer.person, name).values()) {
+			rows.set(mark.row, markValue(mark));
+		}
+		state.marks.set(name, rows);
+	}
+
+	/**
+	 * Takes what adopted commit `b` changed into the views and settles every touched view once (its observers told
+	 * where it changed, in the commit); the views a change reaches whole (marked stale) are built again at its end.
+	 */
+	apply(b: ViewsCommit): void {
+		if (this.#views.size === 0) return;
+		const touched = new Set<View>();
+		const stale = new Set<View>();
+		// A view a change reaches whole is built again at the end; its touches meanwhile are dropped.
+		const touch = (view: View, candidate: Candidate, swap = false) => {
+			if (stale.has(view)) return;
+			view.touch(candidate, swap);
+			touched.add(view);
+		};
+		const rebuild = (view: View) => void stale.add(view);
+		const gone = new Map<string, WorkspaceLine>();
+		for (const { before, after } of b.lines.values()) if (after === undefined) gone.set(before!.workspace, before!);
+		const pathOf = (workspace: string) =>
+			this.c.workspaces.get({ workspace })?.pathText ?? gone.get(workspace)?.pathText;
+		const linkAt = (thing: string, at: string, kind: string) => {
+			const path = pathOf(at);
+			if (path === undefined) return;
+			this.#ancestors(path, true, (view) => {
+				if (view.selects("link", kind)) touch(view, { table: "link", thing, at });
+			});
+		};
+		this.#viewersChanged(b, rebuild);
+		const relinked: string[] = [];
+		this.#lines(b, touch, rebuild, relinked);
+		for (const line of gone.values()) this.#cut(line, touch, rebuild, linkAt);
+		for (const { before, after } of b.members.values())
+			this.#at((after ?? before)!.workspace, (after ?? before)!.partyKey, touch, rebuild);
+		for (const { before, after } of b.switches.values()) {
+			const row = (after ?? before)!;
+			// A thing's switch decides where it comes down, which no view's admission reads (a link's row is at its
+			// link).
+			if (!row.itemKey.startsWith("thing/")) this.#at(row.workspace, row.itemKey, touch, rebuild);
+		}
+		for (const { before, after } of b.links.values()) {
+			const row = (after ?? before)!;
+			linkAt(row.thing, row.workspace, row.of);
+		}
+		for (const { before, after } of b.things.values()) {
+			if (before === undefined || after === undefined) continue;
+			for (const link of this.c.links.index("byThing").get(after.thing).values())
+				linkAt(after.thing, link.workspace, after.kind);
+		}
+		for (const workspace of relinked) {
+			for (const link of this.c.links.index("here").get(workspace).values()) linkAt(link.thing, workspace, link.of);
+		}
+		for (const { before, after } of b.ticks.values()) {
+			const row = (after ?? before)!;
+			// A workspace's own ticks decide what one may do there, not what one sees.
+			if (row.thing !== row.workspace) linkAt(row.thing, row.workspace, row.kind);
+		}
+		this.#marks(b, touch);
+		const befores = beforesOf(b);
+		for (const view of touched) if (!stale.has(view)) view.settle(befores);
+		for (const view of stale) this.#rebuild(view);
+	}
+
+	/** Builds `view` again; its observers take its rows whole (what a row shows may change, order kept). */
+	#rebuild(view: View): void {
+		if (this.#views.has(view)) view.build();
+	}
+
+	/**
+	 * A line gone (a cut: its lines below stay cached until the removal's clear sweeps them): every view scoped at it
+	 * or below is built again, and the lines below and the links at it and below leave every view above, in this
+	 * commit. Its place keys are forgotten as a change of who is present at it (`#lines`: a container gone reaches every
+	 * viewer at and below it; a leaf's key is kept by nobody). The walk is the subtree's lines and links: what leaves the
+	 * views.
+	 */
+	#cut(
+		line: WorkspaceLine,
+		touch: (view: View, candidate: Candidate) => void,
+		rebuild: (view: View) => void,
+		linkAt: (thing: string, at: string, kind: string) => void,
+	): void {
+		const below = [...this.c.workspaces.index("under").get(line.pathText).values()];
+		for (const at of [line, ...below]) {
+			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
+			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
+			if (at !== line) {
+				this.#ancestors(at.pathText, false, (view) => {
+					if (view.selects("line", at.kind)) touch(view, { table: "line", id: at.workspace });
+				});
+			}
+			for (const link of this.c.links.index("here").get(at.workspace).values())
+				linkAt(link.thing, at.workspace, link.of);
+		}
+	}
+
+	/** A viewer's groups or owner flag changed (or a group's): their parties read again, their views built again. */
+	#viewersChanged(b: ViewsCommit, rebuild: (view: View) => void): void {
+		const keys = new Set<string>();
+		for (const person of b.persons) keys.add(`person/${person}`);
+		for (const { before, after } of b.groups.values()) {
+			const group = `group/${(after ?? before)!.group}`;
+			// A group's outside flag decides whether its members count as everyone: its members' views look again.
+			for (const state of this.#viewersOf.get(group) ?? []) keys.add(state.key);
+			keys.add(group);
+		}
+		for (const key of keys) {
+			const state = this.#viewers.get(key);
+			if (state === undefined) continue;
+			this.#fill(state);
+			// Where it is present may have changed anywhere: its place keys read anew.
+			this.#forgetFor(state, "");
+			for (const view of this.#byViewer.get(key) ?? []) rebuild(view);
+		}
+	}
+
+	/**
+	 * Lines: each changed one's row in the views that can hold it; a change of who is present at it; a renamed
+	 * workspace holding no others, and a leaf put back, into `relinked` (the things linked there are in a place of
+	 * another name, or back in the views).
+	 */
+	#lines(
+		b: ViewsCommit,
+		touch: (view: View, candidate: Candidate, swap?: boolean) => void,
+		rebuild: (view: View) => void,
+		relinked: string[],
+	): void {
+		for (const { before, after } of b.lines.values()) {
+			const line = (after ?? before)!;
+			if (before !== undefined && after !== undefined) {
+				// A moved workspace (a new parent): what its move reaches, once for its subtree. A line below it whose
+				// path text changed with it is part of that walk.
+				if (before.parent !== after.parent) {
+					this.#moved(before, after, touch, rebuild);
+					continue;
+				}
+				if (before.pathText !== after.pathText) continue;
+				if (before.showsPeople !== after.showsPeople) this.#at(after.workspace, undefined, touch, rebuild);
+				if (before.name !== after.name) {
+					if (this.c.workspaces.index("children").get(after.workspace).size > 0) {
+						// A container's names are every row's below it: the views ordering by places built again.
+						this.#forgetPaths(after.pathText);
+						for (const view of this.#placeReaders) rebuild(view);
+					} else relinked.push(after.workspace);
+				}
+			} else {
+				// Its names, and its parent's if it was the last below it (its names change with its role): read anew
+				// (those below a cut line are forgotten by the cut's walk, `#cut`).
+				this.#forget(line.workspace);
+				if (after === undefined && this.c.workspaces.index("children").get(line.parent).size === 0) {
+					this.#forget(line.parent);
+				}
+				// A container made or cut: who is present below it changed for everyone (a cut gives nothing below).
+				if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
+					this.#at(line.workspace, undefined, touch, rebuild, line);
+				} else if (after !== undefined) {
+					// A leaf put back (its line cut in an earlier commit of the group, its links still cached): the
+					// things linked there are in the views above again.
+					relinked.push(after.workspace);
+				}
+			}
+			// Nothing a view reads or shows changed (its view, its maker): the new record only takes the old one's
+			// slot.
+			const swap = before !== undefined && after !== undefined && sameShown(before, after);
+			this.#ancestors(line.pathText, false, (view) => {
+				if (view.selects("line", line.kind)) touch(view, { table: "line", id: line.workspace }, swap);
+			});
+		}
+	}
+
+	/**
+	 * A workspace moved from `before`'s place to `after`'s (target §8, "Moving a workspace"): every viewer's place keys
+	 * at and below it forgotten (its names and who is present there may differ); the views scoped at or below it built
+	 * again; the views scoped above its old or its new place reached by what the move changes for them: a `here` view
+	 * the child of its scope on each of the two paths (the moved one right below its old and new parent; above them,
+	 * whether that child still leads toward a children view's viewer), a deep view its subtree's lines and links as
+	 * candidates, or built again when it orders by places (`where`); every other view untouched. O(depth + subtree),
+	 * the views found by scope.
+	 */
+	#moved(
+		before: WorkspaceLine,
+		after: WorkspaceLine,
+		touch: (view: View, candidate: Candidate) => void,
+		rebuild: (view: View) => void,
+	): void {
+		this.#forgetPaths(after.pathText);
+		// Its old parent may have lost its last child and its new one gained a first: their names change with their
+		// role (a container's, a leaf's), as a removal's and a make's do.
+		this.#forget(before.parent);
+		this.#forget(after.parent);
+		// Index `under` holds the moved line itself too.
+		for (const at of this.c.workspaces.index("under").get(after.pathText).values()) {
+			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
+			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
+		}
+		// A view scoped above takes the child of its scope on each path (a `here` view); a deep one, once whichever paths
+		// pass its scope (their shared ancestors), the moved subtree's candidates it selects (`candidatesAt`: its kinds,
+		// no link for a view of no thing kind), or is built again when it orders by places.
+		const deep = new Set<View>();
+		for (const path of [before.pathText, after.pathText]) {
+			const ids = pathOf(path).slice(0, -1);
+			ids.forEach((id, i) => {
+				const child = i + 1 < ids.length ? ids[i + 1]! : after.workspace;
+				for (const view of this.#here.get(id) ?? []) touch(view, { table: "line", id: child });
+				for (const view of this.#deep.get(id) ?? []) deep.add(view);
+			});
+		}
+		for (const view of deep) {
+			if (this.#placeReaders.has(view)) rebuild(view);
+			else for (const candidate of view.candidatesAt(after)) touch(view, candidate);
+		}
+	}
+
+	/**
+	 * A change at workspace `workspace` concerning `party` (`undefined`: every viewer): in the views of the viewers it
+	 * concerns, what of them it can reach (`#overlap`). `line`: a line gone, as it was.
+	 */
+	#at(
+		workspace: string,
+		party: string | undefined,
+		touch: (view: View, candidate: Candidate) => void,
+		rebuild: (view: View) => void,
+		line = this.c.workspaces.get({ workspace }),
+	): void {
+		if (line === undefined) return;
+		// Everyone's and the agents' presence (and a line's own: `undefined`) concern every viewer; a party's, its own.
+		const everyone = party === undefined || party === "everyone" || party === "agents";
+		const viewers = everyone ? this.#viewers.values() : (this.#viewersOf.get(party) ?? []);
+		for (const state of viewers) {
+			// Whether it is present at and below `line` may have changed: its place keys there read anew (the views
+			// ordering by them are built again, `#overlap`).
+			this.#forgetFor(state, line.pathText);
+			for (const view of this.#byViewer.get(state.key) ?? []) this.#overlap(view, line, touch, rebuild);
+		}
+	}
+
+	/**
+	 * What of `view` a change of presence at `line` reaches: a view at or below it, or one over it when `line` holds
+	 * workspaces, is built again after the commit; else (a leaf in its scope) the line and what it holds checked now.
+	 */
+	#overlap(
+		view: View,
+		line: WorkspaceLine,
+		touch: (view: View, candidate: Candidate) => void,
+		rebuild: (view: View) => void,
+	): void {
+		const scope = this.c.workspaces.get({ workspace: view.spec.under });
+		if (scope === undefined) return;
+		if (scope.pathText.startsWith(line.pathText)) {
+			rebuild(view);
+			return;
+		}
+		if (!line.pathText.startsWith(scope.pathText)) return;
+		if (view.spec.depth === "here") {
+			// Right in the scope: the line's own row is all a presence change at it reaches. Deeper, in a children
+			// view, the scope's child on its path: whether that child leads toward the viewer's presence may change.
+			if (line.parent === scope.workspace) touch(view, { table: "line", id: line.workspace });
+			else if (view.paths !== undefined) touch(view, { table: "line", id: childOnPath(line, scope) });
+			return;
+		}
+		if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
+			rebuild(view);
+			return;
+		}
+		for (const candidate of view.candidatesAt(line)) touch(view, candidate);
+	}
+
+	/** Forgets every viewer's place keys at and below the workspace with path text `pathText` (index `under`). */
+	#forgetPaths(pathText: string): void {
+		for (const line of this.c.workspaces.index("under").get(pathText).values()) this.#forget(line.workspace);
+	}
+
+	/** Marks: its person's own map (when a view reads it), and the row in their views that read the mark. */
+	#marks(b: ViewsCommit, touch: (view: View, candidate: Candidate) => void): void {
+		for (const { before, after } of b.marks.values()) {
+			const row = (after ?? before)!;
+			const state = this.#viewers.get(`person/${row.person}`);
+			const rows = state?.marks.get(row.mark);
+			if (rows !== undefined) {
+				if (after === undefined) rows.delete(row.row);
+				else rows.set(row.row, markValue(after));
+			}
+			// No view of the person open: nothing reads the mark.
+			if (state === undefined) continue;
+			// Routed by where the row sits, as a write of it is (`#ancestors`: only the views whose scope can hold it),
+			// to the person's views that read the mark and select its kind: a line's place, or each of a thing's links.
+			const line = this.c.workspaces.get({ workspace: row.row });
+			if (line !== undefined) {
+				this.#ancestors(line.pathText, false, (view) => {
+					if (view.state === state && view.readsMark(row.mark) && view.selects("line", line.kind))
+						touch(view, { table: "line", id: row.row });
+				});
+				continue;
+			}
+			for (const link of this.c.links.index("byThing").get(row.row).values()) {
+				const place = this.c.workspaces.get({ workspace: link.workspace });
+				if (place === undefined) continue;
+				this.#ancestors(place.pathText, true, (view) => {
+					if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.of))
+						touch(view, { table: "link", thing: row.row, at: link.workspace });
+				});
+			}
+		}
+	}
+
+	/**
+	 * Calls `visit` with every view whose scope can hold a row at `pathText`: a line (`self` false: its parent's `here`
+	 * views and every ancestor's deep ones) or a link at that workspace (`self` true: its own `here` views, and the
+	 * deep ones of it and every ancestor).
+	 */
+	#ancestors(pathText: string, self: boolean, visit: (view: View) => void): void {
+		const ids = pathText.split("/");
+		// The path text ends with `/`: its last part is empty.
+		const last = ids.length - 2;
+		const start = self ? last : last - 1;
+		for (let at = start; at >= 0; at--) {
+			const id = ids[at]!;
+			if (at === start) for (const view of this.#here.get(id) ?? []) visit(view);
+			for (const view of this.#deep.get(id) ?? []) visit(view);
+		}
+	}
+}
+
+/** The workspace right below `scope` on the path of `line`, a line below it (the path text holds the ids). */
+function childOnPath(line: WorkspaceLine, scope: WorkspaceLine): string {
+	return line.pathText.slice(scope.pathText.length).split("/", 1)[0]!;
+}
+
+/** Whether a line's change leaves everything a view reads, shows or admits by as it was. */
+function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
+	return (
+		before.name === after.name &&
+		before.kind === after.kind &&
+		before.touchedAt === after.touchedAt &&
+		before.attention === after.attention &&
+		before.madeAt === after.madeAt &&
+		before.summary === after.summary &&
+		before.summaryVersion === after.summaryVersion &&
+		before.showsPeople === after.showsPeople &&
+		before.parent === after.parent
+	);
+}
+
+/** The rows and marks of commit `b` as they were before it. */
+function beforesOf(b: ViewsCommit): Befores {
+	const lines = new Map<string, WorkspaceLine | undefined>();
+	for (const { before, after } of b.lines.values()) lines.set((before ?? after)!.workspace, before);
+	const links = new Map<string, Map<string, LinkLine | undefined>>();
+	for (const { before, after } of b.links.values()) {
+		const row = (before ?? after)!;
+		nested(links, row.thing).set(row.workspace, before);
+	}
+	const things = new Map<string, ThingLine | undefined>();
+	for (const { before, after } of b.things.values()) things.set((before ?? after)!.thing, before);
+	const marks = new Map<string, Map<string, Map<string, MarkValue | undefined>>>();
+	for (const { before, after } of b.marks.values()) {
+		const row = (before ?? after)!;
+		nested(nested(marks, row.person), row.mark).set(row.row, before === undefined ? undefined : markValue(before));
+	}
+	return { lines, links, things, marks };
+}
+
+/**
+ * A stored mark's value: a value of its mark's schema (a flag, a number or a text), which `MarkWrites.set` checked when
+ * it was written; the column's own type is any JSON.
+ */
+function markValue(row: MarkLine): MarkValue {
+	return row.value as MarkValue;
+}
+
+/** The map under `key` in `maps`, made when absent. */
+function nested<V>(maps: Map<string, Map<string, V>>, key: string): Map<string, V> {
+	let map = maps.get(key);
+	if (map === undefined) {
+		map = new Map();
+		maps.set(key, map);
+	}
+	return map;
+}
+
+/** What one screen sees a registered Selection as: its viewer (the caller), scope and `since`. */
+export type ViewFrame = { readonly viewer: ViewSpec["viewer"]; readonly under: string; readonly since: number };
+
+/**
+ * One screen's attachment to a Selection's view (`Views.attach`): its source's observer, told the view's changes as the
+ * owner's values (Chord's ordered source with `project`: each call applied at once), and the view it reads: what its
+ * windows project through.
+ */
+export class ViewHold {
+	readonly #views: Views;
+	readonly observer: OrderedValueObserver<Ref>;
+	readonly view: View;
+	/** Its view's observer: each change one call of its source's observer. */
+	readonly told: (op: ViewOp, rows: readonly Ref[]) => void;
+
+	constructor(views: Views, observer: OrderedValueObserver<Ref>, view: View, context: Context) {
+		this.#views = views;
+		this.observer = observer;
+		this.view = view;
+		this.told = (op, rows) => observer.advance({ kind: "value", value: rows, ops: [op], retired: false }, context);
+	}
+
+	/** Lets go of it (`Views.detach`): a property, since Chord's ordered source calls an attachment's `detach` unbound. */
+	readonly detach = (): void => {
+		this.#views.detach(this);
+	};
+
+	/** Its view's rows now, in its order: the cached records themselves. */
+	get value(): readonly Ref[] {
+		return this.view.rows;
+	}
+
+	/** The row a page shows for `ref`, as its view now projects it. */
+	project(ref: Ref): SelectionRow {
+		return this.view.project(ref);
+	}
+
+	/** The row a children list shows for `line` (`View.projectChild`). */
+	projectChild(line: WorkspaceLine): ChildRow {
+		return this.view.projectChild(line);
+	}
+}
+
+/** A view's key among the open views: its registered name and what its screen sees it as, built once. */
+function viewKey(name: string, { viewer, under, since }: ViewFrame): string {
+	return `${name}\n${under}\n${viewerKey(viewer)}\n${since}`;
+}
+
+/** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
+function viewerKey(viewer: ViewSpec["viewer"]): string {
+	return viewer.kind === "server" ? "server" : partyKey(viewer);
+}
+
+/** The view spec of registered Selection `registered` as `frame` sees it (none registered: one selecting nothing). */
+function specOf(registered: ViewShape | undefined, { viewer, under, since }: ViewFrame): ViewSpec {
+	return { ...(registered ?? NOTHING_REGISTERED), viewer, under, since };
+}
+
+/** What a view of a Selection no plugin registers is opened with: it selects nothing (and holds nothing). */
+const NOTHING_REGISTERED: ViewShape = { of: { kind: "kinds", kinds: [] }, depth: "here", sort: [] };
+
+/**
+ * What a view is opened as: its name, its spec (`undefined`: no plugin registers the name), and whether the things
+ * layer builds it itself (a children list's: no registration changes it).
+ */
+type Named = { readonly name: string; registered: ViewShape | undefined; readonly built: boolean };
+
+/** What a view that does not resolve resolves to: nothing. */
+const UNRESOLVED: Resolved = { lineKinds: new Set(), thingKinds: new Set(), marks: new Map(), texts: new Set() };
+
+/** What a summary field's values are, by its schema (`SummaryField`: numbers or texts). */
+type FieldType = "text" | "number";
+
+/** The parts of a JSON Schema a summary field's type is read from (Chord's schemas: a type, or any of several). */
+type FieldSchema = {
+	readonly type?: unknown;
+	readonly anyOf?: readonly FieldSchema[];
+	readonly oneOf?: readonly FieldSchema[];
+};
+
+/** The types of the values `schema` accepts: its own `type` (a `lit` carries one beside its `const`), or its members'. */
+function typesOf(schema: FieldSchema): FieldType[] {
+	const members = schema.anyOf ?? schema.oneOf;
+	if (members !== undefined) return members.flatMap(typesOf);
+	return schema.type === "string" ? ["text"] : ["number"];
+}

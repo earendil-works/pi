@@ -1,6 +1,6 @@
-// The logins' store (`store.ts`): every statement it runs on its tables, on the types' catalogs and on the model
-// settings' overrides (the named queries' pages and the writes' lookups) searches the key, never scans or sorts; a
-// credential is created once and replaced only with one of its own provider; a refresh keeps the token its provider
+// The logins' store (`store.ts`): ordinary statements on its tables, on the types' catalogs and on the model settings'
+// overrides search the key, never scan or sort; the one-time plaintext migration scans the login table. A credential
+// is created once and replaced only with one of its own provider; a refresh keeps the token its provider
 // rotated whatever ends meanwhile (its caller, the store's object in a reload) and is written over the credential it
 // read only (a replacement, a removal and a new login meanwhile win); one refresh at a time across a reload, a clock
 // set forward too, a refresh still running never taken over (its waiter fails), a lease of a process that is gone
@@ -11,6 +11,10 @@
 // made once and kept across a reload.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
@@ -32,35 +36,87 @@ import {
 import { fauxProvider } from "@earendil-works/p3/v1/server";
 import { FAUX_PROVIDER, keyOf } from "../../../test/plugins/faux-login/contract.ts";
 import { eventually } from "../../../test/until.ts";
+import { Secrets, withSecret } from "../../secrets/contract.server.ts";
 import thingsServer from "../../things/server.ts";
 import { CatalogStore, LoginStore, ModelSettingsStore } from "../contract.server.ts";
 import { PROVIDERS, providerFacets, providersWorld } from "./hosts.ts";
 
 /** A faux credential. */
 const CREDENTIAL = { type: "api_key", key: keyOf([]) };
-
 /** An expired token. */
-const OLD = { type: "oauth", access: "old", refresh: "old", expires: 0 };
+const OLD: Extract<Credential, { type: "oauth" }> = { type: "oauth", access: "old", refresh: "old", expires: 0 };
 
 /** A token valid for an hour. */
-const valid = (access: string) => ({ ...OLD, access, expires: Date.now() + 3_600_000 });
+const valid = (access: string): Extract<Credential, { type: "oauth" }> => ({
+	...OLD,
+	access,
+	expires: Date.now() + 3_600_000,
+});
 
 /**
- * The things plugin's test host with the providers plugin and `more`; its store, a reload of the providers, and login
- * `thing`'s row as the store's file holds it.
+ * The things plugin's test host with the providers plugin and `more`; its store, a reload of the providers, and the
+ * login and migration rows as the store's file holds them.
  */
 async function served(t: TestContext, more: readonly PluginFacet<P3Principal>[] = []) {
 	const w = await providersWorld(context, more);
 	t.after(() => w.close(context));
 	return {
+		errors: w.errors,
+		path: w.path,
 		store: () => w.host.get(LoginStore, {}, context),
 		catalogs: () => w.host.get(CatalogStore, {}, context),
 		reload: () => w.reload(PROVIDERS, context),
+		migrationPending: () => {
+			const database = new DatabaseSync(w.path, { readOnly: true });
+			try {
+				const select = 'SELECT name FROM "providers.store:providers.migrations" WHERE name = ?';
+				return database.prepare(select).get("credentials.v3") !== undefined;
+			} finally {
+				database.close();
+			}
+		},
 		stored: (thing: string) => {
 			const database = new DatabaseSync(w.path, { readOnly: true });
 			try {
 				const select = 'SELECT * FROM "providers.store:providers.logins" WHERE thing = ?';
 				return database.prepare(select).get(thing)!;
+			} finally {
+				database.close();
+			}
+		},
+		credential: async (thing: string) => {
+			const database = new DatabaseSync(w.path, { readOnly: true });
+			let token: string;
+			try {
+				const select = 'SELECT secret FROM "providers.store:providers.logins" WHERE thing = ?';
+				token = String(database.prepare(select).get(thing)!.secret);
+			} finally {
+				database.close();
+			}
+			const secrets = await w.host.get(Secrets, {}, context);
+			return withSecret(
+				secrets,
+				{ owner: thing, token },
+				(value) => JSON.parse(new TextDecoder().decode(value)) as Extract<Credential, { type: "oauth" }>,
+				context,
+			);
+		},
+		makePlaintext: async (thing: string, credential: Credential) => {
+			const row = (() => {
+				const database = new DatabaseSync(w.path, { readOnly: true });
+				try {
+					const select = 'SELECT secret FROM "providers.store:providers.logins" WHERE thing = ?';
+					return database.prepare(select).get(thing)!;
+				} finally {
+					database.close();
+				}
+			})();
+			await (await w.host.get(Secrets, {}, context)).remove({ owner: thing, token: String(row.secret) }, context);
+			const database = new DatabaseSync(w.path);
+			try {
+				const update =
+					'UPDATE "providers.store:providers.logins" SET credential = ?, "credential$v" = 1, secret = NULL WHERE thing = ?';
+				database.prepare(update).run(JSON.stringify(credential), thing);
 			} finally {
 				database.close();
 			}
@@ -128,7 +184,7 @@ function gated(refuses = false) {
 
 describe("the store's statements", () => {
 	// Its own host: the statements are recorded as SQLite prepares them.
-	it("search the key, never scan or sort", async (t) => {
+	it("search the key, never scan or sort outside the one-time migration", async (t) => {
 		const seen = new Set<string>();
 		const database = new DatabaseSync(":memory:");
 		const prepare = database.prepare.bind(database);
@@ -151,6 +207,7 @@ describe("the store's statements", () => {
 			});
 		};
 		const stored = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
+		const directory = await mkdtemp(join(tmpdir(), "p3-providers-store-"));
 		const host = createHost<P3Principal>({
 			address: Server(),
 			principal: { kind: "server" },
@@ -160,8 +217,16 @@ describe("the store's statements", () => {
 		t.after(async () => {
 			await host.close(context);
 			await stored.close(context);
+			await rm(directory, { recursive: true, force: true });
 		});
-		const facets = [{ name: "@earendil-works/p3-things", facet: thingsServer }, ...providerFacets(() => host)];
+		const facets = [
+			{ name: "@earendil-works/p3-things", facet: thingsServer },
+			...providerFacets(
+				() => host,
+				() => stored,
+				() => join(directory, "data"),
+			),
+		];
 		await host.load([...facets, gated().plugin, cutting().plugin], context);
 		const store = await host.get(LoginStore, {}, context);
 		await store.create({ thing: "t1", provider: FAUX_PROVIDER, credential: CREDENTIAL }, context);
@@ -193,6 +258,8 @@ describe("the store's statements", () => {
 		const lookups = [...seen].filter((sql) => /^(SELECT|UPDATE|DELETE)\b/.test(sql));
 		assert.ok(lookups.length > 0);
 		for (const sql of lookups) {
+			// Version 3 reads the table once to find legacy plaintext rows; ordinary login paths remain keyed.
+			if (sql.includes('FROM "providers.store:providers.logins"') && !sql.includes(" WHERE ")) continue;
 			const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`)
 				.all(
 					...sql
@@ -210,14 +277,83 @@ describe("the store's statements", () => {
 describe("storing a credential", () => {
 	it("creates a login's once; replaces it only with one of the same provider, never one gone", async (t) => {
 		const { plugin } = gated();
-		const store = await (await served(t, [plugin])).store();
+		const host = await served(t, [plugin]);
+		const store = await host.store();
 		await store.create({ thing: "t", provider: "gated", credential: OLD }, context);
+		const sealed = host.stored("t");
+		assert.equal(sealed.credential, "null");
+		assert.equal(typeof sealed.secret, "string");
 		await assert.rejects(store.create({ thing: "t", provider: "gated", credential: OLD }, context));
 		// A held worker keeps the provider's request code: another provider's credential would reach it.
 		await assert.rejects(store.replace({ thing: "t", provider: FAUX_PROVIDER, credential: CREDENTIAL }, context));
 		await store.replace({ thing: "t", provider: "gated", credential: valid("again") }, context);
 		await store.remove({ thing: "t" }, context);
 		await assert.rejects(store.replace({ thing: "t", provider: "gated", credential: valid("late") }, context));
+	});
+
+	it("migrates a plaintext login on reload without another sign-in and erases its retired SQLite pages", async (t) => {
+		const { plugin } = gated();
+		const host = await served(t, [plugin]);
+		const marker = "MIGRATION-PRIVATE-MARKER-7ecb5f59";
+		await (await host.store()).create({ thing: "t", provider: "gated", credential: valid(marker) }, context);
+		await host.makePlaintext("t", valid(marker));
+		assert.equal(host.stored("t").secret, null);
+		await host.reload();
+		await eventually(
+			() => host.stored("t"),
+			(row) => row.credential === "null" && typeof row.secret === "string" && !host.migrationPending(),
+		);
+		assert.deepEqual(host.errors, []);
+		assert.equal((await (await host.store()).authorize({ thing: "t" }, context)).auth.apiKey, marker);
+		for (const suffix of ["", "-wal", "-shm"]) {
+			try {
+				assert.ok(
+					!readFileSync(`${host.path}${suffix}`).includes(Buffer.from(marker)),
+					`marker remained in ${suffix}`,
+				);
+			} catch (error) {
+				if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+			}
+		}
+	});
+
+	it("keeps cleanup pending while a reader pins the plaintext WAL and finishes when the reader closes", async (t) => {
+		const { plugin } = gated();
+		const host = await served(t, [plugin]);
+		const marker = "MIGRATION-BUSY-CHECKPOINT-3f2504e0";
+		await (await host.store()).create({ thing: "t", provider: "gated", credential: valid(marker) }, context);
+		await host.makePlaintext("t", valid(marker));
+		const wal = `${host.path}-wal`;
+		assert.ok(readFileSync(wal).includes(marker));
+
+		const reader = new DatabaseSync(host.path, { readOnly: true });
+		let token: string;
+		try {
+			reader.exec("BEGIN");
+			const select = 'SELECT credential FROM "providers.store:providers.logins" WHERE thing = ?';
+			assert.ok(String(reader.prepare(select).get("t")?.credential).includes(marker));
+			await host.reload();
+			const row = await eventually(
+				() => host.stored("t"),
+				(row) => typeof row.secret === "string" && (host.errors.length > 0 || !host.migrationPending()),
+			);
+			assert.ok(host.migrationPending(), "cleanup finished despite a reader pinning the plaintext WAL");
+			assert.equal(host.errors[0]?.kind, "routine_failed");
+			assert.ok(readFileSync(wal).includes(marker));
+			assert.equal(row.credential, "null");
+			token = String(row.secret);
+		} finally {
+			reader.close();
+		}
+
+		await eventually(
+			() => host.migrationPending(),
+			(pending) => !pending,
+		);
+		assert.equal(host.stored("t").secret, token, "cleanup did not migrate the login a second time");
+		assert.equal((await (await host.store()).authorize({ thing: "t" }, context)).auth.apiKey, marker);
+		assert.ok(!readFileSync(host.path).includes(marker));
+		assert.ok(!readFileSync(wal).includes(marker));
 	});
 });
 
@@ -299,11 +435,10 @@ describe("a rotation", () => {
 		await first;
 		// The rotation and its cut are written after the caller left, under a context of their own.
 		const row = await eventually(
-			async () => host.stored("t"),
-			(found) => JSON.parse(String(found.credential)).access === "rotated" && found.models === '["m","new"]',
-			5_000,
+			async () => ({ stored: host.stored("t"), credential: await host.credential("t") }),
+			(found) => found.credential.access === "rotated" && found.stored.models === '["m","new"]',
 		);
-		assert.deepEqual(JSON.parse(String(row.models)), ["m", "new"]);
+		assert.deepEqual(JSON.parse(String(row.stored.models)), ["m", "new"]);
 	});
 
 	it("is cut over the catalog stored while its refresh ran (Astra, round 1 of the catalog)", async (t) => {
@@ -372,7 +507,7 @@ describe("a rotation", () => {
 		await store.create({ thing: "t", provider: "unlisted", credential: OLD }, context);
 		assert.equal((await store.authorize({ thing: "t" }, context)).auth.apiKey, "fresh");
 		const row = host.stored("t");
-		assert.equal(JSON.parse(String(row.credential)).refresh, "fresh");
+		assert.equal((await host.credential("t")).refresh, "fresh");
 		assert.equal(row.holder, "");
 		// The models known before stay.
 		assert.deepEqual(JSON.parse(String(row.models)), ["m"]);
@@ -427,7 +562,7 @@ describe("a rotation", () => {
 				throws = thing === "throwing";
 				await store.create({ thing, provider: "named", credential: OLD }, context);
 				assert.equal((await store.authorize({ thing }, context)).auth.apiKey, "fresh");
-				assert.equal(JSON.parse(String(host.stored(thing).credential)).refresh, "fresh");
+				assert.equal((await host.credential(thing)).refresh, "fresh");
 			}
 		} finally {
 			console.error = log;
@@ -524,9 +659,8 @@ describe("a reload while a refresh runs", () => {
 		await first;
 		// The older call answered its caller at the reload's drain; its rotation is written once its provider answers.
 		await eventually(
-			async () => JSON.parse(String(host.stored("t").credential)).access,
+			async () => (await host.credential("t")).access,
 			(access) => access === "rotated",
-			2000,
 		);
 		// Its refusal comes after the rotation was written: it read the older credential, so it marks nothing.
 		gates[1]!.resolve();

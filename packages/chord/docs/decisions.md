@@ -1187,6 +1187,7 @@ validation and copies the v2 kernel added around Delta.
   reading: 23.4 MiB, RSS +121 MB in 15 s). IPC `send()` returns false from about 64 KB yet 623k sends cost +1,035 MB;
   its callback acknowledges the write, not the handler. Rules:
   - At most K=2 unacked `bound`/`state` messages per link; the consumer sends a small `ack` after applying each one.
+    (**Superseded in part** by "Answers go past the window": a hold's first `bound` goes past K, counted.)
   - Ops queued meanwhile are merged per hold; a snapshot replaces them only when the merged ops exceed the member's
     value size (2,000 appends: 46,024 B one by one, 26,021 B merged, 8,035 B as a snapshot; but a member with 500 KB
     of history would cost 508,035 B as a snapshot).
@@ -4767,3 +4768,110 @@ Everything else from earlier lists is decided (see the entries above and `packag
   callback's return type admits no promise, and a promise from untyped code refuses the commit `invalid/args`.
 - **The feed after every cache adopted:** a commit changing two cached tables adopts both, then tells both, inside its
   batch: a subscriber reading the other table sees the commit whole.
+
+## A list read whole (ERNDL-1411, 2026-12-02; the main session's decision for the owner)
+
+- **The problem:** a screen that shows every row (a tree's level, a notebook's notes, a picker filtered on the page)
+  is a list with no end, a state every window already has ("all rows while it has none"), but the declaration could
+  only say it as a number, `{ first: Number.MAX_SAFE_INTEGER }`: a page size meaning "no page", and for a SQL window
+  page arithmetic past the safe integers.
+- **Taken: `self.list(name, source)` without options reads the whole list**, returning `WholeList<T>`, `{ value }`.
+  The member stays `listOf(Row)`, every list rule stays. Rejected: the number behind a named constant (a number
+  standing in for a rule); a new member form or reader (a followed array over the source: a second mechanism with its
+  own demand, failure and restart rules for the same rows).
+- **SQL named queries take it.** Its first run reads every matching row; a commit follows its written rows by key and
+  a bulk write runs it whole, as for any window. That is the cost of a paged list after `more` loaded every row, a
+  state allowed already; its memory (every row stored, keyed and decoded) is stated in design §11. Rejected: refusing
+  it over SQL (one API split by source for no saving: a huge `first` gives the same window).
+- **No `more`.** The handle has none, so nothing can ask a page of a list that has nothing behind it. Rejected: a
+  `ListHandle<T>` whose `more` resolves at once (a method that never does anything).
+- **No kept end, both ways.** A whole list always opens whole (an end kept by paged code before it would cut it), and
+  its object keeps no end for it from its declaration (also when it never shows a value: never followed, a failed first
+  read), so a paged successor opens a first page. Rejected: keeping "no end", which a paged successor would open
+  through, showing every row with a page size asked for; forgetting a paged end only once the whole list shows a value
+  (one that never does left that end to the next paged successor).
+- **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
+  the bound is what keeps that cheap.
+
+## Answers go past the window (ERNDL-1477, 2026-12-03; the owner: "i want this fixed with super high priority ... we can modify that as well", and after five review rounds "we can't break such chord basics": cut back to the first answer, design first)
+
+- **The problem:** the window (decision "Flow control: an ack-clocked window", K = 2) held back every `bound` and
+  `state` alike. A page opening a view sends several holds; their bindings filled the window and the third waited a
+  round trip for an `ack`. Measured at 100 ms per round trip (perf-open, 2026-12-03): picking a workspace from the
+  switcher (6 holds, 4 follows) bound at 216, 232 and 317 ms and showed its lists' rows at 335, 421 and 437 ms: two
+  round trips of 451 ms waiting for acks; a cold deep link three of 768 ms.
+- **Taken: a hold's first `bound` goes past the window; everything else is the window as it was.** The first `bound`
+  answers a `hold` the consumer sent: it goes at the end of the turn its object went live for it, with every hold of
+  the origin binding for the first time in that turn, after the origin's waiting state (as a call's answer does),
+  counted and acknowledged like any other message; a relay forwards it after its own waiting state, as a call's answer.
+  Whether a binding is the first is decided where the `hold` arrives. A `hold` that names its follows (`hold.follows`,
+  ERNDL-1242; p4's pages send them from ERNDL-1476 on) gets those members' values in that `bound`. Commits, rebindings
+  and the first values of members followed later keep the window, its folding and its turns unchanged.
+- **A relay's re-hold carries `rebind`** (protocol 5): once a `bound` for a relayed hold was forwarded downstream, even
+  empty, every later upstream `hold` of it (a route admitting it again, the path's next link after a drop) is marked,
+  and the provider binds it as a rebinding under its window: one client `hold`, one answer. The relay decides nothing
+  about any window; it records only that it forwarded a `bound`.
+- **A relay forwards a filtered `bound` or `state` empty** (round 7, Astra): a first `bound` whose downstream hold was
+  released while it travelled left no entry, and the relay acknowledged it at once; behind a relay upstream that `ack`
+  credited that relay's oldest message of the origin, another provider's, which then pushed a third message past its
+  window. As for filtered events, the message is now forwarded with no entry and its sender kept in the FIFO, so the
+  downstream's acks, in order, stay the only credit (no new mechanism). Such an empty first `bound` still spends the
+  hold's answer (round 8, Astra): its provider sent it past the window, so the relay marks every later re-hold
+  `rebind`; else a route that denies and admits the hold again while each answer travels would buy one more answer
+  per cycle, with no ack. Only a `bound` from the link the hold is held on, or on which a denial released it (the
+  path's fence record), answers it (round 9, Astra): one from another link answers an earlier hold of the id,
+  released, and had marked a replacement on another worker answered, whose own first `bound` then skipped the relay's
+  waiting state. No new state: the hold's upstream link and the path's fence record say it.
+- **Invariants** (design §3, each with its tests): order (no answer overtakes the waiting state, at the provider and at
+  each relay), bound (per hop at most two messages past the window per client `hold`: its group's waiting state and
+  `bound`; input checked before any work; no state per member or past the turn), fairness (pushes keep the window and
+  its turns), linear cost (an ack of a relayed `bound` passes once over the pending calls; one answer microtask per
+  turn).
+- **Rejected:** batching first bindings per turn alone (the measured holds bind in different turns: still the stall);
+  a larger K (a number with no reason, more stale state buffered for a slow consumer); every `bound` outside the window
+  (reload rebinding storms and admission flaps without backpressure); a byte window or credit messages (decision "Flow
+  control: an ack-clocked window").
+- **Rejected after five review rounds** (the history is in ERNDL-1477 and its reviews): sending more kinds past the
+  window, each needing a classification made at send time with state across turns or hosts. Fresh starts as answers
+  (round 3 found one a rebinding produced passing K; round 4 a follow before the snapshot losing it; round 5 the
+  remembered follows quadratic on unchecked input); rebindings of one turn grouped by a turn-end flag (round 4: an ack
+  split them; round 5: an older group starved); pacing readmissions at the relay (round 2: it could not know the
+  worker's turns, mistook forwarded for answered, kept a closed link, walked its FIFO on acks). Each was a patch on
+  state the window's scheduler did not know; the cut-back keeps only the one answer the latency needs, with written
+  invariants. What it gives up: rows of a `follow` sent after its hold bound wait under the window, up to a round trip
+  when two messages are unacknowledged (a member the hold names, a list paused on a live object included, comes in its
+  first `bound`, which waits for its first outcome, when its hold binds the live instance at the object's own version:
+  ERNDL-1476's follow sets); a worker's re-holds after an upstream drop bind as before (two at once, the rest at the
+  next slot).
+
+## A hold declares its follow set (ERNDL-1476, 2026-12-03; the owner: no derived follow sets, the holder declares them; after seven review rounds, cut back to the common case)
+
+- **The problem:** a followed member runs and crosses the link only while something follows it, and `watch` on a
+  reference that is not live yet waits for its first values before it follows. A page holding a notebook and watching
+  its list sent `hold`, waited for `bound`, then sent `follow` and waited again: two round trips where one would do
+  (measured at 100 ms per round trip, perf-open, 2026-12-03: a notebook from its row 3 round trips, Back 1-2).
+- **Taken: the hold names the members its holder reads.** `host.hold(Type, params, context, { follow })` and
+  `host.get` (`HoldOptions<C>`, `FollowedName<C>`, or `"all"`); the reference follows them for its life as a lease
+  taken before it is placed, the `hold` names them (`hold.follows`, no wire change) and its object counts them as any
+  followed member. `followMembers(ref, members | "all")` adds names to a held reference later; a name that is no
+  followed member throws `invalid/member`. Rejected: a lease sent as its own `follow` right after the hold (an ordered
+  link may deliver it after the provider answered the hold, so the reference went live without the member); a follow
+  set derived from what a view watched (the holder declares what it reads; nothing guesses); a `keepFollowing` option
+  (a page's held entry owns its holders' follows until it is released).
+- **The first answer waits for them in the common case only:** when the holder binds the object's live instance at the
+  object's own version and fingerprint, the reference is hydrated only once each declared member has its first outcome
+  (a value, a failure, or a member its grant lacks), and over a link the provider's `bound` waits likewise and carries
+  them. The wait observes the members (`FirstOutcomes`, a dependent until their first change) and ends at their first
+  outcome or when their instance detaches, the one point every path retiring an instance goes through. Rejected after
+  seven review rounds: the same wait during a restart's drain, a rollback or through a version mapping, which needed
+  demand counted per (holder version, member) across draining and successor attempts and found new holes each round,
+  several also on main. Those holders bind as without a follow set, their members coming by their own start; that part
+  is ERNDL-1490 (promised members during a drain, a rollback or a version mapping), with round 7's cases as its spec.
+- **Where it holds, said plainly:** over a link a reference with a follow set is never live without its declared
+  members (the consumer waits for each replica's first outcome, also when the provider bound at once). On the object's
+  own host outside the common case the reference is live at once and its declared members read `not_ready` until their
+  start. Rejected: waiting locally there too (it needs the version-mapped sources ERNDL-1490 builds). Page code always
+  holds over a link, so pages see the first rule.
+- **Found on the way, fixed on main's paths:** a hold on a draining instance sends its version's mapping, not the raw
+  member; a `follow`'s indexes are read off the version the hold binds, not the replacement's contract; a pending hold
+  does not resend a failure it told.

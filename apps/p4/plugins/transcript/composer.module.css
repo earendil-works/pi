@@ -1,0 +1,99 @@
+/*
+ * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
+ * plugin: its place in the transcript's column, the hang (`--transcript-composer-hang`, contract.web.ts), the chips,
+ * the suggestions; and the model and thinking pickers in the footer (Ramiz's, from p3's max-roam `chat.module.css`).
+ * The notices above the field are the Notice stand-in's (`stand-ins/stand-ins.module.css`). Elanor's tokens only.
+ */
+
+/*
+ * A container for the quote chip's lead (below). Elanor's panel is one already; ours keeps the rule from depending on
+ * that. Unnamed, as CSS modules would rename a container name.
+ */
+.panel {
+	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
+
+	container-type: inline-size;
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
+	box-sizing: border-box;
+}
+
+.controls {
+	justify-content: flex-end;
+}
+
+/*
+ * A quote chip's lead: "Quote:" in a narrow composer (`.panel`), where "Quoted response:" would take half the chip. The
+ * long lead stays in the accessibility tree, hidden only visually.
+ */
+.quoteLeadShort {
+	display: none;
+}
+
+@container (inline-size < 30rem) {
+	.quoteLead {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.quoteLeadShort {
+		display: inline;
+	}
+}
+
+.tooltip {
+	white-space: pre-wrap;
+}
+
+/* Elanor's item lays out its icon and name; only the icon's size is set here. */
+.suggestion svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+/*
+ * The pickers below the field are as wide as their value. Where the row is too narrow for both (a phone), the model's
+ * name gives way first, cut short, and the thinking level, one short word, keeps its width.
+ */
+.model {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+/* The model's name and its provider in brackets after it; the provider is cut short first. */
+.modelLabel {
+	display: flex;
+	min-inline-size: 0;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.modelName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.modelProvider {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.provider {
+	color: var(--semantic-color-text-secondary);
+}
+
+.thinking {
+	flex: none;
+}

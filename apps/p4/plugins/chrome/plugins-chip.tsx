@@ -1,11 +1,15 @@
-// The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar, not a button (its text is its
-// accessible name), from the owner's `control.plugins`, in the state `chipState` says. A person who isn't an owner
-// never holds the object (the frame's page hold asks only for an owner).
+// The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar (its text is its accessible
+// name), from the owner's `control.plugins`, in the state `chipState` says, inside a link to Super Admin's Plugins tab
+// (`/-/plugins?app=admin.app`, the home form: whatever app home would draw for the reader). The chrome can't import
+// another plugin's files, so it builds the address from the app's id as data. A person who isn't an owner never holds
+// the object (the frame's page hold asks only for an owner).
 
-import { Chip } from "@earendil-works/elanor-react";
+import { Chip, Link } from "@earendil-works/elanor-react";
 import { ControlPlugins, type Reference } from "@earendil-works/p4/v1";
 import {
 	ErrorIcon,
+	followLink,
+	homePath,
 	type LiveRef,
 	useHeld,
 	useLive,
@@ -35,9 +39,13 @@ export function usePluginsChip(): ChipState {
 	return chipState(marks, failures);
 }
 
+/** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
+const PLUGINS_TAB = homePath(["plugins"], "admin.app");
+
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name
- * on both (a status takes its name from its label, not from its text).
+ * on both (a status takes its name from its label, not from its text, and the link around it takes the status's);
+ * a click opens the Plugins tab (a history step).
  */
 export function PluginsChip(props: {
 	readonly state: Exclude<ChipState, { readonly kind: "none" }>;
@@ -53,19 +61,21 @@ export function PluginsChip(props: {
 				: t("pluginsChanged", state.count);
 	const Icon = state.kind === "failed" ? ErrorIcon : WarningIcon;
 	return (
-		<Chip.Root
-			aria-label={text}
-			data-plugins-chip={state.kind}
-			density="compact"
-			role="status"
-			semantic={state.kind === "failed" ? "negative" : "warning"}
-			variant="soft"
-		>
-			<Chip.Icon>
-				<Icon />
-			</Chip.Icon>
-			{narrow ? null : <Chip.Label>{text}</Chip.Label>}
-		</Chip.Root>
+		<Link data-plugins-link="" href={PLUGINS_TAB} onClick={(event) => followLink(event, PLUGINS_TAB)}>
+			<Chip.Root
+				aria-label={text}
+				data-plugins-chip={state.kind}
+				density="compact"
+				role="status"
+				semantic={state.kind === "failed" ? "negative" : "warning"}
+				variant="soft"
+			>
+				<Chip.Icon>
+					<Icon />
+				</Chip.Icon>
+				{narrow ? null : <Chip.Label>{text}</Chip.Label>}
+			</Chip.Root>
+		</Link>
 	);
 }
 

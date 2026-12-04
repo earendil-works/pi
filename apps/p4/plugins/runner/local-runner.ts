@@ -8,7 +8,15 @@
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { type Address, ChordError, type Context, invalid, reportError, Session } from "@earendil-works/p4/v1";
+import {
+	type Address,
+	awaitWithContext,
+	ChordError,
+	type Context,
+	invalid,
+	reportError,
+	Session,
+} from "@earendil-works/p4/v1";
 import {
 	clearStaleLock,
 	type PluginScript,
@@ -93,25 +101,41 @@ export class LocalRunner implements WorkerRunner {
 		this.#runtime().sessions.retry(Session({ id }));
 	}
 
-	async remove(id: string): Promise<void> {
+	async remove(id: string, context: Context): Promise<void> {
 		// A trust boundary: the id comes from a plugin's server code, and the directory made of it is deleted. Checked
 		// before anything stops or touches the file system: one directory below `workers/`, never `workers/` itself.
 		const dir = this.#dirOf(id);
 		if (!SESSION_ID.test(id) || dirname(resolve(dir)) !== resolve(this.#workers())) {
 			throw invalid("args", `runner: ${JSON.stringify(id)} is no session id`);
 		}
-		await this.stop(id);
-		// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
-		const queue = this.#queueOf(id);
-		await this.#enqueue(queue, async () => {
-			await queue.worker?.stop();
-			await rm(dir, { recursive: true, force: true });
-		});
+		context.abortSignal?.throwIfAborted();
+		// The caller waits until its context aborts; the stop goes on without it (a worker of a session gone exits
+		// either way), and nothing is deleted after the abort: a deletion begun before it finishes, and the call resolves
+		// (it did what was asked).
+		let begun = false;
+		const removal = (async () => {
+			await this.stop(id);
+			// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
+			const queue = this.#queueOf(id);
+			await this.#enqueue(queue, async () => {
+				await queue.worker?.stop();
+				context.abortSignal?.throwIfAborted();
+				begun = true;
+				await rm(dir, { recursive: true, force: true });
+			});
+		})();
+		try {
+			await awaitWithContext(removal, context);
+		} catch (error) {
+			if (!begun || context.abortSignal?.aborted !== true) throw error;
+			await removal;
+		}
 	}
 
-	async stored(): Promise<readonly string[]> {
+	async stored(context: Context): Promise<readonly string[]> {
 		try {
-			const entries = await readdir(this.#workers(), { withFileTypes: true });
+			// The caller waits for the read until its context aborts (a busy disk keeps nobody waiting past it).
+			const entries = await awaitWithContext(readdir(this.#workers(), { withFileTypes: true }), context);
 			// Only what a session's workers made: a name no session has is nobody's to delete.
 			return entries
 				.filter((entry) => entry.isDirectory() && SESSION_ID.test(entry.name))

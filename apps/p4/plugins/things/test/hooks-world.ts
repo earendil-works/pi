@@ -1,25 +1,19 @@
 // The page hooks' browser tests' world (`thing-page.test.ts`, `names.test.ts`, `texts.test.ts`, `contract.web.test.ts`,
 // `test/web.test.ts`, the notes rows in `plugins/notes/test/notes-view.test.ts`): a test server with the hooks probe
-// (`test/plugins/hooks-probe/`) and the things fixtures (`Locate` for `ThingPart`), the chrome left out; a workspace
-// Team right below Pi with the page's person, Anna, put in, and Secret beside it, which she is not in. It records every
-// frame the page's links send, from the first document on, with `page-world.ts`'s recorder, whose gate holds back the
-// frames from the first one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading
-// on the page for as long as the test needs, with no timing of its own. With `scheduleLongTimers` the page's long
+// (`test/plugins/hooks-probe/`), the chrome left out; a workspace Team right below Pi with the page's person, Anna, put
+// in, and Secret beside it, which she is not in; the things the cases make there are the real store's, which the
+// World serves (`Locate` for `ThingPart`: where Anna sees a thing, its kind). It records every frame the page's links
+// send, from the first document on, with `page-world.ts`'s recorder, whose gate holds back the frames from the first
+// one naming a text until the test lets them go (`gate`, `release`): a hold so held stays loading on the page for as
+// long as the test needs, with no timing of its own. With `scheduleLongTimers` the page's long
 // timers (10 s and more: a lingering reference's release) wait for the test to fire them. The hooks are logic, so the
 // world runs at one look (DESKTOP, light) unless a case names another (testing.md, "Every case").
 
 import assert from "node:assert/strict";
-import {
-	type Context,
-	BACKGROUND_CONTEXT as context,
-	type LocateAnswer,
-	type Reference,
-	type Source,
-} from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
 import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
-import { Fixtures } from "../../../test/plugins/things-fixtures/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import {
@@ -32,7 +26,6 @@ import {
 	type SentHold,
 	sentFrames,
 	sentHolds,
-	thingRow,
 } from "./page-world.ts";
 
 /** Who writes the world's rows. */
@@ -55,8 +48,6 @@ export type HooksWorld = {
 	bell(options?: { readonly workspace?: string; readonly ticks?: readonly string[] }): Promise<string>;
 	/** Gives (or with `gives` false withholds) Anna tick `tick` on `thing` in Team. */
 	tick(thing: string, tick: string, gives?: boolean): Promise<void>;
-	/** What `Locate` answers Anna for `thing` in `workspace`: a let-in row of kind `kind` (by default the bell). */
-	locate(workspace: string, thing: string, kind?: string): Promise<void>;
 	/** Opens the probe `probe` with its params. */
 	probe(probe: string, params?: Readonly<Record<string, string>>): Promise<void>;
 	/** Waits until `selector` matches. */
@@ -130,8 +121,8 @@ export async function hooksWorld(
 	let secret = "";
 	const page = await openPage(
 		{
-			plugins: ["test/plugins/hooks-probe", "test/plugins/things-fixtures", ...(options.plugins ?? [])],
-			leaveOut: ["chrome", ...(options.leaveOut ?? [])],
+			plugins: ["test/plugins/hooks-probe", ...(options.plugins ?? [])],
+			leaveOut: ["chrome", "home", ...(options.leaveOut ?? [])],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>
@@ -180,21 +171,6 @@ export async function hooksWorld(
 			for (const name of ticks) await tick(thing, name);
 			return thing;
 		},
-		locate: (workspace, thing, kind = BellKind.name) => {
-			const params = { workspace, thing, person: "", group: "", under: "" };
-			const answer: LocateAnswer = {
-				kind: "ready",
-				placement: "here",
-				path: [],
-				row: thingRow(thing, "Bell", { kind }),
-			};
-			return page.server.host.root(async (ctx) => {
-				await (await ctx.get(Fixtures, {})).locate(
-					{ list: "things.locate", params, caller: `person:${anna}`, answer },
-					ctx,
-				);
-			}, context);
-		},
 		probe: (probe, params = {}) => page.open(`/w/${team}?${new URLSearchParams({ probe, ...params }).toString()}`),
 		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
 		gone: (selector) => value(`document.querySelector(${JSON.stringify(selector)}) === null`),
@@ -232,10 +208,11 @@ export async function hooksWorld(
 }
 
 /**
- * What the page runs before its own scripts with `scheduleLongTimers`: `setTimeout` of 10 s and more keeps the timer in
- * `window.longTimers` (cleared by `clearTimeout`, run by `fireLongTimer(id)`), shorter ones run as ever.
+ * What the page runs before its own scripts with `scheduleLongTimers` (or a page test's own
+ * `Page.addScriptToEvaluateOnNewDocument`): `setTimeout` of 10 s and more keeps the timer in `window.longTimers`
+ * (cleared by `clearTimeout`, run by `fireLongTimer(id)`), shorter ones run as ever.
  */
-const LONG_TIMERS = `window.longTimers = [];
+export const LONG_TIMERS = `window.longTimers = [];
 const realSet = window.setTimeout.bind(window);
 const realClear = window.clearTimeout.bind(window);
 let nextTimer = 1e9;

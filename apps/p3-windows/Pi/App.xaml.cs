@@ -1,6 +1,6 @@
-// The application: one window showing the Pi (PiWindow.xaml.cs). A failure nobody handles ends the app (`End`, Run.cs):
-// its one line goes to `crash.log` in the app's data folder first, so a crash leaves a trace; one WinUI raises as
-// unhandled is logged the same way before WinUI ends the app.
+// The application: one window showing the Pi (PiWindow.xaml.cs). A failure nobody handles ends the app (`End`,
+// Unawaited in Pi.Core): its one line goes to `crash.log` in the app's data folder first, so a crash leaves a trace;
+// one WinUI raises as unhandled is logged the same way before WinUI ends the app.
 using Microsoft.UI.Xaml;
 using Pi.Core;
 
@@ -50,17 +50,14 @@ public partial class App : Application
 	}
 
 	/// <summary>
-	/// Appends one line on <paramref name="error"/> to the crash log: when, its type, its HRESULT and where it was
-	/// thrown; not its message, which may quote an address the app loaded (an owner link signs a browser in), unless it
-	/// is one of the app's own reasons (AppEndException).
+	/// Appends <paramref name="error"/>'s line to the crash log (CrashLine in Pi.Core: never its message, which may
+	/// quote an owner link).
 	/// </summary>
 	static void Log(Exception error)
 	{
 		var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), DataName);
 		Directory.CreateDirectory(folder);
-		// The app's own reasons in words (AppEndException); anything else by where it was thrown.
-		string where = error is AppEndException ? error.Message : error.StackTrace?.Split('\n')[0].Trim() ?? "no stack";
-		var line = $"{DateTimeOffset.Now:O} {error.GetType().FullName} 0x{error.HResult:X8} {where}";
-		File.AppendAllText(Path.Combine(folder, "crash.log"), line + Environment.NewLine);
+		File.AppendAllText(
+			Path.Combine(folder, "crash.log"), CrashLine.Of(error, DateTimeOffset.Now) + Environment.NewLine);
 	}
 }

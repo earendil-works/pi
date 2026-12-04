@@ -5,7 +5,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect } from "vitest";
+import { pendingWait } from "../../pending.ts";
 import { testApp } from "../app/support.ts";
 
 /** The fixture's terminal entry and the launcher driver. */
@@ -86,6 +86,10 @@ export class Launched {
 			this.output += chunk.toString();
 		});
 		this.exited = new Promise((resolve) => this.child.on("exit", (code) => resolve(code)));
+		// Keys typed after it ended (a case whose launcher ended early) show in its output; they crash nothing.
+		this.child.stdin!.on("error", (error) => {
+			this.output += `\n[keys not sent: ${error.message}]\n`;
+		});
 	}
 
 	/** Sends `keys` to the launcher's terminal. */
@@ -99,15 +103,21 @@ export class Launched {
 		this.type(key);
 	}
 
-	/** Waits until the output from offset `from` on matches `pattern` (20 s at most); the match. */
+	/**
+	 * Waits until the output from offset `from` on matches `pattern`; the match. No deadline of its own: the case's
+	 * timeout is the hang guard, and names this wait with its pattern.
+	 */
 	async waitFor(pattern: RegExp, from = 0): Promise<RegExpMatchArray> {
-		for (let index = 0; index < 400; index++) {
-			const found = this.output.slice(from).match(pattern);
-			if (found !== null) return found;
-			await new Promise((resolve) => setTimeout(resolve, 50));
+		const done = pendingWait(() => `waitFor ${pattern}`);
+		try {
+			for (;;) {
+				const found = this.output.slice(from).match(pattern);
+				if (found !== null) return found;
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+		} finally {
+			done();
 		}
-		expect(this.output.slice(from)).toMatch(pattern);
-		throw new Error("unreachable");
 	}
 
 	kill(): void {

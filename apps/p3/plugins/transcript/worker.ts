@@ -2,11 +2,14 @@
 // One local object per conversation follows Durable's view once (`self.follow` of `observeConversation`), however many
 // people read it, across the harnesses the session's worker opens (a reload of the harness plugin replaces it); each
 // holder's `Transcript` reads that one. Read gives the view and older entries, Send the send
-// (through the harness's `submit`, the one way to start work), Stop the stop: the caller's ticks on the session.
+// (through the harness's `submit`, the one way to start work, with the caller as the input's author), Stop the stop:
+// the caller's ticks on the session.
 
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
+	callerKey,
+	callerOf,
 	defineFacet,
 	type FollowObserver,
 	followSession,
@@ -55,9 +58,13 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		Transcript,
-		(_params, _principal, _admitted, self) => {
+		(_params, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const facts = self.get(SessionFacts, {});
+			// Who sends through this object: its admitted caller, never what the page says.
+			const author = callerOf(principal);
+			// A request id is the caller's own: two writers who pick the same id both send.
+			const requests = `transcript:${callerKey(principal)}:`;
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it, as long as
 			// its caller's context lets it, without following the conversation (Astra, round 2: Send alone holds no reader).
 			const open = async (ctx: Context): Promise<OpenHarness> => {
@@ -73,10 +80,8 @@ export default defineFacet((host) => {
 					query: { minEntryId?: number; maxEntryId?: number; order?: string; limit: number },
 					ctx: Context,
 				) => entriesOf(await open(ctx), query, ctx),
-				// The admission carries no identity, so the request id is scoped by itself alone: two writers who pick the
-				// same id send once. Clients choose random ids.
 				send: async ({ text, requestId }, ctx) => {
-					await (await open(ctx)).submit(undefined, { text, requestId: `transcript:${requestId}` }, ctx);
+					await (await open(ctx)).submit(undefined, { text, requestId: `${requests}${requestId}`, author }, ctx);
 					return null;
 				},
 				stop: async (ctx) => {

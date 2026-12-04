@@ -180,7 +180,7 @@ server implements `page`, and a new `worker.ts` holds the part and its tools.
 
 ### `contract.ts`: a page read, and Write for the agents
 
-**Why a second read.** `list` is followed live while a view watches it, which suits a page. A tool wants one page now,
+**Why a second read.** `list` is followed live while a view follows it, which suits a page. A tool wants one page now,
 not followed, and a cursor to the next. Add `NotesPage` below `Note`, and change `NotesKind`:
 
 ```ts
@@ -194,7 +194,7 @@ export type NotesPage = Static<typeof NotesPage>;
 /** A notebook: a list of notes, newest first. Write adds notes. */
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   state: {
     list: listOf(Note),
   },

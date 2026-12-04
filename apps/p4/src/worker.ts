@@ -3,15 +3,15 @@
 // previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
 // host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
 // loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
-// (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit), `shutdown`, a
-// disconnect or a signal: it closes its host, then its store (which settles the queued commits), and exits 0, non-zero
-// when a close failed or did not finish in 3 s. Control messages travel beside the link's frames on the same IPC
-// channel (`api/v1/control.ts`).
+// (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
+// `WorkerRuntime.end`'s step (an ending worker takes no reload), `shutdown`, a disconnect or a signal: it closes its
+// host, then its store (which settles the queued commits), and exits 0, non-zero when a close failed or did not finish
+// in 3 s. Control messages travel beside the link's frames on the same IPC channel (`api/v1/control.ts`).
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";
 import { createHost, defineFacet, type Facet, type IpcPort, ipcLink } from "@earendil-works/chord";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
 import * as v1 from "@earendil-works/p4/v1";
@@ -109,7 +109,8 @@ function runWorker(): void {
 	};
 	// The runner sends a reload only once the previous one was answered, and the plugin runtime queues a host's reloads.
 	const reload = async (scripts: readonly PluginScript[]): Promise<void> => {
-		if (started === undefined || stopping) return;
+		// An ending worker takes no reload: its session's next worker runs the new code.
+		if (started === undefined || stopping || started.ending) return;
 		try {
 			const report = await runtime.reload(started.host, scripts, context);
 			void sent({ kind: "reloaded", report: crossedReport(report), runs: runtime.runs(started.host) });
@@ -158,6 +159,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
+	const ending = workerEnding(message.session, close);
 	return {
 		session: message.session,
 		host,
@@ -167,6 +169,46 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		images,
 		codemode: { worker: CODEMODE_WORKER },
 		close,
+		end: ending.end,
+		atEnd: ending.atEnd,
+		get ending() {
+			return ending.ending;
+		},
+	};
+}
+
+/**
+ * Session `session`'s worker's ending (`WorkerRuntime.end`, `atEnd` and `ending`) for a worker that stops by `close`:
+ * the latch, the registered steps under the process's own context (no plugin reload or object's end cancels what the
+ * end owes), each once, then the stop.
+ */
+export function workerEnding(session: string, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
+	/** The registered steps, each registration its own entry (one step registered twice is two). */
+	const steps = new Set<{ readonly step: (context: Context) => Promise<void> }>();
+	let ending = false;
+	return {
+		end: () => {
+			if (ending) return;
+			ending = true;
+			// An async call: a step that throws at once counts as one that rejects.
+			const runs = [...steps].map(async ({ step }) => step(context));
+			steps.clear();
+			void Promise.allSettled(runs).then((settled) => {
+				for (const each of settled) {
+					if (each.status === "rejected")
+						reportError(`p4 worker ${session}: its end failed`, each.reason, context);
+				}
+				close();
+			});
+		},
+		atEnd: (step) => {
+			const registration = { step };
+			if (!ending) steps.add(registration);
+			return () => void steps.delete(registration);
+		},
+		get ending() {
+			return ending;
+		},
 	};
 }
 

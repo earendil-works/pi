@@ -76,7 +76,7 @@ export class Browser {
 			],
 			{ stdio: "ignore" },
 		);
-		await poll(() => existsSync(join(profile, "DevToolsActivePort")), 20_000, "Chromium debugging port");
+		await poll(() => existsSync(join(profile, "DevToolsActivePort")), "Chromium debugging port");
 		const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0];
 		const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
 			type: string;
@@ -140,7 +140,7 @@ export class Browser {
 		return response.result.value;
 	}
 	wait(expression: string): Promise<void> {
-		return poll(() => this.evaluate<boolean>(`Boolean(${expression})`), 30_000, expression);
+		return poll(() => this.evaluate<boolean>(`Boolean(${expression})`), expression);
 	}
 	/** Gives this profile the local owner's session cookie, as the owner's sign-in link would. */
 	async signIn(owner: { readonly port: number; readonly cookie: string }): Promise<void> {
@@ -164,7 +164,7 @@ export class Browser {
 	async open(url: string): Promise<void> {
 		const result = (await this.call("Page.navigate", { url })) as { loaderId?: string; errorText?: string };
 		if (result.errorText) throw new Error(result.errorText);
-		if (result.loaderId) await poll(() => this.loaded.has(result.loaderId!), 30_000, "new document loaded");
+		if (result.loaderId) await poll(() => this.loaded.has(result.loaderId!), "new document loaded");
 	}
 	/**
 	 * Runs a browser-only component fixture (`test/fixtures/<name>`) in the open page, compiled like the web bundle
@@ -202,13 +202,13 @@ export class Browser {
 	async close(): Promise<void> {
 		await this.call("Browser.close").catch(() => {});
 		this.socket.close();
-		// Browser.close acknowledges before Chromium (or its Docker wrapper) finishes flushing the profile.
-		const exited = () => this.process.exitCode !== null || this.process.signalCode !== null;
-		try {
-			await poll(exited, 5000, "Chromium shutdown");
-		} catch {
-			this.process.kill("SIGTERM");
-			await poll(exited, 5000, "Chromium termination");
+		// Browser.close acknowledges before Chromium (or its Docker wrapper) finishes flushing the profile: its exit, or
+		// SIGTERM after 5 s of grace (a policy of the close, not a wait of the test).
+		if (this.process.exitCode === null && this.process.signalCode === null) {
+			const exited = new Promise((resolve) => this.process.once("exit", resolve));
+			const grace = setTimeout(() => this.process.kill("SIGTERM"), 5000);
+			await exited;
+			clearTimeout(grace);
 		}
 		rmSync(this.profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 	}

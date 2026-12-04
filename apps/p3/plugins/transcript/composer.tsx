@@ -1,9 +1,10 @@
 // The composer (`Composer` of contract.web.tsx) on Elanor's Composer (Max's Composer spec): words and chips (mentions,
-// long pastes) in one field. Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only the
-// send button sends. While the agent works and the field is empty, Stop replaces Send, and Escape stops. The draft is
-// per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once,
-// so one can go on writing; a refused one comes back before what was written since, with the reason above the field
-// (also for a send started elsewhere: `sending`).
+// long pastes, quoted answers) in one field; the placing view quotes into it through its handle (`ComposerHandle`).
+// Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only the send button sends. While
+// the agent works and the field is empty, Stop replaces Send, and Escape stops. The draft is per person and draft key
+// (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once, so one can go on writing;
+// a refused one comes back before what was written since, with the reason above the field (also for a send started
+// elsewhere: `sending`).
 
 import {
 	announce,
@@ -20,6 +21,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -33,11 +35,13 @@ import {
 	type Message,
 	type MessageChip,
 	pastedValue,
+	quotedValue,
 	renderChip,
+	spokenLabel,
 	toText,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
-import type { ComposerProps } from "./contract.web.tsx";
+import { type ComposerProps, REFUSED_WITH_NOTICE } from "./contract.web.tsx";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { MessageSuggestions } from "./suggestions.tsx";
@@ -84,7 +88,12 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 			actions.current?.clearHistory();
 			store.sent();
 			const { props, errorText } = latest.current;
-			void props.send(text, BACKGROUND_CONTEXT).catch((error: unknown) => store.refused(message, errorText(error)));
+			props.notice?.onClose();
+			void props
+				.send(text, BACKGROUND_CONTEXT)
+				.catch((error: unknown) =>
+					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error)),
+				);
 		},
 		[store, touch],
 	);
@@ -93,11 +102,28 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 		if (sending === undefined || !store.take(sending.sent)) return;
 		void sending.sent.catch((error: unknown) => store.refused([sending.text], latest.current.errorText(error)));
 	}, [sending, store]);
+	// Not on a touch screen: the focus would raise the keyboard unasked.
+	const focusText = useCallback(() => {
+		if (!touch) actions.current?.focus({ at: "caret" });
+	}, [touch]);
+	useImperativeHandle(
+		props.ref,
+		() => ({
+			quote: (quote) => {
+				const composer = actions.current;
+				if (composer === null) return;
+				const value = quotedValue(quote, composer.getValue());
+				if (value.length > 0) composer.insert(value, { startLine: true });
+				// Not `focusText`: focus on a touch screen too, as the person asked to reply (spec, "Focus and keyboard").
+				composer.focus({ at: "caret" });
+			},
+		}),
+		[],
+	);
 	const onClose = useCallback(() => {
 		store.dismiss();
-		// Not on a touch screen: the focus would raise the keyboard unasked.
-		if (!touch) actions.current?.focus({ at: "caret" });
-	}, [store, touch]);
+		focusText();
+	}, [store, focusText]);
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
@@ -109,7 +135,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 		),
 		[t, stoppable, stop],
 	);
-	const { footer, workspace } = props;
+	const { footer, workspace, notice } = props;
 	const suggestions = useMemo(() => <MessageSuggestions workspace={workspace} />, [workspace]);
 	const content = useMemo(
 		() => (
@@ -126,6 +152,18 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 					}}
 				>
 					<Composer.Header>
+						{notice === undefined ? null : (
+							<Notice
+								notice={{
+									kind: "event",
+									text: notice.text,
+									onClose: () => {
+										notice.onClose();
+										focusText();
+									},
+								}}
+							/>
+						)}
 						<DraftNotices onClose={onClose} store={store} />
 					</Composer.Header>
 					{field}
@@ -134,7 +172,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 				{suggestions}
 			</>
 		),
-		[field, footer, suggestions, store, stop, onClose],
+		[field, footer, notice, suggestions, store, stop, onClose, focusText],
 	);
 	return (
 		<DraftRoot actions={actions} draft={props.draft} onSubmit={onSubmit} store={store} touch={touch}>
@@ -156,6 +194,16 @@ const DraftRoot = memo(function DraftRoot(props: {
 	const { t } = useMessages(messages);
 	const { store, actions } = props;
 	const value = useSyncExternalStore(store.subscribe, () => store.read().value);
+	const describe = (chip: MessageChip): string => {
+		switch (chip.kind) {
+			case "mention":
+				return t(chip.party);
+			case "paste":
+				return t("pastedText");
+			case "quote":
+				return t("quotedResponse");
+		}
+	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
 	useEffect(() => {
 		// Not on a touch screen: the focus would raise the keyboard unasked.
@@ -166,7 +214,9 @@ const DraftRoot = memo(function DraftRoot(props: {
 			actionsRef={actions}
 			chipDeletion={chipDeletion}
 			chipSelectable={chipSelectable}
-			getChipDescription={(chip) => (chip.kind === "mention" ? t(chip.party) : t("pastedText"))}
+			getChipDescription={describe}
+			getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
+			getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
 			getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
 			historyKey={props.draft}
 			onSubmit={props.onSubmit}

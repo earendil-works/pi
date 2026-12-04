@@ -1,0 +1,107 @@
+// The model picker's page for its browser tests (test code): a global app with pickers in each state, on fixed rows:
+// one to choose with (its choice shown beside it), one read-only, one loading, one with no models, one whose value is
+// not offered, one with a value and no models at all, one whose only provider offers no model. It is the only global
+// app the tests load (they leave Super Admin out), so home draws it. With `localStorage`'s `providers-picker.hooks` set
+// (`{ workspace, session }`) it shows instead what the hooks answer: `useNewSessionModels` of the workspace from two
+// components, and `useSessionModels` of the session.
+
+import { defineFacet, defineMessages, type ModelChoice, Translations } from "@earendil-works/p4/v1";
+import { appView, FolderIcon, ModelPicker, useNewSessionModels, useSessionModels } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+
+const messages = defineMessages("providers-picker", { en: { home: "Picker" } });
+
+/** Two model providers' rows, nearest last: Anthropic's two models (one reasoning), then the nearer OpenAI's one. */
+const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const ROWS = [
+	{
+		id: "a",
+		providerName: "Anthropic",
+		models: [
+			{ id: "haiku", name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
+			{ id: "sonnet", name: "Claude Sonnet", reasoning: true, contextWindow: 1_000_000, cost: COST },
+		],
+	},
+	{
+		id: "b",
+		providerName: "OpenAI",
+		models: [{ id: "gpt", name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
+	},
+];
+
+export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+	appView(self, { app: "providers-picker.home", title: messages.message("home"), Icon: FolderIcon, View: Pickers });
+});
+
+/** Where the test names what the hooks are asked for. */
+const HOOKS = "providers-picker.hooks";
+
+/** The pickers, or the hooks' answers when the test asks for them. */
+function Pickers() {
+	// The test sets what the hooks are asked for before it opens the page (home's address names only its app).
+	const asked = localStorage.getItem(HOOKS);
+	if (asked !== null) {
+		const { workspace, session } = JSON.parse(asked) as { workspace: string; session: string };
+		return <Hooks session={session} workspace={workspace} />;
+	}
+	return <Choosing />;
+}
+
+/** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's. */
+function Hooks({ workspace, session }: { readonly workspace: string; readonly session: string | undefined }) {
+	return (
+		<div>
+			<NewRows id="one" workspace={workspace} />
+			<NewRows id="two" workspace={workspace} />
+			<SessionRows session={session} />
+		</div>
+	);
+}
+
+/** `useNewSessionModels(workspace)` as JSON (`undefined` while loading or denied). */
+function NewRows({ id, workspace }: { readonly id: string; readonly workspace: string }) {
+	const rows = useNewSessionModels(workspace);
+	return (
+		<pre data-rows={id}>
+			{rows === undefined ? "undefined" : JSON.stringify(rows.map(({ models }) => models.map((model) => model.id)))}
+		</pre>
+	);
+}
+
+/** `useSessionModels(session)` as JSON. */
+function SessionRows({ session }: { readonly session: string | undefined }) {
+	const rows = useSessionModels(session);
+	return <pre data-rows="session">{rows === undefined ? "undefined" : JSON.stringify(rows)}</pre>;
+}
+
+/** The pickers in each state. */
+function Choosing() {
+	const [value, setValue] = useState<ModelChoice | null>(null);
+	return (
+		<div>
+			<div data-picker="main">
+				<ModelPicker models={ROWS} onChange={setValue} value={value} />
+				<output data-choice="">{value === null ? "" : `${value.provider}/${value.model}/${value.thinking}`}</output>
+			</div>
+			<div data-picker="read">
+				<ModelPicker models={ROWS} value={{ provider: "a", model: "sonnet", thinking: "high" }} />
+			</div>
+			<div data-picker="loading">
+				<ModelPicker models={undefined} onChange={setValue} value={null} />
+			</div>
+			<div data-picker="none">
+				<ModelPicker models={[]} onChange={setValue} value={null} />
+			</div>
+			<div data-picker="gone">
+				<ModelPicker models={ROWS} value={{ provider: "x", model: "gone", thinking: "off" }} />
+			</div>
+			<div data-picker="empty-account">
+				<ModelPicker models={[{ ...ROWS[0]!, models: [] }]} onChange={setValue} value={null} />
+			</div>
+			<div data-picker="gone-none">
+				<ModelPicker models={[]} onChange={setValue} value={{ provider: "x", model: "gone", thinking: "off" }} />
+			</div>
+		</div>
+	);
+}

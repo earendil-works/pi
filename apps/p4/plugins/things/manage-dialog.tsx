@@ -1,6 +1,6 @@
 // `ManageDialog` (target §18): What is here, or one thing's Share dialog (its Who may table), in a sheet: Elanor's
 // modal on a wide viewport, a full-screen drawer on a phone; Back closes it first. A target opened from inside it (a
-// row's name) goes to the host the dialog was opened in; its navigation leaves the sheet's entry first, so the history
+// row's name) goes to the host the dialog was opened in; its navigation takes the open sheets' entry, so the history
 // ends on the target with no sheet entry under it.
 
 import { ShareAndTicks, SheetFrame, useMessages, WhatIsHere } from "@earendil-works/p4/v1/web";

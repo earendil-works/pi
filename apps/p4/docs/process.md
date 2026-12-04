@@ -3,8 +3,8 @@
 A package is one part of p4 with one owner (a person) and one Linear issue. The owner's agent builds it. This guide is
 the path from the issue to the nightly.
 
-**The rework items differ.** The items that build p4's foundation (the children of
-[ERNDL-1140 p4: the target API built clean](https://linear.app/earendil/issue/ERNDL-1140)) follow the rework's rules,
+**The rework items differ.** The items that build p4's foundation (the items under
+[ERNDL-702 Area: Services](https://linear.app/earendil/issue/ERNDL-702) labelled `p4`) follow the rework's rules,
 kept by the main session that runs them (`/home/badlogic/AGENTS.md` on the build machine), where they differ from the
 steps below: the plan is the issue's description, rewritten as it changes (not a comment); review findings and reports
 live in files the description links; each range is reviewed by two reviewers (Opus, Astra), round after round until both are clean with every

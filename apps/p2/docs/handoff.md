@@ -155,8 +155,9 @@ From `AGENTS.md` and this project's history:
 
 1. **The phone's daemon binary:** p2's file index uses the pi-env daemon's `listFiles` when the packaged daemon has
    it, else the old git/walk index. slayer has a fresh build in `packages/env/bin/pi-env-linux-x64` (static musl;
-   built with `RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo build --release --locked --target
-   x86_64-unknown-linux-musl` in `packages/env/daemon`). On the phone: `cargo build --release --locked` there and copy
+   built with `CC_x86_64_unknown_linux_musl=musl-gcc RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo
+   build --release --locked --target x86_64-unknown-linux-musl` in `packages/env/daemon`; AWS-LC's C needs musl's
+   compiler, `musl-tools`). On the phone: `cargo build --release --locked` there and copy
    it to `packages/env/bin/pi-env-android-arm64/pi-env`. The next pi-env release ships all targets through CI.
 2. **TUI:** launcher images, a filtered terminal relay, a "trust like SSH" mode, web tool cards
    (`docs/p2-tui-port.md` §10). Fork from subagent conversations; fork/clone, shell and templates have no web UI yet

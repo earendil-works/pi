@@ -3,7 +3,7 @@
 // worker facet failed to build (Astra, round 4).
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -40,7 +40,6 @@ describe("the kinds' test server", () => {
 					return n.count("chord.query.runs") - before;
 				},
 				(runs) => runs > 0,
-				5000,
 			);
 		} finally {
 			await n.close();
@@ -48,7 +47,11 @@ describe("the kinds' test server", () => {
 	});
 
 	it("closes every worker facet it built and the host, also when one failed to build", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p3-kind-server-"));
+		// The plugin in a directory of its own: discovery reads the plugin's siblings too, and directly under the shared
+		// temporary directory those were other runs' copies of this plugin, of the same name (ERNDL-1412).
+		const temporary = await mkdtemp(join(tmpdir(), "p3-kind-server-"));
+		const root = join(temporary, "notes");
+		await mkdir(root);
 		try {
 			await writeFile(
 				join(root, "package.json"),
@@ -70,7 +73,7 @@ describe("the kinds' test server", () => {
 				"the built worker facet is closed",
 			);
 		} finally {
-			await rm(root, { recursive: true, force: true });
+			await rm(temporary, { recursive: true, force: true });
 		}
 	});
 });

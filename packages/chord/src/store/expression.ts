@@ -446,6 +446,19 @@ export function columnsOf(node: WhereNode): string[] {
 	return [(Object.values(node)[0] as readonly [string, unknown])[0]];
 }
 
+/**
+ * The values a condition binds in its lists: every `inArray`'s, an `exists`' inner condition included. A paged read
+ * binds them on every page (`rowsPage`).
+ */
+export function listedValues(node: WhereNode): number {
+	if ("and" in node) return node.and.reduce((sum, each) => sum + listedValues(each), 0);
+	if ("or" in node) return node.or.reduce((sum, each) => sum + listedValues(each), 0);
+	if ("not" in node) return listedValues(node.not);
+	if ("inArray" in node) return node.inArray[1].length;
+	if ("exists" in node) return node.exists[2] === null ? 0 : listedValues(node.exists[2]);
+	return 0;
+}
+
 /** The `exists` a condition tests on its own side (not the ones nested inside them). */
 export function existsIn(node: WhereNode): ExistsNode[] {
 	if ("and" in node) return node.and.flatMap(existsIn);

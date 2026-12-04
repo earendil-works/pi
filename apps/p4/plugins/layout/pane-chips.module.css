@@ -1,4 +1,4 @@
-/* The pane layout below 48rem of its width: Elanor's chips in a row that scrolls sideways, the shown pane's header
+/* The pane layout below 48rem of the viewport: Elanor's chips in a row that scrolls sideways, the shown pane's header
    under them, the shown pane filling the rest. Every element of a pane scrolls up and down and zooms, and leaves the
    sideways swipe to the layout; an element that takes its touches itself sets another touch action. */
 .form {
@@ -24,7 +24,9 @@
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 }
 
+/* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */
 .body {
+	container-type: inline-size;
 	flex: 1 1 auto;
 	min-block-size: 0;
 	overflow: auto;

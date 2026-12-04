@@ -4,6 +4,7 @@ import {
 	defineProvider,
 	mergeCompat,
 	mergeThinking,
+	modelsDevClassifiers,
 	modelsDevModels,
 	type ProviderContext,
 } from "../define.ts";
@@ -171,27 +172,24 @@ export function finalizeOpencodeModel(model: ChatModel): void {
 	enableOpenAiMidConvoSystemMessages(model, { proxy: true });
 }
 
-// OpenCode Zen serves Jev through its TypeSafe-compatible System One endpoint.
-// Neither its /inference/openai/v1/models listing nor models.dev carries metadata for it.
-// https://opencode.ai/docs/zen
-function jev(id: string, name: string, input: number): ClassifierModel<"typesafe-system-one"> {
-	return {
-		type: "classifier",
-		id,
-		name,
+/**
+ * OpenCode Zen and Go decision models, on their TypeSafe-compatible System One endpoints.
+ * https://opencode.ai/docs/zen, https://opencode.ai/docs/go/#decision-models
+ */
+export function opencodeClassifiers(ctx: ProviderContext): ClassifierModel<"typesafe-system-one">[] {
+	return modelsDevClassifiers(ctx, ctx.providerId, {
 		api: "typesafe-system-one",
-		provider: "opencode",
-		baseUrl: "https://opencode.ai/inference/systemone/v1",
-		input: ["text"],
-		cost: { input, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 32000,
-	};
+		protocol: "systemone",
+		// Images go into the state as data URL parts, without TypeSafe's opt-in header. models.dev lists
+		// `media_input: "state"` for some models; Jev takes it too (checked 2026-12-03).
+		compat: { imageInput: "state-image-urls", sendImageOptInHeader: false },
+	});
 }
 
 export default defineProvider({
 	id: "opencode",
 	models: opencodeModels,
-	classifiers: () => [jev("jev-1.13", "Jev 1.13", 0.042), jev("jev-1.13-free", "Jev 1.13 Free", 0)],
+	classifiers: opencodeClassifiers,
 	compat: { "openai-completions": OPENCODE_COMPLETIONS_COMPAT },
 	finalize: (model) => {
 		finalizeOpencodeModel(model);

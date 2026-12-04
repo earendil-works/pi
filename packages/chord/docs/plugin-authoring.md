@@ -163,6 +163,11 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
   remote object per screen, with the screen's own id in its params (a fresh id is a fresh list). Never chain
   `liveQuery` calls or page methods to build a list, and never read "the first n" with a growing n: a row that moves
   would leave a gap. `moreAfter` may be stale after a delete: a `more` that loads nothing turns it false.
+- **A list a screen shows whole is `self.list` without options.** `self.list("notes", [[store.notes.of, { notebook
+  }]])` returns `{ value }`: every row from the first value, `moreAfter` always false, no `more`. It is a list in
+  everything else (followed only while watched, each change as row diffs). Each open one holds every row it shows (a
+  SQL list stores, keys and decodes each one), so read whole what a screen shows whole (a tree's level, a notebook's
+  notes), and page what can grow without bound. Never write "whole" as a huge `first`.
 - **A source of access fails closed.** A read that decides what someone may see throws when it has `more` rows
   than it read.
 
@@ -170,7 +175,8 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 
 When another runtime keeps the rows of a list in memory, in order (an access index, a view of cached records), it
 offers them as an ordered member: `rows: ordered(Row, { key: ["id"], order: ["hidden", "name"] })` in a `local`
-contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`.
+contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`,
+or whole with `self.list("rows", ref.rows)`.
 
 ```ts
 rows: self.ordered(async (observer) => {
@@ -207,6 +213,15 @@ observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []
   until the next value; a failed call or a failed end of your runtime fails the source (`follow_failed`). Both reach
   `onError` a microtask later, once the failing call is applied: a handler that corrects your runtime there (drops the
   record it could not read, supplies a fallback) makes ordinary calls, each applied in its own right.
+- **Rows of what was typed: an input.** A search (a picker, "link a thing") is one list object per open screen whose
+  rows depend on the query. Make the query a writable of the source and attach for it: `self.ordered(typed, (query,
+  observer, ctx) => attach(query, observer, ctx))`, with a method that sets it (`search: async (q) => { typed.set(q);
+  return null; }`). Each new value lets go of the attachment, every list over the member starts again at a first page
+  of the new rows (a `more` asked meanwhile, also right after the search in the same turn, is a page of them), and
+  holders see one replacement once the new rows came; an input overtaken while it attached is never shown. Don't
+  switch attachments by hand, and don't make a list object per keystroke. The input is the source's attempt's: its
+  restart is another input (its lists open a first page of the writable's initial value), so a page re-sends its
+  search when its hold becomes live. Example 96.
 
 ## Tables in memory: cached tables
 
@@ -281,7 +296,13 @@ host.serve(Store, (_params, self) => {
 - **Entry reads are live:** `index(...).get(...)` gives the entry's own map and `ordered(...).rows(...)` its own
   array, changed in place at each commit (an entry growing from one row to two, or back, is a new map; an emptied entry
   is dropped, a later one is new; no entry gives a shared empty one). Read them now and don't keep them across turns:
-  call `get` or `rows` again.
+  call `index(...).get` or `ordered(...).rows` again.
+- **Every row: `rows()`.** `cache.rows()` iterates every row the cache holds, each once, in no stated order, with no
+  copy: a directory of every person needs no index kept only to walk it (`for (const person of persons.rows())`). It
+  is live like the entry reads: iterate it now. Inside a step check, `read(cache).rows()` includes the group's earlier
+  steps, but it walks every row inside the commit step, which holds the store's commit queue (and, when an earlier step
+  changed this cache, every key it changed too, allocating per key): in a check, read by `get` and indexes where they
+  answer, and keep `rows()` for the owner's own reads.
 - **Follow your cache's commits** with `cache.subscribe((changes) => …)`: once per commit that changed it, with each
   row's `{ key, before, after }` typed as the cache's rows (`undefined`: absent), after every cache of the commit
   adopted it (read any of them: they show the whole commit); it returns the removal. It runs inside the commit's
@@ -304,8 +325,8 @@ host.serve(Store, (_params, self) => {
 - **Other plugins read your caches** through a `cached(...)` member that declares what they may read: `cachedFacts({
   links: { row: LinkRow, key: ["workspace", "thing"], indexes: { here: byEq("workspace") } } })`. Your cache must have
   that key and those indexes, of the same forms (it may have more of its own); renaming one is a new contract. Holders
-  get a read handle with no reads of its own, typed by the declaration: a step check's `read` reads it (and the queries
-  served from memory, when they land).
+  get a read handle with no reads of its own, typed by the declaration: only a step check's `read` reads it (`get`, the
+  declared indexes, `rows()`).
 
 ## Who may do what: admission
 

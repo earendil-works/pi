@@ -1,0 +1,381 @@
+// The sessions plugin's shared names (target §9, §20; `/v1` promises the kind and the data shapes): the agent thing
+// (`sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
+// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
+// worker reports it, where a session starts, and the objects between a session's worker and the server: `OwnAgent`
+// (what the worker follows and reports), `AgentThings` (what the session's agent party is given) and `SessionStart`
+// (what the start pass holds to start a worker). Data only; every facet imports it.
+
+import {
+	arr,
+	bool,
+	ConversationKey,
+	defineMark,
+	defineSummary,
+	defineThing,
+	defineWorkspace,
+	int,
+	Location,
+	listOf,
+	lit,
+	MAKE_ANY,
+	ModelChoice,
+	map,
+	method,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	remote,
+	Server,
+	Session,
+	type Static,
+	str,
+	union,
+	VIEW_ID_PATTERN,
+} from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+
+/** A model choice, or none (`null`: no model chosen). */
+export const ModelChoiceOrNull = union([ModelChoice, nul()]);
+
+/** A model choice, or none (see `ModelChoiceOrNull`). */
+export type ModelChoiceOrNull = Static<typeof ModelChoiceOrNull>;
+
+/** A location, or none (`null`: the conversation works nowhere). */
+export const LocationOrNull = union([Location, nul()]);
+
+/** A location, or none (see `LocationOrNull`). */
+export type LocationOrNull = Static<typeof LocationOrNull>;
+
+/**
+ * Durable's compaction policy, each field optional (a conversation's own replaces the run settings' field): the token
+ * counts integers of 0 or more, as Durable's `configure()` takes them (it throws a `RangeError` for anything else).
+ */
+const POLICY = {
+	enabled: opt(bool()),
+	reserveTokens: opt(int({ min: 0 })),
+	keepRecentTokens: opt(int({ min: 0 })),
+	backgroundTokens: opt(int({ min: 0 })),
+};
+
+/**
+ * A conversation's own compaction (Durable's `CompactionSettings`), checked at the wire: the policy, and overrides by
+ * exact `"provider/modelId"`.
+ */
+export const CompactionSettings = obj({ ...POLICY, modelOverrides: opt(map(obj(POLICY))) });
+
+/** A conversation's own compaction (see `CompactionSettings`). */
+export type CompactionSettings = Static<typeof CompactionSettings>;
+
+/** A conversation's own compaction: one chosen, or cleared (`null`: back to the run settings). */
+export const CompactionOrNull = union([CompactionSettings, nul()]);
+
+/** What a busy conversation does now: generating, running tools (by name), compacting, or other work. */
+export const Step = union([
+	obj({ kind: lit("thinking") }),
+	obj({ kind: lit("tools"), names: arr(str()) }),
+	obj({ kind: lit("compacting") }),
+	obj({ kind: lit("working") }),
+]);
+
+/** A busy conversation's work: since when its run runs, its tool rounds so far (`pi.live.run.turns`), its step. */
+export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step: Step });
+
+/**
+ * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
+ * run is set; failed or stopped (an abort: Stop) by the newest run's failure, its reason Durable's code
+ * (`runFailure.reason`) and its detail the text that came with it; idle otherwise.
+ */
+export const RunState = union([
+	obj({ kind: lit("busy"), work: opt(Work) }),
+	obj({ kind: lit("failed"), reason: str({ max: 200 }), detail: opt(str()) }),
+	obj({ kind: lit("stopped"), reason: opt(str({ max: 200 })) }),
+	obj({ kind: lit("idle") }),
+]);
+
+/** A conversation's run (see `RunState`). */
+export type RunState = Static<typeof RunState>;
+
+/**
+ * One of the session's conversations as the worker reported it (the main one or a subagent's): its key, its name, the
+ * model and location it uses, its run, and its newest entry's time.
+ */
+export const ConversationInfo = obj({
+	conversation: ConversationKey,
+	name: str({ max: 200 }),
+	model: ModelChoiceOrNull,
+	location: LocationOrNull,
+	run: RunState,
+	lastActivity: int({ min: 0 }),
+});
+
+/** One of the session's conversations (see `ConversationInfo`). */
+export type ConversationInfo = Static<typeof ConversationInfo>;
+
+/**
+ * One conversation's own choices: each absent when never set, `null` when cleared (it follows its owner, or the run
+ * settings, again).
+ */
+export const ConversationSetting = obj({
+	conversation: ConversationKey,
+	model: opt(ModelChoiceOrNull),
+	location: opt(LocationOrNull),
+	compaction: opt(CompactionOrNull),
+});
+
+/** One conversation's own choices (see `ConversationSetting`). */
+export type ConversationSetting = Static<typeof ConversationSetting>;
+
+/** Where a new session starts: a checked location, a folder of its own on a machine, or nowhere. */
+export const StartLocation = union([
+	obj({ kind: lit("at"), location: Location }),
+	// The machine resolved at the make, never looked up again.
+	obj({ kind: lit("ownFolder"), machine: str({ max: 200 }) }),
+	obj({ kind: lit("nowhere") }),
+]);
+
+/** Where a new session starts (see `StartLocation`). */
+export type StartLocation = Static<typeof StartLocation>;
+
+/**
+ * A session's agent thing (target §9): one per session, a fixed thing made in the session's own make commit, owning
+ * the session's data. Its state is given by no tick (anyone let in on it reads the agents, the model, the location,
+ * the settings); Read sees the transcripts on the worker, Send writes to the agents (every message: a turn, a steering
+ * message, a queued follow-up), Stop stops a run, both including Read; Configure chooses models, locations and
+ * compaction, without Read (the agents hold it by default, which must not open every session's transcripts to them).
+ */
+export const AgentKind = defineThing("sessions.agent", {
+	version: 1,
+	makers: "plugin",
+	workspaces: "one",
+	/** The session's resolved start values, named in the session's `making`. */
+	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
+	state: {
+		/** The main conversation and the subagents' conversations, newest first, whole: what the worker reported. */
+		conversations: listOf(ConversationInfo),
+		/** The model new top-level conversations are made with. */
+		model: ModelChoiceOrNull,
+		/** Where new top-level conversations work. */
+		location: LocationOrNull,
+		/** Each conversation's own choices, whole; an entry goes when its conversation ends. */
+		settings: listOf(ConversationSetting),
+	},
+	methods: {
+		/** Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`). */
+		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
+		/** Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`). */
+		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationOrNull })),
+		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
+		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
+	},
+	ticks: {
+		read: { label: messages.message("tickRead"), for: "all" },
+		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
+		// can't see.
+		send: { label: messages.message("tickSend"), for: "people", gives: ["read"] },
+		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"] },
+		configure: {
+			label: messages.message("tickConfigure"),
+			for: "all",
+			gives: ["read", "setModel", "moveLocation", "setCompaction"],
+		},
+	},
+	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
+});
+
+/**
+ * What every list shows of a session (target §9, "The session's row facts"), to anyone who sees its row: nothing a tick
+ * guards. `run`: the main conversation's run kind; `reason`: a failure's or a stop's reason (never its detail, which
+ * may quote the transcript); `busy`: the conversations with work in the foreground; `answeredAt`: the time of the
+ * newest answer (`pi.assistant` entry) over the session's top-level conversations, 0 before the first, which only
+ * moves forward and moves with each new answer the worker reports: a person's read mark (`sessions.read-at`, the newest
+ * answer's time they saw) below it makes the session unread.
+ */
+export const SessionSummary = defineSummary({
+	version: 1,
+	schema: obj({
+		run: oneOf("idle", "busy", "failed", "stopped"),
+		reason: opt(str({ max: 200 })),
+		busy: int({ min: 0 }),
+		answeredAt: int({ min: 0 }),
+	}),
+	fields: ["run", "busy", "answeredAt"],
+});
+
+/** A session's summary (see `SessionSummary`). */
+export type SessionSummary = Static<typeof SessionSummary.schema>;
+
+/**
+ * A person's read mark on a session (target §20, "Sessions in lists"): the time of the newest answer they have seen
+ * there (the summary's `answeredAt` as the worker's clock wrote it, never the page's). Below the summary's
+ * `answeredAt` the session is unread for them (`unread(ReadAt, SessionSummary.field("answeredAt"))` in a Selection,
+ * `markOf` on the page); none stored (its fallback) is never unread. It only rises, so a stale device can't make an
+ * answer unread again. Set only by what shows the session, as it shows it.
+ */
+export const ReadAt = defineMark("sessions.read-at", int({ min: 0 }), 0, { rises: true });
+
+/** A view's id, or none (`null`: the workspace kind's first). */
+export const ViewOrNull = union([str({ pattern: VIEW_ID_PATTERN }), nul()]);
+
+/**
+ * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
+ * what the form may set (a field left out comes from the nearest session defaults; `location: null`: a folder of its
+ * own), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
+ * thing's (`AgentKind`), its fixed thing.
+ */
+export const SessionWorkspace = defineWorkspace("sessions.session", {
+	leaf: true,
+	agent: true,
+	makers: "anyone",
+	input: obj({
+		shared: opt(bool()),
+		model: opt(ModelChoiceOrNull),
+		location: opt(LocationOrNull),
+		opensWith: opt(ViewOrNull),
+	}),
+	defaultTicks: { agents: [MAKE_ANY] },
+	summary: SessionSummary,
+});
+
+/**
+ * What a new session starts with where nothing else is chosen: its model, its location (`null`: a folder of its own),
+ * whether it is shared (people from above see it), the view it opens with (`null`: its kind's first).
+ */
+export const SessionDefaults = obj({
+	model: ModelChoiceOrNull,
+	location: LocationOrNull,
+	shared: bool(),
+	opensWith: ViewOrNull,
+});
+
+/** What a new session starts with (see `SessionDefaults`). */
+export type SessionDefaults = Static<typeof SessionDefaults>;
+
+/** The defaults a Pi's one "Defaults" thing starts with. */
+const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+
+/**
+ * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
+ * there starts with. Read sees them, Use lets the agents read them, Edit includes Read and sets them. A Pi has its one
+ * "Defaults" thing; people make more in their workspaces.
+ */
+export const SessionDefaultsKind = defineThing("sessions.defaults", {
+	version: 1,
+	makers: "people",
+	stacking: "nearest",
+	state: { defaults: SessionDefaults },
+	methods: { set: method(obj({ defaults: SessionDefaults })) },
+	ticks: {
+		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"] },
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"] },
+		// An editing tick gives the reading one (target §3).
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+	},
+	defaultTicks: { everyone: ["read"], agents: ["use"] },
+	input: obj({ defaults: SessionDefaults }),
+	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
+});
+
+/**
+ * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
+ * every reported conversation, the newest message's and the newest answer's times over the top-level conversations,
+ * and the next wake (`null`: none).
+ */
+const WholeReport = obj({
+	kind: lit("whole"),
+	seq: int({ min: 1 }),
+	run: RunState,
+	busy: int({ min: 0 }),
+	conversations: arr(ConversationInfo),
+	lastMessage: int({ min: 0 }),
+	answeredAt: int({ min: 0 }),
+	wakeAt: union([int({ min: 0 }), nul()]),
+});
+
+/** What changed since the report before: each field only when it changed; `ended` the conversations that ended. */
+const ChangesReport = obj({
+	kind: lit("changes"),
+	seq: int({ min: 1 }),
+	run: opt(RunState),
+	busy: opt(int({ min: 0 })),
+	conversations: opt(arr(ConversationInfo)),
+	ended: opt(arr(ConversationKey)),
+	lastMessage: opt(int({ min: 0 })),
+	answeredAt: opt(int({ min: 0 })),
+	wakeAt: opt(union([int({ min: 0 }), nul()])),
+});
+
+/** A report of the session's worker: whole (the first of a worker, and after `sendWhole`), or the changes. */
+export const Report = union([WholeReport, ChangesReport]);
+
+/** A report (see `Report`). */
+export type Report = Static<typeof Report>;
+
+/**
+ * What a report did: applied; `sendWhole` (a new worker's first report, or a gap in `seq`: send a whole one); `behind`
+ * (the current worker's report at or below the `seq` applied last, which it carries: its reporter restarted, a facet
+ * reload, or lost the answer to a report the server applied; nothing written: go on after `seq` with a whole one);
+ * `stale` (an older worker's: nothing written, stop); `gone` (the session's agent thing went).
+ */
+export const ReportAnswer = union([
+	obj({ kind: lit("applied") }),
+	obj({ kind: lit("sendWhole") }),
+	obj({ kind: lit("behind"), seq: int({ min: 0 }) }),
+	obj({ kind: lit("stale") }),
+	obj({ kind: lit("gone") }),
+]);
+
+/** What a report did (see `ReportAnswer`). */
+export type ReportAnswer = Static<typeof ReportAnswer>;
+
+/** The session's defaults the worker follows: the model and location new top-level conversations get. */
+export const FollowedSettings = obj({ model: ModelChoiceOrNull, location: LocationOrNull });
+
+/** The session's defaults the worker follows (see `FollowedSettings`). */
+export type FollowedSettings = Static<typeof FollowedSettings>;
+
+/**
+ * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
+ * archived or removed, it is denied): what its agents follow, the session's defaults (`settings`, `null` until the
+ * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
+ * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
+ * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
+ */
+export const OwnAgent = remote("sessions.own-agent", {
+	version: 1,
+	params: { session: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting) },
+	methods: { report: method(Report, ReportAnswer) },
+});
+
+/** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */
+export const GivenThing = obj({ thing: str(), kind: str(), implements: str(), depth: int({ min: 0 }) });
+
+/** One thing the session's agent party is given (see `GivenThing`). */
+export type GivenThing = Static<typeof GivenThing>;
+
+/**
+ * What session `session`'s agent party is given there, nearest last (by depth, then id), for its worker only: what the
+ * worker's holding holds.
+ */
+export const AgentThings = remote("sessions.agent-things", {
+	version: 1,
+	params: { session: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { things: arr(GivenThing) },
+});
+
+/**
+ * The session's worker's object the start pass holds to start it (the server only): answering it means the worker's
+ * host is up.
+ */
+export const SessionStart = remote("sessions.start", {
+	version: 1,
+	params: { session: str() },
+	hostAddress: ({ session }) => Session({ id: session }),
+	admission: obj({}),
+	state: {},
+});

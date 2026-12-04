@@ -1,10 +1,13 @@
 // p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
 // serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again (a plugin's own trust
-// boundary).
-// The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `Things`, `People`,
-// `OneThing`, `makeThing`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`);
-// later items add theirs.
+// workers holds (`SessionAgent`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
+// (a plugin's own trust boundary).
+// The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
+// their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
+// `SecretRecords`, `ThingSecrets`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
+// `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
+// (`machineTick`, `machineAvailable`, `checkMachine`) and its machine kinds' hosts (`MachineHosts`, `reachMachine`),
+// and the sessions plugin's `SessionIndex` and `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -34,15 +37,29 @@ import type { P4Principal } from "../../app.ts";
 import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
+// Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
+export { isJsonValue } from "@earendil-works/chord/json";
 export type { PluginScript, RolloutHost, RolloutResult, RolloutStep } from "@earendil-works/chord/plugins";
-// Chord's sync layer, for the backup plugin's server facet: targets and the relay.
+// SQLite opened for a store file of this machine: the backup's restore writes a new Pi's stores before it starts.
+export { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
+// Chord's sync layer, for the backup plugin's server facet: targets, the relay, the upload of the server's own store,
+// and the restore.
 export {
+	FileSyncStateStore,
 	FileSystemSyncRemote,
+	FlushScheduler,
 	type JsonObject,
+	LOG_START,
 	type PutBatchResult,
+	pullSession,
+	type RemoteListing,
 	type SessionSyncStore,
+	type SessionSyncUploader,
 	SYNC_PROTOCOL,
 	type SyncBody,
+	type SyncFileSystem,
+	type UploadResult,
+	uploadSession,
 } from "@earendil-works/chord/sync";
 export {
 	/** Removes a lock file a killed holder left (macOS, the BSDs); only the one starter of the lock's holders calls it. */
@@ -50,6 +67,36 @@ export {
 	/** Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it. */
 	processLock,
 } from "@earendil-works/chord/workers/child";
+// pi-ai's models and its built-in providers, for the providers plugin's server facet: a model provider's request auth
+// (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
+// kinds sign in with, each loaded at its first use (`loadProvider`: the server holds only the providers in use).
+export { createModels, ModelsError } from "@earendil-works/pi-ai";
+// Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
+// target and its data directory).
+export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
+export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+// The machine rule, and the machine kinds' hosts for server code that works with a machine's files (the backup's folder
+// target).
+export {
+	checkMachine,
+	type MachineAnswer,
+	type MachineConnector,
+	type MachineHost,
+	MachineHosts,
+	machineAnswer,
+	machineAvailable,
+	machineTick,
+	reachMachine,
+} from "../../../plugins/environments/contract.server.ts";
+// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
+export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
+// Whether a model provider list offers a model: the things layer's `model` requirement, the sessions plugin's choices.
+export { listOffers } from "../../../plugins/providers/list-offers.ts";
+export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
+// The sessions plugin's sessions as other plugins' server code reads them (the backup's catch-up and its reports), and
+// the session worker's object the server holds to start one.
+export { SessionIndex, SessionIndexRow } from "../../../plugins/sessions/contract.server.ts";
+export { SessionStart } from "../../../plugins/sessions/contract.ts";
 export {
 	SignInFlow,
 	type SignInProvider,
@@ -57,18 +104,37 @@ export {
 	type SignInRoute,
 	SignIns,
 } from "../../../plugins/sign-in/contract.server.ts";
-export { callerOf } from "../../../plugins/things/callers.ts";
+export { callerOf, callerOfPrincipal } from "../../../plugins/things/callers.ts";
 export {
 	abortWhenLost,
 	givesTo,
 	OneThing,
 	OwnerAccess,
 	People,
+	SecretRecords,
+	ThingSecrets,
 	Things,
 } from "../../../plugins/things/contract.server.ts";
+export { AGENTS } from "../../../plugins/things/contract.ts";
+export type {
+	ServerHooks,
+	WorkspaceHooks,
+	WorkspaceMade,
+	WorkspaceMaking,
+	WorkspaceMakingAnswer,
+	WorkspaceThing,
+} from "../../../plugins/things/hooks.ts";
+export { serveMarks } from "../../../plugins/things/my-marks.ts";
 export { admitOwner } from "../../../plugins/things/owner-access.ts";
+export type { Requirement } from "../../../plugins/things/requires.ts";
+export { serveSelections } from "../../../plugins/things/selection-list.ts";
 export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
 export { thingInterface } from "../../../plugins/things/thing-interface.ts";
+export {
+	type SubtreeSessions,
+	serveThingReferences,
+	type ThingReferences,
+} from "../../../plugins/things/thing-references.ts";
 export {
 	type ThingAccepts,
 	type ThingImplementArgs,
@@ -76,11 +142,12 @@ export {
 	thingServer,
 	workspaceServer,
 } from "../../../plugins/things/thing-server.ts";
-export { makeThing, makeWorkspace } from "../../../plugins/things/things-object.ts";
+export { makeThing, makeWorkspace, setRowFacts } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./check-value.ts";
 export * from "./control.ts";
+export { loadProvider } from "./providers.ts";
 export { SessionAgent } from "./session-agent.ts";
 
 /** The server's process values, for plugins: what only the base has. */
@@ -133,6 +200,19 @@ export type ServerRuntime = {
 	 * wrap that runs workers elsewhere reports its own the same way.
 	 */
 	workerReported(session: string, report: WorkerPluginsReport): void;
+	/**
+	 * The Chord incarnation of session `session`'s current worker (its calls' `ctx.incarnation`): the worker whose link
+	 * the route greeted last, until that link closes; `undefined` while none is. Chord's incarnation is an identity, not
+	 * an order: a report of a worker that was replaced carries its own, which this tells apart (the sessions plugin's
+	 * report fence, target §9).
+	 */
+	currentWorker(session: string): string | undefined;
+	/**
+	 * The runner the route starts workers with now: the one runner with the wraps composed over it
+	 * (`WorkerRunnerWraps`; `undefined` while no runner is contributed). A plugin removing a session's worker data or
+	 * sweeping it goes through it, so a wrap running a worker elsewhere removes and lists its own.
+	 */
+	runner(context: Context): Promise<WorkerRunner | undefined>;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
 	/**
@@ -228,14 +308,17 @@ export type WorkerRunner = {
 	/**
 	 * Stops session `id`'s worker, if one runs, and deletes what its workers keep here (their directory): the session
 	 * is gone. Resolves once it is deleted; a failure rejects, and the caller tries again. An id that names no session
-	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted.
+	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted. `context`'s abort rejects at once (the
+	 * stop goes on without the caller) and nothing is deleted after it; a deletion begun before it finishes, and the call
+	 * resolves.
 	 */
-	remove(id: string): Promise<void>;
+	remove(id: string, context: Context): Promise<void>;
 	/**
 	 * The ids of the sessions whose workers keep something here (a directory each, named by a session id): what a sweep
-	 * of sessions gone reads.
+	 * of sessions gone reads. `context`'s abort rejects (a runner whose storage is remote never keeps its caller
+	 * waiting past it).
 	 */
-	stored(): Promise<readonly string[]>;
+	stored(context: Context): Promise<readonly string[]>;
 	/** What runs: each session's worker by id, `running` or `failed` with the reason. */
 	state(): Readonly<Record<string, WorkerState>>;
 	/**

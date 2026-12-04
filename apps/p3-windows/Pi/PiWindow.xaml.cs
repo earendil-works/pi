@@ -1,9 +1,11 @@
 // The window: the page's web view (PageHost.cs) fills it and the app's content extends into the title bar, so the
 // system's caption buttons float over the page at the trailing edge (and with them Snap Layouts). The window measures
-// them and hands the page its safe areas; the page reports its controls in the titlebar area, and the rest of the area
-// is the window's caption, where Windows drags, snaps and opens the system menu (TitlebarLayout and CaptionRegions in
-// Pi.Core). F11 puts the window in full screen: no caption buttons, the whole top edge the page's. The text scale and
-// the window's rasterization scale are followed live (TitlebarLayout, "Lengths").
+// them and hands the page its safe areas; it follows the cursor (CursorWatch.cs) and gives the page the pointer in the
+// titlebar area, and where the page answers that the window may drag, that point is the window's caption, where Windows
+// drags, snaps and opens the system menu; while the cover is up, the whole titlebar area is (TitlebarLayout and
+// PagePointer in Pi.Core). F11 puts the window in full screen: no caption buttons, the whole top edge the page's. The
+// text scale and the window's rasterization scale are followed live (TitlebarLayout, "Lengths"). The window's colours
+// follow the page's light or dark preference (`system`: Windows').
 //
 // Nothing flashes: the window's own surface, XAML's background, the cover and WebView2's own background are the page's
 // background colour, the window is cloaked until XAML drew its first frame (FirstFrame.cs), and the cover stays over
@@ -31,8 +33,8 @@ public sealed partial class PiWindow : Window
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
 	/// <summary>
-	/// The channel to the Pi: the stand-in until p3 runs on Windows (ERNDL-1059), then p3's command channel. The only
-	/// place that names it: the web view gets it as a channel and what it prepares.
+	/// The channel to the Pi: the stand-in until the channel to a remote Pi takes its place (ERNDL-1227). The only place
+	/// that names it: the web view gets it as a channel and what it prepares.
 	/// </summary>
 	readonly StandInChannel channel = new();
 	readonly TitlebarLayout layout;
@@ -54,8 +56,8 @@ public sealed partial class PiWindow : Window
 	public PiWindow()
 	{
 		InitializeComponent();
-		// No XAML element is the title bar (no SetTitleBar): the caption is the titlebar area less the page's controls,
-		// marked as regions (MarkCaption), so the page's controls in the bar stay the page's.
+		// No XAML element is the title bar (no SetTitleBar): the caption is what the page answers the window may drag
+		// from, marked as regions (MarkCaption), so the rest of the bar stays the page's.
 		ExtendsContentIntoTitleBar = true;
 		AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
 		AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
@@ -64,12 +66,17 @@ public sealed partial class PiWindow : Window
 		windowed.PreferredMinimumWidth = 480;
 		windowed.PreferredMinimumHeight = 360;
 		AppWindow.SetPresenter(windowed);
-		layout = new TitlebarLayout(areas => page?.Update(areas), MarkCaption);
+		layout = new TitlebarLayout(areas => page?.Update(areas), MarkCaption, () => page?.PointerAt(null));
 		Place();
 		ApplyTheme();
 		var messages = new WindowSubclass(this);
 		FirstFrame.Paint(this, messages, PageColor);
 		FullScreenKey.Attach(this, messages, ToggleFullScreen);
+		CursorWatch.Start(this, messages.Window, cursor =>
+		{
+			page?.PointerAt(layout.Pointer(cursor));
+			return layout.LookEachFrame;
+		});
 		Root.Loaded += OnLoaded;
 		Root.SizeChanged += OnSizeChanged;
 		Root.ActualThemeChanged += OnThemeChanged;
@@ -85,7 +92,7 @@ public sealed partial class PiWindow : Window
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Run.Unawaited(StartPageAsync());
+		Unawaited.Run(StartPageAsync(), App.End);
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -100,7 +107,7 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>The text scale changed (on a thread of its own): measured on the UI thread.</summary>
-	void OnTextScaleChanged(UISettings sender, object args) => DispatcherQueue.TryEnqueue(Measure);
+	void OnTextScaleChanged(UISettings sender, object args) => Queued.Run(DispatcherQueue, Measure);
 
 	/// <summary>
 	/// The window closed: everything it follows is let go (the settings would keep it alive otherwise), and the web view
@@ -155,7 +162,7 @@ public sealed partial class PiWindow : Window
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
-			Show, OnControls, (gone, reason) => DispatcherQueue.TryEnqueue(() => ReplacePage(gone, reason)));
+			Show, layout.Drag, Follow, gone => Queued.Run(DispatcherQueue, () => ReplacePage(gone)));
 		var started = new PageHost(Background(), channel, channel.Prepare, events, budget);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
@@ -168,35 +175,20 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// <paramref name="gone"/> is done for <paramref name="reason"/>: a new web view, signed in again; after its browser
-	/// ended, in a new environment. A web view done again for the same reason before a page was shown since ended the
-	/// app instead (PageModel, RecoveryBudget).
+	/// <paramref name="gone"/>'s browser ended: a new web view in a new environment, signed in again. A browser that
+	/// ended again before a page was shown since ended the app instead (PageModel, RecoveryBudget).
 	/// </summary>
-	void ReplacePage(PageHost gone, WebViewEnd reason)
+	void ReplacePage(PageHost gone)
 	{
 		if (closed || page != gone) return;
-		if (reason == WebViewEnd.BrowserEnded) environment = CreateEnvironment();
-		OnControls([]);
-		Run.Unawaited(ReplaceAsync(gone));
-	}
-
-	/// <summary>
-	/// Starts the next web view, then closes <paramref name="gone"/>: in the same environment, closing its last web view
-	/// first would end the browser under the new one, which would take that for its own browser ending.
-	/// <paramref name="gone"/>'s model is closed already: it changes nothing meanwhile.
-	/// </summary>
-	async Task ReplaceAsync(PageHost gone)
-	{
-		try
-		{
-			await StartPageAsync();
-		}
-		finally
-		{
-			gone.Close();
-			// A window closed meanwhile is torn down already.
-			if (!closed) Root.Children.Remove(gone.View);
-		}
+		// Its browser ended, so nothing of it is shared with the next: closed first; the next one's cover rises in this
+		// same turn.
+		gone.Close();
+		Root.Children.Remove(gone.View);
+		environment = CreateEnvironment();
+		// The page's answers were the web view's that is gone.
+		layout.Drag(null);
+		Unawaited.Run(StartPageAsync(), App.End);
 	}
 
 	/// <summary>
@@ -218,13 +210,17 @@ public sealed partial class PiWindow : Window
 				: new CaptionBar(titleBar.Height, titleBar.LeftInset, titleBar.RightInset)));
 	}
 
-	void OnControls(IReadOnlyList<CssRect> reported) => layout.Controls(reported);
-
 	/// <summary>Gives Windows the window's caption, <paramref name="rects"/> in physical pixels.</summary>
-	void MarkCaption(PhysicalRect[] rects) =>
-		InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(
-			NonClientRegionKind.Caption,
-			[.. rects.Select(rect => new RectInt32(rect.X, rect.Y, rect.Width, rect.Height))]);
+	void MarkCaption(PhysicalRect[] rects)
+	{
+		var source = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+		// No rectangles (also cleared) give the caption back to WinUI's own title bar, the whole top of the window
+		// (measured): no caption is one rectangle of no size.
+		RectInt32[] caption = rects.Length == 0
+			? [new RectInt32(0, 0, 0, 0)]
+			: [.. rects.Select(rect => new RectInt32(rect.X, rect.Y, rect.Width, rect.Height))];
+		source.SetRegionRects(NonClientRegionKind.Caption, caption);
+	}
 
 	/// <summary>
 	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after
@@ -234,6 +230,7 @@ public sealed partial class PiWindow : Window
 	void Show(WindowState state)
 	{
 		bool shown = state is WindowState.Shown;
+		layout.Cover(!shown);
 		if (shown) GiveKeyboardToPage();
 		Cover.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
 		if (!shown) HoldKeyboard();
@@ -288,6 +285,17 @@ public sealed partial class PiWindow : Window
 		titleBar.ButtonPressedForegroundColor = glyph;
 		titleBar.ButtonInactiveForegroundColor = Color.FromArgb(0x80, glyph.R, glyph.G, glyph.B);
 	}
+
+	/// <summary>
+	/// Follows the page's <paramref name="preference"/>: the window's theme forced, or Windows' (ApplyTheme follows).
+	/// The preference, not the scheme the page resolved it to, so the page's <c>system</c> keeps following Windows.
+	/// </summary>
+	void Follow(Appearance preference) => Root.RequestedTheme = preference switch
+	{
+		Appearance.Light => ElementTheme.Light,
+		Appearance.Dark => ElementTheme.Dark,
+		_ => ElementTheme.Default,
+	};
 
 	bool Dark => Root.ActualTheme == ElementTheme.Dark;
 

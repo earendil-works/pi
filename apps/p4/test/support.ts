@@ -1,5 +1,6 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
-// that drives a session's worker and serves the route's `SessionAgent` as a test sets it), a test person and letting a
+// that drives a session's worker), the agents probe's (the route's `SessionAgent` as a test sets it, in the sessions
+// plugin's place), a test person and letting a
 // principal in on a session (`letIn`), a single-file worker plugin serving one value (`constantPlugin`), and for
 // launched processes (the command's and the release's tests, the bench) a foreground `p4 server` (`launch`), a
 // process's children (`childrenOf`), whether a process lives (`alive`) and when it started (`startOf`, to kill only
@@ -15,11 +16,23 @@ import { ProbeAgents } from "./plugins/probe/contract.ts";
 /** The probe (`test/plugins/probe/`): a test server's plugin under test (`testServer({ plugins: [PROBE] })`). */
 export const PROBE = fileURLToPath(new URL("./plugins/probe/", import.meta.url));
 
+/**
+ * The agents probe (`test/plugins/agents-probe/`): `SessionAgent` from the probe's answers (`letIn`, `shut`), in the
+ * sessions plugin's place: `testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS })`.
+ */
+export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", import.meta.url));
+
+/**
+ * What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAgent`, and the
+ * coding plugin, which builds on it (its project kind reads the sessions plugin's nearest defaults).
+ */
+export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
+
 /** A person the tests sign in as. */
 export const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
 
 /**
- * Lets `principal` in on session `session`'s agent thing on the server `host` (the probe's `SessionAgent`), so the
+ * Lets `principal` in on session `session`'s agent thing on the server `host` (the agents probe's `SessionAgent`), so the
  * route admits it to that session's worker; `ticks` default to Read and Send.
  */
 export function letIn(

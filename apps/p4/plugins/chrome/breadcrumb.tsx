@@ -1,81 +1,98 @@
-// The breadcrumb (target §21 "The chrome"): the View menu's owner and the workspaces above it, from `Locate`'s path:
-// the unbroken chain of workspaces the reader is present in, so it never names one they aren't (the hidden-names
-// rule) and a guest of one session sees only that session. A thing, person or group owner ends it with its own name
-// (none for a denied one). Each workspace crumb navigates to that workspace's own address, which the page host
-// resolves to its view in place. Elanor has no breadcrumb: tertiary buttons with a chevron between them. Each crumb
-// truncates its own name with an ellipsis when the row is short of room (its text whole, its accessible name), so
-// every crumb stays visible and clickable.
+// The breadcrumb (target §21 "The chrome"): the address's path rows from Pi down to its workspace, then a thing's,
+// person's or group's name. A row the reader is present in is a button to that workspace's address; an inert one (a
+// workspace above the reader's presence, named: workspace names on a reader's own path) is text, never clickable.
+// While an app draws, a crumb keeps the app (`?app=`) where the app draws its prefix (`keepsApp`: a global app
+// everywhere, an anchored one at or below a workspace of its root kind: inside the app it stays in the app); a crumb
+// above it, and every crumb with no app, names no choice, so the page host picks the nearest anchored app or the view
+// order. Elanor has no breadcrumb: tertiary buttons with a chevron between them. Each crumb truncates its own name with
+// an ellipsis when the row is short of room (its text whole, its accessible name), so every crumb stays visible.
 
 import { Button } from "@earendil-works/elanor-react";
-import type { ChildRow } from "@earendil-works/p4/v1";
-import { ChevronRightIcon, navigate, type Target, targetPath, useLocate, useMessages } from "@earendil-works/p4/v1/web";
+import type { PathRow } from "@earendil-works/p4/v1";
+import {
+	ChevronRightIcon,
+	keepsApp,
+	navigate,
+	type PageShown,
+	type RegisteredApp,
+	targetPath,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
 import { Fragment } from "react";
 import styles from "./breadcrumb.module.css";
 import { messages } from "./messages.ts";
 
 /**
- * What the breadcrumb shows: the workspaces from the reader's highest present one down to the owner's, and its name.
+ * What the breadcrumb shows: the path rows from Pi down to the address's workspace, its own name (`end`: a thing's,
+ * person's or group's), and the app drawing the page, which a crumb keeps where the app draws its prefix (`keepsApp`).
  */
 export type Crumbs = {
-	readonly path: readonly ChildRow[];
-	/** A thing's, person's or group's name ending the path; none for a workspace owner. */
+	readonly path: readonly PathRow[];
 	readonly end: string | undefined;
+	readonly app: RegisteredApp | undefined;
 };
 
-/** The crumbs of `owner` (none at home, `/me` and while it loads or is denied). */
-export function useCrumbs(owner: Target | undefined): Crumbs | undefined {
-	const located = useLocate(owner === undefined ? undefined : locateOf(owner));
-	if (located.kind !== "ready") return undefined;
-	switch (located.placement) {
-		case "workspace":
-			return { path: located.path, end: undefined };
-		case "people":
-			return { path: located.path, end: located.row.label };
+/** The crumbs of `page` (none at home, `/me`, while it loads, when denied). */
+export function crumbsOf(page: PageShown): Crumbs | undefined {
+	switch (page.kind) {
+		case "app":
+			return page.target === undefined ? undefined : { path: page.path, end: page.end, app: page.app };
+		case "target":
+			return { path: page.path, end: page.end, app: undefined };
 		default:
-			return { path: located.path, end: located.row.name };
+			return undefined;
 	}
 }
 
-/** What `Locate` is asked for `target`. */
-function locateOf(target: Target): {
-	readonly workspace: string;
-	readonly thing?: string;
-	readonly person?: string;
-	readonly group?: string;
-} {
-	switch (target.kind) {
-		case "workspace":
-			return { workspace: target.workspace };
-		case "thing":
-			return { workspace: target.workspace, thing: target.thing };
-		case "person":
-			return { workspace: target.workspace, person: target.person };
-		case "group":
-			return { workspace: target.workspace, group: target.group };
-	}
+/** The address crumb `at` opens: its workspace's path, keeping the app where it draws it; none for an inert row. */
+export function crumbPath(crumbs: Crumbs, at: number): string | undefined {
+	const row = crumbs.path[at]!;
+	if (!row.present) return undefined;
+	const prefix = crumbs.path.slice(0, at + 1);
+	const { app } = crumbs;
+	return targetPath(
+		prefix.map(({ id }) => id),
+		{ kind: "workspace", workspace: row.id },
+		app !== undefined && keepsApp(app, prefix) ? { kind: "app", app: app.app } : NONE,
+	);
 }
 
-/** The desktop's breadcrumb: each workspace a button to its own address, the last part not a link. */
+const NONE = { kind: "none" } as const;
+
+/** The desktop's breadcrumb: each present workspace a button to its address, inert ones text, the last not a link. */
 export function Breadcrumb({ crumbs }: { readonly crumbs: Crumbs }) {
 	const { t } = useMessages(messages);
 	const last = crumbs.end === undefined ? crumbs.path.length - 1 : crumbs.path.length;
 	return (
 		<nav aria-label={t("breadcrumb")} className={styles.crumbs} data-crumbs="">
-			{crumbs.path.map((row, index) => (
-				<Fragment key={row.workspace}>
-					{index > 0 ? <ChevronRightIcon aria-hidden="true" className={styles.chevron} /> : null}
-					<Button
-						aria-current={index === last ? "page" : undefined}
-						className={styles.crumb}
-						data-crumb={row.workspace}
-						density="compact"
-						hierarchy="tertiary"
-						onClick={() => navigate(targetPath({ kind: "workspace", workspace: row.workspace }))}
-					>
-						<span className={styles.label}>{row.name}</span>
-					</Button>
-				</Fragment>
-			))}
+			{crumbs.path.map((row, index) => {
+				const path = crumbPath(crumbs, index);
+				return (
+					<Fragment key={row.id}>
+						{index > 0 ? <ChevronRightIcon aria-hidden="true" className={styles.chevron} /> : null}
+						{path === undefined ? (
+							<span
+								aria-current={index === last ? "page" : undefined}
+								className={styles.inert}
+								data-crumb-inert={row.id}
+							>
+								{row.name}
+							</span>
+						) : (
+							<Button
+								aria-current={index === last ? "page" : undefined}
+								className={styles.crumb}
+								data-crumb={row.id}
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => navigate(path)}
+							>
+								<span className={styles.label}>{row.name}</span>
+							</Button>
+						)}
+					</Fragment>
+				);
+			})}
 			{crumbs.end === undefined ? null : (
 				<>
 					<ChevronRightIcon aria-hidden="true" className={styles.chevron} />

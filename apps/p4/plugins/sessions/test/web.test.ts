@@ -1,0 +1,238 @@
+// The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store, at the phone's and
+// the desktop's widths, light and dark: Pi's session defaults in their Settings part, the form saving a whole thing (a
+// folder on This device, people from above not seeing new sessions), and a save writing only what the person changed
+// over the live value (an edit made while a save was under way kept once it is answered, by its edit's number: also one
+// back to the value that save sent; a refused save's edits kept). Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { eventually, within } from "../../../test/until.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	LOOKS,
+	type PageWorld,
+	pageWorld,
+	releaseFrames,
+} from "../../things/test/page-world.ts";
+import { SessionDefaultsKind } from "../contract.ts";
+import { DefaultsStore } from "../defaults.ts";
+
+/** The one thing of `kind` in `w`'s Pi, once made. */
+async function one(w: PageWorld, kind: string): Promise<string> {
+	const ref = await w.page.server.host.get(OneThing, { kind }, context);
+	return until(ref.thing, (id) => id !== "", within(`the one ${kind}`, context));
+}
+
+/** Pi's defaults in `w`'s store now. */
+async function piDefaults(w: PageWorld, thing: string) {
+	const store = await w.page.server.host.get(DefaultsStore, {}, context);
+	return (await store.defaults.of.page({ thing }, 1, context)).items[0];
+}
+
+describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
+	for (const { viewport, colorScheme } of LOOKS) {
+		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
+		it(`Pi's session defaults in their Settings, saved whole (${look})`, async () => {
+			const w = await pageWorld({ role: "owner", viewport, colorScheme });
+			try {
+				const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+				await w.probe("settings-thing", { w: w.pi, t: defaults });
+				await w.shows("[data-sessions-defaults]");
+				await w.page.browser.click("[data-sessions-location]");
+				await w.shows(`[data-sessions-location-item="${device}"]`);
+				await w.page.browser.click(`[data-sessions-location-item="${device}"]`);
+				await w.shows("[data-sessions-folder]");
+				await w.page.browser.type("[data-sessions-folder]", "/srv/work");
+				await w.page.browser.click("[data-sessions-shared]");
+				await w.page.browser.screenshot(join(SHOTS, `sessions-defaults-${look.replace(", ", "-")}.png`));
+				await w.page.browser.click("[data-sessions-defaults-done]");
+				const saved = await eventually(
+					() => piDefaults(w, defaults),
+					(value) => value?.shared === false,
+				);
+				assert.deepEqual(saved, {
+					model: null,
+					location: { machine: device, folder: "/srv/work" },
+					shared: false,
+					opensWith: null,
+				});
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	// Astra, ERNDL-1250 non-core round: a save of the folder alone wrote back the shared switch as the form first read
+	// it, reversing another editor's change.
+	it("saves the person's changes over the live value: another editor's change to a field left alone stays", async () => {
+		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		try {
+			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await w.shows("[data-sessions-defaults]");
+			// Another editor, while the form is open and untouched.
+			const store = await w.page.server.host.get(DefaultsStore, {}, context);
+			const before = (await piDefaults(w, defaults))!;
+			await store.set(
+				{ thing: defaults, defaults: { ...before, shared: false, opensWith: "test.updated" } },
+				context,
+			);
+			await w.page.browser.click("[data-sessions-location]");
+			await w.shows(`[data-sessions-location-item="${device}"]`);
+			await w.page.browser.click(`[data-sessions-location-item="${device}"]`);
+			await w.shows("[data-sessions-folder]");
+			await w.page.browser.type("[data-sessions-folder]", "/changed");
+			await w.page.browser.click("[data-sessions-defaults-done]");
+			const saved = await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.location?.folder === "/changed",
+			);
+			assert.deepEqual([saved?.shared, saved?.opensWith], [false, "test.updated"]);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1250 non-core recheck: the answer to a save under way cleared an edit typed meanwhile.
+	it("keeps an edit made while a save was under way once that save is answered", async () => {
+		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		try {
+			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			await w.recordFrames();
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await w.shows("[data-sessions-defaults]");
+			const browser = w.page.browser;
+			// The first save (shared off) held back after the page sent it, before the server sees it.
+			await browser.click("[data-sessions-shared]");
+			await gateFrames(w.page, "");
+			await browser.click("[data-sessions-defaults-done]");
+			await gatedFrames(w.page);
+			try {
+				// Meanwhile a folder on This device.
+				await browser.click("[data-sessions-location]");
+				await w.shows(`[data-sessions-location-item="${device}"]`);
+				await browser.click(`[data-sessions-location-item="${device}"]`);
+				await w.shows("[data-sessions-folder]");
+				await browser.type("[data-sessions-folder]", "/next-draft");
+			} finally {
+				await releaseFrames(w.page);
+			}
+			const saved = (await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.shared === false,
+			))!;
+			assert.equal(saved.location, null, "the first save carried no location");
+			// Shared changed by another editor shows (the first save's edit cleared); the folder typed meanwhile stays.
+			const store = await w.page.server.host.get(DefaultsStore, {}, context);
+			await store.set({ thing: defaults, defaults: { ...saved, shared: true } }, context);
+			await browser.wait(`document.querySelector("[data-sessions-shared]").getAttribute("aria-checked") === "true"`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-sessions-folder]")?.value ?? null`),
+				"/next-draft",
+			);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1250 non-core recheck: with two saves under way, the first one's answer cleared a later edit back to
+	// the value it had sent (compared by value), so Shared turned itself back on.
+	it("keeps the latest edit through two saves' answers, also one back to the value the first save sent", async () => {
+		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		try {
+			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			await w.recordFrames();
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await w.shows("[data-sessions-defaults]");
+			const browser = w.page.browser;
+			const checked = () =>
+				browser.evaluate(`document.querySelector("[data-sessions-shared]").getAttribute("aria-checked")`);
+			// Save 1 (shared off) held back, then save 2 (shared on), then off again, not saved.
+			await browser.click("[data-sessions-shared]");
+			await gateFrames(w.page, "");
+			await browser.click("[data-sessions-defaults-done]");
+			await gatedFrames(w.page);
+			const first = (await heldFrames(w.page)).findIndex((frame) => frame.kind === "call") + 1;
+			assert.ok(first > 0);
+			await browser.click("[data-sessions-shared]");
+			await browser.click("[data-sessions-defaults-done]");
+			await eventually(
+				() => heldFrames(w.page),
+				(frames) => frames.filter((frame) => frame.kind === "call").length >= 2,
+			);
+			await browser.click("[data-sessions-shared]");
+			assert.equal(await checked(), "false");
+			await releaseFrames(w.page, first);
+			await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.shared === false,
+			);
+			await releaseFrames(w.page);
+			const stored = (await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.shared === true,
+			))!;
+			// A later change of another field, through the live value: the form has taken both answers by then.
+			const store = await w.page.server.host.get(DefaultsStore, {}, context);
+			await store.set(
+				{ thing: defaults, defaults: { ...stored, location: { machine: device, folder: "/after-saves" } } },
+				context,
+			);
+			await browser.wait(`document.querySelector("[data-sessions-folder]")?.value === "/after-saves"`);
+			assert.equal(await checked(), "false", "the latest edit (off) stays");
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, ERNDL-1250 non-core recheck (a control): a refused save keeps its edits; a corrected retry writes them over
+	// the live value as it is then.
+	it("keeps a refused save's edits; a corrected retry writes them over the live value", async () => {
+		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		try {
+			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await w.shows("[data-sessions-defaults]");
+			const browser = w.page.browser;
+			await browser.click("[data-sessions-location]");
+			await w.shows(`[data-sessions-location-item="${device}"]`);
+			await browser.click(`[data-sessions-location-item="${device}"]`);
+			await w.shows("[data-sessions-folder]");
+			// A folder past the wire's bound: refused.
+			const tooLong = `/${"x".repeat(4096)}`;
+			await browser.type("[data-sessions-folder]", tooLong);
+			await browser.click("[data-sessions-defaults-done]");
+			await w.shows("[role=alert]");
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-sessions-folder]").value.length`),
+				tooLong.length,
+			);
+			const store = await w.page.server.host.get(DefaultsStore, {}, context);
+			const row = (await piDefaults(w, defaults))!;
+			assert.equal(row.location, null);
+			await store.set({ thing: defaults, defaults: { ...row, shared: false } }, context);
+			await browser.wait(
+				`document.querySelector("[data-sessions-shared]").getAttribute("aria-checked") === "false"`,
+			);
+			await browser.evaluate(`document.querySelector("[data-sessions-folder]").select()`);
+			await browser.call("Input.insertText", { text: "/retry" });
+			await browser.click("[data-sessions-defaults-done]");
+			const retried = await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.location?.folder === "/retry",
+			);
+			assert.equal(retried?.shared, false);
+		} finally {
+			await w.close();
+		}
+	});
+});

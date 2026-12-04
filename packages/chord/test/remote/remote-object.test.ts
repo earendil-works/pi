@@ -245,7 +245,7 @@ forEachCodec(() => {
 			}
 			// A scan per member made it 10 times as much per member (18.6 against 1.9 µs).
 			expect(costs[1]! / costs[0]!).toBeLessThan(3.25);
-		}, 60_000);
+		});
 	});
 
 	describe("granted sets", () => {
@@ -529,7 +529,7 @@ forEachCodec(() => {
 
 	describe("GC of a released remote reference", () => {
 		it("a released reference retained by the test keeps no hold, replica or object", async () => {
-			const { server, client } = await linked((h) => void serveNotes(h));
+			const { server, client, errors } = await linked((h) => void serveNotes(h));
 			const { notes, refs } = await (async () => {
 				const made = remoteObjects.length;
 				const notes = await client.get(Notes, { session: "S1" }, context);
@@ -539,6 +539,8 @@ forEachCodec(() => {
 				await transported();
 				return { notes, refs };
 			})();
+			// What the hosts reported: an error's unformatted stack would keep what threw it.
+			expect(errors).toEqual({ server: [], client: [] });
 			await expectCollected(...refs);
 			expect([notes, server, client]).toBeDefined();
 		});
@@ -551,7 +553,7 @@ forEachCodec(() => {
 				state: { half: int() },
 				methods: { set: method(int()) },
 			});
-			const { server, client } = await linked((h) =>
+			const { server, client, errors } = await linked((h) =>
 				h.serve(Halves, (_, _principal, self) => {
 					const doc = self.document(Counter);
 					return {
@@ -584,6 +586,7 @@ forEachCodec(() => {
 				return refs;
 			})();
 			expect(kept).toHaveLength(1);
+			expect(errors.client).toEqual([]);
 			await expectCollected(...refs);
 			expect([server, client]).toBeDefined();
 		});

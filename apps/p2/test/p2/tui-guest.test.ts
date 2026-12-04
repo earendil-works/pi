@@ -216,7 +216,7 @@ test("loopback stays the local owner: a stored guest cookie never downgrades it"
 
 test(
 	"a guest joins by link with a name, sees its session as a guest, and the launcher ends on revocation",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture({
 			allowedHosts: ["tui.test"],
@@ -254,11 +254,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(
-			async () => (await screen()).includes("guest · TUI guest (unverified) · view only"),
-			20000,
-			"guest header",
-		);
+		await poll(async () => (await screen()).includes("guest · TUI guest (unverified) · view only"), "guest header");
 		await poll(async () => ((await client.snapshot()) as { session?: string }).session === session.id);
 		assert(
 			!JSON.stringify(await client.snapshot()).includes(admission.cookie!),
@@ -267,7 +263,7 @@ test(
 
 		// The owner resets the link: the guest's connection ends and the launcher confirms it itself.
 		await sharing.link({ mode: "view", reset: true }, BACKGROUND_CONTEXT);
-		await poll(() => ended === 1, 15000, "access ended");
+		await poll(() => ended === 1, "access ended");
 		assert.equal(exited, 1);
 	},
 );

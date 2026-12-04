@@ -414,7 +414,7 @@ describe("the holding's readiness and batches", () => {
 		await reloadHolding();
 		const registry = await worker.registry(HeldThings, context);
 		const started = Date.now();
-		const first = await until(registry, (v) => v?.has(Board.name) === true, within("the bound", context, 8000));
+		const first = await until(registry, (v) => v?.has(Board.name) === true, within("the bound", context));
 		// Before the server's own deadline for the pad's object (the test host's 5 s), which would settle it as failed.
 		const took = Date.now() - started;
 		assert.ok(took >= 3500 && took < 4900, `published after ${took} ms`);

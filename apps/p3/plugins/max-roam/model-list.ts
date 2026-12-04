@@ -1,11 +1,15 @@
-// The model picker's list (composer.tsx, `ModelPickers`): before anything is typed, the models grouped by provider,
-// the groups by when their provider was last used, the models in a group by name; while searching, one list, by how
-// well each model matches, and among equal matches in the groups' order. Plain TypeScript, so tests import it.
+// The model picker's list (actions.tsx, `ModelPickers`; Max's Composer spec, "Model and thinking level"): before
+// anything is typed, the models grouped by provider, the provider in use first, then the others by when they were last
+// chosen on this device, the models in a group by name; while searching, one list, by how well each model matches,
+// and among equal matches in the groups' order. Plain TypeScript, so tests import it.
 
-export type ListedModel = { readonly id: string; readonly provider: string; readonly name: string };
-
-/** Providers kept at the top of the list, in this order, above the most recently used ones. */
-export const PINNED_PROVIDERS: readonly string[] = [];
+/** A model in the picker: `id` is its picker value, `model` its model ID. */
+export type ListedModel = {
+	readonly id: string;
+	readonly provider: string;
+	readonly name: string;
+	readonly model: string;
+};
 
 /** Where the device keeps when each provider's model was last chosen: provider → time (ms). */
 const RECENT = "max-roam.model-providers";
@@ -34,29 +38,29 @@ export function recentProviders(): ReadonlyMap<string, number> {
 	return recent;
 }
 
-/** Notes that a model of `provider` was chosen now. */
+/** Records that a model of `provider` was chosen now; called once the server took the choice. */
 export function usedProvider(provider: string): void {
 	const recent = new Map(recentProviders());
 	recent.set(provider, Date.now());
-	storage()?.setItem(RECENT, JSON.stringify(Object.fromEntries(recent)));
+	try {
+		storage()?.setItem(RECENT, JSON.stringify(Object.fromEntries(recent)));
+	} catch {
+		// Storage full or refused (a private window): the order stays as it was.
+	}
 }
 
 /**
- * The providers in the list's order: the pinned ones first, then the one in use, then by when they were last chosen
- * (the most recent first), then by name.
+ * The providers in the list's order: the one in use first, then by when they were last chosen (the most recent
+ * first), then those never chosen here by name.
  */
 export function providerOrder(
 	providers: Iterable<string>,
 	recent: ReadonlyMap<string, number>,
 	current: string | undefined,
 ): readonly string[] {
-	const pinned = (provider: string): number => {
-		const at = PINNED_PROVIDERS.indexOf(provider);
-		return at === -1 ? Number.POSITIVE_INFINITY : at;
-	};
 	const used = (provider: string): number =>
 		provider === current ? Number.POSITIVE_INFINITY : (recent.get(provider) ?? Number.NEGATIVE_INFINITY);
-	return [...new Set(providers)].sort((a, b) => pinned(a) - pinned(b) || used(b) - used(a) || a.localeCompare(b) || 0);
+	return [...new Set(providers)].sort((a, b) => used(b) - used(a) || a.localeCompare(b));
 }
 
 const byName = (a: ListedModel, b: ListedModel): number => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
@@ -78,11 +82,19 @@ const plain = (text: string): string =>
 		.replace(/\p{Diacritic}/gu, "")
 		.toLowerCase();
 
-/** The words of a name, an ID or a provider: split at spaces and at the marks between an ID's parts. */
+/**
+ * The words of a name, an ID or a provider: runs of letters and digits, with a dot only between two digits ("4.1" is
+ * one word, "Z.ai" two, "Llama 3.1 (free)" has the word "free", `claude-opus-4-1` the word "opus").
+ */
 const words = (text: string): readonly string[] =>
 	plain(text)
-		.split(/[\s/:_-]+/)
+		.split(/[^\p{L}\p{N}.]+|(?<!\p{N})\.|\.(?!\p{N})/u)
 		.filter(Boolean);
+
+/** Whether `query` has a word to search for: a query of separators alone shows the groups. */
+export function isSearch(query: string): boolean {
+	return words(query).length > 0;
+}
 
 /**
  * The models that match `query`, best first: every word typed starts a word of the model's name, ID or provider
@@ -97,14 +109,20 @@ export function searchedModels(
 ): readonly ListedModel[] {
 	const typed = words(query);
 	if (typed.length === 0) return models;
-	const whole = plain(query.trim());
+	const lastTyped = typed.length - 1;
+	// Rank 0 compares word by word (the last typed word as a prefix), so "claude-opus" and "opus  4" rank as
+	// "claude opus" and "opus 4" do.
+	const nameStarts = (name: readonly string[]): boolean =>
+		typed.every((word, at) => (at === lastTyped ? name[at]?.startsWith(word) : name[at] === word));
+	const starts = (word: string, of: readonly string[]): boolean => of.some((each) => each.startsWith(word));
 	const rank = (model: ListedModel): number | undefined => {
 		const name = words(model.name);
-		const all = [...name, ...words(model.id), ...words(model.provider)];
-		if (!typed.every((word) => all.some((each) => each.startsWith(word)))) return undefined;
-		if (plain(model.name).startsWith(whole)) return 0;
-		if (typed.every((word) => name.some((each) => each.startsWith(word)))) return 1;
-		if (typed.some((word) => words(model.provider).some((each) => each.startsWith(word)))) return 2;
+		const provider = words(model.provider);
+		const id = words(model.model);
+		if (!typed.every((word) => starts(word, name) || starts(word, provider) || starts(word, id))) return undefined;
+		if (nameStarts(name)) return 0;
+		if (typed.every((word) => starts(word, name))) return 1;
+		if (typed.some((word) => starts(word, provider))) return 2;
 		return 3;
 	};
 	const place = (provider: string): number => {

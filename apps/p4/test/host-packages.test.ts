@@ -90,7 +90,6 @@ describe("the page's host packages", () => {
 						browser.errors.length > 0 ||
 						(await browser.evaluate<boolean>(`document.querySelector("[data-packages-probe]") !== null`)),
 					Boolean,
-					20_000,
 				);
 				assert.deepEqual(browser.errors, [], "the probe loads: the page hands out each host package");
 				/** The probe's mark `name`: what it found. */

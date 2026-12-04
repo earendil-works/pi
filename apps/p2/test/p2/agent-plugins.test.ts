@@ -121,7 +121,7 @@ describe("the agent's plugins", () => {
 		const before = results(chat.view.value).length;
 		const text = typeof args === "string" ? `${tool} ${args}` : `${tool} ${JSON.stringify(args)}`;
 		await chat.send({ text, requestId: `plugins-${++sent}` }, BACKGROUND_CONTEXT);
-		const view = await until(chat.view, (value) => results(value).length > before && idle(value), 120_000);
+		const view = await until(chat.view, (value) => results(value).length > before && idle(value));
 		const message = results(view).at(-1);
 		assert.equal(message?.toolName, tool);
 		return message!;
@@ -154,7 +154,6 @@ describe("the agent's plugins", () => {
 				(value) =>
 					(value?.entries ?? []).filter((entry) => entry.kind === "p2.agent-message").length === reports &&
 					idle(value),
-				120_000,
 			);
 			const listed = await until(children.children, (value) => Boolean(value?.[session]?.length));
 			const conversation = listed?.[session]?.find((each) => each.name === "builder")?.conversationId ?? 0;
@@ -180,7 +179,7 @@ describe("the agent's plugins", () => {
 		const waves: string[] = [];
 		await board.waved.on(({ value }) => waves.push(value.from), BACKGROUND_CONTEXT);
 		await board.wave(BACKGROUND_CONTEXT);
-		await poll(() => waves.length === 1, 10_000, "a wave");
+		await poll(() => waves.length === 1, "a wave");
 		// Its tool is for code mode only, in its extension's namespace: a script calls it.
 		const tools = (chat.view.value?.docs["pi.agent"] as { modelTools?: unknown } | undefined) ?? {};
 		assert.doesNotMatch(JSON.stringify(tools), /counter_add/);

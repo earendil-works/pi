@@ -61,94 +61,88 @@ async function client(directory: string) {
 	};
 }
 
-test(
-	"terminals: run in the host, survive disconnects and come back as snapshots",
-	{ timeout: 60_000, skip: unavailable },
-	async () => {
-		const directory = await mkdtemp(join(tmpdir(), "p2-terminals-"));
-		const cwd = await realpath(await mkdtemp(join(tmpdir(), "p2-terminal-cwd-")));
-		const shell = process.env.SHELL;
-		// The host and its shells inherit this: a plain shell, without the developer's rc files.
-		process.env.SHELL = "/bin/sh";
-		const first = await client(directory);
-		try {
-			first.send({ type: "open", sessionId: "s1", cwd, env: null, cols: 40, rows: 10 });
-			const attached = await first.until(() =>
-				first.events.find(
-					(event): event is Extract<TerminalEvent, { type: "attached" }> => event.type === "attached",
-				),
-			);
-			const id = attached.terminal.id;
-			// Typed before the shell's first prompt, the line is echoed first and the prompt then precedes the output
-			// ("$ in /..."), as in any terminal; a slow shell start (Termux) lost that race.
-			await first.until(() => (/[$#] $/.test(first.text()) ? true : undefined));
-			first.send(new TextEncoder().encode("printf 'in %s\\n' \"$PWD\"; echo $TERM\n"));
-			await first.until(() => (first.text().includes(`in ${cwd}`) ? true : undefined));
-			await first.until(() => (first.text().includes("xterm-256color") ? true : undefined));
-			first.socket.destroy();
+test("terminals: run in the host, survive disconnects and come back as snapshots", { skip: unavailable }, async () => {
+	const directory = await mkdtemp(join(tmpdir(), "p2-terminals-"));
+	const cwd = await realpath(await mkdtemp(join(tmpdir(), "p2-terminal-cwd-")));
+	const shell = process.env.SHELL;
+	// The host and its shells inherit this: a plain shell, without the developer's rc files.
+	process.env.SHELL = "/bin/sh";
+	const first = await client(directory);
+	try {
+		first.send({ type: "open", sessionId: "s1", cwd, env: null, cols: 40, rows: 10 });
+		const attached = await first.until(() =>
+			first.events.find((event): event is Extract<TerminalEvent, { type: "attached" }> => event.type === "attached"),
+		);
+		const id = attached.terminal.id;
+		// Typed before the shell's first prompt, the line is echoed first and the prompt then precedes the output
+		// ("$ in /..."), as in any terminal; a slow shell start (Termux) lost that race.
+		await first.until(() => (/[$#] $/.test(first.text()) ? true : undefined));
+		first.send(new TextEncoder().encode("printf 'in %s\\n' \"$PWD\"; echo $TERM\n"));
+		await first.until(() => (first.text().includes(`in ${cwd}`) ? true : undefined));
+		await first.until(() => (first.text().includes("xterm-256color") ? true : undefined));
+		first.socket.destroy();
 
-			// A new connection lists it and attaches: the snapshot has the earlier output.
-			const second = await client(directory);
-			second.send({ type: "list", sessionId: "s1" });
-			const list = await second.until(() =>
-				second.events.find((event): event is Extract<TerminalEvent, { type: "list" }> => event.type === "list"),
-			);
-			assert.deepEqual(
-				list.terminals.map((terminal) => terminal.id),
-				[id],
-			);
-			second.send({ type: "list", sessionId: "other" });
-			await second.until(() =>
-				second.events.filter((event) => event.type === "list").length === 2 ? true : undefined,
-			);
-			assert.deepEqual(second.events.at(-1), { type: "list", terminals: [] });
-			second.send({ type: "attach", terminalId: id });
-			const snapshot = await second.until(() => second.output[0]);
-			const vt = ghostty.terminal({ cols: 40, rows: 10, scrollback: 100 });
-			vt.write(snapshot);
-			const screen = vt
-				.frame(true)
-				.changed.map((row) => row.cells.map((cell) => cell.text || " ").join(""))
-				.join("\n");
-			// Long lines wrap at 40 columns.
-			assert.match(screen, /^in \//m);
-			assert.match(screen, /^xterm-256color/m);
-			vt.free();
+		// A new connection lists it and attaches: the snapshot has the earlier output.
+		const second = await client(directory);
+		second.send({ type: "list", sessionId: "s1" });
+		const list = await second.until(() =>
+			second.events.find((event): event is Extract<TerminalEvent, { type: "list" }> => event.type === "list"),
+		);
+		assert.deepEqual(
+			list.terminals.map((terminal) => terminal.id),
+			[id],
+		);
+		second.send({ type: "list", sessionId: "other" });
+		await second.until(() =>
+			second.events.filter((event) => event.type === "list").length === 2 ? true : undefined,
+		);
+		assert.deepEqual(second.events.at(-1), { type: "list", terminals: [] });
+		second.send({ type: "attach", terminalId: id });
+		const snapshot = await second.until(() => second.output[0]);
+		const vt = ghostty.terminal({ cols: 40, rows: 10, scrollback: 100 });
+		vt.write(snapshot);
+		const screen = vt
+			.frame(true)
+			.changed.map((row) => row.cells.map((cell) => cell.text || " ").join(""))
+			.join("\n");
+		// Long lines wrap at 40 columns.
+		assert.match(screen, /^in \//m);
+		assert.match(screen, /^xterm-256color/m);
+		vt.free();
 
-			// Resizing reaches the program; its exit is reported.
-			second.send({ type: "resize", cols: 50, rows: 12 });
-			second.send(new TextEncoder().encode("stty size; exit 7\n"));
-			await second.until(() => (second.text().includes("12 50") ? true : undefined));
-			const exited = await second.until(() =>
-				second.events.find(
-					(event): event is Extract<TerminalEvent, { type: "changed" }> =>
-						event.type === "changed" && event.terminal.exited !== undefined,
-				),
-			);
-			assert.deepEqual(exited.terminal.exited, { code: 7 });
+		// Resizing reaches the program; its exit is reported.
+		second.send({ type: "resize", cols: 50, rows: 12 });
+		second.send(new TextEncoder().encode("stty size; exit 7\n"));
+		await second.until(() => (second.text().includes("12 50") ? true : undefined));
+		const exited = await second.until(() =>
+			second.events.find(
+				(event): event is Extract<TerminalEvent, { type: "changed" }> =>
+					event.type === "changed" && event.terminal.exited !== undefined,
+			),
+		);
+		assert.deepEqual(exited.terminal.exited, { code: 7 });
 
-			second.send({ type: "close" });
-			await second.until(() => second.events.find((event) => event.type === "closed"));
-			second.send({ type: "list", sessionId: "s1" });
-			await second.until(() =>
-				second.events.filter((event) => event.type === "list").length === 3 ? true : undefined,
-			);
-			assert.deepEqual(second.events.at(-1), { type: "list", terminals: [] });
-		} finally {
-			// Also after a failure: the detached host would keep running with its terminals.
-			const last = await client(directory);
-			last.send({ type: "shutdown" });
-			await new Promise((resolve) => last.socket.once("close", resolve));
-			if (shell === undefined) delete process.env.SHELL;
-			else process.env.SHELL = shell;
-			first.socket.destroy();
-			await rm(directory, { recursive: true, force: true });
-			await rm(cwd, { recursive: true, force: true });
-		}
-	},
-);
+		second.send({ type: "close" });
+		await second.until(() => second.events.find((event) => event.type === "closed"));
+		second.send({ type: "list", sessionId: "s1" });
+		await second.until(() =>
+			second.events.filter((event) => event.type === "list").length === 3 ? true : undefined,
+		);
+		assert.deepEqual(second.events.at(-1), { type: "list", terminals: [] });
+	} finally {
+		// Also after a failure: the detached host would keep running with its terminals.
+		const last = await client(directory);
+		last.send({ type: "shutdown" });
+		await new Promise((resolve) => last.socket.once("close", resolve));
+		if (shell === undefined) delete process.env.SHELL;
+		else process.env.SHELL = shell;
+		first.socket.destroy();
+		await rm(directory, { recursive: true, force: true });
+		await rm(cwd, { recursive: true, force: true });
+	}
+});
 
-test("terminals: closing asks first while the shell runs a job", { timeout: 60_000, skip: unavailable }, async () => {
+test("terminals: closing asks first while the shell runs a job", { skip: unavailable }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "p2-terminals-busy-"));
 	const cwd = await realpath(await mkdtemp(join(tmpdir(), "p2-terminal-busy-cwd-")));
 	const shell = process.env.SHELL;
@@ -205,7 +199,7 @@ test("terminals: closing asks first while the shell runs a job", { timeout: 60_0
 
 test(
 	"terminals: programs see the viewer's colors and hear about light/dark switches",
-	{ timeout: 60_000, skip: unavailable },
+	{ skip: unavailable },
 	async () => {
 		const directory = await mkdtemp(join(tmpdir(), "p2-terminals-theme-"));
 		const cwd = await realpath(await mkdtemp(join(tmpdir(), "p2-terminal-theme-cwd-")));
@@ -246,7 +240,7 @@ test(
 
 test(
 	"terminals: a viewer that falls behind stops receiving output and resyncs with a snapshot",
-	{ timeout: 60_000, skip: unavailable },
+	{ skip: unavailable },
 	async () => {
 		const directory = await mkdtemp(join(tmpdir(), "p2-terminals-flow-"));
 		const cwd = await realpath(await mkdtemp(join(tmpdir(), "p2-terminal-cwd-")));
@@ -293,7 +287,7 @@ test(
 
 test(
 	"terminals: a snapshot larger than the output window does not resync a viewer that keeps up",
-	{ timeout: 60_000, skip: unavailable },
+	{ skip: unavailable },
 	async () => {
 		const directory = await mkdtemp(join(tmpdir(), "p2-terminals-snapshot-"));
 		const cwd = await realpath(await mkdtemp(join(tmpdir(), "p2-terminal-cwd-")));

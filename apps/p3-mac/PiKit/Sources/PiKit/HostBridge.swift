@@ -1,82 +1,145 @@
-// The app's side of the host bridge, as far as the skeleton needs it (ERNDL-1084; the page's side and the wire format:
-// `apps/p3/plugins/host-bridge/bridge.ts`; the whole bridge: ERNDL-1106):
+// The app's side of the host bridge (ERNDL-1474, the one spec every host implements; the page's side and the wire
+// format: `apps/p4/plugins/host-bridge/bridge.ts`):
 //
-// - The app numbers the values it sends (`sequence`): it grows with each, and never starts again for this bridge's web
-//   view, also not at a sign-in, so a number of the document before never counts for the next.
-// - The first safe areas go in as one line of data before any page script runs (`window.piHost = { version, sequence:
-//   0, safeAreas }`, a user script at document start: WebKit runs it as it creates the document, before the app learns
-//   of the commit and sends anything to it). It is replaced with every change, so a page loaded or reloaded later
-//   starts with the current values, numbered 0: the next document gets it too, maybe before the app took its commit, so
-//   its number must not count for the document before. It runs in every top-level document, whatever its origin: the
-//   window keeps to the Pi's pages (PageNavigation.swift).
-// - A message sets `window.piHost` in the page (when newer than the values there) and dispatches `pi-host` with it:
-//   page code that starts later (after an apply of the bridge plugin) reads the current values. A change is
-//   `safe-areas`; after each commit the app asks the new document for `ready` with `show` (`show()`): the current
-//   values again with a new number, which only that document can answer with. The pointer in the titlebar area goes to
-//   the page as `pointer` (`pointer(_:)`), numbered (`ask`, growing with each, never starting again), the latest one
-//   once the one before was delivered; the page answers with the control under it and the number it answers, and
-//   says `bye` when its bridge stops: its answers stand no more.
+// - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own `hello`
+//   (`hello()`): its values, numbered, and the capability it speaks (`pointer`). It sends one after each commit too.
+//   The page answers each with `ready` once those values (or newer) are on screen; when to uncover is the window's
+//   state's (WindowState.swift). A change of the values is `values` (`update(_:)`), not answered. The page renders
+//   under the cover until the app's `hello` comes: nothing goes into the page before its scripts run.
+// - Every message the app sends with values takes the next number (`sequence`): it grows, and never starts again for
+//   this bridge's web view, also not at a sign-in, so a number of the document before never counts for the next.
+// - The pointer in the titlebar area goes to the page as `pointer` (`pointer(_:)`), numbered (`ask`, growing with
+//   each, never starting again), the latest one once the one before was delivered; the page answers with the control
+//   under it and the values' number it has.
+// - The app's messages go out one after the other, in the order sent (each is a script run in the page): a pointer
+//   given again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello`
+//   (ERNDL-1474, section 4, the host's rule 4). The script dispatches `pi-host` on `window` only in a top-level
+//   document on the Pi's origin: it runs in whatever document the web view holds then.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
-//   the Pi's own origin: frames inside the page and other sites get nothing through. Every message, both ways, says the
-//   bridge's version (`version`): the app takes the page's only in its own, but a `hello` in any (it covers a page
-//   whose bridge speaks another).
+//   the Pi's own origin: frames inside the page and other sites get nothing through. Each is read as the spec says
+//   (`PageMessage.read`): `version` first; in another version only a `hello` counts (the page speaks a bridge the app
+//   does not), anything else is ignored quietly, as is a kind the spec does not name; a known kind that does not fit
+//   is ignored and logged.
 import Foundation
+import OSLog
 import WebKit
+
+/// The page's light or dark preference: the system's scheme, or one forced.
+enum Appearance: String, Equatable {
+	case system, light, dark
+}
 
 /// What the page tells the app.
 enum PageMessage: Equatable {
-	/// The bridge started in this document, in `version`.
-	case hello(version: Int)
-	/// The bridge stopped in this document (an apply of its plugin replaced or removed it): its answers stand no more.
-	case bye
-	/// The values numbered `sequence` are applied and a frame with them is on screen.
+	/// The bridge started in this document, in the app's version, with the page's preference.
+	case hello(Appearance)
+	/// A bridge in another version (`version`) started in this document: it speaks nothing the app does.
+	case foreignHello(version: Int)
+	/// The values numbered `sequence` (or newer) are applied and a frame with them is on screen.
 	case ready(sequence: Int)
+	/// The page's preference changed.
+	case appearance(Appearance)
+	/// This document's bridge ends: the document is going away, or the bridge stopped.
+	case bye
 	/// At the point of the app's pointer numbered `ask`, the page has the control whose box is `control`, or none; with
 	/// the values numbered `sequence`.
 	case pointer(sequence: Int, ask: Int, control: CGRect?)
+	/// The page's route (the capability `route`, which the app does not speak: read as the spec has it, then dropped).
+	case route
+}
 
-	/// The message `body` holds, or `nil` for anything else (a trust boundary: whatever the page posted). The version
-	/// is read first: in another one only `hello` is taken, whatever else it holds (its shape is that version's); in
-	/// the app's version objects are closed, as the bridge's are.
-	init?(body: Any) {
-		guard let message = body as? [String: Any], let kind = message["kind"] as? String,
-			let number = Self.number(message["version"]), let version = Int(exactly: number)
-		else { return nil }
-		guard version == HostBridge.version else {
-			guard kind == "hello" else { return nil }
-			self = .hello(version: version)
-			return
-		}
-		switch kind {
-		case "hello" where message.count == 2:
-			self = .hello(version: version)
-		case "bye" where message.count == 2:
-			self = .bye
-		case "ready" where message.count == 3:
-			guard let sequence = Self.sequence(message["sequence"]) else { return nil }
-			self = .ready(sequence: sequence)
-		case "pointer" where message.count == 5:
-			guard let sequence = Self.sequence(message["sequence"]), let ask = Self.sequence(message["ask"]) else { return nil }
-			if message["control"] is NSNull {
-				self = .pointer(sequence: sequence, ask: ask, control: nil)
-			} else {
-				guard let control = Self.rect(message["control"]) else { return nil }
-				self = .pointer(sequence: sequence, ask: ask, control: control)
+/// How the app takes what the page posted (ERNDL-1474, section 8): a message, or nothing, quietly or reported.
+enum PageReading: Equatable {
+	/// A message the app takes.
+	case message(PageMessage)
+	/// Another version's message (but `hello`), or a kind the spec does not name.
+	case ignore
+	/// A kind the spec names that does not fit, and why.
+	case report(String)
+}
+
+extension PageMessage {
+	/// How the app takes `body`, whatever the page posted (a trust boundary). The version is read first: in another
+	/// one only `hello` counts, whatever else it holds (its shape is that version's); in the app's, objects are closed,
+	/// as the bridge's are.
+	static func read(_ body: Any) -> PageReading {
+		guard let message = body as? [String: Any] else { return .ignore }
+		let kind = message["kind"] as? String
+		guard let version = Wire.number(message["version"]), version == Double(HostBridge.version) else {
+			// `Number.isSafeInteger` of the page side's reader.
+			if kind == "hello", let version = Wire.number(message["version"]), let integer = Int(exactly: version),
+				integer.magnitude <= UInt(Wire.maxSequence)
+			{
+				return .message(.foreignHello(version: integer))
 			}
+			return .ignore
+		}
+		guard let kind, let fields = Self.fields[kind] else { return .ignore }
+		guard Set(message.keys) == fields else { return .report("\(kind): its fields are \(fields.sorted())") }
+		switch kind {
+		case "hello":
+			guard let appearance = Wire.appearance(message["appearance"]) else { return .report("hello: no appearance") }
+			return .message(.hello(appearance))
+		case "ready":
+			guard let sequence = Wire.sequence(message["sequence"]) else { return .report("ready: no sequence") }
+			return .message(.ready(sequence: sequence))
+		case "appearance":
+			guard let preference = Wire.appearance(message["preference"]) else { return .report("appearance: no preference") }
+			return .message(.appearance(preference))
+		case "bye":
+			return .message(.bye)
+		case "pointer":
+			return pointer(message)
 		default:
-			return nil
+			return route(message)
 		}
 	}
 
+	/// The fields of each kind the spec names, `kind` and `version` among them.
+	private static let fields: [String: Set<String>] = [
+		"hello": ["kind", "version", "appearance"],
+		"ready": ["kind", "version", "sequence"],
+		"appearance": ["kind", "version", "preference"],
+		"bye": ["kind", "version"],
+		"pointer": ["kind", "version", "sequence", "ask", "control"],
+		"route": ["kind", "version", "key", "title", "entry"],
+	]
+
+	private static func pointer(_ message: [String: Any]) -> PageReading {
+		guard let sequence = Wire.sequence(message["sequence"]), let ask = Wire.sequence(message["ask"]) else {
+			return .report("pointer: no sequence or ask")
+		}
+		if message["control"] is NSNull { return .message(.pointer(sequence: sequence, ask: ask, control: nil)) }
+		guard let control = Wire.rect(message["control"]) else { return .report("pointer: no control") }
+		return .message(.pointer(sequence: sequence, ask: ask, control: control))
+	}
+
+	/// A route by its shape, as the page side's reader has it (no route-key rule: the app speaks no `route`): a key of
+	/// 1 to 2,048 characters, a title of at most 256, how the history changed. Characters as JSON Schema counts them,
+	/// code points (pi-schema's `codePoints`; Astra, review round 29).
+	private static func route(_ message: [String: Any]) -> PageReading {
+		guard let key = message["key"] as? String, (1...2_048).contains(key.unicodeScalars.count),
+			let title = message["title"] as? String, title.unicodeScalars.count <= 256,
+			let entry = message["entry"] as? String, ["push", "replace"].contains(entry)
+		else { return .report("route: no key, title or entry") }
+		return .message(.route)
+	}
+}
+
+/// The bridge's values on the wire, as the page side's schemas have them (`bridge.ts`).
+private enum Wire {
+	/// The largest number the bridge takes: 2^53 - 1.
+	static let maxSequence = (1 << 53) - 1
+
 	/// A values number as the bridge has it: an integer from 0 to 2^53 - 1.
-	private static func sequence(_ value: Any?) -> Int? {
-		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 0, sequence <= (1 << 53) - 1
+	static func sequence(_ value: Any?) -> Int? {
+		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 0, sequence <= maxSequence
 		else { return nil }
 		return sequence
 	}
 
 	/// A box as the bridge has it: a closed object of four lengths.
-	private static func rect(_ value: Any?) -> CGRect? {
+	static func rect(_ value: Any?) -> CGRect? {
 		guard let rect = value as? [String: Any], rect.count == 4, let x = length(rect["x"]), let y = length(rect["y"]),
 			let width = length(rect["width"]), let height = length(rect["height"])
 		else { return nil }
@@ -84,19 +147,71 @@ enum PageMessage: Equatable {
 	}
 
 	/// A length as the bridge has it: a number from 0 to 100,000.
-	private static func length(_ value: Any?) -> CGFloat? {
+	static func length(_ value: Any?) -> CGFloat? {
 		guard let length = number(value) else { return nil }
 		return length.isFinite && length >= 0 && length <= 100_000 ? CGFloat(length) : nil
 	}
 
+	/// A preference as the bridge has it.
+	static func appearance(_ value: Any?) -> Appearance? {
+		(value as? String).flatMap(Appearance.init(rawValue:))
+	}
+
 	/// A JSON number: they arrive as NSNumber, and a Bool is one too, but no number.
-	private static func number(_ value: Any?) -> Double? {
+	static func number(_ value: Any?) -> Double? {
 		guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
 		return number.doubleValue
 	}
 }
 
-/// The bridge to one page: the safe areas in, the page's messages out.
+/// What the app tells the page.
+enum HostMessage: Encodable, Equatable {
+	/// The app's values, numbered `sequence`, and the capabilities it speaks: it asks for `ready`.
+	case hello(sequence: Int, values: SafeAreas)
+	/// The values changed; not answered.
+	case values(sequence: Int, values: SafeAreas)
+	/// The pointer in the titlebar area at `at`, or gone (`nil`), numbered `ask`.
+	case pointer(ask: Int, at: CGPoint?)
+
+	/// The capabilities the app speaks.
+	static let capabilities = ["pointer"]
+
+	private enum Keys: String, CodingKey { case kind, version, sequence, values, capabilities, ask, at, x, y }
+
+	func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: Keys.self)
+		try container.encode(HostBridge.version, forKey: .version)
+		switch self {
+		case .hello(let sequence, let values):
+			try container.encode("hello", forKey: .kind)
+			try container.encode(sequence, forKey: .sequence)
+			try container.encode(values, forKey: .values)
+			try container.encode(Self.capabilities, forKey: .capabilities)
+		case .values(let sequence, let values):
+			try container.encode("values", forKey: .kind)
+			try container.encode(sequence, forKey: .sequence)
+			try container.encode(values, forKey: .values)
+		case .pointer(let ask, let at):
+			try container.encode("pointer", forKey: .kind)
+			try container.encode(ask, forKey: .ask)
+			if let at {
+				var point = container.nestedContainer(keyedBy: Keys.self, forKey: .at)
+				try point.encode(at.x, forKey: .x)
+				try point.encode(at.y, forKey: .y)
+			} else {
+				try container.encodeNil(forKey: .at)
+			}
+		}
+	}
+
+	/// The message as the page gets it.
+	var json: String {
+		// Encoding plain numbers and strings cannot fail.
+		String(decoding: try! JSONEncoder().encode(self), as: UTF8.self)
+	}
+}
+
+/// The bridge to one page: the app's values and pointer in, the page's messages out.
 @MainActor
 final class HostBridge {
 	/// The handler's name in the page: `window.webkit.messageHandlers.piHost`.
@@ -104,20 +219,33 @@ final class HostBridge {
 	/// The bridge's version the app speaks: in every message it sends, and the one it takes (`VERSION` in bridge.ts).
 	nonisolated static let version = 1
 
-	private let controller: WKUserContentController
+	private static let log = Logger(subsystem: "com.earendil.pi", category: "bridge")
+
 	private let receiver = Receiver()
-	/// The page the changes go to, once it exists.
+	/// The page the messages go to, once it exists.
 	weak var page: WebPage?
-	/// The Pi's page: messages from any other origin are dropped. None before the app connected.
-	var origin: URL?
+	/// The Pi's page: messages from any other origin are dropped, and none go to a document on another. None before
+	/// the app connected.
+	var origin: URL? {
+		didSet {
+			piOrigin = origin.flatMap(Origin.init)
+			connection += 1
+			// A pointer waiting behind one on its way is the connection's before too (Astra, review round 31).
+			nextPointer = nil
+		}
+	}
+	/// The Pi's origin, as messages are checked against it.
+	private var piOrigin: Origin?
+	/// How many times the origin was set: a message waiting to go out goes nowhere once the app signed in anew.
+	private var connection = 0
 	/// The page's messages, from the main frame on the Pi's origin only.
 	var onMessage: ((PageMessage) -> Void)?
-	/// The safe areas given last, as JSON.
-	private var current: String?
+	/// The values given last.
+	private var current: SafeAreas?
 	/// The number of the values sent last: it grows with each, never starting again.
-	private var sequence = 0
-	/// The user script with the current values, once there are any.
-	private var script: WKUserScript?
+	private(set) var sequence = 0
+	/// The message sent last, while it is on its way: the next one waits for it.
+	private var sending: Task<Void, Never>?
 	/// The pointer still to give the page and its number (its point `nil`: it left the area), while one given before
 	/// is on its way.
 	private var nextPointer: (ask: Int, at: CGPoint?)?
@@ -128,62 +256,31 @@ final class HostBridge {
 
 	/// The bridge on `configuration`'s content controller, before its page exists.
 	init(configuration: inout WebPage.Configuration) {
-		controller = configuration.userContentController
-		controller.add(receiver, contentWorld: .page, name: Self.handler)
+		configuration.userContentController.add(receiver, contentWorld: .page, name: Self.handler)
 		receiver.receive = { [weak self] message in self?.received(message) }
 	}
 
-	/// Whether a message from a frame (`isMainFrame`, its origin's `scheme`, `host` and `port`) comes from the Pi at
-	/// `origin`. WebKit gives a default port as 0, and an origin naming none has http's, 80 (the Pi's origin is http).
-	nonisolated static func accepts(isMainFrame: Bool, scheme: String, host: String, port: Int, from origin: URL?) -> Bool {
-		guard isMainFrame, let origin, scheme == origin.scheme, host == origin.host() else { return false }
-		return (port == 0 ? 80 : port) == (origin.port ?? 80)
+	/// Whether a message from a frame (`isMainFrame`, on `origin`, none if opaque) comes from the Pi at `pi`.
+	nonisolated static func accepts(isMainFrame: Bool, origin: Origin?, from pi: Origin?) -> Bool {
+		isMainFrame && origin != nil && origin == pi
 	}
 
-	/// Gives `areas` to the page with a new number: the user script for documents that load from now on, and a message
-	/// to the page.
+	/// Takes the window's values: the first are kept for the next `hello`, which carries them (no document has heard of
+	/// any yet); a change goes to the page with a new number (`values`).
 	func update(_ areas: SafeAreas) {
-		current = areas.json
-		replaceScript()
-		_ = send("safe-areas")
+		let changed = current != nil
+		current = areas
+		guard changed else { return }
+		sequence += 1
+		send(.values(sequence: sequence, values: areas))
 	}
 
-	/// Asks a new document for `ready`: the current safe areas again, with a new number, which it returns (none before
-	/// any values): the document's `ready` with that number or a later one is the first that can count for it.
-	func show() -> Int? {
-		send("show")
-	}
-
-	/// Puts the current values (numbered 0) in the user script, in the old one's place among the web view's user
-	/// scripts: one that runs after it reads them.
-	private func replaceScript() {
-		guard let current else { return }
-		let script = WKUserScript(
-			source: "window.piHost = { version: \(Self.version), sequence: 0, safeAreas: \(current) };",
-			injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page)
-		var scripts = controller.userScripts
-		if let index = scripts.firstIndex(where: { $0 === self.script }) {
-			scripts[index] = script
-		} else {
-			scripts.append(script)
-		}
-		// WebKit removes user scripts only all at once.
-		controller.removeAllUserScripts()
-		scripts.forEach(controller.addUserScript)
-		self.script = script
-	}
-
-	/// Numbers the current values anew and sends them to the page as a message of `kind`.
-	private func send(_ kind: String) -> Int? {
+	/// Sends the page the app's `hello`: the current values with a new number, which it returns (none before any
+	/// values). The page's `ready` with that number or a later one answers it.
+	func hello() -> Int? {
 		guard let current else { return nil }
 		sequence += 1
-		if let page {
-			let arguments: [String: Any] = ["kind": kind, "version": Self.version, "json": current, "sequence": sequence]
-			Task {
-				// A document that went away meanwhile (a navigation) gets the user script instead.
-				_ = try? await page.callJavaScript(Self.message, arguments: arguments, contentWorld: .page)
-			}
-		}
+		send(.hello(sequence: sequence, values: current))
 		return sequence
 	}
 
@@ -198,41 +295,58 @@ final class HostBridge {
 	}
 
 	private func sendPointer() {
-		guard let page, let next = nextPointer else { return }
+		guard let next = nextPointer else { return }
 		nextPointer = nil
 		pointerOnItsWay = true
-		let point: Any = next.at.map { ["x": Double($0.x), "y": Double($0.y)] } ?? NSNull()
-		let arguments: [String: Any] = ["version": Self.version, "ask": next.ask, "at": point]
-		Task {
-			// A document that went away meanwhile gets the pointer again once it is shown, or its bridge says hello.
-			_ = try? await page.callJavaScript(Self.pointerMessage, arguments: arguments, contentWorld: .page)
-			pointerOnItsWay = false
-			sendPointer()
+		send(.pointer(ask: next.ask, at: next.at)) { [weak self] in
+			self?.pointerOnItsWay = false
+			self?.sendPointer()
 		}
 	}
 
-	/// What the app runs in the page for the pointer: the message alone (`window.piHost` holds the values only).
-	static let pointerMessage = """
-		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "pointer", version, ask, at } }));
-		"""
+	/// Sends `message` to the page once the message before it was run, then calls `done`. Nothing goes out before the
+	/// app connected.
+	private func send(_ message: HostMessage, done: (() -> Void)? = nil) {
+		guard let page, let piOrigin else {
+			done?()
+			return
+		}
+		let arguments: [String: Any] = ["origin": piOrigin.serialized, "json": message.json]
+		let before = sending
+		let connection = connection
+		// The page held weakly, and only once the message before was run: a message waiting keeps no closed page
+		// alive (Astra, review round 29), and one of a sign-in given up meanwhile goes nowhere (Astra, review round
+		// 30).
+		sending = Task { [weak self, weak page] in
+			await before?.value
+			// A document that went away meanwhile (a navigation) says `hello` once its bridge starts, and the app
+			// answers it then.
+			if self?.connection == connection {
+				_ = try? await page?.callJavaScript(Self.script, arguments: arguments, contentWorld: .page)
+			}
+			done?()
+		}
+	}
 
-	/// What the app runs in the page for a message: `window.piHost` kept current, then the message. Values older than
-	/// the page has do not replace them (each send is a task of its own; one may run late): a bridge started later
-	/// reads `window.piHost`. The message goes out all the same: the page ignores older values but answers a late
-	/// `show`.
-	static let message = """
-		const safeAreas = JSON.parse(json);
-		if (!(window.piHost && window.piHost.sequence >= sequence)) window.piHost = { version, sequence, safeAreas };
-		window.dispatchEvent(new CustomEvent("pi-host", { detail: { kind, version, sequence, safeAreas } }));
+	/// What the app runs in the page for a message: `pi-host` with it, in a document on the Pi's origin only (`origin`:
+	/// `Origin.serialized`). It runs in the main frame. The guard uses nothing the page can replace (`location` is
+	/// unforgeable; a page's own `URL` is not: Astra, review round 29).
+	static let script = """
+		if (location.origin !== origin) return;
+		window.dispatchEvent(new CustomEvent("pi-host", { detail: JSON.parse(json) }));
 		"""
 
 	private func received(_ message: WKScriptMessage) {
 		let frame = message.frameInfo
-		let source = frame.securityOrigin
-		guard Self.accepts(isMainFrame: frame.isMainFrame, scheme: source.protocol, host: source.host, port: source.port, from: origin),
-			let parsed = PageMessage(body: message.body)
-		else { return }
-		onMessage?(parsed)
+		guard Self.accepts(isMainFrame: frame.isMainFrame, origin: Origin(frame.securityOrigin), from: piOrigin) else { return }
+		switch PageMessage.read(message.body) {
+		case .message(let parsed):
+			onMessage?(parsed)
+		case .ignore:
+			break
+		case .report(let why):
+			Self.log.error("bridge: a malformed message from the page: \(why, privacy: .public)")
+		}
 	}
 
 	/// Holds the callback for WebKit, which keeps its message handlers.

@@ -144,7 +144,7 @@ afterEach(async () => {
 		} catch {}
 	}
 	for (const dir of tempDirs.splice(0)) await removeTempDir(dir);
-}, 15_000);
+});
 
 describe("NodeExecutionEnv filesystem", () => {
 	it("reads, writes, lists, and removes files and directories", async () => {
@@ -821,7 +821,7 @@ describe("NodeExecutionEnv shell", () => {
 			await env.cleanup(BACKGROUND_CONTEXT);
 		}
 		await expect(withTimeout(execution, 3000)).resolves.toMatchObject({ ok: true });
-	}, 20_000);
+	});
 
 	it("streams combined stdout and stderr", async () => {
 		const root = createTempDir();

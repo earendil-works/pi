@@ -1,10 +1,12 @@
-// The window's content (PiWindow.swift) in a real window showing a stand-in Pi, through the app's dispatch: the page is
-// an accessibility target while it is shown, and not while the cover is up (a `hello` in another version), as it is no
-// target for the pointer then; once it is shown again, it is one again. No key down, modifier or key release made while
-// the page is covered reaches it, also after it focused a field and with another web view (another data store's, as a
-// docked Web Inspector's) first in the window; the keys before and after do. One suite for every real window: each
-// points the process-wide user default `PiDataDirectory` at its own Pi across its waits (Astra, review round 20: two
-// suites running at once overwrote each other's).
+// The window's content (PiWindow.swift) in a real window showing a stand-in Pi (its root the bridge's shared stand-in
+// page, which says `ready` itself), through the app's dispatch: the page is an accessibility target while it is shown,
+// and not while the cover is up (a `hello` in another version), as it is no target for the pointer then; once it is
+// shown again, it is one again. No key down, modifier or key release made while the page is covered reaches it, also
+// after it focused a field and with another web view (another data store's, as a docked Web Inspector's) first in the
+// window; the keys before and after do. The cover is drawn in the page's light or dark preference. Each window is given
+// its Pi (`PiWindow(dataDirectory:)`), not through the process-wide user default `PiDataDirectory` (Astra, review round
+// 20: two tests setting it at once overwrote each other's); one suite, serialized, as the real windows take the
+// keyboard and the accessibility client's attention.
 import AppKit
 import Foundation
 import SwiftUI
@@ -20,7 +22,7 @@ import WebKit
 	/// A `PiWindow` in a real window, showing a stand-in Pi until `body` returns, its page's document committed;
 	/// `body` gets the window, its hosting view and the page's web view. Then the Pi's data store is removed.
 	private func showing(_ body: @MainActor (NSWindow, NSView, WKWebView) async throws -> Void) async throws {
-		let pi = try TestPi()
+		let pi = try TestPi(standInRoot: true)
 		defer { pi.close() }
 		var failure: (any Error)?
 		do { try await inWindow(pi, body) } catch { failure = error }
@@ -31,28 +33,22 @@ import WebKit
 	private func inWindow(
 		_ pi: TestPi, _ body: @MainActor (NSWindow, NSView, WKWebView) async throws -> Void
 	) async throws {
-		let defaults = UserDefaults.standard
-		let previous = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
-		defaults.setVolatileDomain(
-			previous.merging(["PiDataDirectory": pi.dataDirectory.path]) { $1 }, forName: UserDefaults.argumentDomain)
-		defer { defaults.setVolatileDomain(previous, forName: UserDefaults.argumentDomain) }
 		let window = NSWindow(
 			contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
 			backing: .buffered, defer: false)
 		window.isReleasedWhenClosed = false
-		let host = NSHostingView(rootView: PiWindow())
+		let host = NSHostingView(rootView: PiWindow(dataDirectory: pi.dataDirectory))
 		window.contentView = host
 		window.orderBack(nil)
 		defer {
 			window.contentView = nil
 			window.close()
 		}
-		try await until("the page's document committed") {
-			guard let page = host.anyWebView, page.url?.port == pi.port else { return false }
-			let script = "document.getElementById('root') !== null && window.piHost.sequence > 0"
-			return (try? await page.evaluateJavaScript(script) as? Bool) == true
-		}
-		try await body(window, host, try #require(host.anyWebView))
+		try await until("the page's web view is in the window") { host.anyWebView != nil }
+		let page = try #require(host.anyWebView)
+		try page.drawWhileOccluded()
+		try await until("the page shown") { page.url?.port == pi.port && hit(host, page) }
+		try await body(window, host, page)
 	}
 
 	/// Whether `host`'s view under a point of the page is `page`'s: the page is shown, not covered.
@@ -61,11 +57,11 @@ import WebKit
 		return hit === page || hit.isDescendant(of: page)
 	}
 
-	/// The page's `ready` for the values it has now.
-	private let ready = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'ready', version: 1, sequence: window.piHost.sequence }); true;"
-
 	/// A `hello` in another version: the cover comes up.
 	private let otherVersion = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); true;"
+
+	/// A `hello` in the app's version: the app answers it, and the stand-in's bridge says `ready`.
+	private let appsVersion = "window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1, appearance: 'system' }); true;"
 
 	@Test func aCoveredPageLeavesTheAccessibilityTreeUntilShownAgain() async throws {
 		// Astra, review round 19: a screen reader was offered a document the window did not show.
@@ -77,12 +73,12 @@ import WebKit
 		// process).
 		try await showing { _, host, page in
 			@MainActor func accessible() -> Bool { host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true }
-			_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>';" + ready)
+			_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
 			try await until("shown and accessible") { hit(host, page) && accessible() }
 			_ = try await page.evaluateJavaScript(otherVersion)
 			try await until("covered") { !hit(host, page) }
 			#expect(!accessible())
-			_ = try await page.evaluateJavaScript("window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1 });" + ready)
+			_ = try await page.evaluateJavaScript(appsVersion)
 			try await until("shown and accessible again") { hit(host, page) && accessible() }
 		}
 	}
@@ -111,7 +107,7 @@ import WebKit
 				window.typed = '';
 				document.addEventListener('keydown', (event) => { window.typed += event.key; });
 				document.addEventListener('keyup', (event) => { window.typed += '[' + event.key + ']'; });
-				\(ready)
+				true;
 				""")
 			try await until("the page shown") { hit(host, page) }
 			try #require(window.makeFirstResponder(page))
@@ -125,8 +121,7 @@ import WebKit
 			try type("", code: 56, kind: .flagsChanged, flags: [.shift])
 			try type("", code: 56, kind: .flagsChanged)
 			try type("a", code: 0, kind: .keyUp)
-			_ = try await page.evaluateJavaScript(
-				"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 1 });" + ready)
+			_ = try await page.evaluateJavaScript(appsVersion)
 			try await until("the page shown again") { hit(host, page) }
 			try type("c", code: 8)
 			try await until("c typed") { try await page.evaluateJavaScript("window.typed.includes('c')") as? Bool == true }
@@ -134,12 +129,25 @@ import WebKit
 		}
 	}
 
-	/// Waits up to 10 s until `done` holds.
-	private func until(_ what: Comment, _ done: () async throws -> Bool) async throws {
-		let deadline = ContinuousClock.now + .seconds(10)
-		while try await !done() {
-			try #require(ContinuousClock.now < deadline, what)
-			try await Task.sleep(for: .milliseconds(10))
+	@Test func theCoverIsDrawnInThePagesPreference() async throws {
+		// Opus and Astra, review round 29: the test before checked the window's appearance, not the cover drawn.
+		try await showing { _, host, page in
+			_ = try await page.evaluateJavaScript(otherVersion)
+			try await until("the cover is up") { !hit(host, page) }
+			/// The red of the cover's colour, drawn into a bitmap (no screen capture).
+			@MainActor func red() throws -> CGFloat {
+				let rect = NSRect(x: 100, y: 150, width: 8, height: 8)
+				host.layoutSubtreeIfNeeded()
+				let image = try #require(host.bitmapImageRepForCachingDisplay(in: rect))
+				host.cacheDisplay(in: rect, to: image)
+				return try #require(image.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB)).redComponent
+			}
+			// `piPageBackground`'s light and dark.
+			for (preference, expected) in [("light", 0.9717), ("dark", 0.087)] {
+				_ = try await page.evaluateJavaScript(
+					"window.webkit.messageHandlers.piHost.postMessage({ kind: 'appearance', version: 1, preference: '\(preference)' }); true;")
+				try await until("the cover drawn \(preference)") { abs(try red() - expected) < 0.04 }
+			}
 		}
 	}
 }

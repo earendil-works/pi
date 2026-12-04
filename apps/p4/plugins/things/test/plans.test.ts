@@ -1,7 +1,7 @@
 // The plans of the things store's named queries (testing.md rule 5), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
-// a guest's redemption, a workspace's removal) search an index too. No table of the store is read whole (what is due
+// a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is read whole (what is due
 // after a commit is Chord's persisted jobs). The notes store's queries are checked with their plugin.
 
 import assert from "node:assert/strict";
@@ -84,6 +84,7 @@ describe("the plans of the things store's queries", () => {
 			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
+			await things.setDefaultApp({ app: "test.home" }, context);
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
 				["things.one", first(things.things.one, { thing: ids[0]! }), undefined],
@@ -95,7 +96,7 @@ describe("the plans of the things store's queries", () => {
 				],
 				["workspaces.one", first(things.workspaces.one, { workspace: team }), undefined],
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
-				["workspaces.under", pages(things.workspaces.under, { pathPrefix: `${pi}/` }), `${T}.workspaces:under`],
+				["workspaces.ofKind", first(things.workspaces.ofKind, { kind: "things.plain" }), `${T}.workspaces:by_name`],
 				["links.one", first(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
 				["links.here", pages(things.links.here, { workspace: team }), undefined],
 				["links.where", pages(things.links.where, { thing: ids[0]! }), `${T}.links:by_thing`],
@@ -103,7 +104,7 @@ describe("the plans of the things store's queries", () => {
 				[
 					"workspaceMembers.where",
 					pages(things.workspaceMembers.where, { partyKey: `person/${ann}` }),
-					`${T}.workspace-members:by_party`,
+					`${T}.workspace-members:archived_party`,
 				],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],
 				["ticks.here", pages(things.ticks.here, { workspace: team }), undefined],
@@ -119,11 +120,37 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["groupMembers.of", first(things.groupMembers.of, { group, person: ann }), undefined],
+				// Astra, ERNDL-1273 round 1: `Person.groups`' read, its first page and a bookmark.
+				[
+					"personGroups.ofPerson",
+					pages(things.personGroups.ofPerson, { person: ann }),
+					`${T}.group-members:by_person`,
+				],
+				["home.one", first(things.home.one, {}), undefined],
 				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
 				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
 				["orders.of", first(notes.orders.of, { notebook }), undefined],
 			];
 			await assertPlans(recording, cases);
+			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`
+			// (`archived` an equality, the subtree's path range in its order: Astra, round 1), and no read sorts.
+			const moving = await plain("moving", team);
+			await plain("below", moving);
+			const movePlans = await plansOf(async () => {
+				await things.moveReport({ parent: team, workspace: moving, to: other }, context);
+				await things.moveWorkspace({ parent: team, workspace: moving, to: other }, context);
+			});
+			assert.ok(
+				movePlans.some((plan) => plan.some((step) => step.includes(`${T}.workspaces:archived_paths`))),
+				"the report's archived-below read uses index archived_paths",
+			);
+			for (const plan of movePlans) {
+				for (const step of plan.filter(
+					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
+				)) {
+					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+				}
+			}
 			// The writes that look rows up.
 			const sub = await plain("sub", team);
 			await things.make({ kind: Board.name, name: "b", workspace: sub, input: {}, by }, context);
@@ -154,19 +181,51 @@ describe("the plans of the things store's queries", () => {
 				},
 			]) {
 				for (const plan of await plansOf(write)) {
-					for (const step of plan.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
+					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array only;
+					// a bloom filter over it is a filter, not a scan.
+					for (const step of plan.filter(
+						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
+					)) {
 						assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
 					}
 				}
 			}
-			// A guest's redemption finds the Guests group by both its manager and `outside` (index `outside_of`), never
-			// through the workspace's other groups.
+			// An archive and its restore (a session with its agent put in elsewhere, a board, a mark): every read searches
+			// by the subtree's path, a key or an index of the written column, never index `live` by `archivedAt` alone
+			// (that walks every live row).
+			const kids = await plain("kids", other);
+			const session = await things.makeWorkspace(
+				{ kind: "things.plain", workspace: kids, name: "s", input: {}, by: { kind: "person", person: ann } },
+				context,
+			);
+			const agent = { kind: "agent", session } as const;
+			await things.putParty({ workspace: other, party: agent, source: by }, context);
+			await things.setSwitch({ workspace: other, item: { kind: "party", party: agent }, shown: false }, context);
+			await things.make({ kind: Board.name, name: "b", workspace: session, input: {}, by }, context);
+			const archivePlans = await plansOf(async () => {
+				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
+				await things.setArchived({ parent: other, thing: kids, archived: false }, context);
+				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
+				await things.setArchived({ parent: kids, thing: session, archived: false }, context).catch(() => null);
+				await things.setArchived({ parent: other, thing: session, archived: false }, context);
+			});
+			for (const plan of archivePlans) {
+				// A list filtering a searched read (the archives a restore involves) may get a Bloom filter: no scan.
+				for (const step of plan.filter(
+					(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
+				)) {
+					assert.ok(/^SEARCH \S+ USING /.test(step) && !step.includes("TEMP B-TREE"), plan.join(" | "));
+					assert.ok(!/:live \(archivedAt=\?\)$/.test(step), plan.join(" | "));
+				}
+			}
+			// A guest's redemption finds the Guests group in the groups cache by its manager and `outside` (index
+			// `outsideOf`, mirroring `outside_of`): no read of the groups table by manager.
 			const guestPlans = await plansOf(async () => {
 				const link = await things.createInvite({ workspace: other, name: "z", role: "guest", by }, context);
 				await things.redeemInvite({ link }, context);
 			});
 			assert.ok(
-				guestPlans.some((plan) => plan.some((step) => step.includes("outside_of (managedByKey=? AND outside=?)"))),
+				!guestPlans.some((plan) => plan.some((step) => /by_manager|outside_of/.test(step))),
 				guestPlans.map((plan) => plan.join(" | ")).join("\n"),
 			);
 			// Of everything read since the start, no table of the store is read whole.

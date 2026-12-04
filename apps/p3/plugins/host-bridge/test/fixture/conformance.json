@@ -1,0 +1,776 @@
+{
+	"spec": "ERNDL-1474",
+	"version": 1,
+	"hostMessages": [
+		{
+			"name": "hello, the apps' capability",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				},
+				"capabilities": ["pointer"]
+			},
+			"expect": "take"
+		},
+		{
+			"name": "hello naming a capability the page does not know",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				},
+				"capabilities": ["route", "future"]
+			},
+			"expect": "take"
+		},
+		{
+			"name": "hello with a link base and no capability",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 3,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }],
+					"linkBase": "https://radius.example/pi/acme/p1"
+				},
+				"capabilities": []
+			},
+			"expect": "take"
+		},
+		{
+			"name": "values",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 2,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "take"
+		},
+		{
+			"name": "values numbered 2^53 - 1",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 9007199254740991,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "take"
+		},
+		{
+			"name": "pointer at a point",
+			"message": { "kind": "pointer", "version": 1, "ask": 1, "at": { "x": 10, "y": 20 } },
+			"expect": "take"
+		},
+		{
+			"name": "pointer gone",
+			"message": { "kind": "pointer", "version": 1, "ask": 2, "at": null },
+			"expect": "take"
+		},
+		{
+			"name": "navigate, a new entry",
+			"message": { "kind": "navigate", "version": 1, "key": "/s/1?tab=a", "entry": "push" },
+			"expect": "take"
+		},
+		{
+			"name": "navigate, the current entry",
+			"message": { "kind": "navigate", "version": 1, "key": "/", "entry": "replace" },
+			"expect": "take"
+		},
+		{
+			"name": "the earlier form's show",
+			"message": {
+				"kind": "show",
+				"version": 1,
+				"sequence": 1,
+				"safeAreas": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "ignore"
+		},
+		{
+			"name": "the earlier form's safe-areas",
+			"message": {
+				"kind": "safe-areas",
+				"version": 1,
+				"sequence": 1,
+				"safeAreas": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "ignore"
+		},
+		{ "name": "a kind the page does not know", "message": { "kind": "future", "version": 1 }, "expect": "ignore" },
+		{
+			"name": "hello in another version",
+			"message": {
+				"kind": "hello",
+				"version": 2,
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				},
+				"capabilities": []
+			},
+			"expect": "ignore"
+		},
+		{
+			"name": "no version",
+			"message": {
+				"kind": "values",
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "ignore"
+		},
+		{
+			"name": "a version as text",
+			"message": {
+				"kind": "values",
+				"version": "1",
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "ignore"
+		},
+		{ "name": "not an object", "message": "hello", "expect": "ignore" },
+		{ "name": "null", "message": null, "expect": "ignore" },
+		{
+			"name": "hello without capabilities",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "hello with a field more",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 1,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				},
+				"capabilities": [],
+				"extra": true
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values with a negative length",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 2,
+				"values": {
+					"insets": { "top": -1, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values with a length past 100,000",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 2,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 100001, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values with 17 regions",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 2,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [
+						{ "id": "r0", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r1", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r2", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r3", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r4", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r5", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r6", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r7", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r8", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r9", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r10", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r11", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r12", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r13", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r14", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r15", "x": 19, "y": 19, "width": 52, "height": 14 },
+						{ "id": "r16", "x": 19, "y": 19, "width": 52, "height": 14 }
+					]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values with an empty link base",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 2,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }],
+					"linkBase": ""
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values numbered 2^53",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 9007199254740992,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values numbered 1.5",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 1.5,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "navigate with another entry",
+			"message": { "kind": "navigate", "version": 1, "key": "/", "entry": "back" },
+			"expect": "report"
+		},
+		{
+			"name": "pointer without a number",
+			"message": { "kind": "pointer", "version": 1, "at": null },
+			"expect": "report"
+		}
+	],
+	"pageMessages": [
+		{ "name": "hello", "message": { "kind": "hello", "version": 1, "appearance": "system" }, "expect": "take" },
+		{ "name": "hello, dark", "message": { "kind": "hello", "version": 1, "appearance": "dark" }, "expect": "take" },
+		{ "name": "ready", "message": { "kind": "ready", "version": 1, "sequence": 3 }, "expect": "take" },
+		{
+			"name": "ready numbered 2^53 - 1",
+			"message": { "kind": "ready", "version": 1, "sequence": 9007199254740991 },
+			"expect": "take"
+		},
+		{
+			"name": "appearance",
+			"message": { "kind": "appearance", "version": 1, "preference": "light" },
+			"expect": "take"
+		},
+		{ "name": "bye", "message": { "kind": "bye", "version": 1 }, "expect": "take" },
+		{
+			"name": "pointer, no control",
+			"message": { "kind": "pointer", "version": 1, "sequence": 1, "ask": 4, "control": null },
+			"expect": "take"
+		},
+		{
+			"name": "pointer, a control",
+			"message": {
+				"kind": "pointer",
+				"version": 1,
+				"sequence": 1,
+				"ask": 4,
+				"control": { "x": 80, "y": 4, "width": 32.5, "height": 32 }
+			},
+			"expect": "take"
+		},
+		{
+			"name": "route, a new entry",
+			"message": { "kind": "route", "version": 1, "key": "/s/1?tab=a", "title": "A session", "entry": "push" },
+			"expect": "take"
+		},
+		{
+			"name": "route, no new entry",
+			"message": { "kind": "route", "version": 1, "key": "/", "title": "", "entry": "replace" },
+			"expect": "take"
+		},
+		{
+			"name": "route without its entry",
+			"message": { "kind": "route", "version": 1, "key": "/", "title": "" },
+			"expect": "report"
+		},
+		{ "name": "hello in another version", "message": { "kind": "hello", "version": 2 }, "expect": "foreign" },
+		{
+			"name": "hello in another version, whatever it holds",
+			"message": { "kind": "hello", "version": 7, "appearance": "sepia", "more": [1] },
+			"expect": "foreign"
+		},
+		{
+			"name": "ready in another version",
+			"message": { "kind": "ready", "version": 2, "sequence": 1 },
+			"expect": "ignore"
+		},
+		{
+			"name": "the earlier form's controls",
+			"message": { "kind": "controls", "version": 1, "sequence": 1, "controls": [] },
+			"expect": "ignore"
+		},
+		{ "name": "a kind the host does not know", "message": { "kind": "future", "version": 1 }, "expect": "ignore" },
+		{ "name": "no version", "message": { "kind": "bye" }, "expect": "ignore" },
+		{ "name": "hello without its appearance", "message": { "kind": "hello", "version": 1 }, "expect": "report" },
+		{
+			"name": "hello with another appearance",
+			"message": { "kind": "hello", "version": 1, "appearance": "blue" },
+			"expect": "report"
+		},
+		{ "name": "ready numbered -1", "message": { "kind": "ready", "version": 1, "sequence": -1 }, "expect": "report" },
+		{
+			"name": "ready numbered 2^53",
+			"message": { "kind": "ready", "version": 1, "sequence": 9007199254740992 },
+			"expect": "report"
+		},
+		{ "name": "ready without a number", "message": { "kind": "ready", "version": 1 }, "expect": "report" },
+		{
+			"name": "bye with a field more",
+			"message": { "kind": "bye", "version": 1, "reason": "x" },
+			"expect": "report"
+		},
+		{
+			"name": "route with a title of 257 characters",
+			"message": {
+				"kind": "route",
+				"version": 1,
+				"key": "/",
+				"title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+				"entry": "replace"
+			},
+			"expect": "report"
+		},
+		{
+			"name": "route with a title of 256 supplementary characters",
+			"message": {
+				"kind": "route",
+				"version": 1,
+				"key": "/",
+				"title": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+				"entry": "replace"
+			},
+			"expect": "take"
+		},
+		{
+			"name": "route with a title of 257 supplementary characters",
+			"message": {
+				"kind": "route",
+				"version": 1,
+				"key": "/",
+				"title": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+				"entry": "replace"
+			},
+			"expect": "report"
+		},
+		{
+			"name": "route with a title of 256 lone surrogates",
+			"message": {
+				"kind": "route",
+				"version": 1,
+				"key": "/",
+				"title": "\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800\ud800",
+				"entry": "replace"
+			},
+			"expect": "take"
+		},
+		{
+			"name": "route with an empty key",
+			"message": { "kind": "route", "version": 1, "key": "", "title": "", "entry": "push" },
+			"expect": "report"
+		},
+		{
+			"name": "pointer with a control of a negative length",
+			"message": {
+				"kind": "pointer",
+				"version": 1,
+				"sequence": 1,
+				"ask": 4,
+				"control": { "x": 0, "y": 0, "width": -1, "height": 1 }
+			},
+			"expect": "report"
+		}
+	],
+	"routeKeys": [
+		{ "key": "/", "own": true },
+		{ "key": "/s/123/c/2", "own": true },
+		{ "key": "/a?scope=open&scope=assigned", "own": true },
+		{ "key": "/a?next=../b", "own": true },
+		{ "key": "/%E2%9C%93", "own": true },
+		{
+			"key": "/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"own": true
+		},
+		{
+			"key": "/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+			"own": false
+		},
+		{ "key": "a/b", "own": false },
+		{ "key": "//evil.example/a", "own": false },
+		{ "key": "/a\\b", "own": false },
+		{ "key": "/a%5Cb", "own": false },
+		{ "key": "/a#top", "own": false },
+		{ "key": "/a\u0001", "own": false },
+		{ "key": "/a\u007f", "own": false },
+		{ "key": "/a/../b", "own": false },
+		{ "key": "/a/./b", "own": false },
+		{ "key": "/a/%2e%2e/b", "own": false },
+		{ "key": "/a/%2E/b", "own": false },
+		{ "key": "/%zz", "own": false }
+	],
+	"traces": [
+		{
+			"name": "a page's hello is answered with the host's, and its ready uncovers",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a ready older than the latest hello counts for nothing",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a ready for newer values counts",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{ "event": { "kind": "values-changed" }, "covered": true, "sends": [{ "kind": "values", "sequence": 2 }] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a change of the values is sent, numbered, and asks nothing",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				},
+				{ "event": { "kind": "values-changed" }, "covered": false, "sends": [{ "kind": "values", "sequence": 2 }] }
+			]
+		},
+		{
+			"name": "a hello covers a shown page again until its ready",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a bye covers until a ready answers a later hello",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				},
+				{ "event": { "kind": "page", "message": { "version": 1, "kind": "bye" } }, "covered": true, "sends": [] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a bye while a hello waits drops the ask: the leaving document's ready counts for nothing",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{ "event": { "kind": "page", "message": { "version": 1, "kind": "bye" } }, "covered": true, "sends": [] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a hello in another version stays covered and asks nothing",
+			"hosts": "any",
+			"steps": [
+				{ "event": { "kind": "page", "message": { "kind": "hello", "version": 2 } }, "covered": true, "sends": [] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "unknown kinds and malformed messages change nothing",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": {
+						"kind": "page",
+						"message": { "version": 1, "kind": "controls", "sequence": 1, "controls": [] }
+					},
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": -1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 2, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a commit covers and asks the new document; the document before's late ready counts for nothing",
+			"hosts": "app",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				},
+				{ "event": { "kind": "commit" }, "covered": true, "sends": [{ "kind": "hello", "sequence": 2 }] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a new document's hello before its commit: the commit asks once more",
+			"hosts": "app",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				},
+				{ "event": { "kind": "commit" }, "covered": true, "sends": [{ "kind": "hello", "sequence": 3 }] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 3 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a commit before the page's hello: both are asked, the latest ready uncovers",
+			"hosts": "app",
+			"steps": [
+				{ "event": { "kind": "commit" }, "covered": true, "sends": [{ "kind": "hello", "sequence": 1 }] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"sends": []
+				}
+			]
+		}
+	]
+}

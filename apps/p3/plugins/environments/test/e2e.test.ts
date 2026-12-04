@@ -50,8 +50,8 @@ describe("a session's agent on this device's machine", () => {
 			const transcript = withGranted(await ctx.get(Transcript, { session: id }), "send")!;
 			await transcript.send({ text: "@go", requestId: "go" }, ctx);
 			const held = await ctx.get(SessionObject, { workspace: id, thing: id });
-			await until(held.row, (row) => row.state === "working", within("working", ctx, 10_000));
-			await until(held.row, (row) => row.state === "settled", within("settled", ctx, 10_000));
+			await until(held.row, (row) => row.state === "working", within("working", ctx));
+			await until(held.row, (row) => row.state === "settled", within("settled", ctx));
 			const requests = (await ctx.get(FauxRequests, { session: id })).requests;
 			return (await until(requests, (seen) => seen.length === 2, within("the answer", ctx))).at(-1)!.last;
 		}, context);
@@ -69,7 +69,7 @@ describe("a session's agent on this device's machine", () => {
 			const transcript = withGranted(await ctx.get(Transcript, { session: id }), "send")!;
 			await transcript.send({ text: "@go", requestId: "go" }, ctx);
 			const requests = (await ctx.get(FauxRequests, { session: id })).requests;
-			const seen = await until(requests, (all) => done(all.map(({ last }) => last)), within("the run", ctx, 20_000));
+			const seen = await until(requests, (all) => done(all.map(({ last }) => last)), within("the run", ctx));
 			return seen.map(({ last }) => last);
 		}, context);
 	}
@@ -189,7 +189,7 @@ describe("a session's agent on this device's machine", () => {
 				);
 				await work(false);
 				await writeFile(join(folder, "go"), "");
-				return until(requests, (all) => all.length >= 3, within("the third request", ctx, 15_000));
+				return until(requests, (all) => all.length >= 3, within("the third request", ctx));
 			}, context);
 			assert.match(seen[1]!.last, /finished-first/);
 			assert.match(seen[2]!.last, /No execution environment/);

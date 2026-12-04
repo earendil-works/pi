@@ -45,8 +45,9 @@ export const SignIns = local("p3.sign-ins", {
 	params: {},
 	members: {
 		/**
-		 * The sign-ins' rows: `ofPerson`, one person's, by the time they were made (index `by_person`); `all`, every one
-		 * (in the order of their ids).
+		 * The sign-ins' rows: `ofPerson`, one person's, by the time they were made (index `by_person`; a sign-in's
+		 * `created` is later than every earlier one's, also within a millisecond); `all`, every one (in the order of their
+		 * ids).
 		 */
 		rows: queries(SignInRow, { ofPerson: obj({ person: PersonId }), all: obj({}) }),
 		/**

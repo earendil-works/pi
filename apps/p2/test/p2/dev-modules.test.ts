@@ -61,14 +61,10 @@ test("load hooks hash actual project/workspace sources; only loaded content chan
 	child.on("message", (message) => {
 		modules = parseDevModules(message) ?? modules;
 	});
-	await poll(
-		() => {
-			assert.equal(child.exitCode, null, errors);
-			return modules.some(({ file }) => file === runtime) && modules.some(({ file }) => file === workspace);
-		},
-		5000,
-		"loaded module report",
-	);
+	await poll(() => {
+		assert.equal(child.exitCode, null, errors);
+		return modules.some(({ file }) => file === runtime) && modules.some(({ file }) => file === workspace);
+	}, "loaded module report");
 	for (const file of [entry, runtime, workspace])
 		assert.equal(modules.find((module) => module.file === file)?.hash, contentHash(await readFile(file)));
 	assert(

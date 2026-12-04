@@ -52,15 +52,15 @@ function attachSocket(url: string, headers: Record<string, string>) {
 		socket.on("unexpected-response", (_request, response) => resolve(response.statusCode ?? 0));
 		socket.on("error", (error) => reject(error));
 	});
-	/** Waits until the output so far matches `pattern`; the output then. */
+	/**
+	 * Waits until the output so far matches `pattern`; the output then. No deadline of its own: the case's timeout (named
+	 * by `within`) is the hang guard.
+	 */
 	const printed = async (pattern: RegExp): Promise<string> => {
-		const deadline = Date.now() + 10_000;
+		within(`${pattern} in the output`, context);
 		while (!pattern.test(output)) {
-			if (Date.now() > deadline) throw new Error(`no ${pattern} in ${JSON.stringify(output)}`);
-			// The next frame, or a look at the deadline.
 			await new Promise<void>((resolve) => {
 				seen = resolve;
-				setTimeout(resolve, 1_000);
 			});
 		}
 		return output;
@@ -113,10 +113,12 @@ describe("a terminal on this device", () => {
 		await browser.opened;
 		browser.socket.send(Buffer.from("echo typed-$((6*7)) && pwd\r"));
 		assert.match(await browser.printed(/typed-42/), new RegExp(folder));
-		assert.deepEqual(browser.told.slice(0, 2), [
-			{ kind: "kept", end: 0 },
-			{ kind: "size", columns: 80, rows: 24 },
-		]);
+		// The kept output first, wherever it ends: the shell may print its prompt before the socket attaches (174 bytes
+		// on a loaded machine; ERNDL-1412), then the size.
+		const [kept, size] = browser.told as [{ kind: string; end: number }, unknown];
+		assert.equal(kept.kind, "kept");
+		assert.ok(Number.isInteger(kept.end) && kept.end >= 0, JSON.stringify(kept));
+		assert.deepEqual(size, { kind: "size", columns: 80, rows: 24 });
 		browser.socket.send(JSON.stringify({ kind: "resize", columns: 100, rows: 30 }));
 		// One socket: the resize reaches the program before the next keys do.
 		browser.socket.send(Buffer.from("stty size\r"));

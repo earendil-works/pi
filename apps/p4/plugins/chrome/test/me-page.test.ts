@@ -1,10 +1,10 @@
 // The person's own page (`me-page.tsx`) in a browser, at the phone's and the desktop's widths, light and dark: their
-// name and their sign-ins only, one item each, as the server orders them, the latest used first (made in another
-// order): this browser's marked with Sign out wherever it falls (another device of the person marks its own), the
-// others with End, each with its browser's name ("A browser" for one named neither), how it signed in (its provider's
-// title) and its times, with End (its row goes live); nothing wider than the window. A Sign out clicked twice while its
-// answer is on its way sends one request, and its failure shows in the chrome's words. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// name, their details (`PersonDetails`: Rename, the heading following it; their groups with who manages each) and their
+// sign-ins, one item each, as the server orders them, the latest used first (made in another order): this browser's
+// marked with Sign out wherever it falls (another device of the person marks its own), the others with End, each with
+// its browser's name ("A browser" for one named neither), how it signed in (its provider's title) and its times, with
+// End (its row goes live); nothing wider than the window. A Sign out clicked twice while its answer is on its way sends
+// one request, and its failure shows in the chrome's words. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -35,7 +35,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			it(`lists their sign-ins one item each, this browser first, and ends another (${width}, ${colorScheme})`, async () => {
 				await chromePage(
 					"anna",
-					async (page) => {
+					async (page, { person }) => {
 						// Made in one order, last used in another: the page lists them as the server orders them.
 						const { chrome: phone, safari } = await page.server.host.root(async (ctx) => {
 							const signIns = await ctx.get(SignIns, {});
@@ -50,9 +50,9 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 									ctx,
 								);
 							};
-							const anna = { id: "anna", name: "anna" };
+							const anna = { id: person.anna, name: "anna" };
 							try {
-								await issue({ id: "kim", name: "kim" }, "Firefox · Mac");
+								await issue({ id: person.kim, name: "kim" }, "Firefox · Mac");
 								// Its User-Agent named neither browser nor system.
 								await issue(anna, "");
 								const chrome = await issue(anna, "Chrome · Android");
@@ -111,6 +111,25 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			});
 		}
 	}
+
+	it("shows their details: Rename (the heading follows), their groups with who manages each", async () => {
+		await chromePage("anna", async (page, { person }, writes) => {
+			const kids = await writes.store((store, ctx) =>
+				store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, ctx),
+			);
+			await writes.store((store, ctx) =>
+				store.addToGroup({ group: kids, person: person.anna, source: { kind: "manual" } }, ctx),
+			);
+			await page.open("/me");
+			const group = `document.querySelector('[data-things-person-group="${kids}"]')`;
+			await page.browser.wait(`${group}?.textContent === "KidsManaged by the owners · Added by hand"`);
+			await page.browser.type("[data-things-rename-input]", " Maria");
+			await page.browser.click("[data-things-rename]");
+			await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna Maria"`);
+			// The sign-ins stay below them.
+			await page.browser.wait(`document.querySelector("[data-sign-in-out]") !== null`);
+		});
+	});
 
 	// Astra, ERNDL-1271 round 1: a second click while the first is on its way.
 	it("sends one sign-out for two clicks while its answer is on its way, and shows its failure", async () => {

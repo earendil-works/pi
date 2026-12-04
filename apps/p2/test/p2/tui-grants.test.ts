@@ -176,7 +176,7 @@ async function fakeServer(t: { after(fn: () => unknown): void }, source: () => s
 
 test(
 	"isolation: C actions need local confirmation, K actions fire only on their key, worker IO is suspended",
-	{ skip: !supported, timeout: 30000 },
+	{ skip: !supported },
 	async (t) => {
 		let source = FAKE_WORKER;
 		const url = await fakeServer(t, () => source);
@@ -292,7 +292,7 @@ test(
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.equal(titles.length, 4);
 		assert(!titles.join("").includes("\x1b"));
-		await poll(() => titles.length === 5, 3000, "the latest throttled title");
+		await poll(() => titles.length === 5, "the latest throttled title");
 		assert.equal(titles.at(-1), "T9 ]52;c;x ");
 
 		// Swap: the old worker's modes are undone before the new one starts.
@@ -312,7 +312,7 @@ test(
 
 test(
 	"kitty keyboard: the launcher's negotiated protocol reaches the worker, which decodes keys accordingly",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
@@ -332,7 +332,7 @@ test(
 			});
 			try {
 				const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-				await poll(async () => (await screen()).includes("New session"), 15000);
+				await poll(async () => (await screen()).includes("New session"));
 				// The newest session is first after "+ New session".
 				terminal.sendInput("\x1b[B");
 				terminal.sendInput("\r");
@@ -358,7 +358,7 @@ test(
 
 test(
 	"keyContext: while transcript search has focus the worker suspends interception, so Ctrl+G is search-next",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
@@ -386,7 +386,7 @@ test(
 		});
 		t.after(() => client.close());
 		const screen = async () => (await terminal.flushAndGetViewport()).join("\n");
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));

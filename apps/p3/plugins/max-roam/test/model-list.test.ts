@@ -1,6 +1,6 @@
-// The model picker's list (`model-list.ts`): the providers' order (pinned, the one in use, the recently chosen, by
-// name), the groups before anything is typed, the search's matches by rank, and the device's record of the providers
-// chosen (a broken record is none).
+// The model picker's list (`model-list.ts`): the providers' order (the one in use, the recently chosen, by name), the
+// groups before anything is typed, the search's matches by rank, and the device's record of the providers chosen (a
+// broken record is none).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -14,10 +14,10 @@ import {
 } from "../model-list.ts";
 
 const MODELS: readonly ListedModel[] = [
-	{ id: "a/opus-4-1", provider: "Anthropic", name: "Claude Opus 4.1" },
-	{ id: "a/sonnet-5", provider: "Anthropic", name: "Claude Sonnet 5" },
-	{ id: "o/gpt-5", provider: "OpenAI", name: "GPT-5" },
-	{ id: "r/claude-opus", provider: "OpenRouter", name: "Anthropic: Claude Opus" },
+	{ id: "a/opus-4-1", provider: "Anthropic", name: "Claude Opus 4.1", model: "opus-4-1" },
+	{ id: "a/sonnet-5", provider: "Anthropic", name: "Claude Sonnet 5", model: "sonnet-5" },
+	{ id: "o/gpt-5", provider: "OpenAI", name: "GPT-5", model: "gpt-5" },
+	{ id: "r/claude-opus", provider: "OpenRouter", name: "Anthropic: Claude Opus", model: "claude-opus" },
 ];
 
 describe("providerOrder", () => {

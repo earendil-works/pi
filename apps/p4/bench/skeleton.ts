@@ -4,9 +4,9 @@
 //   (the release: an empty Node compile cache), then warm;
 // - an apply with nothing changed right after each launch, before any worker, where it builds the worker plugins (the
 //   rollout's set of every kind); the first launch's apart;
-// - a session worker's start: the probe's command `probe.start` (the probe copied into the Pi's user root) until the
-//   server holds the worker's object (admission, fork, load, handshake) and answered; the first after the start, before
-//   any apply, also builds the worker plugins (their first need), and is the cold run;
+// - a session worker's start: the probe's command `probe.start` (the probe copied into the Pi's user root: it makes a
+//   real session in Pi) until the server holds the worker's object (admission, fork, load, handshake) and answered; the
+//   first after the start, before any apply, also builds the worker plugins (their first need), and is the cold run;
 // - an apply with nothing changed with the workers running (the owner's `apply` over the data directory's socket until
 //   its answer; one that is not a rollout to every host ends the bench): the first also records the bases (the page's
 //   build and the base scans) and is the cold run, the next build nothing;

@@ -9,6 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { mock } from "node:test";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	type ChordStore,
@@ -28,6 +29,7 @@ import { callerKey, createHttp, ServerRuntime } from "@earendil-works/p4/v1/serv
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
 import { SignOuts } from "../contract.server.ts";
 import thingsServer from "../server.ts";
+import { World as TheWorld } from "../world.ts";
 import { BOARD, SPACES } from "./kinds.ts";
 
 /** The things plugin as a host loads it. */
@@ -57,7 +59,10 @@ export type World = {
 	readonly path: string;
 	/** What the host reported. */
 	readonly errors: readonly HostError[];
-	/** The sum of metric `name` so far (`things.access.reads`, `chord.query.runs`, ...); a host without the recorder throws. */
+	/**
+	 * The sum of metric `name` so far (`things.world.computes`, `chord.query.runs`, ...); a host without the recorder
+	 * throws.
+	 */
 	count(name: string): number;
 	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];
@@ -90,9 +95,15 @@ export type Recording = "recorded" | "none";
 
 /**
  * Where a test host's store lives (`at`: the file of a store an older version wrote, which the caller removes; else a
- * file of its own) and how it records telemetry (`recorded` unless said).
+ * file of its own), how it records telemetry (`recorded` unless said), and the plugins it leaves out (`without`, by
+ * name: a kind's plugin uninstalled across a restart).
  */
-export type WorldOptions = { readonly at?: string; readonly recording?: Recording; readonly http?: boolean };
+export type WorldOptions = {
+	readonly at?: string;
+	readonly recording?: Recording;
+	readonly http?: boolean;
+	readonly without?: readonly string[];
+};
 
 /**
  * A host at `Server()` with the things plugin, the base's runtime (`RUNTIME`, unless `more` brings one), the test kinds
@@ -101,7 +112,7 @@ export type WorldOptions = { readonly at?: string; readonly recording?: Recordin
 export async function world(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded", http: withHttp = false }: WorldOptions = {},
+	{ at, recording = "recorded", http: withHttp = false, without = [] }: WorldOptions = {},
 ): Promise<World> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -123,7 +134,9 @@ export async function world(
 		? createHttp(host, { onError: (error) => console.error("world: http:", error) }, context)
 		: undefined;
 	const core = http === undefined ? [] : [{ name: "chord.http", facet: http.facet }];
-	let facets: readonly PluginFacet<P4Principal>[] = [...core, THINGS, ...base, BOARD, SPACES, ...more];
+	let facets: readonly PluginFacet<P4Principal>[] = [...core, THINGS, ...base, BOARD, SPACES, ...more].filter(
+		({ name }) => !without.includes(name),
+	);
 	let stopped: Promise<void> | undefined;
 	const stop = (ctx: Context) => {
 		stopped ??= (http === undefined ? Promise.resolve() : http.close(ctx))
@@ -212,4 +225,22 @@ export function signOutsStub(): { readonly plugin: PluginFacet<P4Principal>; rea
 		),
 	};
 	return { plugin, ended };
+}
+
+/**
+ * A test host (`world`) and its things store's World, caught at its first commit (the store's first start writes Pi):
+ * what counted and summary tests read the World's caches and views through. The store's own object holds the World;
+ * no API hands it out.
+ */
+export async function worldWithEngine(
+	context: Context,
+	more: readonly PluginFacet<P4Principal>[] = [],
+): Promise<{ readonly w: World; readonly engine: TheWorld }> {
+	const apply = mock.method(TheWorld.prototype, "apply");
+	try {
+		const w = await world(context, more);
+		return { w, engine: apply.mock.calls[0]!.this as TheWorld };
+	} finally {
+		apply.mock.restore();
+	}
 }

@@ -36,8 +36,8 @@ import {
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
-import { letIn, PROBE } from "../../../test/support.ts";
-import { within } from "../../../test/until.ts";
+import { AGENTS_PROBE, letIn, PROBE, WITHOUT_SESSIONS } from "../../../test/support.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The checkout's built-in plugins, which a case copies (no tests). */
@@ -60,7 +60,10 @@ async function serverWith(files: Readonly<Record<string, string>>) {
 		await mkdir(join(userRoot, path, ".."), { recursive: true });
 		await writeFile(join(userRoot, path), text);
 	}
-	running = await testServer({ dataDir, builtIn, plugins: [PROBE] }, context);
+	running = await testServer(
+		{ dataDir, builtIn, plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS },
+		context,
+	);
 	return { t: running, builtIn, userRoot: await realpath(userRoot) };
 }
 
@@ -98,9 +101,9 @@ async function saveAndApply(
 	plugin: string,
 ): Promise<{ readonly seq: number }> {
 	await writeFile(join(userRoot, file), text);
-	await until(view.marks, ({ dirty }) => dirty.includes(plugin), within(`${plugin} changed`, context, 10_000));
+	await until(view.marks, ({ dirty }) => dirty.includes(plugin), within(`${plugin} changed`, context));
 	const { seq } = await view.apply({}, context);
-	await until(view.lastApply, (last) => last?.seq === seq, within("the record", context, 10_000));
+	await until(view.lastApply, (last) => last?.seq === seq, within("the record", context));
 	return { seq };
 }
 
@@ -141,9 +144,9 @@ describe("control.plugins end to end", () => {
 		assert.ok(view.failures.value.some(({ host, failed }) => host.kind === "server" && failed.length === 0));
 
 		await writeFile(join(userRoot, "broken.web.tsx"), "export const broken = ;\n");
-		await until(view.marks, ({ dirty }) => dirty.includes("broken"), within("broken changed", context, 10_000));
+		await until(view.marks, ({ dirty }) => dirty.includes("broken"), within("broken changed", context));
 		const { seq } = await view.apply({}, context);
-		await until(view.lastApply, (last) => last?.seq === seq, within("the record", context, 10_000));
+		await until(view.lastApply, (last) => last?.seq === seq, within("the record", context));
 		const web = view.lastApply.value?.steps.find(({ name }) => name === "web")?.hosts[0];
 		assert.equal(web?.kind, "reloaded");
 		const lines = web?.kind === "reloaded" ? web.failed.find(({ plugin }) => plugin === "broken")?.lines : [];
@@ -164,9 +167,9 @@ describe("control.plugins end to end", () => {
 		assert.deepEqual(view.lastApply.value, record);
 
 		await writeFile(join(userRoot, "broken.web.tsx"), WEB_OK);
-		await until(view.marks, ({ dirty }) => dirty.includes("broken"), within("fixed changed", context, 10_000));
+		await until(view.marks, ({ dirty }) => dirty.includes("broken"), within("fixed changed", context));
 		const fixed = await view.apply({}, context);
-		await until(view.lastApply, (last) => last?.seq === fixed.seq, within("the good record", context, 10_000));
+		await until(view.lastApply, (last) => last?.seq === fixed.seq, within("the good record", context));
 		await until(view.marks, ({ dirty }) => !dirty.includes("broken"), within("broken clean", context));
 		assert.equal(failingNow(view).has("broken"), false);
 		assert.deepEqual(pluginState("broken", view.marks.value, failingNow(view)), { kind: "loaded" });
@@ -189,10 +192,10 @@ describe("control.plugins end to end", () => {
 		assert.equal(again.lastApply.value?.seq, first.seq);
 		assert.ok(failingNow(again).has("failing"));
 		await writeFile(join(userRoot, "failing.server.ts"), WEB_OK);
-		await until(again.marks, ({ dirty }) => dirty.includes("failing"), within("failing changed", context, 10_000));
+		await until(again.marks, ({ dirty }) => dirty.includes("failing"), within("failing changed", context));
 		const repaired = await again.apply({}, context);
 		assert.equal(repaired.seq, first.seq + 1);
-		await until(again.lastApply, (last) => last?.seq === repaired.seq, within("the repair", context, 10_000));
+		await until(again.lastApply, (last) => last?.seq === repaired.seq, within("the repair", context));
 		await until(
 			again.failures,
 			(hosts) => hosts.find(({ host }) => host.kind === "server")?.failed.length === 0,
@@ -211,13 +214,13 @@ describe("control.plugins end to end", () => {
 			view.failures,
 			(hosts) =>
 				hosts.some(({ host, failed }) => isSession(host, "s1") && failed.some(({ plugin }) => plugin === "wfail")),
-			within("the worker's failure", context, 10_000),
+			within("the worker's failure", context),
 		);
 		await probe.crash(context).catch(() => {});
 		await until(
 			view.failures,
 			(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
-			within("the worker gone", context, 10_000),
+			within("the worker gone", context),
 		);
 	});
 
@@ -254,21 +257,17 @@ describe("control.plugins end to end", () => {
 		const view = await ownersView(t);
 		await letIn(t.host, "s1", owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
-		await until(view.failures, () => failingNow(view).has("wfail"), within("the worker's failure", context, 10_000));
+		await until(view.failures, () => failingNow(view).has("wfail"), within("the worker's failure", context));
 		// The repair, the worker gone; the apply clears the crash, so the held session starts its next worker.
 		await writeFile(join(userRoot, "wfail.worker.ts"), WEB_OK);
-		await until(view.marks, ({ dirty }) => dirty.includes("wfail"), within("wfail changed", context, 10_000));
+		await until(view.marks, ({ dirty }) => dirty.includes("wfail"), within("wfail changed", context));
 		await probe.crash(context).catch(() => {});
-		await until(
-			view.failures,
-			(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
-			within("gone", context, 10_000),
-		);
+		await until(view.failures, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), within("gone", context));
 		await view.apply({}, context);
 		await until(
 			view.failures,
 			(hosts) => hosts.some(({ host, failed }) => isSession(host, "s1") && failed.length === 0),
-			within("the next worker", context, 20_000),
+			within("the next worker", context),
 		);
 		assert.equal(failingNow(view).size, 0);
 	});
@@ -287,7 +286,7 @@ describe("control.plugins end to end", () => {
 		await until(
 			view.failures,
 			() => failingIn(view, "worker-broken").includes("server"),
-			within("the worker's start", context, 10_000),
+			within("the worker's start", context),
 		);
 		const base = view.failures.value.find(({ host }) => host.kind === "server");
 		assert.deepEqual(
@@ -317,11 +316,7 @@ describe("control.plugins end to end", () => {
 		try {
 			await enumerated.promise;
 			await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
-			await until(
-				view.failures,
-				() => failingIn(view, "fresh").includes("s1"),
-				within("its start", context, 10_000),
-			);
+			await until(view.failures, () => failingIn(view, "fresh").includes("s1"), within("its start", context));
 		} finally {
 			resume.resolve();
 		}
@@ -367,7 +362,7 @@ export default defineFacet(() => {
 		await letIn(t.host, "s1", owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
 		const before = probe.pid.value;
-		await until(view.failures, () => failingIn(view, "gone").includes("s1"), within("its start", context, 10_000));
+		await until(view.failures, () => failingIn(view, "gone").includes("s1"), within("its start", context));
 		const runner = (await t.host.registry(WorkerRunners, context)).value!;
 		// The server's step runs; the rollout waits after it, before the workers step.
 		const serverReload = t.host.reload.bind(t.host);
@@ -390,14 +385,14 @@ export default defineFacet(() => {
 				within("s1 gone", context),
 			);
 			runner.retry("s1");
-			await until(probe.pid, (pid) => pid !== before, within("its next worker", context, 15_000));
+			await until(probe.pid, (pid) => pid !== before, within("its next worker", context));
 			// It started on the current set, `gone` still in it.
-			await until(view.failures, () => failingIn(view, "gone").includes("s1"), within("its start", context, 10_000));
+			await until(view.failures, () => failingIn(view, "gone").includes("s1"), within("its start", context));
 		} finally {
 			proceed.resolve();
 		}
 		const { seq } = await applying;
-		await until(view.lastApply, (last) => last?.seq === seq, within("the record", context, 10_000));
+		await until(view.lastApply, (last) => last?.seq === seq, within("the record", context));
 		assert.deepEqual(
 			view.lastApply.value?.steps.find(({ name }) => name === "workers")?.hosts,
 			[],
@@ -449,12 +444,8 @@ export default defineFacet(() => {
 				within("gone", context),
 			);
 			runner.retry("server");
-			await until(server!.pid, (pid) => pid !== pids[0], within("its next worker", context, 15_000));
-			await until(
-				view.failures,
-				() => failingIn(view, "fresh").includes("server"),
-				within("its start", context, 10_000),
-			);
+			await until(server!.pid, (pid) => pid !== pids[0], within("its next worker", context));
+			await until(view.failures, () => failingIn(view, "fresh").includes("server"), within("its start", context));
 		} finally {
 			resume.resolve();
 		}
@@ -491,7 +482,7 @@ export default defineFacet(() => {
 			view.failures,
 			(hosts) =>
 				["s1", "s2"].every((s) => hosts.some(({ host, failed }) => isSession(host, s) && failed.length === 0)),
-			within("both workers clean", context, 15_000),
+			within("both workers clean", context),
 		);
 		assert.deepEqual(failingIn(view, "mixed"), []);
 		assert.ok(second!.pid.value > 0);
@@ -505,16 +496,16 @@ export default defineFacet(() => {
 		await until(
 			view.marks,
 			({ dirty }) => dirty.includes("@earendil-works/p4-control"),
-			within("control changed", context, 10_000),
+			within("control changed", context),
 		);
 		// The call runs on the object the apply restarts: its answer may be lost; the record is the base's.
 		await view.apply({}, context).catch(() => undefined);
 		await until(
 			view.lastApply,
 			(last) => last?.steps.find(({ name }) => name === "server")?.hosts[0]?.kind === "reloaded",
-			within("the record after the restart", context, 10_000),
+			within("the record after the restart", context),
 		);
-		await until(view.state, (state) => state.kind === "live", within("live again", context, 10_000));
+		await until(view.state, (state) => state.kind === "live", within("live again", context));
 		assert.deepEqual(t.errors, []);
 	});
 });
@@ -543,7 +534,7 @@ describe("each host's reports are complete", () => {
 		await saveAndApply(view, userRoot, "sbroken.server.ts", SETUP_THROWS, "sbroken");
 		assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
 		const { seq } = await view.apply({}, context);
-		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context, 10_000));
+		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context));
 		assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
 	});
 
@@ -563,7 +554,7 @@ describe("each host's reports are complete", () => {
 		await saveAndApply(view, userRoot, "wb.web.tsx", "export const broken = ;\n", "wb");
 		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
 		const { seq } = await view.apply({}, context);
-		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context, 10_000));
+		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context));
 		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
 	});
 });
@@ -604,12 +595,12 @@ export default defineFacet(() => {
 		const runner = (await t.host.registry(WorkerRunners, context)).value!;
 		await runner.stop("s1");
 		runner.retry("s1");
-		await until(probe.pid, (pid) => pid !== old, within("the next worker", context, 15_000));
+		await until(probe.pid, (pid) => pid !== old, within("the next worker", context));
 		const next = probe.pid.value;
 		await until(
 			view.failures,
 			() => linesOf(view, "s1").some((line) => line.endsWith(`refused by ${next}`)),
-			within("the next worker's ready", context, 10_000),
+			within("the next worker's ready", context),
 		);
 		assert.deepEqual(
 			held.map(({ kind }) => kind),
@@ -634,31 +625,45 @@ export default defineFacet(() => {
 	it("publishes nothing when a healthy worker's successor is ready before the worker's exit arrives", async () => {
 		const { t } = await serverWith({});
 		const view = await ownersView(t);
+		// The page's entry comes once its first scripts are built, which the owner's view starts: before the window
+		// watched below (ERNDL-1412: it came in it, a host that came, published as it should be).
+		await until(
+			view.failures,
+			(failures) => failures.some(({ host }) => host.kind === "web"),
+			within("the page's entry", context),
+		);
 		const owner = await ownerOf(t);
 		await letIn(t.host, "s1", owner, context);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
 		const delivered = runtime.workerReported;
-		// A wrap's channel holding the session's exits only.
+		// A wrap's channel holding the session's exits from the stop on. An exit before it is delivered: a worker started
+		// before the probe's hold reached it may idle out first (300 ms here), and its exit is no part of this case
+		// (ERNDL-1412: held, it was delivered as the stopped worker's).
 		const held: WorkerPluginsReport[] = [];
+		let holding = false;
 		runtime.workerReported = (session, report) => {
-			if (session === "s1" && report.kind === "exited") held.push(report);
+			if (holding && session === "s1" && report.kind === "exited") held.push(report);
 			else delivered(session, report);
 		};
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
-		await until(
-			view.failures,
-			(hosts) => hosts.some(({ host }) => isSession(host, "s1")),
-			within("the first worker's ready", context, 10_000),
-		);
+		const runner = (await t.host.registry(WorkerRunners, context)).value!;
+		// A worker's `ready` is reported once the runner shows it running, which can be after its link is live (the
+		// probe answering) and after the owner's view showed an earlier worker's entry (ERNDL-1412).
+		const readyReported = (pid: number) =>
+			eventually(
+				() => runner.state().s1,
+				(state) => state?.status === "running" && state.pid === pid,
+			);
+		await readyReported(probe.pid.value);
 		const old = probe.pid.value;
 		const observer = recording<unknown>();
 		const attached = await runtime.plugins.failures(observer, context);
 		try {
-			const runner = (await t.host.registry(WorkerRunners, context)).value!;
+			holding = true;
 			await runner.stop("s1");
 			runner.retry("s1");
-			// The probe answers from the next worker once it is ready: its `ready` was delivered.
-			await until(probe.pid, (pid) => pid !== old, within("the next worker", context, 15_000));
+			await until(probe.pid, (pid) => pid !== old, within("the next worker", context));
+			await readyReported(probe.pid.value);
 			assert.equal(held.length, 1);
 			delivered("s1", held[0]!);
 			assert.deepEqual(observer.values, []);
@@ -683,7 +688,7 @@ export default defineFacet(() => {
 		await until(
 			view.failures,
 			(hosts) => hosts.length === 4 && hosts.every(({ failed }) => failed.length === 0),
-			within("the four hosts", context, 10_000),
+			within("the four hosts", context),
 		);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
 		const observer = recording<unknown>();

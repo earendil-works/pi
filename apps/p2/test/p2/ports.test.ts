@@ -80,117 +80,110 @@ test("private/public forward origins are isolated beside the brain", () => {
 	assert.equal(forwardOrigin(ORIGIN, "Bad-ID"), undefined);
 });
 
-test(
-	"ports tool defaults private, lists public endpoints, fences guests and closes on archive",
-	{ timeout: 90_000 },
-	async (t) => {
-		const fixture = await startFixture({ allowedHosts: ["share.test"] });
-		t.after(() => fixture.close());
-		const owner = fixture.browser();
-		const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
-		const session = await sessions.create({ cwd: fixture.workspace, title: "Web app" }, BACKGROUND_CONTEXT);
-		const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
-		const ports = await holdWith(owner, Ports, {}, ...PORTS_OWNER);
-		const store = (await fixture.server.host.registry(ForwardsNative, BACKGROUND_CONTEXT)).value!.forwards;
-		store.radiusOrigin = ORIGIN;
-		await ports.add({ port: 3000, name: "docs", public: true }, BACKGROUND_CONTEXT);
-		// The answer follows its state: the new forward and its public link are on the page when the call resolves.
-		const docs = ports.forwards.value.find((item) => item.port === 3000);
-		assert.match(docs?.publicUrl ?? "", /^https:\/\/pub--/);
-		await ports.setPublic({ id: docs!.id, public: false }, BACKGROUND_CONTEXT);
-		assert.equal(ports.forwards.value.find((item) => item.port === 3000)?.publicUrl, undefined);
-		await ports.setPublic({ id: docs!.id, public: true }, BACKGROUND_CONTEXT);
-		await ports.add({ port: 3999 }, BACKGROUND_CONTEXT);
-		const temporary = ports.forwards.value.find((item) => item.port === 3999)!;
-		await ports.remove({ id: temporary.id }, BACKGROUND_CONTEXT);
-		assert(!ports.forwards.value.some((item) => item.port === 3999), "the removed forward is gone at the answer");
-		let serial = 0;
-		const call = async (query: PortsRequest, target = chat) => {
-			const count = results(await until(target.view, Boolean)).length;
-			await target.send(
-				{ text: `ports ${JSON.stringify(query)}`, requestId: `ports-${++serial}` },
-				BACKGROUND_CONTEXT,
-			);
-			return results(
-				await until(
-					target.view,
-					(view) => results(view).length > count && !(view?.docs["pi.live"] as { run?: unknown })?.run,
-				),
-			).at(-1)!;
-		};
-		const opened = await call({ action: "open", port: 5173, name: "web" });
-		assert.equal(opened.isError, false);
-		const web = store.list().find((item) => item.port === 5173)!;
-		assert.equal(web.session, session.id);
-		assert.equal(web.public, undefined);
-		assert.match(text(opened), /Forwarded port 5173, private: https:\/\/fwd--/);
-		assert.match(text(opened), /port 3000 \("docs"\), PUBLIC, added by the owner/);
-		assert.match(text(opened), /Public endpoints, open to anyone/);
-		assert.match(JSON.stringify(opened.details), /sessionTitle.*Web app/);
-		assert.equal((await call({ action: "open", port: 5173, public: true })).isError, false);
-		assert.equal(store.get(web.id)?.public, true);
-		assert.equal(store.get(web.id)?.name, "web");
-		// The owner's forward can be changed too; it keeps its address and stays the owner's.
-		const shared = store.list().find((item) => item.port === 3000)!;
-		assert.equal((await call({ action: "open", port: 3000, public: false })).isError, false);
-		assert.deepEqual(store.get(shared.id), { id: shared.id, port: 3000, name: "docs" });
-		await call({ action: "open", port: 3000, public: true });
-		assert.equal(store.get(shared.id)?.public, true);
-		assert.equal((await call({ action: "open", port: fixture.server.port })).isError, true);
-		assert.equal(
-			(await until(ports.forwards, (value) => Boolean(value?.find((item) => item.port === 5173))))?.find(
-				(item) => item.port === 5173,
-			)?.sessionTitle,
-			"Web app",
-		);
-		await call({ action: "close", port: 5173 });
-		assert.match(text(await call({ action: "close", port: 5173 })), /was not forwarded/);
-		await call({ action: "open", port: 5174 });
-		await fixture.server.reload(["ports"]);
-		assert.equal((await call({ action: "list" })).isError, false);
-		const sharing = owner.hold(Sharing, { session: session.id }, BACKGROUND_CONTEXT);
-		await sharing.link({ mode: "full" }, BACKGROUND_CONTEXT);
-		const links = await until(sharing.links, (value) => Boolean(value?.length));
-		const headers = { Host: "share.test", Origin: "https://share.test", "Content-Type": "application/json" };
-		const joined = await http(fixture.server.port, "/join", {
-			method: "POST",
-			headers,
-			body: JSON.stringify({ token: links?.[0]?.token, name: "Owner" }),
-		});
-		const guest = fixture.client({ ...headers, Cookie: String(joined.headers["set-cookie"]).split(";")[0]! }).host;
-		const guestChat = await holdWith(guest, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
-		// No per-turn authority: a guest's turn uses the tool; the guest itself cannot hold the registry.
-		assert.doesNotMatch(text(await call({ action: "list" }, guestChat)), /owner started/);
-		await expectChord(whenLive(guest.hold(Ports, {}, BACKGROUND_CONTEXT)), "forbidden");
-		// `query` is the worker's: not granted to the owner, the member is not there.
-		assert.equal(ports.query, undefined);
-		assert.equal(
-			store.list().some((item) => item.port === 8080),
-			false,
-		);
-		await sessions.archive({ id: session.id }, BACKGROUND_CONTEXT);
-		assert.deepEqual(
-			store.list().map((item) => item.port),
-			[3000],
-		);
-		// The agent may close any forward, also the owner's.
-		const other = await sessions.create({ cwd: fixture.workspace, title: "Other" }, BACKGROUND_CONTEXT);
-		const otherChat = await holdWith(owner, Chat, { session: other.id, conversation: 1 }, ...CHAT_PARTICIPANT);
-		// A remote-environment session cannot open (Pi Mobile's message); it can still close.
-		assert.equal((await call({ action: "list" }, otherChat)).isError, false);
-		await fixture.server.host.root(
-			async (ctx) => (await ctx.get(Catalog, {})).update({ id: other.id, env: "gpu" }, ctx),
-			BACKGROUND_CONTEXT,
-		);
-		const refused = await call({ action: "open", port: 9090 }, otherChat);
-		assert.equal(refused.isError, true);
-		assert.match(
-			text(refused),
-			/This session runs on "gpu": ports of remote environments cannot be forwarded yet, only ports of this device/,
-		);
-		const closedOwners = await call({ action: "close", port: 3000 }, otherChat);
-		assert.equal(closedOwners.isError, false);
-		assert.match(text(closedOwners), /Stopped forwarding port 3000/);
-		assert.deepEqual(store.list(), []);
-	},
-);
+test("ports tool defaults private, lists public endpoints, fences guests and closes on archive", async (t) => {
+	const fixture = await startFixture({ allowedHosts: ["share.test"] });
+	t.after(() => fixture.close());
+	const owner = fixture.browser();
+	const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
+	const session = await sessions.create({ cwd: fixture.workspace, title: "Web app" }, BACKGROUND_CONTEXT);
+	const chat = await holdWith(owner, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
+	const ports = await holdWith(owner, Ports, {}, ...PORTS_OWNER);
+	const store = (await fixture.server.host.registry(ForwardsNative, BACKGROUND_CONTEXT)).value!.forwards;
+	store.radiusOrigin = ORIGIN;
+	await ports.add({ port: 3000, name: "docs", public: true }, BACKGROUND_CONTEXT);
+	// The answer follows its state: the new forward and its public link are on the page when the call resolves.
+	const docs = ports.forwards.value.find((item) => item.port === 3000);
+	assert.match(docs?.publicUrl ?? "", /^https:\/\/pub--/);
+	await ports.setPublic({ id: docs!.id, public: false }, BACKGROUND_CONTEXT);
+	assert.equal(ports.forwards.value.find((item) => item.port === 3000)?.publicUrl, undefined);
+	await ports.setPublic({ id: docs!.id, public: true }, BACKGROUND_CONTEXT);
+	await ports.add({ port: 3999 }, BACKGROUND_CONTEXT);
+	const temporary = ports.forwards.value.find((item) => item.port === 3999)!;
+	await ports.remove({ id: temporary.id }, BACKGROUND_CONTEXT);
+	assert(!ports.forwards.value.some((item) => item.port === 3999), "the removed forward is gone at the answer");
+	let serial = 0;
+	const call = async (query: PortsRequest, target = chat) => {
+		const count = results(await until(target.view, Boolean)).length;
+		await target.send({ text: `ports ${JSON.stringify(query)}`, requestId: `ports-${++serial}` }, BACKGROUND_CONTEXT);
+		return results(
+			await until(
+				target.view,
+				(view) => results(view).length > count && !(view?.docs["pi.live"] as { run?: unknown })?.run,
+			),
+		).at(-1)!;
+	};
+	const opened = await call({ action: "open", port: 5173, name: "web" });
+	assert.equal(opened.isError, false);
+	const web = store.list().find((item) => item.port === 5173)!;
+	assert.equal(web.session, session.id);
+	assert.equal(web.public, undefined);
+	assert.match(text(opened), /Forwarded port 5173, private: https:\/\/fwd--/);
+	assert.match(text(opened), /port 3000 \("docs"\), PUBLIC, added by the owner/);
+	assert.match(text(opened), /Public endpoints, open to anyone/);
+	assert.match(JSON.stringify(opened.details), /sessionTitle.*Web app/);
+	assert.equal((await call({ action: "open", port: 5173, public: true })).isError, false);
+	assert.equal(store.get(web.id)?.public, true);
+	assert.equal(store.get(web.id)?.name, "web");
+	// The owner's forward can be changed too; it keeps its address and stays the owner's.
+	const shared = store.list().find((item) => item.port === 3000)!;
+	assert.equal((await call({ action: "open", port: 3000, public: false })).isError, false);
+	assert.deepEqual(store.get(shared.id), { id: shared.id, port: 3000, name: "docs" });
+	await call({ action: "open", port: 3000, public: true });
+	assert.equal(store.get(shared.id)?.public, true);
+	assert.equal((await call({ action: "open", port: fixture.server.port })).isError, true);
+	assert.equal(
+		(await until(ports.forwards, (value) => Boolean(value?.find((item) => item.port === 5173))))?.find(
+			(item) => item.port === 5173,
+		)?.sessionTitle,
+		"Web app",
+	);
+	await call({ action: "close", port: 5173 });
+	assert.match(text(await call({ action: "close", port: 5173 })), /was not forwarded/);
+	await call({ action: "open", port: 5174 });
+	await fixture.server.reload(["ports"]);
+	assert.equal((await call({ action: "list" })).isError, false);
+	const sharing = owner.hold(Sharing, { session: session.id }, BACKGROUND_CONTEXT);
+	await sharing.link({ mode: "full" }, BACKGROUND_CONTEXT);
+	const links = await until(sharing.links, (value) => Boolean(value?.length));
+	const headers = { Host: "share.test", Origin: "https://share.test", "Content-Type": "application/json" };
+	const joined = await http(fixture.server.port, "/join", {
+		method: "POST",
+		headers,
+		body: JSON.stringify({ token: links?.[0]?.token, name: "Owner" }),
+	});
+	const guest = fixture.client({ ...headers, Cookie: String(joined.headers["set-cookie"]).split(";")[0]! }).host;
+	const guestChat = await holdWith(guest, Chat, { session: session.id, conversation: 1 }, ...CHAT_PARTICIPANT);
+	// No per-turn authority: a guest's turn uses the tool; the guest itself cannot hold the registry.
+	assert.doesNotMatch(text(await call({ action: "list" }, guestChat)), /owner started/);
+	await expectChord(whenLive(guest.hold(Ports, {}, BACKGROUND_CONTEXT)), "forbidden");
+	// `query` is the worker's: not granted to the owner, the member is not there.
+	assert.equal(ports.query, undefined);
+	assert.equal(
+		store.list().some((item) => item.port === 8080),
+		false,
+	);
+	await sessions.archive({ id: session.id }, BACKGROUND_CONTEXT);
+	assert.deepEqual(
+		store.list().map((item) => item.port),
+		[3000],
+	);
+	// The agent may close any forward, also the owner's.
+	const other = await sessions.create({ cwd: fixture.workspace, title: "Other" }, BACKGROUND_CONTEXT);
+	const otherChat = await holdWith(owner, Chat, { session: other.id, conversation: 1 }, ...CHAT_PARTICIPANT);
+	// A remote-environment session cannot open (Pi Mobile's message); it can still close.
+	assert.equal((await call({ action: "list" }, otherChat)).isError, false);
+	await fixture.server.host.root(
+		async (ctx) => (await ctx.get(Catalog, {})).update({ id: other.id, env: "gpu" }, ctx),
+		BACKGROUND_CONTEXT,
+	);
+	const refused = await call({ action: "open", port: 9090 }, otherChat);
+	assert.equal(refused.isError, true);
+	assert.match(
+		text(refused),
+		/This session runs on "gpu": ports of remote environments cannot be forwarded yet, only ports of this device/,
+	);
+	const closedOwners = await call({ action: "close", port: 3000 }, otherChat);
+	assert.equal(closedOwners.isError, false);
+	assert.match(text(closedOwners), /Stopped forwarding port 3000/);
+	assert.deepEqual(store.list(), []);
+});

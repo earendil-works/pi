@@ -8,8 +8,8 @@
 #                                          file <data>.<id>.stop appears (exit 130: tools/vm measure <id> was
 #                                          interrupted; each measure has an id of its own, so no marker is left for
 #                                          another)
-#   measure.ps1 stop <exe> <data>          ends the app and waits until it and its WebView2 processes are gone (they end
-#                                          with it; ended after 15 s; fails after 30 s)
+#   measure.ps1 stop <exe> <data>          ends the app and waits until it and its WebView2 processes are gone (Stop: the
+#                                          app ended after 10 s, its WebView2 processes after 15 s; fails after 30 s)
 # Time: from the process's start to the app's switch to shown, seen from outside through UI Automation as the macOS
 # app's measurement sees its log line: the window's cover (`loading`, PageCoverView) seen, then gone. No hook in the
 # page. UI Automation is asked every 20 ms from the launch on, so the time is late by up to that and the call's own
@@ -43,7 +43,8 @@ function WebView {
     })
 }
 
-# Ends the app and its WebView2 processes: closed (its window's close), else ended after 10 s.
+# Ends the app and its WebView2 processes: the app closed (its window's close), else ended after 10 s; its WebView2
+# processes end with it, else are ended after 15 s; fails after 30 s.
 function Stop {
   foreach ($app in App) { [void]$app.CloseMainWindow() }
   $deadline = (Get-Date).AddSeconds(30)

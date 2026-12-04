@@ -263,7 +263,6 @@ test("a workspace follows a move made while it activates, and retries a failed r
 		await w.relocate({ cwd: third, env: "flaky" });
 		await poll(
 			async () => (await list(backend).catch((): string[] => [])).includes("third.txt"),
-			5000,
 			"the reopened workspace",
 		);
 		backend.release();

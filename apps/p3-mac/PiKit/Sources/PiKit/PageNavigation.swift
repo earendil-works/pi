@@ -24,15 +24,17 @@ final class PageNavigation: WebPage.NavigationDeciding {
 		guard let url = action.request.url else { return .cancel }
 		// A frame inside the page: the page's own business.
 		if let target = action.target, !target.isMainFrame { return .allow }
-		// A link for a new window (`target="_blank"`) has no target frame; the skeleton has one window.
+		// A link for a new window (`target="_blank"`) has no target frame: one a person follows opens in the browser,
+		// also one to the Pi's own pages, until the app opens those in a window of its own (ERNDL-1207; Opus, review
+		// round 24).
 		if action.target != nil, Self.sameOrigin(url, origin) || url.scheme == "about" { return .allow }
 		if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") { open(url) }
 		return .cancel
 	}
 
-	/// Whether `url` is on `origin`; a URL naming no port has http's, 80 (the Pi's origin is http).
+	/// Whether `url` is on `origin` (Origin.swift: a missing port is the scheme's default).
 	nonisolated static func sameOrigin(_ url: URL, _ origin: URL?) -> Bool {
-		guard let origin, url.scheme == origin.scheme, url.host() == origin.host() else { return false }
-		return (url.port ?? 80) == (origin.port ?? 80)
+		guard let origin, let piOrigin = Origin(origin) else { return false }
+		return Origin(url) == piOrigin
 	}
 }

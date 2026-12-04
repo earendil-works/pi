@@ -33,7 +33,7 @@ describe("detail in the browser", { skip: !browserTests }, () => {
 		).id;
 		const chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		await chat.send({ text: "codemode return 1;", requestId: "script" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: codemode"), 30_000);
+		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: codemode"));
 		chat.release();
 		browser = await Browser.start();
 		await browser.signIn(fixture.owner);
@@ -130,7 +130,7 @@ describe("detail in the browser", { skip: !browserTests }, () => {
 		const close = "document.querySelector('[data-testid=activity-sheet] button[aria-label=Close]').click()";
 		await browser.evaluate(close);
 		await browser.wait("!document.querySelector('[data-testid=activity-sheet]')");
-		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: slow-tool"), 30_000);
+		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: slow-tool"));
 		chat.release();
 		// Done: the summary in front opens the list.
 		const done = "[...document.querySelectorAll('[data-testid=activity][data-state=done]')].at(-1)";
@@ -163,7 +163,7 @@ describe("detail in the browser", { skip: !browserTests }, () => {
 		const chat = await holdWith(fixture.browser(), Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		// A long streamed answer (the fake model's `slow…`): seen while it streams if anything shows it early.
 		await chat.send({ text: "slow answer", requestId: "second" }, BACKGROUND_CONTEXT);
-		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: slow answer"), 30_000);
+		await until(chat.view, (view) => !live(view)?.run && JSON.stringify(view).includes("Echo: slow answer"));
 		chat.release();
 		await browser.wait("document.querySelector('.rows').textContent.includes('Echo: slow answer')");
 		// The answer once, fading in, complete when it arrives (its Copy and Reply there): not shown while it streamed.

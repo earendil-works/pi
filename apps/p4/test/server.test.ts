@@ -186,11 +186,17 @@ async function server(
 	return { running: await started, ...rest };
 }
 
-/** A copy of the built-in plugins, without their tests, that a case edits and applies; removed after it. */
+/**
+ * A copy of the built-in plugins, without their tests and without the sessions plugin (nor the coding plugin, which
+ * builds on it), that a case edits and applies; removed after it. These cases hold made-up session ids as the server:
+ * the sessions plugin's sweep, run when a case replaces the runner, deletes what a runner keeps of a session with no
+ * agent thing's row, and its worker part stops the worker of a session that is no workspace (target §9).
+ */
 async function builtInCopy(t: TestContext): Promise<string> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-builtin-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	await cp(PLUGINS, dir, { recursive: true, filter: (path) => basename(path) !== "test" });
+	const left = new Set([join(PLUGINS, "sessions"), join(PLUGINS, "coding")]);
+	await cp(PLUGINS, dir, { recursive: true, filter: (path) => basename(path) !== "test" && !left.has(path) });
 	return dir;
 }
 
@@ -201,7 +207,7 @@ async function replaceRunner(running: RunningServer, builtIn: string, old: Worke
 	await until(
 		running.plugins,
 		(marks) => marks.dirty.includes("@earendil-works/p4-runner"),
-		within("the runner's edit marked", context, 10_000),
+		within("the runner's edit marked", context),
 	);
 	assert.equal((await running.runtime.apply(context)).stopped, undefined);
 	return eventually(
@@ -235,8 +241,8 @@ function passing(inner: WorkerRunner, seen: string[]): WorkerRunner {
 		},
 		stop: (id) => inner.stop(id),
 		retry: (id) => inner.retry(id),
-		remove: (id) => inner.remove(id),
-		stored: () => inner.stored(),
+		remove: (id, context) => inner.remove(id, context),
+		stored: (context) => inner.stored(context),
 		state: () => inner.state(),
 		pids: () => inner.pids(),
 		reload: (ctx) => {
@@ -447,7 +453,7 @@ describe("the route's start of a worker", () => {
 		assert.equal(worker.state.value.kind, "failed");
 		// Stopped, not failed: a retry starts it, and the holder binds the new worker.
 		runner?.retry(id);
-		await until(worker.state, (state) => state.kind === "live", within("the new worker", context, 10_000));
+		await until(worker.state, (state) => state.kind === "live", within("the new worker", context));
 		worker.release();
 	});
 });
@@ -569,7 +575,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		runner.retry(id);
 		release.resolve();
 		await stopped;
-		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 	});
 
 	// Astra, ERNDL-1295 review round 2 (must 2): a stop counted its exit while a wrap still held the start's result; the
@@ -604,7 +610,7 @@ describe("a restart the runner asks while the route has not settled the session'
 				await stopped;
 			}
 			gate.resolve();
-			await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+			await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 		});
 	}
 
@@ -661,7 +667,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		await stopped;
 		await disconnected.promise;
 		gate.resolve();
-		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 	});
 
 	// Astra, ERNDL-1295 review round 3 (musts 2, 3): a runner replaced after its worker said `ready` but before the route
@@ -702,11 +708,11 @@ describe("a restart the runner asks while the route has not settled the session'
 					await until(
 						holder.state,
 						(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
-						within("still suspended", context, 10_000),
+						within("still suspended", context),
 					);
 					((await running.runner.now(context)) ?? assert.fail("no runner")).retry(id);
 				}
-				await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+				await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 			});
 		}
 	}
@@ -729,7 +735,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		const { running } = await server(t, [{ name: "test.keeping", facet: keeping }], HELD);
 		const holder = running.runtime.host.hold(Held, { session: "kept" }, context);
 		t.after(() => holder.release());
-		await until(holder.state, (state) => state.kind === "live", within("the holder live", context, 10_000));
+		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 		assert.ok(owner !== undefined && (await collected([owner])), "the live link keeps the refusal's resources");
 		assert.equal(holder.state.value.kind, "live");
 	});
@@ -799,7 +805,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		assert.equal(holder.state.value.kind, "failed");
 		// The control: a retry asked now restarts the session.
 		runner.retry(id);
-		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context, 10_000));
+		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context));
 		assert.equal(calls, 3);
 	});
 
@@ -821,12 +827,12 @@ describe("a restart the runner asks while the route has not settled the session'
 		await until(
 			holder.state,
 			(state) => state.kind === "failed" && /suspended/.test(state.cause.error.message),
-			within("the holder suspended", context, 10_000),
+			within("the holder suspended", context),
 		);
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.equal(runner.state()[id], undefined, "nothing started it again");
 		runner.retry(id);
-		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context, 10_000));
+		await until(holder.state, (state) => state.kind === "live", within("live after the retry", context));
 	});
 });
 
@@ -842,7 +848,8 @@ describe("the runner the server uses", () => {
 				return passing(inner, seen);
 			}),
 		);
-		const { running } = await server(t, [{ name: "test.wrap", facet: wrapping }], HELD);
+		// Made-up sessions: without the sessions plugin, which stops the worker of a session that is no workspace.
+		const { running } = await server(t, [{ name: "test.wrap", facet: wrapping }], HELD, await builtInCopy(t));
 		const one = await startOne(running);
 		const two = await startOne(running);
 		await running.runtime.apply(context);

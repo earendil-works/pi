@@ -6,6 +6,7 @@ import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/i
 import type { Reference } from "../../src/host/index.ts";
 import { liveGrant } from "../../src/surfaces/live.ts";
 import { Desk, desk } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 describe("liveGrant", () => {
 	it("is the reference's grant while it is live, nothing before it binds or for no reference", async () => {
@@ -13,7 +14,7 @@ describe("liveGrant", () => {
 		const held = client.hold(Desk, {}, context);
 		expect(liveGrant(held)).toBeUndefined();
 		expect(liveGrant(undefined)).toBeUndefined();
-		await expect.poll(() => held.state.value.kind).toBe("live");
+		await waitFor(async () => expect(await (() => held.state.value.kind)()).toBe("live"));
 		expect(liveGrant(held)).toBe(held.granted);
 		expect([...held.granted]).toEqual([]);
 		held.release();
@@ -22,7 +23,7 @@ describe("liveGrant", () => {
 	it("follows the grant an admission rebinds: kept while it loads after live, nothing denied or released", async () => {
 		const { client, admit } = await desk();
 		const held = client.hold(Desk, {}, context);
-		await expect.poll(() => liveGrant(held)).toBeDefined();
+		await waitFor(async () => expect(await (() => liveGrant(held))()).toBeDefined());
 		// Each state as its watch gets it, with what the reference is read as then.
 		const seen: string[] = [];
 		const watch = await held.state.watch(context);
@@ -32,17 +33,19 @@ describe("liveGrant", () => {
 			seen.push(`${call.value.kind}: ${read === undefined ? "none" : [...read].join(",") || "plain"}`);
 		});
 		await admit("editor");
-		await expect.poll(() => held.write).toBeDefined();
+		await waitFor(async () => expect(await (() => held.write)()).toBeDefined());
 		const editing = liveGrant(held);
 		await held.write!("edited", context);
 		await admit("none");
-		await expect.poll(() => held.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		await waitFor(async () =>
+			expect(await (() => held.state.value)()).toMatchObject({ kind: "failed", cause: { kind: "denied" } }),
+		);
 		expect([liveGrant(held), held.write]).toEqual([undefined, undefined]);
 		await admit("reader");
-		await expect.poll(() => liveGrant(held)).toBeDefined();
+		await waitFor(async () => expect(await (() => liveGrant(held))()).toBeDefined());
 		// A rebind is a new grant: what a UI compares to redraw.
 		expect(liveGrant(held)).not.toBe(editing);
-		await expect.poll(() => seen.length).toBe(5);
+		await waitFor(async () => expect(await (() => seen.length)()).toBe(5));
 		// After the denial it settled failed: loading again, it is nothing until it is live.
 		expect(seen).toEqual(["loading: plain", "live: write,writer", "failed: none", "loading: none", "live: plain"]);
 		held.release();

@@ -1,18 +1,17 @@
 // `Settings` (target §18): the generic Settings view of a workspace or a thing, its sections stacked and each
-// collapsible (all open on a wide container, the first on a narrow one; a collapsed section renders nothing, so
-// it holds no list). A workspace: General (its name with Rename and Opens with where its parent gives them, its
-// archived state with Archive or Restore where the parent gives Link), What is here, Who is here, Who may. A thing as
-// seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens with and,
-// unless fixed, Remove or Delete by `onlyHere` (with `expect`); from above, its Hide switch and where it comes from;
-// then its kind's Settings part, then Who may. A bare row shows Who may only (a Manage ticks holder's).
+// collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so it holds no
+// list). A workspace: General (its name with Rename and Opens with where its parent gives them, Archive where the
+// parent gives Link: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
+// Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens
+// with and, unless fixed, Remove or Delete by `onlyHere` (with `expect`), a fixed one a line saying why it has none
+// (worded by its workspace kind); from above, its Hide switch and where it comes from; then its kind's Settings part,
+// then Who may. A bare row shows Who may only (a Manage ticks holder's).
 
 import {
 	Button,
 	Collapsible,
 	Dropdown,
-	Field,
 	Heading,
-	Input,
 	SelectionControlAndLabel,
 	Stack,
 	Switch,
@@ -22,6 +21,7 @@ import { type Context, type WithTicks, type Workspace, withTicks } from "@earend
 import {
 	ChevronRightIcon,
 	FromLabel,
+	LockIcon,
 	type SettingsTarget,
 	ShareAndTicks,
 	SheetFrame,
@@ -31,6 +31,8 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
+	useNarrowViewport,
+	useRegistry,
 	useViewChoices,
 	useViewHost,
 	useWatch,
@@ -43,14 +45,15 @@ import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { RenameField } from "./rename-field.tsx";
 import { messageOf } from "./texts.ts";
-import { useNarrow } from "./use-narrow.ts";
+import { WorkspacePages } from "./thing-page.ts";
 
 /** The Settings view of `target`. */
 export function Settings({ target }: { readonly target: SettingsTarget }) {
-	const [narrow, box] = useNarrow();
+	const narrow = useNarrowViewport();
 	return (
-		<div className={styles.part} data-narrow={narrow ? "" : undefined} data-things-settings={target.kind} ref={box}>
+		<div className={styles.part} data-narrow={narrow ? "" : undefined} data-things-settings={target.kind}>
 			{target.kind === "workspace" ? (
 				<WorkspaceSettings narrow={narrow} workspace={target.workspace} />
 			) : (
@@ -65,8 +68,9 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; 
 	const { t } = useMessages(page);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const parent = info?.parent?.kind === "above" ? info.parent.workspace : undefined;
-	if (info === undefined) return null;
+	// An inert holder has no settings (nothing here is theirs to change).
+	if (info?.present !== true) return null;
+	const parent = info.parent ?? undefined;
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
@@ -77,14 +81,7 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; 
 					target={{ kind: "workspace", workspace }}
 					view={info.view}
 				/>
-				{info.archived.kind === "no" ? null : (
-					<Text data-things-archived={info.archived.kind}>
-						{info.archived.kind === "here" ? t("archived") : t("archivedAbove")}
-					</Text>
-				)}
-				{parent === undefined ? null : (
-					<ArchiveButton archived={info.archived.kind === "here"} parent={parent} workspace={workspace} />
-				)}
+				{parent === undefined ? null : <ArchiveButton parent={parent} workspace={workspace} />}
 			</Section>
 			<Section marker="what" narrow={narrow} title={t("whatIsHere")}>
 				<WhatIsHere workspace={workspace} />
@@ -128,7 +125,7 @@ function ThingSettings({
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
-				{row.from.kind === "here" ? (
+				{row.from === null ? (
 					<>
 						<General
 							kind={row.kind}
@@ -137,7 +134,9 @@ function ThingSettings({
 							target={{ kind: "thing", workspace, thing }}
 							view={row.view}
 						/>
-						{row.fixed ? null : (
+						{row.fixed ? (
+							<FixedLine workspace={workspace} />
+						) : (
 							<Unlink
 								name={names.thing(row.kind, row.name)}
 								onlyHere={row.onlyHere}
@@ -149,7 +148,7 @@ function ThingSettings({
 				) : (
 					<Stack gap="small">
 						<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
-						<FromLabel origin={row.from} />
+						<FromLabel from={row.from} />
 						{hide === undefined ? null : (
 							<SelectionControlAndLabel
 								control={
@@ -176,7 +175,28 @@ function ThingSettings({
 }
 
 /**
- * One collapsible section: open at first on a wide container, only the first on a narrow one; its open state is page
+ * Why a fixed thing has no Remove, Delete or Move (target §8, "Things a workspace is made with"): one line under its
+ * name, worded by the kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things
+ * layer's generic one; nothing until that kind is known, so the line never changes its words.
+ */
+function FixedLine({ workspace }: { readonly workspace: string }) {
+	const { t } = useMessages(page);
+	const text = useMessageText();
+	const pages = useRegistry(WorkspacePages);
+	const held = useWorkspace(workspace);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	if (info === undefined || pages === undefined) return null;
+	const line = pages.get(info.kind)?.value.fixedLine;
+	return (
+		<Text className={styles.fixed} data-things-fixed-line={info.kind}>
+			<LockIcon size={16} />
+			{line === undefined ? t("fixedLine") : text(line)}
+		</Text>
+	);
+}
+
+/**
+ * One collapsible section: open at first on a wide viewport, only the first on a phone's; its open state is page
  * state only. A closed section renders nothing inside, so it holds nothing.
  */
 function Section({
@@ -200,7 +220,13 @@ function Section({
 				<ChevronRightIcon />
 				<Heading level={3}>{title}</Heading>
 			</Collapsible.Trigger>
-			<Collapsible.Panel>{open ? <div className={styles.fields}>{children}</div> : null}</Collapsible.Panel>
+			<Collapsible.Panel>
+				{open ? (
+					<div className={styles.fields} data-things-section-fields={marker}>
+						{children}
+					</div>
+				) : null}
+			</Collapsible.Panel>
 		</Collapsible.Root>
 	);
 }
@@ -242,7 +268,8 @@ function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: strin
 
 /**
  * General as shown; Opens with offers the views the page offers for `target` (its View menu's, Settings aside): a
- * workspace's all-workspace views, its kind's own and its inherited app; a thing's kind's and interface's.
+ * workspace's kind's own views, the all-workspace views offered on its kind and those on every kind; a thing's kind's
+ * and interface's.
  */
 function GeneralView({
 	name,
@@ -258,12 +285,19 @@ function GeneralView({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	// What Rename and Opens with name on the parent: the workspace itself, or the thing.
-	const thing = target.kind === "workspace" ? target.workspace : target.thing;
+	// Rename and Opens with on the parent: a workspace's own methods for the workspace, a thing's for the thing.
+	type Renamer = NonNullable<typeof rename>;
+	const renamed = (by: Renamer, next: string, ctx: Context) =>
+		target.kind === "workspace"
+			? by.renameWorkspace({ workspace: target.workspace, name: next }, ctx)
+			: by.renameThing({ thing: target.thing, name: next }, ctx);
+	const opensWith = (by: Renamer, next: string, ctx: Context) =>
+		target.kind === "workspace"
+			? by.setWorkspaceView({ workspace: target.workspace, view: next }, ctx)
+			: by.setView({ thing: target.thing, view: next }, ctx);
 	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const text = useMessageText();
 	const action = useAction();
-	const [draft, setDraft] = useState<string | undefined>(undefined);
 	const shown = names.thing(kind, name);
 	return (
 		<Stack data-things-general={parentHeld ? "held" : "loading"} gap="small">
@@ -272,29 +306,7 @@ function GeneralView({
 					{shown}
 				</Heading>
 			) : (
-				<Stack align="end" direction="row" gap="small" wrap="wrap">
-					<Field.Root>
-						<Field.Label>{t("name")}</Field.Label>
-						<Input
-							data-things-rename-input=""
-							onValueChange={(value: string) => setDraft(value)}
-							value={draft ?? name}
-						/>
-					</Field.Root>
-					<Button
-						data-things-rename=""
-						disabled={draft === undefined || draft.trim() === "" || draft.trim() === name || action.pending}
-						hierarchy="secondary"
-						onClick={() =>
-							action.run(async (ctx) => {
-								await rename.renameThing({ thing, name: (draft ?? name).trim() }, ctx);
-								setDraft(undefined);
-							})
-						}
-					>
-						{t("rename")}
-					</Button>
-				</Stack>
+				<RenameField name={name} onRename={(next, ctx) => renamed(rename, next, ctx)} />
 			)}
 			{rename === undefined || choices.length === 0 ? null : (
 				<Dropdown.Root
@@ -302,9 +314,7 @@ function GeneralView({
 						{ value: "", label: t("opensWithDefault") },
 						...choices.map((choice) => ({ value: choice.view, label: text(choice.title) })),
 					]}
-					onValueChange={(value: string | null) =>
-						action.run((ctx) => rename.setView({ thing, view: value ?? "" }, ctx))
-					}
+					onValueChange={(value: string | null) => action.run((ctx) => opensWith(rename, value ?? "", ctx))}
 					value={view ?? ""}
 				>
 					<Dropdown.Label>{t("opensWith")}</Dropdown.Label>
@@ -335,16 +345,11 @@ function GeneralView({
 	);
 }
 
-/** Archive or Restore a workspace right below `parent`, where `parent`'s reference gives Link. */
-function ArchiveButton({
-	workspace,
-	parent,
-	archived,
-}: {
-	readonly workspace: string;
-	readonly parent: string;
-	readonly archived: boolean;
-}) {
+/**
+ * Archive a workspace right below `parent`, where `parent`'s reference gives Link: it leaves this page's reach (the
+ * page shows it not available), restored from the parent's archive.
+ */
+function ArchiveButton({ workspace, parent }: { readonly workspace: string; readonly parent: string }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(parent);
 	const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
@@ -353,11 +358,11 @@ function ArchiveButton({
 	return (
 		<Stack gap="xSmall">
 			<Button
-				data-things-archive={archived ? "restore" : "archive"}
+				data-things-archive="archive"
 				hierarchy="secondary"
-				onClick={() => action.run((ctx) => link.archiveThing({ thing: workspace, archived: !archived }, ctx))}
+				onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace, archived: true }, ctx))}
 			>
-				{archived ? t("restore") : t("archive")}
+				{t("archive")}
 			</Button>
 			<ActionError text={action.error} />
 		</Stack>
@@ -452,7 +457,7 @@ function Confirm({
 									}
 									throw failure;
 								}
-								host.openTarget({ kind: "workspace", workspace }, "settings");
+								host.openTarget({ kind: "workspace", workspace }, SETTINGS);
 							})
 						}
 						semantic="negative"
@@ -472,3 +477,6 @@ function Confirm({
 function isLastLink(failure: unknown): boolean {
 	return messageOf(failure)?.key === "lastLink";
 }
+
+/** The Settings face, as a view host takes it. */
+const SETTINGS = { kind: "settings" } as const;

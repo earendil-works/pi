@@ -17,7 +17,7 @@ describe("SettingsButton", { skip: BROWSER_SKIP }, () => {
 			);
 			const at = await w.page.browser.evaluate<string>("location.pathname + location.search");
 			await w.page.browser.click("[data-things-settings-button]");
-			await w.page.browser.wait(`location.pathname === "/w/${w.team}/settings"`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
 			await w.page.browser.back();
 			await w.page.browser.wait(`location.pathname + location.search === ${JSON.stringify(at)}`);
 			assert.deepEqual(w.page.browser.errors, []);
@@ -31,6 +31,6 @@ describe("SettingsButton on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("settings-button", async (w) => {
 		await w.probe("button");
 		await w.page.browser.click("[data-things-settings-button]");
-		await w.page.browser.wait(`location.pathname === "/w/${w.team}/settings"`);
+		await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
 	});
 });

@@ -1,4 +1,4 @@
-// The pane layout below 48rem of its own width (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
+// The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
 // open pane in the tree's order, the shown one marked and scrolled into view; a tap on a chip shows its pane (a focus
 // change: the host pushes it), its remove button closes it; the shown pane's header sits under the chips; a swipe
 // sideways on the pane goes to the neighbour. A swipe belongs to the innermost layout under the finger: one starting

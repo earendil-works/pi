@@ -19,7 +19,6 @@ export {
 } from "./markdown/markdown.tsx";
 export { markdownComponents } from "./markdown/markdown-components.tsx";
 export { Marker, type MarkerProps, type MarkerState } from "./marker/marker.tsx";
-export * as Message from "./message/index.ts";
 export * as Notice from "./notice/index.ts";
 export * as ScrollArea from "./scroll-area/index.ts";
 export * as SelectionMenu from "./selection-menu/index.ts";

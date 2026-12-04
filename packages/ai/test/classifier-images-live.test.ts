@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { createModels, type ModelsClassifierOptions } from "../src/models.ts";
 import { cloudflareWorkersAIProvider } from "../src/providers/cloudflare-workers-ai.ts";
+import { opencodeProvider } from "../src/providers/opencode.ts";
 import { openrouterProvider } from "../src/providers/openrouter.ts";
 import { typesafeProvider } from "../src/providers/typesafe.ts";
 import type { ClassifierContext } from "../src/types.ts";
@@ -35,6 +36,7 @@ const models = createModels();
 models.setProvider(typesafeProvider());
 models.setProvider(cloudflareWorkersAIProvider());
 models.setProvider(openrouterProvider());
+models.setProvider(opencodeProvider());
 
 async function expectColors(provider: string, id: string, options: ModelsClassifierOptions): Promise<void> {
 	const model = models.getModelOfType("classifier", provider, id);
@@ -70,6 +72,16 @@ describe.skipIf(!hasCloudflareWorkersAICredentials())("Cloudflare Workers AI ima
 				apiKey: process.env.CLOUDFLARE_API_KEY,
 				env: { CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID! },
 			});
+		},
+		60_000,
+	);
+});
+
+describe.skipIf(!process.env.OPENCODE_API_KEY)("OpenCode Zen image classification", () => {
+	it.each(["jev-1.13", "jev-1.13-free", "jev-1.14", "gemini-decision-1", "gpt-6-luna-decision"])(
+		"classifies images with %s",
+		async (id) => {
+			await expectColors("opencode", id, { apiKey: process.env.OPENCODE_API_KEY });
 		},
 		60_000,
 	);

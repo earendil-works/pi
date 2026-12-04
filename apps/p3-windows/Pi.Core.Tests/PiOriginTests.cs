@@ -1,6 +1,6 @@
 // The Pi's origin (PiOrigin.cs): an address is on it with the same scheme, host and port, a default port
-// written or not and the host in any case, and on nothing before the app signed in; a page writes it as
-// `location.origin` does, without a default port or a user name.
+// written or not and the host in any case or in its ASCII or Unicode form, and on nothing before the app signed in; a
+// page writes it as `location.origin` does, without a default port or a user name, its host in ASCII.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -34,5 +34,33 @@ public sealed class PiOriginTests
 		Assert.AreEqual(
 			"https://pi-stand-in.example", PiOrigin.Text(new Uri("https://pi-stand-in.example:443/index.html")));
 		Assert.AreEqual("http://127.0.0.1:8789", PiOrigin.Text(new Uri("http://user:secret@127.0.0.1:8789/")));
+	}
+
+	[TestMethod]
+	public void AnIPv6HostIsComparedAndWrittenInItsBrackets()
+	{
+		// Astra, the fixes' review of round 7: written without its brackets, the origin never equalled the page's.
+		var loopback = new Uri("http://[::1]:8789");
+		Assert.AreEqual("http://[::1]:8789", PiOrigin.Text(loopback));
+		Assert.AreEqual("http://[::1]", PiOrigin.Text(new Uri("http://[::1]/")));
+		Assert.IsTrue(PiOrigin.Contains("http://[::1]:8789/index.html", loopback));
+		Assert.IsFalse(PiOrigin.Contains("http://[::1]:8790/", loopback));
+		Assert.IsFalse(PiOrigin.Contains("http://127.0.0.1:8789/", loopback));
+	}
+
+	[TestMethod]
+	public void AHostWithNonAsciiLettersIsComparedAndWrittenInItsAsciiForm()
+	{
+		// WebView2 and `location.origin` give the host in its ASCII (punycode) form; a channel may answer either (Opus,
+		// review round 7).
+		var unicode = new Uri("https://bücher.example:8443");
+		var ascii = new Uri("https://xn--bcher-kva.example:8443");
+		foreach (var origin in new[] { unicode, ascii })
+		{
+			Assert.IsTrue(PiOrigin.Contains("https://xn--bcher-kva.example:8443/index.html", origin), origin.ToString());
+			Assert.IsTrue(PiOrigin.Contains("https://bücher.example:8443/index.html", origin), origin.ToString());
+			Assert.IsFalse(PiOrigin.Contains("https://xn--bcher-kva.example/", origin), origin.ToString());
+			Assert.AreEqual("https://xn--bcher-kva.example:8443", PiOrigin.Text(origin));
+		}
 	}
 }

@@ -6,7 +6,7 @@
 // first), then a one-use link is spent. Until then it stays marked with that person, so a failed sign-in spends nothing
 // and a second post signs the same person in; of two completions racing, only the one that spends the link keeps its
 // sign-in (the other's is revoked and refused, as one whose spend fails). The page keeps the token and opens the
-// workspace.
+// workspace at its full path.
 
 import {
 	type Ctx,
@@ -42,7 +42,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 					const signedIn = await personOf(ctx, store);
 					if (signedIn !== undefined) {
 						const joined = await store.redeemInvite({ link, person: signedIn }, ctx);
-						return joined.kind === "joined" ? linkAnswer(open(joined.workspace)) : { kind: "error", status: 403 };
+						return joined.kind === "joined" ? linkAnswer(open(joined.path)) : { kind: "error", status: 403 };
 					}
 					const made = await store.redeemInvite({ link }, ctx);
 					if (made.kind !== "made") return { kind: "error", status: 403 };
@@ -63,7 +63,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 					if (!made.several && !(await spent(store, link, made.person, done.issued.id, ctx))) {
 						return { kind: "error", status: 403 };
 					}
-					return linkAnswer(open(made.workspace), done.issued.token);
+					return linkAnswer(open(made.path), done.issued.token);
 				},
 			},
 		});
@@ -96,9 +96,12 @@ async function spent(
 	return answer.kind === "spent";
 }
 
-/** Where a redeemed link opens: the workspace's own address. */
-function open(workspace: string): string {
-	return `/w/${workspace}`;
+/**
+ * Where a redeemed link opens: the workspace's address, its full path of ids from Pi (`path`), naming no app or view:
+ * the page host resolves what draws it.
+ */
+function open(path: readonly string[]): string {
+	return `/w/${path.map(encodeURIComponent).join("/")}`;
 }
 
 /**

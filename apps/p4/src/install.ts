@@ -86,6 +86,9 @@ const FILES = filesOf(import.meta.filename);
 /** The built-in plugins root. */
 export const PLUGINS = FILES.plugins;
 
+/** p4's root: a checkout's `apps/p4`, or the installed package (what ships as source sits below it). */
+export const ROOT = FILES.root;
+
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;
 

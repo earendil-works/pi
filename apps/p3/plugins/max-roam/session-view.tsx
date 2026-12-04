@@ -32,12 +32,13 @@ import {
 import type { TranscriptItem } from "@earendil-works/pi-durable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionModels } from "../providers/contract.ts";
-import type { ComposerProps } from "../transcript/contract.web.tsx";
-import { type Choice, ConversationStatus, ModelPickers } from "./actions.tsx";
+import { type ComposerHandle, type ComposerProps, usePersonNames } from "../transcript/contract.web.tsx";
+import { ConversationStatus, ModelPickers } from "./actions.tsx";
 import styles from "./chat/chat.module.css";
 import { ChatView } from "./chat/chat-view.tsx";
+import { selectedMarkdown } from "./chat/quote-text.ts";
 import { StepsView } from "./chat/steps.tsx";
-import { ConversationPane, type Queued } from "./chat/transcript.tsx";
+import { ConversationPane, type Queued, type Quoting } from "./chat/transcript.tsx";
 import {
 	DEFAULT,
 	fromSaved,
@@ -53,6 +54,7 @@ import {
 import { RoamComposer } from "./composer.tsx";
 import { type EntriesReader, useEarlier } from "./earlier.ts";
 import { buildTranscript, type ChatItem, chatItems, DEFAULT_DETAIL, type TranscriptData } from "./model/index.ts";
+import { useModelChoice } from "./model-choice.ts";
 import { modelFacts } from "./model-facts.ts";
 import roam from "./roam.module.css";
 import { toolActivities } from "./tools.ts";
@@ -70,6 +72,12 @@ const heightsOf = (session: string): Map<string, number> => {
 };
 
 const NO_ITEMS: readonly TranscriptItem[] = [];
+
+/**
+ * No gaps to fill: `useEarlier` loads every entry between the earlier pages and the window. A module constant: a new
+ * function per render would redraw every row with each streamed piece.
+ */
+const NO_GAP_FILL = (): void => {};
 
 /**
  * The arrangement of a session's views on this device: page state while the page lives, the browser's storage across
@@ -140,6 +148,7 @@ export function RoamSessionView(props: {
 	);
 	const earlier = useEarlier(read, view ?? undefined);
 	const me = useWatch(useLive(useHold(Me, {}))?.me);
+	const personNames = usePersonNames(session);
 	// The first message of a session made on the new-session screen, sent once: a later mount reuses `first.sent`. The
 	// composer shows a refusal (`sending`). The send is kept in state as well as reported: it may settle before
 	// `firstMessage` comes back with it.
@@ -182,15 +191,7 @@ export function RoamSessionView(props: {
 		[transcript.items, transcript.working],
 	);
 	const queued = useMemo<readonly Queued[]>(
-		() =>
-			transcript.queued.map((entry) => ({
-				key: `queued:${entry.id}`,
-				mode: entry.mode,
-				text: entry.text,
-				// PORT: p3 writes no author on queued inputs; a person's own queue reads as theirs.
-				author: entry.author ?? { kind: "owner", id: "owner", name: "" },
-				...(entry.agent === undefined ? {} : { agent: entry.agent }),
-			})),
+		() => transcript.queued.map((entry) => ({ ...entry, key: `queued:${entry.id}` })),
 		[transcript.queued],
 	);
 
@@ -275,32 +276,15 @@ export function RoamSessionView(props: {
 		const message = entry?.model?.[0];
 		return message !== undefined && "role" in message && message.role === "assistant" ? message : undefined;
 	}, [entries]);
+	const { chosen, choose, notice, applied: modelApplied } = useModelChoice(row?.model, modelSetter);
 	const facts = useMemo(
 		() =>
 			modelFacts(
 				models,
-				row === undefined ? undefined : row.model,
+				chosen,
 				lastAssistant === undefined ? undefined : { provider: lastAssistant.provider, model: lastAssistant.model },
 			),
-		[models, row, lastAssistant],
-	);
-	const choose = useCallback(
-		(choice: Choice) => {
-			if (modelSetter === undefined) return;
-			const current = row?.model ?? null;
-			let next = current;
-			if (choice.value !== undefined) {
-				const entry = facts.byId.get(choice.value);
-				if (entry === undefined) return;
-				next = { login: entry.login, model: entry.model.id, thinking: current?.thinking ?? "medium" };
-			} else if (choice.thinkingLevel !== undefined) {
-				if (current === null) return;
-				// The picker offers only the model's levels (`facts.thinkingLevels`), each a `ThinkingLevel`.
-				next = { ...current, thinking: choice.thinkingLevel as typeof current.thinking };
-			}
-			void modelSetter.setModel({ model: next }, BACKGROUND_CONTEXT).catch(() => {});
-		},
-		[modelSetter, row, facts.byId],
+		[models, chosen, lastAssistant],
 	);
 	const detail = shownSteps(views);
 	const loading = view === undefined || view === null;
@@ -325,18 +309,40 @@ export function RoamSessionView(props: {
 		),
 		[facts, modelSetter, choose, lastAssistant, usageDoc, fresh],
 	);
+	// Quotes go to the composer placed below, which decides their form (contract.web.tsx's `Quote`). A stable object:
+	// the transcript's rows are memoized on it.
+	const composer = useRef<ComposerHandle>(null);
+	const writes = sender !== undefined;
+	const quoting = useMemo<Quoting | undefined>(
+		() =>
+			writes
+				? {
+						answer: ({ key, text }) => composer.current?.quote({ kind: "answer", key, markdown: text }),
+						text: (markdown) => composer.current?.quote({ kind: "text", markdown }),
+						selection: ({ parts }) =>
+							composer.current?.quote({ kind: "text", markdown: selectedMarkdown(parts) }),
+					}
+				: undefined,
+		[writes],
+	);
 	// No composer for a reader who may not send (Max's Composer spec): a field that cannot be used is noise.
-	const dock =
-		sender === undefined ? null : (
-			<RoamComposer
-				footer={footer}
-				draft={session}
-				send={(text, ctx) => sender.send({ text, requestId: crypto.randomUUID() }, ctx)}
-				sending={sending}
-				stop={stopper === undefined || !transcript.busy ? undefined : (ctx) => stopper.stop(ctx)}
-				workspace={session}
-			/>
-		);
+	const dock = writes ? (
+		<RoamComposer
+			ref={composer}
+			footer={footer}
+			draft={session}
+			send={async (text, ctx) => {
+				// A pick applies before the next message is sent (Max's Composer spec, "Pick a model / level"). If the pick
+				// is refused, so is the send; the pick's notice says why (the owner's decision).
+				await modelApplied();
+				return sender.send({ text, requestId: crypto.randomUUID() }, ctx);
+			}}
+			sending={sending}
+			notice={notice}
+			stop={stopper === undefined || !transcript.busy ? undefined : (ctx) => stopper.stop(ctx)}
+			workspace={session}
+		/>
+	) : null;
 	const transcriptView = (
 		<ChatView>
 			<ConversationPane
@@ -350,13 +356,15 @@ export function RoamSessionView(props: {
 				working={transcript.working}
 				retrying={transcript.retry}
 				tools={toolActivities}
-				owner={me?.kind === "person"}
+				reader={me?.kind === "person" ? me.id : undefined}
+				names={personNames}
 				list={list}
 				heights={heightsOf(session)}
 				detail={detail}
 				onDetail={showDetail}
+				quoting={quoting}
 				onLoadEarlier={earlier.more ? earlier.load : undefined}
-				onFillGap={() => {}}
+				onFillGap={NO_GAP_FILL}
 			/>
 			{dock}
 		</ChatView>

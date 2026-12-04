@@ -109,7 +109,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("truncates a long name on a desktop, whole as its text, the menu reachable", async () => {
 		const name = "W".repeat(115);
 		const page = await openPage(
-			{ plugins: ["test/plugins/things-fixtures"], as: { kind: "person", id: "anna", name }, viewport: DESKTOP },
+			{ plugins: [], as: { kind: "person", id: "anna", name }, viewport: DESKTOP },
 			context,
 		);
 		try {
@@ -136,7 +136,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("shows a refusal whole under Sign out at 768 px beside the owner's two chips, again when reopened, the bar none", async () => {
 		const page = await openPage(
 			{
-				plugins: ["test/plugins/things-fixtures"],
+				plugins: [],
 				as: async (server, ctx) => {
 					const owner = await server.host.root(
 						async (rctx) => (await rctx.get(ThingsStore, {})).machineOwner({}, rctx),

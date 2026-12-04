@@ -432,7 +432,7 @@ describe("a kind's new ticks version while it loads", () => {
 			await until(
 				ref.state,
 				(state) => state.kind === "live" && built.length > 0,
-				within("rebuilt at version 2", context, 10_000),
+				within("rebuilt at version 2", context),
 			);
 		} finally {
 			await page.close(context);

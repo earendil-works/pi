@@ -1,19 +1,43 @@
 /* The page's frame (frame.tsx): Elanor's layout filling the viewport, the main area taking the rest below the bar;
  * the bar sticks at the top over the canvas. The main area is a stacking context of its own: whatever a view layers
  * (a fixed toolbar, any z-index) stays inside it, under the bar and the corner button, which come around it. Under
- * the bar the main area is inset as the bar is (its inline padding) and from it (block padding); a whole-page view
- * draws to the window's edges. Elanor's tokens only. */
+ * the bar the main area is inset by the bar's own padding (Elanor's x-large; an app's titlebar area moves only the
+ * bar's content) and from it (block padding); a whole-page view draws to the window's edges. Elanor's tokens only, but
+ * the 44 px touch target (no Elanor size; below).
+ *
+ * In an app (the macOS and Windows apps, through the host bridge) the bar, the desktop's or the phone's, is the app's
+ * titlebar area, which the bridge sets as `--titlebar-area-{x,y,width,height}` on the root (ERNDL-1209): the bar
+ * starts at the area's top (below an opaque full-screen bar) and sticks there, is the area's height but at least a
+ * touch target's (44px; the phone bar's 48 px buttons, Elanor's x-large size, keep it at 48), also where the area has
+ * none (full screen with the bar away, or below an opaque bar), and keeps its content inside the area: after the macOS
+ * window buttons, before the Windows caption buttons. Both apps leave a gap between their controls and the area, so the
+ * bar adds no padding inside it, only its own at the window's edges (`max()`). The window drags from the bar's empty
+ * parts (`--app-region: drag`, the host bridge's stand-in for CSS `app-region`). A whole-page view's area starts at the
+ * area's top too. In a browser the properties are absent: the bar is the top navigation's own height, full width. */
 
 .frame {
 	min-block-size: 100dvh;
 }
 
 .frame > header {
+	--app-region: drag;
 	position: sticky;
-	inset-block-start: 0;
+	inset-block-start: var(--titlebar-area-y, 0px);
 	z-index: 1;
-	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	block-size: var(--titlebar-area-height, var(--semantic-dimension-size-top-navigation));
+	min-block-size: 44px;
+	margin-block-start: var(--titlebar-area-y, 0px);
+	/* Physical sides: the area is the window's, whatever the page's writing direction. */
+	padding-right: max(
+		var(--semantic-dimension-space-padding-x-large),
+		calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%))
+	);
+	padding-left: max(var(--semantic-dimension-space-padding-x-large), var(--titlebar-area-x, 0px));
 	background: var(--semantic-color-background-canvas);
+}
+
+.frame > header[data-top-bar="phone"] {
+	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
 .main {
@@ -21,6 +45,10 @@
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
+}
+
+.frame[data-area="page"] > .main {
+	margin-block-start: var(--titlebar-area-y, 0px);
 }
 
 .frame[data-area="main"] > .main {

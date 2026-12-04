@@ -4,13 +4,13 @@
 // app names its website data store (`apps/p3-mac/PiKit/Sources/PiKit/PiDataStore.swift`), the profile's name comes from
 // SHA-256 of `p3:<key>`: here all of it, in hex (64 characters, WebView2's longest profile name).
 //
-// The key is the Pi's id once the app can read it (ERNDL-1088). Until then it is the Pi's data directory by its real
-// path, in upper case (the stand-in's: its folder's), resolved once by the app for the Pi's channel and its profile
-// alike (`Pi/PiDataDirectory.cs`). The cost: a directory moved, or first seen through a link or a short 8.3 name before
-// it existed, gets a new profile once it is there; the same happens once when the key becomes the Pi's id. The app then
-// signs in again by itself and the Pi's data is untouched, but what the page kept in the browser (its local storage)
-// starts empty, and the old profile stays on disk. And two Pis in a case-sensitive directory (as WSL marks them) whose
-// names differ only in case share one profile.
+// A remote Pi's key is its id (ERNDL-1088). A Pi on this PC's is its data directory by its real path, in upper case,
+// until its id is readable (the stand-in's folder for now), resolved once by the app for the Pi's channel and its
+// profile alike (`Pi/PiDataDirectory.cs`). The cost: a directory moved, or first seen through a link or a short 8.3
+// name before it existed, gets a new profile once it is there; the same happens once when the key becomes the Pi's id.
+// The app then signs in again by itself and the Pi's data is untouched, but what the page kept in the browser (its
+// local storage) starts empty, and the old profile stays on disk. And two Pis in a case-sensitive directory (as WSL
+// marks them) whose names differ only in case share one profile.
 using System.Security.Cryptography;
 using System.Text;
 

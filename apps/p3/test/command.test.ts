@@ -500,7 +500,7 @@ describe("the p3 command", { concurrency: true }, () => {
 		for (const _ of [1, 2]) {
 			process.kill(pid, "SIGKILL");
 			const old = pid;
-			pid = (await eventually(pids, (found) => found.pid !== old, 30_000)).pid;
+			pid = (await eventually(pids, (found) => found.pid !== old)).pid;
 		}
 		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
 		const said = [
@@ -544,7 +544,7 @@ describe("the p3 command", { concurrency: true }, () => {
 			blocker.exec("ROLLBACK");
 			blocker.close();
 		}
-		const after = await eventually(pids, (found) => found.pid !== pid, 20_000);
+		const after = await eventually(pids, (found) => found.pid !== pid);
 		assert.equal(after.supervisor, supervisor);
 		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
 		assert.match(log, /storage_failed/);

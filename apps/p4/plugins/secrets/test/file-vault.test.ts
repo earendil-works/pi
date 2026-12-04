@@ -1,0 +1,155 @@
+// The file vault's key file: private provisioning, exact lookup and refusal of unsafe filesystem entries.
+
+import assert from "node:assert/strict";
+import { timingSafeEqual } from "node:crypto";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, it, type TestContext } from "node:test";
+import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
+import { fileVaultBackend, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { SECRET_KEY_BYTES } from "../vault-backends.ts";
+
+const VAULT = "test-vault";
+
+async function setup(t: TestContext) {
+	// Give each test an isolated filesystem root and remove every key artifact when it finishes.
+	const root = await mkdtemp(join(tmpdir(), "p4-file-vault-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	// The key store derives a private sibling path from this stand-in for Pi's data directory.
+	const dataDir = join(root, "data");
+	await mkdir(dataDir, { mode: 0o700 });
+	const path = fileVaultKeyPath(dataDir, VAULT);
+	// The closure matches the runtime backend, which resolves the current Pi data directory at each call.
+	return { root, dataDir, path, backend: fileVaultBackend(() => dataDir) };
+}
+
+async function refused(promise: Promise<unknown>, code: "key_missing" | "access_denied" | "vault_failed") {
+	// Assert only the stable public code, never native diagnostics that may contain filesystem paths.
+	await assert.rejects(promise, (error: unknown) => error instanceof PluginError && error.code === `secrets.${code}`);
+}
+
+describe("the file vault key store", () => {
+	it("provisions one private key and returns fresh buffers for its exact reference", async (t) => {
+		const { dataDir, path, backend } = await setup(t);
+		// Reading never provisions a missing key; only the vault's make may create one.
+		await refused(backend.activeKey(VAULT, context), "key_missing");
+		await assert.rejects(lstat(path), { code: "ENOENT" });
+
+		// Provisioning explicitly publishes the vault's first and only file-backed key.
+		await provisionFileVaultKey(dataDir, VAULT);
+		// The containing directory is private to the OS user.
+		const directory = await lstat(dirname(path));
+		assert.equal(directory.mode & 0o7777, 0o700);
+		// The key file is private and contains only its five-byte header and the required key bytes.
+		const keyFile = await lstat(path);
+		assert.equal(keyFile.mode & 0o7777, 0o600);
+		assert.equal(keyFile.size, 5 + SECRET_KEY_BYTES);
+
+		// Keep one temporary comparison copy; every copy made by the test is cleared in the final block.
+		const first = await backend.activeKey(VAULT, context);
+		const expected = Uint8Array.from(first.value);
+		let second: Uint8Array | undefined;
+		let retained: Uint8Array | undefined;
+		try {
+			// The backend returns exactly one AES-256 key and an opaque SHA-256 reference to it.
+			assert.equal(first.value.length, SECRET_KEY_BYTES);
+			assert.ok(/^[a-f0-9]{64}$/.test(first.keyReference), "key reference format");
+			// Clearing one returned buffer must not alter the retained key or another caller's buffer.
+			first.value.fill(0);
+
+			// A second read returns the same key and reference in a distinct disposable buffer.
+			const next = await backend.activeKey(VAULT, context);
+			second = next.value;
+			assert.ok(next.keyReference === first.keyReference, "active key reference changed");
+			assert.ok(timingSafeEqual(next.value, expected), "active key changed");
+			assert.ok(next.value !== first.value, "backend reused a key buffer");
+
+			// Ciphertext names one exact key; a missing reference never falls back to the active key.
+			retained = await backend.keyByReference(VAULT, first.keyReference, context);
+			assert.ok(timingSafeEqual(retained, expected), "retained key changed");
+			await refused(backend.keyByReference(VAULT, "another-key", context), "key_missing");
+
+			// Provisioning is make-time setup, not rotation; retrying it must preserve the established key.
+			await provisionFileVaultKey(dataDir, VAULT);
+			const unchanged = await backend.activeKey(VAULT, context);
+			try {
+				assert.ok(unchanged.keyReference === first.keyReference, "provisioning replaced the reference");
+				assert.ok(timingSafeEqual(unchanged.value, expected), "provisioning replaced the key");
+			} finally {
+				unchanged.value.fill(0);
+			}
+		} finally {
+			// Clear every test-owned key buffer on both success and failure paths.
+			first.value.fill(0);
+			expected.fill(0);
+			second?.fill(0);
+			retained?.fill(0);
+		}
+	});
+
+	it("refuses missing, exposed, malformed and substituted key paths", async (t) => {
+		const { dataDir, path, backend } = await setup(t);
+		await provisionFileVaultKey(dataDir, VAULT);
+		const directory = dirname(path);
+		const savedKeyFile = `${path}.saved`;
+
+		// A key file readable by other OS users is unsafe even when its contents are otherwise valid.
+		await chmod(path, 0o644);
+		await refused(backend.activeKey(VAULT, context), "access_denied");
+		await chmod(path, 0o600);
+		// A genuinely absent key file is reported as missing rather than unsafe.
+		await rename(path, savedKeyFile);
+		await refused(backend.activeKey(VAULT, context), "key_missing");
+		// The backend never follows a symlink to a key file.
+		await symlink(savedKeyFile, path);
+		await refused(backend.activeKey(VAULT, context), "access_denied");
+		await unlink(path);
+
+		const bytes = await readFile(savedKeyFile);
+		try {
+			// The key file must have its exact fixed length; truncated data is never partially accepted.
+			await writeFile(path, bytes.subarray(0, bytes.length - 1), { flag: "wx", mode: 0o600 });
+			await refused(backend.activeKey(VAULT, context), "access_denied");
+			// The versioned format header must also match even when the key file's length and permissions are valid.
+			bytes[0] = (bytes[0]! + 1) & 255;
+			await writeFile(path, bytes);
+			await refused(backend.activeKey(VAULT, context), "access_denied");
+		} finally {
+			// This buffer includes key material from the valid saved key file.
+			bytes.fill(0);
+		}
+		// Restore the original key file before testing the directory boundary around it.
+		await unlink(path);
+		await rename(savedKeyFile, path);
+
+		// A private key file is still unsafe when its containing directory is exposed.
+		await chmod(directory, 0o755);
+		await refused(backend.activeKey(VAULT, context), "access_denied");
+		await chmod(directory, 0o700);
+		// Replacing the vault directory with a symlink is refused just like replacing the key file itself.
+		const savedDirectory = `${directory}.saved`;
+		await rename(directory, savedDirectory);
+		await symlink(savedDirectory, directory);
+		await refused(backend.activeKey(VAULT, context), "access_denied");
+		await unlink(directory);
+		await rename(savedDirectory, directory);
+
+		// Restoring the exact private directory and key file restores access without provisioning another key.
+		const recovered = await backend.activeKey(VAULT, context);
+		recovered.value.fill(0);
+	});
+
+	it("sanitizes provisioning failures without exposing filesystem diagnostics", async (t) => {
+		const { root } = await setup(t);
+		// A missing parent forces a native filesystem failure whose diagnostics contain this private path.
+		const unavailable = join(root, "missing-parent", "data");
+		await assert.rejects(provisionFileVaultKey(unavailable, VAULT), (error: unknown) => {
+			// Callers receive only the stable generic code and message, never the native path or error text.
+			assert.ok(error instanceof PluginError);
+			assert.equal(error.code, "secrets.vault_failed");
+			assert.ok(!error.message.includes(unavailable));
+			return true;
+		});
+	});
+});

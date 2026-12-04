@@ -46,19 +46,15 @@ describe("a Markdown artifact beside the transcript", { skip: !browserTests, tim
 	const script = async (code: string) => {
 		calls++;
 		await chat.send({ text: `codemode ${code}`, requestId: `script-${calls}` }, BACKGROUND_CONTEXT);
-		const results = await until(
-			chat.view,
-			(value) => {
-				const done = (value?.entries ?? []).flatMap((entry) =>
-					(entry.model ?? []).filter(
-						(message): message is ToolResultMessage =>
-							message.role === "toolResult" && message.toolName === "codemode",
-					),
-				);
-				return done.length === calls && !(value?.docs["pi.live"] as { run?: unknown })?.run;
-			},
-			60_000,
-		);
+		const results = await until(chat.view, (value) => {
+			const done = (value?.entries ?? []).flatMap((entry) =>
+				(entry.model ?? []).filter(
+					(message): message is ToolResultMessage =>
+						message.role === "toolResult" && message.toolName === "codemode",
+				),
+			);
+			return done.length === calls && !(value?.docs["pi.live"] as { run?: unknown })?.run;
+		});
 		const result = (results?.entries ?? [])
 			.flatMap((entry) => entry.model ?? [])
 			.filter((message): message is ToolResultMessage => message.role === "toolResult")

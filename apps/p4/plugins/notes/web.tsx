@@ -13,7 +13,9 @@ export default defineFacet((_host, self) => {
 	thingPage(self, NotesKind, {
 		title: messages.message("kindTitle"),
 		Icon: DescriptionIcon,
-		views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView }],
+		views: [
+			{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] },
+		],
 		Settings: NotesSettings,
 	});
 	self.contribute(Translations, messages.translations);

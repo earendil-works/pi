@@ -1,10 +1,11 @@
-// The things layer's promised server objects (target §2, §4, §10): `Things`, through which server code of any plugin
-// makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), asks a caller's answer now and
-// whether workspaces are archived, and `People`, persons' names, a facade over the store's named query (ERNDL-1290: a
-// reader holds `People` only). Both trusted, server code only: the store they forward to checks no caller.
+// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
+// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), asks a caller's answer now and
+// whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), and `People`, persons'
+// names, a facade over the store's named query (ERNDL-1290: a reader holds `People` only). Both trusted, server code
+// only: the store they forward to checks no caller.
 
-import type { Context, Contract, FacetHost, P4Principal, Reference } from "@earendil-works/p4/v1";
-import { People, Things, ThingsStore } from "./contract.server.ts";
+import type { Context, Contract, FacetHost, P4Principal, Reference, Static } from "@earendil-works/p4/v1";
+import { People, type RowFactsArgs, Things, ThingsStore } from "./contract.server.ts";
 import type { Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Without, WorkspaceKind } from "./workspace.ts";
@@ -18,6 +19,11 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
 			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
+			hasWorkspaceOfKind: (args, ctx) => store.hasWorkspaceOfKind(args, ctx),
+			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
+			setFacts: (args, ctx) => store.setFacts(args, ctx),
+			factsOf: (args, ctx) => store.factsOf(args, ctx),
+			pi: (args, ctx) => store.pi(args, ctx),
 		};
 	});
 	host.serve(People, (_params, self) => ({ persons: self.get(ThingsStore, {}).personNames }));
@@ -50,11 +56,29 @@ export async function makeThing<C extends Contract, I, F>(
  * Makes a workspace of workspace kind `Kind` as trusted server code (target §8): right below `workspace`, named `name`,
  * with `input` typed by the kind, made by `by`, its default ticks but those `without` names. Answers its id.
  */
-export async function makeWorkspace<I, R>(
+export async function makeWorkspace<I>(
 	things: Reference<typeof Things>,
-	Kind: WorkspaceKind<I, R>,
+	Kind: WorkspaceKind<I>,
 	args: MakeArgs<NoInfer<I>>,
 	ctx: Context,
 ): Promise<{ readonly workspace: string }> {
 	return things.makeWorkspace({ ...args, kind: Kind.name }, ctx);
+}
+
+/** A row's facts as a kind's plugin sets them (see `Things.setFacts`): those left out stay as they are. */
+type RowFactsOf = Omit<Static<typeof RowFactsArgs>, "kind">;
+
+/**
+ * Publishes the facts of row `row` (a thing or a workspace) of kind `Kind` as its plugin's server code (target §14):
+ * when it was last active, what it asks of its viewers, its summary (checked in the store against the kind's declared
+ * summary). Its own commit, after the kind's: a kind publishes again at its start the facts of the rows it reconciles.
+ * Refused for a row of another kind.
+ */
+export async function setRowFacts(
+	things: Reference<typeof Things>,
+	Kind: { readonly name: string },
+	facts: RowFactsOf,
+	ctx: Context,
+): Promise<null> {
+	return things.setFacts({ ...facts, kind: Kind.name }, ctx);
 }

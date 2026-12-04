@@ -1,19 +1,14 @@
-// The test app's workspace kinds (`test/plugins/test-app/`, ERNDL-1254's proof of the route API): an app workspace kind
-// declaring its app view (`test-app.app`), a child kind the app shows, one it doesn't, and a second app kind nested
-// below the first (`test-app.nested`, its own app). Data only: both facets import it.
+// The test app's workspace kinds (`test/plugins/test-app/`, the proof of the route API): the root kind of the anchored
+// app `test-app.app`, a child kind (with a view of its own), another kind without views, and the root kind of a second
+// anchored app nested below the first (`test-app.nested`). Which kind roots which app is the page's (`web.tsx`'s
+// `appView`). Data only: both facets import it.
 
 import { defineWorkspace, obj } from "@earendil-works/p4/v1";
 
-/** The app's own workspace kind: the workspaces below inherit its app view. */
-export const TestApp = defineWorkspace("test-app.app", {
-	leaf: false,
-	makers: "people",
-	input: obj({}),
-	app: "test-app.app",
-	views: ["test-app.app"],
-});
+/** The anchored app's root kind: wherever one is on the path, the app `test-app.app` draws. */
+export const TestApp = defineWorkspace("test-app.app", { leaf: false, makers: "people", input: obj({}) });
 
-/** A child the app shows. */
+/** A child with a view of its own. */
 export const TestChild = defineWorkspace("test-app.child", {
 	leaf: false,
 	makers: "people",
@@ -21,14 +16,8 @@ export const TestChild = defineWorkspace("test-app.child", {
 	views: ["test-app.child"],
 });
 
-/** A child the app doesn't show. */
+/** A kind with no views of its own. */
 export const TestOther = defineWorkspace("test-app.other", { leaf: false, makers: "people", input: obj({}) });
 
-/** A second app, which stops the first one's inheritance for itself and below. */
-export const TestNested = defineWorkspace("test-app.nested", {
-	leaf: false,
-	makers: "people",
-	input: obj({}),
-	app: "test-app.nested",
-	views: ["test-app.nested"],
-});
+/** The second anchored app's root kind: below it, `test-app.nested` is the nearest anchored app. */
+export const TestNested = defineWorkspace("test-app.nested", { leaf: false, makers: "people", input: obj({}) });

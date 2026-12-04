@@ -12,10 +12,12 @@ import { testPlugin } from "@earendil-works/p3/v1/testing";
 import { MACHINE_KIND } from "../../environments/contract.ts";
 import environmentsServer from "../../environments/server.ts";
 import { seeded } from "../../environments/test/seeded.ts";
+import { SessionKind } from "../../sessions/kind.ts";
 import sessionsServer from "../../sessions/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { make } from "../../things/kind-server.ts";
 import thingsServer from "../../things/server.ts";
-import { Backups, type TargetChoice } from "../contract.ts";
+import { Backups, type ChosenTarget, type TargetChoice } from "../contract.ts";
 import { BackupTargets, type Opened } from "../targets.ts";
 
 /** The plugin's directory. */
@@ -68,9 +70,19 @@ export function setTarget({ t, owner }: TargetWorld, choice: TargetChoice | null
 	return t.root(async (ctx) => (await ctx.get(Backups, {})).setTarget(choice, ctx), context, { principal: owner });
 }
 
-/** Where backups go, as the owner sees it. */
-export function targetOf({ t, owner }: TargetWorld): Promise<TargetChoice | null> {
+/** Where backups go, as the owner sees it: the chosen target with its id. */
+export function targetOf({ t, owner }: TargetWorld): Promise<ChosenTarget | null> {
 	return t.root(async (ctx) => (await ctx.get(Backups, {})).target.value, context, { principal: owner });
+}
+
+/** A session named `name`, made as server code makes one (a session workspace in Pi): its id. */
+export function madeSession({ t }: TargetWorld, name: string): Promise<string> {
+	return t.root(async (ctx) => {
+		const things = await ctx.get(ThingsStore, {});
+		const [pi] = (await things.workspaces.children.page({ parent: "" }, 1, ctx)).items;
+		const by = { kind: "plugin", plugin: "test" } as const;
+		return make(SessionKind, { name, workspace: pi!.workspace, by, input: {} }, ctx);
+	}, context);
 }
 
 /** Opens target type `type` with `settings` through the registry, as the uploads will. */

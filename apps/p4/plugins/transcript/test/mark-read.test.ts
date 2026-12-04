@@ -1,0 +1,62 @@
+// Marking a session read (`mark-read.ts`) against a real server's `MyMarks`, as a person whose read mark is already
+// further (another device read further): a lower answer is done and leaves the stored mark, a newer one is stored, any
+// other refusal (a session the person isn't present in) stays a failure.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, isChordError, MyMarks, type P4Principal, ReadAt } from "@earendil-works/p4/v1";
+import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
+import { BY } from "../../things/test/kind-server.ts";
+import { markRead } from "../mark-read.ts";
+
+let s: SessionsServer;
+let session: string;
+let leo: Extract<P4Principal, { kind: "person" }>;
+
+beforeEach(async () => {
+	s = await sessionsServer(context);
+	const team = await s.n.things.makeWorkspace(
+		{ kind: "things.plain", workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		context,
+	);
+	leo = await s.n.person("Leo", team);
+	session = await s.session("Release notes", {}, team);
+	await s.n.things.setMark(
+		{ person: leo.id, workspace: session, row: session, mark: ReadAt.name, value: 1200 },
+		context,
+	);
+});
+
+afterEach(() => s.close());
+
+/** Marks `target` read up to `value` as Leo; the failure, if any. */
+function mark(target: string, value: number): Promise<unknown> {
+	return s.n.host.root(
+		async (ctx) => {
+			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
+			return markRead(marks, target, value, ctx).then(
+				() => undefined,
+				(failure: unknown) => failure,
+			);
+		},
+		context,
+		{ principal: leo },
+	);
+}
+
+/** Leo's read mark on the session, stored. */
+function stored(): unknown {
+	const marks = s.n.world.rows("marks").filter((row) => row.person === leo.id && row.mark === ReadAt.name);
+	return marks.length === 0 ? undefined : JSON.parse(String(marks[0]!.value));
+}
+
+describe("marking a session read", () => {
+	it("a lower answer is done and lowers nothing; a newer one is stored; another refusal stays a failure", async () => {
+		assert.equal(await mark(session, 900), undefined, "a lower answer is done");
+		assert.equal(stored(), 1200, "the stored mark stays");
+		assert.equal(await mark(session, 1500), undefined);
+		assert.equal(stored(), 1500, "a newer answer is stored");
+		const failure = await mark("no-such-session", 5);
+		assert.ok(isChordError(failure, "forbidden"), "a refusal other than markBelow stays a failure");
+	});
+});

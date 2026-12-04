@@ -10,6 +10,7 @@ import * as BaseUiAccordion from "@base-ui/react/accordion";
 import * as BaseUiButton from "@base-ui/react/button";
 import * as BaseUiCollapsible from "@base-ui/react/collapsible";
 import * as BaseUiContextMenu from "@base-ui/react/context-menu";
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import * as BaseUiMergeProps from "@base-ui/react/merge-props";
 import * as BaseUiPopover from "@base-ui/react/popover";
 import * as BaseUiTooltip from "@base-ui/react/tooltip";
@@ -91,11 +92,16 @@ void startPage<P3Principal>({
 		setConnection?.(state);
 	},
 	render: (host) => {
-		// The entry's page template has the root element.
+		// The entry's page template has the root element. Chord's CSP (`style-src 'self'`) blocks the inline `<style>`
+		// Base UI renders to hide native scrollbars, so it renders none and reset.css carries those rules. One provider
+		// here covers every plugin: the Base UI parts on the page are the page bundle's (Elanor's and the host
+		// packages), one instance with one context.
 		createRoot(document.getElementById("root")!).render(
-			<HostProvider host={host}>
-				<Root />
-			</HostProvider>,
+			<CSPProvider disableStyleElements>
+				<HostProvider host={host}>
+					<Root />
+				</HostProvider>
+			</CSPProvider>,
 		);
 	},
 });

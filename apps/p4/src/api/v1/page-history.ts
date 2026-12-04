@@ -1,123 +1,90 @@
 // The page's history, one owner per page (target §21 "Back, reload, links"): every move of the history (a route's push
-// or replace, a sheet's entry pushed or left) goes through `PageHistory`, in order, so none times itself around
-// another. A browser's back transition (Chrome on Android, Safari's swipe) shows an entry as it was last painted, so a
-// move that leaves an entry waits until no menu is on screen (`usePopup` registers one) and the page has been painted
-// since what it shows last changed; a replace leaves no entry behind and runs at once, after a traversal still pending
-// so that it lands on the entry the page goes to. The browser's Navigation API (required: Chrome 102, Safari 26.2,
+// or replace, the entry of a stack of sheets pushed or left) goes through `PageHistory`, made when it is asked. One
+// thing waits: a traversal is asynchronous in every browser, so a move asked while one of the owner's own traversals is
+// on its way (a stack's close) is made once that traversal committed (a push made before would be undone by its
+// landing, a replace would rewrite the entry being left), in the order asked, but a replace ahead of the waiting
+// pushes: it is about the entry the page goes to. The browser's Navigation API (required: Chrome 102, Safari 26.2,
 // Firefox 147; the page's entry checks for it) tells of every move before it commits, the person's Back and Forward
-// among them: one of theirs drops every move still pending and closes the menus on screen. A traversal goes to an entry
-// by its key (`navigation.traverseTo`), the next move waiting for its commit. The API can't hold a move back until a
-// paint before it starts (Safari has no precommit handlers), so the paint wait and the pending moves are this file's.
-// A callback never runs while its operation is mid-update: a push's `painted` or `dropped`, a menu's close, a sheet's
-// `ended` and each of its subscribers' notices are collected (`later`) and called once the outermost operation
-// (`operation`: each of the owner's and the sheets' entry points, and the events they follow) has written all its state
-// and queued all its moves, also when it threw, so a callback starts from a coherent state and what it asks is queued
-// after them, never erased. Each is called on its own: a throw is reported, the next is still called. The
-// sheets' closer is no callback but part of a navigation: its traversals queue before the navigation's push. Browser
-// only; the owner takes the window it works on, so its tests give it a recorded one.
+// among them: one of theirs drops the moves waiting. A traversal goes to an entry by its key (`navigation.traverseTo`).
+// A navigation first lets the sheets leave their entry (`onNavigate`): with a stack open it replaces the stack's entry.
+// A stack's push tells its asker how it went, in the operation that made it, never inferred from a later event: made,
+// or not made (dropped by the person's traversal while it waited, or refused). Only the owner touches navigation: page
+// code never cancels or intercepts one (target §21), so every traversal the owner starts commits unless the person's
+// own Back or Forward overtakes it; a write the browser refuses (past its rate limit, past its state's size) is
+// reported, nothing more. A callback never runs while its operation is mid-update: `pushState`
+// and `replaceState` fire the Navigation API's events synchronously, so the sheets' landing runs inside the owner's
+// write; a write's result, a sheet's `ended` and each of its subscribers' notices are collected (`later`) and called
+// once the outermost operation (`operation`: each of the owner's and the sheets' entry points, and the events they
+// follow) has written all its state and asked all its moves, also when it threw, so a callback starts from a coherent
+// state and what it asks comes after them. Each is called on its own: a throw is reported, the next is still called.
+// Browser only; the owner takes the window it works on, so its tests give it a recorded one.
 
-import { useEffect, useRef, useState } from "react";
 import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
 
 /** What the owner uses of the page's Navigation API. */
 export type HistoryNavigation = {
-	readonly currentEntry: { readonly key: string } | null;
+	readonly currentEntry: { readonly key: string; readonly index: number } | null;
+	entries(): readonly { readonly key: string }[];
+	/**
+	 * How the document was loaded: the entry it was loaded from (`null` from another site; a reload's is the entry
+	 * itself). Absent before Chrome 123, where a page loaded on a stack's entry goes to its base as after a reload.
+	 */
+	readonly activation?: { readonly from: { readonly index: number } | null } | null;
 	traverseTo(
 		key: string,
 		options: { readonly info: unknown },
 	): { readonly committed?: Promise<unknown>; readonly finished?: Promise<unknown> };
 	addEventListener(type: "navigate", listener: (event: NavigationEvent) => void): void;
-	addEventListener(type: "currententrychange", listener: () => void): void;
+	addEventListener(type: "currententrychange", listener: (event: EntryChange) => void): void;
 };
 
 /** What the owner reads of a `navigate` event. */
 export type NavigationEvent = { readonly navigationType: string; readonly info: unknown };
 
-/** What the owner uses of the page's window: its history, its navigation and its frames. */
+/**
+ * What the sheets read of a `currententrychange` event: how the page got there (`null`: a state update in place) and
+ * the entry it left.
+ */
+export type EntryChange = { readonly navigationType: string | null; readonly from: { readonly index: number } };
+
+/** What the owner uses of the page's window: its history and its navigation. */
 export type HistoryWindow = {
 	readonly history: Pick<History, "state" | "pushState" | "replaceState">;
 	readonly navigation: HistoryNavigation;
-	requestAnimationFrame(callback: () => void): unknown;
 };
 
 /** An entry's state as a move writes it, from the current entry's state (any page code's: a trust boundary). */
 export type EntryState = (current: unknown) => object;
 
-/** What waits on a sheet's push: `painted` once a frame was painted after it, else `dropped` (also when refused). */
-export type AfterPush = { readonly painted: () => void; readonly dropped: () => void };
+/** A replace's state from the current entry's, or `undefined` when that entry needs no write. */
+export type ReplaceState = (current: unknown) => object | undefined;
 
-/** A menu's root props (Elanor's `Menu.Root`, `ContextMenu.Root`, the switcher's): its open state, registered. */
-export type Popup = {
-	readonly open: boolean;
-	readonly onOpenChange: (open: boolean) => void;
-	readonly onOpenChangeComplete: (open: boolean) => void;
-};
+/** What a stack's push tells its asker: made, or not made (dropped while it waited, or refused). */
+export type Told = { readonly made: () => void; readonly notMade: () => void };
 
-/**
- * A menu whose items move the history: spread on its root. While it is open (until its closing has finished) the page's
- * history moves nothing that leaves an entry; a navigation closes it, then moves once the closed menu has been painted.
- */
-export function usePopup(): Popup {
-	const history = historyOf(window);
-	const [open, setOpen] = useState(false);
-	const release = useRef<(() => void) | undefined>(undefined);
-	// A menu gone while open no longer holds the history.
-	useEffect(
-		() => () => {
-			release.current?.();
-			release.current = undefined;
-		},
-		[],
-	);
-	return {
-		open,
-		onOpenChange: (next) => {
-			// Every opening registers anew, also one during the closing animation (the menu still registered): a pick
-			// of the closing menu is dropped, and the gate stays shut since it is registered again at once.
-			if (next) {
-				release.current?.();
-				release.current = history.popup(() => setOpen(false));
-			}
-			setOpen(next);
-		},
-		// The menu is gone from the page once its closing (its animation) has finished.
-		onOpenChangeComplete: (next) => {
-			if (next) return;
-			release.current?.();
-			release.current = undefined;
-		},
-	};
-}
+/** How a navigation makes its entry: a new one, or in place of the entry of the stack of sheets it leaves. */
+export type NavigationStep = "push" | "replace";
 
-/** A move waiting its turn. */
+/** A move of the history; a stack's push carries what its asker is told. */
 type Move =
-	| { readonly kind: "push"; readonly url: string | undefined; readonly state: EntryState; readonly after?: AfterPush }
-	| { readonly kind: "replace"; readonly url: string | undefined; readonly state: EntryState }
+	| { readonly kind: "push"; readonly url: string | undefined; readonly state: EntryState; readonly told?: Told }
+	| { readonly kind: "replace"; readonly url: string | undefined; readonly state: ReplaceState }
 	| { readonly kind: "traverse"; readonly key: string };
 
 /** The `info` the owner's own traversals carry: a `navigate` event without it is someone else's (the person's). */
 const OWN = Symbol("p4.history");
 
 /**
- * The page's one owner of its history moves (see the file's head). Moves run in the order asked, but a replace: at
- * once, or after a pending traversal (and the replaces asked before it), ahead of a pending push. One that leaves an
- * entry (a push, a traversal) only while no menu is registered and the page was painted since it last changed (each
- * move, each popup shown or hidden, each `changed()`: two animation frames, the first running before the paint); a
- * traversal holds the moves after it until it committed. The person's traversal drops every pending move, a newer
- * push the pushes still pending, and a menu opening those too.
+ * The page's one owner of its history moves (see the file's head): each made when asked, but while one of its own
+ * traversals is on its way, then once it committed, in the order asked (a replace after the traversal and the replaces
+ * asked before it, ahead of the waiting pushes). The person's traversal drops the moves waiting.
  */
 export class PageHistory {
 	readonly #window: HistoryWindow;
-	#moves: Move[] = [];
-	/** Pushes made and waiting for a frame painted after them. */
-	#painting: AfterPush[] = [];
+	/** The moves asked while a traversal of the owner's is on its way. */
+	#waiting: Move[] = [];
 	#traversing = false;
-	#painted = true;
-	/** The paint wait's turn: a change meanwhile starts a new one. */
-	#frame = 0;
-	readonly #popups = new Set<() => void>();
-	readonly #closers = new Set<() => void>();
-	#ownTraversal = false;
+	#leave: (() => NavigationStep) | undefined;
 	/** How deep in operations the owner is, and the callbacks they produced (see the file's head). */
 	#depth = 0;
 	readonly #later: (() => void)[] = [];
@@ -126,25 +93,22 @@ export class PageHistory {
 		this.#window = window;
 		window.navigation.addEventListener("navigate", (event) =>
 			this.operation(() => {
-				this.#ownTraversal = event.navigationType === "traverse" && event.info === OWN;
-				if (event.navigationType !== "traverse" || event.info === OWN) return;
-				// The person moved: what was asked is dropped, and an open menu closes (it belongs to the page left).
-				this.#dropAll();
-				for (const close of this.#popups) this.later(close);
+				// The person moved: what waited was asked of the page they left.
+				if (event.navigationType === "traverse" && event.info !== OWN) this.#dropWaiting();
 			}),
 		);
 	}
 
 	/**
 	 * Runs `operation` as one of the owner's: the callbacks it and the operations inside it produce (`later`) run once
-	 * the outermost one has ended, its state written and its moves queued.
+	 * the outermost one has ended, its state written and its moves asked.
 	 */
 	operation<T>(operation: () => T): T {
 		this.#depth += 1;
 		try {
 			return operation();
 		} finally {
-			// Also when the operation threw (a history write the browser refused): its error goes on, the owner goes on.
+			// Also when the operation threw (a state builder's bug): its error goes on, the owner goes on.
 			this.#depth -= 1;
 			if (this.#depth === 0) for (const callback of this.#later.splice(0)) deliver(callback);
 		}
@@ -157,144 +121,91 @@ export class PageHistory {
 	}
 
 	/**
-	 * A navigation to `url`: what is open on the page closes first (every popup, and whatever `onNavigate` registered:
-	 * the sheets, whose entries are left), then the new entry is pushed once that has been painted. A push still
-	 * pending is dropped: the newest wins.
+	 * A navigation to `url`: the sheets leave their entry first (`onNavigate`), answering whether the new entry replaces
+	 * the stack's entry or is pushed (after a stack's close on its way).
 	 */
 	push(url: string, state: EntryState): void {
-		this.operation(() => {
-			this.#dropPushes();
-			for (const close of this.#closers) close();
-			for (const close of this.#popups) this.later(close);
-			this.#ask({ kind: "push", url, state });
-		});
+		this.operation(() => this.#ask({ kind: this.#leave?.() ?? "push", url, state }));
 	}
 
 	/**
-	 * A sheet's entry over the current one (the same address); `after` learns whether it was painted or dropped. A
-	 * push still pending is dropped. Answers a cancel, which takes the push out of the queue if it is still there.
+	 * The entry of a stack of sheets over the current one (the same address); `told` learns whether it was made. Answers
+	 * a cancel, which takes it out while it waits.
 	 */
-	pushSheet(state: EntryState, after: AfterPush): () => void {
-		const move: Move = { kind: "push", url: undefined, state, after };
-		this.operation(() => {
-			this.#dropPushes();
-			this.#ask(move);
-		});
+	pushStack(state: EntryState, told: Told): () => void {
+		const move: Move = { kind: "push", url: undefined, state, told };
+		this.operation(() => this.#ask(move));
 		return () => {
-			this.#painting = this.#painting.filter((waiting) => waiting !== after);
-			const at = this.#moves.indexOf(move);
-			if (at !== -1) this.#moves.splice(at, 1);
+			const at = this.#waiting.indexOf(move);
+			if (at !== -1) this.#waiting.splice(at, 1);
 		};
 	}
 
 	/**
-	 * The current entry's address and state in place: at once, or, while a traversal is pending, right after it and the
-	 * replaces asked before (ahead of any push), so it lands on the entry the page goes to.
+	 * The current entry's address and state in place (while a traversal is on its way: on the entry it lands on); a
+	 * state of `undefined` from `state`, read when the move is made, writes nothing.
 	 */
-	replace(url: string | undefined, state: EntryState): void {
-		this.operation(() => {
-			const move: Move = { kind: "replace", url, state };
-			const traversal = this.#moves.findLastIndex((pending) => pending.kind === "traverse");
-			if (traversal === -1 && !this.#traversing) {
-				this.#make(move);
-				return;
-			}
-			// After the traversal and the replaces asked before this one: in the order asked.
-			let at = traversal + 1;
-			while (this.#moves[at]?.kind === "replace") at += 1;
-			this.#moves.splice(at, 0, move);
-		});
+	replace(url: string | undefined, state: ReplaceState): void {
+		this.operation(() => this.#ask({ kind: "replace", url, state }));
 	}
 
-	/** A traversal to the entry `key` (a sheet's close: the entry below it), in order. */
+	/** A traversal to the entry `key` (a stack's close: the entry below it). */
 	traverse(key: string): void {
 		this.operation(() => this.#ask({ kind: "traverse", key }));
 	}
 
-	/** Registers a menu on screen until the returned release; `close` closes it. A push still pending is dropped. */
-	popup(close: () => void): () => void {
-		this.operation(() => {
-			this.#dropPushes();
-			this.#popups.add(close);
-			this.changed();
-		});
-		return () => {
-			if (this.#popups.delete(close)) this.changed();
-		};
-	}
-
 	/**
-	 * Whether the page's latest navigation is a traversal of the owner's own (one it queued, landing where it was told),
-	 * not the person's Back or Forward, a reload's or another move: the sheets repair a dead entry only after those. It
-	 * holds where the sheets read it, since a navigation's `navigate` event fires before its `currententrychange`.
+	 * Registers how a navigation leaves the sheets (the coordinator, which lives as long as the window): it answers
+	 * whether the navigation replaces the stack's entry or is pushed.
 	 */
-	get ownTraversal(): boolean {
-		return this.#ownTraversal;
+	onNavigate(leave: () => NavigationStep): void {
+		this.#leave = leave;
 	}
 
-	/** Registers what a navigation closes first: the sheets' coordinator, which lives as long as the window. */
-	onNavigate(close: () => void): void {
-		this.#closers.add(close);
-	}
-
-	/** What the page shows changed (a sheet shown or hidden): a move leaving an entry waits until it was painted. */
-	changed(): void {
-		this.#painted = false;
-		const frame = ++this.#frame;
-		this.#window.requestAnimationFrame(() =>
-			this.#window.requestAnimationFrame(() =>
-				this.operation(() => {
-					if (frame !== this.#frame) return;
-					this.#painted = true;
-					for (const waiting of this.#painting.splice(0)) this.later(waiting.painted);
-					this.#run();
-				}),
-			),
-		);
-	}
-
+	/** Makes `move` now, or once the traversal on its way committed (a replace ahead of the waiting pushes). */
 	#ask(move: Move): void {
-		this.#moves.push(move);
-		this.#run();
-	}
-
-	/** Runs the pending moves whose turn it is (see the class's doc). */
-	#run(): void {
-		while (this.#moves.length > 0 && !this.#traversing) {
-			const move = this.#moves[0]!;
-			if (move.kind !== "replace" && (this.#popups.size > 0 || !this.#painted)) return;
-			this.#moves.shift();
+		if (!this.#traversing) {
 			this.#make(move);
+			return;
 		}
+		if (move.kind !== "replace") {
+			this.#waiting.push(move);
+			return;
+		}
+		// After the last traversal waiting and the replaces asked after it: in the order asked, on the entry it lands on.
+		let at = this.#waiting.findLastIndex((waiting) => waiting.kind === "traverse") + 1;
+		while (this.#waiting[at]?.kind === "replace") at += 1;
+		this.#waiting.splice(at, 0, move);
 	}
 
-	/** Makes `move` on the window's history. */
+	/** Makes `move` on the window's history, and tells its asker how it went. */
 	#make(move: Move): void {
 		const { history, navigation } = this.#window;
 		switch (move.kind) {
 			case "push":
 			case "replace": {
 				const state = move.state(history.state);
+				if (state === undefined) return;
 				try {
 					if (move.kind === "push") history.pushState(state, "", move.url);
 					else history.replaceState(state, "", move.url);
 				} catch (error) {
-					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): a write's third
-					// outcome. The move is dropped (a push's waiter told so), the error reported, and the queue goes on.
-					if (move.kind === "push" && move.after !== undefined) this.later(move.after.dropped);
+					// Refused (WebKit past 100 history calls in 10 s, Firefox past its state's size): reported, its asker
+					// told it was not made, nothing more; the moves after it are still made.
+					if (move.kind === "push" && move.told !== undefined) this.later(move.told.notMade);
 					reportError("p4 web: the browser refused a history write", error, BACKGROUND_CONTEXT);
 					return;
 				}
-				if (move.kind === "push" && move.after !== undefined) this.#painting.push(move.after);
-				break;
+				if (move.kind === "push" && move.told !== undefined) this.later(move.told.made);
+				return;
 			}
 			case "traverse": {
 				if (navigation.currentEntry?.key === move.key) return;
 				this.#traversing = true;
 				// The API always answers both promises; the DOM types mark a WebIDL dictionary's members optional.
 				const { committed, finished } = navigation.traverseTo(move.key, { info: OWN });
-				// Aborted by the person's own traversal (which dropped what was pending) or refused (the entry is gone):
-				// either way the next move's turn. `finished` settles as `committed` does; nothing waits on it.
+				// Committed, or aborted by the person's own traversal (which dropped what waited): either way the waiting
+				// moves' turn. `finished` settles as `committed` does; nothing waits on it.
 				const over = () =>
 					this.operation(() => {
 						this.#traversing = false;
@@ -302,27 +213,20 @@ export class PageHistory {
 					});
 				committed!.then(over, over);
 				finished!.catch(() => undefined);
-				break;
+				return;
 			}
 		}
-		this.changed();
 	}
 
-	/** The person moved the history: every pending move is dropped, and every push's wait for its paint. */
-	#dropAll(): void {
-		for (const move of this.#moves.splice(0))
-			if (move.kind === "push" && move.after !== undefined) this.later(move.after.dropped);
-		for (const waiting of this.#painting.splice(0)) this.later(waiting.dropped);
+	/** Makes the waiting moves, in order, until one is a traversal again. */
+	#run(): void {
+		while (!this.#traversing && this.#waiting.length > 0) this.#make(this.#waiting.shift()!);
 	}
 
-	/** Drops the pushes still pending (a newer push, a menu opening). */
-	#dropPushes(): void {
-		const kept: Move[] = [];
-		for (const move of this.#moves) {
-			if (move.kind !== "push") kept.push(move);
-			else if (move.after !== undefined) this.later(move.after.dropped);
-		}
-		this.#moves = kept;
+	/** The person moved the history: the waiting moves are dropped, their askers told they were not made. */
+	#dropWaiting(): void {
+		for (const move of this.#waiting.splice(0))
+			if (move.kind === "push" && move.told !== undefined) this.later(move.told.notMade);
 	}
 }
 

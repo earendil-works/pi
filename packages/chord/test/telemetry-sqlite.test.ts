@@ -96,7 +96,11 @@ describe("SQLite telemetry span and propagation conformance", () => {
 
 describe("SQLite telemetry buffering and aggregation", () => {
 	it("orders spans started in the same millisecond as they started: a trace's first span, siblings (slice 9)", async () => {
+		// Both clocks stopped: every span starts at the same microsecond, so only the start sequence orders them. With
+		// the monotonic clock running, a span started more than 10 ms after the first (a loaded machine) re-anchored
+		// `telemetryNow` to the stopped wall clock and started before the earlier ones (ERNDL-1412).
 		vi.spyOn(Date, "now").mockReturnValue(20_001);
+		vi.spyOn(performance, "now").mockReturnValue(500);
 		await using f = await fixture();
 		await f.telemetry.startSpan({ name: "root" }, async (span) => {
 			for (let index = 0; index < 11; index++) await span.startSpan({ name: `child ${index}` }, () => {});

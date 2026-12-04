@@ -1,14 +1,16 @@
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p3 does (a
 // sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
-// request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/early`: one whose
-// script says `ready` at once and to each `show`; `/cut`: the start of one, then the connection reset; `/stall`: the
-// start of one, never the rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to
-// itself), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held back
-// (`hold`) to keep a navigation provisional.
+// request with an empty document, as a p3 whose page has not rendered yet would look to the app (`/stand-in.html`: the
+// bridge's shared stand-in page, with its script `/stand-in.js`, Fixture.swift; `/cut`: the start of one, then the
+// connection reset; `/stall`: the start of one, never the rest; `/garbled`: the start of one, then what is no HTTP;
+// `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it starts; the root is the stand-in page
+// too if asked for), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held
+// back (`hold`) to keep a navigation provisional, and its pages made unreachable (`resetPages`).
 import Darwin
 import AppKit
 import Foundation
+import Testing
 import WebKit
 @testable import PiKit
 
@@ -19,7 +21,10 @@ final class TestPi: @unchecked Sendable {
 	private let lock = NSLock()
 	private var serving = true
 	private var holding = false
+	private var resetting = false
 	private let links: Links
+	/// Whether the root is the stand-in page.
+	private let standInRoot: Bool
 	private let silent = Countdown()
 	private var pageRequests: [(path: String, cookies: [String: String])] = []
 	private let stopped = DispatchSemaphore(value: 0)
@@ -27,7 +32,9 @@ final class TestPi: @unchecked Sendable {
 	/// The data directory the app is given.
 	var dataDirectory: URL { channel.directory }
 
-	init() throws {
+	/// A stand-in Pi whose root is the empty document, or the bridge's stand-in page (`standInRoot`).
+	init(standInRoot: Bool = false) throws {
+		self.standInRoot = standInRoot
 		let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
 		self.fd = fd
 		var address = sockaddr_in()
@@ -84,9 +91,9 @@ final class TestPi: @unchecked Sendable {
 			request.append(byte)
 		}
 		let head = String(decoding: request, as: UTF8.self)
-		let response: String
+		let response: Data
 		if head.hasPrefix("POST /_p3/owner ") {
-			response = signIn(head, client)
+			response = Data(signIn(head, client).utf8)
 		} else {
 			let path = String(head.split(separator: " ").dropFirst().first ?? "")
 			// The sign-in cookies, any Pi's, from a line `Cookie: a=b; p3-pi1234=<token>`.
@@ -98,6 +105,10 @@ final class TestPi: @unchecked Sendable {
 				}
 			}
 			lock.withLock { pageRequests.append((path, cookies)) }
+			if lock.withLock({ resetting }) {
+				resetConnection(client)
+				return
+			}
 			while lock.withLock({ holding && serving }) { usleep(10_000) }
 			if path == "/cut" || path == "/stall" {
 				start(client, reset: path == "/cut")
@@ -115,13 +126,21 @@ final class TestPi: @unchecked Sendable {
 				return
 			}
 			if path == "/redirect-loop" {
-				response = "HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+				response = Data("HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+			} else if path == "/alert" {
+				response = Self.ok("text/html", Data("<!doctype html><title>Frame</title><script>alert('from the frame')</script>".utf8))
+			} else if let file = Self.standIn[path == "/" && standInRoot ? "/stand-in.html" : path], let body = try? Data(contentsOf: hostBridgeFixture.appending(path: file.name)) {
+				response = Self.ok(file.type, body)
 			} else {
-				let body = path == "/early" ? Self.early : "<!doctype html><title>Pi</title><div id=root></div>"
-				response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+				response = Self.ok("text/html", Data("<!doctype html><title>Pi</title><div id=root></div>".utf8))
 			}
 		}
-		_ = Array(response.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
+		var left = response[...]
+		while !left.isEmpty {
+			let written = left.withUnsafeBytes { write(client, $0.baseAddress, $0.count) }
+			guard written > 0 else { return }
+			left = left.dropFirst(written)
+		}
 	}
 
 	/// Answers with the start of a document, enough for it to commit, never the rest: after half a second it resets the
@@ -139,6 +158,11 @@ final class TestPi: @unchecked Sendable {
 			return
 		}
 		usleep(500_000)
+		resetConnection(client)
+	}
+
+	/// Resets `client`'s connection as it is closed.
+	private func resetConnection(_ client: Int32) {
 		var linger = linger(l_onoff: 1, l_linger: 0)
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
@@ -146,20 +170,16 @@ final class TestPi: @unchecked Sendable {
 	/// The name of this Pi's sign-in cookie.
 	var cookieName: String { "p3-pi\(port)" }
 
-	/// A page whose script says `hello` and `ready` with the number of its first values as its document starts, maybe
-	/// before the app has taken the commit, and answers each `show` with `ready` and its number. It keeps the number it
-	/// started with in `window.started`.
-	private static let early = """
-		<!doctype html><title>Pi</title><div id=root></div><script>
-		window.started = window.piHost.sequence;
-		const send = (message) => window.webkit.messageHandlers.piHost.postMessage(message);
-		send({ kind: "hello", version: 1 });
-		send({ kind: "ready", version: 1, sequence: window.piHost.sequence });
-		addEventListener("pi-host", (event) => {
-			if (event.detail.kind === "show") send({ kind: "ready", version: 1, sequence: event.detail.sequence });
-		});
-		</script>
-		"""
+	/// The shared stand-in's files by path, each with its type: p3's real page bridge in a small page.
+	private static let standIn: [String: (name: String, type: String)] = [
+		"/stand-in.html": ("stand-in.html", "text/html"), "/stand-in.js": ("stand-in.js", "text/javascript"),
+	]
+
+	/// An answer with `body` of `type`.
+	private static func ok(_ type: String, _ body: Data) -> Data {
+		let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type); charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+		return Data(head.utf8) + body
+	}
 
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
@@ -205,6 +225,12 @@ final class TestPi: @unchecked Sendable {
 	/// Holds back the answers to requests from now on (`true`), or lets them go.
 	func hold(_ held: Bool) {
 		lock.withLock { holding = held }
+	}
+
+	/// Resets the connection of every page request from now on, with no answer (`true`): its page cannot be reached,
+	/// though its channel answers and it takes its owner links.
+	func resetPages(_ reset: Bool) {
+		lock.withLock { resetting = reset }
 	}
 
 	/// Stops the page server and the channel: the Pi went away.
@@ -317,5 +343,17 @@ extension NSView {
 	/// The first web view in this view, if any.
 	var anyWebView: WKWebView? {
 		webView { _ in true }
+	}
+}
+
+extension WKWebView {
+	/// Has WebKit draw this web view's frames also while it finds the window occluded (behind other windows, or on
+	/// another Space, as the tests' windows are): the stand-in page says `ready` only once its frames are on screen.
+	/// WebKit's own switch, as its own tests use it (no public API turns it off).
+	func drawWhileOccluded() throws {
+		let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+		try #require(responds(to: occlusion))
+		typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+		unsafeBitCast(method(for: occlusion), to: Setter.self)(self, occlusion, false)
 	}
 }

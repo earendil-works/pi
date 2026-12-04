@@ -1,8 +1,8 @@
 // The notes kind (`notes.notes`, target §3, §24): notebooks. Anyone, people and agents, may make one; it may be linked
 // in any number of workspaces, its notes, keyed by the thing's id, the same in each. Read sees the notes and their
-// order; Write adds, edits and removes notes and sets the order. A new link starts with both for everyone there and the
-// agents; a share's guests read. A make may hand over the first note. Data only: every facet imports it, and `/v1`
-// promises it (`NotesKind`).
+// order; Write includes Read and adds, edits and removes notes and sets the order. A new link starts with both for
+// everyone there and the agents (so withholding Write leaves a reader); a share's guests read. A make may hand over the
+// first note. Data only: every facet imports it, and `/v1` promises it (`NotesKind`).
 
 import {
 	arr,
@@ -54,7 +54,9 @@ export const NotesPage = obj({ order: NotesOrder, rows: arr(Note), next: opt(str
 /** A page of notes read now (see `NotesPage`). */
 export type NotesPage = Static<typeof NotesPage>;
 
-/** A notebook: Read sees its notes and order, Write adds, edits and removes notes and sets the order. */
+/**
+ * A notebook: Read sees its notes and order; Write includes Read and adds, edits and removes notes and sets the order.
+ */
 export const NotesKind = defineThing("notes.notes", {
 	version: 1,
 	makers: "anyone",
@@ -86,7 +88,8 @@ export const NotesKind = defineThing("notes.notes", {
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-		write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+		// An editing tick gives the reading one (target §3): nobody adds notes they can't see.
+		write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },
 	},
 	defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 	/** An optional first note. */

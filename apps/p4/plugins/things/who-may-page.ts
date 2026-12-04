@@ -18,6 +18,7 @@ import {
 import { useWatch } from "@earendil-works/p4/v1/web";
 import { type ListScreen, useView } from "./lists-page.ts";
 import { thingHoldOf, useThingHold, useWorkspace } from "./thing-page.ts";
+import { toggled } from "./who-may.ts";
 
 /** What `useWhoMay` answers: loading, denied, or the table with its writes. */
 export type WhoMayHold =
@@ -38,6 +39,9 @@ export type WhoMayHold =
 /** The party kinds a Who may form shows lines of. */
 export type WhoMayParties = readonly Party["kind"][];
 
+/** The table's hold names its lines: the first answer carries them. */
+const LINES = { follow: ["lines"] } as const;
+
 /** The Who may table of `thing` in `workspace`, its columns narrowed to `ticks`, its lines to `parties`. */
 export function useWhoMay(
 	workspace: string,
@@ -48,14 +52,11 @@ export function useWhoMay(
 	const { parties, ticks } = options;
 	const shows = (kind: Party["kind"]) => parties === undefined || parties.includes(kind);
 	const hold = thingHoldOf(
-		useThingHold(WhoMay, {
-			workspace,
-			thing,
-			view,
-			persons: shows("person"),
-			groups: shows("group"),
-			agents: shows("agent"),
-		}),
+		useThingHold(
+			WhoMay,
+			{ workspace, thing, view, persons: shows("person"), groups: shows("group"), agents: shows("agent") },
+			LINES,
+		),
 	);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const columns = useWatch(ref?.ticks);
@@ -87,12 +88,6 @@ export function useWhoMay(
 			return set(party, tick, toggled(cell, on), ctx);
 		},
 	};
-}
-
-/** What a switch writes to turn a cell's effect `on` or off (target §11, `toggle`). */
-export function toggled(cell: { readonly local: CellValue; readonly others: boolean }, on: boolean): CellValue {
-	if (!on) return cell.others ? "withheld" : "none";
-	return cell.local === "withheld" && cell.others ? "none" : "given";
 }
 
 const LOADING = { kind: "loading" } as const;

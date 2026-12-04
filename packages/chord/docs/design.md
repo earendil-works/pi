@@ -450,20 +450,83 @@ host.route(Session, {
   run, find it silent and close theirs past `close` (a stall shorter than `close − ping` is sure to close nothing): their
   holders wait `loading`, never live with an old value, until a new link holds them again (a page's connection
   reconnects).
-- **Flow control: an ack-clocked window per origin** (owner, 2026-10-23; per origin 2026-10-24). Per (link, origin), at
-  most **K = 2** of the provider's own `bound` and `state` messages are unacknowledged; only these two kinds count
-  (everything else is control, a consumer's `follow` included, never queued behind them; `event` messages have a window of their own, below). The consumer sends `ack` (with the message's origin) after
-  applying each, after its batch; an `ack` crossing nothing in flight is ignored. While the window is full:
-  - each touched hold member keeps its ops in its **pending queue** (section 11: raw, never mutated, folded through
-    the leaf index, at most 10,000 ops, then only "replace with the current value"); when an `ack` frees a slot, one
-    `state` message carries every waiting hold's entry, its members' pending ops encoded once (or `[["r", value]]`
-    after an overflow), all reflecting the latest commit, still atomic for the consumer. So a slow consumer gets
-    coarser updates, never stale ones (measured: a `bufferedAmount` cap alone left state 9.4 s old behind kernel and
-    proxy buffers; acks kept it 0.0 s old);
-  - a hold that binds waits for a slot; its snapshot and subscription are taken in one synchronous step when its
-    `bound` is sent; bindings and waiting state take turns when both wait, so neither starves;
-  - a hold whose object leaves `live` while its `bound` waits goes back to pending (D1, owner, 2026-10-24; built in
-    slice 7b with the reload, which makes a live object leave `live`); so does a bound one, unbound (§7, §22);
+- **Flow control: an ack-clocked window per origin** (owner, 2026-10-23; per origin 2026-10-24; a hold's first `bound`
+  past it, decision "Answers go past the window", 2026-12-03). Per (link, origin), at most **K = 2** of the provider's
+  own `bound` and `state` messages are unacknowledged; past it go only a hold's first `bound`, a call's answer, and the
+  one waiting-state message each of them sends first (below). Only these two kinds count (everything else is control,
+  a consumer's `follow` included, never queued behind them; `event` messages have a window of their own, below). The
+  consumer sends `ack` (with the message's origin) after applying each, after its batch; an `ack` crossing nothing in
+  flight is ignored.
+  - **A hold's first `bound` is its answer.** It answers a `hold` message the consumer sent, and goes at once, past the
+    window: at the end of the turn in which the hold's object went live for it (one microtask per turn, no timer), in
+    one message with every hold of the origin that binds for the first time in that turn (a page's holds of objects
+    live already arrive in one turn, a publication wakes several, an object going live binds all its holds of the
+    origin), after the origin's waiting state (one `state` message first, as before a call's answer); counted and
+    acknowledged like any other message (once, in order, its binding fence the same), so the window opens again only
+    when fewer than K are in flight. A hold that names its follows (`hold.follows`, ERNDL-1242) gets those members'
+    values in its first `bound`. Whether a binding is a hold's first is decided where its `hold` arrives and holds for
+    the hold's life; a `hold` a relay marks `rebind` ("Relays") had its answer downstream, so its binding is a
+    rebinding. A relay forwards a first `bound` after its own waiting state for the origin, as it forwards a call's
+    answer ("Relays").
+  - **Everything else waits for a slot:** commits' `state`, rebindings (a `bound` after the first: a reload's restart,
+    a failure, an admission's change, a relay's `rebind` re-hold) and the first values of members followed later (fresh
+    starts, §22); waiting ops fold in the pending queues, waiting rebindings share one `bound`, and rebindings and
+    waiting state take turns when both wait.
+  - **Invariants**, each pinned by a test (`test/remote/provider.test.ts` unless named):
+    1. **Order.** Nothing that goes past the window overtakes the waiting state: a first `bound` and a call's answer go
+       after the origin's waiting state, at the provider and at each relay that forwards them, so an answer never shows
+       a commit whose ops for another hold of the consumer still wait. Messages under the window keep their turns (a
+       rebinding that has the turn may show a commit before an older hold's waiting state does). Tests: "sends a first
+       bound after the waiting state of the commit it shows: no commit torn across two holds", "answers a hold that
+       binds while the window is full at once, after the waiting state", the call's-answer tests ("an answer after its
+       state"), relay.test.ts "forwards a worker's first bound after the relay's own waiting state" and "forwards a
+       rebinding's bound without the relay's waiting state".
+    2. **Bound.** Per hop (the provider, and each relay that forwards), past the window go at most one first-binding
+       `bound` and one waiting-state message per turn's group of first bindings, and one waiting-state message per call
+       answer: at most two messages per `hold` the consumer sent and did not mark `rebind`, each in one group; calls are
+       at most N. Every other `bound` and `state` is under K. A hold's wire input (params, follow set, the `rebind`
+       flag) is checked before any work for it; the answer adds no state per member and none past the turn (one set
+       entry per hold until its turn's end). A relay marks every upstream re-hold of a hold whose first `bound` it
+       forwarded, even empty, from the link it is held on or a denial released it on (a readmission and the path's next
+       link), so one `hold` of a client buys one answer; a `bound` from another link answers an earlier hold of the id.
+       Tests: "answers holds that bind in five turns without an ack: every bound in one round trip, the window counting
+       them", "binds a hold a relay marked a rebinding as a push", "keeps rebindings under the window: a reload's
+       restarted objects wait for a slot", route-admission.test.ts "marks the re-hold of an answered hold a rebinding,
+       and holds one never answered again as a first hold", "keeps a second readmission of the same tab hold under the
+       window", "spends a hold's first answer even when the relay forwards it empty: every readmission after is a
+       rebinding" and relay.test.ts "spends no replacement's first answer on a stale bound: the id held anew on another
+       worker still gets the waiting state first".
+    3. **Fairness.** The pushes keep the window and its turns: K = 2, folding, waiting rebindings sharing one `bound`,
+       rebindings and state taking turns; an answer only counts as in flight, it never takes a waiting push's turn and
+       holds no push back beyond its own unacknowledged messages. Tests: the window's tests ("holds at most two
+       unacknowledged bound and state messages…", "ignores acks that cross nothing", the overflow), "lets a rebinding
+       that waits take turns with waiting state", "lets a follow's first rows wait under the window like any state",
+       "never starves a waiting rebinding while acks arrive…".
+    4. **Linear cost.** Per message the provider's work is linear in the message, the holds it names and the origin's
+       pending calls: no step walks wire input against earlier input; an `ack` takes one entry off the senders FIFO and,
+       for a relayed `bound`, passes once over the pending calls whatever the number of holds it bound; a turn's answers
+       cost one set entry per hold and one microtask. Tests: "schedules one answer microtask per turn, however often
+       holds come and go in it", hold.test.ts "inspects O(N) for two follows of N members on a hold not yet bound" and
+       "reads none of the previous set when a follow adds a member on a hold waiting to rebind", relay.test.ts "rejects
+       the waiting calls of a group's holds in one pass when its bound is acknowledged", route-admission.test.ts "walks
+       nothing on an ack after a readmission".
+
+    Why: the window keeps what a slow consumer has not read out of transport buffers, where it would go stale, and
+    folds the commits that wait; holding back a hold's first `bound` folds nothing (the consumer waits for it) and cost
+    a round trip per K holds: picking a workspace waited two, a deep link three, of 451 and 768 ms at a 100 ms round
+    trip.
+  - while the window is full, each touched hold member keeps its ops in its **pending queue** (section 11: raw, never
+    mutated, folded through the leaf index, at most 10,000 ops, then only "replace with the current value"); when an
+    `ack` frees a slot, one `state` message carries every waiting hold's entry, its members' pending ops encoded once
+    (or `[["r", value]]` after an overflow), all reflecting the latest commit, still atomic for the consumer. So a slow
+    consumer gets coarser updates, never stale ones (measured: a `bufferedAmount` cap alone left state 9.4 s old behind
+    kernel and proxy buffers; acks kept it 0.0 s old);
+  - **bindings:** a hold's snapshot and subscription are taken in one synchronous step when its `bound` is sent; a
+    rebinding waits for a slot (now when one is free and nothing waits), waiting rebindings share one `bound`, and they
+    and the waiting state take turns when both wait, so neither starves;
+  - a hold whose object leaves `live` while its `bound` waits (for its turn's end or for a slot) goes back to pending
+    (owner, 2026-10-24; built in slice 7b with the reload, which makes a live object leave `live`); so does a bound
+    one, unbound (§7, §22);
   - **a call's answer follows its state** (decision "A call's answer follows its state", owner, 2026-11-05): before
     the provider sends a call's `result` or `error` (its own, or one it forwards as a relay), it sends the origin's
     waiting state (every hold with pending ops, one `state` message), past the window if it is full. So when the call
@@ -475,8 +538,9 @@ host.route(Session, {
     (once, in order; the window opens only when fewer than K are in flight again); there is at most one per answer, and
     its consumer acknowledges it before it sends the call that answer frees a slot for, so running calls and messages
     past the window stay within N per origin together. Nothing extra is sent when nothing waits (the common path: a
-    free window sent the commit's `state` already). Bindings waiting for a slot are not sent past it: their `bound`
-    carries the latest state when it goes (a hold rebinding after a restart's old attempt ended shows its old values until then).
+    free window sent the commit's `state` already). Rebindings waiting for a slot are not sent past it: their `bound`
+    carries the latest state when it goes (a hold rebinding after a restart's old attempt ended shows its old values
+    until then).
     Not covered: changes committed after the answer (a method that returns before its effect lands) or on another host
     that does not relay the answer.
   Not built, by decision: a byte window, credit messages, snapshot admission or debt, an adapter `backlog()` API,
@@ -545,13 +609,23 @@ drops, folds or resets.
   it, and a lost link forwards under the current decision on the next one. **The fence relies on `resolve`
   returning the link to the final provider that serves the address,** as the route contract requires: an
   intermediate relay would answer the `ping` before the final provider's old replies have drained through it.
+  **A re-hold is marked a rebinding** (decision "Answers go past the window"): once a `bound` for a relayed hold came
+  from the link it is held on, or on which a denial released it (its fence's record), and was forwarded downstream,
+  even empty (its entry filtered: the hold was denied while the `bound` travelled, and its provider spent the answer
+  all the same), every later upstream `hold` of it (a route admitting it again, the path's next link) carries
+  `rebind`, and the provider binds it as a rebinding, under its window. A `bound` naming the id from another link
+  answers an earlier hold of the id, released (the downstream held the id anew elsewhere), and marks nothing. The
+  relay holds nothing back and keeps one boolean per relayed hold beside its fence; it forwards a `rebind` its own
+  downstream sent.
 - **Nothing is parsed:** the relay routes by the hold's address and authorizes it; params, arguments, results,
   snapshots and ops travel as opaque parts. Cost per message: decode the envelope, swap the origin, encode the
   envelope; parts copied once into the outgoing buffer.
 - **What the relay keeps:** per relayed hold, its upstream link and its original `hold` message (params copied once),
   which routes `call`, `abort`, `retry` and `release` upstream at once and holds again on the next link; per
   downstream origin, the FIFO of the sender of each `bound`/`state` message in flight, its event tickets, the set of
-  upstream links it relayed to, and per upstream link the queue of its relayed calls past that link's window.
+  upstream links it relayed to, and per upstream link the queue of its relayed calls past that link's window; per
+  relayed hold also whether a `bound` that answers it was forwarded downstream, even empty (its re-holds are marked
+  `rebind`).
 - **Forwarding up:** `hold`, `call`, `abort`, `retry`, `release` with the origin's number; a hold waiting for its
   route is sent when the link exists; a `release` before that drops it. With no upstream link a call is answered
   `unavailable` (it crossed the `loading` notice). **Relays honour each upstream window** (decision "Call windows only
@@ -574,12 +648,16 @@ drops, folds or resets.
   with its own origin (none for a tab), ids and parts unchanged. **A link answers only for what was relayed over it**
   (owner, 2026-10-24): every entry of a `bound` or `state`, every `failed`, `loading` and `gone` by its hold, every
   `result` and `error` by its call is checked against the relay's table; an answer for a hold or call not relayed over
-  the link it came from is dropped (Q1: also one crossing a release). A `bound` or `state` left with some entries is
-  forwarded with those; left with none, it is acknowledged to that link at once. A message for an origin from a link
-  the origin relayed nothing to is ignored whole. A `result` or `error` forwarded goes after the relay's own waiting
+  the link it came from is dropped (Q1: also one crossing a release). A `bound` or `state` is forwarded with the entries
+  left, also with none, its sender kept in the FIFO (decision "Answers go past the window", as for events below): an
+  `ack` the relay sent for it at once would credit the upstream's oldest message of the origin, another sender's when
+  the upstream is itself a relay (whose provider would then push past its window), so the downstream's acks, in order,
+  stay the only credit. A message for an origin from a link the origin relayed nothing to is ignored whole. A `result`
+  or `error` forwarded, and a `bound` that carries its downstream hold's first binding, go after the relay's own waiting
   state for that origin (the rule above: a worker's answer whose effect the worker pushed to the server arrives after
   that server state); the upstream host sent its own waiting state before its answer, and the relay forwarded that at
-  once.
+  once. A `bound` of rebindings only (holds answered already, or whose `hold` came marked `rebind`) is forwarded as
+  it comes.
 - **Events** (decision "Events: fire-and-forget members"): a relay forwards an upstream `event` message at once, never
   dropping it for congestion. A link answers only for what was relayed over it: entries of holds not relayed over the
   link they came from (released, rebound, from an old upstream link) are filtered out and the message is forwarded with
@@ -587,10 +665,10 @@ drops, folds or resets.
   message itself: an early ack of a filtered message would consume an upstream ticket of an earlier message still
   unconsumed downstream (two senders behind an upstream relay), so the downstream's acks, in order, stay the only credit.
 - **Acks:** the relay forwards each upstream `bound`/`state` at once and returns its `ack` to the upstream link that
-  sent it when the downstream acknowledges it (the senders FIFO). A tab served by W workers may have 2W messages in
-  flight (plus the relay's own 2), each worker's window bounding its own. A slow tab stalls only its origin at each
-  worker; other tabs are other origins. Measured: a slow tab through the relay catches up like a direct one (a 60 s
-  stall: 0.38 s, 23.7 KiB at 64 KiB/s; before the rework, 24 s and three full snapshots).
+  sent it when the downstream acknowledges it (the senders FIFO). A tab served by W workers may have 2W pushes in flight
+  (plus the relay's own 2) and the first `bound`s of its holds, each worker's window bounding its own. A slow tab stalls
+  only its origin at each worker; other tabs are other origins. Measured: a slow tab through the relay catches up like a
+  direct one (a 60 s stall: 0.38 s, 23.7 KiB at 64 KiB/s; before the rework, 24 s and three full snapshots).
 - **Upstream drop:** the relay sends `loading { hold }` downstream for every relayed hold on the dropped link, fails
   their relayed calls in flight or waiting for its window `unavailable` (never resent), re-resolves and holds again upstream from the kept
   message (same id, same origin); the new `bound` is forwarded. Acks for messages of the dropped link still in flight
@@ -754,14 +832,15 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   checked input (`Parameters<typeof remote<…, { show: D }>>[1]["ticks"]`, example in `test/contracts/declare.test.ts`
   "let a generic wrapper ..."), so the check reaches its callers.
 - **Followed state members** (ERNDL-1242; decisions 138, 141): `listOf(Row)` declares a list member (its value
-  `{ rows: Row[], moreAfter: boolean }`) and `whileFollowed(schema)` any other state member that is costly to keep
-  live; both mark the member *followed*: a holder has its value, and the provider runs the reads behind it, only while
-  something follows it (a watch, `self.on`, a hold that follows it, a derive someone follows; section 11, "Followed
-  members"). Unmarked members are followed by their object for as long as it lives, as before. The marks go on state
-  members of both kinds (remote `state`, local flat members), given by a tick too (`mine: listOf(Note)` that a tick
-  gives); elsewhere (methods, events, keyed members, nested in a schema) declaration refuses them. A version lists its followed
-  members (`VersionData.followed`); a followed member's node in the normal form is `{ state, followed: true }`, so a
-  contract without one keeps its fingerprint. **The list rule** (decision 138): a plain member may not read a list or
+  `{ rows: Row[], moreAfter: boolean }`; `moreAfter` stays false for a list read whole, section 11) and
+  `whileFollowed(schema)` any other state member that is costly to keep live; both mark the member *followed*: a holder
+  has its value, and the provider runs the reads behind it, only while something follows it (a watch, `self.on`, a hold
+  that follows it, a derive someone follows; section 11, "Followed members"). Unmarked members are followed by their
+  object for as long as it lives, as before. The marks go on state members of both kinds (remote `state`, local flat
+  members), given by a tick too (`mine: listOf(Note)` that a tick gives); elsewhere (methods, events, keyed members,
+  nested in a schema) declaration refuses them. A version lists its followed members (`VersionData.followed`); a
+  followed member's node in the normal form is `{ state, followed: true }`, so a contract without one keeps its
+  fingerprint. **The list rule** (decision 138): a plain member may not read a list or
   a followed member. A `self.list` value may back only a followed member, and a reference's followed member may feed
   only a followed member: a plain member whose value reaches a list or a reference's followed member (directly,
   through derives, through a reader's arguments) breaks the attempt naming both (`state member "count" reaches list
@@ -792,12 +871,13 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   providers to sort with. The member's node in the normal form is `{ ordered: { item, key, order, direction } }`
   (contracts without one keep their fingerprints); `evolve` carries it over unchanged (its edits and `accepts` mappings
   are deferred with the `queries` members', [ERNDL-1318 Chord: evolve and accepts edits for ordered and queries
-  members](https://linear.app/earendil/issue/ERNDL-1318), D232 6b). The provider returns what `self.ordered(attach)`
-  gave (section 11, "Lists over an ordered source"); a consumer on the same host reads it only with `self.list(name,
-  ref.rows, { first })`: the reference's member is a handle, no watchable. **Limits** (D232 6a, 6c): an ordered member
-  is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is refused at
-  the member check; and a list reads an ordered member through a reference, so `self.list` over the object's own
-  `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
+  members](https://linear.app/earendil/issue/ERNDL-1318)). The provider returns what `self.ordered(attach)`
+  gave, or `self.ordered(over, attach)` over a changing input (section 11, "Lists over an ordered source"); a consumer
+  on the same host reads it only with `self.list(name, ref.rows, { first })` (or whole, `self.list(name, ref.rows)`):
+  the reference's member is a handle, no watchable. **Limits** (decided with ordered members, ERNDL-1317): an ordered
+  member is what the factory's own `self.ordered` returned, so a facade re-exposing a reference's ordered member is
+  refused at the member check; and a list reads an ordered member through a reference, so `self.list` over the object's
+  own `self.ordered` source is refused (both also in a reload's staging). **`cached` members** (ERNDL-1354; `local`
   contracts only, refused in a remote one's state and events): `AccessFacts = cachedFacts({ lines: { row: LineRow, key:
   ["workspace"], indexes: { under: byPrefix("pathText") }, ordered: { … } }, members: { … } })` declares a record of
   named caches: each cache's row schema (a snapshot), its key, the rows it keeps (`where?`, ERNDL-1390: names and scalar
@@ -813,15 +893,16 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   declared index or ordered index (by name, its form: kind, columns, `eq`, `where`, order, direction) are not the
   facts'; the cache may have more indexes of its own. Also in a reload's staging. A holder's reference has a read handle
   per name (`ref.facts.lines`), typed by the declaration; it holds no cache and has no reads of its own (a call is a
-  `TypeError`, a property it lacks): a step check's `read` (section 6) reads it, its reads typed (`get(key)` by the key,
-  `index(name).get(...)` by the declared forms), and the queries served from memory add theirs. Each read resolves
-  through the reference's binding to the caches of the instance the object serves now, so the owner's restart moves
-  every reader to its successor's caches. **Host-keyed members** (decision "Documents and table rows can belong to a
-  host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by addresses of a host
-  kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another key kind fails the
-  activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and encoded to the
-  canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed members keep their
-  fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot map keys).
+  `TypeError`, a property it lacks): a step check's `read` (section 6) is its only reader, its reads typed (`get(key)`
+  by the key, `index(name).get(...)` by the declared forms, `rows()` by the row). Each read resolves through the
+  reference's binding to the caches of the instance the object serves now, so the owner's restart moves every reader
+  to its successor's caches. **Host-keyed members** (decision "Documents and table
+  rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by
+  addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another
+  key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and
+  encoded to the canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed
+  members keep their fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot
+  map keys).
 - **Methods:** `method()` (no arguments, no result), `method(args)`, `method(args, result)`, `method(undefined,
   result)`. A method without arguments omits them in the API (`ref.bump(ctx)`, implemented as `bump: async (ctx) =>
   …`); `null` is their internal and wire form (owner, 2026-10-22).
@@ -1257,10 +1338,11 @@ location are dropped.
   watches wait for its first values. A member the new binding lacks is not a failed reference: it fails (`forbidden` for a
   given one; reads throw it, watches get one `failed` call) until a later binding brings it back. Keyed watches and pins
   re-pin on each new instance the same way (a key keeps its last value until the new instance has loaded it); a
-  dependent's factory pin is still loaded before the dependent goes live. Once hydrated, a reference has last values for every state member of its binding, read or not: when it
-  detaches it takes them at its version from the outgoing instance (through that instance's mapping for an older
-  version), keeping no node of it. After a `failed` call, the next good value arrives as `[["r", value]]` even when
-  unchanged; a watch opened while failed starts at the last value and gets the failure once. No source, mapping,
+  dependent's factory pin is still loaded before the dependent goes live. Once hydrated, a reference has last values
+  for every state member of its binding, read or not (a followed member while followed; one its hold declared, for its
+  life): when it detaches it takes them at its version from the outgoing instance (through that instance's mapping for
+  an older version), keeping no node of it. After a `failed` call, the next good value arrives as `[["r", value]]` even
+  when unchanged; a watch opened while failed starts at the last value and gets the failure once. No source, mapping,
   document handle or pin of an instance outlives it through a reference: a detached reference keeps only plain last
   values and its failure; releasing it drops them and its bindings; stopping a keyed watch drops its pin. A host-keyed member of a
   reference (§5) takes addresses of its kind, checked and turned into canonical keys before its reads and pins. Derives over a failed reference member compute on its last value (a contribution built on it stays); only the
@@ -1300,20 +1382,55 @@ location are dropped.
   Events need no hydration (an event-only contract binds live). An event member is not a `Watchable`: no derive or
   `on` source, no state member.
 - **Followed members on a reference** (ERNDL-1242): a reference's member of a followed member has a value only while
-  something follows it through that reference (a watch, a derive someone follows, a hold re-exposing it); otherwise
-  its reads throw `not_ready` (its start is `none`) and it keeps no last value, also of a failure (a detach takes last
-  values of the members followed then; one with no value yet keeps nothing). It does not count for hydration:
-  `host.get` resolves without it. `watch` on it follows it and resolves once its value arrived (`openWhenValued`: one
-  run of the reads behind it on this host, one round trip over a link), or rejects with its first failure, never
-  letting go of it in between. Getting or losing its value by its followers alone marks the derives over it (in a
-  batch of their own). On this host the reference's follow is the provider member's follow (a derive's sources, a
-  reader resumed), and its object counts it (section 11, "Object-level demand"). Over a link the consumer's
-  `RemoteObject` counts, per followed member, the references following it; the set (indexes into the version's sorted
-  state members) is named by each `hold` (`follows`, with the set's number) and, after a change, by a `follow` message
-  a microtask later when it differs from the set last sent (an unfollow and a follow in one turn send nothing); each
-  set sent has the next number (the fence, section 22). A reference of a version that has the member plain while its
-  object's version has it followed (§27) is the version's promise: its object follows the member for the reference's
-  life, and the reference is hydrated (`live`, `get`) once the member has its first outcome. Section 22 has the wire.
+  something follows it through that reference (a watch, a derive someone follows, a hold re-exposing it); otherwise its
+  reads throw `not_ready` (its start is `none`) and it keeps no last value, also of a failure (a detach takes last
+  values of the members followed then; one with no value yet keeps nothing). It does not count for hydration, unless the
+  hold declared it (`follow`, below): `host.get` resolves without it. `watch` on it follows it and resolves once its
+  value arrived (`openWhenValued`: one run of the reads behind it on this host, one round trip over a link), or rejects
+  with its first failure, never letting go of it in between. Getting or losing its value by its followers alone marks
+  the derives over it (in a batch of their own). On this host the reference's follow is the provider member's follow (a
+  derive's sources, a reader resumed), and its object counts it (section 11, "Object-level demand"). Over a link the
+  consumer's `RemoteObject` counts, per followed member, the references following it; the set (indexes into the
+  version's sorted state members) is named by each `hold` (`follows`, with the set's number) and, after a change, by a
+  `follow` message a microtask later when it differs from the set last sent (an unfollow and a follow in one turn send
+  nothing); each set sent has the next number (the fence, section 22). A reference of a version that has the member
+  plain while its object's version has it followed (§27) is the version's promise: its object follows the member for the
+  reference's life, and the reference is hydrated (`live`, `get`) once the member has its first outcome. Section 22 has
+  the wire.
+- **A hold's follow set** (ERNDL-1476): `host.hold(Type, params, context, { follow })` and `host.get` (`HoldOptions<C>`)
+  name the followed members (`listOf`, `whileFollowed`) the holder reads, `FollowedName<C>`, or `"all"`. Problem:
+  `watch` on a reference that is not live yet waits for its first values before it follows, so a page holding a notebook
+  and watching its list sent `hold`, waited for `bound`, then sent `follow` and waited again; and a lease taken right
+  after the hold still sent its `follow` as a frame of its own, which an ordered link may deliver after the provider
+  answered the hold, so the reference went live without the list. The declared members are followed through the
+  reference for its life from before it is placed, as a lease (below) would follow them: the `hold` names them
+  (`hold.follows`) and its object counts them as any followed member (section 11). **When the holder binds the object's
+  live instance at the object's own version and fingerprint** (the common case: no restart draining, no older version
+  read through a mapping), its first answer waits for them: the reference is hydrated (`ref.state` live, getters, its
+  dependents) only once each declared member has its first outcome (a value or a failure; a member its grant lacks
+  counts), so its first live state carries them, and over a link the provider's `bound` waits the same way and carries
+  them. **Otherwise** (a restart's old instance draining, a rollback, an older version read through a mapping) it binds
+  as without a follow set: the members follow on the instance it binds and come by their own start. On the object's own
+  host the reference is then live at once, its declared members reading `not_ready` until their start. Over a link they
+  come a round trip later (a fresh start after the `bound`), and there a reference with a follow set is still never live
+  without its declared members: a consumer's reference whose `bound` lacked a declared member it was granted (and one
+  joining a bound shared hold, which sends its set as a `follow`) shows `loading` until that member's replica has its
+  first outcome, the other references staying live. ERNDL-1490 takes up holders bound outside the common case. The wait
+  observes the members as a dependent and ends at their first outcome, or when their instance detaches (the one point
+  every path retiring an instance goes through: a restart, a failed successor, a live failure, a denial or readmission,
+  the object's end; the holders asked again of what was shown when it was sealed or cut): nothing subscribes or computes
+  for it; once hydrated, a state read checks no member again until another instance or binding (a restart, a rebind;
+  another holder's first outcome on the same one changes nothing). A declared member's source keeps its last value when
+  the reference detaches. A name that is no followed member of the contract throws `invalid/member` at once, holding
+  nothing. Nothing derives a set: the holder declares what it reads.
+- **Follows added later** (ERNDL-1476): `followMembers(ref, members | "all")` takes a lease following more followed
+  members of a held reference by name until the returned call (once) or the reference's release, at once, also before
+  its binding (its names then join the hold's). A member added so to a live reference arrives by its own fresh start;
+  the reference stays live meanwhile. The lease reaches its sources weakly: kept after the release, it keeps nothing
+  alive, and its call then changes nothing. The names are untyped (`C` cannot be inferred from `Reference<C>`):
+  `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
+  `invalid/member`; a released reference throws `released`. A page's held objects take one for the names a later
+  holder adds to a reference held with a smaller set.
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
   params, address (the one its placement computed) and caller (its principal's JSON as the wire carries it, and its
@@ -1577,6 +1694,11 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
     so a wrong shape is wrong at its first call; checking every call would cost one validation per created document
     and catch nothing more). A failing singleton `initial()` fails its object's activation (`broken`); a failing
     keyed one fails only the transaction that drafts the absent document, naming the definition (slice 1).
+- **The same fingerprint for an app's own shapes:** `schemaFingerprint(schema, name)` is that fingerprint of any
+  schema (its normal form: annotations left out, keys sorted; an Error naming `name` for a schema outside the
+  vocabulary). An app that stores values of a shape it declares outside documents (p4's per-kind row summaries) keeps
+  the shape's version and fingerprint and compares them at the next declaration, as documents do: the same shape
+  built anew by reloaded code has the same fingerprint, a changed one at the same version another.
 - Old code whose definition is older than the document throws on access. Without `migrate` the access is refused and
   the data kept. A changed meaning without a bump cannot be detected.
 - Singleton documents migrate during activation and after reload (hydration counts as access). A hydration or
@@ -1734,6 +1856,52 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   benches run has the same plan as with its limit as a literal (`benchmarks.md`, "A bound limit, compiled once"). A
   limit that is a constant of its statement (a probe's `LIMIT 1`, a window's keyed lookup's `PAIRED_ROWS`) is a
   literal in its text.
+- **A read naming a list pages by the list (ERNDL-1403):** a statement binds an `inArray`'s values as one JSON array,
+  and SQLite parses it and builds and sorts its `IN` list at every run, so each page of a paged read binds the whole
+  list again: n keys over p pages cost n × p (1,000 keys of 3 rows in pages of 100: 30 pages, 30,000 values; 4,000
+  keys: 480,000). `rows()` (a table handle's and `tx.rows`) therefore reads pages of `max(100, listed)` rows, `listed`
+  being the values its condition binds in its lists (every `inArray`, inside `exists` too): the list is bound at most
+  ⌈rows / n⌉ times, at least once, so at most n + rows values over the whole read. That bounds the values bound, not a
+  statement's time: the price is the prefetch, a page reading up to `max(100, n) + 1` rows (up to `max(100, n)`
+  decoded) before its first row is yielded, and where the listed column has no index SQLite may scan far for them
+  (128 listed keys whose matches lie past many unrelated rows: a first page of 129 visits 16,512 rows where one of 100
+  visited 101; the read's total work is no worse). A caller wanting smaller pages reads `page(q, limit)`, which reads
+  the limit it chose and binds the list per call (as a named query's `page`): a long list paged with a small limit
+  pays n per page. A caller hands the whole list to one read (chunks of it would give up the query's order).
+  How each page's bound is written so SQLite seeks to it is the next bullet.
+- **A bound SQLite seeks to (ERNDL-1406):** a range's bounds (a page's cursor, a window's end) are row values over the
+  order's leading columns, `(c1, c2) > (?, ?)`. SQLite seeks a row value only where it is an index range after the
+  index's equalities, so three cases tested the bound row by row and re-read, on every page, every row of the key
+  before the cursor (one key of 3,000 rows in pages of 100: 46,529 rows visited; a window's run through its 50th row
+  read all 3,000). The statements are written so it seeks: within the condition's range, one visit a row and one or
+  two more a page. A bound from another `where` (rule 17 of slice 6a) that lies before the condition's own range is
+  SQLite's range too: the rows between it and that range are tested once, then the range is read.
+  1. **A column the condition fixes leaves the bound.** Where the condition fixes an order column to one value (a
+     top-level `eq`, or an `inArray` of one value) and the bound holds that value there, the column is left out of the
+     row value: over every row of the result it is equal, so the rest compares the same (`workspace = ? AND thing >
+     ?`). A bound from another `where` holding another value there keeps it, as before. A bound left with no column
+     matches no row (`after`) or every row (`through`). Only the first 30 positions are looked at: past them a bound
+     keeps every column, exact for an order of any width.
+  2. **The bounds come before the condition.** SQLite takes the first usable range term of an index column as its
+     range, so the cursor wins over the condition's own range on that column (the World's restore: `archivedAt = ?`,
+     a `prefix` on `pathText`, ordered by `pathText`).
+  3. **A page continuing within a listed key reads in arms.** Where the first order column not fixed to one value is
+     fixed by a list (a top-level `inArray`), a `select` whose bounds continue within it is one statement of arms
+     under the order and the limit, `WITH l0(value) AS MATERIALIZED (SELECT value FROM json_each(?)), … SELECT * FROM
+     (… UNION ALL …) ORDER BY … LIMIT +?`: the cursor's key past the cursor (`c = ? AND (rest) > (…)`, only when the
+     list names the key), the listed keys strictly between the bounds (`c IN (SELECT value FROM l0 WHERE value > ?)`),
+     and the end's key up to the end; each arm keeps to the other bound and carries the condition without its list
+     term. Every list of the condition is bound and parsed once a statement, in a materialized CTE the arms read, one
+     per list term in render order whatever arrays the terms hold (ERNDL-1403's count holds: n + rows values at most).
+     Plans of one named query share their statement texts only where they render alike: the condition's text, the
+     bounds' layout (a count has none), the listed lead, and the arms' rest and lists. SQLite reads the arms as the
+     limit takes rows (a list of 1,000 keys of 3 rows beside one key of 3,000, 6,000 rows: 183,059 visits before,
+     6,087 after).
+  Probes and a window's keyed lookups take 1 and 2 (they search by the written row's columns: no arms); counts have
+  no bound. A list's text values compare as stored text does, in reads and in a write's condition (`updateWhere`,
+  `deleteWhere`) alike: a lone surrogate is U+FFFD in its JSON (`json_each` reads an escape's code unit as it stands),
+  as in a bound `eq` value and in the store, so such a value matches rows stored with U+FFFD (before, it matched
+  nothing). A plugin's index still decides the rest: an order no index delivers sorts on every page.
 - **The outbox (owner, 2026-10-26):** optional, `openStore(backend, ctx, { outbox: true })` (an omitted option keeps the
   persisted setting; switching needs an explicit `true` or `false`), persisted in the store's
   metadata (turning it on starts sync from an archive at the current `lastSeq`); a table in the store's backend,
@@ -1851,7 +2019,7 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
-### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390)
+### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390, ERNDL-1395)
 
 Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
 every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
@@ -1871,6 +2039,7 @@ const links = self.cache(t.links, {                        // in the table owner
 links.get({ workspace: "family", thing: "groceries" });     // the row, or undefined; synchronous
 links.index("here").get("family");                          // every link in Family: a ReadonlyMap by row key, complete
 links.ordered("inOrder").rows("family");                    // in the order (the live array: read it now)
+for (const link of links.rows()) count(link);               // every link, each once, in no stated order
 self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", path: "pi/shop/", sort: 1 }), ctx);
 // after the commit: links.index("here").get("shop") holds the new row; nothing else was told by hand
 
@@ -1946,31 +2115,31 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   });
   ws.get({ workspace: id });                        // the record, typed by map's result; the feed carries records
   ```
-  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map`
-  are separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object
-  whose top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record
-  is the cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the
-  owner's shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns,
-  prefix, `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes
-  mirror table indexes and their SQL reads are the oracle and residency's loads, so they must file what SQL finds; and
-  an `intern` column renamed or converted would leave its value unshared with nothing said. The types say which fields
-  an index may name (a table index column the record has); the values are checked per record against the values
-  SQLite returned (decoded for the comparison, never the row `map` was handed: a mapper that changed its argument is
-  caught too), a few comparisons, and a record that breaks the rule throws naming the field (at the load the
-  activation fails `broken`, in a read-back the commit is refused, as for a cell the code cannot read). So does a
-  record whose fields cannot be written (a frozen one), the interning it began undone. Every other field is the owner's
-  to rename, convert or drop. A record holds plain data: no other record (a record is a new object at every change of
-  its row, so a reference would go stale, and keeping it current would rerun the owner's code for its dependents in
-  the commit path); an id, interned, costs the same pointer and a keyed `get` follows it. It may share immutable
-  constants (one empty summary for all). A change its record leaves equal as JSON (`sameJson`: its own fields, a field
-  holding `undefined` other than a missing one) is no change. A `schema` beside `map` is what a `cached` member's facts
-  are checked against; the types hold the record to exactly the schema's fields, of its types, at every depth
-  (`FitsExactly`: the record is inferred from `map`; each member of a union record fits some member of the schema,
-  nested objects and array elements likewise; a field the record may hold that the schema lacks is refused, and so is
-  a field the schema requires that the record may lack; an optional schema field the record never holds is fine, and
-  a field the record only ever holds as `undefined` holds nothing), and Chord does not check each record against it.
-  It is a static check of `map`'s inferred type: a mapper typed `any`, or a value changed through a mutable alias of
-  a narrower type, is outside it, and there is no runtime validation.
+  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map` are
+  separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object whose
+  top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record is the
+  cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the owner's
+  shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns, prefix,
+  `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes mirror table
+  indexes and their SQL reads are the oracle, so they must file what SQL finds; and an `intern` column renamed or
+  converted would leave its value unshared with nothing said. The types say which fields an index may name (a table
+  index column the record has); the values are checked per record against the values SQLite returned (decoded for the
+  comparison, never the row `map` was handed: a mapper that changed its argument is caught too), a few comparisons, and
+  a record that breaks the rule throws naming the field (at the load the activation fails `broken`, in a read-back the
+  commit is refused, as for a cell the code cannot read). So does a record whose fields cannot be written (a frozen
+  one), the interning it began undone. Every other field is the owner's to rename, convert or drop. A record holds plain
+  data: no other record (a record is a new object at every change of its row, so a reference would go stale, and keeping
+  it current would rerun the owner's code for its dependents in the commit path); an id, interned, costs the same
+  pointer and a keyed `get` follows it. It may share immutable constants (one empty summary for all). A change its
+  record leaves equal as JSON (`sameJson`: its own fields, a field holding `undefined` other than a missing one) is no
+  change. A `schema` beside `map` is what a `cached` member's facts are checked against; the types hold the record to
+  exactly the schema's fields, of its types, at every depth (`FitsExactly`: the record is inferred from `map`; each
+  member of a union record fits some member of the schema, nested objects and array elements likewise; a field the
+  record may hold that the schema lacks is refused, and so is a field the schema requires that the record may lack; an
+  optional schema field the record never holds is fine, and a field the record only ever holds as `undefined` holds
+  nothing), and Chord does not check each record against it. It is a static check of `map`'s inferred type: a mapper
+  typed `any`, or a value changed through a mutable alias of a narrower type, is outside it, and there is no runtime
+  validation.
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index whose
   leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its column;
   for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read
@@ -1980,16 +2149,29 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   point: `str` is code-point order, never `'\uffff'`), any other prefix by equality (no row has it as a `/`-ending
   prefix); an ordered one with `ORDER BY` its order (none when the `by` columns fix the entry to one row). Chord's plan
   tests check `EXPLAIN` uses the mirrored index with no temporary B-tree; the exactness tests use these reads as the
-  oracle; residency loads through them.
+  oracle.
 - **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
   values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (in the
-  order), `size`. Both entry reads give the live structure, not a copy: the entry's map or array, changed in place at
-  each commit's adoption (never within a synchronous read); an entry of one row is a small one-row map, one that grows
-  to two rows or shrinks to one is a new map, an emptied entry is dropped and a later one is a new map or array, and no
-  entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or `rows` again. A cache
+  order), `size`, and `rows()` (below). The two entry reads (`index(name).get`, `ordered(name).rows`) give the live
+  structure, not a copy: the entry's map or array, changed in place at each commit's adoption (never within a
+  synchronous read); an entry of one row is a small one-row map, one that grows to two rows or shrinks to one is a new
+  map, an emptied entry is dropped and a later one is a new map or array, and no entry gives the shared empty one. So
+  read it now and don't keep it across turns: call `index(...).get`, `ordered(...).rows` or `rows()` again. A cache
   never shows half a commit; a refused or rolled-back step changes nothing. Its attempt's end takes it out of the
   store's caches and its reads throw the object's error. A step check reads a cache through `read` (`CachedRead`: the
   reads, no feed).
+- **Every row: `rows()`** (ERNDL-1395): every row a cache holds, each once, in no stated order, an `IterableIterator`
+  of the rows themselves (no copy, and no index kept for it: a directory of every person needs no index over a column
+  of few values). It is live as the entry reads are: an iterator kept past a commit's adoption walks the rows map as it
+  changes. On the owner's handle it is the rows map's own iterator, O(rows), allocating per row only what a `Map`'s
+  `values()` does (counted against one); a step check's view without its group's overlay gives the same. Through the
+  overlay (it exists only while an earlier step of the check's group changed this very cache) it is a generator over
+  every adopted key and every key the overlay holds, a key it deleted included: it yields the adopted rows the overlay
+  did not change, then the overlay's present rows (a row an earlier step deleted or took out of the `where` skipped,
+  one it put or updated given once, as after). That walk is O(adopted keys + overlay keys), not O(rows yielded), and
+  allocates one iterator result per key walked and per row yielded (counted: about two per adopted row when the group
+  changed a few rows, three when it updated every row, two when it deleted every row, as after a bulk archive step,
+  yielding none).
 - **The change feed:** `subscribe(listener)` on the owner's handle calls `listener(changes)` once per adopted commit
   that changed the cache, `changes` being that commit's `{ key, before, after }` per row (rows typed as the cache's,
   `undefined`: absent; an array the listener may keep), and returns its removal. It is called inside the commit's
@@ -2072,9 +2254,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
      each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
      listeners (`subscribe`, above: the commit's changes to that cache, in the commit's publication; a listener reading
-     another cache finds it adopted too; the queries served from memory follow it), then each owner's commit listeners
-     once (`subscribeCommit`, above). A refused step, alone or replayed alone after its group rolled back, adopts
-     nothing and tells nobody.
+     another cache finds it adopted too), then each owner's commit listeners once (`subscribeCommit`, above). A
+     refused step, alone or replayed alone after its group rolled back, adopts nothing and tells nobody.
   **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
   writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
   stages its key selection, which on an uncached table selects nothing).
@@ -2136,9 +2317,9 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
 | named query | a store's records as others read them (slice 14) | `queries(Item, { name: argsSchema })`, `self.queries`; a facade re-exposes a reference's |
 | live query (named) | the first `n` rows of a named query, live | `self.liveQuery(namedQuery, args, { first })` |
 | count | the exact number of rows of a named query: every matching row read on each run | `self.count(namedQuery, args)` |
-| list | a named query a screen loads more of; backs a `listOf` member, runs only while followed | `self.list(name, [[namedQuery, args]], { first })` |
-| ordered member | rows another runtime keeps in memory in a declared order (an access index), attached while a list reads them | `ordered(Row, { key, order })`, `self.ordered(attach)` |
-| list over an ordered member | the member's rows a screen loads more of, no store read | `self.list(name, ref.rows, { first })` |
+| list | a named query a screen loads more of, or reads whole; backs a `listOf` member, runs only while followed | `self.list(name, [[namedQuery, args]], { first })`; whole: `self.list(name, [[namedQuery, args]])` |
+| ordered member | rows another runtime keeps in memory in a declared order (an access index), attached while a list reads them; over a changing input (a search), attached anew for each | `ordered(Row, { key, order })`, `self.ordered(attach)`, `self.ordered(over, attach)` |
+| list over an ordered member | the member's rows a screen loads more of, or reads whole; no store read | `self.list(name, ref.rows, { first })`; whole: `self.list(name, ref.rows)` |
 | cached table | a table's rows in memory, current after every adopted commit, in declared indexes, read synchronously (metadata, not content; section 10) | `self.cache(table, { columns?, indexes, ordered })` |
 | `cached` member | an owner's caches, read by other objects on the host inside step checks (sections 5, 6) | `cached(cachedFacts({ ... }))`; `tx.check((read) => read(ref.facts))` |
 | plugin database | derived data only: full-text search, caches (rebuilt, never synced) | a native opened by its owner |
@@ -2275,6 +2456,27 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
 - **The end** is set by the first run (with more than `first` rows: the `first`-th row's position; else none) and by
   `more` (the next `first` rows behind it, the end moved to the last of them, or gone when none follows); deleting or
   moving the row it was taken from changes nothing.
+- **A list read whole** (ERNDL-1411): `self.list(name, source)` without options, over a named query or an ordered member
+  (below), returns `WholeList<T>`, `{ value }`: a list that never has an end, so every row from its first value,
+  `moreAfter` always false, and no `more` (nothing lies behind it; the type has none, so nothing can ask for a page).
+  Written as a number (`{ first: Number.MAX_SAFE_INTEGER }`) the same list would carry a page size that means "no page",
+  and a SQL window's page arithmetic would leave the safe integers. Options given must hold `first`, a positive integer:
+  `{}` is refused naming both forms (`{ first: n } is a positive integer; omit the options for a whole list`), in a
+  reload's staging too. Everything else is a list's: its value is a `listOf` member's, it backs only a followed member,
+  runs only while followed, follows each commit by the rows it wrote, keeps its rows through a failure and heals, and
+  moves across restarts. Its object keeps no end for it, both ways, from its declaration (whatever follows: no value
+  yet, never followed, a failed first read): it always opens whole (an end kept by paged code before it, a reload from
+  `{ first }` to whole, is forgotten, since opening through it would show the rows through that end only), and a paged
+  successor (a reload to `{ first }`) opens a first page, not every row through "no end": a page size asked for is
+  shown. **Its cost over a named query** is a paged list's after `more` loaded every row, a state any list may reach:
+  its first run reads every matching row (`LIMIT -1`, as a run through an end does); a commit follows its written rows
+  by key (one keyed statement per written row, never the list's length); a write that names no row, or more written rows
+  in one step than the follow takes (`max(8, rows / 8)`, "One read, a window" below), runs it whole, as it runs any
+  window through its end. Its memory is every row it holds (stored, keyed and decoded): about 0.5 KiB a row of two or
+  three columns read (`benchmarks.md`, "Lists over an ordered source": 479.5 KiB a list at 1,000 rows, 106.8 KiB at 150
+  rows), more for wider rows; its named query has a plan test as every named query does (section 10). Over an ordered
+  member it holds references to the provider's rows (or, with `project`, its own projections). A live query keeps its
+  required `first`: it runs again whole on every commit that can change it, and the bound is what keeps that cheap.
 - **One read, a window** (`store/window.ts`): its first run reads `first + 1` rows. A commit that writes a table the
   query uses follows its written rows: per written row, the query's own statement restricted to the rows it pairs
   with (`ReadPlan.paired`: `t.key = ?`, or the joined columns, through the end, no order), applied to the rows the
@@ -2377,12 +2579,13 @@ range is in that commit's frame (no cap: what a commit reads follows what it wro
   and windows shared by readers of the same target (ERNDL-1176) are carry-over
   (`slices.md`).
 
-**Lists over an ordered source** (ERNDL-1317; D231, D232; `host/ordered-source.ts`, `ordered-member.ts`,
-`ordered-window.ts`, `ordered-list.ts`, `sorted-splices.ts`). Problem: rows that live in memory (the things layer's
-access index: who sees what, computed there) cannot be a named query, and paging them by SQL over the index's ids
-restarts every window at each change of the visible set (x-lists' bench: 150 loaded rows back to 50 after one Read
-granted; 30 SQL restarts for 30 screens), while a second implementation of lists in the index would copy every rule
-below. So Chord lists read an ordered member:
+**Lists over an ordered source** (ERNDL-1317; decisions.md "Lists over an ordered source"; `host/ordered-source.ts`,
+`ordered-member.ts`, `ordered-window.ts`, `ordered-list.ts`, `sorted-splices.ts`; read whole: ERNDL-1411). Problem:
+rows that live in memory (the things layer's access index: who sees what, computed there) cannot be a named query, and
+paging them by SQL over the index's ids restarts every window at each change of the visible set (x-lists' bench: 150
+loaded rows back to 50 after one Read granted; 30 SQL restarts for 30 screens), while a second implementation of lists
+in the index would copy every rule below. So Chord lists read an ordered member (paged, or whole:
+`self.list("things", rows)`):
 
 ```ts
 export const ThingRows = ordered(ThingRow, { key: ["thing"], order: ["hidden", "name"] });
@@ -2478,27 +2681,71 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   (`query_failed`, once per failure episode, on a microtask: above), a `more` whose page it fills rejects (its request
   kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as
   `follow_failed`, its lists quiet.
+- **Over a changing input** (ERNDL-1399): `self.ordered(over, attach)` and `self.ordered(over, attach, { project })`.
+  Problem: a searched list (a people picker, a search for a thing to link) is one list object per open picker whose
+  rows depend on what is typed; a list object per keystroke would reopen every hold, and a hand-made switch of
+  attachments (buffering the new source's calls, dropping the old one's, a guard for overlapping searches, a page
+  counter beside the window) is a follow over a changing source rebuilt by hand, whose window is never restarted (after
+  72 rows loaded, a search's 51 rows were judged against the old end: `moreAfter` false, the rest unreachable). So the
+  input is the source's: `over` is a writable of the attempt's, `attach(input, observer, ctx)` attaches for the value
+  it holds, and a method sets it.
+  ```ts
+  host.serve(PickerRows, (params, self) => {
+    const typed = self.writable("");
+    return {
+      rows: self.ordered(typed, (query, observer, ctx) => directory.attach(params, query, observer, ctx)),
+      search: async (query) => { typed.set(query); return null; },
+    };
+  });
+  // the list object is unchanged: self.list("rows", self.get(PickerRows, params).rows, { first: 50 })
+  ```
+  Each new value (by identity) is another input, other rows. The source is a dependent of the writable for its attempt's
+  life: a batch that changes it marks the source, which reconciles a microtask later with its value (A, B, A in one
+  batch changes nothing), and a call or settlement of the current attachment in that batch is read after the value (a
+  moved input restarts the source first: that call counts nothing), as is an attachment that resolves before the
+  reconciliation (or throws at its call), and a `more` (asked right after a search, in the same turn, it reads the new
+  input). Restarting lets go of the attachment (its token cut: its calls and a late settlement reach nothing; detached
+  on a microtask, before the next attach starts; one still attaching is detached when it resolves, never shown), drops
+  the rows, the failure, the queued calls and the backoff, tells every window in one batch that it starts again
+  (`sourceRestarted`), and attaches the new input on the next microtask while a window reads it (`chord.ordered.attaches
+  { reason: "input" }`; idle, nothing attaches until a window opens). A window starting again is a window opening on a
+  first page: no rows, no end, no failure; its list moves it to the new read (`OrderedRead.input`: a token per input of
+  the source, made at its declaration and at each change, capturing nothing of the value), so the requests asked of the
+  input before drop (their calls go on, as a SQL list's at other arguments) and a `more` asked meanwhile is a page of
+  the new input's first value. The list shows its rows until then and switches in one frame, a replacement; a failure of
+  the new input's attachment fails it with its last rows (as a failed first run with new arguments), its retry heals it
+  at a first page. A kept end is a position of its input: the list's object's successor opens through it while the
+  source's input is the same, else a first page. **The input is the provider attempt's** (a writable): the provider's
+  restart makes another input, whatever its value, so its lists open a first page of the writable's initial value (a
+  page that searched sends its search again when its hold becomes live); a source of no input keeps its lists' ends
+  across the provider's restart. A paused list drops its requests and keeps nothing of what it read (no old input is
+  pinned). `over` is a writable only, checked at declaration and in staging (plugin code is bundled without type
+  checks): a registry value's new value is mostly a new runtime of the same rows, which should keep a list's end rather
+  than start it again. Example 96.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
-  position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
-  is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
-  rows through it exactly (a binary search; the kept end is the window's end from the start, also while its first value
-  has not come or failed); then the pages of the requests carried over, all at once (the count through them, one slice:
-  one copy whatever the number of pages; each request served, also past the source's end). **A change:** the source's
-  splices are walked as far as the new rows, sorted, can still reach the window: the walk stops at an unchanged row
-  behind the window's rows that no splice took out (every later row sorts after it, past the end), or at a row put in
-  past the end once no later splice can take a window row out (a removal that crosses the end lets a splice where it
-  stopped still reach the window: `b, c` out of `a b | c d` and `aa` in where `c` was joins). Each splice is clipped to
-  the window (the rows it takes out before the window's length; the rows it puts in at or before the end, a sorted run,
-  so its front; a splice behind the window's rows puts them in at its length), and within a splice the rows of a key it
-  takes out and puts back that keep their order send their own diff at `["rows", i]` (the SQL list's rule,
-  `list-ops.ts`); the window's rows are one flat copy when a splice reached it (D70's one O(n) term), none otherwise: a
-  change outside the window walks no window row and costs at most two splice visits and at most one row comparison: none
-  for a no-op, one for a single run or a change wholly behind the window (two for a run at its length and another behind
-  it), copies nothing and sends nothing (at most `["s", ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the
-  window's rows in the source now. **`more`** takes `first` rows behind the end from the source's current rows at its
-  call, in a batch of its own (`batch.within`), the end moved to the last of them or gone when none follows (also with
-  no row behind it: rows arriving later then join); there is no load, so its place among the commits is its call (D77)
-  by construction, and two calls in one turn are two pages.
+  position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. A whole list's
+  window (`self.list(name, ref.rows)`, "Lists" above) is the latter from its first value: its first page is every row
+  the source has, it never sets an end, and every splice reaches it, so rows join in front, between and behind; it is
+  asked for no page. Otherwise the first value is a first page (`first` rows, the end at the last of them when more rows
+  follow) or, opening through a kept end, the rows through it exactly (a binary search; the kept end is the window's end
+  from the start, also while its first value has not come or failed); then the pages of the requests carried over, all
+  at once (the count through them, one slice: one copy whatever the number of pages; each request served, also past the
+  source's end). **A change:** the source's splices are walked as far as the new rows, sorted, can still reach the
+  window: the walk stops at an unchanged row behind the window's rows that no splice took out (every later row sorts
+  after it, past the end), or at a row put in past the end once no later splice can take a window row out (a removal
+  that crosses the end lets a splice where it stopped still reach the window: `b, c` out of `a b | c d` and `aa` in
+  where `c` was joins). Each splice is clipped to the window (the rows it takes out before the window's length; the rows
+  it puts in at or before the end, a sorted run, so its front; a splice behind the window's rows puts them in at its
+  length), and within a splice the rows of a key it takes out and puts back that keep their order send their own diff at
+  `["rows", i]` (the SQL list's rule, `list-ops.ts`); the window's rows are one flat copy when a splice reached it (the
+  one O(n) term, "Lists" above), none otherwise: a change outside the window walks no window row and costs at most two
+  splice visits and at most one row comparison: none for a no-op, one for a single run or a change wholly behind the
+  window (two for a run at its length and another behind it), copies nothing and sends nothing (at most `["s",
+  ["moreAfter"], v]`). **`moreAfter` is exact:** rows follow the window's rows in the source now. **`more`** takes
+  `first` rows behind the end from the source's current rows at its call, in a batch of its own (`batch.within`), the
+  end moved to the last of them or gone when none follows (also with no row behind it: rows arriving later then join);
+  there is no load, so its place among the commits is its call (as for a SQL list's `more`, "Lists" above) by
+  construction, and two calls in one turn are two pages.
 - **The list** (`ordered-list.ts`) is read as a reader reads (`query-reader.ts`'s `Reader`, generic over what it reads:
   `GivenQuery` for a named query, `GivenOrdered` for an ordered member, no arguments): wanted at activation when
   something follows it, armed, paused and resumed as a named query's list, closed at its attempt's end. Its reference's
@@ -2510,15 +2757,17 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `ListLifecycle`, shared with the SQL list (D241). When its source's attempt ends the list lets go of that window, and
   so of the source and its provider, keeping its value, its kept end and its requests: a `more` asked in the gap is the
   successor's; a pause ends the gap (its `more` answers `null`). **Requests** (`ListRequests`, its `ReadKey` an
-  `OrderedRead`: provider, member, effective order): a `more` asked while no window can read it (the window's source
-  attaching, a provider restart's gap) is the next window's of the same read, a page per request when it has rows.
+  `OrderedRead`: provider, member, effective order, the source's input): a `more` asked while no window can read it
+  (the window's source attaching or starting again for a new input, a provider restart's gap) is the next window's of
+  the same read, a page per request when it has rows.
   **Failure** (its source's, or a `project` that threw for one of its rows): the list fails with its last rows; a `more`
   on it with an end rejects with the failure and its page is read at the value that heals it, one without an end (or
   without a window: its path failed) rejects at once and asks nothing, as the SQL list's; a paused list's `more` answers
-  `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged `KeptEnd`);
-  the list's object's successor, and the list reading a provider's successor, open through it exactly; another provider,
-  member or order opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the lists
-  move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
+  `null` (a list nobody follows has no window). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the
+  list's name (a tagged `KeptEnd`); the list's object's successor, and the list reading a provider's successor, open
+  through it exactly; another provider, member, order or input opens a first page; a paused list drops it (nothing
+  follows it, so it keeps nothing of what it read). A provider's successor attaches when the lists move to it, once it
+  is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
   per list, the splices that reach its window and at most two more, one at its length and the first past it (a
@@ -2526,9 +2775,11 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   for a change outside it, at most two splice visits and at most one row comparison: none for a no-op, one for a single
   run or a change wholly behind the window; per `more` one copy of the window's rows and a slice of the source's; per
   open list its window's rows (references to the source's rows, shared with the provider; over the owner's values, the
-  projections of its rows, its own) and its end. With `project`, a projection per value entering a window, per
-  comparison with an end (the first past it at a splice reaching past the window's last row) and per probe of a search
-  through a kept end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  projections of its rows, its own) and its end. A whole list's window holds every row of the source, and every change
+  reaches it: one flat copy of its rows per change of the source's rows (the one O(n) term, "Lists" above, about 3 to
+  4.5 µs per 1,000 rows). With `project`, a projection per value entering a window, per comparison with an end (the
+  first past it at a splice reaching past the window's last row) and per probe of a search through a kept end. No store,
+  no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 
@@ -2538,16 +2789,18 @@ written ran 2,000 list runs on the server, sent about 296 KB to the agent's host
 The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only while something follows it.
 
 - **Followers.** Every JSON source counts what follows it: its watches, its subscribers (a hold over a link, a
-  reference's member passing a watch through) and the sources that follow it on someone's behalf. A derive followed
-  follows each JSON source it reads (it lets go of them, and of the last good value a watch opened while it is failed
-  would start at, when nothing follows it); a reference's member follows the instance member it is bound to (a move
-  moves the follow); a reader follows its arguments' source while it reads; an admission follows its decision for the
-  decision's life (a decision over a followed member with no value yet loads, keeping the last decision). Only 0↔1
-  changes travel (an admission's decision is followed only when it got a reference to a contract with followed
-  members: any other follows nothing). In a version with followed members the object follows its plain members and the readers (own
-  queries included) no followed member alone reads for the attempt's life (section 6), so everything unmarked runs as
-  before. A version without followed members follows nothing at all and arms no reader (D134): with decision 138's
-  rule (below) nothing of it can reach a list or a followed member.
+  reference's member passing a watch through), a hold's declared follow set and a reference's follow leases (`follow`,
+  `followMembers`, section 7) and the sources that follow it on someone's behalf. A derive followed follows each JSON
+  source it reads (it lets go of them, and of the last good value a watch opened while it is failed would start at, when
+  nothing follows it); a reference's member follows the instance member it is bound to (a move moves the follow); a
+  reader follows its arguments' source while it reads; an admission follows its decision for the decision's life (a
+  decision over a followed member with no value yet loads, keeping the last decision). Only 0↔1 changes travel (an
+  admission's decision is followed only when it got a reference to a contract with followed members: any other follows
+  nothing). In a version with followed members the object follows its plain members and the readers (own queries
+  included) no followed member alone reads for the attempt's life (section 6), so everything unmarked runs as before. A
+  version without followed members follows nothing at all and arms no reader (decision "Followed members", paying no
+  follows where nothing is followed): with decision 138's rule (below) nothing of it can reach a list or a followed
+  member.
 - **Availability is part of a source's state.** A source's start is a value, a failure (with its last good value) or
   `none`: no value because nothing follows it or it has not run yet (`valueless` asks for `none`, nothing is thrown to
   find out). Framed sources, derives and reference members keep what their watches have as none, a value or a failure
@@ -2579,17 +2832,18 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   is the reader's own code. The owner's own `self.query` of such
   a version loads at the reader step when something follows it then (a failure of that first load fails the
   activation `broken`, as before), else when followed.
-- **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it:
-  a reference whose member source something follows, a hold whose consumer follows it (bound or waiting for a slot),
-  and every holder of an older version that has the member plain (§27: that version's promise, for the holder's life).
-  Whichever attempt the object runs follows the member's source while its count is above 0: a restart's successor
-  opens what its holders read before they move (a hold waiting for a window slot keeps a list's loaded end), and lets
-  go when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own
-  query's first load included (a failure it still meets is reported), and a reader its holders let go of during the
-  reader step lets go of its arguments too, so a reader that only those arguments read is let go of with it; a check
-  is given up on at the drop itself (not when the drop reaches its wait), and then opens no further reader and
-  installs no wake (calls behind the gate go on). A holder of such an
-  older version is hydrated once those members have their first outcome: until then its reference shows `loading`
+- **Object-level demand.** An object counts, per followed member of its current version, the holders that demand it: a
+  reference whose member source something follows, a hold whose consumer follows it (bound, or waiting to send its
+  `bound`), every holder of an older version that has the member plain (§27: that version's promise, for the holder's
+  life), and every reference whose hold declared the member (section 7, "A hold's follow set": it follows it for its
+  life). Whichever attempt the object runs follows the member's source while its count is above 0: a restart's successor
+  opens what its holders read before they move (a hold waiting for a window slot keeps a list's loaded end), and lets go
+  when the last holder left, also while it activates: a read nothing follows any more is not waited for, an own query's
+  first load included (a failure it still meets is reported), and a reader its holders let go of during the reader step
+  lets go of its arguments too, so a reader that only those arguments read is let go of with it; a check is given up on
+  at the drop itself (not when the drop reaches its wait), and then opens no further reader and installs no wake (calls
+  behind the gate go on). A holder of such an older version, and in section 7's common case a holder whose hold declared
+  members, is hydrated once those members have their first outcome: until then its reference shows `loading`
   (`ref.state`, getters, the dependencies of the objects that declared it) and a hold sends no `bound`; its event
   members tap the instance when it goes live, from the counter then (nothing emitted before is replayed). Waiting for
   that outcome observes the member (as a dependent) and follows nothing, so a getter cancelled meanwhile leaves the
@@ -3671,11 +3925,11 @@ touches several holds), so remote consumers never see a torn commit. Consumers a
 validation, no clone of snapshots or ops.
 
 - **The protocol version** travels in `hello`; hosts of different versions refuse each other (a web page reloads for
-  a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 4 since D149 (D181: a
-  `bound`'s `granted` indexes a version's ticks and given members), 3 since ERNDL-1242 (the `follow` message,
-  `hold.follows`, a `state` entry's `fresh`), 2 since slice 15 (owner, 2026-11-26: p2 is deployed, and a variant-era
-  host must be refused at its `hello`, not fail at its first `bound`). Every message or reason change, and a change of
-  what an index means, bumps it.
+  a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 5 since ERNDL-1477
+  (`hold.rebind`: a relay's re-hold, bound as a push), 4 since a `bound`'s `granted` indexed a version's ticks and
+  given members, 3 since ERNDL-1242 (the `follow` message, `hold.follows`, a `state` entry's `fresh`), 2 since slice
+  15 (owner, 2026-11-26: p2 is deployed, and a variant-era host must be refused at its `hello`, not fail at its first
+  `bound`). Every message or reason change, and a change of what an index means, bumps it.
 - **One typed `Message`** (owner, 2026-10-22, "Wire protocol"): a pi-schema schema `MESSAGE`, a tagged union over
   `kind`, from which the protocol types derive; every decoded message is checked against it (compiled once) unless
   the link is trusted (section 3). Kinds:
@@ -3683,7 +3937,7 @@ validation, no clone of snapshots or ops.
   | Kind | Direction | Fields |
   | --- | --- | --- |
   | `hello` | both, first | `protocol`, `incarnation`, `calls?` (the call window N; absent: none, a trusted link's; the binary codec writes 0) |
-  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242) |
+  | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose first `bound` it forwarded downstream, even empty, which the provider binds as a push under the window, section 3; ERNDL-1477; taken from any link: from a child it only makes that hold's own binding a push) |
   | `follow` | to provider | `origin?`, `hold`, `members`: the whole set `follows` names, now, and `n`, its number (ERNDL-1242); control, outside the window; relays forward it and keep it for a re-hold |
   | `revoke` | parent to child (route link) | the revocation value (4b) |
   | `release` | to provider | `origin?`, `hold` |
@@ -3713,7 +3967,8 @@ validation, no clone of snapshots or ops.
   67 B for one paddle sample) and flags an event `ack` in the kind byte (`0x20`, its count following, so a state ack
   stays one byte); the text codec writes `["E", [[hold, member, at, value]…]]` (wrapped with its origin as any message)
   and `["a", events]`. Every bound hold receives all its granted events (no subscription message); a consumer
-  without listeners drops them on arrival, unparsed.
+  without listeners drops them on arrival, unparsed. A hold's `rebind` is a bit of its optional-fields byte in the
+  binary codec (no byte more) and a trailing `true` after its follow set in the text codec (ERNDL-1477).
 - **Parts are opaque** (slice 4a): `params`, `args`, `value`, snapshot values and ops are a `Part` (JSON text at the
   origin, its UTF-8 bytes once a binary codec received it). A part is parsed only where it is owned, right when its
   message is handled (the provider parses params and arguments, the consumer results, snapshots and ops), so a relay
@@ -3745,41 +4000,55 @@ validation, no clone of snapshots or ops.
 - **Encoders:** each member of a hold has its own Delta encoder and decoder (path interning end to end between
   provider and consumer), restarted with every snapshot. Two holds of the same principal (two tabs) encode the same
   ops separately (O(change) each). A part is encoded once at its origin; relays never re-encode it.
-- **Sending:** one `state` message per commit per link and origin while the window has a slot; otherwise the ops wait
-  in the members' pending queues and leave as one message when an `ack` frees a slot, or before a call's `result` or
+- **Sending:** one `state` message per commit per link and origin while the window has a slot; otherwise the ops wait in
+  the members' pending queues and leave as one message when an `ack` frees a slot, or before a call's `result` or
   `error` of that origin, past the window (section 3, "a call's answer follows its state"; a relay sends its own before
-  each answer it forwards). No message kind or field changes. Events go at the event flush (section 11), within the
-  origin's event window (section 3); a consumer consumes an `event` message once its parts are inflated and parsed and
-  its entries delivered or deliberately dropped (no listener, an unknown or released hold, a part over the limit) and
+  each answer it forwards). A hold's first `bound` goes at the end of the turn it bound in, past the window after the
+  origin's waiting state, with the origin's other first bindings of that turn; a rebinding's when a slot is free
+  (section 3, "A hold's first `bound` is its answer"). Events go at the event flush (section 11), within the origin's
+  event window (section 3); a consumer consumes an `event` message once its parts are inflated and parsed and its
+  entries delivered or deliberately dropped (no listener, an unknown or released hold, a part over the limit) and
   acknowledges it then (`ack { events }`); an index outside the bound version is a protocol error. A value nothing
-  listens to (an unknown hold, one not live, a member without subscriptions) is dropped unopened: neither inflated
-  (the consumer resolves the index and the interest before it schedules an asynchronous inflate) nor parsed.
+  listens to (an unknown hold, one not live, a member without subscriptions) is dropped unopened: neither inflated (the
+  consumer resolves the index and the interest before it schedules an asynchronous inflate) nor parsed.
 - **Relays** read and rewrite only envelopes (section 3, "Relays").
 - **Followed members on the wire** (ERNDL-1242): a hold subscribes a followed member of its version only while its
   consumer follows it (its `hold.follows`, then each `follow`), a plain one always (a version where the member is plain
   keeps it subscribed, and the hold's `bound` waits until such a member, followed in the instance's version, has its
-  first outcome: section 27). `bound` carries a followed member only when followed and valued then; one followed with
-  no value yet (a paused list runs now), and one followed after the binding, starts *fresh*: its first entry (a
-  `[["r", value]]` when it has a value, else its first frame or failure) lists it in `fresh`, encoded by a new encoder.
-  An unfollow unsubscribes it and drops its queued ops, failure, retirement and encoder (a state with nothing left for
-  any hold is not sent). The consumer drops a replica's value and decoder when the `follow` that leaves it out is sent,
-  and from then on drops the member's ops and failures unopened (a deflated part is never inflated) until an entry
-  that starts it fresh for a set it is followed under; a followed member missing from `bound` is no protocol error.
-  **The fence is exact by numbers:** the consumer numbers its follow sets per hold (`hold.follows { members, n }`, each
-  `follow` the next `n`); the provider echoes, per fresh member, the number of the set it had applied when it started
-  it (`fresh: [{ member, n }]`), and in `bound` the number of the set it applied last before the snapshot
-  (`follows`). The consumer keeps, per followed member, the number of the set that started it (`startedAt`), and takes
-  a fresh start, or a `bound` snapshot of the member, only when the echoed number is that one or later: the provider
-  had applied the set that started it, and the member stayed followed since. A start made for an earlier set (the
-  member was unfollowed and followed again meanwhile: A's first answer arriving after B's follow), a snapshot made
-  before the set, and an old fresh failure are dropped. A relay keeps the latest `{ members, n }` with its kept hold,
-  so an upstream re-hold carries the consumer's own number and its echoes still name the consumer's sets (which is why
-  the rule is "that set or later", not "exactly that set"). Members whose follow did not change keep decoding as they
-  were. Why a fence and not "the next `r`": each member's encoder interns paths across messages, so a consumer that
-  skipped ops would decode later ones wrongly, an older `r` still in flight would show a stale value, and the first
-  answer of a cancelled follow could start a later one at the wrong value. The fresh value rides the member's pending
-  queue under the window like any state. Follow indexes are checked where they arrive, once the hold's object is known
-  (a `hold.follows`, a `follow` before or after the bind): one naming no followed member of the hold's version is a
+  first outcome: section 27). A reference held with a follow set (section 7, "A hold's follow set") names it in its
+  first `hold`, and in section 7's common case (the hold binds the live instance at its object's own version and
+  fingerprint) the hold's `bound` waits likewise until each member its consumer follows when it binds (from the hold, or
+  by a `follow` that arrived while it waited, which re-evaluates the wait: one that drops members may let it bind) and
+  is granted has its first outcome, so the `bound` carries them; a wait on an instance ends when that instance detaches
+  (section 7). Outside it the hold binds at once and those members start fresh after the `bound` (a round trip later),
+  the consumer's reference staying `loading` until each has one. Which instance a hold binds is the `binds` rule,
+  version and fingerprint: a restart's open old attempt while it binds them, else the object's own provider when it
+  does; a `follow`'s indexes, at the hold and later, are read off that one version (a bound hold's own), and it sends
+  for a member that instance's `memberAt(member, version)`, its mapping for an older version also while it drains. A
+  failure the hold told while pending is not told again (its object tells its holders at the seal and again when it
+  stopped changing). The consumer's reference is live only once each has one (a joiner of a bound hold: its replica's; a
+  denial dropping the binding ends that wait). `bound` carries a followed member only when followed and valued then; one
+  followed with no value yet (a paused list runs now), and one followed after the binding, starts *fresh*: its first
+  entry (a `[["r", value]]` when it has a value, else its first frame or failure) lists it in `fresh`, encoded by a new
+  encoder. An unfollow unsubscribes it and drops its queued ops, failure, retirement and encoder (a state with nothing
+  left for any hold is not sent). The consumer drops a replica's value and decoder when the `follow` that leaves it out
+  is sent, and from then on drops the member's ops and failures unopened (a deflated part is never inflated) until an
+  entry that starts it fresh for a set it is followed under; a followed member missing from `bound` is no protocol
+  error. **The fence is exact by numbers:** the consumer numbers its follow sets per hold (`hold.follows { members, n
+  }`, each `follow` the next `n`); the provider echoes, per fresh member, the number of the set it had applied when it
+  started it (`fresh: [{ member, n }]`), and in `bound` the number of the set it applied last before the snapshot
+  (`follows`). The consumer keeps, per followed member, the number of the set that started it (`startedAt`), and takes a
+  fresh start, or a `bound` snapshot of the member, only when the echoed number is that one or later: the provider had
+  applied the set that started it, and the member stayed followed since. A start made for an earlier set (the member was
+  unfollowed and followed again meanwhile: A's first answer arriving after B's follow), a snapshot made before the set,
+  and an old fresh failure are dropped. A relay keeps the latest `{ members, n }` with its kept hold, so an upstream
+  re-hold carries the consumer's own number and its echoes still name the consumer's sets (which is why the rule is
+  "that set or later", not "exactly that set"). Members whose follow did not change keep decoding as they were. Why a
+  fence and not "the next `r`": each member's encoder interns paths across messages, so a consumer that skipped ops
+  would decode later ones wrongly, an older `r` still in flight would show a stale value, and the first answer of a
+  cancelled follow could start a later one at the wrong value. The fresh value rides the member's pending queue under
+  the window like any state. Follow indexes are checked where they arrive, once the hold's object is known (a
+  `hold.follows`, a `follow` before or after the bind): one naming no followed member of the hold's version is a
   protocol error (reported, the link closes).
 - **Size limits per part (R2, Q2; slice 4b):** limits apply to each part (an event's value too: an oversized one is
   dropped where it is parsed and counted, its hold stays bound), configurable per
@@ -3801,21 +4070,22 @@ validation, no clone of snapshots or ops.
   reference. The
   WebSocket's `maxPayload` stays only the transport's hard cap (e.g. 64 MiB; code 1009 closes the connection).
   Defaults for client WebSockets: 16 MiB on the wire and 64 MiB decoded per part; none on IPC.
-- **Compression at the origin** (owner, 2026-10-19; slice 4b): a JSON part above a threshold (e.g. 16 KiB) is
-  compressed once by a host with a synchronous compressor when it encodes it (`createHost({ compression })`, Node's
-  zlib adapter in a Node-only subpath), whatever the link (IPC included), only if it shrinks (an event's value too,
-  encoded once per representation for every hold and link); hold params are never
-  compressed; byte segments stay raw; the codec is in the part's envelope (the text codec tags every part, so no JSON
-  value is reserved); relays forward it compressed; the end that owns it inflates it. Option (b) (owner, 2026-10-24):
-  hosts without a compressor (browsers) send uncompressed and inflate asynchronously (`DecompressionStream`), holding
-  later messages of that link in order (bounded by the window and N; acks go out after apply). **Child links refuse
-  compressed parts** (protocol error): honest clients never send them, and a 65 KB part could inflate to 64 MiB on the
-  server; so asynchronous inflate happens only on a host receiving from its parent or a route. Because a host cannot
-  tell whether its parent sees it as a child (a tab) or over a route (a worker), call arguments sent up a parent link
-  are never compressed; results and state going up are. Compressed hold params are a protocol error on every link.
-  The asynchronous inflate runs one part at a time; the queue behind it is bounded by the sending peer's window and N,
-  so only a misbehaving parent or route peer could grow it (accepted: those are the app's own hosts). The adapter reports "too large"
-  and "corrupt" as a tagged result. Limits and the threshold count bytes. No per-link compression.
+- **Compression at the origin** (owner, 2026-10-19; slice 4b): a JSON part above a threshold (e.g. 16 KiB) is compressed
+  once by a host with a synchronous compressor when it encodes it (`createHost({ compression })`, Node's zlib adapter in
+  a Node-only subpath), whatever the link (IPC included), only if it shrinks (an event's value too, encoded once per
+  representation for every hold and link); hold params are never compressed; byte segments stay raw; the codec is in the
+  part's envelope (the text codec tags every part, so no JSON value is reserved); relays forward it compressed; the end
+  that owns it inflates it. Option (b) (owner, 2026-10-24): hosts without a compressor (browsers) send uncompressed and
+  inflate asynchronously (`DecompressionStream`), holding later messages of that link in order (bounded by the window, N
+  and the first `bound`s of the host's own holds; acks go out after apply). **Child links refuse compressed parts**
+  (protocol error): honest clients never send them, and a 65 KB part could inflate to 64 MiB on the server; so
+  asynchronous inflate happens only on a host receiving from its parent or a route. Because a host cannot tell whether
+  its parent sees it as a child (a tab) or over a route (a worker), call arguments sent up a parent link are never
+  compressed; results and state going up are. Compressed hold params are a protocol error on every link. The
+  asynchronous inflate runs one part at a time; the queue behind it is bounded by the sending peer's window, N and the
+  first `bound`s of this host's own holds, so only a misbehaving parent or route peer could grow it (accepted: those are
+  the app's own hosts). The adapter reports "too large" and "corrupt" as a tagged result. Limits and the threshold count
+  bytes. No per-link compression.
 - **Trace carriers (R5; slice 9)** are an optional field `trace` of `call` and `hold`: an adapter's string record of at
   most 8 keys, keys and values of at most 256 characters of printable ASCII (keys without spaces; W3C's headers and
   Chord's adapters fit); past the bounds, with a control character or not a string record, the message fails `MESSAGE`
@@ -4542,12 +4812,14 @@ const accepted = checkAccepts(NotesV2, {
   order, each checked against the draft as it stands; at the end of a version its ticks are checked against its
   members (every name exists, no cycle) and the names against the history (a name is a member or a tick, never both).
 - **A member that becomes followed or plain** (`e.state("list", listOf(Note))`, `e.state("list", arr(Note))`;
-  ERNDL-1242) is an edit, with a mapping like any changed state member (the identity when the shape stays): the
-  provider reads each consumer's version from its hold, and a version where the member is plain keeps it subscribed.
-  That version's promise is the member's value: its object follows the member for each such holder's life (a hold,
-  bound or waiting, or a reference on the provider's host; section 11, "Object-level demand"), and the holder is
-  hydrated (a hold's `bound`, a reference's `live`) only once the member has its first outcome, also when it joins an
-  object whose member is paused. No new base: unlike grants, following has no refusal per version.
+  ERNDL-1242) is an edit, with a mapping like any changed state member (the identity when the shape stays): the provider
+  reads each consumer's version from its hold, and a version where the member is plain keeps it subscribed. That
+  version's promise is the member's value: its object follows the member for each such holder's life (a hold, bound or
+  waiting, or a reference on the provider's host; section 11, "Object-level demand"), and the holder is hydrated (a
+  hold's `bound`, a reference's `live`) only once the member has its first outcome, also when it joins an object whose
+  member is paused. A hold's declared follow set (section 7) waits the same way only in its common case (the live
+  instance at the object's own version and fingerprint); during a drain, a rollback or through a mapping it binds as a
+  plain follow (ERNDL-1490 takes these up). No new base: unlike grants, following has no refusal per version.
 - **Ticks across versions** (D149, D153; `contracts/ticks.ts`): `tickMapping(contract, fromVersion)` maps tick names
   written at an older version (a stored grant row, the things layer's) to the current version's: each tick of that
   version to the ticks it became (itself, its new name, a split's targets, `[]` when removed); a name the map lacks was

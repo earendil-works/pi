@@ -1,22 +1,18 @@
 // Where a party may be named (target §8, §10, §11): a workspace-managed group only at or below its managing workspace
 // (decision 162), in a put-in, a tick row or an invite; a workspace's Guests group never by a tick row (its ticks are
 // the kinds' guest ticks, not cells to edit); management ticks never to the Agents row (decision 164); an owner's
-// Manage ticks never withheld. Each check reads by key inside the write's transaction and throws `invalid` with a
+// Manage ticks never withheld. Each check reads the caches by key at the write's turn (a checked write's step check
+// through `read`, a server write's body over the store's caches: it holds the store's line) and throws `invalid` with a
 // message people see.
 
-import { invalid, type TableOf, type Tx } from "@earendil-works/p4/v1";
+import { invalid } from "@earendil-works/p4/v1";
+import type { Reads } from "./caches.ts";
 import { type ManagedBy, type Party, partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { Groups, Persons } from "./people.ts";
-import type { Workspaces } from "./tables.ts";
 import { isManagementTick } from "./workspace.ts";
 
-/** The tables the checks read. */
-export type PlacementTables = {
-	readonly groups: TableOf<typeof Groups>;
-	readonly persons: TableOf<typeof Persons>;
-	readonly workspaces: TableOf<typeof Workspaces>;
-};
+/** The caches the checks read. */
+export type PlacementReads = Pick<Reads, "groups" | "persons" | "workspaces">;
 
 /** What a tick row says, as the checks read it: where, on what, for whom, which tick, given or withheld. */
 export type TickRowArgs = {
@@ -31,10 +27,10 @@ export type TickRowArgs = {
  * Where `party` stands in `workspace`, for a put-in or a row written there (decision 162): `placementOfGroup` on its
  * row for a group (one keyed read); `free` for any other party and for a group no row has (no one's to check).
  */
-async function placementOf(tx: Tx, t: PlacementTables, workspace: string, party: Party): Promise<Placement> {
+export function placementOf(c: PlacementReads, workspace: string, party: Party): Placement {
 	if (party.kind !== "group") return FREE;
-	const group = await tx.get(t.groups, { group: party.group });
-	return group === undefined ? FREE : placementOfGroup(tx, t, workspace, group);
+	const group = c.groups.get({ group: party.group });
+	return group === undefined ? FREE : placementOfGroup(c, workspace, group);
 }
 
 /**
@@ -42,16 +38,21 @@ async function placementOf(tx: Tx, t: PlacementTables, workspace: string, party:
  * workspace is not on `workspace`'s path (one keyed read of the line); `guests` for a workspace's Guests group (an
  * outside group a workspace manages) usable there; `free` otherwise.
  */
-export async function placementOfGroup(
-	tx: Tx,
-	t: PlacementTables,
-	workspace: string,
-	group: GroupPlaced,
-): Promise<Placement> {
+export function placementOfGroup(c: PlacementReads, workspace: string, group: GroupPlaced): Placement {
 	if (group.managedBy.kind !== "workspace") return FREE;
-	const line = await tx.get(t.workspaces, { workspace });
-	if (line === undefined || !line.path.includes(group.managedBy.workspace)) return OUTSIDE;
+	if (!onPath(c, workspace, group.managedBy.workspace)) return OUTSIDE;
 	return group.outside ? GUESTS : FREE;
+}
+
+/** Whether `ancestor` is `workspace` or above it: a keyed walk up its lines (O(depth)); none for no line. */
+function onPath(c: PlacementReads, workspace: string, ancestor: string): boolean {
+	for (let at = workspace; at !== ""; ) {
+		const line = c.workspaces.get({ workspace: at });
+		if (line === undefined) return false;
+		if (at === ancestor) return true;
+		at = line.parent;
+	}
+	return false;
 }
 
 /** What `placementOfGroup` reads of a group's row. */
@@ -68,13 +69,8 @@ const OUTSIDE: Placement = { kind: "outside" };
  * Throws unless `party` may be put into `workspace` or named by a row written there (`placementOf`: a group a
  * workspace manages only at or below it). Answers whether the party is a workspace's Guests group.
  */
-export async function placeParty(
-	tx: Tx,
-	t: PlacementTables,
-	workspace: string,
-	party: Party,
-): Promise<{ readonly guests: boolean }> {
-	const placement = await placementOf(tx, t, workspace, party);
+export function placeParty(c: PlacementReads, workspace: string, party: Party): { readonly guests: boolean } {
+	const placement = placementOf(c, workspace, party);
 	if (placement.kind === "outside") throw outsideSubtree(party, workspace);
 	return { guests: placement.kind === "guests" };
 }
@@ -87,28 +83,34 @@ export function outsideSubtree(party: Party, workspace: string): Error {
 }
 
 /**
- * Throws unless the tick row `row` may be written (given or withheld): its party placed (`placeParty`), never a
- * Guests group; on a workspace's own line, a management tick never given to the Agents row, and an owner's Manage
- * ticks never withheld (one keyed read of the person).
+ * Why the tick row `row` (given or withheld) may not be written (`undefined`: it may): its party placed (a
+ * workspace-managed group only at or below its manager), never a Guests group; on a workspace's own line, a management
+ * tick never given to the Agents row, and an owner's Manage ticks never withheld (one keyed read of the person).
  */
-export async function checkTickRow(tx: Tx, t: PlacementTables, row: TickRowArgs): Promise<void> {
+export function tickRowRefusal(c: PlacementReads, row: TickRowArgs): Error | undefined {
 	const { workspace, thing, party, tick, gives } = row;
-	if ((await placeParty(tx, t, workspace, party)).guests) {
-		throw invalid("args", `things: ${workspace}'s Guests group gets the kinds' guest ticks, no rows of its own`, {
+	const placement = placementOf(c, workspace, party);
+	if (placement.kind === "outside") return outsideSubtree(party, workspace);
+	if (placement.kind === "guests") {
+		return invalid("args", `things: ${workspace}'s Guests group gets the kinds' guest ticks, no rows of its own`, {
 			message: messages.message("guestsNoCells"),
 		});
 	}
-	if (thing !== workspace) return;
+	if (thing !== workspace) return undefined;
 	if (gives && party.kind === "agents" && isManagementTick(tick)) {
-		throw invalid("args", `things: ${tick} goes to a person, a group or one session's agent, never the agents`, {
+		return invalid("args", `things: ${tick} goes to a person, a group or one session's agent, never the agents`, {
 			message: messages.message("managementToNamed"),
 		});
 	}
-	if (!gives && tick === "manageTicks" && party.kind === "person") {
-		if ((await tx.get(t.persons, { person: party.person }))?.owner === 1) {
-			throw invalid("args", `things: an owner's Manage ticks can't be withheld`, {
-				message: messages.message("ownerManageTicks"),
-			});
-		}
+	if (
+		!gives &&
+		tick === "manageTicks" &&
+		party.kind === "person" &&
+		c.persons.get({ person: party.person })?.owner === 1
+	) {
+		return invalid("args", `things: an owner's Manage ticks can't be withheld`, {
+			message: messages.message("ownerManageTicks"),
+		});
 	}
+	return undefined;
 }

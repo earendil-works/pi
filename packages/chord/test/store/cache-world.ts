@@ -1,8 +1,8 @@
 // The world of the cached-table tests (ERNDL-1354, ERNDL-1380): a links table with indexes of every form, a cache of it
 // (of rows, or of the owner's records through `map`) loaded in a store, commits that stage a transaction's writes with
 // the caches' refresh (and step checks) as `self.tx` stages them, the oracle (every cached read equals the SQL read of
-// the same key or entry), and the heap a cache takes per row. `cache.test.ts`, `cache-step.test.ts`,
-// `cache-index.test.ts` and `cache-check.test.ts` use it.
+// the same key or entry, and its rows the stored rows), and the heap a cache takes per row. `cache.test.ts`,
+// `cache-step.test.ts`, `cache-index.test.ts` and `cache-check.test.ts` use it.
 
 import { expect } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -206,11 +206,11 @@ async function storedRows(world: CacheWorld, sql: string, params: readonly Sqlit
 const ORDERED = ["sorted", "newest"];
 
 /**
- * The oracles: every key's cached row equals its stored row, the size the stored count, and every entry of every index
- * and ordered index (each value and prefix the stored rows have, and one no row has) equals its SQL read, in order for
- * an ordered one, each row of an entry under its own row key; and the cache, kept current commit by commit, equals a
- * fresh load of the same spec: every row, every index's entries with their form (a one-row map or a `Map`), keys and
- * count, every ordered array, the interned count.
+ * The oracles: every key's cached row equals its stored row, the size the stored count, `rows()` every stored row
+ * once (each the row `get` gives), and every entry of every index and ordered index (each value and prefix the stored
+ * rows have, and one no row has) equals its SQL read, in order for an ordered one, each row of an entry under its own
+ * row key; and the cache, kept current commit by commit, equals a fresh load of the same spec: every row, every
+ * index's entries with their form (a one-row map or a `Map`), keys and count, every ordered array, the interned count.
  */
 export async function expectExact(world: CacheWorld): Promise<void> {
 	const { cache } = world;
@@ -224,6 +224,10 @@ export async function expectExact(world: CacheWorld): Promise<void> {
 	);
 	expect(cache.size).toBe(all.length);
 	for (const row of all) expect(cache.get({ workspace: row.workspace, thing: row.thing })).toEqual(row);
+	// `rows()` gives every held row once, each the row `get` gives by its key.
+	const rows = [...cache.rows()];
+	expect(rows.sort(byKey)).toEqual(all);
+	for (const row of rows) expect(cache.get({ workspace: row.workspace, thing: row.thing })).toBe(row);
 	// One interned string per distinct key and index value the rows hold and per prefix entry, none for a row gone.
 	const values = new Set(all.flatMap((row) => [row.workspace, row.thing, ...prefixesOf(row.path as string)]));
 	expect(cache.interned).toBe(values.size);

@@ -1,19 +1,22 @@
-// The window as a person uses it, on the stand-in Pi (PiApp.cs drives it). The page loads through the channel and the
-// cover goes once it is ready; the values the page shows are those the app measured: the titlebar area from the leading
-// edge to the caption buttons less the gap, the top inset the bar's height, the caption buttons the `window-controls`
-// region. The page's top bar controls, the one at its trailing end too, stay clear of the caption buttons. Windows' hit
-// test answers caption on the empty bar, client on the page's controls and the content, and minimize, maximize (Snap
-// Layouts) and close on the caption buttons. A click on a page control reaches the page; a drag on the empty bar moves
-// the window, one from a control does not (the control got the press). The values and the caption follow a resize (also
-// of the height alone), maximized and back, minimized and back (the page answers none of these changes), and full
-// screen (F11, also with the page focused): the whole top edge the page's, no caption buttons, no caption; F11 again,
-// windowed as before. A frame inside the page gets no `window.piHost`, and what it posts changes nothing. A reloaded
-// document stays covered until it said ready with its own number (its own answers held back through DevTools: covered
-// with none, with the document before's number and with the first values', shown with its own). A covered page gets no
-// key (a hello in another version covers it), and gets the keyboard back once shown. After the page's process ended the
-// window signs in again (a new owner link, no reload) and shows a new document, its values numbered on (the web view
-// stays); after WebView2's browser process ended it makes a new web view, signs in again and shows a new document.
-using System.Globalization;
+// The window as a person uses it, on the stand-in Pi (PiApp.cs drives it; the page, the host bridge's shared stand-in,
+// is read through DevTools: StandIn.cs). The page loads through the channel and the cover goes once it is ready; the
+// values the page shows are those the app measured: the titlebar area from the leading edge to the caption buttons less
+// the gap, the top inset the bar's height, the caption buttons the `window-controls` region; the page's top bar stays
+// clear of the caption buttons. Windows' hit test (ERNDL-1474, section 6): while the page is shown, caption only at the
+// pixel the pointer rests on in the bar's drag region once the page answered it free, client on the page's control
+// (also with the pointer on it), on the bar away from the pointer and on the content, and minimize, maximize (Snap
+// Layouts) and close on the caption buttons; while the cover is up, the whole titlebar area is caption. A click on the
+// control reaches the page; a drag from the empty bar moves the window, one from the control does not (the control got
+// the press). The values and the caption follow a resize (also of the height alone), maximized and back, minimized and
+// back (no hello for any of these changes), and full screen (F11, also with the page focused): the whole top edge the
+// page's, no caption buttons, no caption also under the pointer; F11 again, windowed as before. A frame inside the page
+// gets none of the app's messages, and what it posts changes nothing. A reloaded document stays covered until it said
+// ready to its own hello (its own answers held back through DevTools: covered with none, with the document before's
+// number and with 0, shown with its own). A covered page gets no key (a hello in another version covers it), and gets
+// the keyboard back once shown after a new handshake. The window and its cover follow the page's appearance, the
+// preference not the scheme. After the page's process ended the window signs in again (a new owner link, no reload)
+// and shows a new document, its numbers going on (the web view stays); after WebView2's browser process ended it makes
+// a new web view, signs in again and shows a new document.
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
 using Pi.Core;
@@ -29,9 +32,13 @@ public sealed class WindowTests
 
 	PiApp? app;
 	IDisposable? textSize;
+	IDisposable? theme;
+	DevTools? devTools;
+	StandIn? page;
 
 	/// <summary>
-	/// The app at the default text size (100 %: DIPs are the page's CSS pixels), with DevTools, its page shown.
+	/// The app at the default text size (100 %: DIPs are the page's CSS pixels) and in light mode, with DevTools, its
+	/// page shown and watched.
 	/// </summary>
 	[TestInitialize]
 	public void Launch()
@@ -39,8 +46,11 @@ public sealed class WindowTests
 		textSize = Settings.TextScale(100);
 		try
 		{
+			theme = Settings.AppsTheme(false);
 			app = PiApp.LaunchWithDevTools();
 			app.WaitForPage();
+			devTools = app.DevTools();
+			page = StandIn.Watch(devTools);
 		}
 		catch
 		{
@@ -49,17 +59,21 @@ public sealed class WindowTests
 		}
 	}
 
-	/// <summary>The app closed and the person's text size back, whatever failed (Astra, review round 1).</summary>
+	/// <summary>The app closed and the person's settings back, whatever failed (Astra, review round 1).</summary>
 	[TestCleanup]
 	public void Close()
 	{
 		try
 		{
+			devTools?.Dispose();
 			app?.Dispose();
 		}
 		finally
 		{
+			devTools = null;
 			app = null;
+			theme?.Dispose();
+			theme = null;
 			textSize?.Dispose();
 			textSize = null;
 		}
@@ -68,232 +82,360 @@ public sealed class WindowTests
 	/// <summary>The launched app.</summary>
 	PiApp App => app!;
 
+	/// <summary>Its page.</summary>
+	StandIn Page => page!;
+
 	[TestMethod]
 	public void ThePageShowsTheSafeAreasTheAppMeasured()
 	{
 		double buttons = App.CaptionButtonsLeft(), width = App.ClientWidth;
-		var area = Numbers(App.Value("titlebar-area"));
-		Assert.AreEqual(0, area[0]);
-		Assert.AreEqual(0, area[1]);
-		Assert.AreEqual(buttons - SafeAreas.Gap, area[2], 1);
-		Assert.AreEqual(Bar, area[3]);
-		Assert.AreEqual("48 0 0 0", App.Value("insets"));
-		var region = App.Value("regions-shown").Split(' ');
+		var values = Page.Values()!;
+		Assert.AreEqual(0, values.TitlebarArea.X);
+		Assert.AreEqual(0, values.TitlebarArea.Y);
+		Assert.AreEqual(buttons - SafeAreas.Gap, values.TitlebarArea.Width, 1);
+		Assert.AreEqual(Bar, values.TitlebarArea.Height);
+		Assert.AreEqual(new Insets(Bar, 0, 0, 0), values.Insets);
+		// The regions, which the page does not show: as the app gave them in a new handshake.
+		Page.Handshake();
+		var region = Page.Regions().Single().Split(' ');
 		Assert.AreEqual("window-controls", region[0]);
 		var rect = region[1..].Select(Number).ToArray();
 		Assert.AreEqual(buttons, rect[0], 1);
 		Assert.AreEqual(width, rect[0] + rect[2], 1);
 		Assert.AreEqual(Bar, rect[3]);
-		StringAssert.Contains(App.Value("first"), "\"height\": 48", "the first values, before the page loaded");
 	}
 
 	[TestMethod]
-	public void ThePagesTopBarControlsStayClearOfTheCaptionButtons()
+	public void ThePagesTopBarStaysClearOfTheCaptionButtons()
 	{
 		double buttons = App.CaptionButtonsLeft();
-		var three = App.Element("tab-three");
-		Assert.IsTrue(
-			three.Right <= buttons - SafeAreas.Gap + 1,
-			$"the bar's trailing control {three} reaches the caption buttons at {buttons}");
-		Assert.IsTrue(
-			three.Right >= buttons - SafeAreas.Gap - 24, $"the bar's trailing control {three} is not at the bar's end");
-		foreach (var id in new[] { "tab-one", "tab-two", "tab-three" })
-			Assert.IsTrue(App.Element(id).Bottom <= Bar, $"{id} is in the bar's row");
+		var bar = Number(page!.DevTools.Evaluate("document.querySelector('.bar').getBoundingClientRect().right"));
+		Assert.AreEqual(buttons - SafeAreas.Gap, bar, 1, "the bar ends where the titlebar area does");
+		var control = App.Control();
+		Assert.IsTrue(control.Right <= buttons - SafeAreas.Gap, $"the control {control} reaches the caption buttons");
+		Assert.IsTrue(control.Bottom <= Bar, $"the control {control} is in the bar's row");
 	}
 
 	[TestMethod]
-	public void WindowsHitTestAnswersCaptionOnTheEmptyBarClientOnThePageAndTheCaptionButtonsTheirOwn()
+	public void WindowsHitTestAnswersCaptionOnlyWhereThePointerRestsOnTheDragRegion()
 	{
-		var two = App.Element("tab-two");
-		var three = App.Element("tab-three");
+		var (x, y) = EmptyBar();
 		double width = App.ClientWidth;
-		Assert.AreEqual("caption", App.HitTest(4, Bar / 2), "the bar's leading edge");
-		AssertControlsAreClient();
-		Assert.AreEqual("caption", App.HitTest((two.Right + three.X) / 2, Bar / 2), "the empty bar");
+		App.Hover(width / 2, Bar + 100);
+		Assert.AreEqual("client", App.HitTest(x, y), "the empty bar away from the pointer");
+		App.Hover(x, y);
+		PiApp.Until(() => "caption under the pointer", () => App.HitTest(x, y) == "caption");
+		Assert.AreEqual("client", App.HitTest(x + 4, y), "the empty bar beside the pointer");
+		Assert.AreEqual("client", App.HitTest(4, Bar / 2), "the bar's leading edge");
+		AssertControlIsClient();
 		Assert.AreEqual("client", App.HitTest(width / 2, Bar + 40), "the page below the bar");
 		CollectionAssert.AreEqual(new[] { "minimize", "maximize", "close" }, CaptionButtons(), "maximize: Snap Layouts");
+		// The pointer on the control: the page's.
+		var (cx, cy) = PiApp.Center(App.Control());
+		App.Hover(cx, cy);
+		PiApp.Until(() => "the empty bar client once the pointer left", () => App.HitTest(x, y) == "client");
+		App.AssertUncoveredFor(0.5, "the pointer on the control");
+		Assert.AreEqual("client", App.HitTest(cx, cy), "the control under the pointer");
 	}
 
 	[TestMethod]
-	public void AClickOnAPageControlReachesThePageAndTheEmptyBarDragsTheWindowButAControlDoesNot()
+	public void WhileTheCoverIsUpTheWholeTitlebarAreaIsCaption()
 	{
-		var one = App.Element("tab-one");
-		App.Click(one);
-		App.ValueUntil("clicks", value => value == "1, last tab-one");
-		var two = App.Element("tab-two");
-		var three = App.Element("tab-three");
+		var (x, y) = EmptyBar();
+		var (cx, cy) = PiApp.Center(App.Control());
+		App.Hover(App.ClientWidth / 2, Bar + 100);
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the empty bar caption", () => App.HitTest(x, y) == "caption");
+		Assert.AreEqual("caption", App.HitTest(cx, cy), "where the control is, under the cover");
+		Assert.AreEqual("client", App.HitTest(App.ClientWidth / 2, Bar + 40), "below the bar");
+		// A new handshake shows the page again: its control is its own again.
+		Page.Handshake();
+		App.WaitForPage();
+		AssertControlIsClient();
+	}
+
+	[TestMethod]
+	public void AClickOnTheControlReachesThePageAndTheEmptyBarDragsTheWindowButTheControlDoesNot()
+	{
+		App.Click(App.Control());
+		Page.ClicksUntil(1);
+		var (x, y) = EmptyBar();
 		var before = App.Bounds;
-		App.Drag((two.Right + three.X) / 2, Bar / 2, -40, 30);
+		App.Hover(x, y);
+		PiApp.Until(() => "caption under the pointer", () => App.HitTest(x, y) == "caption");
+		App.Drag(x, y, -40, 30);
 		PiApp.Until(() => "the window moved", () => App.Bounds.Location != before.Location);
 		Assert.AreEqual(before.Size, App.Bounds.Size);
 		var moved = App.Bounds;
-		var (x, y) = PiApp.Center(one);
-		App.Drag(x, y, 40, 30);
+		var (cx, cy) = PiApp.Center(App.Control());
+		App.Drag(cx, cy, 40, 30);
 		// The page got the press: the input arrived, and went to the page, not to the window's caption.
-		App.ValueUntil("presses", value => value == "2, last tab-one");
-		Assert.AreEqual(moved, App.Bounds, "a drag from a page control does not move the window");
+		PiApp.Until(() => $"the second press (last: {Page.Presses})", () => Page.Presses == 2);
+		Assert.AreEqual(moved, App.Bounds, "a drag from the control does not move the window");
 	}
 
 	[TestMethod]
 	public void TheValuesAndTheCaptionFollowAResizeAMaximizeAndAMinimize()
 	{
 		var before = App.Bounds;
-		// The answer that showed the page, numbered as its values: UI Automation may still read an earlier one, or none
-		// (Opus, Astra, Fable, review of the envelope).
-		string answered = App.ValueUntil("answers", value => value.EndsWith($", last {App.Value("sequence")}"));
+		long asked = Page.Handshake();
+		App.WaitForPage();
 		int narrower = before.Width - (int)(200 * App.Scale);
 		App.Resize(narrower, before.Height);
 		PiApp.Until(() => "the window narrower", () => App.Bounds.Width == narrower);
 		AssertValuesMatchTheWindow();
-		AssertControlsAreClient();
-		// Only the height: the caption's rectangles stay as they were, and so must Windows' answers.
+		AssertControlIsClient();
+		// Only the height: the values stay as they were, and so must Windows' answers.
 		int lower = before.Height - (int)(150 * App.Scale);
 		App.Resize(narrower, lower);
 		PiApp.Until(() => "the window lower", () => App.Bounds.Height == lower);
-		AssertControlsAreClient();
+		AssertControlIsClient();
 		App.Maximize();
 		PiApp.Until(() => "the window maximized", () => App.Maximized);
 		AssertValuesMatchTheWindow();
-		AssertControlsAreClient();
-		Assert.AreEqual("caption", App.HitTest(App.Element("tab-three").X - 20, Bar / 2), "the caption follows the area");
+		AssertControlIsClient();
+		AssertCaptionUnderThePointer();
 		App.Restore();
 		PiApp.Until(() => "the window restored", () => !App.Maximized && App.Bounds.Width == narrower);
 		AssertValuesMatchTheWindow();
-		AssertControlsAreClient();
+		AssertControlIsClient();
 		App.Minimize();
 		PiApp.Until(() => "the window minimized", () => App.Minimized);
 		App.Restore();
 		PiApp.Until(() => "the window back", () => !App.Minimized);
-		AssertControlsAreClient();
-		Assert.AreEqual("caption", App.HitTest(4, Bar / 2));
-		// The page answers a show only: no change was (Fable, review of show).
-		Assert.AreEqual(answered, App.Value("answers"));
+		AssertControlIsClient();
+		AssertCaptionUnderThePointer();
+		// A change of the values is sent as `values`, never as a hello the page would have to answer (Fable, review of
+		// show).
+		Assert.AreEqual(asked, Page.Asked);
+		Assert.IsNotNull(Page.Latest("values"), "the changes reached the page");
 	}
 
 	[TestMethod]
 	public void InFullScreenThePageHasTheWholeTopEdgeAndF11BringsTheWindowBack()
 	{
 		// The page has the keyboard: F11 still reaches the window.
-		App.Click(App.Element("tab-one"));
+		App.Click(App.Control());
 		App.Press(VirtualKeyShort.F11);
-		App.ValueUntil(
-			"titlebar-area", value => Numbers(value)[3] == 0 && Math.Abs(Numbers(value)[2] - App.ClientWidth) <= 1);
-		Assert.AreEqual("0 0 0 0", App.Value("insets"));
-		Assert.AreEqual("none", App.Value("regions-shown"));
-		Assert.AreEqual("client", App.HitTest(App.ClientWidth / 2, Bar / 2), "no caption in full screen");
+		Page.ValuesUntil(values =>
+			values.TitlebarArea.Height == 0 && Math.Abs(values.TitlebarArea.Width - App.ClientWidth) <= 1);
+		Assert.AreEqual(new Insets(0, 0, 0, 0), Page.Values()!.Insets);
+		CollectionAssert.AreEqual(Array.Empty<string>(), Page.Regions(), "no caption buttons");
+		var (x, y) = EmptyBar();
+		App.Hover(x, y);
+		App.AssertUncoveredFor(0.5, "the pointer rests on the bar");
+		Assert.AreEqual("client", App.HitTest(x, y), "no caption in full screen, also under the pointer");
+		Assert.AreEqual("client", App.HitTest(App.ClientWidth / 2, Bar / 2));
 		App.Press(VirtualKeyShort.F11);
-		App.ValueUntil("titlebar-area", value => Numbers(value)[3] == Bar);
+		Page.ValuesUntil(values => values.TitlebarArea.Height == Bar);
 		AssertValuesMatchTheWindow();
-		AssertControlsAreClient();
-		Assert.AreEqual("caption", App.HitTest(4, Bar / 2));
+		AssertControlIsClient();
+		AssertCaptionUnderThePointer();
 		CollectionAssert.AreEqual(new[] { "minimize", "maximize", "close" }, CaptionButtons());
 	}
 
 	[TestMethod]
-	public void AFrameInsideThePageGetsNoPiHostAndWhatItPostsChangesNothing()
+	public void AFrameInsideThePageGetsNoneOfTheAppsMessagesAndWhatItPostsChangesNothing()
 	{
-		Assert.AreEqual("none", App.Value("frame-pihost"));
-		// The frame posts hello in another version, no controls and ready with the highest number eight times; were they
-		// taken, the page's controls would be caption. WebView2 gives a frame on the page's origin the channel: a frame
-		// that posted nothing would test nothing (Opus, review round 1).
-		App.ValueUntil("frame-posts", value => value == "8");
-		AssertControlsAreClient();
+		// The frame, on the Pi's origin, posts a hello in another version, a ready with the highest number and a bye
+		// eight times over two seconds, and counts the app's messages it got; were the posts taken, the page would be
+		// covered. WebView2 gives a frame on the page's origin the channel: a frame that posted nothing would test
+		// nothing (Opus, review round 1); one not on the Pi's origin would test only the origin check (Opus, review of
+		// the migration, round 2).
+		Page.DevTools.Evaluate(Frame);
+		App.AssertUncoveredFor(2.5, "a frame's messages");
+		Assert.AreEqual("8", Page.DevTools.Evaluate("document.getElementById('test-frame').contentWindow.posts"));
+		// A change of the values reaches the page, never the frame.
+		var bounds = App.Bounds;
+		App.Resize(bounds.Width - (int)(100 * App.Scale), bounds.Height);
+		PiApp.Until(() => "the page's change", () => Page.Latest("values") is not null);
+		Assert.AreEqual("0", Page.DevTools.Evaluate("document.getElementById('test-frame').contentWindow.got"));
+		AssertControlIsClient();
 	}
 
 	[TestMethod]
-	public void AReloadedDocumentStaysCoveredUntilItSaidReadyWithItsOwnNumber()
+	public void AReloadedDocumentStaysCoveredUntilItSaidReadyToItsOwnHello()
 	{
-		long before = Whole(App.Value("sequence"));
-		using var devTools = App.DevTools();
+		long before = Page.Handshake();
+		App.WaitForPage();
 		// The new document's own answers are held back; the test answers for it (Astra, review round 1: a reload that
 		// never raised the cover passed).
-		devTools.OnEveryDocument(HoldBackReady);
-		devTools.Evaluate("setTimeout(() => location.reload(), 0)");
+		Page.DevTools.OnEveryDocument(HoldBackReady);
+		Page.DevTools.Evaluate("setTimeout(() => location.reload(), 0)");
+		// Asked by its own hello and the commit's, it answered the latest of them.
 		PiApp.Until(
-			() => "the new document's ready held back",
-			() => devTools.Evaluate("window.piTest?.held.length ?? 0") != "0");
-		PiApp.Until(
-			() => "the new document asked with a higher number",
-			() => Whole(devTools.Evaluate("window.piHost?.sequence ?? 0")) > before);
-		long current = Whole(devTools.Evaluate("window.piHost.sequence"));
+			() => "the new document's ready to its latest hello held back",
+			() => Page.Asked > before &&
+				Number(Page.DevTools.Evaluate("Math.max(0, ...(window.piTest?.held ?? []))")) >= Page.Asked);
+		long current = Page.Asked;
 		App.AssertCoveredFor(1, "no ready of the new document came");
-		PostReady(devTools, before);
+		Page.Post(Ready(before));
 		App.AssertCoveredFor(1, "a ready numbered as the document before's");
-		PostReady(devTools, 0);
-		App.AssertCoveredFor(1, "a ready numbered as the first values");
-		PostReady(devTools, current);
+		Page.Post(Ready(0));
+		App.AssertCoveredFor(1, "a ready numbered 0");
+		Page.Post(Ready(current));
 		App.WaitForPage();
-		AssertControlsAreClient();
+		AssertControlIsClient();
+	}
+
+	[TestMethod]
+	public void AReloadOnARouteOfThePagesOwnShowsThePageAgain()
+	{
+		// Astra, review of the migration, round 11: the stand-in's link moves to `/stand-in/next` without a load; a
+		// reload there found no file, and the window signed in again onto the owner link: the route was lost (measured).
+		// The stand-in serves its page there, as a Pi does.
+		App.WaitForPage();
+		Page.DevTools.Evaluate("document.querySelector('[data-stand-in-link]').click()");
+		PiApp.Until(
+			() => "the page's own route", () => Page.DevTools.Evaluate("location.pathname") == "\"/stand-in/next\"");
+		long before = Page.Asked;
+		Page.DevTools.Evaluate("setTimeout(() => location.reload(), 0)");
+		PiApp.Until(() => "the reloaded page asked", () => Page.Asked > before);
+		App.WaitForPage();
+		Assert.AreEqual("\"/stand-in/next\"", Page.DevTools.Evaluate("location.pathname"));
+		// Any name but the script's gets the page, also a drive-relative one: the stand-in chooses between its two files
+		// by a constant, and nothing of a request reaches a path (Astra, the fix review of round 11).
+		Assert.AreEqual("true", Page.DevTools.Evaluate(
+			"fetch('/C:win.ini').then((answer) => answer.text())" +
+			".then((text) => text.includes('<title>Pi stand-in</title>'))"));
 	}
 
 	[TestMethod]
 	public void ACoveredPageGetsNoKeyAndGetsTheKeyboardBackOnceShown()
 	{
-		App.Click(App.Element("tab-one"));
-		App.ValueUntil("clicks", value => value == "1, last tab-one");
-		using var devTools = App.DevTools();
-		// A hello in another version (an apply of the bridge plugin) covers the page; its focused button stays focused.
-		devTools.Evaluate(
-			$"window.chrome.webview.postMessage({{ kind: 'hello', version: {HostBridge.Version + 1} }})");
+		App.Click(App.Control());
+		Page.ClicksUntil(1);
+		// A hello in another version (an apply of the bridge plugin) covers the page; its focused control stays focused.
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
 		App.WaitForCover();
+		// The mechanism: the covered page has no keyboard (Opus, review round 4).
+		PiApp.Until(
+			() => "the covered page without the keyboard", () => Page.DevTools.Evaluate("document.hasFocus()") == "false");
+		// A person's keys: Space reaches no control, and Tab moves into none (Astra, review round 4: Tab was never
+		// pressed, so the web view's leaving the tab order was untested). A key's effect has no event to wait for: it
+		// gets a second, far more than any key took in these tests.
+		App.Press(VirtualKeyShort.TAB);
 		App.Press(VirtualKeyShort.SPACE);
 		Thread.Sleep(1000);
-		Assert.AreEqual("1, last tab-one", App.Value("clicks"), "a key reached the covered page (Astra, review round 1)");
-		PostReady(devTools, Whole(devTools.Evaluate("window.piHost.sequence")));
+		Assert.AreEqual("false", Page.DevTools.Evaluate("document.hasFocus()"), "Tab moved into the covered page");
+		Assert.AreEqual(1, Page.Clicks, "a key reached the covered page (Astra, review round 1)");
+		// A hello in the app's version: the app answers, the page's bridge says ready, and the page is shown.
+		Page.Handshake();
 		App.WaitForPage();
 		App.Press(VirtualKeyShort.SPACE);
-		App.ValueUntil("clicks", value => value == "2, last tab-one");
+		Page.ClicksUntil(2);
+	}
+
+	[TestMethod]
+	public void TheWindowAndItsCoverFollowThePagesAppearance()
+	{
+		// Covered (a hello in another version), the cover's colour is the window's: forced dark, forced light, and the
+		// system's (light here) again.
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		double x = App.ClientWidth * 0.75, y = Bar + 200;
+		foreach (var (preference, colour) in new[]
+		{
+			("dark", PageBackground.Dark), ("light", PageBackground.Light), ("dark", PageBackground.Dark),
+			("system", PageBackground.Light),
+		})
+		{
+			Page.Post($"{{ kind: 'appearance', version: {HostBridge.Version}, preference: '{preference}' }}");
+			PiApp.Until(
+				() => $"the cover {preference} (last: {App.ColorAt(x, y)})", () => Near(App.ColorAt(x, y), colour));
+		}
+		// The page's hello carries its preference too.
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version}, appearance: 'dark' }}");
+		App.WaitForPage();
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the cover dark", () => Near(App.ColorAt(x, y), PageBackground.Dark));
 	}
 
 	[TestMethod]
 	public void AfterThePagesProcessEndedTheWindowSignsInAgainAndShowsANewDocument()
 	{
-		App.Click(App.Element("tab-one"));
-		App.ValueUntil("clicks", value => value == "1, last tab-one");
-		long before = long.Parse(App.Value("sequence"), CultureInfo.InvariantCulture);
-		string signIn = App.Value("sign-in");
-		Kill("renderer");
-		App.ValueUntil("clicks", value => value == "none");
-		// A sign-in, with a new owner link, not a reload of the page there (Astra, review round 1).
-		App.ValueUntil("sign-in", value => value != signIn);
-		// The web view stays: its numbers go on, also across the sign-in.
-		App.ValueUntil("sequence", value => long.Parse(value, CultureInfo.InvariantCulture) > before);
+		long before = Page.Handshake();
 		App.WaitForPage();
-		AssertControlsAreClient();
+		string signIn = Page.SignIn;
+		Kill("renderer");
+		// A sign-in, with a new owner link, not a reload of the page there (Astra, review round 1).
+		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIn));
+		App.WaitForPage();
+		using var after = App.DevTools();
+		var again = StandIn.Watch(after);
+		// The web view stays: its numbers go on, also across the sign-in. Its new document took two (its hello's and
+		// its commit's), the handshake one more: started again at 1, they would have reached 3.
+		Assert.IsTrue(again.Handshake() >= before + 3, $"numbers started again: {again.Asked} after {before}");
+		App.WaitForPage();
+		AssertControlIsClient();
 	}
 
 	[TestMethod]
 	public void AfterWebView2sBrowserProcessEndedTheWindowMakesANewWebViewAndShowsANewDocument()
 	{
-		App.Click(App.Element("tab-one"));
-		App.ValueUntil("clicks", value => value == "1, last tab-one");
-		string signIn = App.Value("sign-in");
+		string signIn = Page.SignIn;
 		int browser = Kill("browser");
 		PiApp.Until(
 			() => "a new browser process",
 			() => App.WebViewProcesses().Any(process => process.Kind == "browser" && process.Id != browser));
-		App.ValueUntil("clicks", value => value == "none");
-		App.ValueUntil("sign-in", value => value != signIn);
+		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIn));
 		App.WaitForPage();
-		AssertControlsAreClient();
+		AssertControlIsClient();
+	}
+
+	/// <summary>
+	/// Whether a document of another sign-in than <paramref name="signIn"/> is there, through a DevTools session of its
+	/// own (the one before went with the process); not yet while the page has none.
+	/// </summary>
+	bool SignedInAgain(string signIn)
+	{
+		try
+		{
+			using var now = App.DevTools();
+			return now.Evaluate("new URLSearchParams(location.search).get('sign-in')") is var current &&
+				current != "null" && current != signIn;
+		}
+		catch (Exception error) when (error is AssertFailedException or System.Net.WebSockets.WebSocketException)
+		{
+			// The browser's DevTools, gone with it, or a page not there yet.
+			return false;
+		}
+	}
+
+	/// <summary>Within 3 of <paramref name="expected"/> in each channel, as the screen gives it back.</summary>
+	static bool Near(Rgb color, Rgb expected) =>
+		Math.Abs(color.R - expected.R) <= 3 && Math.Abs(color.G - expected.G) <= 3 && Math.Abs(color.B - expected.B) <= 3;
+
+	/// <summary>A point of the page's top bar where it has no control: in its drag region, near its end.</summary>
+	(double X, double Y) EmptyBar()
+	{
+		var area = Page.Values()!.TitlebarArea;
+		return (area.X + area.Width * 0.75, Bar / 2);
 	}
 
 	/// <summary>
 	/// Waits until the page's values match the window: the titlebar area up to the caption buttons, the viewport.
 	/// </summary>
 	void AssertValuesMatchTheWindow() =>
-		App.ValueUntil("titlebar-area", value =>
-			Math.Abs(Numbers(value)[2] - (App.CaptionButtonsLeft() - SafeAreas.Gap)) <= 1 &&
-			Math.Abs(Number(App.Value("viewport").Split(' ')[0]) - App.ClientWidth) <= 1);
+		Page.ValuesUntil(values =>
+			Math.Abs(values.TitlebarArea.Width - (App.CaptionButtonsLeft() - SafeAreas.Gap)) <= 1 &&
+			Math.Abs(Page.ViewportWidth - App.ClientWidth) <= 1);
 
-	/// <summary>Windows answers client on each of the page's top bar controls (once the page reported them).</summary>
-	void AssertControlsAreClient([CallerLineNumber] int line = 0)
+	/// <summary>Windows answers client on the page's control.</summary>
+	void AssertControlIsClient([CallerLineNumber] int line = 0) =>
+		PiApp.Until(
+			() => $"the control is client (line {line}: Windows answers {App.HitTest(App.Control())} " +
+				$"at {App.Control()}, the page shows {Page.Values()}, the window {App.ClientWidth} wide)",
+			() => App.HitTest(App.Control()) == "client");
+
+	/// <summary>With the pointer resting on the empty bar, Windows answers caption there.</summary>
+	void AssertCaptionUnderThePointer([CallerLineNumber] int line = 0)
 	{
-		foreach (var id in new[] { "tab-one", "tab-two", "tab-three" })
-			PiApp.Until(
-				() => $"{id} is client (line {line}: Windows answers {App.HitTest(App.Element(id))} " +
-					$"at {App.Element(id)}, the page shows {App.Value("titlebar-area")}, the window {App.ClientWidth} wide)",
-				() => App.HitTest(App.Element(id)) == "client");
+		var (x, y) = EmptyBar();
+		App.Hover(x, y);
+		PiApp.Until(() => $"caption under the pointer (line {line})", () => App.HitTest(x, y) == "caption");
 	}
 
 	/// <summary>What Windows' hit test answers in the middle of each third of the caption buttons.</summary>
@@ -315,15 +457,45 @@ public sealed class WindowTests
 	}
 
 	/// <summary>
+	/// A frame on the page's origin (the stand-in's own page, at an address of the Pi: its messages would come from the
+	/// Pi's origin, were WebView2 to give a frame's to the app), through which the parent posts what would cover the
+	/// page or uncover one that is not ready, eight times over two seconds, and counts the app's messages the frame got
+	/// (`posts`, `got`; -1 posts: no channel there). Done once the frame loaded.
+	/// </summary>
+	const string Frame = """
+		(async () => {
+			const frame = document.createElement("iframe");
+			frame.id = "test-frame";
+			frame.src = "stand-in.html?frame";
+			const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+			document.body.append(frame);
+			await loaded;
+			const inner = frame.contentWindow;
+			inner.got = 0;
+			inner.addEventListener("pi-host", () => inner.got++);
+			const channel = inner.chrome?.webview;
+			inner.posts = channel === undefined ? -1 : 0;
+			const post = () => {
+				channel.postMessage({ kind: "hello", version: 2 });
+				channel.postMessage({ kind: "ready", version: 1, sequence: Number.MAX_SAFE_INTEGER });
+				channel.postMessage({ kind: "bye", version: 1 });
+				if (++inner.posts < 8) setTimeout(post, 250);
+			};
+			if (channel !== undefined) post();
+		})()
+		""";
+
+	/// <summary>
 	/// Held back at the start of every document: the page's own <c>ready</c>, its number kept in
-	/// <c>window.piTest.held</c>, and the bridge's post at <c>window.piTest.post</c> for the test to answer with.
+	/// <c>window.piTest.held</c>, and the bridge's post at <c>window.piTest.post</c> for the test to answer with (the
+	/// recorder, StandIn.cs, put in place before it, made <c>window.piTest</c>).
 	/// </summary>
 	const string HoldBackReady = """
 		(() => {
 			const webview = window.chrome?.webview;
 			if (window !== window.top || webview === undefined) return;
 			const post = webview.postMessage.bind(webview);
-			window.piTest = { held: [], post };
+			Object.assign(window.piTest, { held: [], post });
 			webview.postMessage = (message) => {
 				if (message?.kind === "ready") window.piTest.held.push(message.sequence);
 				else post(message);
@@ -331,14 +503,8 @@ public sealed class WindowTests
 		})();
 		""";
 
-	/// <summary>Posts <c>ready</c> numbered <paramref name="sequence"/> as the page would, through DevTools.</summary>
-	static void PostReady(DevTools devTools, long sequence) => devTools.Evaluate(
-		$"(window.piTest?.post ?? window.chrome.webview.postMessage.bind(window.chrome.webview))" +
-			$"({{ kind: 'ready', version: {HostBridge.Version}, sequence: {sequence} }})");
+	/// <summary>A <c>ready</c> numbered <paramref name="sequence"/>, as the page would post it.</summary>
+	static string Ready(long sequence) => $"{{ kind: 'ready', version: {HostBridge.Version}, sequence: {sequence} }}";
 
-	static double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
-
-	static long Whole(string text) => long.Parse(text, CultureInfo.InvariantCulture);
-
-	static double[] Numbers(string text) => [.. text.Split(' ').Select(Number)];
+	static double Number(string text) => double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
 }

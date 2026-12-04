@@ -26,6 +26,7 @@ import {
 	ModelProviderKind,
 	PROVIDER,
 	partFacet,
+	SENDER,
 	SETTINGS,
 } from "./world.ts";
 
@@ -163,7 +164,7 @@ async function mainOnly(given: "a kind's part" | "an always-installed extension"
 		}),
 		fauxAssistantMessage([fauxText("ok")]),
 	]);
-	const id = await harness.submit(undefined, { text: "go", requestId: "r-main" }, context);
+	const id = await harness.submit(undefined, { text: "go", requestId: "r-main", author: SENDER }, context);
 	assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
 	const results = async (conversation: ConversationId) =>
 		(await (await harness.durable.conversation(conversation, context))!.context(context)).messages.flatMap(

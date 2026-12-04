@@ -11,8 +11,8 @@ const SLOT = `document.querySelector("[data-slot='tabs']")`;
 
 describe("the top bar's slot", { skip: BROWSER_SKIP }, () => {
 	it("renders nothing on a wide viewport", async () => {
-		await chromePage("anna", async (page, { A }) => {
-			await page.open(`/w/${A}?view=test-app.tabs`);
+		await chromePage("anna", async (page, { pi, A }) => {
+			await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
 			await page.browser.wait(`document.querySelector("[data-tabs]") !== null`);
 			assert.equal(await page.browser.evaluate(`${SLOT} === null`), true);
 		});
@@ -21,8 +21,8 @@ describe("the top bar's slot", { skip: BROWSER_SKIP }, () => {
 	it("renders into the open View sheet on a phone, and goes with it", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A }) => {
-				await page.open(`/w/${A}?view=test-app.tabs`);
+			async (page, { pi, A }) => {
+				await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
 				await page.browser.wait(`document.querySelector("[data-tabs]") !== null`);
 				assert.equal(await page.browser.evaluate(`${SLOT} === null`), true);
 				await page.browser.click("[data-view-button]");
@@ -38,8 +38,8 @@ describe("the top bar's slot", { skip: BROWSER_SKIP }, () => {
 	it("holds only the top view's controls, not a hosted view's own", async () => {
 		await chromePage(
 			"anna",
-			async (page, { A, C }) => {
-				await page.open(`/w/${A}/${C}~test-app.tabs?view=test-app.tabs`);
+			async (page, { pi, A, C }) => {
+				await page.open(`/w/${pi}/${A}/-/${C}~test-app.tabs?view=test-app.tabs`);
 				await page.browser.wait(`document.querySelectorAll("[data-tabs]").length === 2`);
 				await page.browser.click("[data-view-button]");
 				await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-slot-tab]") !== null`);

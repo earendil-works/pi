@@ -3,11 +3,20 @@
 // as the providers plugin reads it (its host and catalog base: the base's, stubbed). The owner is the things store's
 // (`ownerOf`).
 
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Context, defineFacet, type Host, type P3Principal, type PluginFacet } from "@earendil-works/p3/v1";
+import {
+	type ChordStore,
+	type Context,
+	defineFacet,
+	type Host,
+	type P3Principal,
+	type PluginFacet,
+} from "@earendil-works/p3/v1";
 import { ServerRuntime, WorkerRunners } from "@earendil-works/p3/v1/server";
 import fauxServer from "../../../test/plugins/faux-login/server.ts";
+import secretsServer from "../../secrets/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { type World, world } from "../../things/test/world.ts";
 import providersServer from "../server.ts";
@@ -16,12 +25,18 @@ import providersServer from "../server.ts";
 export const PROVIDERS = "@earendil-works/p3-providers";
 
 /**
- * The faux login, the providers plugin and the server's runtime with the host `host` gives once the test made it, and
- * `catalogBaseUrl` (none: no catalog request leaves).
+ * The faux login, Secrets, the providers plugin and the server's runtime with the host, store and data directory the
+ * test gives once it made them, and `catalogBaseUrl` (none: no catalog request leaves).
  */
-export function providerFacets(host: () => Host<P3Principal>, catalogBaseUrl?: string): PluginFacet<P3Principal>[] {
+export function providerFacets(
+	host: () => Host<P3Principal>,
+	store: () => ChordStore,
+	dataDir: () => string,
+	catalogBaseUrl?: string,
+): PluginFacet<P3Principal>[] {
 	return [
 		{ name: "p3-test-faux-login", facet: fauxServer },
+		{ name: "@earendil-works/p3-secrets", facet: secretsServer },
 		{ name: PROVIDERS, facet: providersServer },
 		{
 			name: "p3.server",
@@ -36,8 +51,13 @@ export function providerFacets(host: () => Host<P3Principal>, catalogBaseUrl?: s
 							get host() {
 								return host();
 							},
+							get store() {
+								return store();
+							},
 							catalogBaseUrl,
-							dataDir: tmpdir(),
+							get dataDir() {
+								return dataDir();
+							},
 							workRoot: join(tmpdir(), "p3-providers-test-work"),
 							machine: { user: "test", hostname: "test" },
 						}) as unknown as ServerRuntime,
@@ -56,10 +76,30 @@ export async function providersWorld(
 	more: readonly PluginFacet<P3Principal>[] = [],
 	catalogBaseUrl?: string,
 ): Promise<World> {
+	const runtimeRoot = await mkdtemp(join(tmpdir(), "p3-providers-"));
 	let made: World | undefined;
-	// The runtime's host is read only once a request runs, after `world` answered.
-	made = await world(context, [...providerFacets(() => made!.host, catalogBaseUrl), ...more]);
-	return made;
+	try {
+		// The runtime's host and store are read only once a request runs, after `world` answered.
+		made = await world(context, [
+			...providerFacets(
+				() => made!.host,
+				() => made!.store,
+				() => join(runtimeRoot, "data"),
+				catalogBaseUrl,
+			),
+			...more,
+		]);
+	} catch (error) {
+		await rm(runtimeRoot, { recursive: true, force: true });
+		throw error;
+	}
+	return {
+		...made,
+		close: async (ctx) => {
+			await made.close(ctx);
+			await rm(runtimeRoot, { recursive: true, force: true });
+		},
+	};
 }
 
 /** The owner of `at`'s things store (the first start's person: who may sign in), as a principal. */

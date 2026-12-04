@@ -333,8 +333,8 @@ function loadSkillFromFile(
 
 	return {
 		skill: {
-			name,
-			description,
+			name: copyString(name),
+			description: copyString(description),
 			filePath,
 			baseDir: skillDir,
 			sourceInfo: createSkillSourceInfo(filePath, skillDir, source),
@@ -342,6 +342,12 @@ function loadSkillFromFile(
 		},
 		diagnostics,
 	};
+}
+
+// V8 keeps long substrings as slices of their parent, so a parsed name or description would keep the
+// whole SKILL.md alive for as long as the skill lives (#12649). Slicing a concatenation forces a flat copy.
+function copyString(value: string): string {
+	return ` ${value}`.slice(1);
 }
 
 /**

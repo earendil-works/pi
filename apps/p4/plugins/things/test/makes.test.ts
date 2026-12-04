@@ -20,9 +20,11 @@ import {
 	makeTick,
 	makeTickTarget,
 	mayMake,
+	ownerMakesOf,
 	sameCatalog,
 	sameMakes,
 } from "../makes.ts";
+import type { Counted } from "../rules.ts";
 import { Pi, Plain, type WorkspaceKindInfo } from "../workspace.ts";
 import { Board, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 
@@ -62,9 +64,17 @@ function rows(given: Record<string, string[]>, withheld: Record<string, string[]
 	return { given: of(given), withheld: of(withheld) };
 }
 
+/** Whom a person, an agent or nobody named counts as: these parties, their named one. */
+const counted = (parties: string[], named?: string): Counted => ({
+	parties,
+	named,
+	guests: false,
+	agent: named?.startsWith("agent/") === true,
+});
+
 /** What a person counted as Everyone and themselves may make in a plain workspace with these rows. */
 const asPerson = (r: MakeRows, here = Plain.name) =>
-	makesOf(r, ["person/ada", "everyone"], "person/ada", "person", here, CATALOG);
+	makesOf(r, counted(["person/ada", "everyone"], "person/ada"), "person", here, CATALOG, []);
 
 describe("Make ticks' names", () => {
 	it("are reserved and built by the helpers: every kind, a kind, a workspace kind, an interface", () => {
@@ -115,7 +125,8 @@ describe("what a caller may make", () => {
 	});
 
 	it("is capped by each kind's makers, and for an agent by the kinds that give agents a tick", () => {
-		const agent = (r: MakeRows) => makesOf(r, ["agent/s", "agents"], "agent/s", "agent", Plain.name, CATALOG);
+		const agent = (r: MakeRows) =>
+			makesOf(r, counted(["agent/s", "agents"], "agent/s"), "agent", Plain.name, CATALOG, []);
 		// The login and `test.ssh` are people's; the tools only their plugin's.
 		assert.deepEqual(agent(rows({ agents: [MAKE_ANY] })), [Board.name, Device.name, TestLeaf.name, TestSession.name]);
 		// A kind with no tick for agents (decision 168): a person's offer has it, an agent's never.
@@ -126,8 +137,8 @@ describe("what a caller may make", () => {
 		});
 		const catalog = catalogOf(new Map([...KINDS, [Notebook.name, item(Notebook.info)]]), workspaceKinds(), new Map());
 		const r = rows({ agents: [makeTick(Notebook)], everyone: [makeTick(Notebook)] });
-		assert.deepEqual(makesOf(r, ["agent/s", "agents"], "agent/s", "agent", Plain.name, catalog), []);
-		assert.deepEqual(makesOf(r, ["everyone"], undefined, "person", Plain.name, catalog), [Notebook.name]);
+		assert.deepEqual(makesOf(r, counted(["agent/s", "agents"], "agent/s"), "agent", Plain.name, catalog, []), []);
+		assert.deepEqual(makesOf(r, counted(["everyone"]), "person", Plain.name, catalog, []), [Notebook.name]);
 		// An interface's tick caps each kind of it by its own makers: an agent gets the device, never the ssh host.
 		assert.deepEqual(agent(rows({ agents: [makeTick(Machine)] })), [Device.name]);
 	});
@@ -137,8 +148,8 @@ describe("what a caller may make", () => {
 		assert.ok(!mayMake(asPerson(all, TestLeaf.name), Plain));
 		assert.ok(mayMake(asPerson(all, TestLeaf.name), Board));
 		const withArea = catalogOf(KINDS, workspaceKinds(TestArea), new Map());
-		const inPlain = makesOf(all, ["everyone"], undefined, "person", Plain.name, withArea);
-		const inPi = makesOf(all, ["everyone"], undefined, "person", Pi.name, withArea);
+		const inPlain = makesOf(all, counted(["everyone"]), "person", Plain.name, withArea, []);
+		const inPi = makesOf(all, counted(["everyone"]), "person", Pi.name, withArea, []);
 		assert.ok(mayMake(inPlain, TestArea) && !mayMake(inPi, TestArea));
 		// Not registered: never offered, whatever the ticks name.
 		assert.ok(!mayMake(asPerson(rows({ everyone: [makeTick(TestArea)] })), TestArea));
@@ -155,6 +166,64 @@ describe("what a caller may make", () => {
 		const owner = CATALOG.ownerMakes(Plain.name);
 		assert.equal(CATALOG.ownerMakes(Plain.name), owner);
 		assert.deepEqual(owner, asPerson(rows({ everyone: [MAKE_ANY] })));
+	});
+});
+
+describe("the meaning rules in what a caller may make (ERNDL-1247)", () => {
+	it("a ✕ on the Agents row vetoes a Make tick for every agent route, a named agent's row too", () => {
+		const r = rows(
+			{ "agent/s": [makeTick(Board)], agents: [MAKE_ANY], "person/ada": [makeTick(Board)] },
+			{ agents: [makeTick(Board)] },
+		);
+		const made = makesOf(r, counted(["agent/s", "agents"], "agent/s"), "agent", Plain.name, CATALOG, []);
+		assert.ok(!mayMake(made, Board));
+		assert.ok(mayMake(made, TestLeaf));
+		// A person is untouched by it.
+		const ada = makesOf(r, counted(["person/ada", "everyone"], "person/ada"), "person", Plain.name, CATALOG, []);
+		assert.ok(mayMake(ada, Board));
+	});
+
+	it("an owner's withheld Make rows take those kinds from an owner's makes", () => {
+		assert.ok(mayMake(ownerMakesOf(CATALOG, Plain.name, undefined), Board));
+		const made = ownerMakesOf(CATALOG, Plain.name, new Set([makeTick(Board)]));
+		assert.ok(!mayMake(made, Board) && mayMake(made, Login));
+	});
+
+	it("a Guests group's Make follows what Everyone may make, kind by kind: a wildcard, an interface, exceptions", () => {
+		const guest: Counted = { parties: ["group/guests"], named: "person/bo", guests: true, agent: false };
+		const made = (r: MakeRows, guests: string[]) => makesOf(r, guest, "person", Plain.name, CATALOG, guests);
+		const any = rows({ everyone: [MAKE_ANY] });
+		assert.ok(mayMake(asPerson(any), Board));
+		assert.deepEqual(made(any, [makeTick(Board)]), [Board.name]);
+		// An interface default, Everyone's wildcard: every kind of it Everyone may make.
+		assert.deepEqual(made(any, [makeTick(Machine)]), [Device.name, Ssh.name].sort());
+		// Everyone may make everything but the board: the guests' board default gives nothing.
+		const butBoard = rows({ everyone: [MAKE_ANY] }, { everyone: [makeTick(Board)] });
+		assert.deepEqual(made(butBoard, [makeTick(Board)]), []);
+		// The guests' route is never more than Everyone's.
+		for (const r of [any, butBoard, rows({ everyone: [makeTick(Login)] })]) {
+			const everyone = makesOf(
+				r,
+				{ ...guest, parties: ["everyone"], guests: false },
+				"person",
+				Plain.name,
+				CATALOG,
+				[],
+			);
+			for (const kind of made(r, [MAKE_ANY])) assert.ok(everyone.includes(kind), kind);
+		}
+	});
+
+	it("a Guests group makes what its workspace kind's guests defaults name where Everyone may", () => {
+		const guest: Counted = { parties: ["group/guests"], named: "person/bo", guests: true, agent: false };
+		const everyone = rows({ everyone: [MAKE_ANY, makeTick(Board)] });
+		assert.ok(mayMake(makesOf(everyone, guest, "person", Plain.name, CATALOG, [makeTick(Board)]), Board));
+		// Everyone may not make a board here: neither may the guests, whatever their defaults name.
+		const none = rows({ everyone: [makeTick(Login)] });
+		assert.ok(!mayMake(makesOf(none, guest, "person", Plain.name, CATALOG, [makeTick(Board)]), Board));
+		// Not counted through a Guests group: the defaults give nothing.
+		const notGuest: Counted = { ...guest, guests: false };
+		assert.ok(!mayMake(makesOf(everyone, notGuest, "person", Plain.name, CATALOG, [makeTick(Board)]), Board));
 	});
 });
 

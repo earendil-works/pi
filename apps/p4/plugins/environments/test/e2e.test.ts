@@ -1,0 +1,154 @@
+// The machine part in the real harness (`harnessWorld`: a worker's host with the things and harness plugins' worker
+// facets, a fixture holding, a faux model): a session holding This device with Work, its main conversation working in a
+// folder there, runs `bash` there and gets its output, and the prompt says where tools run; Work withheld (This device
+// has no other agents' tick, so the holding drops it: no tick, not held), the next `bash` has no environment (an error
+// result) and the prompt says no machine is available; the environments plugin reloaded while the session holds This device, the next `bash` still runs there.
+// The holding's held things are the fixture's (ERNDL-1250 brings the holding of real references).
+
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, defineThing, MachineV1, obj, ThisDevice } from "@earendil-works/p4/v1";
+import {
+	createCodingTools,
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	type HeldThing,
+	interfaceSlot,
+	type OpenHarness,
+	ROOT_CONVERSATION_ID,
+	type SubmissionId,
+} from "@earendil-works/p4/v1/worker";
+import {
+	FAUX,
+	type HarnessWorld,
+	harnessWorld,
+	holdingOf,
+	ModelProviderKind,
+	PROVIDER,
+	partFacet,
+	SENDER,
+	SETTINGS,
+} from "../../harness/test/world.ts";
+import environmentsWorker from "../worker.ts";
+
+/** This device's thing in the fixture. */
+const DEVICE = "this-device-1";
+
+/** A kind giving the coding tools' `bash`, direct, to whoever holds it (the coding tools kind comes with its item). */
+const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });
+
+/** This device as the holding gives it, held with Work. */
+const DEVICE_HELD = {
+	thing: DEVICE,
+	workspace: "w1",
+	depth: 1,
+	kind: ThisDevice.name,
+	implements: MachineV1.name,
+	// The fixture's reference: live with Work (the part checks both at the call), named.
+	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
+	granted: new Set(["work"]),
+} as unknown as HeldThing;
+
+/** The machine part's slot: where the sessions plugin's holding lists the machines for this plugin's part. */
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "@earendil-works/p4-environments");
+
+/** A holding of the fixture's model provider, the tools, and This device while `held` (also at the machine part's slot). */
+const holding = (held: boolean) =>
+	holdingOf({
+		[ModelProviderKind.name]: [PROVIDER],
+		[Tools.name]: [],
+		[ThisDevice.name]: held ? [DEVICE_HELD] : [],
+		[MACHINES_SLOT]: held ? [DEVICE_HELD] : [],
+	});
+
+let world: HarnessWorld | undefined;
+let folder: string | undefined;
+
+afterEach(async () => {
+	await world?.close(context);
+	world = undefined;
+	if (folder !== undefined) await rm(folder, { recursive: true, force: true });
+	folder = undefined;
+});
+
+/** The settled status of submission `id`. */
+async function settled(harness: OpenHarness, id: SubmissionId) {
+	return (await (await harness.durable.submission(id, context))!.wait(context)).status;
+}
+
+/** Submits one turn whose model calls `bash` with `command`, then answers: its tool result, and the system text the
+ * model saw at the turn's first request (the machine section in effect, as the system messages replay it). */
+async function bashTurn(harness: OpenHarness, command: string, requestId: string) {
+	let system = "";
+	FAUX.setResponses([
+		(context) => {
+			// The sections in effect: each system message replaces sections by name, `null` removes one.
+			const shown = new Map<string, string>();
+			for (const message of context.messages) {
+				if (message.role !== "system") continue;
+				for (const [key, value] of Object.entries(message.sections ?? {})) {
+					if (value === null) shown.delete(key);
+					else shown.set(key, value);
+				}
+			}
+			system = shown.get("machine") ?? "";
+			return fauxAssistantMessage([fauxToolCall("bash", { command })], { stopReason: "toolUse" });
+		},
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	const id = await harness.submit(undefined, { text: "run", requestId, author: SENDER }, context);
+	assert.equal(await settled(harness, id), "done");
+	const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
+	assert.ok(result?.role === "toolResult");
+	const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+	return { result, text, system };
+}
+
+describe("the machine part in the harness", () => {
+	it("runs bash in the conversation's folder on This device held with Work, and stops when Work is withheld", async () => {
+		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-env-e2e-")));
+		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
+		world = await harnessWorld(context, {
+			holding: holding(true),
+			settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+			facets: [
+				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
+			],
+		});
+		const harness = await world.harness(context);
+		const ran = await bashTurn(harness, "pwd", "r-pwd");
+		assert.ok(!ran.result.isError, ran.text);
+		assert.ok(ran.text.includes(folder), ran.text);
+		assert.ok(ran.system.includes(`Tools run on This device, in ${folder}.`), ran.system);
+		world.hold(holding(false));
+		const refused = await bashTurn(harness, "pwd", "r-withheld");
+		assert.ok(refused.result.isError, refused.text);
+		assert.ok(refused.system.includes("No machine is available here: commands cannot run."), refused.system);
+		assert.deepEqual(world.errors, []);
+	});
+
+	it("keeps working across a reload of the environments plugin while the session holds This device", async () => {
+		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-env-e2e-")));
+		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
+		world = await harnessWorld(context, {
+			holding: holding(true),
+			settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+			facets: [
+				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
+			],
+		});
+		const harness = await world.harness(context);
+		assert.ok((await bashTurn(harness, "pwd", "r-before")).text.includes(folder));
+		await world.reload("@earendil-works/p4-environments", context);
+		const after = await bashTurn(harness, "pwd", "r-after");
+		assert.ok(!after.result.isError && after.text.includes(folder), after.text);
+		assert.deepEqual(world.errors, []);
+	});
+});

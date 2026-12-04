@@ -8,10 +8,30 @@
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
-import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
+import {
+	bool,
+	type JsonValue,
+	lit,
+	map,
+	nul,
+	num,
+	obj,
+	oneOf,
+	type Schema,
+	type Static,
+	str,
+	union,
+	unknown,
+} from "@earendil-works/p4/v1";
 
 /** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
 export const WORKSPACE_KIND = "things.workspace";
+
+/**
+ * A view's or an app's id's characters, as a pattern (they appear in addresses: `?view=`, `?app=`, a Super Admin tab's
+ * `~v.<view>`): the one rule the page's `VIEW_ID` and `DefaultApp.setApp` check.
+ */
+export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
 
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
 export const RESERVED = "@";
@@ -53,6 +73,14 @@ export const Source = union([
 
 /** Who wrote something (see `Source`). */
 export type Source = Static<typeof Source>;
+
+/**
+ * Whether a membership row of `source` is one `Group.removeMember` takes: every source's but a provider's and a share's
+ * (theirs to rewrite). The store's write and the group page's Remove ask the same.
+ */
+export function takenByRemoveMember(source: Source): boolean {
+	return source.kind !== "provider" && source.kind !== "thing";
+}
 
 /**
  * Whom a grant names: everyone here (every person who counts as here; never an agent), the agents (of every session
@@ -104,19 +132,6 @@ export const Caller = union([
 export type Caller = Static<typeof Caller>;
 
 /**
- * Where something comes from, as the caller may see it (the hidden-names rule, decision 96): here, a workspace above
- * they are present in (with its name), or above, unnamed.
- */
-export const Origin = union([
-	obj({ kind: lit("here") }),
-	obj({ kind: lit("above"), workspace: str(), name: str() }),
-	obj({ kind: lit("aboveUnnamed") }),
-]);
-
-/** Where something comes from (see `Origin`). */
-export type Origin = Static<typeof Origin>;
-
-/**
  * The caller key of `caller` (`person:<id>`, `worker:<session>`, `server`): what `callerKey` of `/v1/server` makes of
  * its principal, and what `Gives` and `Things.answerOf` take.
  */
@@ -136,6 +151,34 @@ export const ThingAdmission = obj({ caller: Caller, name: str() });
 
 /** The params of every thing's object: the workspace it is held in, and the thing. */
 export const THING_PARAMS = { workspace: str(), thing: str() };
+
+/** The party keys of everyone present and of the agents (what `partyKey` writes for them). */
+export const EVERYONE = "everyone";
+export const AGENTS = "agents";
+
+/**
+ * What a row asks of its viewers (its `attention`, target §14): nothing, it is working, it waits for someone, it
+ * failed.
+ */
+export const ATTENTION = ["none", "working", "needs-you", "failed"] as const;
+
+/** What a row asks of its viewers (see `ATTENTION`). */
+export type Attention = (typeof ATTENTION)[number];
+
+/**
+ * A row's summary as a list shows it: the stored summary in its kind's summary in use (checked at its write), or none
+ * (`null`: the kind declares none, or the row has not reported one yet).
+ */
+export const RowSummary = union([map(unknown() as Schema<JsonValue>), nul()]);
+
+/** A row's summary as a list shows it (see `RowSummary`). */
+export type RowSummary = Static<typeof RowSummary>;
+
+/** The marks a reader has on a row, by mark: each mark's value (a flag, a number or a text). */
+export const RowMarks = map(union([bool(), num(), str()]));
+
+/** The marks a reader has on a row (see `RowMarks`). */
+export type RowMarks = Static<typeof RowMarks>;
 
 /** The key of `party`: what the tables store and every map in memory is keyed by. The only writer of such a text. */
 export function partyKey(party: Party): string {
@@ -188,9 +231,17 @@ export function sourceKey(source: Source): string {
 	}
 }
 
+/** The beginning of a thing's item key. */
+const THING_ITEM = "thing/";
+
 /** The key of `item`: a thing's `thing/<id>`, a party's its party key (no party key starts with `thing/`). */
 export function itemKey(item: Item): string {
-	return item.kind === "thing" ? `thing/${item.thing}` : partyKey(item.party);
+	return item.kind === "thing" ? `${THING_ITEM}${item.thing}` : partyKey(item.party);
+}
+
+/** Whether item key `key` (`itemKey`) names a party, not a thing. */
+export function namesParty(key: string): boolean {
+	return !key.startsWith(THING_ITEM);
 }
 
 /** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */
@@ -202,5 +253,22 @@ export function managedByKey(by: ManagedBy): string {
 			return `workspace/${by.workspace}`;
 		default:
 			return sourceKey(by);
+	}
+}
+
+/** The manager whose key (`managedByKey`) is `key`: its inverse, for what a join reads by key (a person's groups). */
+export function managedByOf(key: string): ManagedBy {
+	if (key === "people") return { kind: "people" };
+	const at = key.indexOf("/");
+	const id = key.slice(at + 1);
+	switch (key.slice(0, at)) {
+		case "workspace":
+			return { kind: "workspace", workspace: id };
+		case "thing":
+			return { kind: "thing", thing: id };
+		case "provider":
+			return { kind: "provider", name: id };
+		default:
+			return { kind: "plugin", plugin: id };
 	}
 }

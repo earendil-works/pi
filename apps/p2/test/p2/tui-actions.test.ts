@@ -314,7 +314,7 @@ const FAKE_WORKER = `const seen=[];export default ({send,onMessage})=>onMessage(
 
 test(
 	"launcher: the clipboard is written only after the copy key or a confirmation; the editor result is dropped after navigation; suspend resets modes",
-	{ skip: !supported, timeout: 30000 },
+	{ skip: !supported },
 	async (t) => {
 		const version = createHash("sha256").update(FAKE_WORKER).digest("hex");
 		const server = createServer((request, response) => {
@@ -377,7 +377,7 @@ test(
 		terminal.sendInput("\x18");
 		await poll(() => copies.length === 1);
 		assert.equal(copies[0], "the answer");
-		await poll(async () => (await seen()).at(-1)?.kind === "redraw", 5000, "redraw after the summary");
+		await poll(async () => (await seen()).at(-1)?.kind === "redraw", "redraw after the summary");
 		terminal.sendInput("r");
 		await poll(() => writes.join("").includes("requested text"));
 		assert.equal(copies.length, 1);
@@ -418,7 +418,7 @@ test(
 
 test(
 	"real worker: Ctrl+X copies the last answer, /copy asks first, Ctrl+G edits the draft in the external editor",
-	{ skip: !supported, timeout: 60000 },
+	{ skip: !supported },
 	async (t) => {
 		const fixture = await startFixture();
 		t.after(() => fixture.close());
@@ -456,13 +456,13 @@ test(
 			const { session, drafts } = (await client.snapshot()) as Snapshot;
 			return drafts.find(([id]) => id === `${session}#1`)?.[1];
 		};
-		await poll(async () => (await screen()).includes("New session"), 15000);
+		await poll(async () => (await screen()).includes("New session"));
 		terminal.sendInput("\x1b[B");
 		terminal.sendInput("\r");
 		await poll(async () => !(await screen()).includes("Connecting conversation") && (await screen()).includes("•"));
 		for (const char of "hello") terminal.sendInput(char);
 		terminal.sendInput("\r");
-		await poll(async () => (await screen()).includes("Echo: hello"), 20000);
+		await poll(async () => (await screen()).includes("Echo: hello"));
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		terminal.sendInput("\x18");
 		await poll(() => copies.length === 1);

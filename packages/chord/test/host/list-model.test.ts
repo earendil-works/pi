@@ -678,7 +678,7 @@ describe("a list against its model", () => {
 				appendFileSync(process.env.LIST_REPORT, `${JSON.stringify({ seed, first, groups, found })}\n`);
 			}
 			expect(found).toEqual({});
-		}, 120_000);
+		});
 	}
 });
 

@@ -1,8 +1,8 @@
-// A Pi's data directory as the app knows it, and from it the key of its WebView2 profile (PiProfile in Pi.Core) until
-// the Pi's id is readable (ERNDL-1088): its real path (links and junctions followed, in the file system's own
-// spelling), else, while there is no directory yet, the full path as given; without a trailing separator. As the macOS
-// app's `piDataDirectory` (PiDataStore.swift), with two differences that Windows' paths ask for, so that a directory
-// keeps its key once it is made:
+// A Pi's data directory as the app knows it, and from it the key of its WebView2 profile (PiProfile in Pi.Core) for a
+// Pi on this PC (the stand-in's folder for now; a remote Pi's key is its id, ERNDL-1088): its real path (links and
+// junctions followed, in the file system's own spelling), else, while there is no directory yet, the full path as
+// given; without a trailing separator. As the macOS app's `piDataDirectory` (PiDataStore.swift), with two differences
+// that Windows' paths ask for, so that a directory keeps its key once it is made:
 // - A `..` is collapsed by its spelling: Windows itself does that before it looks at the disk (`a\link\..\b` is
 //   `a\b`, whatever `link` leads to), so the directory a path names once it is made is the one its spelling says.
 // - The key is in upper case: Windows' paths ignore case (unless a directory is marked case-sensitive, as WSL does), so

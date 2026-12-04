@@ -183,7 +183,7 @@ Add `makers` and `input` to `NotesKind`; everything else stays as in chapter 3:
 // excerpt: notes/contract.ts
 export const NotesKind = defineThing("notes.notes", {
   version: 1,
-  views: ["notes.notes"],
+  // no view ids: the page's thingPage lists them (ERNDL-1404, planned; main still declares `views`)
   makers: "anyone",                                   // new: people and agents, where Make offers it
   state: { order: NotesOrder, list: listOf(Note) },
   methods: {
@@ -196,7 +196,7 @@ export const NotesKind = defineThing("notes.notes", {
   },
   ticks: {
     read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-    write: { label: messages.message("tickWrite"), gives: ["add", "edit", "remove", "setOrder"] },
+    write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },
   },
   defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"] },
   input: obj({ text: opt(NoteText) }),    // new: an optional first note
@@ -248,7 +248,7 @@ export default defineFacet((_host, self) => {
   thingPage(self, NotesKind, {
     title: messages.message("kindTitle"),
     Icon: DescriptionIcon,
-    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView }],
+    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] }],
     Settings: NotesSettings,
   });
   self.contribute(Translations, messages.translations);
@@ -312,9 +312,9 @@ function notesCreate(session: HarnessSession) {
   being the new `HeldThing`, once the thing is in the agent's published held list. `makes` offers an agent only kinds
   that give agents a tick, so there is no "made but not held" answer; a make is still refused for ordinary reasons
   (Make lost meanwhile, the session gone). The tool never waits for the held list itself, and a committed make is
-  never asked to repeat. `session.makes` and `session.make` come with the holding ([ERNDL-1250 p4: The agent thing and
-  SessionAgent](https://linear.app/earendil/issue/ERNDL-1250)), which wires `make` over `makeAsAgent` (`/v1/worker`),
-  and `notes_create` with them.
+  never asked to repeat. `session.makes` and `session.make` come after the holding, with [ERNDL-1419 Making as the
+  agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419) (planned), which
+  wires `make` over `makeAsAgent` (`/v1/worker`), and `notes_create` with them.
 - **No `replay: "safe"`:** a make is a write. If the worker restarts in the middle, the call is not run again.
 
 ## What happens when the agent makes "Picnic"

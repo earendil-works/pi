@@ -1,13 +1,13 @@
 import { defineProvider, modelsDevModels } from "../define.ts";
 import { googleThinkingLevels } from "../families/google.ts";
-import { modelsDevChatModels } from "../sources/models-dev.ts";
+import { modelsDevModelsOfType } from "../sources/models-dev.ts";
 import { GOOGLE_ALIAS_TARGETS } from "./google.ts";
 
 export default defineProvider({
 	id: "google-vertex",
 	models: (ctx) => {
 		const sources = new Map(
-			modelsDevChatModels(ctx.sources.modelsDev, "google-vertex").map((model) => [model.id, model]),
+			modelsDevModelsOfType(ctx.sources.modelsDev, "google-vertex", "chat").map((model) => [model.id, model]),
 		);
 		return modelsDevModels(ctx, "google-vertex", {
 			api: "google-vertex",

@@ -50,9 +50,10 @@ public sealed class ProfileTests
 			{
 				var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: data);
 				var first = await Open(environment, window, one.Key);
-				var second = await Open(environment, window, two.Key);
+				CoreWebView2Controller? second = null;
 				try
 				{
+					second = await Open(environment, window, two.Key);
 					// Each Pi's page loads twice: the first answer signs the browser in, the second request carries it.
 					foreach (var _ in new[] { 1, 2 })
 					{
@@ -62,7 +63,8 @@ public sealed class ProfileTests
 				}
 				finally
 				{
-					await CloseAll(environment, first, second);
+					// Each controller that opened, also when the second did not (Astra, review round 7).
+					await CloseAll(environment, second is null ? [first] : [first, second]);
 				}
 				// A later run: a new browser process on the same folder; Pi one's page again.
 				var later = await CoreWebView2Environment.CreateAsync(userDataFolder: data);

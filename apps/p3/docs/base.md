@@ -2,7 +2,7 @@
 
 What the base and the built-in plugins give every plugin, as main has it after the sessions became session workspaces
 ([ERNDL-704 5 · Sessions as session workspaces](https://linear.app/earendil/issue/ERNDL-704), push 3). The design is
-the "Pi next" package ([ERNDL-1140](https://linear.app/earendil/issue/ERNDL-1140)) and its API
+the "Pi next" package ([ERNDL-702 Area: Services](https://linear.app/earendil/issue/ERNDL-702)) and its API
 ([ERNDL-1141](https://linear.app/earendil/issue/ERNDL-1141)); this file says what is built.
 
 ## Words

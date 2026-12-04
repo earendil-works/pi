@@ -306,7 +306,7 @@ describe("against the owner's history", () => {
 			context,
 		);
 		const makes = () =>
-			w!.host.root(async (ctx) => (await ctx.get(Workspace, { workspace: pi })).makes.value, context, {
+			w!.host.root(async (ctx) => (await ctx.get(Workspace, { workspace: pi })).makes!.value, context, {
 				principal: { kind: "person", id: ada, name: "Ada" },
 			});
 		assert.deepEqual(await makes(), ["test.box"]);
@@ -479,15 +479,29 @@ describe("the page's reports of a refusal", () => {
 	it("tells one naming a party to update once per registration and interface, kept no longer than the registration", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		const behind = new PluginError("interface_version", "things: behind", {});
-		let page: ThingPage | undefined = { kind: "test.box", info: BoxV2.info, views: [] };
+		let page: ThingPage | undefined = {
+			kind: "test.box",
+			info: BoxV2.info,
+			contract: BoxV2.contract,
+			follows: new Map(),
+			views: [],
+		};
 		reportOnce(page, Probe2, behind);
 		reportOnce(page, Probe2, behind);
 		reportOnce(page, Probe1, behind);
 		// A refusal naming nobody to update isn't told.
-		reportOnce({ kind: "test.box", info: BoxV2.info, views: [] }, Probe2, new PluginError("uninstalled", "gone", {}));
+		reportOnce(
+			{ kind: "test.box", info: BoxV2.info, contract: BoxV2.contract, follows: new Map(), views: [] },
+			Probe2,
+			new PluginError("uninstalled", "gone", {}),
+		);
 		assert.equal(reported.mock.callCount(), 2);
 		// A new registration of the kind (a reload) is told again.
-		reportOnce({ kind: "test.box", info: BoxV2.info, views: [] }, Probe2, behind);
+		reportOnce(
+			{ kind: "test.box", info: BoxV2.info, contract: BoxV2.contract, follows: new Map(), views: [] },
+			Probe2,
+			behind,
+		);
 		assert.equal(reported.mock.callCount(), 3);
 		const registration = new WeakRef(page);
 		page = undefined;

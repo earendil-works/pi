@@ -125,9 +125,9 @@ function GroupField({
 		<Stack data-things-invite-group="" gap="xSmall">
 			<PartyPicker
 				label={t("inviteGroup")}
-				onPick={({ party, label }) => {
+				onPick={({ party, name }) => {
 					// The inviteGroup list offers groups only.
-					if (party.kind === "group") onGroup({ group: party.group, label });
+					if (party.kind === "group") onGroup({ group: party.group, label: name });
 				}}
 				purpose="inviteGroup"
 				workspace={workspace}

@@ -118,9 +118,8 @@ describe("the plans of the stores' queries", () => {
 				await sessions.insert({ id: one, location: { machine, folder: "/tmp" }, model: null }, context);
 				if (i % 2 === 0) await sessions.archive({ session: one }, context);
 			}
-			// Backup: a choice, and states of two kinds (the sessions above exist).
+			// Backup: states of two kinds (the sessions above exist).
 			const backup = await host.get(BackupStore, {}, context);
-			await backup.setSession({ session: "s0", enabled: true }, context);
 			for (const [i, kind] of ["synced", "synced", "retrying"].entries()) {
 				const state = kind === "synced" ? ({ kind } as const) : ({ kind: "retrying", error: "offline" } as const);
 				await backup.report({ session: `s${i + 1}`, status: { state, at: i } }, context);
@@ -202,7 +201,6 @@ describe("the plans of the stores' queries", () => {
 					{ index: `${C}.shapes:by_order` },
 				],
 				["items.of", pages(checklists.items.of, { checklist: "c1" }), { index: `${K}.items:by_order` }],
-				["backup choices.one", pages(backup.choices.one, { session: "s0" }), {}],
 				["backup states.one", pages(backup.states.one, { session: "s1" }), {}],
 				[
 					"backup states.inState",

@@ -72,11 +72,7 @@ export async function kindE2E(context: Context): Promise<KindE2E> {
 			// A new export each time: a second one of the same name would not build.
 			edits += 1;
 			await writeFile(file, `${await readFile(file, "utf8")}\nexport const RELOADED_${edits} = ${edits};\n`);
-			await until(
-				t.plugins,
-				(marks) => marks.dirty.includes(plugin),
-				within("the watcher's marks", context, 10_000),
-			);
+			await until(t.plugins, (marks) => marks.dirty.includes(plugin), within("the watcher's marks", context));
 			return t.apply(context);
 		},
 		close: async () => {

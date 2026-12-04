@@ -20,6 +20,7 @@ meaning from `packages/chord/docs/design.md` §2.
 | interface | a contract many kinds implement (`defineInterface`: `environments.machine`, implemented by this device and an SSH host); consumers hold a thing through it without naming its kind | family, trait |
 | implementing kind | a kind that implements an interface (`defineThing(name, { implements })`), the interface's members merged into its contract | family member |
 | kind hooks | a kind's or workspace kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), in one registry, `KindHooks` (`things.kind-hooks`), for both | thing hooks |
+| things a workspace is made with | what a workspace kind's `making` answers in `things` (`WorkspaceThing`): made in the workspace's own commit, each a fixed thing (`fixed: true`) or a starter thing (`fixed: false`) | seeds, starter kit, fixed things (for the whole list) |
 | tick | a right on a thing, granted to a party where it is linked (Read, Draw, Bash; the workspace ticks Link, Hide, Configure, Manage people, Manage access; Make) | permission, scope |
 | grant | one row giving (or withholding) one tick to one party on one thing in one workspace | |
 | answer | what a caller gets for a thing in a workspace: its ticks (perhaps none), from the things plugin's index | |
@@ -33,8 +34,11 @@ meaning from `packages/chord/docs/design.md` §2.
 | tool | one thing the agent can call | |
 | model | a language model | |
 | provider | who offers models (and signs the owner in to them) | |
-| environment | a machine the agent works on: this device, SSH, a sandbox | env, hands |
-| location | where a conversation works: a machine and a folder | place |
+| machine | a thing whose kind implements `environments.machine`: This device, an SSH host; people use it (Use), the agents run commands there (Work) | environment, host |
+| This device | the machine p4's server runs on: the environments plugin's one thing in Pi | local machine, localhost |
+| machine rule | who may use a machine: a person needs Use, an agent Work, server code always may (`machineAvailable`, `checkMachine`) | access check |
+| environment | where the agent's tools run at a location on a machine: Durable's `ExecutionEnv`, each machine kind's from `MachineEnvs` | env, hands |
+| location | where a conversation works: a machine and a full folder path on it | place |
 | org | a company that manages its members' Pis | company |
 | view | one way to look at a target (a thing of a kind, a person, a group): an entry of the things plugin's `Views`; a kind has 0 to n | pane, panel, app |
 | component | a React component a plugin offers others to place (`defineComponent`, `Components`, `useComponent`): the pane layout, the navigator. Its token has no `View` suffix (`PaneLayout`, `Navigator`, `Settings`); `TargetView` is the decided name of the one that draws a target in its view | view |

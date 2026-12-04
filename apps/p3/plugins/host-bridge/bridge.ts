@@ -1,67 +1,42 @@
-// The host bridge's wire format: what the app that shows the page (the macOS app, the Windows app) gives the page, and
-// what the page tells it. Only what the app skeletons need (ERNDL-1084, ERNDL-1085): the safe areas and the pointer in
-// the titlebar area one way; the page's `hello`, `ready`, the control under the pointer and `bye` the other. The full
-// bridge is ERNDL-1106; the apps implement these shapes as written here (the macOS app:
-// `apps/p3-mac/PiKit/Sources/PiKit/HostBridge.swift`; the Windows app: `apps/p3-windows/Pi.Core/HostBridge.cs`).
+// The host bridge's wire format, as ERNDL-1474 specifies it (the one spec every host implements: the macOS app, the
+// Windows app, the Radius shell; this file is its schemas, the spec its rules). The host shows the page and tells it
+// where its own controls cover it; the page tells the host when it is on screen and its light or dark preference.
 //
-// - The app numbers the values it sends (`sequence`, growing with each, and never starting again for one web view, also
-//   not at a sign-in: a number of the document before must never count for the next). The page's `ready` and `pointer`
-//   say which values they reflect, so the app tells which document and which values a message belongs to by its number,
-//   never by when it came: the app learns of a commit on another channel than the page's messages, in no order with
-//   them. The page ignores values not newer than the ones it applied.
-// - First values: the app defines `window.piHost = { version, sequence: 0, safeAreas }` before any page script runs
-//   (one line of data; where the web view promises no order between it and the first message, as WebView2, only if no
-//   message set it already), so the page applies them before its first render. They are numbered 0, a number that never
-//   counts: a document starting gets them maybe before the app learned of its commit, while the document before still
-//   counts.
-// - Messages: the app sets `window.piHost` to the values and their number (only when newer than the ones there: each
-//   send is a task of its own, one may run late), then dispatches `HOST_EVENT` on `window` with a `HostMessage` as its
-//   `detail`: `safe-areas` for a change, `show` after a document committed (a load, a reload, a page restored from the
-//   back-forward cache): the current values again, with a new number n, which only that document can receive. The app
-//   shows that document once it said `ready` with n or a later number, and takes its answers about the pointer only
-//   with such a number.
-// - `ready` is the page's answer: the values with that number are applied and a frame with them is on screen (the
-//   answer follows its state, as a Chord call's result follows the state it committed), so the app may uncover the page
-//   (no flash; it never uncovers after a timer). The page answers once when its bridge starts, with the values in
-//   `window.piHost` (a `show` sent before the bridge listened is answered so), and each `show`, the latest only, also
-//   one whose values it has already; never a change. Each answer waits until the page's first frame with content and
-//   the frame with the latest values are on screen (`page-bridge.ts`, ERNDL-1202).
-// - The pointer (owner, 2026-12-01): the app drags the window from the titlebar area only where the page marked it for
-//   dragging and has no control (`controls.ts`; owner, review round 8: the page marks, as with CSS `app-region`), so it
-//   needs to know, at a mouse-down there, whether the point under the pointer is such a point. It tells the page where
-//   the pointer is in the area as it moves there (`pointer`, the point as the app has it, not rounded; at most one a
-//   frame, the latest, is enough; `null` once it left the area or is over the window's own controls; `window.piHost`
-//   untouched), each with a number of its own (`ask`, growing with each pointer it gives, `null` too, never starting
-//   again for a web view). It gives the current pointer again, `null` included, to each new document and each new
-//   bridge in one (a `hello` in its version: an apply of this plugin), which start with none. The page answers, once
-//   values in its version came (also before its first `ready`), with the control at that point (`pointer`, with the
-//   `ask` it answers and the current values' number), at once and again each animation frame while the pointer stays,
-//   when the answer changed: whatever changes the page under a resting pointer (a `:hover`, the focus, a stylesheet, an
-//   animation) is answered within a frame. The app takes a point as free only from an answer to the pointer it gave
-//   last, so a click goes to the window's drag only where the page said none, a frame and the answer's way ago at most:
-//   a control painted in that time can lose a press to a drag (`controls.ts`). A bridge that stops (an apply of this
-//   plugin replaced or removed it) says `bye`, in its version: the app gives the current pointer again, as to a new
-//   bridge, so the stopped bridge's answers count no more and none comes until another bridge answers (Astra, review
-//   round 6: else the last free answer of a removed bridge stood for good).
-// - Only the Pi's page: the app defines `window.piHost` in top-level documents only (frames inside the page get none)
-//   and keeps the top-level document on the Pi's origin (a link to another site opens outside the app); it takes
-//   messages only from the top-level document on the Pi's origin.
-// - The page's messages (`PageMessage`) go to the app's handler `window.webkit.messageHandlers[HANDLER]` (WebKit, the
-//   macOS app) or to WebView2's `window.chrome.webview.postMessage` (the Windows app).
+// The core, every host:
 //
-// The app replaces a value, never changes one in place, and the page keeps the values it applied as they came. Objects
-// are closed: within a version neither side adds a field; a new message, field or meaning is a new version (`VERSION`).
-// Until p3's first release the format changes in place, at version 1: no app or page of an earlier form is supported.
-// Every message says the version of the bridge it speaks (`version`, in the envelope, not in the values it carries):
-// `window.piHost` and the app's messages, the page's `hello`, `ready`, `pointer` and `bye`. Each side checks it first:
-// a message in another version is ignored quietly (it is not malformed: the app and p3 are updated apart), only one in
-// its own version that does not fit is reported. The app shows no page whose `ready` says another version, and covers
-// one whose `hello` does. Lengths are CSS pixels of the layout viewport, which is the window's content area (page zoom
-// 1).
+//   page → host  hello       { appearance }                        this document's bridge started
+//   host → page  hello       { sequence, values, capabilities }    the values, numbered; asks for `ready`
+//   page → host  ready       { sequence }                          those values (or newer) are on screen
+//   host → page  values      { sequence, values }                  the values changed; not answered
+//   page → host  appearance  { preference }                        the light or dark preference changed
+//   page → host  bye         {}                                    this document's bridge ends
+//
+// Capabilities, which the host names in its `hello` and the page uses only then: `pointer` (the apps: the page answers
+// the host's pointer in the titlebar area with the control there, `controls.ts`) and `route` (Radius: the page reports
+// its route, the host moves it with `navigate`, `route.ts`). The values may carry `linkBase` (Radius: where links
+// opened outside the page go, `links.ts`).
+//
+// Every message says `version`. A message in another version is ignored quietly, a kind this side does not know too
+// (a capability's message reaching a side that does not speak it); a known kind that does not fit is ignored and
+// reported. Objects are closed. Lengths are CSS pixels of the layout viewport. The format is version 1, changed in
+// place until it is frozen (ERNDL-1474, section 9).
 
-import { arr, int, lit, nul, num, obj, type Static, str, union } from "@earendil-works/p3/v1";
+import {
+	arr,
+	checkValue,
+	int,
+	lit,
+	nul,
+	num,
+	obj,
+	opt,
+	type Schema,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p3/v1";
 
-/** The bridge's version, which every message says (the header says when it changes). */
+/** The bridge's version, which every message says. */
 export const VERSION = 1;
 
 /**
@@ -73,7 +48,10 @@ export function inThisVersion(value: unknown): boolean {
 	return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
 }
 
-/** The event the app dispatches on `window` with a change. */
+/** The envelope's channel on the framed transport (`postMessage`). */
+export const CHANNEL = "pi-host";
+
+/** The event the app dispatches on `window` with each of its messages. */
 export const HOST_EVENT = "pi-host";
 
 /** The name of the app's WebKit message handler (the macOS app; WebView2's channel has no name). */
@@ -100,57 +78,78 @@ export function sameRect(a: Rect, b: Rect): boolean {
 }
 
 /**
- * Where the app's own controls cover the page, modelled on Apple's safe areas (the spike's contract): `insets`, the
- * distance from each edge that full-width content and UI keep out of; `titlebarArea` (Window Controls Overlay), the
- * free span of the top bar beside the app's controls, where the page may draw its own and the app drags the window from
- * what it leaves empty; `regions`, each native control's rectangle by id (`window-controls`): where, never what.
+ * What the host gives the page (ERNDL-1474, section 3), modelled on Apple's safe areas: `insets`, the distance from
+ * each edge that full-width content and UI keep out of; `titlebarArea` (Window Controls Overlay), the usable span of
+ * the top bar beside the host's controls (height 0: none); `regions`, the unusable areas, each host control's
+ * rectangle by id (where, never what); `linkBase` (Radius only), where a link the person opens outside the page goes.
  */
-export const SafeAreas = obj({
+export const Values = obj({
 	insets: obj({ top: Length, right: Length, bottom: Length, left: Length }),
 	titlebarArea: Rect,
 	regions: arr(obj({ id: str({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
 		max: 16,
 	}),
+	linkBase: opt(str({ min: 1, max: 2_048 })),
 });
 
-/** Where the app's own controls cover the page. */
-export type SafeAreas = Static<typeof SafeAreas>;
+/** What the host gives the page. */
+export type Values = Static<typeof Values>;
 
-/** The number of the values the app sent: it grows with each message, first values included. */
+/** A number the host gives: a values number (`sequence`) or a pointer's (`ask`), growing, never starting again. */
 const Sequence = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 
-/** What the app keeps in `window.piHost`: the bridge's version, the current values and their number. */
-export const HostValues = obj({ version: lit(VERSION), sequence: Sequence, safeAreas: SafeAreas });
+/** A route's key: the path and query of a page of the Pi's own (`isRouteKey` checks the rest). */
+const Key = str({ min: 1, max: 2_048 });
 
-/** What the app keeps in `window.piHost`. */
-export type HostValues = Static<typeof HostValues>;
+/** The page's light or dark preference: the system's scheme, or one forced. */
+export const Appearance = union([lit("system"), lit("light"), lit("dark")]);
+
+/** The page's light or dark preference. */
+export type Appearance = Static<typeof Appearance>;
+
+/** How a move changed the page's history: it added an entry (`push`), or it added none (`replace`). */
+export const RouteEntry = union([lit("push"), lit("replace")]);
+
+/** How a move changed the page's history. */
+export type RouteEntry = Static<typeof RouteEntry>;
+
+/** The capabilities this page speaks (a host may name others: the page ignores them). */
+export type Capability = "pointer" | "route";
 
 /**
- * The app's message to the page: the safe areas changed (`safe-areas`); a document committed and the app asks it for
- * `ready` with the current values, sent again with a new number (`show`); or the pointer moved in the titlebar area, to
- * `at`, or left it (`null`), the app's pointer numbered `ask` (`pointer`).
+ * The host's message to the page: its `hello` (the values numbered `sequence`, the capabilities it speaks; the page
+ * owes `ready`), a change of the values (`values`), the pointer in the titlebar area at `at` or gone (`pointer`,
+ * numbered `ask`; capability `pointer`), or the route to show, in a new history entry or the current one (`navigate`;
+ * capability `route`).
  */
 export const HostMessage = union([
-	obj({ kind: lit("safe-areas"), version: lit(VERSION), sequence: Sequence, safeAreas: SafeAreas }),
-	obj({ kind: lit("show"), version: lit(VERSION), sequence: Sequence, safeAreas: SafeAreas }),
+	obj({
+		kind: lit("hello"),
+		version: lit(VERSION),
+		sequence: Sequence,
+		values: Values,
+		capabilities: arr(str({ min: 1, max: 64 }), { max: 16 }),
+	}),
+	obj({ kind: lit("values"), version: lit(VERSION), sequence: Sequence, values: Values }),
 	obj({ kind: lit("pointer"), version: lit(VERSION), ask: Sequence, at: union([Point, nul()]) }),
+	obj({ kind: lit("navigate"), version: lit(VERSION), key: Key, entry: RouteEntry }),
 ]);
 
-/** The app's message to the page. */
+/** The host's message to the page. */
 export type HostMessage = Static<typeof HostMessage>;
 
 /**
- * The page's message to the app: the bridge started in this document, in its version (once, before anything else);
- * `ready`, its answer at its start and to `show`: the values with `sequence` are applied and a frame with them is on
- * screen (the app shows the page from then on); `pointer`, its answer to the app's pointer numbered `ask`: the control
- * at its point (`control`, a box in the viewport holding the point) or none, with the current values' number `sequence`
- * (the app drags the window only from a point the page answered with none); or `bye`: the bridge stopped (last), its
- * answers stand no more.
+ * The page's message to the host: its `hello` with its preference; `ready`, the values numbered `sequence` (or newer)
+ * applied and a frame with them on screen; `appearance`, the preference changed; `bye`, this document's bridge ends
+ * (the document is hidden, or the plugin stops); `pointer`, the control at the point of the host's pointer numbered
+ * `ask` or none (capability `pointer`); `route`, where the page is, its title, and whether its move added a history
+ * entry (capability `route`).
  */
 export const PageMessage = union([
-	obj({ kind: lit("hello"), version: lit(VERSION) }),
-	obj({ kind: lit("bye"), version: lit(VERSION) }),
+	obj({ kind: lit("hello"), version: lit(VERSION), appearance: Appearance }),
 	obj({ kind: lit("ready"), version: lit(VERSION), sequence: Sequence }),
+	obj({ kind: lit("appearance"), version: lit(VERSION), preference: Appearance }),
+	obj({ kind: lit("bye"), version: lit(VERSION) }),
 	obj({
 		kind: lit("pointer"),
 		version: lit(VERSION),
@@ -158,7 +157,86 @@ export const PageMessage = union([
 		ask: Sequence,
 		control: union([Rect, nul()]),
 	}),
+	obj({ kind: lit("route"), version: lit(VERSION), key: Key, title: str({ max: 256 }), entry: RouteEntry }),
 ]);
 
-/** The page's message to the app. */
+/** The page's message to the host. */
 export type PageMessage = Static<typeof PageMessage>;
+
+/**
+ * How a side takes a message the other sent (ERNDL-1474, section 8): `take` it (its shape checked); `ignore` it quietly
+ * (another version, or a kind this side does not know); `report` it (a known kind that does not fit, `why`); or, for a
+ * host only, `foreign`: a page `hello` in another version (the page speaks no bridge the host speaks).
+ */
+export type Reading<T> =
+	| { readonly kind: "take"; readonly message: T }
+	| { readonly kind: "ignore" }
+	| { readonly kind: "report"; readonly why: string }
+	| { readonly kind: "foreign"; readonly version: number };
+
+/** How the page takes `value`, whatever its host sent (a trust boundary). */
+export function readHostMessage(value: unknown): Reading<HostMessage> {
+	return read(value, HOST_KINDS, HostMessage);
+}
+
+/** How a host takes `value`, whatever the page sent (a trust boundary; hosts in other languages follow it). */
+export function readPageMessage(value: unknown): Reading<PageMessage> {
+	if (!inThisVersion(value)) {
+		// Feature detection at the trust boundary: a `hello` names its version whatever its shape.
+		const hello = value as { readonly kind?: unknown; readonly version?: unknown } | null;
+		if (typeof hello === "object" && hello?.kind === "hello" && Number.isSafeInteger(hello.version))
+			return { kind: "foreign", version: hello.version as number };
+	}
+	return read(value, PAGE_KINDS, PageMessage);
+}
+
+/** The kinds of `HostMessage`. */
+const HOST_KINDS: ReadonlySet<string> = new Set<HostMessage["kind"]>(["hello", "values", "pointer", "navigate"]);
+
+/** The kinds of `PageMessage`. */
+const PAGE_KINDS: ReadonlySet<string> = new Set<PageMessage["kind"]>([
+	"hello",
+	"ready",
+	"appearance",
+	"bye",
+	"pointer",
+	"route",
+]);
+
+/** `value` read against `schema`, a message of one of `kinds` in this version. */
+function read<T>(value: unknown, kinds: ReadonlySet<string>, schema: Schema): Reading<T> {
+	if (!inThisVersion(value)) return IGNORE;
+	// In this version: an object with a `version` (`inThisVersion`).
+	const kind: unknown = (value as { readonly kind?: unknown }).kind;
+	if (typeof kind !== "string" || !kinds.has(kind)) return IGNORE;
+	const why = checkValue(schema, value);
+	// Checked against `schema`, whose type is `T`.
+	return why === undefined ? { kind: "take", message: value as T } : { kind: "report", why };
+}
+
+/** A message ignored quietly. */
+const IGNORE = { kind: "ignore" } as const;
+
+/** A message on the framed transport: the envelope that keeps the bridge's messages apart from other `postMessage`s. */
+export type Framed = { readonly channel: typeof CHANNEL; readonly message: HostMessage | PageMessage };
+
+/**
+ * Whether `key` is a route of the page's own a host may name: a plain absolute path with an optional query, at most
+ * 2,048 characters, no `//` at its start, no backslash, control character or fragment, no `.` or `..` segment (also
+ * encoded), so it never leaves the page's origin. Both sides check it with the same rule (the fixture's route keys,
+ * `test/fixture/conformance.json`).
+ */
+export function isRouteKey(key: string): boolean {
+	if (key.length > 2_048 || !key.startsWith("/") || key.startsWith("//")) return false;
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
+	if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
+	const [path = ""] = key.split("?", 1);
+	return path.split("/").every((segment) => {
+		try {
+			const decoded = decodeURIComponent(segment);
+			return decoded !== "." && decoded !== ".." && !decoded.includes("\\");
+		} catch {
+			return false;
+		}
+	});
+}
