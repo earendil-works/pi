@@ -2,53 +2,28 @@
 // in the code-mode namespace `tally`, a prompt section naming the tallies and their counts, and a gate: a big count
 // waits for a person's yes.
 import { arr, bool, defineFacet, forbidden, int, invalid, obj, str, withTicks } from "@earendil-works/p4/v1";
-import {
-	defineSignal,
-	defineTool,
-	type HarnessSession,
-	type HeldThing,
-	hook,
-	type PromptSection,
-	ToolTask,
-	thingHarness,
-} from "@earendil-works/p4/v1/worker";
+import { defineSignal, defineTool, type HeldThing, hook, ToolTask, thingHarness } from "@earendil-works/p4/v1/worker";
 import { TallyKind } from "./contract.ts";
 
 /** A tally the agent holds. */
 type Tally = HeldThing<typeof TallyKind>;
 
 export default defineFacet((_host, self) => {
-	thingHarness(self, TallyKind, (things, session) => {
+	thingHarness(self, TallyKind, (things) => {
 		if (things.length === 0) return {};
 		const writable = things.filter((tally) => tally.granted.has("write"));
 		return {
 			namespace: { name: "tally", description: "Tallies: numbers people count up, with goals." },
 			tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
 			hooks: BIG_COUNTS,
-			prompt: talliesSection(session),
+			// Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
+			prompt: {
+				key: "tallies",
+				render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
+			},
 		};
 	});
 });
-
-/** Each session's tallies section, made at its first part: the same object every time. */
-const SECTIONS = new WeakMap<HarnessSession, PromptSection>();
-
-/** Session `session`'s section naming the tallies it holds and their counts, read at each request. */
-function talliesSection(session: HarnessSession): PromptSection {
-	let section = SECTIONS.get(session);
-	if (section === undefined) {
-		section = {
-			key: "tallies",
-			render: () =>
-				session
-					.things(TallyKind)
-					.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`)
-					.join("\n"),
-		};
-		SECTIONS.set(session, section);
-	}
-	return section;
-}
 
 /** tally_list: the tallies the agent holds, with their counts and whether it may count. */
 function tallyList(things: readonly Tally[]) {

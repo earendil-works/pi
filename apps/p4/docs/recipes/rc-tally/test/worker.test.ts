@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import type { HookApi, SignalState, ToolHookCall, ToolHooks } from "@earendil-works/pi-durable";
 import {
 	type KindServer,
@@ -12,6 +12,7 @@ import {
 	runTool,
 	toolNames,
 } from "../../../../plugins/things/test/kind-server.ts";
+import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
 import tallyServer from "../server.ts";
 import { BigCount } from "../worker.ts";
@@ -42,8 +43,10 @@ describe("the tally part", () => {
 
 	it("refuses tally_add once Count is taken back after the offer", async () => {
 		const tally = await k.thingIn(s1, "Laps");
-		await k.giving({ session: "s1", workspace: s1 }, [tally], async (part) => {
+		await k.giving({ session: "s1", workspace: s1 }, [tally], async (part, ctx, [held]) => {
 			await k.tick(s1, tally, AGENT, "write", false);
+			// The part still offers tally_add; wait until the held reference lost Count, then call it.
+			await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
 			await refused(runTool(part, "tally_add", { tally, by: 1 }, context));
 		});
 	});

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, makeTick, until, Workspace } from "@earendil-works/p4/v1";
 import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
@@ -66,9 +66,19 @@ describe("counting", () => {
 		});
 	});
 
-	it("starts at the make's start", async () => {
+	it("starts at the make's start, made by a person with the Make tick", async () => {
 		const ann = await k.person("Ann");
-		const tally = await k.thingIn(k.pi, "Pushups", { start: 10 });
+		await k.tick(k.pi, k.pi, { kind: "person", person: ann.id }, makeTick(TallyKind), true); // on Pi itself
+		const tally = await k.host.root(
+			async (ctx) => {
+				const pi = await ctx.get(Workspace, { workspace: k.pi });
+				await until(pi.state, () => pi.makeThing !== undefined, within("Make in Pi", ctx));
+				const input = { start: 10 };
+				return (await pi.makeThing!({ kind: TallyKind.name, name: "Pushups", input }, ctx)).thing;
+			},
+			context,
+			{ principal: ann },
+		);
 		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
 			await until(ref.count!, (count) => count === 10, within("the start", ctx));
 		});

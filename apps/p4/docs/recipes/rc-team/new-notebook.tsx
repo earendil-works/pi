@@ -18,13 +18,20 @@ import { messages } from "./messages.ts";
 export function NewNotebook({ workspace }: { readonly workspace: string }) {
 	const held = useWorkspace(workspace);
 	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
+	if (makes === undefined || !mayMake(makes, NotesKind)) return null;
+	// The sheet's owner is mounted only while the make is offered: losing it unmounts the owner, and its open sheet
+	// leaves its history entry with it.
+	return <NewNotebookSheet workspace={workspace} />;
+}
+
+/** The button and the sheet it opens, which owns the sheet's history entry. */
+function NewNotebookSheet({ workspace }: { readonly workspace: string }) {
 	const sheet = useSheet();
 	const makeIn = useMakeIn();
 	const host = useViewHost();
 	const action = useAction();
 	const [name, setName] = useState("");
 	const { t } = useMessages(messages);
-	if (makes === undefined || !mayMake(makes, NotesKind)) return null;
 	const make = () =>
 		action.run(async (ctx) => {
 			const { thing } = await makeIn(workspace, NotesKind, { name, input: {} }, ctx);
