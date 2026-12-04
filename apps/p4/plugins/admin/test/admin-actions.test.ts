@@ -2,11 +2,16 @@
 // calls its method: Rename, Archive and Restore (the row moving live), Delete with its confirm, Remove from here with a
 // `last_link` refusal asking again with Delete and the answer shown, New opening what it made in its tab (from a
 // phone's child row too), a fixed thing Rename only, Make group, Invite and Who may called, an archived tab Not
-// available; right click on a desktop, a long press's sheet on a phone.
+// available, Move to by the parent's Link opening the move's dialog (from a phone's sheet too); right click on a
+// desktop, a long press's sheet on a phone.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { SessionDefaultsKind, SessionWorkspace } from "../../sessions/contract.ts";
+import { AgentStore } from "../../sessions/store.ts";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
 
 /** The ids of the actions the open menu offers. */
@@ -51,6 +56,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				"new",
 				"add",
 				"rename",
+				"move",
 				"archive",
 				"delete",
 				"whoMay",
@@ -221,6 +227,49 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("moves a workspace with Move to, offered by Link in its parent only (desktop)", async () => {
+		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
+			await page.open("/?app=admin.app");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "move");
+			await shows(page, `[data-things-move='${world.family}']`);
+			await press(page, `[data-things-move-destination='${world.coding}']`);
+			await press(page, "[data-things-move-confirm]");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${world.family}']") === null`);
+			const parent = await writes.store(
+				async (store, ctx) =>
+					(await store.workspaces.one.page({ workspace: world.family }, 1, ctx)).items[0]?.parent,
+			);
+			assert.equal(parent, world.coding);
+		});
+	});
+
+	it("offers Move to where the parent grants Link, though the node itself doesn't (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
+			const leo = { kind: "person", person: world.person.leo } as const;
+			await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${world.coding}']`);
+			await menuOf(page, `[data-admin-node='${world.p3}']`);
+			assert.ok((await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "Link in Coding moves p3");
+			await page.browser.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+			await page.browser.wait(`${OFFERED}.length === 0`);
+			await menuOf(page, `[data-admin-node='${world.coding}']`);
+			assert.ok(!(await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "no Link in Pi: Coding stays");
+		});
+	});
+
+	it("opens the move's dialog from a long press's sheet, and drags nothing (phone)", async () => {
+		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+			await page.open("/?app=admin.app");
+			await shows(page, `[data-admin-node='${world.family}']`);
+			assert.ok(await gone(page, "[data-things-drop-target]"), "a phone's rows are no drop targets");
+			await menuOf(page, `[data-admin-node='${world.family}']`);
+			await pick(page, "move");
+			await shows(page, `[data-things-move='${world.family}']`);
+		});
+	});
+
 	it("opens the actions on a right click (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=admin.app");
@@ -263,5 +312,50 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			},
 			"sheet-phone",
 		);
+	});
+});
+
+// Astra, ERNDL-1343 round 1: the dialog was the node's, and the node leaves its level when the move commits.
+describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
+	it("keeps its failed follow-up visible after the node leaves the level (desktop)", async () => {
+		await adminPage("leo", { viewport: DESKTOP }, async (page, w, writes) => {
+			const dev = await page.server.host.get(OneThing, { kind: ThisDevice.name }, context);
+			const machine = await until(dev.thing, (id) => id !== "", context);
+			const session = await writes.workspace("S", w.coding, SessionWorkspace.name);
+			const agents = await page.server.host.get(AgentStore, {}, context);
+			const agent = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]!.agent;
+			const defaults = { model: null, location: { machine, folder: "/target" }, shared: true, opensWith: null };
+			await writes.store((store, ctx) =>
+				store.make(
+					{
+						kind: SessionDefaultsKind.name,
+						workspace: w.family,
+						name: "New folder",
+						input: { defaults },
+						by: { kind: "plugin", plugin: "test" },
+					},
+					ctx,
+				),
+			);
+			const party = { kind: "person" as const, person: w.person.leo };
+			for (const at of [w.coding, w.family]) await writes.tick(at, "link", { workspace: at, party });
+			await writes.tick(agent, "configure", { workspace: session, party });
+			await page.open("/?app=admin.app");
+			await press(page, `[data-admin-toggle='${w.coding}']`);
+			await menuOf(page, `[data-admin-node='${session}']`);
+			await pick(page, "move");
+			await press(page, "[data-things-move-up]");
+			await press(page, `[data-things-move-destination='${w.family}']`);
+			await shows(page, '[data-things-move-option="followFolder"][data-checked]');
+			// Use on the machine withheld at Family after the offer: the step after the move is refused.
+			await writes.tick(machine, "use", { workspace: w.family, party, gives: false });
+			await press(page, "[data-things-move-confirm]");
+			await page.browser.wait(`document.querySelector("[data-admin-node='${session}']") === null`);
+			const parent = await writes.store(
+				async (store, ctx) => (await store.workspaces.one.page({ workspace: session }, 1, ctx)).items[0]?.parent,
+			);
+			assert.equal(parent, w.family);
+			await shows(page, "[data-things-move] [data-things-error]");
+		});
 	});
 });

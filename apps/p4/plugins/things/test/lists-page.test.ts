@@ -309,6 +309,45 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	// A window's end is a position (Chord's window): a container above every row of a list ordered by place renamed or
+	// moved sorts them all past it, and the window is told with no row while more follow.
+	for (const change of ["renamed", "moved"] as const) {
+		it(`a Selection by place whose rows all left its window (their container ${change}) asks its next page itself`, async () => {
+			await probing(async (w) => {
+				// Containers of a kind the Selection doesn't list, so only the rows inside them are its rows.
+				const container = (name: string) =>
+					w.store((s, ctx) =>
+						s.makeWorkspace({ kind: "lists-probe.alpha", workspace: w.team, name, input: {}, by: BY }, ctx),
+					);
+				const aa = await container("Aa");
+				const mm = await container("Mm");
+				const yy = await container("Yy");
+				for (let i = 0; i < 60; i += 1) await w.workspace(`r${String(i).padStart(2, "0")}`, aa);
+				for (let i = 0; i < 5; i += 1) await w.workspace(`m${i}`, mm);
+				await w.probe("places");
+				await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
+				assert.ok((await answer(w.page)).rows!.every(({ name }) => name!.startsWith("r")));
+				// Aa's rows now sort after Mm's: every row of the window past its end.
+				if (change === "renamed") await w.rename(aa, "Zz");
+				else await w.store((s, ctx) => s.moveWorkspace({ parent: w.team, workspace: aa, to: yy }, ctx));
+				await shows(w.page, `a.kind === "ready" && a.rows.length > 0 && a.rows[0].name === "m0"`);
+				assert.equal(
+					await w.page.browser.evaluate(`document.body.dataset.sawEmpty === undefined`),
+					true,
+					"the hook answered an empty window as ready",
+				);
+			});
+		});
+	}
+
+	it("a Selection with nothing in it is ready and empty", async () => {
+		await probing(async (w) => {
+			const none = await w.workspace("Nothing", w.team);
+			await w.probe("places", { w: none });
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 0 && a.moreAfter === false`);
+		});
+	});
+
 	it("a page-wide paged list (`screen`) survives a navigation with no new hold; an entry's list is held anew", async () => {
 		await probing(async (w) => {
 			const { browser } = w.page;

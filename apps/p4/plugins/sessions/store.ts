@@ -1,18 +1,22 @@
 // The agent thing's store (`AgentStore`, target §9): its tables' rows as named queries and every write: A's row made
 // before the session's commit (`insert`, the session's own folder made on disk first), the choices people and agents
-// make (`setModel`, `moveLocation`, `setCompaction`), the worker's reports through the fence (`report`), and A's
-// removal with the worker's data (`remove`). Each write is one transaction; the store object holds its line from a
-// body through its commit, so a body's reads are at its commit's turn. Every write but `insert` changes only rows that
-// exist: after A went, a late report or choice writes nothing. Server code of this plugin only: it checks no caller
-// (A's admission gives the methods; the checks a method makes beyond its tick are made before it is called).
+// make (`setModel`, `moveLocation`, `setCompaction`), the worker's reports through the fence (`report`), A's removal
+// with the worker's data (`remove`), and the reads a move's report counts the stored choices naming things by
+// (`agentChoices`, `settingChoices`; `references.ts`). Each write is one transaction; the store object
+// holds its line from a body through its commit, so a body's reads are at its commit's turn. Every write but `insert`
+// changes only rows that exist: after A went, a late report or choice writes nothing. Server code of this plugin only:
+// it checks no caller (A's admission gives the methods; the checks a method makes beyond its tick are made before it
+// is called).
 
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+	arr,
 	ConversationKey,
 	type Ctx,
 	eq,
 	type FacetHost,
+	inArray,
 	int,
 	invalid,
 	local,
@@ -41,7 +45,16 @@ import {
 	StartLocation,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type AgentLine, Agents, type Choice, Conversations, type SettingLine, Settings } from "./tables.ts";
+import {
+	type AgentLine,
+	Agents,
+	type Choice,
+	Conversations,
+	machineOf,
+	providerOf,
+	type SettingLine,
+	Settings,
+} from "./tables.ts";
 
 /** An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state. */
 export const AgentRow = obj({
@@ -61,6 +74,15 @@ export const AgentRow = obj({
 
 /** An agent thing's row (see `AgentRow`). */
 export type AgentRow = Static<typeof AgentRow>;
+
+/**
+ * A stored choice's row as a move's report reads it (`references.ts`): its session and agent thing, and the things it
+ * names (a location's machine, a model's provider; `""` for none).
+ */
+export const ChoiceRow = obj({ session: str(), agent: str(), machine: str(), provider: str() });
+
+/** A stored choice's row (see `ChoiceRow`). */
+export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = local("sessions.store", {
@@ -109,6 +131,21 @@ export const AgentStore = local("sessions.store", {
 		 * through the fence (see `fence`), and answers what it did.
 		 */
 		report: method(obj({ session: str(), incarnation: str(), report: Report }), ReportAnswer),
+		/**
+		 * The sessions' defaults naming things (a move's report): those whose location's machine (`byMachine`) or model's
+		 * provider (`byProvider`) is one of `things`, each in its index's order; those of `sessions` (index `by_session`).
+		 */
+		agentChoices: queries(ChoiceRow, {
+			byMachine: obj({ things: arr(str()) }),
+			byProvider: obj({ things: arr(str()) }),
+			ofSessions: obj({ sessions: arr(str()) }),
+		}),
+		/** The conversations' own choices naming things, as `agentChoices`; those of `agents` (the key's prefix). */
+		settingChoices: queries(ChoiceRow, {
+			byMachine: obj({ things: arr(str()) }),
+			byProvider: obj({ things: arr(str()) }),
+			ofAgents: obj({ agents: arr(str()) }),
+		}),
 	},
 });
 
@@ -138,11 +175,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					return null;
 			}
 		};
-		/** Runs `change` while agent thing `agent`'s row is there (it went: nothing written). */
-		const onRow = (agent: string, change: (tx: Tx) => Promise<void>, ctx: Ctx<P4Principal>) =>
+		/** Runs `change` over agent thing `agent`'s row while it is there (it went: nothing written). */
+		const onRow = (agent: string, change: (tx: Tx, row: AgentLine) => Promise<void>, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => {
-				if ((await tx.get(agents, { agent })) === undefined) return null;
-				await change(tx);
+				const row = await tx.get(agents, { agent });
+				if (row === undefined) return null;
+				await change(tx, row);
 				return null;
 			}, ctx);
 		return {
@@ -210,6 +248,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						createdAt: Date.now(),
 						model,
 						location: resolved,
+						machine: machineOf(resolved),
+						provider: providerOf(model),
 						incarnation: "",
 						seq: 0,
 						run: { kind: "idle" },
@@ -240,20 +280,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setModel: ({ agent, conversation, model }, ctx) =>
 				onRow(
 					agent,
-					async (tx) => {
-						if (conversation === undefined) tx.update(agents, { agent }, { model });
-						else await choose(tx, agent, conversation, { model: { kind: "set", value: model } });
+					async (tx, row) => {
+						if (conversation === undefined) tx.update(agents, { agent }, { model, provider: providerOf(model) });
+						else await choose(tx, row, conversation, { model: { kind: "set", value: model } });
 					},
 					ctx,
 				),
 			moveLocation: ({ agent, conversation, location }, ctx) =>
 				onRow(
 					agent,
-					async (tx) => {
-						if (conversation === undefined) tx.update(agents, { agent }, { location });
+					async (tx, row) => {
+						if (conversation === undefined)
+							tx.update(agents, { agent }, { location, machine: machineOf(location) });
 						// A dropped move: the conversation follows its owner again.
 						else
-							await choose(tx, agent, conversation, {
+							await choose(tx, row, conversation, {
 								location: location === null ? UNSET : { kind: "set", value: location },
 							});
 					},
@@ -262,7 +303,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setCompaction: ({ agent, conversation, compaction }, ctx) =>
 				onRow(
 					agent,
-					(tx) => choose(tx, agent, conversation, { compaction: { kind: "set", value: compaction } }),
+					(tx, row) => choose(tx, row, conversation, { compaction: { kind: "set", value: compaction } }),
 					ctx,
 				),
 			report: ({ session, incarnation, report }, ctx) =>
@@ -298,6 +339,49 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						if (error instanceof StaleReport) return STALE;
 						throw error;
 					}),
+			agentChoices: self.queries(
+				agents,
+				{ map: choiceRowOf },
+				{
+					// Index `by_machine`, in its order (the key appended: `agent`).
+					byMachine: ({ things }: { things: string[] }) =>
+						query(Agents)
+							.where((r) => inArray(r.machine, things))
+							.orderBy((r) => r.machine)
+							.orderBy((r) => r.session),
+					// Index `by_provider`, in its order.
+					byProvider: ({ things }: { things: string[] }) =>
+						query(Agents)
+							.where((r) => inArray(r.provider, things))
+							.orderBy((r) => r.provider)
+							.orderBy((r) => r.session),
+					// Index `by_session`, in its order.
+					ofSessions: ({ sessions }: { sessions: string[] }) =>
+						query(Agents)
+							.where((r) => inArray(r.session, sessions))
+							.orderBy((r) => r.session),
+				},
+			),
+			settingChoices: self.queries(
+				settings,
+				{ map: choiceRowOf },
+				{
+					// Index `by_machine`, in its order (the key appended: `agent`, `conversation`).
+					byMachine: ({ things }: { things: string[] }) =>
+						query(Settings)
+							.where((r) => inArray(r.machine, things))
+							.orderBy((r) => r.machine)
+							.orderBy((r) => r.session),
+					// Index `by_provider`, in its order.
+					byProvider: ({ things }: { things: string[] }) =>
+						query(Settings)
+							.where((r) => inArray(r.provider, things))
+							.orderBy((r) => r.provider)
+							.orderBy((r) => r.session),
+					// The key's prefix, in its order.
+					ofAgents: ({ agents: ids }: { agents: string[] }) => query(Settings).where((r) => inArray(r.agent, ids)),
+				},
+			),
 		};
 
 		/**
@@ -306,7 +390,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		 */
 		async function choose(
 			tx: Tx,
-			agent: string,
+			{ agent, session }: AgentLine,
 			conversation: string,
 			chosen: Partial<StoredChoices>,
 		): Promise<void> {
@@ -325,7 +409,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// A conversation with no choice of its own left (a dropped move) has no row.
 			if (model.kind === "unset" && location.kind === "unset" && compaction.kind === "unset") {
 				tx.delete(settings, { agent, conversation });
-			} else tx.put(settings, { agent, conversation, model, location, compaction });
+			} else {
+				const machine = location.kind === "set" ? machineOf(location.value) : "";
+				const provider = model.kind === "set" ? providerOf(model.value) : "";
+				tx.put(settings, { agent, conversation, session, model, location, compaction, machine, provider });
+			}
 		}
 
 		/**
@@ -375,6 +463,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 /** A choice never set. */
 const UNSET = { kind: "unset" } as const;
 
+/** A row of A's or of a conversation's choices as the report's queries answer it (see `ChoiceRow`). */
+function choiceRowOf({ session, agent, machine, provider }: ChoiceRow): ChoiceRow {
+	return { session, agent, machine, provider };
+}
+
 /** A conversation's own choices as stored (see `Settings`). */
 type StoredChoices = {
 	readonly model: Choice<Static<typeof ModelChoiceOrNull>>;
@@ -417,8 +510,11 @@ export function fence(
 	return report.kind === "whole" || report.seq === row.seq + 1 ? "apply" : "sendWhole";
 }
 
-/** An agent thing's row as the queries answer it (the index column `pending` is `busy`'s and `wakeAt`'s). */
-function agentRowOf({ pending: _pending, ...row }: AgentLine): AgentRow {
+/**
+ * An agent thing's row as the queries answer it (the index columns: `pending` is `busy`'s and `wakeAt`'s, `machine`
+ * and `provider` the location's and the model's).
+ */
+function agentRowOf({ pending: _pending, machine: _machine, provider: _provider, ...row }: AgentLine): AgentRow {
 	return row;
 }
 

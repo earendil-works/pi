@@ -87,10 +87,8 @@ A things module's test imports `@earendil-works/p4/v1` first.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
       one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
       General"`). Without it, a page that never loads counts as caught; a failure elsewhere counts as `ELSEWHERE`. A `fails` text the passing run prints already is refused.
-    - **A case timeout:** the runner passes none yet, so a mutant that hangs a wait is killed after 300 s with nothing
-      printed ([ERNDL-1505 The mutation runner runs tests without the case timeout, so a rule naming a wait can't be
-      judged](https://linear.app/earendil/issue/ERNDL-1505)). Until then, a case whose rule names a wait sets
-      `{ timeout: CASE_MS }` (90 s, `plugins/admin/test/admin-tabs.test.ts:17`), so the hung wait prints.
+    - **A case timeout:** each case times out at two minutes, as in `npm test`, so a mutant that hangs a wait fails
+      its case and the file prints the rule's failure before the check's kill at five (`test/mutate.ts`).
 
 ## A kind's tests
 

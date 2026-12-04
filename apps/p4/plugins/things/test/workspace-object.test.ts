@@ -1496,3 +1496,32 @@ async function refusalOf(principal: P4Principal, at: string): Promise<unknown> {
 		return [details.code, details.details?.message?.key];
 	}
 }
+
+describe("a removal through the parent (Astra, ERNDL-1343 round 1)", () => {
+	it("carries the parent into the writer, which checks it at its turn", async (t) => {
+		const team = await plain(pi, "Team"),
+			child = await plain(team, "Child");
+		const owner = { kind: "person" as const, id: (await store.machineOwner({}, context)).person, name: "Ann" };
+		// Inspect the writer's inputs only: no removal takes place in this test.
+		const writer = t.mock.method(TreeWrites.prototype, "cut", async () => null);
+		await holding(owner, team, (ref, ctx) => ref.removeWorkspace!({ workspace: child }, ctx));
+		assert.equal(writer.mock.calls.length, 1);
+		const args = writer.mock.calls[0]!.arguments.slice(2);
+		assert.ok(
+			JSON.stringify(args).includes(team),
+			"a cut asked through a parent carries that parent, not only the child id",
+		);
+	});
+
+	it("refuses a removal through a parent the workspace has moved away from", async () => {
+		const team = await plain(pi, "Team"),
+			other = await plain(pi, "Other"),
+			child = await plain(team, "Child");
+		await store.moveWorkspace({ parent: team, workspace: child, to: other }, context);
+		await assert.rejects(
+			store.removeWorkspace({ parent: team, workspace: child }, context),
+			/is not a workspace below/,
+		);
+		assert.ok((await store.workspaces.one.page({ workspace: child }, 1, context)).items.length === 1, "it stays");
+	});
+});

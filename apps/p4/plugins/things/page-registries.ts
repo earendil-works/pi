@@ -10,6 +10,7 @@ import { FolderIcon } from "@earendil-works/p4/v1/web";
 import { serveApps } from "./apps.ts";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { messages } from "./messages.ts";
+import { MoveOptions } from "./move-options.ts";
 import { servePageHolds } from "./page-holds.ts";
 import { page } from "./page-messages.ts";
 import {
@@ -31,6 +32,7 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	});
 	// One title per plugin: a facet contributes its own once.
 	host.serve(PluginTitles, { compose: (table) => new Map(table.map((item) => [item.plugin, item])) });
+	host.serve(MoveOptions, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(WorkspacePages, {
 		compose: (table, { report }) => collectedByKey(table, (page) => page.kind, report),
 	});

@@ -83,12 +83,16 @@ async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome
 	return run(app, [join(app, "../../node_modules/typescript/bin/tsc"), "--noEmit", "-p", config]);
 }
 
-/** Runs `tests` in `app` (the copy's `apps/p4`). */
+/**
+ * Runs `tests` in `app` (the copy's `apps/p4`). A case a mutant hangs (a job that never ends, a wait never met) times
+ * out at two minutes, so the file goes on and its failures print before the check's kill at five.
+ */
 function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
 	return run(app, [
 		"--conditions=source",
 		"--disable-warning=ExperimentalWarning",
 		"--test",
+		"--test-timeout=120000",
 		"--test-reporter=spec",
 		...tests,
 	]);

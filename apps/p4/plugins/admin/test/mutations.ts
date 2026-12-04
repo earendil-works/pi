@@ -9,6 +9,38 @@ const A = "plugins/admin";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "ERNDL-1343: Move to a workspace by its parent's Link",
+		file: `${A}/admin-actions.tsx`,
+		find: 'items.push({ id: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });',
+		replace: "",
+		tests: [`${A}/test/admin-actions.test.ts`],
+		fails: "'move',",
+	},
+	{
+		rule: "ERNDL-1343: a workspace node drags only where its parent grants Link",
+		file: `${A}/admin-tree.tsx`,
+		find: 'parent !== undefined && withTicks(parent, "link") !== undefined',
+		replace: "parent !== undefined",
+		tests: [`${A}/test/admin-drag.test.ts`],
+		fails: "Coding doesn't drag without Link in Pi",
+	},
+	{
+		rule: "ERNDL-1343: a drop target is refused without Link there",
+		file: `${A}/admin-tree.tsx`,
+		find: 'link: withTicks(ref, "link") !== undefined,',
+		replace: "link: true,",
+		tests: [`${A}/test/admin-drag.test.ts`],
+		fails: "Family, without Leo's Link there, is no place for p3",
+	},
+	{
+		rule: "ERNDL-1343: a node hovered while dragging opens",
+		file: `${A}/admin-tree.tsx`,
+		find: "onHover: () => setOpen(true),",
+		replace: "",
+		tests: [`${A}/test/admin-drag.test.ts`],
+		fails: "[data-admin-content=",
+	},
+	{
 		rule: "ERNDL-1274: an inert node offers no actions",
 		file: `${A}/admin-actions.tsx`,
 		find: "if (!node.present || ws === undefined) return { items: [], dialog: null };",

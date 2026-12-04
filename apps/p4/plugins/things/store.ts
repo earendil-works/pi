@@ -20,7 +20,6 @@ import {
 	inArray,
 	invalid,
 	type P4Principal,
-	prefix,
 	query,
 	type StoreSelf,
 	type TableItem,
@@ -40,6 +39,7 @@ import {
 	linkCheck,
 	linkHereCheck,
 	moveCheck,
+	moveWorkspaceCheck,
 	offerCheck,
 	permitted,
 } from "./checks.ts";
@@ -70,6 +70,8 @@ import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
 import { modelOffered } from "./model-offered.ts";
+import { moveLosses, reportedLosses } from "./move-report.ts";
+import type { MoveReport } from "./moves.ts";
 import { MarkWrites } from "./my-marks.ts";
 import { OneSeeding } from "./one.ts";
 import { type MadeAs, type MadeNow, PendingMakesRun } from "./pending-makes.ts";
@@ -97,6 +99,7 @@ import {
 	KindForms,
 	Links,
 	Marks,
+	pathOf,
 	type Retired,
 	type Retiring,
 	Secrets,
@@ -108,13 +111,37 @@ import {
 	WorkspaceMembers,
 	Workspaces,
 } from "./tables.ts";
+import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
 import { type MakeTarget, TickWrites } from "./ticks.ts";
-import { linkRefusal, liveBelowRefusal, moveRefusal, putPartyRefusal, type TreeKinds, TreeWrites } from "./tree.ts";
+import {
+	linkRefusal,
+	liveBelowRefusal,
+	moveRefusal,
+	moveWorkspaceRefusal,
+	putPartyRefusal,
+	type TreeKinds,
+	TreeWrites,
+	usesCount,
+} from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
 /** The key of the install's default app's one row (`things.home`). */
 const HOME = "home";
+
+/** Server code asking, as the rules name it (a report asked with no caller). */
+const SERVER_CALLER = { kind: "server" } as const;
+
+/** A move to where it is already takes nothing. */
+const EMPTY_REPORT: MoveReport = {
+	things: [],
+	unseenThings: 0,
+	parties: [],
+	unseenParties: 0,
+	groupUses: { members: 0, ticks: 0, invites: 0 },
+	choices: [],
+	archivedLeftOut: false,
+};
 
 /** Serves `ThingsStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -184,6 +211,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const invites = new InviteWrites(t, caches, tree, people);
 		const marksRegistry = self.registry(ThingMarks);
 		const selectionsRegistry = self.registry(Selections);
+		const referencesRegistry = self.registry(ThingReferencesRegistry);
 		const marks = new MarkWrites(t, caches, () => marksRegistry.value);
 		// Each kind's summary in use, judged against the form recorded for the kind.
 		const summaries = new Summaries(caches.forms);
@@ -347,7 +375,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// A job's finish runs on the live store (`live` set as it went live): the incarnation it chains with.
 		const incarnation = () => incarnationOf(live!);
 		const removal = serveRemoval(self, {
-			under: async (pathPrefix, ctx) => (await q.workspaces.under.page({ pathPrefix }, 1, ctx)).items[0]?.workspace,
+			below: async (workspace, ctx) => {
+				let deepest: string | undefined;
+				for (let at = workspace; ; ) {
+					const child = (await q.workspaces.children.page({ parent: at }, 1, ctx)).items[0]?.workspace;
+					if (child === undefined) return deepest;
+					deepest = at = child;
+				}
+			},
 			clear: async (workspace, kind, ctx) => {
 				await write(async (tx, changes) => {
 					await tree.clear(tx, changes, workspace, kind);
@@ -478,6 +513,46 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 				);
 			},
+			moveWorkspace: ({ caller, ...args }, ctx) =>
+				write(async (tx) => {
+					// Read at its turn, decided by its check at the commit step (Link at both ends, then the structure over
+					// the caches through the step and what the reads found), as an archive is.
+					const found = await tree.moving(tx, args);
+					checks.put(
+						tx,
+						guarded(
+							caller,
+							(c) => moveWorkspaceCheck(args, c),
+							(asks) => moveWorkspaceRefusal(asks.reads, workspaceKind, args, found),
+						),
+					);
+					return tree.moveWorkspace(tx, args, found);
+				}, ctx),
+			moveReport: async ({ caller, ...args }, ctx) => {
+				const read = await self.tx(async (tx) => {
+					const found = await tree.moving(tx, args);
+					// Decided as the move's check decides at its turn (the transaction holds the store's line): the
+					// permission first, then the structure, so a report reveals nothing the move wouldn't.
+					const reads = world!.listReads();
+					const permission = permitted(caller, (c) => moveWorkspaceCheck(args, c));
+					if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();
+					moveWorkspaceRefusal(caches, workspaceKind, args, found);
+					if (found.kind !== "move") return undefined;
+					const losses = moveLosses(reads, args);
+					const asker = caller ?? SERVER_CALLER;
+					const reported = reportedLosses(reads, args.parent, asker, losses, usesCount(found.uses));
+					// The subtree the contributions read, taken at this turn: one snapshot, whatever moves while they read.
+					const under = subtreeOf(caches, args.workspace);
+					return { losses, reported, under, archived: await tree.archivedBelow(tx, found.from) };
+				}, ctx);
+				if (read === undefined) return EMPTY_REPORT;
+				// The stored choices, from each plugin that keeps them, in the subtree taken at the report's turn. A failed read
+				// fails the report: one without a plugin's choices is not the report a person confirms.
+				const counts = await Promise.all(
+					referencesRegistry.value.map((references) => references.references(read.losses.things, read.under, ctx)),
+				);
+				return { ...read.reported, choices: counts.flat(), archivedLeftOut: read.archived };
+			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			madePending: pendingRun.madePending(self),
@@ -491,8 +566,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				write((tx) => tree.setWorkspaceView(tx, workspace, view), ctx, {
 					structure: (asks) => liveBelowRefusal(asks.reads, parent, workspace),
 				}),
-			removeWorkspace: async ({ workspace }, ctx) => {
-				await write((tx, changes) => tree.cut(tx, changes, workspace), ctx);
+			removeWorkspace: async ({ workspace, parent }, ctx) => {
+				await write((tx, changes) => tree.cut(tx, changes, workspace, parent), ctx);
 				return null;
 			},
 			setSwitch: (args, ctx) => write((tx) => tree.setSwitch(tx, args), ctx),
@@ -784,7 +859,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.workspaces,
 			{
 				// A workspace's own line: its kind and name are its own (a workspace is no thing).
-				map: ({ workspace, kind, name, view, parent, showsThings, showsPeople, path, pathText, archivedAt }) => ({
+				map: ({ workspace, kind, name, view, parent, showsThings, showsPeople, pathText, archivedAt }) => ({
 					workspace,
 					kind,
 					name,
@@ -792,7 +867,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					parent,
 					showsThings,
 					showsPeople,
-					path,
+					path: pathOf(pathText),
 					pathText,
 					archivedAt,
 				}),
@@ -808,11 +883,6 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(Workspaces)
 						.where((w) => eq(w.parent, parent))
 						.orderBy((w) => w.workspace, "asc"),
-				// Index `under`: the workspaces whose path text starts with `pathPrefix` (a subtree), in its order.
-				under: ({ pathPrefix }: { pathPrefix: string }) =>
-					query(Workspaces)
-						.where((w) => prefix(w.pathText, pathPrefix))
-						.orderBy((w) => w.pathText, "asc"),
 				// Index `by_name`: a kind's lines, live and archived, by folded name (`Things.hasWorkspaceOfKind`).
 				ofKind: ({ kind }: { kind: string }) =>
 					query(Workspaces)

@@ -1,8 +1,9 @@
 // Removing a workspace and telling the kinds a workspace is gone, as persisted jobs of the things store. A removal cuts
 // the workspace's line in one commit (its whole subtree gives nothing from then on: the index finds no way up) and
-// starts `things.remove` in it: its run clears the subtree in background commits of one workspace each (links, grants,
-// switches, members, the things linked nowhere else with their delete hooks), then the workspace itself (its kind's
-// delete hook). Each clear
+// starts `things.remove` in it: its run clears the subtree in background commits of one workspace each, deepest first
+// (found by parent, so a move of a workspace above it changes nothing for the sweep: no path is kept in the job), links,
+// grants, switches, members, the things linked nowhere else with their delete hooks, then the workspace itself (its
+// kind's delete hook). Each clear
 // starts `things.gone` in its commit: every kind's `workspaceGone` hook runs for the workspace. One run per workspace
 // (the key); a crash or a reload resumes it (`rerun`: clearing and telling are safe to repeat); what throws is tried
 // again with backoff (`retrying`). A run cut off by crashes waits for new code before it runs again (`jobs.ts`): the
@@ -32,10 +33,10 @@ import {
 } from "./jobs.ts";
 
 /**
- * A workspace being removed, with its path text and its workspace kind (its line is cut in the removal's commit, so its
- * kind is kept here for its delete hook): what is under it is cleared in background commits.
+ * A workspace being removed, with its workspace kind (its line is cut in the removal's commit, so its kind is kept here
+ * for its delete hook): what is under it is cleared in background commits, found by parent.
  */
-export const RemoveArgs = obj({ workspace: str(), pathText: str(), kind: str(), ...CHAINED });
+export const RemoveArgs = obj({ workspace: str(), kind: str(), ...CHAINED });
 
 /** What a `things.remove` run clears (see `RemoveArgs`). */
 export type RemoveArgs = Static<typeof RemoveArgs>;
@@ -66,8 +67,11 @@ export const Gone = defineJob("things.gone", {
 
 /** What the removal needs of the store: its reads and writes, the registries, the process's incarnation. */
 export type RemovalStore = {
-	/** One workspace under `pathPrefix` that still has its line, if any (the named query `workspaces.under`). */
-	under(pathPrefix: string, ctx: Ctx<P4Principal>): Promise<string | undefined>;
+	/**
+	 * A workspace below `workspace` with no workspace below it, if any (the named query `workspaces.children`, one keyed
+	 * read a level): the sweep's next, deepest first, so every line it leaves still names its parent.
+	 */
+	below(workspace: string, ctx: Ctx<P4Principal>): Promise<string | undefined>;
 	/**
 	 * Clears workspace `workspace` in one write: everything written there and its line (if still there); its kind's
 	 * delete hook and its telling started. `kind` is its workspace kind when its line was cut (else read from its line).
@@ -93,7 +97,7 @@ export type Removal = {
 /** Declares the things store's `things.remove` and `things.gone` jobs on `self` (see the file's head). */
 export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore): Removal {
 	const remove: JobHandle<RemoveArgs, unknown, unknown> = self.job(Remove, {
-		run: async ({ workspace, pathText, kind, crashedIn }, ctx) => {
+		run: async ({ workspace, kind, crashedIn }, ctx) => {
 			// The store's own code crashed: it changes with the next process (a restart, an upgrade), never in this one.
 			await passCrashGate(
 				crashedIn,
@@ -107,7 +111,7 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 				`things: the removal of workspace ${workspace}`,
 				async (once) => {
 					for (;;) {
-						const below = await store.under(pathText, once);
+						const below = await store.below(workspace, once);
 						if (below === undefined) break;
 						await store.clear(below, undefined, once);
 					}

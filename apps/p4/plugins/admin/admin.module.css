@@ -78,6 +78,17 @@
 	flex: none;
 }
 
+/* A workspace dragged over the tree: where it may not go dimmed, the row under the pointer where it may go outlined. */
+.row[data-things-drop="refused"] {
+	opacity: 0.5;
+}
+
+.row[data-things-drop-over] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	border-radius: var(--semantic-dimension-radius-small);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-medium) var(--semantic-color-border-information);
+}
+
 .children {
 	padding-inline-start: var(--semantic-dimension-space-padding-large);
 }

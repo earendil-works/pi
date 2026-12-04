@@ -36,7 +36,16 @@ import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
 import { partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type Changes, Links, Switches, type Tables, TickRows, WorkspaceMembers, Workspaces } from "./tables.ts";
+import {
+	type Changes,
+	Links,
+	pathOf,
+	Switches,
+	type Tables,
+	TickRows,
+	WorkspaceMembers,
+	Workspaces,
+} from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
 export type ArchiveArgs = { readonly parent: string; readonly thing: string };
@@ -173,7 +182,10 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const set = { archivedAt: value };
 		const agents = agentsOf(workspaces);
-		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, 0)), set);
+		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, 0)), {
+			...set,
+			archived: true,
+		});
 		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, 0)), set);
 		tx.updateWhere(t.ticks, (g) => and(inArray(g.workspace, workspaces), eq(g.archivedAt, 0)), set);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, 0)), set);
@@ -261,7 +273,10 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const { values, coming, held } = plan;
 		const live = { archivedAt: 0 };
-		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), live);
+		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), {
+			...live,
+			archived: false,
+		});
 		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, coming), inArray(l.archivedAt, values)), live);
 		for (const rows of partyRows(t)) {
 			rows.move(tx, { workspaces: coming, values, without: held }, 0);
@@ -309,11 +324,12 @@ export class ArchiveWrites {
 		const t = this.#t;
 		const line = await tx.get(t.workspaces, { workspace: thing });
 		if (line === undefined) return NONE;
-		if (line.archivedAt === 0) return { kind: "live", path: line.path };
-		const at = line.path.indexOf(parent);
-		if (at === -1 || at === line.path.length - 1) return NONE;
+		const path = pathOf(line.pathText);
+		if (line.archivedAt === 0) return { kind: "live", path };
+		const at = path.indexOf(parent);
+		if (at === -1 || at === path.length - 1) return NONE;
 		const between: { workspace: string; value: number }[] = [];
-		for (const workspace of line.path.slice(at + 1, -1)) {
+		for (const workspace of path.slice(at + 1, -1)) {
 			const above = await tx.get(t.workspaces, { workspace });
 			if (above === undefined) return NONE;
 			between.push({ workspace, value: above.archivedAt });

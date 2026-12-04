@@ -13,6 +13,7 @@ import { Gives, KindHooks, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
 import { thingServer } from "../thing-server.ts";
+import { TreeWrites } from "../tree.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
 
@@ -164,6 +165,49 @@ describe("a workspace's removal", () => {
 			// A failed case leaves no hook hanging over the close.
 			release.resolve();
 		}
+	});
+
+	// Opus, ERNDL-1343 round 1: the sweep finds what is left below by parent, deepest first (it keeps no path).
+	it("clears a workspace after everything below it, the cut one last", async (t) => {
+		const cleared: string[] = [];
+		const clear = TreeWrites.prototype.clear;
+		t.mock.method(
+			TreeWrites.prototype,
+			"clear",
+			function recorded(this: TreeWrites, ...args: Parameters<typeof clear>) {
+				cleared.push(args[2]);
+				return clear.apply(this, args);
+			},
+		);
+		const team = await space(pi, "Team");
+		const inner = await space(team, "Inner");
+		const deep = await space(inner, "Deep");
+		const s1 = await space(deep, "s1", TestLeaf.name);
+		const s2 = await space(inner, "s2", TestLeaf.name);
+		const at = (id: string) => cleared.indexOf(id);
+		// Each workspace with one below it: cleared before it is out of order (what a mutant's sweep would do first).
+		const pairs = [
+			[deep, s1],
+			[inner, deep],
+			[inner, s2],
+			[team, inner],
+		] as const;
+		const outOfOrder = () =>
+			pairs.some(([above, below]) => at(above) >= 0 && (at(below) < 0 || at(below) > at(above)));
+		await store.removeWorkspace({ workspace: team }, context);
+		await eventually(
+			() => cleared.length,
+			() => at(team) >= 0 || outOfOrder(),
+		);
+		assert.ok(
+			[s1, s2, deep, inner, team].every((id) => at(id) >= 0) &&
+				at(s1) < at(deep) &&
+				at(deep) < at(inner) &&
+				at(s2) < at(inner) &&
+				at(inner) < at(team) &&
+				at(team) === cleared.length - 1,
+			`the sweep clears a workspace after everything below it, the cut one last: ${cleared.join(" ")}`,
+		);
 	});
 
 	it("refuses Pi", async () => {

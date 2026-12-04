@@ -37,7 +37,6 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { notWorkspaceBelow } from "./checks.ts";
 import { AccessHandles, attachToWorld, Gives, INVITE_PATH, OnPath, ThingsStore } from "./contract.server.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
@@ -115,11 +114,14 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				archiveWorkspace: ({ workspace: below, archived }, ctx) =>
 					store.setArchived({ parent: workspace, thing: below, archived, caller }, ctx),
 				removeWorkspace: async ({ workspace: below }, ctx) => {
-					// Archived or not: its line on disk names this workspace its parent.
-					if (!(await isChild(store, workspace, below, ctx))) throw notWorkspaceBelow(below, workspace);
-					await store.removeWorkspace({ workspace: below }, ctx);
+					// Archived or not: its line on disk names this workspace its parent, checked at the write's turn.
+					await store.removeWorkspace({ parent: workspace, workspace: below }, ctx);
 					return null;
 				},
+				moveWorkspace: ({ workspace: below, to }, ctx) =>
+					store.moveWorkspace({ parent: workspace, workspace: below, to, caller }, ctx),
+				moveReport: ({ workspace: below, to }, ctx) =>
+					store.moveReport({ parent: workspace, workspace: below, to, caller }, ctx),
 				hideThing: async ({ thing, shown }, ctx) => {
 					if (await isLinked(store, workspace, thing, ctx)) {
 						throw invalid("args", `things: ${thing} is linked in ${workspace}, not from above`, {
@@ -301,16 +303,6 @@ async function isLinked(
 	ctx: Ctx<P4Principal>,
 ): Promise<boolean> {
 	return (await store.links.one.page({ workspace, thing }, 1, ctx)).items.length > 0;
-}
-
-/** Whether `thing` is a workspace right below `workspace`. */
-async function isChild(
-	store: Reference<typeof ThingsStore>,
-	workspace: string,
-	thing: string,
-	ctx: Ctx<P4Principal>,
-): Promise<boolean> {
-	return (await store.workspaces.one.page({ workspace: thing }, 1, ctx)).items[0]?.parent === workspace;
 }
 
 /** The refusal of a thing that is not linked in `workspace`. */

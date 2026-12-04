@@ -191,6 +191,7 @@ describe("the views against a fresh build and the reference", () => {
 			const removed = new Set<string>();
 			let archives = 0;
 			let restores = 0;
+			let moves = 0;
 			const boards: { thing: string; at: string }[] = [];
 			const open = new Map<string, View>();
 			// Each view's rows as its observers are told them, projected as told (as a window takes them): each splice
@@ -418,6 +419,21 @@ describe("the views against a fresh build and the reference", () => {
 					await archive(parents.get(thing)!, thing, true);
 					archives++;
 				},
+				// A session or a project moved below another container (the store's move: its parent set and the path text
+				// of its line and every line below it rewritten by one statement, archived lines included).
+				() => {
+					const live = (id: string) => caches.workspaces.get({ workspace: id }) !== undefined;
+					const thing = pick((chance(0.3) || sessions.length === 0 ? PROJECTS : sessions).filter(live));
+					const line = thing === undefined ? undefined : caches.workspaces.get({ workspace: thing });
+					const to = pick(containers.filter(live));
+					const target = to === undefined ? undefined : caches.workspaces.get({ workspace: to });
+					if (line === undefined || target === undefined || line.parent === to) return Promise.resolve();
+					// Never into itself or below it.
+					if (target.pathText.startsWith(line.pathText)) return Promise.resolve();
+					parents.set(thing!, to!);
+					moves++;
+					return write((tx) => put.move(tx, thing!, to!));
+				},
 			];
 			// The commits made, by their place in `commits`: a failure names them, to replay.
 			const made: number[] = [];
@@ -485,6 +501,7 @@ describe("the views against a fresh build and the reference", () => {
 			}
 			assert.ok(sessions.length > 10, "few sessions were made");
 			assert.ok(archives > 0 && restores > 0, `${archives} archives, ${restores} restores`);
+			assert.ok(moves > 0, "nothing was moved");
 			assert.ok(peak > 40, `the views held only ${peak} rows at most`);
 		});
 	}
@@ -1327,6 +1344,47 @@ describe("views, counted", () => {
 		assert.equal(view.counts.evaluated - evaluated, 1);
 	});
 
+	it("a move rebuilds the views at and below it, reaches those above its two places by their rows, no other", async (t) => {
+		const { world, write, put } = await setUp(t);
+		await write((tx) => {
+			put.line(tx, "s1", "p0", { kind: Session.name });
+			put.line(tx, "s2", "p3", { kind: Session.name });
+			put.member(tx, "coding", { kind: "person", person: "ada" });
+		});
+		const views = new Map<string, View>();
+		const told = new Map<string, number>();
+		const open = (id: string, spec: ViewSpec) => {
+			const view = world.views.open(id, spec);
+			views.set(id, view);
+			told.set(id, 0);
+			view.observers.add(() => told.set(id, told.get(id)! + 1));
+		};
+		const sessionsIn = (under: string, depth: ViewSpec["depth"] = "here"): ViewSpec => ({
+			viewer: { kind: "person", person: "ada" },
+			of: { kind: "kinds", kinds: [Session.name] },
+			under,
+			depth,
+			sort: [{ by: "name", dir: "asc" }],
+		});
+		open("old-parent", sessionsIn("p0"));
+		open("new-parent", sessionsIn("p1"));
+		open("elsewhere", sessionsIn("p3"));
+		open("coding", sessionsIn("coding", "below"));
+		const evaluated = views.get("elsewhere")!.counts.evaluated;
+		await write((tx) => put.move(tx, "s1", "p1"));
+		assert.deepEqual(
+			views.get("old-parent")!.rows.map(keyOfRef),
+			[],
+			"the view at the old parent loses the moved session",
+		);
+		assert.deepEqual(views.get("new-parent")!.rows.map(keyOfRef), ["s1"]);
+		assert.deepEqual([...views.get("coding")!.rows.map(keyOfRef)].sort(), ["s1", "s2"]);
+		assert.ok(told.get("old-parent")! > 0 && told.get("new-parent")! > 0);
+		// The view of the other project is neither told nor evaluated anything.
+		assert.equal(told.get("elsewhere"), 0);
+		assert.equal(views.get("elsewhere")!.counts.evaluated, evaluated);
+	});
+
 	it("a World closed leaves no feed of its views on caches that outlive it: its views and itself collected", async (t) => {
 		const { fresh } = await setUp(t);
 		const worlds: WeakRef<object>[] = [];
@@ -1723,5 +1781,24 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		};
 		assert.deepEqual(await level("project"), ["notes"]);
 		assert.deepEqual(await level("pi"), ["project"]);
+	});
+});
+
+describe("a move's reach (Astra, ERNDL-1343 round 1)", () => {
+	it("reaches a session-only view above once, reading none of the moved session's links", async (t) => {
+		const { world, write, put } = await setUp(t);
+		await write((tx) => {
+			put.line(tx, "s", "p0", { kind: Session.name });
+			for (let i = 0; i < 32; i++) put.board(tx, `b${i}`, "s");
+		});
+		const v = world.views.open("sessionsOnly", specs(0).get("newest-owner")!);
+		const selects = t.mock.method(v, "selects");
+		await write((tx) => put.move(tx, "s", "p1"));
+		assert.ok(v.rows.some((ref) => keyOfRef(ref) === "s"));
+		assert.equal(
+			selects.mock.calls.filter(({ arguments: args }) => args[0] === "link").length,
+			0,
+			"a sessions-only view reads no boards",
+		);
 	});
 });

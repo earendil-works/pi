@@ -724,6 +724,123 @@ export const hubRoute: RouteShape<HubMode> = {
 See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
 [§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`).
 
+### I want people to move a workspace
+
+A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
+`Workspace`, with Link there and at `to`. Ids, links, ticks and transcripts stay; what came down from the old place
+stops and the new place's starts. On the page, don't call it bare: `MoveDialog` picks a destination and shows what
+the move takes first (`moveReport`), and `useMoveDrop` is the one rule for a drop (moves at once with an Undo when
+nothing is lost, else the dialog). `useWorkspaceDrag` gives the rows' drag props.
+
+```tsx
+// team/team-rows.tsx: a team's workspaces, each a drag source and a drop target (`path`: the ids from Pi to the team)
+export function TeamRows({ team, path }: { readonly team: string; readonly path: readonly string[] }) {
+  const held = useWorkspace(team);
+  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+  const moves = useMoveDrop();
+  const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+  // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
+  // fails must still show its refusal.
+  const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
+  return (
+    <Stack gap="xSmall">
+      {moves.view /* the dialog, or the notice of a move made at once */}
+      {moves.error === undefined ? null : <Text>{moves.error}</Text>}
+      {moving === undefined ? null : (
+        <MoveDialog kind={moving.kind} onClose={() => setMoving(undefined)} parent={team} workspace={moving.id} />
+      )}
+      {(level?.rows ?? []).map((row) => (
+        <TeamRow drag={drag} key={row.id} onMove={setMoving} path={path} row={row} team={team} />
+      ))}
+    </Stack>
+  );
+}
+
+/** One row: Link there (its own hold) decides whether a workspace may be dropped on it. */
+function TeamRow(props: {
+  readonly team: string;
+  readonly path: readonly string[];
+  readonly row: ChildRow;
+  readonly drag: WorkspaceDrag;
+  readonly onMove: (row: ChildRow) => void;
+}) {
+  const { team, path, row, drag, onMove } = props;
+  const here = useWorkspace(row.id);
+  const link = here.kind === "ready" && withTicks(here.ref, "link") !== undefined;
+  return (
+    <span
+      {...drag.source({ parent: team, workspace: row.id, kind: row.kind, name: row.name })}
+      {...drag.target({ workspace: row.id, kind: row.kind, name: row.name, path: [...path, row.id], link })}
+    >
+      {row.name}
+      <Button onClick={() => onMove(row)}>Move to…</Button> {/* on the phone, and from a menu */}
+    </span>
+  );
+}
+```
+
+- The report names only what the caller may see (lost things where they are let in on them, people where they see
+  people), counts the rest, and counts each plugin's stored choices naming a lost thing (`ThingReferences`).
+- Stored choices aren't rewritten: a session's location on a machine that no longer comes down reads as unavailable
+  until re-picked. Uses of groups managed by a workspace the moved one leaves are removed in the same commit.
+- An open page on something that moved follows its new path in place; a cold link to the old path is Not available.
+- The drag uses pointer events (mouse and pen); on a phone, offer Move to (the dialog) instead.
+
+```ts
+// team/test/server.test.ts
+it("moves a team with its notes, after a report that says what it takes", async () => {
+  const hub = await w.host.get(Workspace, { workspace: hubId }, context);
+  const linked = withTicks(hub, "link")!;
+  const report = await linked.moveReport({ workspace: team, to: otherHub }, context);
+  assert.deepEqual(report.things, []);
+  await linked.moveWorkspace({ workspace: team, to: otherHub }, context);
+  const moved = await w.host.get(Workspace, { workspace: team }, context);
+  assert.equal(moved.info.value.parent, otherHub);
+});
+```
+
+See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace).
+
+### I want a line of my own in the Move dialog
+
+A workspace kind's plugin adds a step to moves of its workspaces with `moveOption`: asked before the move with where
+it goes, its `offer` answers a line with a checkbox (on or off at first) and the step run after the move, or nothing.
+It is data, not a component, so `useMoveDrop` can ask it before it decides to move at once. The sessions plugin's
+offers a moved session its new place's folder.
+
+```ts
+// team/web.tsx
+  moveOption(self, {
+    kinds: [Team.name],
+    /** A team moved into another hub takes that hub's board layout, if the hub has one and the team doesn't. */
+    offer: async ({ workspace, to, host }, ctx) => {
+      const layout = await hubLayout(host, to, ctx);             // a read through `host.get`, released after
+      if (layout === undefined) return undefined;
+      return {
+        label: messages.message("takeLayout", layout.name),
+        byDefault: true,
+        run: (runCtx) => setTeamLayout(host, workspace, layout.id, runCtx),
+      };
+    },
+  });
+```
+
+- Offer only what the mover may do: check their ticks in `offer` (`withTicks`), so the line never promises a step
+  that will be refused. A step refused anyway shows its error in the dialog; the move stands.
+- `run` runs after the move committed, in order with the other chosen steps; it is checked as any call.
+- An offer that is on by default makes a drop open the dialog instead of moving at once.
+
+```ts
+// team/test/web.test.ts (browser, on the move probe): the line shows, on at first, and its step ran
+await w.probe("dialog", { w: hub, ws: team, kind: Team.name, to: otherHub });
+await w.shows(`[data-things-move-option="takeLayout"][data-checked]`);
+await w.page.browser.click("[data-things-move-confirm]");
+```
+
+See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace),
+[§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`);
+the sessions plugin's `follow-folder.ts`.
+
 ---
 
 ## Making things

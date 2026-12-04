@@ -227,6 +227,24 @@ export function linkHereCheck(workspace: string, caller: Caller): Permission {
 	};
 }
 
+/**
+ * Link in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent` to right below
+ * `to`, target §8). Refused with `mayNotMoveWorkspace`.
+ */
+export function moveWorkspaceCheck(
+	{ parent, to }: { readonly parent: string; readonly to: string },
+	caller: Caller,
+): Permission {
+	return {
+		allowed: (asks) => {
+			const link = (at: string) => asks.answer(at, at, caller)?.ticks.includes("link") === true;
+			return link(parent) && link(to);
+		},
+		refusal: () =>
+			forbidden(`things: no Link in ${parent} and in ${to}`, { message: messages.message("mayNotMoveWorkspace") }),
+	};
+}
+
 /** The refusal of `below`, no (live, to rename or archive; archived, to restore) workspace right below `workspace`. */
 export function notWorkspaceBelow(below: string, workspace: string) {
 	return invalid("args", `things: ${below} is not a workspace below ${workspace}`, {

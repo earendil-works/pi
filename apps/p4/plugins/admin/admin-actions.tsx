@@ -1,12 +1,15 @@
 // Super Admin's actions (target §21, "Super Admin": the action table): each in a node's ⋯ menu and right click on a
-// desktop, or a sheet on a long press (and its ⋯) on a phone. An action shows only when the reference has the member
-// its tick gives (`withTicks` on the node's `Workspace` reference, its parent's, or the row's own fields), so nothing
-// is offered and then refused. Confirms name no counts; a refusal shows as the server words it, at the top of the tree.
+// desktop, or a sheet on a long press (and its ⋯) on a phone; a desktop row also takes the tree's drag props
+// (`rowProps`: a workspace dragged onto another, `useWorkspaceDrag`). An action shows only when the reference has the
+// member its tick gives (`withTicks` on the node's `Workspace` reference, its parent's, or the row's own fields), so
+// nothing is offered and then refused. Confirms name no counts; a refusal shows as the server words it, at the top of
+// the tree.
 
 import { Button, ContextMenu, Field, IconButton, Input, Menu, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, type Reference, type ThingListRow, type Workspace, withTicks } from "@earendil-works/p4/v1";
 import {
 	AddThing,
+	type DragProps,
 	Invite,
 	ManageDialog,
 	MoreHorizIcon,
@@ -37,26 +40,33 @@ export type Actions = { readonly items: readonly ActionItem[]; readonly dialog: 
 
 /**
  * A tree row with its actions: on a desktop its ⋯ menu and its right click, on a phone a sheet on a long press or its
- * ⋯; a row without actions is the row alone.
+ * ⋯; a row without actions is the row alone. `rowProps`: a desktop row's drag props, spread on the row.
  */
 export function WithActions({
 	name,
 	items,
 	narrow,
+	rowProps,
 	children,
 }: {
 	readonly name: string;
 	readonly items: readonly ActionItem[];
 	readonly narrow: boolean;
+	readonly rowProps?: DragProps;
 	readonly children: ReactNode;
 }) {
-	if (items.length === 0) return <div className={styles.row}>{children}</div>;
+	if (items.length === 0)
+		return (
+			<div className={styles.row} {...rowProps}>
+				{children}
+			</div>
+		);
 	return narrow ? (
 		<PhoneActions name={name} items={items}>
 			{children}
 		</PhoneActions>
 	) : (
-		<DesktopActions name={name} items={items}>
+		<DesktopActions name={name} items={items} rowProps={rowProps}>
 			{children}
 		</DesktopActions>
 	);
@@ -66,10 +76,12 @@ export function WithActions({
 function DesktopActions({
 	name,
 	items,
+	rowProps,
 	children,
 }: {
 	readonly name: string;
 	readonly items: readonly ActionItem[];
+	readonly rowProps: DragProps | undefined;
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
@@ -77,7 +89,7 @@ function DesktopActions({
 	const menu = usePopup();
 	return (
 		<ContextMenu.Root {...context}>
-			<ContextMenu.Trigger render={<div className={styles.row} />}>
+			<ContextMenu.Trigger render={<div className={styles.row} {...rowProps} />}>
 				{children}
 				<Menu.Root {...menu}>
 					<Menu.Trigger
@@ -237,14 +249,17 @@ type WorkspaceDialog =
 	| { readonly kind: "makeGroup" };
 
 /**
- * A workspace node's actions (an inert one has none): Open, New, Add existing, Rename, Archive, Delete, Who may,
- * Invite, Make group, each by its tick (Rename, Archive and Delete by the parent's).
+ * A workspace node's actions (an inert one has none): Open, New, Add existing, Rename, Move to, Archive, Delete, Who
+ * may, Invite, Make group, each by its tick (Rename by the parent's Rename; Move to, Archive and Delete by the parent's
+ * Link; Move to checks the destination's in its dialog).
  */
 export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const [dialog, setDialog] = useState<WorkspaceDialog | undefined>(undefined);
 	const makes = useWatch(node.ws?.makes);
+	// Its kind and its parent's id, for Move to, from its own info (a phone's level row has no row kind or path to pass).
+	const info = useWatch(node.ws?.info);
 	const { id, name, ws, parent } = node;
 	if (!node.present || ws === undefined) return { items: [], dialog: null };
 	const link = withTicks(ws, "link");
@@ -261,6 +276,11 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	if (link) items.push({ id: "add", label: t("addExisting"), kind: "do", run: opened({ kind: "add", part: "link" }) });
 	if (parentRename) items.push({ id: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
 	if (parentLink) {
+		// The app's dialog (`admin.move`): this node leaves its level when the move commits.
+		if (info?.present === true && info.parent !== null) {
+			const target = { parent: info.parent, workspace: id, kind: info.kind };
+			items.push({ id: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });
+		}
 		items.push({
 			id: "archive",
 			label: t("archive"),

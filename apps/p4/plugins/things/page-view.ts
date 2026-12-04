@@ -12,7 +12,11 @@
 // history step) with the address it resolves to, and nothing shows until it has: every history entry and every copied
 // link names its screen. What shows, on every page (the chrome's own too), is what the page's view host navigates from,
 // bound by one owner (`PageHostBinding`, the things plugin's page hold); a target that host found denied shows as "Not
-// available" until the next move to another screen. Hooks only: the base bundle carries this file through `/v1/web`.
+// available" until the next move to another screen. A target the page already showed at the address's path follows its
+// live path when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its new path,
+// `?view=` and the piece kept, `?app=` kept only while the app still draws there (`keepsApp`; else dropped with its
+// piece and resolved on the new path). That holds for the open page and for a Back or Forward to an entry from before
+// the move. Hooks only: the base bundle carries this file through `/v1/web`.
 
 import type { Contract, ParamsOf, PathRow } from "@earendil-works/p4/v1";
 import {
@@ -28,10 +32,11 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
-import { type AppPick, pickApp, pickHomeApp } from "./app-order.ts";
-import { Apps, type RegisteredApp } from "./apps.ts";
+import { type AppPick, keepsApp, pickApp, pickHomeApp } from "./app-order.ts";
+import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
 import { isPathOf, usePathRows } from "./path-rows.ts";
+import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { useThingHold } from "./thing-page.ts";
 import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
 import { useBindPageHost, usePageRefused } from "./view-host.ts";
@@ -89,8 +94,15 @@ export type PageContent =
  * of callers (the frame, an app's own bar) answer the same.
  */
 export function usePageView(): PageShown {
+	const route = useRoute();
 	const decided = useDecided();
 	const to = decided.kind === "replace" ? decided.path : undefined;
+	// What this page showed a target at: an address naming one of those paths follows the target when it moves.
+	const showing =
+		decided.kind === "shown" && decided.shown.kind !== "denied" && route.kind === "target" ? route : undefined;
+	useEffect(() => {
+		if (showing !== undefined) showedAt(showing.target, showing.path);
+	}, [showing]);
 	useEffect(() => {
 		if (to !== undefined && to !== location.pathname + location.search) redirect(to);
 	}, [to]);
@@ -116,6 +128,8 @@ function useDecided(): Decided {
 	const apps = useRegistry(Apps);
 	const installDefault = useInstallDefault(route.kind === "home");
 	const real = route.kind === "target" && rows.kind === "ready" && isPathOf(rows.rows, route.path);
+	// An address naming a path the page showed its target at, whose rows now differ: the target moved.
+	const follows = route.kind === "target" && rows.kind === "ready" && !real && wasShownAt(route.target, route.path);
 	const app: AppPick =
 		route.kind === "home"
 			? pickHomeApp(route.app, installDefault, apps)
@@ -134,7 +148,7 @@ function useDecided(): Decided {
 	const own = target?.kind === "workspace" && route.kind === "target" && route.face.kind !== "app" && !rejected;
 	useHeld(Workspace, own ? { workspace: target.workspace } : undefined);
 	useHoldAskedView(rejected ? undefined : target, asked, pick);
-	return decide(route, rows, real, app, pick);
+	return decide(route, rows, real, follows, apps, app, pick);
 }
 
 /**
@@ -186,6 +200,8 @@ function decide(
 	route: Route,
 	rows: ReturnType<typeof usePathRows>,
 	real: boolean,
+	follows: boolean,
+	apps: RegisteredApps | undefined,
 	app: AppPick,
 	pick: ViewPick,
 ): Decided {
@@ -197,7 +213,8 @@ function decide(
 			return fromHome(route, app);
 		case "target":
 			if (rows.kind === "loading") return WAIT;
-			if (rows.kind === "denied" || !real) return shown(DENIED);
+			if (rows.kind === "denied") return shown(DENIED);
+			if (!real) return follows ? followed(route, rows.rows, apps) : shown(DENIED);
 			if (route.face.kind === "settings") return settingsFace(route, rows.rows, rows.end, pick);
 			switch (app.kind) {
 				case "loading":
@@ -323,6 +340,27 @@ const NONE = { kind: "none" } as const;
 /** Whether `face` names view `view`. */
 function namesView(face: Face, view: string): boolean {
 	return face.kind === "view" && face.view === view;
+}
+
+/**
+ * The new address of a target the page follows to `rows` (see the file's head): `?view=` and the piece kept, `?app=`
+ * kept only while the app still draws there (`keepsApp`); else dropped with its piece, and the page host resolves what
+ * draws on the new path.
+ */
+function followed(
+	route: Extract<Route, { readonly kind: "target" }>,
+	rows: readonly PathRow[],
+	apps: RegisteredApps | undefined,
+): Decided {
+	if (apps === undefined) return WAIT;
+	const ids = rows.map(({ id }) => id);
+	const { target, face, piece } = route;
+	if (face.kind === "app") {
+		const asked = apps.byId.get(face.app)?.value;
+		if (asked === undefined || !keepsApp(asked, rows))
+			return { kind: "replace", path: targetPath(ids, target, NONE) };
+	}
+	return { kind: "replace", path: targetPath(ids, target, face, piece) };
 }
 
 /** A shown page. */
