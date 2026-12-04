@@ -818,6 +818,35 @@ describe("Secrets operations", () => {
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
+	it("lets owner retirement win over an in-flight secret reservation", async (t) => {
+		const { running, probe, things, secrets, thingSecrets, workspace, thing } = await setup(t);
+		HOOKS.length = 0;
+		const pause = probe.pauseNextActive();
+		const putting = secrets.put({ thing, value: FIRST }, context);
+		try {
+			await pause.started;
+			assert.equal(pendingSecretCount(running), 1);
+			assert.equal(encryptedValueCount(running), 0);
+
+			await things.unlink({ workspace, thing }, context);
+			await eventually(
+				() => running.runs("things.retire"),
+				(count) => count === 0,
+			);
+			assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
+			assert.equal((await things.things.one.page({ thing }, 1, context)).items.length, 0);
+
+			pause.release();
+			await assert.rejects(putting);
+			assert.equal(pendingSecretCount(running), 0);
+			assert.equal(encryptedValueCount(running), 0);
+			assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		} finally {
+			pause.release();
+			await Promise.allSettled([putting]);
+		}
+	});
+
 	it("cleans every page of a deleted Thing without ciphertext or retained keys", async (t) => {
 		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
 		HOOKS.length = 0;
