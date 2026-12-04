@@ -32,7 +32,9 @@ export type WindowEvent =
 	| { readonly kind: "redeemed"; readonly result: "kept" | "refused" | "failed"; readonly measured: boolean }
 	| { readonly kind: "measured" }
 	| { readonly kind: "ready" }
-	| { readonly kind: "said" }
+	// The app's `hello` script ran without error. Not `said`: that comes at the send, before the script ran, since a
+	// page's `ready` may arrive before the script's completion and is compared with the number said.
+	| { readonly kind: "delivered" }
 	| { readonly kind: "signedInPage"; readonly signedIn: boolean }
 	| { readonly kind: "signInStarted"; readonly route?: string }
 	| { readonly kind: "crashed" }
@@ -209,7 +211,7 @@ export class ReferenceWindow {
 				this.#to("shown");
 				this.#recovered = false;
 				return [];
-			case "said":
+			case "delivered":
 				if (this.#retry === "asking") this.#retry = "clear";
 				return [];
 			case "signedInPage":

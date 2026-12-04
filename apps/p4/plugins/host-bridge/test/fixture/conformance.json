@@ -1303,7 +1303,7 @@
 			]
 		},
 		{
-			"name": "a failed script on a shown page: one fresh hello, and the page stays shown",
+			"name": "a failed script on a shown page: one fresh hello; delivered, a later failure asks again; failed, the page stays shown",
 			"apps": "both",
 			"steps": [
 				{
@@ -1332,6 +1332,12 @@
 					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "scriptFailed" },
+					"view": { "state": "shown", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "delivered" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
 					"event": { "kind": "scriptFailed" },
 					"view": { "state": "shown", "recovered": false },
@@ -1381,7 +1387,7 @@
 					"view": { "state": "shown", "recovered": false },
 					"effects": [{ "kind": "hello" }]
 				},
-				{ "event": { "kind": "said" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "delivered" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
 					"event": { "kind": "navigationStarted" },
 					"view": { "state": "shown", "recovered": false },

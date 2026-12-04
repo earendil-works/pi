@@ -568,11 +568,13 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
-		name: "a failed script on a shown page: one fresh hello, and the page stays shown",
+		name: "a failed script on a shown page: one fresh hello; delivered, a later failure asks again; failed, the page stays shown",
 		apps: "both",
 		steps: [
 			...signIn("/"),
 			...show(),
+			at({ kind: "scriptFailed" }, state("shown"), sayHello),
+			at({ kind: "delivered" }, state("shown")),
 			at({ kind: "scriptFailed" }, state("shown"), sayHello),
 			at({ kind: "scriptFailed" }, state("shown")),
 		],
@@ -586,7 +588,7 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 			at({ kind: "navigationStarted" }, state("shown")),
 			at({ kind: "scriptFailed" }, state("shown")),
 			at({ kind: "navigationEnded", settled: true }, state("shown"), sayHello),
-			at({ kind: "said" }, state("shown")),
+			at({ kind: "delivered" }, state("shown")),
 			at({ kind: "navigationStarted" }, state("shown")),
 			at({ kind: "scriptFailed" }, state("shown")),
 			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
