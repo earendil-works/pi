@@ -39,8 +39,8 @@ import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
+import { FileVaultCustodian } from "../file-vault.ts";
 import secretsServer from "../server.ts";
-import { type VaultBackend, VaultBackends } from "../vault-backends.ts";
 
 const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: "test" } as const;
@@ -65,7 +65,7 @@ function runtime(dataDir: string): PluginFacet<P4Principal> {
 	};
 }
 
-function custodian(t: TestContext, backend: VaultBackend) {
+function custodian(t: TestContext) {
 	// The test custodian observes only vault and key identifiers. No payload or token crosses this boundary.
 	const calls: (readonly [operation: "active" | "read", vault: string, keyReference?: string])[] = [];
 	const issued: Uint8Array[] = [];
@@ -74,7 +74,6 @@ function custodian(t: TestContext, backend: VaultBackend) {
 		["key-2", 2],
 	]);
 	let active = "key-1";
-	let reportedActive = active;
 	let activeBytes = 32;
 	let activeFailure: unknown;
 	let paused: { readonly started: () => void; readonly wait: Promise<void> } | undefined;
@@ -86,7 +85,7 @@ function custodian(t: TestContext, backend: VaultBackend) {
 		issued.push(value);
 		return value;
 	};
-	const activeKey: VaultBackend["activeKey"] = async (vault) => {
+	const activeKey: FileVaultCustodian["activeKey"] = async (vault) => {
 		calls.push(["active", vault]);
 		const gate = paused;
 		paused = undefined;
@@ -95,20 +94,19 @@ function custodian(t: TestContext, backend: VaultBackend) {
 			await gate.wait;
 		}
 		if (activeFailure !== undefined) throw activeFailure;
-		return { keyReference: reportedActive, value: key(active, activeBytes) };
+		return { keyReference: active, value: key(active, activeBytes) };
 	};
-	const keyByReference: VaultBackend["keyByReference"] = async (vault, keyReference) => {
+	const keyByReference: FileVaultCustodian["keyByReference"] = async (vault, keyReference) => {
 		calls.push(["read", vault, keyReference]);
 		return key(keyReference);
 	};
-	t.mock.method(backend, "activeKey", activeKey);
-	t.mock.method(backend, "keyByReference", keyByReference);
+	t.mock.method(FileVaultCustodian.prototype, "activeKey", activeKey);
+	t.mock.method(FileVaultCustodian.prototype, "keyByReference", keyByReference);
 	return {
 		calls,
 		issued,
 		rotate: (keyReference: "key-1" | "key-2") => {
 			active = keyReference;
-			reportedActive = keyReference;
 		},
 		forget: (keyReference: "key-1" | "key-2") => {
 			versions.delete(keyReference);
@@ -116,11 +114,7 @@ function custodian(t: TestContext, backend: VaultBackend) {
 		shortActiveKey: () => {
 			activeBytes = 31;
 		},
-		invalidActiveReference: () => {
-			reportedActive = "";
-		},
 		restoreActiveKey: () => {
-			reportedActive = active;
 			activeBytes = 32;
 			activeFailure = undefined;
 		},
@@ -154,10 +148,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 		for (const instance of [...opened].reverse()) await instance.close(context);
 		await rm(root, { recursive: true, force: true });
 	});
-	const backends = await running.host.registry(VaultBackends, context);
-	const backend = backends.value.get(FileVaultKind.name)?.value;
-	assert.ok(backend !== undefined);
-	const probe = custodian(t, backend);
+	const probe = custodian(t);
 	const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 	one.release();
@@ -547,6 +538,48 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
+	it("rejects malformed persisted key references and revisions before custody", async (t) => {
+		const { running, probe, secrets, thingSecrets, values, thing } = await setup(t);
+		const { token } = await secrets.put({ thing, value: FIRST }, context);
+		const binding = (await thingSecrets.secrets.one.page({ tokenHash: hashToken(token), thing }, 1, context))
+			.items[0]!;
+		const association = {
+			reference: binding.reference,
+			tokenHash: binding.tokenHash,
+			thing: binding.thing,
+			vault: binding.vault,
+		};
+		const stored = await values.read(association, context);
+		assert.ok(stored !== null);
+		const database = new DatabaseSync(running.path);
+		try {
+			for (const [field, original] of [
+				["keyReference", stored.keyReference],
+				["revision", stored.revision],
+			] as const) {
+				for (const invalid of ["", "x".repeat(201)]) {
+					database
+						.prepare(
+							`UPDATE "secrets.encrypted-value-store:secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
+						)
+						.run(invalid, binding.reference);
+					const before = probe.calls.length;
+					await refused(secrets.get({ thing, token }, context), "access_denied");
+					await refused(secrets.replace({ thing, token, value: SECOND }, context), "access_denied");
+					assert.equal(probe.calls.length, before, "malformed persisted metadata requested a key");
+				}
+				database
+					.prepare(
+						`UPDATE "secrets.encrypted-value-store:secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
+					)
+					.run(original, binding.reference);
+			}
+		} finally {
+			database.close();
+		}
+		await readValue(secrets, thing, token, FIRST);
+	});
+
 	for (const winner of ["conditional", "unconditional"] as const) {
 		it(`keeps the ${winner} winner when an older conditional replacement finishes later`, async (t) => {
 			const { probe, secrets, thing } = await setup(t);
@@ -632,11 +665,6 @@ describe("Secrets operations", () => {
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.ok(probe.issued.every(cleared), "an invalid key copy was retained");
-
-		probe.restoreActiveKey();
-		probe.invalidActiveReference();
-		await refused(secrets.put({ thing, value: FIRST }, context), "vault_failed");
-		assert.ok(probe.issued.every(cleared), "a key with an invalid reference was retained");
 
 		probe.restoreActiveKey();
 		probe.failActiveKey(new Error("untrusted custodian diagnostic"));

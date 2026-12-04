@@ -6,28 +6,37 @@ import { createHash, randomFillSync } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { chmod, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { FileVaultKind } from "./contract.ts";
-import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } from "./vault-backends.ts";
+import type { Context } from "@earendil-works/p4/v1";
+import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
 
-/** Creates the file vault backend, which reads each key into a fresh buffer and keeps no in-memory cache. */
-export function fileVaultBackend(dataDir: () => string): VaultBackend {
-	const loadKey = async (vault: string) => {
+/** The built-in file key custodian, which returns fresh key buffers and keeps no in-memory cache. */
+export class FileVaultCustodian {
+	readonly #dataDir: () => string;
+
+	constructor(dataDir: () => string) {
+		this.#dataDir = dataDir;
+	}
+
+	/** Supplies the fixed vault's active key and immutable reference for a new encrypted value. */
+	async activeKey(vault: string, _context: Context): Promise<{ keyReference: string; value: Uint8Array }> {
+		return this.#loadKey(vault);
+	}
+
+	/** Supplies the retained key only when its immutable reference matches the fixed vault's key. */
+	async keyByReference(vault: string, keyReference: string, _context: Context): Promise<Uint8Array> {
+		const key = await this.#loadKey(vault);
+		if (key.keyReference === keyReference) return key.value;
+		key.value.fill(0);
+		throw secretError("key_missing");
+	}
+
+	async #loadKey(vault: string) {
 		try {
-			return await readKey(fileVaultKeyPath(dataDir(), vault));
+			return await readKey(fileVaultKeyPath(this.#dataDir(), vault));
 		} catch (error) {
 			throw sanitizeVaultError(error);
 		}
-	};
-	return {
-		kind: FileVaultKind.name,
-		activeKey: loadKey,
-		keyByReference: async (vault, keyReference) => {
-			const key = await loadKey(vault);
-			if (key.keyReference === keyReference) return key.value;
-			key.value.fill(0);
-			throw secretError("key_missing");
-		},
-	};
+	}
 }
 
 /** Ensures a new file vault's key is durably stored before the vault thing is committed, to avoid races */

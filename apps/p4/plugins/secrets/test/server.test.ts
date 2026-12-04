@@ -1,4 +1,4 @@
-// The secrets server facet: VaultV1's owner and the built-in file vault's make-time provisioning and backend; the file
+// The secrets server facet: VaultV1's owner and the built-in file vault's make-time provisioning and custody; the file
 // vault, the kind's one thing, is fixed in Pi (target §3's `one`).
 
 import assert from "node:assert/strict";
@@ -22,9 +22,9 @@ import { Board } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
-import { fileVaultKeyPath } from "../file-vault.ts";
+import { FileVaultCustodian, fileVaultKeyPath } from "../file-vault.ts";
 import secretsServer from "../server.ts";
-import { SECRET_KEY_BYTES, VaultBackends } from "../vault-backends.ts";
+import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: "test" } as const;
@@ -53,7 +53,7 @@ async function testWorld(t: TestContext, dataDir: () => string): Promise<World> 
 }
 
 describe("the secrets server facet", () => {
-	it("seeds the fixed file vault and contributes its backend", async (t) => {
+	it("seeds the fixed file vault and makes its key available to the file custodian", async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "p4-secrets-server-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
@@ -74,11 +74,9 @@ describe("the secrets server facet", () => {
 		assert.ok(keyFile.isFile());
 		assert.equal(keyFile.mode & 0o7777, 0o600);
 
-		const backends = await running.host.registry(VaultBackends, context);
-		const backend = backends.value.get(FileVaultKind.name)?.value;
-		assert.ok(backend);
-		// The committed vault's backend supplies the required encryption-key size in caller-owned memory.
-		const key = await backend.activeKey(vault, context);
+		const custodian = new FileVaultCustodian(() => dataDir);
+		// The committed vault's custodian supplies the required encryption-key size in caller-owned memory.
+		const key = await custodian.activeKey(vault, context);
 		try {
 			assert.equal(key.value.length, SECRET_KEY_BYTES);
 		} finally {

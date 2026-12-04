@@ -24,17 +24,9 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
-import { fileVaultBackend, provisionFileVaultKey } from "./file-vault.ts";
+import { FileVaultCustodian, provisionFileVaultKey } from "./file-vault.ts";
 import { decrypt, encrypt, type ValueBinding } from "./secret-encryption.ts";
-import {
-	SECRET_KEY_BYTES,
-	sanitizeVaultError,
-	secretError,
-	serveVaultBackends,
-	type VaultBackend,
-	type VaultBackendMap,
-	VaultBackends,
-} from "./vault-backends.ts";
+import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
 
 const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
@@ -56,7 +48,6 @@ const FileVaultProvisioner = local("secrets.file.provisioner", {
 });
 
 export default defineFacet((host) => {
-	serveVaultBackends(host);
 	serveEncryptedValueStore(host);
 	thingInterface(host, VaultV1);
 	thingServer(host, FileVaultKind, {
@@ -67,7 +58,6 @@ export default defineFacet((host) => {
 	});
 	host.serve(FileVaultProvisioner, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
-		self.contribute(VaultBackends, [fileVaultBackend(() => runtime.value.dataDir)]);
 		return {
 			provision: async ({ vault }) => {
 				await provisionFileVaultKey(runtime.value.dataDir, vault);
@@ -95,28 +85,17 @@ export default defineFacet((host) => {
 		(_params, self) => {
 			const things = self.get(ThingSecrets, {});
 			const values = self.get(EncryptedValueStore, {});
-			const backends = self.registry(VaultBackends);
+			const runtime = self.registry(ServerRuntime);
+			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
 			const fileVault = self.get(OneThing, { kind: FileVaultKind.name });
 			return {
 				put: ({ thing, value }, context) =>
-					put(
-						things,
-						values,
-						() => backends.value,
-						() => fileVault.thing.value,
-						thing,
-						value,
-						context,
-					),
+					put(things, values, custodian, () => fileVault.thing.value, thing, value, context),
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					const row = await requiredRow(values, binding, context);
-					if (!validOpaqueId(row.keyReference) || !validOpaqueId(row.revision)) {
-						throw secretError("access_denied");
-					}
-					const backend = backendFor(backends.value, FileVaultKind.name);
 					const value = await vaultCall(async () => {
-						const key: unknown = await backend.keyByReference(binding.vault, row.keyReference, context);
+						const key = await custodian.keyByReference(binding.vault, row.keyReference, context);
 						return withKey(key, (bytes) => {
 							context.abortSignal?.throwIfAborted();
 							return decrypt(row, bytes);
@@ -131,12 +110,7 @@ export default defineFacet((host) => {
 						throw secretError("changed");
 					}
 					const revision = randomUUID();
-					const row = await encryptForVault(
-						backendFor(backends.value, FileVaultKind.name),
-						{ ...valueBinding(binding), revision },
-						value,
-						context,
-					);
+					const row = await encryptForVault(custodian, { ...valueBinding(binding), revision }, value, context);
 					await values.replace({ row, expectedRevision }, context);
 					return revision;
 				},
@@ -155,7 +129,7 @@ export default defineFacet((host) => {
 async function put(
 	things: ThingSecretStore,
 	values: ValueStore,
-	backends: () => VaultBackendMap,
+	custodian: FileVaultCustodian,
 	fileVault: () => string,
 	thing: string,
 	value: Uint8Array,
@@ -169,12 +143,7 @@ async function put(
 		const tokenHash = hashToken(token);
 		const reference = randomUUID();
 		const revision = randomUUID();
-		const row = await encryptForVault(
-			backendFor(backends(), FileVaultKind.name),
-			{ reference, tokenHash, thing, vault, revision },
-			value,
-			context,
-		);
+		const row = await encryptForVault(custodian, { reference, tokenHash, thing, vault, revision }, value, context);
 		const discard = () => values.discard({ reference, revision }, BACKGROUND_CONTEXT);
 		try {
 			if (!(await values.insert(row, context))) continue;
@@ -217,25 +186,21 @@ async function requiredRow(values: ValueStore, binding: BoundValue, context: Con
 		throw secretError("access_denied");
 	});
 	if (row === null) throw secretError("item_missing");
+	// Persisted encrypted values are a storage trust boundary; same-host result schemas are not validated.
+	if (!validOpaqueId(row.keyReference) || !validOpaqueId(row.revision)) throw secretError("access_denied");
 	return row;
 }
 
-/** Obtains an owned active key copy and encrypts without passing value bytes to the backend. */
+/** Obtains an owned active key copy and encrypts without passing value bytes to the custodian. */
 async function encryptForVault(
-	backend: VaultBackend,
+	custodian: FileVaultCustodian,
 	binding: Omit<ValueBinding, "keyReference">,
 	value: Uint8Array,
 	context: Context,
 ) {
 	return vaultCall(async () => {
-		const key: unknown = await backend.activeKey(binding.vault, context);
-		// Key custody is a trust boundary despite the backend's TypeScript declaration.
-		if (key === null || typeof key !== "object" || !("value" in key) || !("keyReference" in key)) {
-			throw secretError("vault_failed");
-		}
-		return withKey(key.value, (bytes) => {
-			const keyReference = key.keyReference;
-			if (!validOpaqueId(keyReference)) throw secretError("vault_failed");
+		const { keyReference, value: key } = await custodian.activeKey(binding.vault, context);
+		return withKey(key, (bytes) => {
 			context.abortSignal?.throwIfAborted();
 			const row = { ...binding, keyReference };
 			return { ...row, ...encrypt(row, value, bytes) };
@@ -243,14 +208,7 @@ async function encryptForVault(
 	});
 }
 
-/** An installed backend for the fixed or recorded kind, never a fallback. */
-function backendFor(backends: VaultBackendMap, kind: string): VaultBackend {
-	const backend = backends.get(kind)?.value;
-	if (backend === undefined) throw secretError("vault_failed");
-	return backend;
-}
-
-/** Replaces backend diagnostics before they can cross the public Secrets API. */
+/** Replaces custody diagnostics before they can cross the public Secrets API. */
 async function vaultCall<T>(call: () => Promise<T>): Promise<T> {
 	try {
 		return await call();
@@ -260,8 +218,7 @@ async function vaultCall<T>(call: () => Promise<T>): Promise<T> {
 }
 
 /** Validates a custodian key copy and clears it after both success and failure. */
-function withKey<T>(key: unknown, use: (bytes: Uint8Array) => T): T {
-	if (!(key instanceof Uint8Array)) throw secretError("vault_failed");
+function withKey<T>(key: Uint8Array, use: (bytes: Uint8Array) => T): T {
 	try {
 		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault_failed");
 		return use(key);
@@ -270,7 +227,7 @@ function withKey<T>(key: unknown, use: (bytes: Uint8Array) => T): T {
 	}
 }
 
-/** Bounds custodian and persisted identifiers before using them across their trust boundaries. */
+/** Bounds identifiers read from storage before they reach custody or the public Secrets result. */
 function validOpaqueId(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0 && value.length <= 200;
 }
@@ -280,12 +237,12 @@ async function bindingByHash(things: ThingSecretStore, thing: string, tokenHash:
 	return (await things.secrets.one.page({ tokenHash, thing }, 1, context)).items[0];
 }
 
-/** The encrypted-value store does not carry the concrete backend kind. */
+/** The encrypted-value store and Things record share these exact association fields. */
 function valueBinding({ tokenHash, thing, vault, reference }: BoundValue) {
 	return { tokenHash, thing, vault, reference };
 }
 
-/** Retires all values controlled by a Thing after its kind's `deleted` hook, without using a vault backend. */
+/** Retires all values controlled by a Thing after its kind's `deleted` hook, without using the key custodian. */
 async function retireThingSecrets(
 	things: SecretRecordStore,
 	values: ValueStore,

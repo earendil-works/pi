@@ -17,12 +17,25 @@ import { secretError } from "./vault-backends.ts";
 
 // The token hash also prevents key-independent removal through another token's row reference.
 const ASSOCIATION = { reference: str(), tokenHash: str(), thing: str(), vault: str() };
-const ENCRYPTED = { keyReference: str(), nonce: str(), ciphertext: str(), tag: str(), revision: str() };
+const ENCRYPTED = {
+	keyReference: str({ min: 1, max: 200 }),
+	nonce: str(),
+	ciphertext: str(),
+	tag: str(),
+	revision: str({ min: 1, max: 200 }),
+};
 const EncryptedValue = obj({ ...ASSOCIATION, ...ENCRYPTED });
 
 const EncryptedValues = defineTable("secrets.encrypted-values", {
 	version: 1,
-	columns: { ...ASSOCIATION, ...ENCRYPTED },
+	columns: {
+		...ASSOCIATION,
+		keyReference: str(),
+		nonce: str(),
+		ciphertext: str(),
+		tag: str(),
+		revision: str(),
+	},
 	key: ["reference"],
 });
 
