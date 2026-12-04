@@ -314,7 +314,7 @@ Rules:
   person's row, a people-only tick never goes to an agent; the store refuses such a grant.
 - **The maker gets every tick that fits it,** as ordinary, editable tick rows (source: the maker): a person the ticks
   for people and all, an agent those for agents and all (fewer for a workspace, section 8). The owner gets every tick
-  for people and all, as a route of its own.
+  for people and all, as a route of its own (no party; the people lists show every owner all the same, section 14).
 
 ---
 
@@ -1200,16 +1200,17 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
   and wouldn't at `to`, not linked in it (its links move with it; the Agents party's answers at both; a thing of a kind
   stacking `nearest` is left out where they get another of its kind at `to`: replaced, not lost), named where the caller
   is let in on them at the parent, else counted; `parties`: who is present at the workspace now and not at `to`, with no
-  entry of their own in it, named where the caller's people list at the parent shows them, else counted;
-  `groupUses`: what the move would remove; `choices`: each plugin's stored choices naming a lost thing in the live
-  sessions below and in the things linked there (the sessions plugin's: each session's location and model and its
-  conversations' own, and the Defaults linked in the subtree), counted through its own index (`ThingReferences`,
-  section 19, `{ thing, what: MessageData, count }`); archived sessions are left out of the counts and `archivedLeftOut`
-  says so. A failed read of a plugin's choices fails the report. The contributions get one snapshot of the subtree
-  taken at the report's turn (`SubtreeSessions`: its live workspaces and the things linked in them, as sets), so an
-  ancestor's move while they read changes no count. Cost: three answers of the World, the snapshot (the subtree's lines
-  and their links in the World's caches), and the cheaper of each plugin's two reads (its choices by the thing, or what
-  the subtree holds by key), decided by reading no more index entries than the subtree has workspaces.
+  entry of their own in it (never an owner: present wherever a workspace exists), named where the caller's people list
+  at the parent shows them, else counted; `groupUses`: what the move would remove; `choices`: each plugin's stored
+  choices naming a lost thing in the live sessions below and in the things linked there (the sessions plugin's: each
+  session's location and model and its conversations' own, and the Defaults linked in the subtree), counted through its
+  own index (`ThingReferences`, section 19, `{ thing, what: MessageData, count }`); archived sessions are left out of
+  the counts and `archivedLeftOut` says so. A failed read of a plugin's choices fails the report. The contributions get
+  one snapshot of the subtree taken at the report's turn (`SubtreeSessions`: its live workspaces and the things linked
+  in them, as sets), so an ancestor's move while they read changes no count. Cost: three answers of the World, the
+  snapshot (the subtree's lines and their links in the World's caches), and the cheaper of each plugin's two reads (its
+  choices by the thing, or what the subtree holds by key), decided by reading no more index entries than the subtree has
+  workspaces.
 - **The page:** `MoveDialog` (a token; a destination picked level by level over `useWorkspace(x).children`, opened on
   the destination given, enabled where the caller has Link, the kind may go, it isn't where the workspace is now nor the
   moved workspace or below it, the same rule the drag's targets follow, a row's `Workspace` held only to read Link where
@@ -1851,17 +1852,18 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   [ERNDL-706 Sign-in and identity](https://linear.app/earendil/issue/ERNDL-706)'s, with removal). A rename decides
   nobody's access: the World patches the person's label by key in every list and `Locate` showing them (things-decisions
   208), and `Me`, `Group.members` and `People`'s `persons.ofIds` follow the row as live queries do. What anyone else
-  sees of a person is their row in the people lists (`usePeople`, `Locate`).
+  sees of a person is their row in the people lists (`usePeople`, `Locate`); an owner's row says they are an owner, to
+  everyone who reads the list (section 14).
 - **The person and group pages** are the things plugin's views `things.person` and `things.group` (`personView`,
   `groupView`; another plugin's view of persons or groups registered first by plugin name comes first). A person's page:
-  their row from the workspace (name, where they come from, the group they are here through, "Hidden here" for a Manage
-  people holder, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for themself and the owners (their
-  name with Rename for themself, the Owner chip, their groups with who manages each and how they came in), on their own
-  page a link to `/me`. A group's page: its row (name, from, who manages it), its members (one row per person, each name
-  opening their page through the view host), Remove and Add member (the people picker's persons, one pick at a time)
-  for its manager; a reader the group's row shows to but its admission refuses (a hidden group for a Manage people
-  holder) reads that they can't see its members. `/me` shows `PersonDetails` above the sign-ins. Who is here's person
-  and group names open their pages.
+  their row from the workspace (name, where they come from, the group they are here through, "Owner" for an owner,
+  "Hidden here" for a Manage people holder, "You" on their own), then `PersonDetails { person }` (`/v1/web`) for
+  themself and the owners (their name with Rename for themself, their groups with who manages each and how they came
+  in), on their own page a link to `/me`. A group's page: its row (name, from, who manages it), its members (one row per
+  person, each name opening their page through the view host), Remove and Add member (the people picker's persons, one
+  pick at a time) for its manager; a reader the group's row shows to but its admission refuses (a hidden group for a
+  Manage people holder) reads that they can't see its members. `/me` shows `PersonDetails` above the sign-ins, its
+  heading marked "Owner" for an owner. Who is here's person and group names open their pages.
 - **Groups** are managed by `people` (the owners), a workspace, a share, a sign-in provider or a plugin. One manager
   check decides every change of members, direct or through an invite: for a workspace-managed group, Manage people in
   that managing workspace (a person, or a setup agent holding it), not where the group is merely used; for a
@@ -1903,11 +1905,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   source's own (a share's), taken back with it. A source's cleanup takes the links it made, a removed person's go with
   them, and a removed workspace's go with it.
 - **What people see of people** (picker, Who is here, `WhoMay`, group members) is checked on the server before search,
-  sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into
-  a workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no
-  other members of a workspace and no group's members; a group's members show to its managers and to members present
-  where it is put in (the same readers `Group`'s members show to, so a member's page is located for them by id:
-  section 14, `Locate`'s `through`).
+  sort and serialization: the picker offers the parties present where the caller sees people (and, for a put-in into a
+  workspace, the groups it manages, also put in nowhere: a Guests group taken out is put back so); guests see no other
+  members of a workspace (but the owners, whom every people list shows) and no group's members; a group's members show
+  to its managers and to members present where it is put in (the same readers `Group`'s members show to, so a member's
+  page is located for them by id: section 14, `Locate`'s `through`).
 - **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
   them directly, through the things layer's tools `people_manage` and `ticks_set` (footgun in
   section 11).
@@ -2281,8 +2283,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 - **Big trees expand on demand:** each open node holds its own `useWorkspace(node, { follow: ["children"] })` (whose
   `children` is followed only while followed: holding it so is expanding the node) and `useThings`.
 - **Each list hook's hold names its list** (`follow`, section 5): the first answer carries the rows, one round trip.
-- **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members; a row
-  the caller isn't let in on leaves the server only in the management listing.
+- **One visibility rule for every list:** hidden rows only for Hide holders there; guests see no other members (the
+  owners excepted); a row the caller isn't let in on leaves the server only in the management listing.
 - **One row shape.** Every row has its `id` and its `name`; where it comes from or sits is a workspace id, named by
   the page through its own hold (`FromLabel { from }`, section 18), never by a name the server put on the row.
 - **Thing row** (`ThingListRow`): `{ id, kind, implements, name, view, from, level, hidden, available, letIn: true,
@@ -2321,14 +2323,20 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   switcher reads an anchored app's roots from it, per place of the reader's. It is a list object, not a Selection
   registered by name, because which kinds root an app is page data (`appView`'s `root`).
 - **People here:** `usePeople(workspace)` answers the whole list of `PartyRow { id, party, name, unnamed, from, hidden,
-  guests }` (`id` its `partyKey`; `from` `null` for a party put in here, else the workspace above it was put in;
-  `guests` whether it is a workspace's own Guests group (ERNDL-1502, planned)) for persons,
-  groups and agent parties put in here or coming down, under section 10's rules (a guest sees no other members, only
-  their own row; hidden rows only for Manage people holders), names under the hidden-names rule: an agent the reader
-  may not name has `name: ""` and `unnamed: true`, worded by the page. The page shows hidden rows last and unnamed
-  agents after the named parties, each part by `compareNames`. `WhoIsHere` and Super Admin's People group read it.
-  A person's rename changes only their label: the World patches their row by key in each list showing them (and in
-  `Locate`), asking no list again (section 10).
+  owner, guests }` (`id` its `partyKey`; `from` `null` for a party put in here, else the workspace above it was put in;
+  `guests` whether it is a workspace's own Guests group (ERNDL-1502, planned)) for persons, groups and agent parties put
+  in here or coming down, under section 10's rules (a guest sees no other members, only their own row; hidden rows only
+  for Manage people holders), names under the hidden-names rule: an agent the reader may not name has `name: ""` and
+  `unnamed: true`, worded by the page. **The owners are listed for every reader** (Mario's call: members see who the
+  owners are; things-decisions 219), a guest included: an owner is no party (their access is a route of its own, section
+  11), yet each is a row with `owner: true`, from Pi (`from: null` in Pi's own list), never hidden, whatever member rows
+  or switches name them; the page marks it "Owner" and offers no Take out or switch on it. `owner` is `true` on a person
+  row whose person has the owner flag, `false` on every other row. The owners come from the persons' owner index (a
+  few), the rest by key; `Locate` locates an owner by the same rule, so their name opens their page. The page shows
+  hidden rows last and unnamed agents after the named parties, each part by `compareNames`. `WhoIsHere` and Super
+  Admin's People group read it. A person's rename changes only their label: the World patches their row by key in each
+  list showing them (and in `Locate`), asking no list again (section 10); an owner made or gone, or a person whose owner
+  flag turns, is patched by key into every people list.
 - **The pickers.** `usePicker(workspace, { purpose })` holds `PickerList { workspace, purpose }` for a Manage people or
   Manage ticks holder there: `"people"` the persons and groups they may put in or give ticks (a few hundred at most),
   `"inviteGroup"` the groups an invite from here may join; whole and live (the World asks it again at every change of
@@ -2672,8 +2680,8 @@ section 2's table.
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, of?, part?, onAdded, onClose }` (`of`: a kind or an interface, as list filters take it; `part`: `"make"` or `"link"`, the one it opens on, Make by default) | make (what `makes` offers) or link (what `useLinkable` offers); done, `onAdded(made, what)` gets the new id and whether it is a thing (made or linked) or a workspace (made right below) |
 | `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Things a workspace is made with"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; whole, by name, no counts |
-| `WhoIsHere { workspace }` | people here and from above (`usePeople`), a person's or group's name opening their page through the view host (an agent's stays text), with switches, Take out (never a session's own agent there; on the workspace's Guests row, marked as such, after a confirm naming how many guests go (ERNDL-1502, planned)) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`, one pick at a time) |
-| `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), the Owner chip, their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`things.person`) and `/me` show it |
+| `WhoIsHere { workspace }` | people here and from above (`usePeople`), a person's or group's name opening their page through the view host (an agent's stays text), each owner marked Owner, from Pi, with no control; with switches, Take out (never a session's own agent there; on the workspace's Guests row, marked as such, after a confirm naming how many guests go (ERNDL-1502, planned)) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`, one pick at a time) |
+| `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`things.person`) and `/me` show it |
 | `Invite { workspace, onClose }` | the invite dialog: member or guest, one use or several, how long it is valid, an optional group (`usePicker`'s `inviteGroup`); the link to copy (`Workspace.invite`) |
 | `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11): a line per party, a column per tick, each cell's look with its reason as a tooltip, a click writing its first `next` value; on a workspace one Make column reading All, Some or None, its grants (`@make:*`, each interface with its kinds, the other kinds) in a popover or a phone sheet; a party added through the picker; `table` or `cards` by the viewport unless `layout` names one |
 | `ManageDialog { workspace, onClose } & ({ part: "what" } \| { part: "share", thing })` | What is here or the Share modal (the Who may table of `thing`) in a modal or a phone sheet |
@@ -3749,9 +3757,7 @@ and the focus's tab (its key written into the address in place, its face resolve
   - **People**, a fold: `usePeople(ws)`, in Who is here's order (named parties, then unnamed agents, hidden ones last
     and marked; section 14). A person's or group's row opens their tab; a session's named agent is a party row, not a
     thing, and opens its session's tab (Not available there for a reader not present); an unnamed agent's opens
-    nothing. Owners are no parties (their access is the owner route), so in Pi's People an owner reading it
-    sees their own row first, by their name (`useMe`), marked Owner, with nothing to open, take out or tick; none when a
-    party row names them already.
+    nothing. Every owner is a row there, marked Owner (section 14), opening their tab like any person's.
 
   Nodes off the caller's paths are left out, inert ones are levels only (named, no actions, no tab); fixed things
   carry a lock; each list is sorted by name on the page (`compareNames`), no count anywhere. The focused tab's row is
