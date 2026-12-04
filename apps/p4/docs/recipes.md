@@ -1579,11 +1579,12 @@ describe("a session", () => {
 
 - Everyone present gets Read and Send on the agent thing by default, the agents Configure; an unshared session
   (`shared: false`) leaves Everyone's Read and Send out.
-- Pick a random `requestId`: a submit repeating one (a retry) is taken once, whoever sends it.
+- Pick a random `requestId`: a submit repeating one (a retry) is taken once; the id is its sender's own, so two people
+  with one id both send.
 - The model must be one a new session's agents are offered there; later choices are `setModel` on the agent thing.
-- Send an input as a person: from their page (`SessionComposer`) or over their link, as Ann does here
-  ([`sessions.md`](sessions.md)). Refusing the server's and the session's own worker's submits is planned ([ERNDL-1485
-  Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485)).
+- Send an input as a person: from their page (`SessionComposer`) or over their link, as Ann does
+  here; `submit` refuses the server and the session's own worker, whose code submits through `SessionHarness`
+  ([`sessions.md`](sessions.md)).
 - `answered`, `textOf`: [the next recipe](#i-want-to-read-a-sessions-transcript).
 
 See: target [§9](target-api.md#9-sessions-and-the-agent-thing); [`sessions.md`](sessions.md).
