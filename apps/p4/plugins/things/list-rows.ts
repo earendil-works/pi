@@ -32,6 +32,7 @@ import {
 import type { LocateSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
+import { isGuestsGroupOf } from "./placement.ts";
 import {
 	type Answer,
 	type Counted,
@@ -381,11 +382,12 @@ export function peopleOf(r: ListReads, here: Here): PeopleHere {
 			const party = partyOf(key);
 			const person = personOf(r.c, party);
 			if (isOwner(person))
-				return partyRow(here, key, party, labelled(person), { at: pi, hidden: false, owner: true });
+				return partyRow(here, key, party, labelled(person), { at: pi, hidden: false, owner: true, guests: false });
 			const hidden = hiddenHere(key);
 			if (hidden === undefined) return undefined;
 			const label = party.kind === "person" ? labelled(person) : labelOf(r, party, here.who);
-			return partyRow(here, key, party, label, { at: putIn(r, here.workspace, key), hidden, owner: false });
+			const at = putIn(r, here.workspace, key);
+			return partyRow(here, key, party, label, { at, hidden, owner: false, guests: ownGuests(r, here, party) });
 		},
 	};
 }
@@ -435,16 +437,22 @@ export function memberThrough(
 	if (best === undefined) return undefined;
 	// Not an owner: `people.rowOf` answered none for this person (an owner's row is everyone's).
 	const party: Party = { kind: "person", person };
-	const placed = { at: best.from ?? here.workspace, hidden: false, owner: false };
+	const placed = { at: best.from ?? here.workspace, hidden: false, owner: false, guests: false };
 	const row = partyRow(here, key, party, labelOf(r, party, here.who), placed);
 	return row === undefined ? undefined : { row, through: best.id };
 }
 
 /**
  * Where a party's row says it was put in (`at`: its own member row's workspace; a person through a group, where the
- * group was put in; an owner, Pi), whether it is hidden here, whether it is an owner.
+ * group was put in; an owner, Pi), whether it is hidden here, whether it is an owner, whether it is the workspace's own
+ * Guests group.
  */
-type Placed = { readonly at: string; readonly hidden: boolean; readonly owner: boolean };
+type Placed = {
+	readonly at: string;
+	readonly hidden: boolean;
+	readonly owner: boolean;
+	readonly guests: boolean;
+};
 
 /**
  * Party `party` (key `key`)'s row as seen from the caller's workspace, labelled `label` (`undefined`: the party is gone,
@@ -455,10 +463,20 @@ function partyRow(
 	key: string,
 	party: Party,
 	label: Label | undefined,
-	{ at, hidden, owner }: Placed,
+	{ at, hidden, owner, guests }: Placed,
 ): PartyRow | undefined {
 	if (label === undefined) return undefined;
-	return { id: key, party, name: label.label, unnamed: label.unnamed, from: fromOf(here, at), hidden, owner };
+	return { id: key, party, name: label.label, unnamed: label.unnamed, from: fromOf(here, at), hidden, owner, guests };
+}
+
+/**
+ * Whether `party` is the caller's workspace's own Guests group (its guest links' group; one keyed read): not another
+ * workspace's Guests group put in or coming down here.
+ */
+function ownGuests(r: ListReads, here: Here, party: Party): boolean {
+	if (party.kind !== "group") return false;
+	const group = r.c.groups.get({ group: party.group });
+	return group !== undefined && isGuestsGroupOf(group, here.workspace);
 }
 
 /** Where party `key` is put in for `workspace`: the nearest workspace at or above it with its member row. */

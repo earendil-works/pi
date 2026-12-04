@@ -1,7 +1,7 @@
 // The sign-in links' page (`link-page.ts`) in a browser, on a phone and a desktop: an invite link opened by a browser
 // signed in as no one asks "Your name", offering the inviter's note, in the brand's look (its stylesheets load, the
 // field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
-// workspace; the link used up, the page says so.
+// workspace; the link used up, the page says so; each refusal worded by its reason (Guests taken out, no such link).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -90,10 +90,43 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			);
 			// The link was for one use: opened again, the page says it is used up.
 			await browser.open(url);
-			await browser.wait(`document.getElementById("status")?.textContent === "This link is used up or expired."`);
+			await browser.wait(
+				`document.getElementById("status")?.textContent === "This link is used up or isn't a valid invite link."`,
+			);
 			assert.equal(await browser.evaluate(`document.getElementById("join").hidden`), true);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(server.errors, []);
+		});
+
+		it(`words a refusal by its reason: Guests taken out, a link that isn't one (${form})`, async () => {
+			const { family } = await invited();
+			// A first guest makes the Guests group; a second link made before it is taken out.
+			const second = await server.host.root(async (ctx) => {
+				const store = await ctx.get(ThingsStore, {});
+				const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
+				const links = [
+					await store.createInvite({ workspace: family, role: "guest", by }, ctx),
+					await store.createInvite({ workspace: family, role: "guest", by }, ctx),
+				];
+				await store.redeemInvite({ link: links[0]!, name: "Kim" }, ctx);
+				const guests = (await store.groups.all.page({}, 100, ctx)).items.find((group) => group.outside)!;
+				await store.removeParty({ workspace: family, party: { kind: "group", group: guests.group } }, ctx);
+				return links[1]!;
+			}, context);
+			await browser.size(viewport);
+			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#${second}`);
+			await browser.wait(
+				`document.getElementById("status")?.textContent.startsWith("Guests have been taken out of this place")`,
+			);
+			assert.equal(await browser.evaluate(drawn("#status")), true, "the refusal is shown");
+			assert.equal(await browser.evaluate(`document.getElementById("join").hidden`), true);
+			// Another document first: the same path with a new fragment would not load the page again.
+			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#nope.nope`);
+			await browser.wait(
+				`document.getElementById("status")?.textContent === "This link is used up or isn't a valid invite link."`,
+			);
+			assert.deepEqual(browser.errors, []);
 		});
 	}
 });

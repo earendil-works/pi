@@ -5,12 +5,14 @@
 // the inviter's optional note, made without one too; a note typed at once after it opens kept, at both widths); the
 // owner's row marked, from Pi, with no control; a reader without Manage people gets the rows only, an agent they may
 // not name as "an agent"; a guest sees only their own row and the owners'; a person's or group's name opens their page
-// through the view host (an owner's too), an agent's opens nothing. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// through the view host (an owner's too), an agent's opens nothing; the workspace's own Guests row is marked and its
+// Take out asks first, naming how many members go; a guest link refused while Guests is out turns the dialog's button
+// into "Put Guests back and make the link", which does both. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { partyKey } from "../contract.ts";
 import { BY } from "./hooks-world.ts";
 import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
@@ -154,6 +156,86 @@ describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.settled("[data-sheet-frame]");
 				await w.page.browser.call("Input.insertText", { text: "Kim" });
 				await w.page.browser.wait(`document.querySelector("[data-things-invite-note]").value === "Kim"`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});
+
+/** Team's Guests group (made as a first guest makes it), with Kim and Sam in it, put in or taken out of Team. */
+async function guestsOfTeam(w: PageWorld, putIn: boolean): Promise<string> {
+	const group = await w.store((store, ctx) =>
+		store.makeGroup({ name: "Guests", managedBy: { kind: "workspace", workspace: w.team }, outside: true }, ctx),
+	);
+	for (const name of ["Kim", "Sam"]) {
+		const person = await w.person(name);
+		await w.store((store, ctx) => store.addToGroup({ group, person, source: BY }, ctx));
+	}
+	if (putIn) await w.putIn({ kind: "group", group }, w.team);
+	return group;
+}
+
+describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_SKIP }, () => {
+	for (const [form, viewport] of [
+		["phone", PHONE],
+		["desktop", DESKTOP],
+	] as const) {
+		it(`marks the Guests row and asks before Take out, naming how many guests go (${form})`, async () => {
+			const w = await pageWorld({ ticks: ["managePeople"], viewport });
+			try {
+				const group = await guestsOfTeam(w, true);
+				await w.probe("who");
+				await w.shows(`[data-things-party="group/${group}"] [data-things-guests-row]`);
+				await w.page.browser.click(`[data-things-take-out="group/${group}"]`);
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-take-out-guests-count]")?.getAttribute("data-things-take-out-guests-count") === "2"`,
+				);
+				assert.equal(
+					await w.page.browser.evaluate(
+						`document.querySelector("[data-things-take-out-guests-count]").textContent`,
+					),
+					"All 2 guests lose access here, and guest links stop working until Guests is put back.",
+					"the confirm names how many guests go",
+				);
+				assert.ok(!(await w.gone(`[data-things-party="group/${group}"]`)), "nothing taken out before the confirm");
+				await w.page.browser.click("[data-things-take-out-guests-go]");
+				await w.page.browser.wait(
+					`document.querySelector('[data-things-party="group/${group}"]') === null && document.querySelector("[data-sheet-frame]") === null`,
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`offers to put Guests back when a guest link can't work, then makes it (${form})`, async () => {
+			const w = await pageWorld({ ticks: ["managePeople"], viewport });
+			try {
+				const group = await guestsOfTeam(w, false);
+				await w.probe("who");
+				await w.shows("[data-things-invite-open]");
+				await w.page.browser.click("[data-things-invite-open]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await w.page.browser.click(`[data-things-invite-role="guest"]`);
+				await w.page.browser.click("[data-things-invite-go]");
+				await w.shows("[data-things-invite-guests-out]");
+				assert.equal(
+					await w.page.browser.evaluate(`document.querySelector("[data-things-invite-go]").textContent`),
+					"Put Guests back and make the link",
+					"the button offers to put Guests back",
+				);
+				await w.page.browser.click("[data-things-invite-go]");
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,
+				);
+				const members = await w.store(async (store, ctx) =>
+					(await store.workspaceMembers.here.page({ workspace: w.team }, 100, ctx)).items.map((row) =>
+						partyKey(row.party),
+					),
+				);
+				assert.ok(members.includes(`group/${group}`), "Guests put back");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

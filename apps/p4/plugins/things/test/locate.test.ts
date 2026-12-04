@@ -59,6 +59,7 @@ const party = {
 	from: null,
 	hidden: false,
 	owner: false,
+	guests: false,
 };
 
 describe("Locate's answer", () => {
@@ -412,6 +413,7 @@ describe("Locate, served by the World", () => {
 				from: org,
 				hidden: false,
 				owner: false,
+				guests: false,
 			},
 		]);
 		// Opus's round-1 probe: the machine's owner too.

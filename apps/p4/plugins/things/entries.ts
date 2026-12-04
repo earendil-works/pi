@@ -11,6 +11,7 @@ import type { Reads, TickLine } from "./caches.ts";
 import { partyKey } from "./contract.ts";
 import type { Kinds } from "./lookup.ts";
 import { isMakeTick } from "./makes.ts";
+import { isGuestsGroup } from "./placement.ts";
 import { audienceOf, type PersonEntries, type TickEntry, type WorkspaceEntries } from "./rules.ts";
 
 /** Workspace `id`'s entries from the caches now (`undefined`: it does not exist). */
@@ -59,9 +60,7 @@ export function personOf(c: Reads, person: string): PersonEntries {
 		const row = c.groups.get({ group });
 		if (row === undefined) continue;
 		const party = partyKey({ kind: "group", group });
-		// A workspace's own Guests group: an outside group the workspace manages (target §10).
-		const guests = row.outside && row.managedBy.kind === "workspace";
-		groups.set(party, { party, outside: row.outside, guests });
+		groups.set(party, { party, outside: row.outside, guests: isGuestsGroup(row) });
 	}
 	return { owner: c.persons.get({ person })?.owner === 1, groups: [...groups.values()] };
 }

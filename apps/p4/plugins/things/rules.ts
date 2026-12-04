@@ -8,7 +8,8 @@
 // tick withheld on the Agents row here or above vetoes it for every agent route (`vetoed`: a named agent's row and an
 // agent maker's count for nothing under it); the owner's route can be withheld like anyone's (`takenFromNamed` of
 // their person), but never their Manage ticks on a workspace; and a person in a workspace's own Guests group counts
-// there as that group only, never Everyone, its ticks live: the kind's `guests` defaults the Everyone row gives there.
+// there as that group only, never Everyone, its route the kind's `guests` defaults with the group's own rows (given
+// ones added, withheld ones taken away, a default included), each tick only as far as Everyone has it in effect there.
 // A workspace's own Make ticks are kept apart for `makes` (`makes.ts`).
 
 import type { Static } from "@earendil-works/p4/v1";
@@ -86,6 +87,11 @@ export type ThingHere = {
 	readonly ticks: ReadonlyMap<PartyKey, ReadonlySet<string>>;
 	/** The ticks rows at or below the link withhold from a person or a named agent by every route (item 106). */
 	readonly takenFromNamed: ReadonlyMap<PartyKey, ReadonlySet<string>>;
+	/**
+	 * The ticks rows at or below the link withhold on a group's row: what a Guests group's route loses of its kind's
+	 * guest defaults, which are no rows (a given row's tick leaves `ticks` itself).
+	 */
+	readonly groupsWithheld: ReadonlyMap<PartyKey, ReadonlySet<string>>;
 	/** The ticks withheld on the Agents row at or below the link: no agent route gives them (ERNDL-1247). */
 	readonly vetoed: ReadonlySet<string>;
 };
@@ -119,7 +125,7 @@ export type KindsLookup = {
 	/** The ticks of the kind that `tick` gives, directly or through another (Chord's ticks giving ticks). */
 	givenBy(kind: string, tick: string): ReadonlySet<string>;
 	versionOf(kind: string): number;
-	/** The ticks a workspace's Guests group gets of its kind where the Everyone row gives them (its guests defaults). */
+	/** The ticks a workspace's Guests group starts with on a thing of the kind (its guests defaults). */
 	guestsOf(kind: string): readonly string[];
 	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
 	stackingOf(kind: string): Stacking;
@@ -138,13 +144,14 @@ export type PersonEntries = {
 
 /**
  * Whom a caller counts as in a workspace: their counted parties, their own named party, a person's person or an
- * agent's session agent (the ticks withheld from it apply whatever route they are counted by), whether they count
- * through a Guests group (its live ticks are added) and whether they are an agent (the Agents row's veto applies).
+ * agent's session agent (the ticks withheld from it apply whatever route they are counted by), the Guests groups among
+ * their parties (each one's route is capped by Everyone's: `guestRoute`) and whether they are an agent (the Agents row's
+ * veto applies).
  */
 export type Counted = {
 	readonly parties: readonly PartyKey[];
 	readonly named: PartyKey | undefined;
-	readonly guests: boolean;
+	readonly guests: readonly PartyKey[];
 	readonly agent: boolean;
 };
 
@@ -176,8 +183,11 @@ export const GONE: WorkspaceAccess = {
 	own: undefined,
 };
 
+/** No Guests groups: whom anyone but a guest counts through. */
+export const NO_GUEST_GROUPS: readonly PartyKey[] = [];
+
 /** Counts as nothing. */
-export const NOBODY: Counted = { parties: [], named: undefined, guests: false, agent: false };
+export const NOBODY: Counted = { parties: [], named: undefined, guests: NO_GUEST_GROUPS, agent: false };
 
 const NO_TICKS: ReadonlyMap<PartyKey, ReadonlySet<string>> = new Map();
 const NO_NAMES_SET: ReadonlySet<string> = new Set();
@@ -326,7 +336,14 @@ function linkedHere(kind: string, at: string, grants: readonly TickEntry[], kind
 		const own = ticks.get(grant.party) ?? new Set<string>();
 		ticks.set(grant.party, own.add(grant.tick));
 	}
-	return { kind, at, ticks: ticks.size === 0 ? NO_TICKS : ticks, takenFromNamed: NO_TICKS, vetoed: NO_NAMES_SET };
+	return {
+		kind,
+		at,
+		ticks: ticks.size === 0 ? NO_TICKS : ticks,
+		takenFromNamed: NO_TICKS,
+		groupsWithheld: NO_TICKS,
+		vetoed: NO_NAMES_SET,
+	};
 }
 
 /** Whether a tick for `forWhom` counts for a party of `audience` (an unknown tick counts for nobody). */
@@ -336,15 +353,23 @@ export function isFor(forWhom: TickFor | undefined, audience: Audience): boolean
 
 /**
  * `given` with the withheld ticks of `rows` applied: each row's party loses its tick, a person's or a named agent's
- * also by every route (`withheldFromNamed`), and the Agents row's from every agent route (`vetoed`); a new value
- * whenever anything changes. The maps and sets of `given` may be shared with the workspace above, so they are copied
- * once, never changed.
+ * also by every route (`withheldFromNamed`), a group's kept for its Guests route (`groupsWithheld`), and the Agents
+ * row's from every agent route (`vetoed`); a new value whenever anything changes. The maps and sets of `given` may be
+ * shared with the workspace above, so they are copied once, never changed.
  */
 function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 	let ticks: Map<PartyKey, ReadonlySet<string>> | undefined;
 	let named: Map<PartyKey, ReadonlySet<string>> | undefined;
+	let groups: Map<PartyKey, ReadonlySet<string>> | undefined;
 	let vetoed: Set<string> | undefined;
 	for (const { party, tick } of rows) {
+		if (party.startsWith("group/")) {
+			const taken = (groups ?? given.groupsWithheld).get(party);
+			if (taken?.has(tick) !== true) {
+				groups ??= new Map(given.groupsWithheld);
+				groups.set(party, new Set([...(taken ?? []), tick]));
+			}
+		}
 		if (party === AGENTS && !(vetoed ?? given.vetoed).has(tick)) {
 			vetoed ??= new Set(given.vetoed);
 			vetoed.add(tick);
@@ -363,11 +388,12 @@ function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 			named.set(party, new Set([...(taken ?? []), tick]));
 		}
 	}
-	if (ticks === undefined && named === undefined && vetoed === undefined) return given;
+	if (ticks === undefined && named === undefined && groups === undefined && vetoed === undefined) return given;
 	return {
 		...given,
 		ticks: ticks ?? given.ticks,
 		takenFromNamed: named ?? given.takenFromNamed,
+		groupsWithheld: groups ?? given.groupsWithheld,
 		vetoed: vetoed ?? given.vetoed,
 	};
 }
@@ -419,17 +445,20 @@ export function personCounts(access: WorkspaceAccess, person: PartyKey, entries:
 	const self = access.present.has(person);
 	const parties: PartyKey[] = self ? [person] : [];
 	let partOfEveryone = self;
-	let guests = false;
+	let guests: PartyKey[] | undefined;
 	for (const group of entries.groups) {
 		if (!access.present.has(group.party)) continue;
 		parties.push(group.party);
 		if (!group.outside) partOfEveryone = true;
-		if (group.guests) guests = true;
+		if (!group.guests) continue;
+		guests ??= [];
+		guests.push(group.party);
 	}
 	// A guest's own rows count on their own (a Draw given by name), as anyone's do; only Everyone's never reach them.
-	if (guests && !self) parties.push(person);
+	if (guests !== undefined && !self) parties.push(person);
 	if (partOfEveryone) parties.push(EVERYONE);
-	return parties.length === 0 ? NOBODY : { parties, named: person, guests, agent: false };
+	if (parties.length === 0) return NOBODY;
+	return { parties, named: person, guests: guests ?? NO_GUEST_GROUPS, agent: false };
 }
 
 /**
@@ -475,13 +504,14 @@ export function getsListing(ticks: readonly string[]): boolean {
 
 /** Rule 4 for an agent: its named party and the agents, if its named party is present. */
 export function agentCounts(access: WorkspaceAccess, agent: PartyKey): Counted {
-	return access.present.has(agent) ? { parties: [agent, AGENTS], named: agent, guests: false, agent: true } : NOBODY;
+	if (!access.present.has(agent)) return NOBODY;
+	return { parties: [agent, AGENTS], named: agent, guests: NO_GUEST_GROUPS, agent: true };
 }
 
 /**
- * Rule 5 (not for an owner): the union of the ticks of every counted party here (a Guests group's live: its kind's
- * `guests` ticks the Everyone row gives here), less what is withheld from the caller's named party and, for an agent,
- * what the Agents row vetoes; `undefined` when that leaves no tick (decision 146: at least one tick lets a party in).
+ * Rule 5 (not for an owner): the union of the ticks of every counted party here (a Guests group's capped by Everyone's:
+ * `guestRoute`), less what is withheld from the caller's named party and, for an agent, what the Agents row vetoes;
+ * `undefined` when that leaves no tick (decision 146: at least one tick lets a party in).
  */
 export function answerOf(
 	given: ThingHere,
@@ -496,9 +526,9 @@ export function answerOf(
 }
 
 /**
- * The ticks `counted` gets of `given` (a thing, or a workspace's own thing): every counted party's, a Guests group's
- * live (`guests`, the kind's guests defaults, where Everyone has them in effect here: the Everyone row's ticks with
- * every tick they give), less the named party's withheld ticks and, for an agent, the vetoed ones.
+ * The ticks `counted` gets of `given` (a thing, or a workspace's own thing): every counted party's, each Guests group's
+ * capped by Everyone's (`guestRoute`, starting from `guests`, the kind's guests defaults), less the named party's
+ * withheld ticks and, for an agent, the vetoed ones.
  */
 function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[], kinds: KindsLookup): Set<string> {
 	const taken = counted.named === undefined ? undefined : given.takenFromNamed.get(counted.named);
@@ -506,12 +536,32 @@ function tickUnion(given: ThingHere, counted: Counted, guests: readonly string[]
 	const add = (tick: string) => {
 		if (taken?.has(tick) !== true && !(counted.agent && given.vetoed.has(tick))) union.add(tick);
 	};
-	for (const party of counted.parties) for (const tick of given.ticks.get(party) ?? []) add(tick);
-	if (counted.guests) {
-		const everyone = effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);
-		for (const tick of guests) if (everyone.has(tick)) add(tick);
+	for (const party of counted.parties) {
+		if (counted.guests.includes(party)) continue;
+		for (const tick of given.ticks.get(party) ?? []) add(tick);
 	}
+	for (const group of counted.guests) for (const tick of guestRoute(given, group, guests, kinds)) add(tick);
 	return union;
+}
+
+/**
+ * What Guests group `group` gets of `given` (its rows capped by Everyone here, target §11): its given rows' ticks
+ * and the kind's guest defaults `guests` less what its rows withhold, each kept only where Everyone has it in effect
+ * there (the Everyone route's ticks with every tick they give: with Write given, a ✕ on Everyone's Read leaves Read).
+ */
+export function guestRoute(
+	given: ThingHere,
+	group: PartyKey,
+	guests: readonly string[],
+	kinds: KindsLookup,
+): ReadonlySet<string> {
+	const own = given.ticks.get(group) ?? NO_NAMES_SET;
+	const withheld = given.groupsWithheld.get(group) ?? NO_NAMES_SET;
+	const everyone = effectiveTicks(given.kind, given.ticks.get(EVERYONE) ?? NO_NAMES_SET, kinds);
+	const route = new Set<string>();
+	for (const tick of own) if (everyone.has(tick)) route.add(tick);
+	for (const tick of guests) if (!withheld.has(tick) && everyone.has(tick)) route.add(tick);
+	return route;
 }
 
 /** What an answer says of a thing beyond its ticks and its kind's data: its name (every reference's). */
@@ -536,9 +586,9 @@ function answer(kind: string, kinds: KindsLookup, ticks: Iterable<string>, depth
 
 /**
  * Rule 5 on a workspace's own thing (item 88): a counted caller is let in with zero ticks (target §1: a workspace lets
- * in everyone present), with the workspace ticks of their counted parties (a Guests group's live: `guests`, the
- * workspace kind's guests defaults where the Everyone row gives them) less what is withheld from their named party and,
- * for an agent, what the Agents row vetoes; `undefined` when they are not counted here.
+ * in everyone present), with the workspace ticks of their counted parties (a Guests group's capped by Everyone's,
+ * `guests` the workspace kind's guests defaults) less what is withheld from their named party and, for an agent, what
+ * the Agents row vetoes; `undefined` when they are not counted here.
  */
 export function ownAnswerOf(
 	own: OwnHere,

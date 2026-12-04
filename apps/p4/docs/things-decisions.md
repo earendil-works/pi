@@ -2325,7 +2325,7 @@ builds it.
        (a base change for one form).
      - **The table moved to version 2** (`things.invites`, `name` renamed `note`): an old link's name reads as its note.
 
-## The Guests group's rows and honest refusals (ERNDL-1502, planned)
+## The Guests group's rows and honest refusals (ERNDL-1502, 2026-12-04)
 
 221. DECIDED (Mario, 2026-12-03: "i expect to be able to set the ticks of a guest group capped to everyone here"; the
      main session: the Take out trap and the refusals with it; the main session on the plan of [ERNDL-1502 Invites and

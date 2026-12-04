@@ -1,6 +1,6 @@
 // Where a party may be named (target §8, §10, §11): a workspace-managed group only at or below its managing workspace
-// (decision 162), in a put-in, a tick row or an invite; a workspace's Guests group never by a tick row (its ticks are
-// the kinds' guest ticks, not cells to edit); management ticks never to the Agents row (decision 164); an owner's
+// (decision 162), in a put-in, a tick row or an invite (a workspace's Guests group too: its rows are capped by
+// Everyone's where they are read, `rules.ts`); management ticks never to the Agents row (decision 164); an owner's
 // Manage ticks never withheld. Each check reads the caches by key at the write's turn (a checked write's step check
 // through `read`, a server write's body over the store's caches: it holds the store's line) and throws `invalid` with a
 // message people see.
@@ -41,7 +41,17 @@ export function placementOf(c: PlacementReads, workspace: string, party: Party):
 export function placementOfGroup(c: PlacementReads, workspace: string, group: GroupPlaced): Placement {
 	if (group.managedBy.kind !== "workspace") return FREE;
 	if (!onPath(c, workspace, group.managedBy.workspace)) return OUTSIDE;
-	return group.outside ? GUESTS : FREE;
+	return isGuestsGroup(group) ? GUESTS : FREE;
+}
+
+/** Whether `group` (its row) is a workspace's own Guests group: an outside group a workspace manages (target §10). */
+export function isGuestsGroup(group: GroupPlaced): boolean {
+	return group.outside && group.managedBy.kind === "workspace";
+}
+
+/** Whether `group` (its row) is `workspace`'s own Guests group: the one its guest links bring guests into. */
+export function isGuestsGroupOf(group: GroupPlaced, workspace: string): boolean {
+	return isGuestsGroup(group) && group.managedBy.kind === "workspace" && group.managedBy.workspace === workspace;
 }
 
 /** Whether `ancestor` is `workspace` or above it: a keyed walk up its lines (O(depth)); none for no line. */
@@ -84,18 +94,14 @@ export function outsideSubtree(party: Party, workspace: string): Error {
 
 /**
  * Why the tick row `row` (given or withheld) may not be written (`undefined`: it may): its party placed (a
- * workspace-managed group only at or below its manager), never a Guests group; on a workspace's own line, a management
- * tick never given to the Agents row, and an owner's Manage ticks never withheld (one keyed read of the person).
+ * workspace-managed group only at or below its manager; a Guests group's rows too, capped by Everyone's where they are
+ * read); on a workspace's own line, a management tick never given to the Agents row, and an owner's Manage ticks never
+ * withheld (one keyed read of the person).
  */
 export function tickRowRefusal(c: PlacementReads, row: TickRowArgs): Error | undefined {
 	const { workspace, thing, party, tick, gives } = row;
 	const placement = placementOf(c, workspace, party);
 	if (placement.kind === "outside") return outsideSubtree(party, workspace);
-	if (placement.kind === "guests") {
-		return invalid("args", `things: ${workspace}'s Guests group gets the kinds' guest ticks, no rows of its own`, {
-			message: messages.message("guestsNoCells"),
-		});
-	}
 	if (thing !== workspace) return undefined;
 	if (gives && party.kind === "agents" && isManagementTick(tick)) {
 		return invalid("args", `things: ${tick} goes to a person, a group or one session's agent, never the agents`, {

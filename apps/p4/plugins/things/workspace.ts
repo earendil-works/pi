@@ -104,7 +104,7 @@ const MakeArgs = obj({
  * (decision 173): Link gives `linkThing`, `unlinkThing`, `moveThing` (things only), `archiveWorkspace` and
  * `removeWorkspace` (a workspace right below); Hide `hideThing`/`setShowsThings`; Rename `renameThing`/`setView`
  * (things) and `renameWorkspace`/`setWorkspaceView` (a live workspace right below); Manage people the people calls
- * (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; whom to put in is `PickerList`'s); Manage
+ * (`putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`, `putGuestsBack`; whom to put in is `PickerList`'s); Manage
  * ticks `setTick`; the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = remote("things.workspace", {
@@ -208,6 +208,11 @@ export const Workspace = remote("things.workspace", {
 			obj({ url: str() }),
 		),
 		/**
+		 * Puts this workspace's own Guests group back in (target §10): what the invite dialog offers when a guest link is
+		 * refused because Guests are taken out. Nothing while it is in, or before its first guest made it.
+		 */
+		putGuestsBack: method(obj({})),
+		/**
 		 * Sets one cell (target §11): `party`'s `tick` on `thing` (the workspace itself, or a thing available here) in
 		 * this workspace, its manual row given, withheld or none; every other source's rows stay. Given only where the
 		 * thing is linked here (or on the workspace itself); never a management tick to the Agents row, never an owner's
@@ -237,7 +242,7 @@ export const Workspace = remote("things.workspace", {
 		},
 		managePeople: {
 			label: messages.message("tickManagePeople"),
-			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "invite"],
+			gives: ["putIn", "takeOut", "hideParty", "setShowsPeople", "makeGroup", "invite", "putGuestsBack"],
 		},
 		manageTicks: { label: messages.message("tickManageTicks"), gives: ["setTick"] },
 	},

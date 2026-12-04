@@ -60,7 +60,8 @@ export const messages = defineMessages("things", {
 		plainWorkspace: "Workspace",
 		anAgent: "an agent",
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
-		guestsNoCells: "Guests get what each kind gives its guests here; their row can't be changed.",
+		guestsCapped: "Guests get no more than Everyone here has.",
+		guestsOut: "Guests were taken out of here, so a guest link can't work.",
 		managementToNamed:
 			"Managing people and ticks goes to a person, a group or one session's agent, not to all agents.",
 		ownerManageTicks: "An owner's Manage ticks can't be taken away.",
@@ -69,6 +70,7 @@ export const messages = defineMessages("things", {
 		whoMayVetoed: "Withheld for agents.",
 		whoMayMaker: "Given as maker.",
 		whoMayDefault: "Kind default.",
+		whoMayGuestDefault: "A guest's default.",
 		whoMayOther: "Given by another source.",
 		whoMayOwner: "Given to owners.",
 		whoMayEveryone: "Given to Everyone here.",

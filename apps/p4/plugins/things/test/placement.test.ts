@@ -1,6 +1,6 @@
 // Where a party may be named (`placement.ts`, target §8, §10, §11; decisions 162, 164): a group a workspace manages is
 // put in and named by tick rows only at or below that workspace (`putParty`, `setTicks`, `setTick`); a workspace's
-// Guests group gets no tick rows of its own (its ticks are each kind's guest ticks, not cells to edit); a management
+// Guests group's rows are written like any group's (capped by Everyone's where they are read); a management
 // tick is never given to the Agents row (withholding it there is a veto, allowed); an owner's Manage ticks are never
 // withheld; removing a row is always allowed. Each refusal writes nothing.
 
@@ -70,18 +70,18 @@ describe("a workspace-managed group stays in its subtree (decision 162)", () => 
 	});
 });
 
-describe("a workspace's Guests group: its ticks are each kind's guest ticks, never rows of its own", () => {
-	it("gets no tick rows of its own, given or withheld; it is put in where its workspace is", async () => {
+describe("a workspace's Guests group: its rows as any group's, in its subtree", () => {
+	it("takes tick rows given and withheld where its workspace is, and none outside it", async () => {
 		const shop = await plain("Weekly shop");
+		const other = await plain("Other");
 		const guests = await managedGroup(shop, true);
 		await store.putParty({ workspace: shop, party: guests, source: BY }, context);
 		const before = ticks();
-		await assert.rejects(row(shop, shop, guests, "link", true), /Guests group/);
-		await assert.rejects(
-			store.setTick({ workspace: shop, thing: shop, party: guests, tick: "link", gives: false }, context),
-			/Guests group/,
-		);
-		assert.equal(ticks(), before);
+		await row(shop, shop, guests, "link", true);
+		await store.setTick({ workspace: shop, thing: shop, party: guests, tick: "hide", gives: false }, context);
+		assert.equal(ticks(), before + 2, "a Guests group's rows are written");
+		await assert.rejects(row(other, other, guests, "link", true), /managed by/);
+		assert.equal(ticks(), before + 2);
 	});
 });
 

@@ -85,6 +85,14 @@ export const page = defineMessages("things-page", {
 		makeLink: "Make the link",
 		inviteLink: "The invite link",
 		inviteLinkFor: (note: string) => `The invite link (${note})`,
+		guestsOutNotice:
+			"Guests were taken out of here, so a guest link can't work. Putting Guests back lets in again everyone who joined as a guest.",
+		putGuestsBack: "Put Guests back and make the link",
+		guestsRow: "Everyone who joined by a guest link",
+		takeOutGuestsTitle: "Take out Guests?",
+		takeOutGuests: (count: number) =>
+			`${count === 1 ? "The 1 guest" : `All ${count} guests`} lose access here, and guest links stop working until Guests is put back.`,
+		takeOutGuestsSome: "Every guest loses access here, and guest links stop working until Guests is put back.",
 		copy: "Copy",
 		// The person and group pages (target §10) and `/me`'s details.
 		personView: "Person",

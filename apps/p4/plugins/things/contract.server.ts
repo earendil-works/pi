@@ -74,14 +74,25 @@ import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
 /**
- * What redeeming an invite link did (`InviteWrites.redeem`): refused (nothing written); a newcomer asked for their name
- * first (`asks`: the link checked as a redemption would be, nothing written; `note` the inviter's, `""` for none); a
+ * Why a redemption was refused, as the link's page words it: no such link, a wrong secret, or one used up (`invalid`: a
+ * spent link leaves no row); `expired`; its workspace removed (`gone`); its maker may no longer bring people in there
+ * or into its group (`inviter`); the workspace's Guests group taken out (`guestsOut`); its group gone (`groupGone`).
+ */
+export const RefusalReason = oneOf("invalid", "expired", "gone", "inviter", "guestsOut", "groupGone");
+
+/** Why a redemption was refused (see `RefusalReason`). */
+export type RefusalReason = Static<typeof RefusalReason>;
+
+/**
+ * What redeeming an invite link did (`InviteWrites.redeem`): refused, with its reason (nothing written); a newcomer
+ * asked for their name first (`asks`: the link checked as a redemption would be, nothing written; `note` the
+ * inviter's, `""` for none); a
  * person signed in already put in (`joined`); a new person made with the name they gave and put in, or the one a
  * one-use link made before whose sign-in is not issued yet (`made`; `several`: the link is for several uses, so there
  * is nothing to spend).
  */
 export const Redeemed = union([
-	obj({ kind: lit("refused") }),
+	obj({ kind: lit("refused"), reason: RefusalReason }),
 	obj({ kind: lit("asks"), note: str() }),
 	obj({ kind: lit("joined"), workspace: str(), path: arr(str()) }),
 	obj({ kind: lit("made"), person: str(), name: str(), workspace: str(), path: arr(str()), several: bool() }),
@@ -521,11 +532,16 @@ export const ThingsStore = local("things.store", {
 			str(),
 		),
 		/**
+		 * Puts `workspace`'s own Guests group back in there as `source` (see `Workspace.putGuestsBack`): nothing while it
+		 * is in, or before its first guest made it.
+		 */
+		putGuestsBack: method(obj({ workspace: str(), source: Source })),
+		/**
 		 * Redeems invite link `link` (`<invite>.<secret>`) for signed-in person `person`, or for a new person named
 		 * `name` (what they typed, trimmed): rechecked at the write's turn (its maker's Manage people there, its group's
-		 * manager check), then put in as it says. Answers `refused`, `asks` (no person and no name: nothing written),
-		 * `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one again until
-		 * `spendInvite`, whatever name comes).
+		 * manager check), then put in as it says. Answers `refused` with its reason, `asks` (no person and no name:
+		 * nothing written), `joined` (the signed-in person), or `made` (the new person; for a one-use link the same one
+		 * again until `spendInvite`, whatever name comes).
 		 */
 		redeemInvite: method(
 			obj({ link: str({ max: 1000 }), person: opt(str()), name: opt(str({ min: 1, max: 200 })) }),

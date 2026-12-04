@@ -1,8 +1,8 @@
 // Tick rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
 // (`setTicks`), one cell's manual row set (`setTick`: every other source's rows of the cell stay, target §11), a new
 // link's default ticks and its maker's rows. Each row written is checked where its party may be named
-// (`placement.ts`: a workspace-managed group only in its subtree, no Guests group's rows, no management tick given to
-// the Agents row, no owner's Manage ticks withheld). Every row is written at the kind's current contract version;
+// (`placement.ts`: a workspace-managed group only in its subtree, a Guests group's rows included, no management tick
+// given to the Agents row, no owner's Manage ticks withheld). Every row is written at the kind's current contract version;
 // before a source's rows of one party on one thing change, its older rows there are written back at the current
 // version, read through Chord's `tickMapping` as the index reads them (decision 172), so an edit names the ticks as
 // they read now. A row at a version the history lacks stays as it is (it fails closed where it is read, decision

@@ -7,7 +7,8 @@
 // identity `invite`/<their id>, mapped to them first), then a one-use link is spent. Until then it stays marked with
 // that person, so a failed sign-in spends nothing and a second post signs the same person in, asked for no name; of two
 // completions racing, only the one that spends the link keeps its sign-in (the other's is revoked and refused, as one
-// whose spend fails). The page keeps the token and opens the workspace at its full path.
+// whose spend fails). The page keeps the token and opens the workspace at its full path; a refusal answers 403 with its
+// reason (`RefusalReason`), which the page words.
 
 import {
 	type Ctx,
@@ -17,7 +18,8 @@ import {
 	type Reference,
 	reportError,
 } from "@earendil-works/p4/v1";
-import { INVITE_PATH, type Spent, ThingsStore } from "../things/contract.server.ts";
+import type { HttpResponse } from "@earendil-works/p4/v1/server";
+import { INVITE_PATH, type RefusalReason, type Spent, ThingsStore } from "../things/contract.server.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
 import { inviteLinkPage, linkAnswer, linkStylesheet } from "./link-page.ts";
@@ -38,7 +40,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown; readonly name?: unknown } | null;
 					// A trust boundary: anyone may post here.
-					if (typeof body?.token !== "string") return { kind: "error", status: 403 };
+					if (typeof body?.token !== "string") return refused("invalid");
 					const name = postedName(body.name);
 					if (name.kind === "bad") return { kind: "error", status: 400 };
 					const link = body.token;
@@ -46,11 +48,13 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 					const signedIn = await personOf(ctx, store);
 					if (signedIn !== undefined) {
 						const joined = await store.redeemInvite({ link, person: signedIn }, ctx);
-						return joined.kind === "joined" ? linkAnswer(open(joined.path)) : { kind: "error", status: 403 };
+						if (joined.kind === "joined") return linkAnswer(open(joined.path));
+						return refused(joined.kind === "refused" ? joined.reason : "invalid");
 					}
 					const made = await store.redeemInvite(name.kind === "named" ? { link, name: name.name } : { link }, ctx);
 					if (made.kind === "asks") return { kind: "json", value: { ask: { note: made.note } } };
-					if (made.kind !== "made") return { kind: "error", status: 403 };
+					if (made.kind === "refused") return refused(made.reason);
+					if (made.kind !== "made") return refused("invalid");
 					const flow = await ctx.get(SignInFlow, {});
 					await flow.identify({ provider: INVITE, subject: made.person, person: made.person }, ctx);
 					const done = await flow.complete(
@@ -64,15 +68,21 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					);
-					if (done.kind !== "signed-in") return { kind: "error", status: 403 };
+					// The person gone meanwhile, or another completion of the link won: as used up.
+					if (done.kind !== "signed-in") return refused("invalid");
 					if (!made.several && !(await spent(store, link, made.person, done.issued.id, ctx))) {
-						return { kind: "error", status: 403 };
+						return refused("invalid");
 					}
 					return linkAnswer(open(made.path), done.issued.token);
 				},
 			},
 		});
 	});
+}
+
+/** A refused link's answer: 403 with its reason, which the link's page words. */
+function refused(reason: RefusalReason): HttpResponse {
+	return { kind: "json", status: 403, value: { refused: reason } };
 }
 
 /** The longest name a newcomer may give, as `Person` takes it. */

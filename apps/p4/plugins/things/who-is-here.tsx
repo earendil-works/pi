@@ -4,9 +4,20 @@
 // for one put in here (never a session's own agent in its session, never an owner), the workspace's default "Show
 // people from above", Make group, Add (someone already on this Pi, through the picker) and Invite. A person's or
 // group's name opens their page (through the view host: a tab in a host). Whole, sorted on the page (named parties by
-// name, then the unnamed agents), no counts.
+// name, then the unnamed agents), no counts. The workspace's own Guests group's
+// row says who it is (everyone who joined by a guest link), and its Take out asks first, naming how many members go and
+// that guest links stop working until Guests is put back.
 
-import { Button, Chip, Field, Input, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
+import {
+	Button,
+	Chip,
+	Field,
+	Input,
+	SelectionControlAndLabel,
+	Stack,
+	Switch,
+	Text,
+} from "@earendil-works/elanor-react";
 import { type Context, type Party, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
 import {
 	compareNames,
@@ -27,10 +38,12 @@ import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { FoldedRows } from "./folded-rows.tsx";
+import { Group } from "./group.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
+import { useThingHold } from "./thing-page.ts";
 
 /** Who is here in `workspace`. */
 export function WhoIsHere({ workspace }: { readonly workspace: string }) {
@@ -45,6 +58,8 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const action = useAction();
 	const host = useViewHost();
 	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
+	// The Guests group whose Take out asks first.
+	const [takingOut, setTakingOut] = useState<string | undefined>(undefined);
 	const row = (party: PartyRow) => {
 		const opens = pageOf(workspace, party.party);
 		return (
@@ -68,6 +83,11 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 						<Chip.Label>{t("owner")}</Chip.Label>
 					</Chip.Root>
 				) : null}
+				{party.guests ? (
+					<Text className={styles.faded} data-things-guests-row="">
+						{t("guestsRow")}
+					</Text>
+				) : null}
 				{party.from === null ? null : <FromLabel from={party.from} />}
 				{/* An owner is present by the owner route: nothing here takes them out or hides them. */}
 				{manage === undefined || party.owner ? null : party.from === null ? (
@@ -77,7 +97,11 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 							data-things-take-out={party.id}
 							density="compact"
 							hierarchy="tertiary"
-							onClick={() => action.run((ctx) => manage.takeOut({ party: party.party }, ctx))}
+							onClick={() =>
+								party.party.kind === "group" && party.guests
+									? setTakingOut(party.party.group)
+									: action.run((ctx) => manage.takeOut({ party: party.party }, ctx))
+							}
 						>
 							{t("takeOut")}
 						</Button>
@@ -156,6 +180,13 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 			) : null}
 			{manage !== undefined && dialog === "invite" ? (
 				<Invite onClose={() => setDialog(undefined)} workspace={workspace} />
+			) : null}
+			{manage !== undefined && takingOut !== undefined ? (
+				<TakeOutGuests
+					group={takingOut}
+					onClose={() => setTakingOut(undefined)}
+					onTakeOut={(ctx) => manage.takeOut({ party: { kind: "group", group: takingOut } }, ctx)}
+				/>
 			) : null}
 			{manage !== undefined && dialog === "group" ? (
 				<MakeGroup onClose={() => setDialog(undefined)} onMake={(name, ctx) => manage.makeGroup({ name }, ctx)} />
@@ -256,6 +287,60 @@ function MakeGroup({
 		</SheetFrame>
 	);
 }
+
+/**
+ * The confirm before Take out of the Guests group: how many guests go (its members, which its manager sees) and that
+ * guest links stop working until Guests is put back.
+ */
+function TakeOutGuests({
+	group,
+	onTakeOut,
+	onClose,
+}: {
+	readonly group: string;
+	readonly onTakeOut: (ctx: Context) => Promise<unknown>;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const { sheet, open } = useDialog(onClose);
+	const held = useThingHold(Group, { group }, MEMBERS);
+	const members = useWatch(held.kind === "ready" ? held.ref.members : undefined);
+	const action = useAction();
+	if (!open) return null;
+	// One row per source that put a person in: the guests are the distinct persons.
+	const count = members === undefined ? undefined : new Set(members.rows.map(({ id }) => id)).size;
+	return (
+		<SheetFrame onClose={sheet.close} title={t("takeOutGuestsTitle")}>
+			<div className={styles.fields} data-things-take-out-guests="">
+				<Text data-things-take-out-guests-count={count}>
+					{count === undefined ? t("takeOutGuestsSome") : t("takeOutGuests", count)}
+				</Text>
+				<ActionError text={action.error} />
+				<Stack direction="row" gap="small">
+					<Button
+						data-things-take-out-guests-go=""
+						disabled={action.pending}
+						onClick={() =>
+							action.run(async (ctx) => {
+								await onTakeOut(ctx);
+								sheet.close();
+							})
+						}
+						semantic="negative"
+					>
+						{t("takeOut")}
+					</Button>
+					<Button hierarchy="secondary" onClick={sheet.close}>
+						{t("cancel")}
+					</Button>
+				</Stack>
+			</div>
+		</SheetFrame>
+	);
+}
+
+/** The Guests group's hold names its members: the first answer carries them. */
+const MEMBERS = { follow: ["members"] } as const;
 
 /** Whether a party is hidden here (folded under "Hidden"). */
 const isHidden = (row: PartyRow) => row.hidden;

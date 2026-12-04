@@ -287,9 +287,10 @@ describe("who may hold a table", () => {
 		);
 	});
 
-	it("shows a guest the fixed lines and their own, and a Guests group's line read-only", async () => {
+	it("shows a guest the fixed lines and their own", async () => {
 		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team);
+		// Someone else present: a guest's table still leaves them out.
+		await person("Ann", team);
 		const guests = await store.makeGroup(
 			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
 			context,
@@ -304,11 +305,60 @@ describe("who may hold a table", () => {
 				["everyone", "agents", `person/${kim.id}`],
 			);
 		});
+	});
+});
+
+describe("a Guests group's line (its rows capped by Everyone here)", () => {
+	it("shows its defaults inherited, offers a ✓ only where Everyone here has the tick, a ✕ taking a default away", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
 		await rows(team, team, ann.party, ["manageTicks"]);
-		await holding(ann.principal, team, note, async (held) => {
-			const read = held.line(`group/${guests}`)!.cells.read!;
-			assert.deepEqual([read.next, read.reason?.key], [[], "guestsNoCells"]);
-		});
+		const group = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
+			context,
+		);
+		const guests: Party = { kind: "group", group };
+		await store.putParty({ workspace: team, party: guests, source: BY }, context);
+		// The board: Everyone here and the guests read by default.
+		const note = await board(team, "note");
+		// The Guests line's cells as a fresh hold reads them.
+		const cells = async () => {
+			let read: Line["cells"] | undefined;
+			await holding(ann.principal, team, note, async (held) => {
+				read = held.line(`group/${group}`)!.cells;
+			});
+			return read!;
+		};
+		let line = await cells();
+		assert.deepEqual(
+			[line.read!.look, line.read!.effective, line.read!.reason?.key, line.read!.next],
+			["inherited", true, "whoMayGuestDefault", ["given", "withheld"]],
+			"a guest's default reads inherited",
+		);
+		assert.deepEqual(
+			[line.draw!.effective, line.draw!.next, line.draw!.reason?.key],
+			[false, ["withheld"], "guestsCapped"],
+			"no ✓ where Everyone here lacks the tick",
+		);
+		// Everyone here may draw: the guests' Draw may be given, and takes effect.
+		await rows(team, note, { kind: "everyone" }, ["draw"]);
+		line = await cells();
+		assert.deepEqual(line.draw!.next, ["given", "withheld"]);
+		await cell(team, note, guests, "draw", true);
+		line = await cells();
+		assert.deepEqual([line.draw!.look, line.draw!.effective], ["given", true]);
+		// Everyone here's Draw withheld: the guests' ✓ stays, capped, with its reason.
+		await cell(team, note, { kind: "everyone" }, "draw", false);
+		line = await cells();
+		assert.deepEqual(
+			[line.draw!.look, line.draw!.effective, line.draw!.reason?.key],
+			["given", false, "guestsCapped"],
+			"a capped ✓ says why",
+		);
+		// A ✕ on the guests' Read takes the default away.
+		await cell(team, note, guests, "read", false);
+		line = await cells();
+		assert.deepEqual([line.read!.look, line.read!.effective], ["withheld", false]);
 	});
 });
 

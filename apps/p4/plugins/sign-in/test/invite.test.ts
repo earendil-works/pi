@@ -92,6 +92,48 @@ describe("the invite link's page", () => {
 	});
 });
 
+describe("a refused link names its reason", () => {
+	/** The answer to posting `token` (as a newcomer named Leo): its status and body. */
+	const refusal = async (token: string) => {
+		const answer = await post(token, { name: "Leo" });
+		return { status: answer.status, body: await answer.json() };
+	};
+
+	it("answers 403 with invalid, expired, inviter, guestsOut", async (t) => {
+		const byAnna = { kind: "person", person: anna } as const;
+		const guest = () => store.createInvite({ workspace: family, role: "guest", by: byAnna }, context);
+		assert.deepEqual(await refusal("nope.nope"), { status: 403, body: { refused: "invalid" } }, "no such link");
+		// The first guest makes the Guests group; taken out, the next guest link (made before) says so.
+		const first = await guest();
+		const second = await guest();
+		assert.equal((await post(first, { name: "Kim" })).status, 200);
+		const group = String(w.rows("groups").find((row) => row.outside === 1)!.group);
+		await store.removeParty({ workspace: family, party: { kind: "group", group } }, context);
+		assert.deepEqual(await refusal(second), { status: 403, body: { refused: "guestsOut" } }, "Guests out");
+		// Anna's Manage people withheld: her links say she may no longer invite.
+		const member = await link();
+		await store.setTicks(
+			{
+				source: BY,
+				ticks: [
+					{ workspace: family, thing: family, party: { kind: "person", person: anna }, tick: "managePeople" },
+				],
+			},
+			context,
+		);
+		assert.deepEqual(await refusal(member), { status: 403, body: { refused: "inviter" } }, "the inviter");
+		// Expired: said so, and still said so after.
+		const short = await store.createInvite(
+			{ workspace: family, role: "member", expires: 60_000, by: { kind: "plugin", plugin: "test" } },
+			context,
+		);
+		const later = Date.now() + 60_001;
+		t.mock.method(Date, "now", () => later);
+		assert.deepEqual(await refusal(short), { status: 403, body: { refused: "expired" } }, "expired");
+		assert.deepEqual(await refusal(short), { status: 403, body: { refused: "expired" } }, "still expired");
+	});
+});
+
 describe("the newcomer's name", () => {
 	it("an anonymous post without a name is asked for one, offered the note: nothing written, no sign-in", async () => {
 		const token = await link();

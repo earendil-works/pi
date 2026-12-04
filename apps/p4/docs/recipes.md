@@ -870,7 +870,8 @@ draw anything.
 
 The button, nothing without Manage people: `rc-team/invite-button.tsx`.
 
-- A guest joins the workspace's Guests group, never Everyone here.
+- A guest joins the workspace's Guests group, never Everyone here. Its ticks start from each kind's `guests` defaults;
+  Who may's Guests line gives or withholds more, each capped by what Everyone here has.
 - `Invite { workspace, onClose }` is the built-in dialog.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).

@@ -990,7 +990,7 @@ views, the workspaces below they are present in, and the things there they are l
 | **Link** (`link`) | `linkThing`, `unlinkThing` (the last link deletes the thing), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` with `moveReport({ workspace, to })` (moves it with its subtree, Link here and at `to`: "Moving a workspace", below) |
 | **Hide** (`hide`) | `hideThing({ thing, shown })` for things from above, `setShowsThings` (the default for things from above: What is here's "show things from above" switch); hidden rows in lists |
 | **Rename** (`rename`) | `renameThing({ thing, name })`, `setView({ thing, view })` (a thing's "Opens with" in its Settings view) for things linked here, and for a live workspace right below `renameWorkspace({ workspace, name })` and `setWorkspaceView({ workspace, view })` (an archived one is refused as for none) |
-| **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `putGuestsBack` (ERNDL-1502, planned); the picker (`usePicker`, section 14), which Manage ticks opens too |
+| **Manage people** (`managePeople`) | `invite`, `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `putGuestsBack`; the picker (`usePicker`, section 14), which Manage ticks opens too |
 | **Manage ticks** (`manageTicks`) | `setTick` on the workspace and every thing here (on things from above: withhold only; the workspace's own ticks never come from above); the Who may table of things here it isn't let in on (section 14) |
 
 Moving a workspace is `moveWorkspace` ("Moving a workspace", below).
@@ -1890,17 +1890,17 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   **Guests group**, an outside group the workspace manages (made and put in at its first guest; never Everyone here).
   Its ticks start from each kind's `guests` defaults; its own tick rows give more or withhold some, like any group's,
   and every tick of its route takes effect only as far as Everyone here has it in effect there (a Guests row giving
-  Send on a session's agent thing gives guests Send while Everyone here has Send; section 11) (ERNDL-1502, planned). While its manager has taken the Guests group out of the workspace,
+  Send on a session's agent thing gives guests Send while Everyone here has Send; section 11). While its manager has taken the Guests group out of the workspace,
   guest links are refused (putting it back would bring back every guest it held); putting it in again re-enables them.
   Making a guest link meanwhile is refused too (`guestsOut`), and the invite dialog offers to put Guests back
   (`Workspace.putGuestsBack({})`, Manage people: this workspace's own Guests group put in again, by hand) and then make
-  the link (ERNDL-1502, planned). Who is here marks the Guests row ("Everyone who joined by a guest link"), and its Take out asks
-  first, naming how many guests go and that guest links stop working until Guests is put back (ERNDL-1502, planned). A link whose
+  the link. Who is here marks the Guests row ("Everyone who joined by a guest link"), and its Take out asks
+  first, naming how many guests go and that guest links stop working until Guests is put back. A link whose
   group is gone is refused, and a group's removal takes the links naming it. A refused redemption names its reason, and
   the link's page words it: `invalid` (no such link, a wrong secret, or used up: a spent link leaves no row),
   `expired` (an expired link stays until the sweep at the next new link, so it keeps saying so), `gone` (its workspace
   removed), `inviter` (its maker may no longer bring people in there, or into its group), `guestsOut`, `groupGone`
-  (ERNDL-1502, planned). What an invite puts in and the memberships it writes are its maker's
+ . What an invite puts in and the memberships it writes are its maker's
   acts: by hand (`manual`) for a person or an agent, so removing them leaves the people they brought in; an automated
   source's own (a share's), taken back with it. A source's cleanup takes the links it made, a removed person's go with
   them, and a removed workspace's go with it.
@@ -1997,11 +1997,11 @@ How ticks are given and withheld per party, what a cell of the Who may table mea
 | A session's agent | one session's agents | yes (a coordinator put into a workspace); labelled under the hidden-names rule |
 
 A workspace's guests (its Guests group, section 10) and a share's guests get their group's route, never Everyone here:
-the kind's `guests` defaults, plus the group's own given rows, less what its rows withhold (ERNDL-1502, planned). It is capped per tick:
+the kind's `guests` defaults, plus the group's own given rows, less what its rows withhold. It is capped per tick:
 a guest has a tick only if Everyone here has it in effect (directly or through a tick that gives it: with Write given,
 a ✕ on Everyone's Read leaves the guests Read). The Who may table's Guests line shows a default as greyed ✓ ("A
 guest's default"), offers no ✓ where Everyone here lacks the tick in effect, and draws a ✓ the cap makes ineffective
-with "Guests get no more than Everyone here" (ERNDL-1502, planned).
+with "Guests get no more than Everyone here".
 
 ### Cells
 
@@ -2079,7 +2079,7 @@ Writes:
   given, withheld or gone; other sources' rows of the cell (the maker's, a kind's defaults, a share's) stay, as routes.
   The store refuses a management tick given to the Agents row (withholding it there is a veto), an owner's Manage
   ticks withheld, a workspace-managed group outside its subtree (a Guests group's rows are allowed, capped as above
-  (ERNDL-1502, planned)), and `given` below the link; a cell of a thing that isn't available here is refused too.
+ ), and `given` below the link; a cell of a thing that isn't available here is refused too.
 - `toggle(party, tick, on, ctx)`: the local cell, set so the effective value becomes `on`. Off withholds when another
   route gives the tick, else clears; on gives, or clears a local ✕ when another route gives it. Only where `canTurn`
   allows.
@@ -2324,7 +2324,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   registered by name, because which kinds root an app is page data (`appView`'s `root`).
 - **People here:** `usePeople(workspace)` answers the whole list of `PartyRow { id, party, name, unnamed, from, hidden,
   owner, guests }` (`id` its `partyKey`; `from` `null` for a party put in here, else the workspace above it was put in;
-  `guests` whether it is a workspace's own Guests group (ERNDL-1502, planned)) for persons, groups and agent parties put
+  `guests` whether it is the workspace's own Guests group, the one its guest links use) for persons, groups and agent parties put
   in here or coming down, under section 10's rules (a guest sees no other members, only their own row and the owners';
   hidden rows only for Manage people holders), names under the hidden-names rule: an agent the reader may not name has
   `name: ""` and `unnamed: true`, worded by the page. **The owners are listed for every reader** (Mario's call: members
@@ -2681,7 +2681,7 @@ section 2's table.
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, of?, part?, onAdded, onClose }` (`of`: a kind or an interface, as list filters take it; `part`: `"make"` or `"link"`, the one it opens on, Make by default) | make (what `makes` offers) or link (what `useLinkable` offers); done, `onAdded(made, what)` gets the new id and whether it is a thing (made or linked) or a workspace (made right below) |
 | `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Things a workspace is made with"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; whole, by name, no counts |
-| `WhoIsHere { workspace }` | people here and from above (`usePeople`), a person's or group's name opening their page through the view host (an agent's stays text), each owner marked Owner, from Pi, with no control; with switches, Take out (never a session's own agent there; on the workspace's Guests row, marked as such, after a confirm naming how many guests go (ERNDL-1502, planned)) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`, one pick at a time) |
+| `WhoIsHere { workspace }` | people here and from above (`usePeople`), a person's or group's name opening their page through the view host (an agent's stays text), each owner marked Owner, from Pi, with no control; with switches, Take out (never a session's own agent there; on the workspace's Guests row, marked as such, after a confirm naming how many guests go) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`, one pick at a time) |
 | `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`things.person`) and `/me` show it |
 | `Invite { workspace, onClose }` | the invite dialog: member or guest, one use or several, how long it is valid, an optional group (`usePicker`'s `inviteGroup`); the link to copy (`Workspace.invite`) |
 | `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11): a line per party, a column per tick, each cell's look with its reason as a tooltip, a click writing its first `next` value; on a workspace one Make column reading All, Some or None, its grants (`@make:*`, each interface with its kinds, the other kinds) in a popover or a phone sheet; a party added through the picker; `table` or `cards` by the viewport unless `layout` names one |

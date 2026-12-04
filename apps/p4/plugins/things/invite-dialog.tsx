@@ -2,17 +2,21 @@
 // names themself, the link's page offering the note), member or guest, one use or several, how long it is valid, and
 // an optional group (only the groups an invite from here may join: the picker's `inviteGroup` list, searched); it
 // answers the link to copy (`Workspace.invite`, Manage people), labelled with the note. The link's secret is only in
-// its fragment.
+// its fragment. A guest link refused because Guests were taken out of here (`guestsOut`: it couldn't work) turns the
+// button into "Put Guests back and make the link" (`Workspace.putGuestsBack`, then the link), with a card saying what
+// that brings back.
 
-import { Button, CopyButton, Field, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Card, CopyButton, Field, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
 import { SheetFrame, useAction, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { messages } from "./messages.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { PartyPicker } from "./party-picker.tsx";
+import { messageOf } from "./texts.ts";
 
 /** How long an invite may be valid, in days (the wire allows a minute to 90 days). */
 const VALID_DAYS = [1, 7, 30] as const;
@@ -34,6 +38,8 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 	const [group, setGroup] = useState<{ readonly group: string; readonly label: string } | undefined>(undefined);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
+	// A guest link was refused: Guests are taken out of here (the next click puts them back first).
+	const [guestsOut, setGuestsOut] = useState(false);
 	const action = useAction();
 	if (!open) return null;
 	return (
@@ -47,7 +53,10 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 							<Field.Description>{t("inviteNoteHint")}</Field.Description>
 						</Field.Root>
 						<SegmentedControl.Root
-							onValueChange={(value) => setRole(value[0] === "guest" ? "guest" : "member")}
+							onValueChange={(value) => {
+								setRole(value[0] === "guest" ? "guest" : "member");
+								setGuestsOut(false);
+							}}
 							value={[role]}
 						>
 							<SegmentedControl.Item data-things-invite-role="member" value="member">
@@ -82,29 +91,39 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 							</SegmentedControl.Root>
 						</Stack>
 						<GroupField group={group} onGroup={setGroup} workspace={workspace} />
-						<ActionError text={action.error} />
+						{guestsOut ? (
+							<Card data-things-invite-guests-out="">
+								<Text>{t("guestsOutNotice")}</Text>
+							</Card>
+						) : (
+							<ActionError text={action.error} />
+						)}
 						<Button
 							data-things-invite-go=""
 							disabled={manage === undefined || action.pending}
 							onClick={() =>
 								action.run(async (ctx) => {
 									if (manage === undefined) return;
+									if (guestsOut) await manage.putGuestsBack({}, ctx);
 									const trimmed = note.trim();
-									const link = await manage.invite(
-										{
-											...(trimmed === "" ? {} : { note: trimmed }),
-											role,
-											uses,
-											expires: days * DAY,
-											group: group?.group,
-										},
-										ctx,
-									);
-									setMade({ url: new URL(link.url, location.origin).href, note: trimmed });
+									const args = {
+										...(trimmed === "" ? {} : { note: trimmed }),
+										role,
+										uses,
+										expires: days * DAY,
+										group: group?.group,
+									};
+									const link = await manage.invite(args, ctx).catch((error: unknown) => {
+										if (!isGuestsOut(error)) throw error;
+										setGuestsOut(true);
+										return undefined;
+									});
+									if (link !== undefined)
+										setMade({ url: new URL(link.url, location.origin).href, note: trimmed });
 								})
 							}
 						>
-							{t("makeLink")}
+							{guestsOut ? t("putGuestsBack") : t("makeLink")}
 						</Button>
 					</>
 				) : (
@@ -121,6 +140,12 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 			</div>
 		</SheetFrame>
 	);
+}
+
+/** Whether `error` is a guest link's refusal because Guests are taken out of the workspace. */
+function isGuestsOut(error: unknown): boolean {
+	const message = messageOf(error);
+	return message?.namespace === messages.namespace && message.key === "guestsOut";
 }
 
 /** The optional group: the groups an invite from here may join, searched (the picker's `inviteGroup`); one, or none. */

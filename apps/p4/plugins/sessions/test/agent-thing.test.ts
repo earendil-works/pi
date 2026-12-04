@@ -1,6 +1,7 @@
 // The agent thing (target §9; ERNDL-1250 tests 1, 2, 9): its ticks (Read; Send and Stop including Read; Configure
 // giving the choices' writes and Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
-// private session's agent thing without Everyone's); reading it (model, location, choices, the conversations) starts no
+// private session's agent thing without Everyone's); a guest's Send given by the Guests row, capped by Everyone
+// here's; reading it (model, location, choices, the conversations) starts no
 // worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
 // the choices' writes go through Configure.
 
@@ -63,6 +64,28 @@ describe("the kind", () => {
 		]);
 		const secret = await s.session("Secret", { shared: false });
 		await assert.rejects(s.n.granted(ann, secret, await s.agentOf(secret)));
+	});
+});
+
+describe("a guest", () => {
+	it("reads by default; the Guests row's Send gives them Send while Everyone here has Send", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const things = s.n.things;
+		const by = { kind: "plugin", plugin: "test" } as const;
+		const group = await things.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: session }, outside: true },
+			context,
+		);
+		const kim = await things.createPerson({ name: "Kim", madeBy: by }, context);
+		await things.addToGroup({ group, person: kim, source: by }, context);
+		await things.putParty({ workspace: session, party: { kind: "group", group }, source: by }, context);
+		const guest = { kind: "person", id: kim, name: "Kim" } as const;
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"]);
+		await s.n.tick(session, agent, { kind: "group", group }, "send", true);
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read", "send"], "the Guests row gives Send");
+		await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"], "capped by Everyone here");
 	});
 });
 

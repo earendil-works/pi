@@ -23,6 +23,7 @@ import {
 	countsAt,
 	GONE,
 	type KindsLookup,
+	NO_GUEST_GROUPS,
 	NOBODY,
 	type OwnHere,
 	ownAnswerOf,
@@ -138,7 +139,7 @@ export type AccessRulesSources = {
 };
 
 /** The Agents party as the rules count it everywhere (target §11): itself, no named party, under the Agents veto. */
-const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: false, agent: true };
+const THE_AGENTS: Counted = { parties: [AGENTS], named: undefined, guests: NO_GUEST_GROUPS, agent: true };
 
 /** The access rules over one read of the tables (see the file's head). */
 export class AccessRules implements Asks {

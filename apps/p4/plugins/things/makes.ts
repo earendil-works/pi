@@ -167,8 +167,9 @@ function sameTicksOf(
 /**
  * What a caller counted as `counted` may make in a workspace of workspace kind `here` whose own rows are `rows` (the
  * file's head): a Make tick of a counted party given and not withheld from that party, none withheld from their named
- * party (by every route) and, for an agent, none vetoed on the Agents row; a Guests group's live Make ticks (`guests`,
- * the workspace kind's guests defaults the Everyone row gives here) count as the group's.
+ * party (by every route) and, for an agent, none vetoed on the Agents row; a Guests group's route (its given Make rows
+ * and `guests`, the workspace kind's guests defaults, less what its rows withhold) only for kinds Everyone may make
+ * here (after Everyone's withholdings).
  */
 export function makesOf(
 	rows: MakeRows,
@@ -182,19 +183,27 @@ export function makesOf(
 	const vetoed = counted.agent ? rows.withheld.get(AGENTS) : undefined;
 	const everyone = rows.given.get(EVERYONE);
 	const everyoneWithheld = rows.withheld.get(EVERYONE);
-	const guestDefaults = counted.guests && guests.length > 0 ? new Set(guests) : undefined;
-	// Per kind: a guest default covers it and Everyone may make it here (after Everyone's withholdings).
-	const guestsMake = (kind: CatalogKind) =>
-		guestDefaults !== undefined &&
-		covers(guestDefaults, kind) &&
+	const guestDefaults = counted.guests.length === 0 ? undefined : new Set(guests);
+	const everyoneMakes = (kind: CatalogKind) =>
 		everyone !== undefined &&
 		covers(everyone, kind) &&
 		(everyoneWithheld === undefined || !covers(everyoneWithheld, kind));
+	// Per kind: a Guests group's route covers it (a default or its own row, not withheld on its row), capped by Everyone.
+	const guestsMake = (kind: CatalogKind) =>
+		guestDefaults !== undefined &&
+		counted.guests.some((group) => {
+			const withheld = rows.withheld.get(group);
+			if (withheld !== undefined && covers(withheld, kind)) return false;
+			const given = rows.given.get(group);
+			return covers(guestDefaults, kind) || (given !== undefined && covers(given, kind));
+		}) &&
+		everyoneMakes(kind);
 	return offerOf(catalog, here, maker, (kind) => {
 		if (takenFromNamed !== undefined && covers(takenFromNamed, kind)) return false;
 		if (vetoed !== undefined && covers(vetoed, kind)) return false;
 		if (guestsMake(kind)) return true;
 		for (const party of counted.parties) {
+			if (counted.guests.includes(party)) continue;
 			const given = rows.given.get(party);
 			if (given === undefined || !covers(given, kind)) continue;
 			const withheld = rows.withheld.get(party);

@@ -646,6 +646,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => inviteRefusal(asks.reads, args),
 					),
 				),
+			putGuestsBack: ({ workspace, source }, ctx) =>
+				write((tx) => invites.putGuestsBack(tx, workspace, source), ctx),
 			redeemInvite: ({ link, person, name }, ctx) =>
 				write(
 					(tx) => invites.redeem(tx, link, redeemerOf(person, name), (checked) => checks.put(tx, checked)),

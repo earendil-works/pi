@@ -124,12 +124,14 @@ export type DescendantRow = Static<typeof DescendantRow>;
  * A party present in a workspace, as Who is here shows it: its key (`partyKey`) as its id, the party, its name under
  * the hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"), where it was
  * put in (`null`: here; else the workspace above, nearest at or above, on the caller's own path), whether it is
- * hidden here (only a Manage people holder sees such a row) and whether it is an owner (`owner`: a person with the
- * owner flag, present everywhere by the owner route, so their row comes from Pi and is never hidden).
+ * hidden here (only a Manage people holder sees such a row), whether it is an owner (`owner`: a person with the
+ * owner flag, present everywhere by the owner route, so their row comes from Pi and is never hidden), and whether it
+ * is the workspace's own Guests group (`guests`: everyone who joined by its guest links; Who is here asks before taking
+ * it out).
  */
-export const PartyRow = obj({ ...partyRowFields(), owner: bool() });
+export const PartyRow = obj({ ...partyRowFields(), owner: bool(), guests: bool() });
 
-/** A party row's fields but `owner` (see `PartyRow`), which a move's lost party has too (`moves.ts`). */
+/** A party row's fields but `owner` and `guests` (see `PartyRow`), which a move's lost party has too (`moves.ts`). */
 export function partyRowFields() {
 	return {
 		id: str(),
@@ -236,8 +238,8 @@ export const DescendantsList = remote("things.descendants-list", {
 
 /** The parties present in `workspace` (persons, groups, named agents), under the people rules (`usePeople`). */
 export const PeopleList = remote("things.people-list", {
-	// Version 2: rows carry `owner`.
-	version: 2,
+	// Version 2: rows carry `owner`; 3: and `guests`.
+	version: 3,
 	params: { workspace: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -529,7 +529,7 @@ describe("the rules alone", () => {
 		assert.deepEqual(ownerOwnAnswer("things.workspace", workspaceTicks, { name: "w" }, own).ticks, ["manageTicks"]);
 	});
 
-	it("a Guests group counts as itself only, never Everyone; its ticks live: the kind's guests defaults Everyone has here", () => {
+	it("a Guests group counts as itself only, never Everyone; its ticks the kind's guests defaults Everyone has here", () => {
 		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read", "draw"] };
 		const bo = { owner: false, groups: [{ party: "group/guests", outside: true, guests: true }] };
 		const withRead = shared([grantOf({})], guestsKinds);
@@ -556,6 +556,38 @@ describe("the rules alone", () => {
 		);
 		const both = personCounts(named, "person/bo", bo);
 		assert.deepEqual(answerOf(named.things.get("sketch")!, both, guestsKinds, 0, SKETCH)?.ticks, ["draw"]);
+	});
+
+	it("a Guests group's rows add to its route and take a default away, each tick capped by Everyone's", () => {
+		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read"] };
+		const bo = { owner: false, groups: [{ party: "group/guests", outside: true, guests: true }] };
+		const guestsRow = (own: Partial<TickEntry>) =>
+			grantOf({ party: "group/guests", who: who("group/guests"), ...own });
+		const ticksOf = (here: WorkspaceAccess) =>
+			answerOf(here.things.get("sketch")!, personCounts(here, "person/bo", bo), guestsKinds, 0, SKETCH)?.ticks;
+		// Draw given on the Guests row, Everyone here has Draw: the guest draws, besides the Read default.
+		const everyoneDraws = [grantOf({}), grantOf({ tick: "draw" })];
+		assert.deepEqual(ticksOf(shared([...everyoneDraws, guestsRow({ tick: "draw" })], guestsKinds)), ["draw", "read"]);
+		// Everyone here has no Draw: the Guests row's Draw is capped.
+		assert.deepEqual(
+			ticksOf(shared([grantOf({}), guestsRow({ tick: "draw" })], guestsKinds)),
+			["read"],
+			"the Guests row's Draw is capped by Everyone",
+		);
+		// A ✕ on the Guests row's Read takes the default away (the default is no row), here and below.
+		assert.equal(
+			ticksOf(shared([grantOf({}), guestsRow({ gives: false })], guestsKinds)),
+			undefined,
+			"a ✕ on the Guests row takes the default away",
+		);
+		const top = shared(everyoneDraws, guestsKinds);
+		const below = accessOf(top, entries({ id: "b", parent: "w", ticks: [guestsRow({ gives: false })] }), guestsKinds);
+		assert.equal(ticksOf(below), undefined, "withheld below the link");
+		assert.deepEqual(ticksOf(top), ["read"], "the workspace above keeps it");
+		// Its rows give nothing to anyone but its members: Everyone here's answer is unchanged.
+		const counted = { parties: ["everyone"], named: undefined, guests: [], agent: false };
+		const withRow = shared([grantOf({}), guestsRow({ tick: "draw" })], guestsKinds);
+		assert.deepEqual(answerOf(withRow.things.get("sketch")!, counted, guestsKinds, 0, SKETCH)?.ticks, ["read"]);
 	});
 
 	it("the grants of a wide workspace are classified in linear time", () => {
