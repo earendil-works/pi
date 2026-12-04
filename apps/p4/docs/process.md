@@ -13,13 +13,13 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   - **Design**: the problem with an example, what runs where (server, worker, page), one case traced, the files, the
     contracts, the tests, the numbers, the docs it changes.
   - **Decisions**: each with the problem, the options, the choice and why.
-  - **Sign-off**: the commits, the explainer, a review summary, the base files changed, what to check by hand.
+  - **Sign-off**: the commits, the explainer, a review summary, what to check by hand.
 - To save it, fetch the issue fresh and edit only your part: a description saved from an older copy erases others'
   edits.
 
 ## Who decides
 
-- Inside your plugin: you. Across plugins: both owners. The API, names (`names.md`), the base, Chord, Durable and
+- Inside your plugin: you. Across plugins: both owners. Names (`names.md`), the frozen layers (below) and
   `reference/target-api.md`: Mario.
 - The agent asks one question at a time: the problem, code that shows it, the options, a recommendation. Work that
   depends on the answer waits; the answer goes into the description at once.
@@ -33,11 +33,10 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   it and why), no O(n) walk where an index or a keyed read exists. A deferral needs Mario's yes and a Linear issue.
 - Chord's primitives (lists, follows, queries, registries, admission), never a hand-made one. A missing primitive is
   written up for Mario.
-- **Chord and Durable** (`packages/chord`, `packages/durable`) **change only with Mario's yes**: the problem, a trace,
-  the change, who it hits, a recommendation. Nothing there is built until he says yes; the work that needs it waits.
-- **Base files** (`apps/p4/src/` with the API, the test harness `apps/p4/test/{support,topology,until}.ts`): the
-  smallest change your item needs, made in your worktree and listed in the issue for Mario with its problem and
-  example. Another plugin is its owner's: agree with them.
+- **Frozen layers: the API, Chord, Durable, the base (`apps/p4/src/`, the test harness), the things layer
+  (`plugins/things`), host registries and runtimes.** A change there is a question for Mario first: the problem, a
+  trace, the change, who it hits, a recommendation. Nothing there is built until he says yes; the work that needs it
+  waits. Another plugin is its owner's: agree with them.
 - A reviewer's edge case is not a requirement: ask whether it is in scope before building for it.
 - UI: designed for desktop and phone first; Elanor, the tokens, Max's specs; Back right everywhere (browser and phone
   back, deep links, inside apps).
@@ -63,7 +62,7 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   combined list (musts, shoulds, nits).
 - **Plugin items**: one round; musts and real bugs fixed and rechecked by whoever raised them; shoulds and nits in one
   polish pass after landing.
-- **Base and things-layer work**: every finding fixed, rounds until both reviewers are clean.
+- **Work on a frozen layer** (once Mario said yes): every finding fixed, rounds until both reviewers are clean.
 - Each reproduction a reviewer writes becomes a test named after its rule.
 - Ready for sign-off: a docs pass, then one conformance check by a fresh agent against `reference/target-api.md` and
   the area doc; its findings fixed.
