@@ -216,7 +216,8 @@ export class ReferenceWindow {
 				if (this.#retry === "asking") this.#retry = "clear";
 				return [];
 			case "signedInPage":
-				if (!event.signedIn) this.#to("signedOut");
+				// Only about a document of the Pi that is there: a crashed or replaced one's late answer counts for nothing.
+				if (!event.signedIn && (this.#state === "shown" || this.#document)) this.#to("signedOut");
 				return [];
 			case "scriptFailed":
 				return this.#scriptFailed();
@@ -262,9 +263,28 @@ export class ReferenceWindow {
 				// The document is gone: Show anyway would show nothing.
 				if (this.#state === "fallback") this.#document = false;
 				return [];
+			case "navigationStarted":
+				if (this.#state === "fallback") this.#navigating = true;
+				return [];
+			case "navigationEnded":
+				// Under the cover as in `loading`: a settled end clears the navigation and asks a `hello` owed.
+				if (this.#state !== "fallback" || !event.settled) return [];
+				this.#navigating = false;
+				if (this.#retry !== "owed") return [];
+				this.#retry = "asking";
+				return [{ kind: "hello" }];
+			case "committed":
+				if (this.#state !== "fallback") return [];
+				// Show anyway shows what is there now: the Pi's page, or not (`about:blank`, an error page); the commit
+				// does to the navigation and the retry what a commit does in `loading`.
+				this.#document = event.document;
+				this.#navigating = this.#navigating && !event.settled;
+				this.#retry = "clear";
+				return [];
 			case "browserGone":
-				// The person's Reload or Sign in needs a web view to sign in with.
+				// The person's Reload or Sign in needs a web view to sign in with; the new one holds no document.
 				this.#learn(event.route);
+				if (this.#state === "fallback") this.#document = false;
 				return [{ kind: "recreate" }];
 			default:
 				return [];
@@ -281,9 +301,11 @@ export class ReferenceWindow {
 			this.#retry = "asking";
 			return [{ kind: "hello" }];
 		}
-		this.#retry = "clear";
-		// A shown page stays shown; a covered one gets the fallback.
+		// The fresh `hello` failed too. A shown page stays shown and stays `asking`, asking nothing more: the pointer
+		// scripts that follow every `hello` would otherwise fail and ask again without end. `delivered` (a later
+		// `hello` ran) or a commit clears it. A covered page gets the fallback.
 		if (this.#state === "shown") return [];
+		this.#retry = "clear";
 		return this.#fallback("notReady", this.#document, []);
 	}
 
@@ -325,6 +347,11 @@ export class ReferenceWindow {
 	}
 
 	#fallback(reason: FallbackReason, document: boolean, effects: WindowEffect[]): WindowEffect[] {
+		// From the page, its navigation and its retry stay, for Show anyway; from a sign-in, there are none.
+		if (this.#state !== "loading" && this.#state !== "shown") {
+			this.#navigating = false;
+			this.#retry = "clear";
+		}
 		this.#to("fallback");
 		this.#reason = reason;
 		this.#document = document;
