@@ -1,8 +1,7 @@
 // The runner bench (`bench/runner.ts`) in the result format: run quick, it records the worker starts (the first apart),
 // the rollouts (10, the first apart) and the applies with nothing changed, the settled server and its heap after a full
 // GC (each with its declared threshold) and each of the 20 workers (the 55 MiB budget) before and after the rollouts,
-// under the names `bench:compare` matches across runs and between p4 and p3 (`--against p3`; the p3 side runs in the
-// compares, not here).
+// under the names `bench:compare` matches across runs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

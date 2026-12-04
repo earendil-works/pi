@@ -15,7 +15,7 @@ import { launch } from "../../../test/support.ts";
 let copy: CopiedApp;
 
 before(async () => {
-	copy = await copyApp("p4");
+	copy = await copyApp();
 });
 
 after(async () => {

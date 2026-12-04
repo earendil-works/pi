@@ -39,7 +39,7 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 	for (const rule of named)
 		if (!all.some((mutation) => mutation.rule === rule)) throw new Error(`mutations: no rule ${rule}`);
 	const mutations = named.length === 0 ? all : all.filter((mutation) => named.includes(mutation.rule));
-	const copy = await copyApp("p4");
+	const copy = await copyApp();
 	// The type checks read the repository's compiler options too: the app's config extends the root's, which extends its
 	// base.
 	for (const config of ["tsconfig.json", "tsconfig.base.json"]) {

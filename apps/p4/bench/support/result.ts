@@ -54,7 +54,7 @@ export type Metric = {
 export type BenchResult = {
 	readonly format: 1;
 	readonly bench: string;
-	/** The bench's own arguments (`--app p3`). */
+	/** The bench's own arguments (`--release <dir>`, `--soak`). */
 	readonly args: readonly string[];
 	readonly node: string;
 	readonly machine: string;

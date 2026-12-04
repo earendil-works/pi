@@ -21,7 +21,7 @@ import { type Launched, launch, PROBE } from "./support.ts";
 let copy: CopiedApp;
 
 before(async () => {
-	copy = await copyApp("p4");
+	copy = await copyApp();
 });
 
 after(async () => {

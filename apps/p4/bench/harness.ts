@@ -1,10 +1,10 @@
 // The harness core's numbers (ERNDL-1265), in two parts, every number a metric of the result format
 // (`support/result.ts`).
-// - Applying a holding, in this process, p4's agent parts (`plugins/harness/agent-parts.ts`) against p3's (main's,
-//   `support/harness-p3-side.ts`), with 10 kinds each holding one thing whose part gives one tool per granted tick: a
-//   grant change of one kind (3 ticks, then 2, alternating) timed from the holding's value to its extension installed,
-//   the registry's publications per apply, the heap's growth after GC per apply over 1,000 such applies, and the heap
-//   one installed part keeps (1,000 kinds against none).
+// - Applying a holding, in this process, through p4's agent parts (`plugins/harness/agent-parts.ts`), with 10 kinds
+//   each holding one thing whose part gives one tool per granted tick: a grant change of one kind (3 ticks, then 2,
+//   alternating) timed from the holding's value to its extension installed, the registry's publications per apply, the
+//   heap's growth after GC per apply over 1,000 such applies, and the heap one installed part keeps (1,000 kinds
+//   against none).
 // - Session workers of launched `p4 server`s (this checkout's source, or the release with `--release <dir>`), 10 at a
 //   time, every one from the same release, flags and compile cache: idle without the harness plugin (a release copy
 //   without it), with the harness and nothing held, with the bench plugin (`plugins/hbench/`: a model provider whose
@@ -51,13 +51,12 @@ import { AgentParts } from "../plugins/harness/agent-parts.ts";
 import { COMMAND, WORKER_V8_FLAGS } from "../src/install.ts";
 import { PROBE } from "../test/support.ts";
 import { benchCommand, Fleet } from "./support/fleet.ts";
-import { p3Side } from "./support/harness-p3-side.ts";
 import { SAMPLE_MS, settled, ussByMapping, workerBudget } from "./support/memory.ts";
 import { benchResults, failOverBudget } from "./support/result.ts";
 import { startStub } from "./support/stub.ts";
 
-/** One side of the apply rows: a holding applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the rest unchanged. */
-export type ApplySide = { apply(grant: number): void; publications(): number };
+/** The apply rows' holding: applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the rest unchanged. */
+type Holding = { apply(grant: number): void; publications(): number };
 
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
 
@@ -81,13 +80,11 @@ const BUDGET = workerBudget(release);
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
-for (const [name, side] of [
-	["p4", p4Side],
-	["p3", p3Side],
-] as const) {
+// The rows keep their "p4: " prefix, the names earlier results carry, so `bench:compare` still pairs them.
+{
 	const times: number[] = [];
 	const heap: number[] = [];
-	const kinds = side(10);
+	const kinds = holding(10);
 	kinds.apply(1);
 	const before = kinds.publications();
 	for (let i = 0; i < APPLIES; i++) {
@@ -96,14 +93,14 @@ for (const [name, side] of [
 		times.push(performance.now() - started);
 		if (i === 0 || i === APPLIES - 1) heap.push(settledHeap());
 	}
-	results.time(`${name}: a grant change of 1 of 10 kinds, applied`, times.slice(1), { cold: times[0]! });
-	results.count(`${name}: publications per apply`, [(kinds.publications() - before) / APPLIES]);
-	results.perOperation(`${name}: heap after GC, growth per apply`, [(heap.at(-1)! - heap[0]!) / APPLIES]);
-	results.size(`${name}: heap one installed part keeps`, [partHeap(side)]);
+	results.time("p4: a grant change of 1 of 10 kinds, applied", times.slice(1), { cold: times[0]! });
+	results.count("p4: publications per apply", [(kinds.publications() - before) / APPLIES]);
+	results.perOperation("p4: heap after GC, growth per apply", [(heap.at(-1)! - heap[0]!) / APPLIES]);
+	results.size("p4: heap one installed part keeps", [partHeap()]);
 }
 
-/** p4's agent parts over `kinds` kinds (`ApplySide`). */
-function p4Side(kinds: number): ApplySide {
+/** The agent parts over `kinds` kinds, as a `Holding`. */
+function holding(kinds: number): Holding {
 	const registry = createRegistry();
 	let publications = 0;
 	registry.subscribe(() => publications++);
@@ -162,9 +159,9 @@ function heldThing(i: number, ticks: number): HeldThing {
 }
 
 /** The heap one installed part keeps: 1,000 kinds, each holding one thing granted two ticks, against none. */
-function partHeap(side: (kinds: number) => ApplySide): number {
+function partHeap(): number {
 	const empty = settledHeap();
-	const kinds = side(1000);
+	const kinds = holding(1000);
 	kinds.apply(0);
 	const full = settledHeap();
 	// Kept until measured.
@@ -237,7 +234,7 @@ async function workers(): Promise<void> {
 		await fleet.run(() => memoryTest(fleet));
 		await processorAlone();
 		// p3's old base, as its memory test recorded it (4 workers, with the coding tools, a subagent tool, two
-		// providers and telemetry; not rerunnable on today's p3): printed beside the rows, not a metric.
+		// providers and telemetry; not rerunnable, p3 is removed): printed beside the rows, not a metric.
 		console.log(
 			"p3's old base, recorded: idle 17.9, after the answer 28.6, burst peak 41.4, after the burst 33.8 MiB",
 		);
