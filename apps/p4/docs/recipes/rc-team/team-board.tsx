@@ -2,7 +2,7 @@
 // Settings; on a desktop What is here beside it, on a phone only the Settings button (the viewport's form); the grid's
 // columns follow the pane's width (a container query).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { NotesKind } from "@earendil-works/p4/v1";
+import { NotesKind, type ThingListRow } from "@earendil-works/p4/v1";
 import {
 	compareNames,
 	SettingsButton,
@@ -13,6 +13,7 @@ import {
 	WhatIsHere,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
@@ -24,6 +25,13 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 	const narrow = useNarrowViewport();
 	const host = useViewHost();
 	const { t } = useMessages(messages);
+	// Sorted once per list, and one callback for every row: an unchanged row keeps its props and doesn't render.
+	const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
+	const open = useMemo(
+		() => (thing: string) =>
+			host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: "notes.notes" }),
+		[host, workspace],
+	);
 	return (
 		<Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
 			<Stack direction="row" gap="small">
@@ -37,14 +45,8 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 				<Text>{t("loading")}</Text>
 			) : (
 				<div className={styles.grid}>
-					{[...notebooks.rows].sort(compareNames).map((row) => (
-						<Button
-							key={row.id}
-							data-team-notebook={row.id}
-							onClick={() => host.openTarget({ kind: "thing", workspace, thing: row.id })}
-						>
-							{row.name}
-						</Button>
+					{rows.map((row) => (
+						<Notebook key={row.id} row={row} open={open} />
 					))}
 				</div>
 			)}
@@ -52,3 +54,18 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 		</Stack>
 	);
 }
+
+/** One notebook's button: rendered again only when its row or the callback changes. */
+const Notebook = memo(function Notebook({
+	row,
+	open,
+}: {
+	readonly row: ThingListRow;
+	readonly open: (thing: string) => void;
+}) {
+	return (
+		<Button data-team-notebook={row.id} onClick={() => open(row.id)}>
+			{row.name}
+		</Button>
+	);
+});

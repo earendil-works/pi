@@ -9,15 +9,21 @@ import { SeenAt } from "./contract.ts";
 export function useMarkSeen(workspace: string, tally: string): (shown: number) => void {
 	const marks = useHeld(MyMarks, {});
 	const action = useAction();
-	// The newest count reported: kept until the marks are held, so a report before then isn't lost.
-	const [shown, setShown] = useState<number>();
+	// The newest count reported, with the tally it was reported for: kept until the marks are held (a report before
+	// then isn't lost), and never written for another tally the component shows since.
+	const [seen, setSeen] = useState<{ readonly tally: string; readonly shown: number }>();
 	useEffect(() => {
-		if (marks === undefined || shown === undefined) return;
+		if (marks === undefined || seen?.tally !== tally) return;
+		const { shown } = seen;
 		action.run((ctx) =>
 			marks.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx).catch((error: unknown) => {
 				if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
 			}),
 		);
-	}, [marks, shown, workspace, tally, action.run]);
-	return useCallback((at: number) => setShown((before) => (before !== undefined && before >= at ? before : at)), []);
+	}, [marks, seen, workspace, tally, action.run]);
+	return useCallback(
+		(shown: number) =>
+			setSeen((before) => (before?.tally === tally && before.shown >= shown ? before : { tally, shown })),
+		[tally],
+	);
 }

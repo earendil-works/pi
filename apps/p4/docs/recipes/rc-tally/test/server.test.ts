@@ -58,11 +58,10 @@ describe("counting", () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
 		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
-			const heard: number[] = [];
-			await ref.counted!.on(({ value }) => heard.push(value.count), ctx);
+			const heard = Promise.withResolvers<number>();
+			await ref.counted!.on(({ value }) => heard.resolve(value.count), ctx);
 			await ref.add!({ by: 3 }, ctx);
-			await until(ref.count!, () => heard.length === 1, within("the event", ctx));
-			assert.deepEqual(heard, [3]);
+			assert.equal(await heard.promise, 3);
 		});
 	});
 
