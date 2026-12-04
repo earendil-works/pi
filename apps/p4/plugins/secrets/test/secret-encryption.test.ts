@@ -5,6 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import { describe, it } from "node:test";
 import { PluginError } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
+import { messages } from "../messages.ts";
 import { decrypt, encrypt, type ValueBinding } from "../secret-encryption.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
@@ -30,7 +31,7 @@ function refused(read: () => unknown): void {
 		assert.ok(error instanceof PluginError);
 		assert.equal(error.code, "secrets.access_denied");
 		assert.equal(error.message, "Secret access denied");
-		assert.equal(error.details, undefined);
+		assert.deepEqual(error.details, { message: messages.message("accessDenied") });
 		return true;
 	});
 }

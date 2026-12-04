@@ -1,0 +1,86 @@
+// Secrets boundary errors keep their stable codes and technical texts while carrying only translated, safe messages.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { PluginError } from "@earendil-works/p4/v1";
+import { messages } from "../messages.ts";
+import { sanitizeVaultError, secretError } from "../vault-backends.ts";
+
+const CASES = [
+	{
+		code: "item_missing",
+		text: "Secret value is missing",
+		message: messages.message("itemMissing"),
+		personText: "The saved value is no longer available.",
+	},
+	{
+		code: "key_missing",
+		text: "Secret vault key is missing",
+		message: messages.message("keyMissing"),
+		personText: "The saved value can no longer be unlocked.",
+	},
+	{
+		code: "access_denied",
+		text: "Secret access denied",
+		message: messages.message("accessDenied"),
+		personText: "You do not have access to this saved value.",
+	},
+	{
+		code: "vault_failed",
+		text: "Secret vault failed",
+		message: messages.message("vaultFailed"),
+		personText: "The saved value could not be accessed. Try again.",
+	},
+	{
+		code: "changed",
+		text: "Secret value changed",
+		message: messages.message("changed"),
+		personText: "The saved value changed. Try again.",
+	},
+] as const;
+
+describe("Secrets boundary errors", () => {
+	it("keep every public code and technical text while supplying a person-facing message", () => {
+		for (const expected of CASES) {
+			const error = secretError(expected.code);
+			assert.equal(error.code, `secrets.${expected.code}`);
+			assert.equal(error.message, expected.text);
+			assert.deepEqual(error.details, { message: expected.message });
+			assert.equal(messages.render(expected.message), expected.personText);
+		}
+	});
+
+	it("replace custody diagnostics with fixed public messages", () => {
+		const diagnostic =
+			"filesystem /private/vault provider=local keyReference=key-7 ciphertext=deadbeef payload=credential internal-store=sqlite";
+		const failures: unknown[] = [
+			new Error(diagnostic),
+			new PluginError("provider.failed", diagnostic, { diagnostic }),
+			new Proxy(new PluginError("secrets.key_missing", diagnostic), {
+				get() {
+					throw new Error(diagnostic);
+				},
+			}),
+		];
+		for (const failure of failures) {
+			const error = sanitizeVaultError(failure);
+			assert.equal(error.code, "secrets.vault_failed");
+			assert.equal(error.message, "Secret vault failed");
+			assert.deepEqual(error.details, { message: messages.message("vaultFailed") });
+			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(diagnostic));
+		}
+	});
+
+	it("preserves allowed custody codes without preserving their diagnostics", () => {
+		for (const expected of [
+			{ code: "secrets.key_missing", result: "key_missing", message: "keyMissing" },
+			{ code: "secrets.access_denied", result: "access_denied", message: "accessDenied" },
+		] as const) {
+			const diagnostic = `untrusted custodian diagnostic for ${expected.code}`;
+			const error = sanitizeVaultError(new PluginError(expected.code, diagnostic, { diagnostic }));
+			assert.equal(error.code, `secrets.${expected.result}`);
+			assert.deepEqual(error.details, { message: messages.message(expected.message) });
+			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(diagnostic));
+		}
+	});
+});

@@ -40,6 +40,7 @@ import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaultCustodian } from "../file-vault.ts";
+import { messages } from "../messages.ts";
 import secretsServer from "../server.ts";
 
 const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
@@ -48,10 +49,10 @@ const FIRST = Uint8Array.from({ length: 113 }, (_, index) => (97 * index + 71) &
 const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) & 255);
 
 const ERROR_MESSAGES = {
-	access_denied: "Secret access denied",
-	changed: "Secret value changed",
-	key_missing: "Secret vault key is missing",
-	vault_failed: "Secret vault failed",
+	access_denied: { text: "Secret access denied", message: messages.message("accessDenied") },
+	changed: { text: "Secret value changed", message: messages.message("changed") },
+	key_missing: { text: "Secret vault key is missing", message: messages.message("keyMissing") },
+	vault_failed: { text: "Secret vault failed", message: messages.message("vaultFailed") },
 } as const;
 
 function runtime(dataDir: string): PluginFacet<P4Principal> {
@@ -192,8 +193,8 @@ async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSA
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
 		assert.equal(error.code, `secrets.${code}`);
-		assert.equal(error.message, ERROR_MESSAGES[code]);
-		assert.equal(error.details, undefined);
+		assert.equal(error.message, ERROR_MESSAGES[code].text);
+		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code].message });
 		return true;
 	});
 }

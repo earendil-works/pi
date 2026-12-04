@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
 import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
+import { messages } from "../messages.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const VAULT = "test-vault";
@@ -24,9 +25,19 @@ async function setup(t: TestContext) {
 	return { root, dataDir, path, custodian: new FileVaultCustodian(() => dataDir) };
 }
 
-async function refused(promise: Promise<unknown>, code: "key_missing" | "access_denied" | "vault_failed") {
-	// Assert only the stable public code, never native diagnostics that may contain filesystem paths.
-	await assert.rejects(promise, (error: unknown) => error instanceof PluginError && error.code === `secrets.${code}`);
+const ERROR_MESSAGES = {
+	key_missing: messages.message("keyMissing"),
+	access_denied: messages.message("accessDenied"),
+	vault_failed: messages.message("vaultFailed"),
+} as const;
+
+async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
+	await assert.rejects(promise, (error: unknown) => {
+		assert.ok(error instanceof PluginError);
+		assert.equal(error.code, `secrets.${code}`);
+		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code] });
+		return true;
+	});
 }
 
 describe("the file vault key store", () => {
@@ -148,7 +159,8 @@ describe("the file vault key store", () => {
 			// Callers receive only the stable generic code and message, never the native path or error text.
 			assert.ok(error instanceof PluginError);
 			assert.equal(error.code, "secrets.vault_failed");
-			assert.ok(!error.message.includes(unavailable));
+			assert.deepEqual(error.details, { message: messages.message("vaultFailed") });
+			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(unavailable));
 			return true;
 		});
 	});

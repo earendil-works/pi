@@ -19,6 +19,7 @@ import {
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
 import { EncryptedValueStore, serveEncryptedValueStore } from "../encrypted-value-store.ts";
+import { messages } from "../messages.ts";
 
 const STORE_PLUGIN: PluginFacet<P4Principal> = {
 	name: "@earendil-works/p4-secrets",
@@ -87,17 +88,17 @@ function sameRow(row: ValueRow | null, expected: ValueRow): boolean {
 }
 
 const ERROR_MESSAGES = {
-	access_denied: "Secret access denied",
-	changed: "Secret value changed",
-	item_missing: "Secret value is missing",
+	access_denied: { text: "Secret access denied", message: messages.message("accessDenied") },
+	changed: { text: "Secret value changed", message: messages.message("changed") },
+	item_missing: { text: "Secret value is missing", message: messages.message("itemMissing") },
 } as const;
 
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
 		assert.equal(error.code, `secrets.${code}`);
-		assert.equal(error.message, ERROR_MESSAGES[code]);
-		assert.equal(error.details, undefined);
+		assert.equal(error.message, ERROR_MESSAGES[code].text);
+		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code].message });
 		return true;
 	});
 }
