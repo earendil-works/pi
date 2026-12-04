@@ -6,7 +6,18 @@
 // session, so a move's report counts the choices naming a thing without reading every row (`references.ts`). SQL only,
 // nothing cached. Version 1 in p4's own data directory; until p4's first lasting deploy they change in place.
 
-import { defineTable, int, json, lit, obj, type RowOf, type Schema, str, union } from "@earendil-works/p4/v1";
+import {
+	defineTable,
+	int,
+	json,
+	lit,
+	obj,
+	type RowOf,
+	type Schema,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
 import { CompactionOrNull, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
 
 /** An agent thing's columns (see `Agents`). */
@@ -108,3 +119,13 @@ export const Conversations = defineTable("sessions.conversations", {
 	key: ["agent", "conversation"],
 	indexes: { by_activity: ["agent", "lastActivity", "conversation"] },
 });
+
+/** The thing a location names: its machine (`""`: none), its row's `machine` column. */
+export function machineOf(location: Static<typeof LocationOrNull>): string {
+	return location?.machine ?? "";
+}
+
+/** The thing a model choice names: its provider (`""`: none), its row's `provider` column. */
+export function providerOf(model: Static<typeof ModelChoiceOrNull>): string {
+	return model?.provider ?? "";
+}

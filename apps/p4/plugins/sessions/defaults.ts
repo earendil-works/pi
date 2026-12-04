@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
-import { machineOf, providerOf } from "./store.ts";
+import { machineOf, providerOf } from "./tables.ts";
 
 /**
  * Each defaults thing's values, and the things they name (`machine`, `provider`: `""` for none; indexes `by_machine`,

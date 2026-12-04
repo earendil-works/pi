@@ -45,7 +45,16 @@ import {
 	StartLocation,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type AgentLine, Agents, type Choice, Conversations, type SettingLine, Settings } from "./tables.ts";
+import {
+	type AgentLine,
+	Agents,
+	type Choice,
+	Conversations,
+	machineOf,
+	providerOf,
+	type SettingLine,
+	Settings,
+} from "./tables.ts";
 
 /** An agent thing's row as the store's queries answer it: its session, desired values, fence and observed state. */
 export const AgentRow = obj({
@@ -453,16 +462,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 
 /** A choice never set. */
 const UNSET = { kind: "unset" } as const;
-
-/** The thing a location names: its machine (`""`: none). */
-export function machineOf(location: Static<typeof LocationOrNull>): string {
-	return location?.machine ?? "";
-}
-
-/** The thing a model choice names: its provider (`""`: none). */
-export function providerOf(model: Static<typeof ModelChoiceOrNull>): string {
-	return model?.provider ?? "";
-}
 
 /** A row of A's or of a conversation's choices as the report's queries answer it (see `ChoiceRow`). */
 function choiceRowOf({ session, agent, machine, provider }: ChoiceRow): ChoiceRow {
