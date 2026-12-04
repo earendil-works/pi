@@ -33,11 +33,11 @@ export type DraftStore = {
 	/** After a send: empties the draft and clears the failure; answers the send's number, for `refused`. */
 	readonly sent: () => number;
 	/**
-	 * A send refused for `reason` (`undefined`: the placing view's notice says why): puts `message` back before the
-	 * current draft, on a line of its own, among the refused sends still whole at its start in the order they were sent
-	 * (`send`: the number `sent` answered; none: a send started elsewhere, before them all).
+	 * A send refused for `reason`: puts `message` back before the current draft, on a line of its own, among the
+	 * refused sends still whole at its start in the order they were sent (`send`: the number `sent` answered; none: a
+	 * send started elsewhere, before them all).
 	 */
-	readonly refused: (message: Message, reason: string | undefined, send?: number) => void;
+	readonly refused: (message: Message, reason: string, send?: number) => void;
 	/** A stop failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */

@@ -242,7 +242,7 @@ Paths under `apps/p4/plugins/`.
 - `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:77-94`, `transcript/worker.ts:38-113`.
 - The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
-- Extension points: `transcript/contract.web.ts:171-282`; the smallest card: `transcript/codemode-card.ts:8-12`.
+- Extension points: `transcript/contract.web.ts:164-275`; the smallest card: `transcript/codemode-card.ts:8-12`.
 - Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:52-75`, `transcript/mark-read.ts:9-20`.
 
 ## Don't copy

@@ -280,7 +280,6 @@ export {
 	type MessageSender,
 	type NestedCall,
 	type Quote,
-	REFUSED_WITH_NOTICE,
 	SenderLine,
 	type SenderLineProps,
 	SessionComposer,

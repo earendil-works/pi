@@ -72,9 +72,8 @@ export type ComposerProps = {
 	readonly workspace: string;
 	/**
 	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since
-	 * (several in the order they were sent), with the reason above the field (for `REFUSED_WITH_NOTICE`, `notice` gives
-	 * the reason). Until it settles the message lives only in the page (a page load before then loses it). Read at send
-	 * time: a new function each render is fine.
+	 * (several in the order they were sent), with the reason above the field. Until it settles the message lives only
+	 * in the page (a page load before then loses it). Read at send time: a new function each render is fine.
 	 */
 	readonly send: (text: string, context: Context) => Promise<unknown>;
 	/**
@@ -121,12 +120,6 @@ export type Quote =
 	 * `key`.
 	 */
 	| { readonly kind: "answer"; readonly key: string; readonly markdown: string };
-
-/**
- * What a placing view's `send` rejects with when its `notice` says why (a model pick refused before the message could
- * go): the text comes back, with no second notice. A string, so it compares equal across plugin bundles.
- */
-export const REFUSED_WITH_NOTICE = "transcript.composer.refused-with-notice";
 
 /**
  * The composer (see `ComposerProps`), on Elanor's `Composer`: words and chips (mentions, long pastes, quoted answers)

@@ -34,7 +34,7 @@ import {
 	toText,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
-import { type ComposerProps, REFUSED_WITH_NOTICE } from "./contract.web.ts";
+import type { ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 import { messages } from "./messages.ts";
 import { Notice } from "./stand-ins/notice.tsx";
@@ -85,9 +85,7 @@ function PersonComposer(props: ComposerProps & { readonly person: string }) {
 			props.notice?.onClose();
 			void props
 				.send(text, BACKGROUND_CONTEXT)
-				.catch((error: unknown) =>
-					store.refused(message, error === REFUSED_WITH_NOTICE ? undefined : errorText(error), sendNumber),
-				);
+				.catch((error: unknown) => store.refused(message, errorText(error), sendNumber));
 		},
 		[store, touch],
 	);
