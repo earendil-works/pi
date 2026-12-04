@@ -52,7 +52,7 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
   `store.ts`, `server.ts`, tested in `test/server.test.ts`, its plans checked in `plugins/things/test/plans.test.ts`.
   The smallest kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
-- **Skip:** `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
+- **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
 
 ### An interface, or a kind implementing one
 - **Docs:** as for a kind.
@@ -76,8 +76,8 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **target-api:** §6 with "Code mode".
 - **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; `plugins/harness/compose.ts`, `again-when.ts`,
   `installed-tool.ts` (`harness.md` "Reference code").
-- **Durable:** README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7; spec §12 (footguns) once.
-- **Skip:** `page.md`, `apps.md`, `things.md`, `base.md`.
+- **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
+- **Skip:** `testing.md` "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
 ### Sessions and the transcript
 - **Docs:** core, `sessions.md`, `harness.md`; `page.md` for page work; about 27k, 33k with `page.md`.
@@ -102,8 +102,8 @@ not to copy; history in file headers (issue keys, decision numbers) is never cop
 - **Docs:** core, `page.md`, `apps.md`; about 27k.
 - **Recipes:** "I want an app" (the template) and the three after it; "I want a global app (home)".
 - **target-api:** §20, §21.
-- **Source:** `plugins/admin/web.tsx` (global), `plugins/coding/web.tsx` (anchored), `coding-app.tsx`,
-  `app-frame.tsx`, `app-route.ts`, `settings-screen.tsx`; `plugins/admin/admin-route.ts` (`apps.md` "Reference code").
+- **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),
+  `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `settings-screen.tsx` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
