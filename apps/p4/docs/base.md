@@ -278,7 +278,7 @@ At origin/main, under `apps/p4/`:
 | how workers run | `plugins/runner/{local-runner,worker-process,server,worker}.ts`; `src/server.ts` (`usedRunner`, `startWorker`) |
 | apply, restart needed | `src/applying.ts`, `src/base-code.ts`, `test/apply.test.ts`, `test/bases.test.ts` |
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
-| an API name | `reference/target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
+| an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |
 | the harness | `src/api/v1/testing.ts`, `test/{topology,support,until,copied,mutate}.ts` |
 | the page base | [page.md](page.md); `src/web/page.tsx`; `src/api/v1/{route,page-history,sheet,popup,viewport,held}.ts` |

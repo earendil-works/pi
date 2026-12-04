@@ -1,7 +1,7 @@
 # The page
 
 A plugin in the browser: its web facet, holds, lists, the look at both widths, Back, the address, browser tests.
-Read [plugins.md](plugins.md) first. The design in full: [reference/target-api.md](reference/target-api.md) §5 (a
+Read [plugins.md](plugins.md) first. The design in full: [target-api.md](target-api.md) §5 (a
 kind's page side), §18 (components and hooks), §21 (views, apps, the address, Back, the chrome).
 
 ## What runs where

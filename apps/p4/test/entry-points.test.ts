@@ -1,4 +1,4 @@
-// What each of p4's entry points exports at run time, pinned (docs/reference/target-api.md §2): `/v1` re-exports
+// What each of p4's entry points exports at run time, pinned (docs/target-api.md §2): `/v1` re-exports
 // Chord's whole plugin surface, `/v1/server` Chord's HTTP surface and `/v1/web` Chord's React bindings, each beside
 // p4's own names listed here exactly. An item that adds a name to an entry point (the things layer's `defineThing`, a
 // built-in plugin's kind) adds it to this list in the same change, so every promise the API makes is a deliberate one.
@@ -340,6 +340,7 @@ describe("the entry points", () => {
 			names.filter((name) => !name.endsWith("Icon")),
 			[
 				"AddThing",
+				"AppTiles",
 				"Apps",
 				"CodingSessionParts",
 				"Components",
@@ -409,6 +410,7 @@ describe("the entry points", () => {
 				"parsePaneTree",
 				"personView",
 				"pickApp",
+				"pickHomeApp",
 				"pluginTitle",
 				"redirect",
 				"sameTree",

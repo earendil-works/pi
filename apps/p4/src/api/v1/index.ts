@@ -4,7 +4,7 @@
 // `checkValue` (`check-value.ts`: a value from outside checked against a schema), `contribute`, `until` and
 // `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes its own
 // instance in. Browser-safe: no Node module. The built-in plugins' promised declarations
-// (reference/target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
+// (target-api.md §2): the things layer's shared names and kinds (`defineThing`, `defineInterface`, `defineWorkspace`,
 // `Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's `MachineV1`,
 // `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup plugin's
 // `BackupKind`, the tools plugin's `CodingToolsKind`) and the control plugin's `ControlPlugins`; later items add theirs.

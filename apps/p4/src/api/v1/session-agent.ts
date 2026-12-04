@@ -1,4 +1,4 @@
-// `SessionAgent`: a caller's answer on a session's agent thing (reference/target-api.md §9), the contract the route to session
+// `SessionAgent`: a caller's answer on a session's agent thing (target-api.md §9), the contract the route to session
 // workers holds per caller before it starts or reaches a worker. The base declares it because the base consumes it;
 // the sessions plugin serves it on the server, from the session's fixed agent thing and the caller's ticks on it (every
 // tick they give included). Until a plugin serves it, no page or person reaches a session's worker.

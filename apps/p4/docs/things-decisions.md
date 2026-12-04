@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 216, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 217, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -8,7 +8,7 @@ review notes and scratch files of the time are kept as names only; those files a
 The items are records of their time and keep its names: the app was p3 until p4 was built from its base ([ERNDL-1295 p4
 skeleton: apps/p4 from p3's base](https://linear.app/earendil/issue/ERNDL-1295), 2026-11-30), so they say `p3`,
 `@earendil-works/p3/v1`, `P3Principal`, `p3.*` tokens and `apps/p3/...` paths where p4's names
-([`names.md`](../names.md), [`target-api.md`](target-api.md)) now apply. Read an item by its number, never the file whole.
+([`names.md`](names.md), [`target-api.md`](target-api.md)) now apply. Read an item by its number, never the file whole.
 
 # Decisions and directions of 2026-11-24 (with Mario, Armin in the morning)
 
@@ -997,7 +997,8 @@ problem and recommendation.
 ## The UI item: Super Admin, views, routes and the pane grid (Mario and the designer, 2026-11-29 and 30)
 
 175. Its family parts are superseded by 184 and 185, its one home view by 189, the lists' `archived` filter by 206 (the
-     archived fold its own list, `useArchived`). DECIDED (Mario, 2026-11-29 and 30, his
+     archived fold its own list, `useArchived`), "no launcher; Super Admin is home" by 217 (home is the home app's
+     launcher). DECIDED (Mario, 2026-11-29 and 30, his
      answers on the design; the designer's answers to the design's questions taken for him; the issues approved by three
      reviewers; the main session's on the archived lists):
      - **No launcher; Super Admin is home and Pi's view** (Mario: "don't think we need the launcher, just the super
@@ -2213,3 +2214,29 @@ builds it.
      - **Known consequences:** a project's Defaults are fixed, so its screen never offers Use inherited; a session is a
        leaf, so its own defaults change nothing below it; hiding the defaults that apply where a nearer thing of the
        kind dropped the farther ones (decision 75) leaves none applying there.
+
+## Home is a launcher (ERNDL-1493, 2026-12-03)
+
+217. DECIDED (Mario, 2026-12-03: "we need that home screen app, simple version, now, people try p4 and can't find
+     coding"; the main session on the build and its review; supersedes 175's "no launcher; Super Admin is home"):
+     - **Home is the home plugin's launcher:** a built-in plugin `home` registers the global app `home.app`, which
+       draws every app the reader can reach as tiles (the chrome's `AppTiles`: the app switcher's own groups, so the
+       same apps, order and links, new apps showing up by themselves), with a first-login card above them while no model
+       provider reaches a new session in Pi (an owner signs in there; anyone else present in Pi reads that the owner
+       does) and a card on why a Pi connects to Radius (copy only for now). Super Admin (`admin.app`, ERNDL-1274) is
+       one of the tiles and draws at home by `/?app=admin.app` or an owner's "Use as home for everyone"; ERNDL-1274's
+       "no launcher" is superseded with 175's.
+     - **A fresh Pi's default is the home app:** the things layer's `Things.offerDefaultApp({ app })` (server code)
+       sets the install's default in one write only while none is set; the home plugin calls it at its start. A default
+       once set never goes back to none, so an owner's choice is never replaced and the conditional write is the record
+       (no store of the plugin's own). Rejected: a record table as the coding starter keeps (nothing for it to add).
+     - **The switcher lists no second Home:** at home its Apps group leaves out the global app home resolves to (the
+       install's default, else the first global app), whose entry would open Home's own address; on a workspace it
+       stays, opening that workspace with the app (another screen: Super Admin's tree starting there). The tiles follow
+       it, and leave out the app drawing the page.
+     - **The card reads Pi's providers list, never the catalogs:** `NewSessionModels` at Pi, complete and listing none;
+       the picker's hooks, which follow every provider's models, are not for a yes-or-no question.
+     - **The tiles are the chrome's component** (`AppTiles { page }`, `/v1/web`), not the switcher's module imported by
+       another plugin: the switcher's reach is page state of the chrome's bundle, which a second copy wouldn't see.
+     - Next, each its own item when taken: the app and plugin builder, tiles for providers, people and groups, a Radius
+       connection on first start, a tour of the tiles.

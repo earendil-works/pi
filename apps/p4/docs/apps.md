@@ -214,7 +214,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Where to read next
 
-- [target-api](reference/target-api.md), by need: §21 "Which app or view draws", "The address", "Home", "Super Admin",
+- [target-api](target-api.md), by need: §21 "Which app or view draws", "The address", "Home", "Super Admin",
   and only the switcher paragraph of "The chrome"; §20 "Flat settings screens". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", "I want a settings screen per
   level in my app", "I want a global app (home)".

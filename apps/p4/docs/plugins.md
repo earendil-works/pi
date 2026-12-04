@@ -340,7 +340,7 @@ Under `apps/p4/plugins/`, at origin/main.
 
 ## 12. Read next
 
-- Design: [reference/target-api.md](reference/target-api.md) §2 (entry points, host packages), §3 (kinds), §4
+- Design: [target-api.md](target-api.md) §2 (entry points, host packages), §3 (kinds), §4
   (`thingServer`), §7 (interfaces), §8 (workspace kinds, makes), §11 (ticks), §23 (versions).
 - Chord's `docs/plugin-authoring.md`: "Values you hand to Chord", "Tables shown live", "Queries other objects read",
   "Contracts and versions"; `design.md` §10 (store), §21 (reload); `src/documents/README.md` (migrations).

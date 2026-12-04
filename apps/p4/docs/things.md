@@ -3,7 +3,7 @@
 How the things plugin (`apps/p4/plugins/things/`) works, for building on it and debugging: its store, its World,
 its admissions, its lists and the page's data side. It is a frozen layer ([process.md](process.md)). Writing a kind
 is [plugins.md](plugins.md); the words are [names.md](names.md)'s; the decided target is
-[reference/target-api.md](reference/target-api.md). Every file starts with a comment saying what it is for: read the
+[target-api.md](target-api.md). Every file starts with a comment saying what it is for: read the
 heads first, then the file your question leads to.
 
 ## What runs where
@@ -255,7 +255,7 @@ held list.
 
 ## Where to read next
 
-- target-api §3, §4, §7, §8, §10, §11, §14, §22; [reference/things-decisions.md](reference/things-decisions.md) by item
+- target-api §3, §4, §7, §8, §10, §11, §14, §22; [things-decisions.md](things-decisions.md) by item
   number, when a head cites one.
 - Chord: design §10 "Cached tables" and plugin-authoring "Tables in memory: cached tables" (caches,
   `subscribeCommit`, `tx.check`); design §15 (jobs), §17 (registries); `src/lists.ts` (ordered sources, splices).

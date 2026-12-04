@@ -11,9 +11,9 @@ World answers who may do what and serves the lists. Pages are React on Elanor, f
 change there is a question for Mario first (`process.md`, "Build").
 
 This file is a map: find your task, read what it lists in order and in full, the rest only when the work needs it.
-"Lookup" at the end is read on need. Never read whole: `reference/`, Chord's design and decisions, Durable's spec;
-p2's code is never copied. Paths are under `apps/p4/` unless they start with `packages/`. Tokens are bytes /
-3.5.
+"Lookup" at the end is read on need. Never read whole: `target-api.md`, `things-decisions.md`, Chord's design and
+decisions, Durable's spec; p2's code is never copied. Paths are under `apps/p4/` unless they start with `packages/`.
+Tokens are bytes / 3.5.
 
 ## The docs
 
@@ -29,8 +29,8 @@ p2's code is never copied. Paths are under `apps/p4/` unless they start with `pa
 | `page.md` | 5.5k | the web facet: holds, first wave, lists, history, sheets, addresses; Elanor and Max's specs ("The look") |
 | `apps.md` | 4.0k | apps: `appView`, the frame, pieces, settings, the switcher, Super Admin |
 | `recipes.md` | 29k | task-first code, type-checked and run; read only the headings named |
-| `reference/target-api.md` | 112k | the decided design, by named section only; "(ERNDL-…, planned)" marks the unbuilt |
-| `reference/things-decisions.md` | 62k | why the things layer is as it is; by cited item number only |
+| `target-api.md` | 112k | the decided design, by named section only; "(ERNDL-…, planned)" marks the unbuilt |
+| `things-decisions.md` | 62k | why the things layer is as it is; by cited item number only |
 
 **Core** (every task but server code): this README to "Lookup", `process.md`, `names.md`, `plugins.md`, and
 `testing.md` up to "Performance and benches"; about 17k.
@@ -146,7 +146,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | --- | --- |
 | `src/` | the base (a restart changes it): `bin.ts` (the command), `server.ts`, `worker.ts`, `app.ts`, `web/` |
 | `src/api/v1/` | the API plugins import |
-| `plugins/` | `things`, `runner`, `control`, `sign-in`, `harness`, `sessions`, `transcript`, `notes` (the model kind), `tools`, `environments` (machines), `providers` (models), `secrets`, `backup`, `layout`, `chrome`, `host-bridge`, `admin` (Super Admin), `coding` (the coding app); one line each in `../README.md` |
+| `plugins/` | `things`, `runner`, `control`, `sign-in`, `harness`, `sessions`, `transcript`, `notes` (the model kind), `tools`, `environments` (machines), `providers` (models), `secrets`, `backup`, `layout`, `chrome`, `host-bridge`, `admin` (Super Admin), `coding` (the coding app), `home` (the home app); one line each in `../README.md` |
 | `test/`, `bench/` | the base's tests, its harness, benches; a plugin's tests are in its `test/` |
 
 ### Chord: what to read for which question

@@ -29,6 +29,12 @@ const GROUPS = `[...document.querySelectorAll("[data-switcher-popup] [data-switc
 /** The open switcher's parts in order: `home`, `pi`, then a `group` per group. */
 const MENU_ORDER = `[...document.querySelectorAll("[data-switcher-popup] :is([data-switcher-home], [data-switcher-pi], [data-switcher-group])")].map((e) => e.hasAttribute("data-switcher-home") ? "home" : e.hasAttribute("data-switcher-pi") ? "pi" : "group").join(" ")`;
 
+/**
+ * A second global app, listed under Apps everywhere: the test app's `test-app.global` is home's (the first global app
+ * by plugin name), which the switcher leaves out of Apps at home (its entry would open Home's address).
+ */
+const LAUNCHER = { plugins: ["test/plugins/test-home"] };
+
 /** The trigger's text. */
 const TRIGGER = `document.querySelector("[data-switcher]")?.textContent`;
 
@@ -40,146 +46,234 @@ async function entries(page: OpenedPage, expected: string): Promise<void> {
 
 describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 	it("lists the app at its root on the path first, the global apps, the roots reached below, each app's under its title", async () => {
-		await chromePage("anna", async (page, { pi, A, C, N }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
-			await page.browser.wait(`${TRIGGER} === "App"`);
-			await entries(page, `test-app.app@${A} test-app.global@ test-app.nested@${N}`);
-			// Grouped (Opus, round 1, S4): each anchored app's roots by their workspace's name under the app's title, the
-			// global apps under "Apps"; each entry a link's worth of address.
-			assert.equal(
-				await page.browser.evaluate(GROUPS),
-				"group:test-app.app=App:App | group:global=Apps:Global | group:test-app.nested=Nested:Nested",
-			);
-		});
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C, N }) => {
+				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.wait(`${TRIGGER} === "App"`);
+				await entries(page, `test-app.app@${A} test-app.global@ test-home.launcher@ test-app.nested@${N}`);
+				// Grouped (Opus, round 1, S4): each anchored app's roots by their workspace's name under the app's title,
+				// the global apps under "Apps"; each entry a link's worth of address.
+				assert.equal(
+					await page.browser.evaluate(GROUPS),
+					"group:test-app.app=App:App | group:global=Apps:Global,Launcher | group:test-app.nested=Nested:Nested",
+				);
+			},
+			LAUNCHER,
+		);
+	});
+
+	// ERNDL-1493 (Opus, round 1, S3): Home and "Apps › Home" were the same screen.
+	it("leaves home's global app out of Apps at home: the first global app, else the install's default", async () => {
+		await chromePage(
+			"anna",
+			async (page, { A, N }) => {
+				await page.open("/");
+				await at(page, "/?app=test-app.global");
+				await entries(page, `test-home.launcher@ test-app.app@${A} test-app.nested@${N}`);
+				await page.browser.escape();
+				await page.server.host.root(
+					async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-home.launcher" }, ctx),
+					context,
+				);
+				await entries(page, `test-app.global@ test-app.app@${A} test-app.nested@${N}`);
+			},
+			LAUNCHER,
+		);
+	});
+
+	// Astra, ERNDL-1493 round 1 recheck: on a workspace, home's app opens that workspace with the app (Super Admin's
+	// tree starting there), not Home's address, so it stays listed.
+	it("lists home's app on a workspace, opening the workspace with it, while Home opens home", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C, N }) => {
+				await page.server.host.root(
+					async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-app.global" }, ctx),
+					context,
+				);
+				const kept = pathTo([pi, A, C], "?app=test-app.global");
+				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.wait(`document.querySelector('[data-app="test-app.app"]')?.dataset.focus === "w.${C}"`);
+				await entries(page, `test-app.app@${A} test-app.global@ test-home.launcher@ test-app.nested@${N}`);
+				await page.browser.click(`[data-switcher-popup] [data-switcher-app="test-app.global"]`);
+				await at(page, kept);
+				await page.browser.wait(
+					`document.querySelector('[data-app="test-app.global"]')?.dataset.focus === "w.${C}"`,
+				);
+				await page.browser.click("[data-switcher]");
+				await page.browser.click("[data-switcher-home]");
+				await at(page, "/?app=test-app.global");
+				await page.browser.wait(`document.querySelector('[data-app="test-app.global"]')?.dataset.focus === ""`);
+			},
+			LAUNCHER,
+		);
 	});
 
 	// Astra, round 1, should 9: the outer of two roots of one app on the path opens the outer one.
 	it("opens the outer of two roots of one app at its own address, rooted there; the nearer keeps the path", async () => {
-		await chromePage("anna", async (page, { pi, A, N }, writes) => {
-			const inner = await writes.workspace("Inner app", A, "test-app.app");
-			await page.open(pathTo([pi, A, inner], "?app=test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(inner)}`);
-			await entries(page, `test-app.app@${A} test-app.app@${inner} test-app.global@ test-app.nested@${N}`);
-			// Each root by its workspace's name, under the app's title.
-			assert.ok((await page.browser.evaluate<string>(GROUPS)).startsWith("group:test-app.app=App:App,Inner app |"));
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
-			await at(page, pathTo([pi, A], "?app=test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(A)}`);
-		});
+		await chromePage(
+			"anna",
+			async (page, { pi, A, N }, writes) => {
+				const inner = await writes.workspace("Inner app", A, "test-app.app");
+				await page.open(pathTo([pi, A, inner], "?app=test-app.app"));
+				await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(inner)}`);
+				await entries(
+					page,
+					`test-app.app@${A} test-app.app@${inner} test-app.global@ test-home.launcher@ test-app.nested@${N}`,
+				);
+				// Each root by its workspace's name, under the app's title.
+				assert.ok(
+					(await page.browser.evaluate<string>(GROUPS)).startsWith("group:test-app.app=App:App,Inner app |"),
+				);
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
+				await at(page, pathTo([pi, A], "?app=test-app.app"));
+				await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(A)}`);
+			},
+			LAUNCHER,
+		);
 	});
 
 	it("lists an inert outer root of one app on the path only where it opens rooted at it, not at its prefix", async () => {
-		await chromePage("kim", async (page, { pi, A, C }, writes) => {
-			// Kim is present in C, so in Inner app below it; A, the outer root, is inert for her: its own address is Not
-			// available, and C's path (her reader root's, with no other root of its kind below A) opens it rooted at A.
-			const inner = await writes.workspace("Inner app", C, "test-app.app");
-			await page.open(pathTo([pi, A, C, inner], "?app=test-app.app"));
-			await entries(page, `test-app.app@${inner} test-app.app@${A} test-app.global@`);
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(A)}`);
-		});
+		await chromePage(
+			"kim",
+			async (page, { pi, A, C }, writes) => {
+				// Kim is present in C, so in Inner app below it; A, the outer root, is inert for her: its own address is
+				// Not available, and C's path (her reader root's, with no other root of its kind below A) opens it rooted
+				// at A.
+				const inner = await writes.workspace("Inner app", C, "test-app.app");
+				await page.open(pathTo([pi, A, C, inner], "?app=test-app.app"));
+				await entries(page, `test-app.app@${inner} test-app.app@${A} test-app.global@ test-home.launcher@`);
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(A)}`);
+			},
+			LAUNCHER,
+		);
 	});
 
 	// Astra, round 2, should 1: the inert outer root vanished inside the inner app though another reader root reached
 	// it.
 	it("keeps an inert outer root another reader root reaches listed inside the inner app", async () => {
-		await chromePage("kim", async (page, tree, writes) => {
-			const { pi, A, C } = tree;
-			const inner = await writes.workspace("Inner app", A, "test-app.app");
-			const alpha = await writes.workspace("Alpha", inner);
-			await writes.putIn(personOf(tree, "kim"), alpha);
-			await page.open("/");
-			await at(page, "/?app=test-app.global");
-			await page.browser.click("[data-switcher]");
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
-			await page.browser.click("[data-switcher]");
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${inner}"]`);
-			await at(page, pathTo([pi, A, inner, alpha], "?app=test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(inner)}`);
-			await entries(page, `test-app.app@${inner} test-app.app@${A} test-app.global@`);
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
-		});
+		await chromePage(
+			"kim",
+			async (page, tree, writes) => {
+				const { pi, A, C } = tree;
+				const inner = await writes.workspace("Inner app", A, "test-app.app");
+				const alpha = await writes.workspace("Alpha", inner);
+				await writes.putIn(personOf(tree, "kim"), alpha);
+				await page.open("/");
+				await at(page, "/?app=test-app.global");
+				await page.browser.click("[data-switcher]");
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+				await page.browser.click("[data-switcher]");
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${inner}"]`);
+				await at(page, pathTo([pi, A, inner, alpha], "?app=test-app.app"));
+				await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(inner)}`);
+				await entries(page, `test-app.app@${inner} test-app.app@${A} test-app.global@ test-home.launcher@`);
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+			},
+			LAUNCHER,
+		);
 	});
 
 	// Astra, round 3: a Ctrl+click on an entry moved this tab instead of opening another.
 	it("leaves a Ctrl+click or a middle click on an entry to the browser: another tab, this screen unmoved", async () => {
-		await chromePage("anna", async (page, { pi, A, C }) => {
-			const start = pathTo([pi, A, C], "?app=test-app.app");
-			await page.open(start);
-			for (const how of ["ctrl", "middle"] as const) {
-				const before = { pages: await openPages(page), urls: (await page.browser.history()).urls };
-				await page.browser.click("[data-switcher]");
-				await page.browser.settled("[data-switcher-popup]");
-				await clickElsewhere(page, `[data-switcher-popup] [data-switcher-app="test-app.global"]`, how);
-				await eventually(
-					() => openPages(page),
-					(pages) => pages === before.pages + 1,
-				).catch(() => {
-					throw new Error(`a ${how} click opened no other tab`);
-				});
-				assert.equal(await page.browser.evaluate("location.pathname + location.search"), start, how);
-				assert.deepEqual((await page.browser.history()).urls, before.urls, how);
-				await page.browser.escape();
-			}
-		});
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const start = pathTo([pi, A, C], "?app=test-app.app");
+				await page.open(start);
+				for (const how of ["ctrl", "middle"] as const) {
+					const before = { pages: await openPages(page), urls: (await page.browser.history()).urls };
+					await page.browser.click("[data-switcher]");
+					await page.browser.settled("[data-switcher-popup]");
+					await clickElsewhere(page, `[data-switcher-popup] [data-switcher-app="test-home.launcher"]`, how);
+					await eventually(
+						() => openPages(page),
+						(pages) => pages === before.pages + 1,
+					).catch(() => {
+						throw new Error(`a ${how} click opened no other tab`);
+					});
+					assert.equal(await page.browser.evaluate("location.pathname + location.search"), start, how);
+					assert.deepEqual((await page.browser.history()).urls, before.urls, how);
+					await page.browser.escape();
+				}
+			},
+			LAUNCHER,
+		);
 	});
 
 	// Astra, round 2, should 2: the desktop's entries weren't links, so their addresses couldn't be copied.
 	it("makes every entry a link to its destination, a pick going there on the page", async () => {
-		await chromePage("anna", async (page, { pi, A, C, N }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
-			await entries(page, `test-app.app@${A} test-app.global@ test-app.nested@${N}`);
-			const href = (selector: string) =>
-				page.browser.evaluate(
-					`document.querySelector('[data-switcher-popup] ${selector}')?.closest("a")?.getAttribute("href")`,
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C, N }) => {
+				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await entries(page, `test-app.app@${A} test-app.global@ test-home.launcher@ test-app.nested@${N}`);
+				const href = (selector: string) =>
+					page.browser.evaluate(
+						`document.querySelector('[data-switcher-popup] ${selector}')?.closest("a")?.getAttribute("href")`,
+					);
+				assert.equal(
+					await href(`[data-switcher-app="test-home.launcher"]`),
+					pathTo([pi, A, C], "?app=test-home.launcher"),
 				);
-			assert.equal(await href(`[data-switcher-app="test-app.global"]`), pathTo([pi, A, C], "?app=test-app.global"));
-			assert.equal(await href(`[data-switcher-root="${N}"]`), pathTo([pi, A, N], "?app=test-app.nested"));
-			assert.equal(await href("[data-switcher-home]"), "/");
-			const before = (await page.browser.history()).urls.length;
-			await page.browser.click(`[data-switcher-popup] [data-switcher-app="test-app.global"]`);
-			await at(page, pathTo([pi, A, C], "?app=test-app.global"));
-			assert.equal((await page.browser.history()).urls.length, before + 1, "one entry, no reload");
-			await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
-		});
+				assert.equal(await href(`[data-switcher-root="${N}"]`), pathTo([pi, A, N], "?app=test-app.nested"));
+				assert.equal(await href("[data-switcher-home]"), "/");
+				const before = (await page.browser.history()).urls.length;
+				await page.browser.click(`[data-switcher-popup] [data-switcher-app="test-home.launcher"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-home.launcher"));
+				assert.equal((await page.browser.history()).urls.length, before + 1, "one entry, no reload");
+				await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
+			},
+			LAUNCHER,
+		);
 	});
 
 	it("keeps the path for a pick, opens an off-path root at its address, goes home; one hold of Pi for the page", async () => {
-		await chromePage("anna", async (page, { pi, A, C, N }) => {
-			await recordFrames(page);
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
-			await entries(page, `test-app.app@${A} test-app.global@ test-app.nested@${N}`);
-			await page.browser.click(`[data-switcher-popup] [data-switcher-app="test-app.global"]`);
-			await at(page, pathTo([pi, A, C], "?app=test-app.global"));
-			await page.browser.wait(`${TRIGGER} === "Global"`);
-			await page.browser.click("[data-switcher]");
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${N}"]`);
-			await at(page, pathTo([pi, A, N], "?app=test-app.nested"));
-			await page.browser.wait(`${TRIGGER} === "Nested"`);
-			await page.browser.click("[data-switcher]");
-			await page.browser.click("[data-switcher-home]");
-			await at(page, "/?app=test-app.global");
-			// Pi held as `useWorkspace()` does (`""`), once for the page.
-			const held = (await sentHolds(page)).filter(
-				({ contract, params }) => contract === "things.workspace" && JSON.parse(params).workspace === "",
-			);
-			assert.equal(held.length, 1);
-		});
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C, N }) => {
+				await recordFrames(page);
+				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await entries(page, `test-app.app@${A} test-app.global@ test-home.launcher@ test-app.nested@${N}`);
+				await page.browser.click(`[data-switcher-popup] [data-switcher-app="test-home.launcher"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-home.launcher"));
+				await page.browser.wait(`${TRIGGER} === "Launcher"`);
+				await page.browser.click("[data-switcher]");
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${N}"]`);
+				await at(page, pathTo([pi, A, N], "?app=test-app.nested"));
+				await page.browser.wait(`${TRIGGER} === "Nested"`);
+				await page.browser.click("[data-switcher]");
+				await page.browser.click("[data-switcher-home]");
+				await at(page, "/?app=test-app.global");
+				// Pi held as `useWorkspace()` does (`""`), once for the page.
+				const held = (await sentHolds(page)).filter(
+					({ contract, params }) => contract === "things.workspace" && JSON.parse(params).workspace === "",
+				);
+				assert.equal(held.length, 1);
+			},
+			LAUNCHER,
+		);
 	});
 
 	it("gives a guest the inert root on her own path, at home too, opening her own workspace inside the app", async () => {
-		await chromePage("kim", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.global"));
-			await entries(page, `test-app.app@${A} test-app.global@`);
-			await page.open("/");
-			await at(page, "/?app=test-app.global");
-			await entries(page, `test-app.global@ test-app.app@${A}`);
-			await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
-		});
+		await chromePage(
+			"kim",
+			async (page, { pi, A, C }) => {
+				await page.open(pathTo([pi, A, C], "?app=test-home.launcher"));
+				await entries(page, `test-app.app@${A} test-app.global@ test-home.launcher@`);
+				await page.open("/");
+				await at(page, "/?app=test-app.global");
+				await entries(page, `test-home.launcher@ test-app.app@${A}`);
+				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
+				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+			},
+			LAUNCHER,
+		);
 	});
 
 	it("reaches an inert root elsewhere only where the app would draw rooted at it", async () => {

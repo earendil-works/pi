@@ -267,7 +267,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 - Recipes ([recipes.md](recipes.md)): "I want to make a session and send it an input", "I want to read a session's
   transcript", "I want a mark that only rises (a read-at)", "I want a card for my tool", "I want to draw my entry kind
   in the transcript".
-- Design: `reference/target-api.md` §9 (sessions, the agent thing, reaching the worker, the start pass), §18 (tool
+- Design: `target-api.md` §9 (sessions, the agent thing, reaching the worker, the start pass), §18 (tool
   cards), §20 "Sessions in lists" (read marks, the rail).
 - Durable (`packages/durable`): README "Watching a Conversation" (views, `ConversationTranscript`), "Busy
   Conversations" (steer, follow-up, write), "Abort and Subagents"; `docs/spec.md` §9.3 (the conversation view).

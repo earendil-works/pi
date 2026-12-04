@@ -1,7 +1,7 @@
 # p4
 
 One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
-Chord and Durable. p4 is the target API (`docs/reference/target-api.md`) built clean beside p3; this is its base (the server, the
+Chord and Durable. p4 is the target API (`docs/target-api.md`) built clean beside p3; this is its base (the server, the
 session workers, the command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and
 apps come with their own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
 Safari 26.2, Firefox 147 or newer), and says so in one without it.
@@ -79,7 +79,8 @@ first apply; a release records none, its code changes by an upgrade).
   transcript and the composer); `notes` (the model kind); `tools` (the coding tools: read, write, edit, bash);
   `environments` (the machine interface, This device, the machine rule); `providers` (the model provider interface and
   its kinds); `secrets` (the vault interface and the file vault); `backup` (backup targets, uploads, restore);
-  `layout` (the pane grid); `chrome` (the page's frame); `host-bridge` (the page's side of the channel to the desktop
+  `layout` (the pane grid); `chrome` (the page's frame, the app switcher and the app tiles); `home` (the home app: a
+  fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, with the fixture every host's tests load, `test/fixture/`); `admin` (Super Admin, the
   global app `admin.app`); `coding` (the coding app and its workspace kinds).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real

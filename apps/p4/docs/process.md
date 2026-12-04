@@ -20,10 +20,10 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
 ## Who decides
 
 - Inside your plugin: you. Across plugins: both owners. Names (`names.md`), the frozen layers (below) and
-  `reference/target-api.md`: Mario.
+  `target-api.md`: Mario.
 - The agent asks one question at a time: the problem, code that shows it, the options, a recommendation. Work that
   depends on the answer waits; the answer goes into the description at once.
-- A decision that changes the target goes into `reference/target-api.md` when it is taken, as a docs-only commit to
+- A decision that changes the target goes into `target-api.md` when it is taken, as a docs-only commit to
   main, the part marked "(ERNDL-NNNN, planned)". The item's code removes the mark.
 
 ## Build
@@ -62,7 +62,7 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   polish pass after landing.
 - **Work on a frozen layer** (once Mario said yes): every finding fixed, rounds until both reviewers are clean.
 - Each reproduction a reviewer writes becomes a test named after its rule.
-- Ready for sign-off: a docs pass, then one conformance check by a fresh agent against `reference/target-api.md` and
+- Ready for sign-off: a docs pass, then one conformance check by a fresh agent against `target-api.md` and
   the area doc; its findings fixed.
 
 ## Land

@@ -1,8 +1,9 @@
-// Super Admin's page tests' world: a test server with the built-in plugins (the chrome the page's root, Super Admin
-// home's one global app) and a tree below Pi of Family and Coding, p3 below Coding and Deploy fix below p3, a notebook
-// "Recipes" in Pi and "Plan" in p3; the persons Anna (the machine's owner), Leo (a member put into Family and Coding)
-// and Kim (a guest of Deploy fix only, by a guest invite), made in the things store before the page signs in as one of
-// them. What a case adds it writes through the real store (`StoreWrites`), which the World serves to the page's lists.
+// Super Admin's page tests' world: a test server with the built-in plugins (the chrome the page's root, Super Admin a
+// global app beside the home app) and a tree below Pi of Family and Coding, p3 below Coding and Deploy fix below p3, a
+// notebook "Recipes" in Pi and "Plan" in p3; the persons Anna (the machine's owner), Leo (a member put into Family and
+// Coding) and Kim (a guest of Deploy fix only, by a guest invite), made in the things store before the page signs in as
+// one of them. What a case adds it writes through the real store (`StoreWrites`), which the World serves to the page's
+// lists.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

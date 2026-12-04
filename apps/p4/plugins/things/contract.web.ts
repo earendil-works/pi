@@ -21,7 +21,7 @@ import type { PageShown } from "./page-view.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
-export { type AppPick, keepsApp, pickApp } from "./app-order.ts";
+export { type AppPick, keepsApp, pickApp, pickHomeApp } from "./app-order.ts";
 export {
 	type AppProps,
 	Apps,

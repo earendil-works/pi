@@ -2,7 +2,7 @@
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
 // (`defineComponent`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`, `useRoute`,
 // `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons p4 offers.
-// The built-in plugins' web contracts (reference/target-api.md §2, §18): the things layer's (`thingPage`, `pluginTitle`, its
+// The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`, `pluginTitle`, its
 // hooks and props), the environments plugin's machine picker (`useMachines`) and the sessions plugin's status mark
 // (`markOf`, `SessionMark`); later items add theirs. Browser only.
 
@@ -87,7 +87,7 @@ export {
 	WarningIcon,
 } from "@earendil-works/elanor-icons-react";
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
-// pi-ai's `ToolCall` is left out: reference/target-api.md §18 gives that name to a tool card's call.
+// pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
 // Durable's client-side transcript (run time: a page facet can't import Durable): what a page holds of a conversation,
@@ -102,7 +102,7 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
-export { TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
+export { AppTiles, TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
 export { type CodingSessionPart, CodingSessionParts } from "../../../plugins/coding/contract.web.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
 export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
@@ -185,6 +185,7 @@ export {
 	pageHold,
 	personView,
 	pickApp,
+	pickHomeApp,
 	pluginTitle,
 	type RegisteredApp,
 	type RegisteredApps,

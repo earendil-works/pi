@@ -1997,8 +1997,10 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 ### I want a global app (home)
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
-everyone" in the app switcher), the first global app by plugin name. A global app is an `appView` without `root`; it
-also draws anywhere `?app=` names it.
+everyone" in the app switcher), the first global app by plugin name. A Pi's default is the home plugin's launcher
+(`home.app`, set at its first start), so a new global app shows there as a tile and in the switcher's Apps, and draws
+home only by `?app=` or when an owner makes it everyone's home. A global app is an `appView` without `root`; it also
+draws anywhere `?app=` names it.
 
 ```tsx
 // rc-team/web.tsx

@@ -299,7 +299,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 - Recipes: "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want a hook while my kind
   is held (a gate)", "I want to test an agent tool" ([recipes.md](recipes.md)).
-- Design: `reference/target-api.md` §6, §12 (hooks), §15 (secrets).
+- Design: `target-api.md` §6, §12 (hooks), §15 (secrets).
 - Durable: the README's table "Durable: what to read for which question"; for parts also Durable's README "Tools that
   park" and "Who may call a tool".
 - Source: `plugins/harness/runtime.ts` (lifetime, `READY_MS`, the end), `agent-parts.ts` (when a part is called, what

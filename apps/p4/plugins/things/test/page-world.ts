@@ -169,7 +169,7 @@ export async function pageWorld(
 	const page = await openPage(
 		{
 			plugins: options.plugins ?? PROBE,
-			leaveOut: ["chrome"],
+			leaveOut: ["chrome", "home"],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>
