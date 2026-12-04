@@ -78,7 +78,8 @@ export const NotesKind = defineThing("notes.notes", {
 ## 3. Serving it: the store and `thingServer`
 
 **The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:34-145`): it owns the tables, keys
-rows by thing id, reads through named queries, writes one transaction each, and checks no caller.
+rows by thing id, reads through named queries, writes one transaction each, and checks no caller. Columns are plain
+`str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`: no bounds or patterns (argument schemas check them).
 
 ```ts
 const Rows = defineTable("notes.rows", { version: 1,
@@ -140,8 +141,8 @@ thingServer(host, NotesKind, {
 
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.
-- **Shared connections stay shared** (the store or a host-lifetime object). A native is owned by a `contribute(host, …)`
-  object with `self.open(open, close)` (`runner/server.ts:9-21`).
+- **Shared connections stay shared** (the store or a host-lifetime object); a native is owned with `self.open(open,
+  close)` (`runner/server.ts:9-21`).
 
 ## 4. Making, workspace kinds, interfaces
 
@@ -242,7 +243,6 @@ it opened, once.
 **Access**
 - A person's data comes from admission, never params; params only narrow. Conditions are built by server code.
 - Per-person rows (pins, marks) are filtered by the person.
-- Admission values are small.
 - No `self.job` in an admitted type: work for a person lives in a local store and asks again each run.
 - Never read a caller from a `ctx` that passed through another plugin's store: hooks get `by`.
 
@@ -264,8 +264,8 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 ## 8. Latency and cost
 
-- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:156-163`) and derive equal
-  arguments so a query keeps them.
+- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:156-163`); equal derived
+  arguments keep a query.
 - An agent's tool reads a page now (`notes/server.ts:114-142`), not a held list that grows.
 
 ## 9. Footguns
