@@ -6,6 +6,7 @@
 #   scripts/bounded <seconds> <command> [arguments…]
 use strict;
 use warnings;
+use POSIX qw(WNOHANG);
 
 my $seconds = shift;
 die "usage: bounded <seconds> <command> [arguments…]\n" unless defined $seconds && $seconds =~ /^\d+$/ && @ARGV;
@@ -16,16 +17,23 @@ if ($pid == 0) {
 }
 # Also here: the group must exist before a signal below names it, whichever process runs first.
 setpgrp($pid, $pid);
-sub stop {
+# Interrupted or terminated: the group gets the same signal and 10 s, then whatever is left of it is killed, so nothing
+# of it outlives this script.
+sub cancel {
 	my ($signal) = @_;
+	alarm 0;
 	kill $signal, -$pid;
+	my $until = time + 10;
+	select(undef, undef, undef, 0.1) while waitpid($pid, WNOHANG) == 0 && time < $until;
+	kill 'KILL', -$pid;
 	waitpid($pid, 0);
 }
-$SIG{INT} = sub { stop('INT'); exit 130 };
-$SIG{TERM} = sub { stop('TERM'); exit 143 };
+$SIG{INT} = sub { cancel('INT'); exit 130 };
+$SIG{TERM} = sub { cancel('TERM'); exit 143 };
 $SIG{ALRM} = sub {
 	print STDERR "bounded: $ARGV[0] ran longer than $seconds s and was killed with its process group\n";
-	stop('KILL');
+	kill 'KILL', -$pid;
+	waitpid($pid, 0);
 	exit 124;
 };
 alarm $seconds;
