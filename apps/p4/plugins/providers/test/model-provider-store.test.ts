@@ -241,6 +241,19 @@ describe("a refresh whose caller went away", () => {
 });
 
 describe("a new credential", () => {
+	it("accepts no workspace selector", async () => {
+		await assert.rejects(
+			store.create(
+				{ thing, workspace: s.pi, provider: "test-oauth", credential: EXPIRED } as Parameters<
+					typeof store.create
+				>[0],
+				context,
+			),
+			/workspace: unknown field/,
+		);
+		assert.equal(await rowOf(thing), undefined);
+	});
+
 	it("cuts models to the account's when the credential is written", async () => {
 		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);

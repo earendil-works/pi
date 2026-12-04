@@ -263,6 +263,16 @@ function secretMakingPlugin(
 }
 
 describe("Secrets operations", () => {
+	it("accepts no workspace selector", async (t) => {
+		const { running, probe, secrets, workspace, thing } = await setup(t);
+		await assert.rejects(
+			secrets.put({ thing, workspace, value: FIRST } as Parameters<typeof secrets.put>[0], context),
+			/workspace: unknown field/,
+		);
+		assert.equal(probe.calls.length, 0);
+		assert.equal(encryptedValueCount(running), 0);
+	});
+
 	it("stores a secret during making and keeps it after the Thing commits", async (t) => {
 		const tokens = new Map<string, string>();
 		const owner = secretMakingPlugin("test.secret-making-success", async (thing, token) => {
