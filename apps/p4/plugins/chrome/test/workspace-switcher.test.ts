@@ -87,6 +87,8 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await at(page, "/?app=test-app.global");
 				await entries(page, `test-home.launcher@ test-app.app@${A} test-app.nested@${N}`);
 				await page.browser.escape();
+				// The popup animates out: the next open must not meet it.
+				await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
 				await page.server.host.root(
 					async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-home.launcher" }, ctx),
 					context,
@@ -179,10 +181,13 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await writes.putIn(personOf(tree, "kim"), alpha);
 				await page.open("/");
 				await at(page, "/?app=test-app.global");
-				await page.browser.click("[data-switcher]");
+				// Each pick waits for the whole list: an entry that comes later moves the ones below it under the click.
+				await entries(page, `test-home.launcher@ test-app.app@${A} test-app.app@${inner}`);
+				await page.browser.settled("[data-switcher-popup]");
 				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
 				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
-				await page.browser.click("[data-switcher]");
+				await entries(page, `test-app.app@${A} test-app.app@${inner} test-app.global@ test-home.launcher@`);
+				await page.browser.settled("[data-switcher-popup]");
 				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${inner}"]`);
 				await at(page, pathTo([pi, A, inner, alpha], "?app=test-app.app"));
 				await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(inner)}`);
@@ -215,6 +220,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					assert.equal(await page.browser.evaluate("location.pathname + location.search"), start, how);
 					assert.deepEqual((await page.browser.history()).urls, before.urls, how);
 					await page.browser.escape();
+					await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
 				}
 			},
 			LAUNCHER,
