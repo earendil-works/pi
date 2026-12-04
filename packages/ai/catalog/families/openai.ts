@@ -94,10 +94,47 @@ export const OPENAI_MID_CONVO_MODEL_IDS = new Set([
 	...OPENAI_TOOL_SEARCH_MODEL_IDS,
 ]);
 
+// Models that accept reasoning.effort "none" on the Responses API.
+const OPENAI_NONE_EFFORT_MODEL_IDS = new Set([
+	"gpt-5.1",
+	"gpt-5.2",
+	"gpt-5.3-codex",
+	"gpt-5.4",
+	"gpt-5.4-mini",
+	"gpt-5.4-nano",
+	"gpt-5.5",
+	"gpt-5.6-sol",
+	"gpt-5.6-terra",
+	"gpt-5.6-luna",
+	"gpt-6-sol",
+	"gpt-6-luna",
+]);
+
+/**
+ * Maps thinking level off to reasoning effort none on hosts that pass it to OpenAI's models. Without
+ * it, off sends no effort, and models with supportsTemperature "effort-none" never send temperature.
+ */
+export function enableOpenAiNoneEffort(model: ChatModel): void {
+	if (OPENAI_NONE_EFFORT_MODEL_IDS.has(model.id)) mergeThinking(model, { off: "none" });
+}
+
 const RESPONSES_APIS = new Set<Api>(["openai-responses", "azure-openai-responses", "openai-codex-responses"]);
 
 function isResponsesApi(model: ChatModel): boolean {
 	return RESPONSES_APIS.has(model.api);
+}
+
+function stripOpenAiPrefix(modelId: string): string {
+	return modelId.replace(/^(?:openai\/|(?:[a-z]+\.)?openai\.)/, "");
+}
+
+// OpenAI's GPT-5.2, GPT-5.4 and GPT-6 guides: GPT-5.1+ and GPT-6 accept temperature only with
+// reasoning effort none, the first GPT-5 models (gpt-5, gpt-5-mini, ...) and o-series models never.
+// Models without a none effort never send it, so "effort-none" also covers GPT-6.2 and GPT-6 Astra.
+function openAiTemperatureSupport(id: string): "effort-none" | false | undefined {
+	if (/^gpt-5(?:-|$)|^o[134](?:-|$)/.test(id)) return false;
+	if (/^gpt-(?:5\.|6(?:[.-]|$))/.test(id)) return "effort-none";
+	return undefined;
 }
 
 export function supportsOpenAiXhigh(modelId: string): boolean {
@@ -124,15 +161,16 @@ const GPT_6_MODEL_IDS = new Set([
 // https://developers.openai.com/api/docs/models/gpt-6.2-sol
 const GPT_6_NO_NONE_EFFORT_MODEL_IDS = new Set(["gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"]);
 
-/** Thinking levels of GPT models on any host. */
+/** Thinking levels and compatibility of GPT models on any host. */
 export function applyOpenAiFamilyRules(model: ChatModel): void {
-	if ((model.api === "openai-responses" || model.api === "azure-openai-responses") && model.id.startsWith("gpt-5")) {
+	const id = stripOpenAiPrefix(model.id);
+	if ((model.api === "openai-responses" || model.api === "azure-openai-responses") && id.startsWith("gpt-5")) {
 		mergeThinking(model, { off: null });
 	}
-	if (GPT_6_MODEL_IDS.has(model.id) && isResponsesApi(model)) {
+	if (GPT_6_MODEL_IDS.has(id) && isResponsesApi(model)) {
 		mergeThinking(model, {
 			// All reject "minimal" (verified on Codex, October 2026).
-			off: GPT_6_NO_NONE_EFFORT_MODEL_IDS.has(model.id) ? null : "none",
+			off: GPT_6_NO_NONE_EFFORT_MODEL_IDS.has(id) ? null : "none",
 			minimal: null,
 			low: "low",
 			medium: "medium",
@@ -141,17 +179,39 @@ export function applyOpenAiFamilyRules(model: ChatModel): void {
 			max: "max",
 		});
 	}
-	if (supportsOpenAiXhigh(model.id)) {
+	if (supportsOpenAiXhigh(id)) {
 		mergeThinking(model, { xhigh: "xhigh" });
 	}
 	if (
-		(model.id.includes("gpt-5.6") || model.id.includes("gpt-6")) &&
+		(id.includes("gpt-5.6") || id.includes("gpt-6")) &&
 		(isResponsesApi(model) || model.api === "openai-completions")
 	) {
 		mergeThinking(model, { max: "max" });
 	}
-	if (model.id.endsWith("gpt-5.5-pro")) {
+	if (id.endsWith("gpt-5.5-pro")) {
 		mergeThinking(model, { off: null, minimal: null, low: null });
+	}
+	const temperatureSupport = openAiTemperatureSupport(id);
+	if (temperatureSupport === undefined) return;
+	// The rules describe reasoning models. A model without reasoning, like gpt-5-chat or gpt-5.2-chat,
+	// sends no effort, so "effort-none" would drop temperature on every request, and false would drop
+	// it on a model that may accept it. Leave such models to the source's data.
+	if (!model.reasoning) return;
+	// openai-codex-responses never sends temperature, so its models carry no value.
+	if (
+		model.api === "openai-responses" ||
+		model.api === "azure-openai-responses" ||
+		model.api === "openai-completions"
+	) {
+		const openAiModel = model as Model<"openai-responses" | "azure-openai-responses" | "openai-completions">;
+		// Never loosen a source's per-model data, such as OpenRouter's supported_parameters.
+		if (openAiModel.compat?.supportsTemperature !== false) {
+			mergeCompat(openAiModel, { supportsTemperature: temperatureSupport });
+		}
+	} else if (model.api === "anthropic-messages" || model.api === "bedrock-converse-stream") {
+		// With reasoning off these adapters send no effort to OpenAI models, so the model's default
+		// effort applies and temperature is rejected.
+		mergeCompat(model as Model<"anthropic-messages" | "bedrock-converse-stream">, { supportsTemperature: false });
 	}
 }
 

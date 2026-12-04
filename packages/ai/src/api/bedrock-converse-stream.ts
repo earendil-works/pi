@@ -307,7 +307,8 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 					system: buildSystemPrompt(initialSystemPrompt, model, cacheRetention, options.env),
 					inferenceConfig: {
 						...(inferenceMaxTokens !== undefined && { maxTokens: inferenceMaxTokens }),
-						...(options.temperature !== undefined && { temperature: options.temperature }),
+						...(options.temperature !== undefined &&
+							model.compat?.supportsTemperature !== false && { temperature: options.temperature }),
 					},
 					toolConfig: tools.toolConfig,
 					additionalModelRequestFields: buildAdditionalModelRequestFields(model, options),

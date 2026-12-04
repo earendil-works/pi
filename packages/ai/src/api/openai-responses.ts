@@ -26,6 +26,7 @@ import { createGrammarToolInputProperties } from "./constrained-sampling.ts";
 import { buildCopilotDynamicHeaders, hasCopilotVisionInput } from "./github-copilot-headers.ts";
 import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
 import { prepareResponsesPrompt, processResponsesStream } from "./openai-responses-shared.ts";
+import { sendsTemperature } from "./openai-temperature.ts";
 import { buildBaseOptions, resolveSamplingParams } from "./simple-options.ts";
 
 const OPENAI_TOOL_CALL_PROVIDERS = new Set(["openai", "openai-codex", "opencode"]);
@@ -97,6 +98,7 @@ function getCompat(model: Model<"openai-responses">): Required<OpenAIResponsesCo
 		supportsExplicitPromptCacheMode: model.compat?.supportsExplicitPromptCacheMode ?? false,
 		supportsMaxOutputTokens: model.compat?.supportsMaxOutputTokens ?? true,
 		supportsMidConvoEffort: model.compat?.supportsMidConvoEffort ?? false,
+		supportsTemperature: model.compat?.supportsTemperature ?? true,
 	};
 }
 
@@ -371,10 +373,6 @@ function buildParams(
 		params.max_output_tokens = Math.max(options.maxTokens, OPENAI_RESPONSES_MIN_OUTPUT_TOKENS);
 	}
 
-	if (options?.temperature !== undefined && !omitUnsupportedFields) {
-		params.temperature = options?.temperature;
-	}
-
 	if (options?.serviceTier !== undefined) {
 		params.service_tier = options.serviceTier;
 	}
@@ -403,6 +401,16 @@ function buildParams(
 			};
 		}
 		if (model.provider === "xai") params.include = ["reasoning.encrypted_content"];
+	}
+
+	// After reasoning: the effort decides whether GPT-5.1+ and GPT-6 accept temperature.
+	// A configuration_update item, when sent, sets the effort of this reply.
+	if (
+		options?.temperature !== undefined &&
+		!omitUnsupportedFields &&
+		sendsTemperature(compat.supportsTemperature, configurationUpdateEffort ?? params.reasoning?.effort ?? undefined)
+	) {
+		params.temperature = options.temperature;
 	}
 
 	// Last so model and request sampling parameters override named request fields.

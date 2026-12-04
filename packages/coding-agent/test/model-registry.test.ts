@@ -427,6 +427,41 @@ describe("ModelRegistry", () => {
 			}
 		});
 
+		test('supportsTemperature: "effort-none" means false outside the OpenAI Completions and Responses APIs', async () => {
+			const model = {
+				reasoning: false,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1000,
+				maxTokens: 100,
+			};
+			writeRawModelsJson({
+				demo: {
+					baseUrl: "https://example.com/v1",
+					apiKey: "DEMO_KEY",
+					compat: { supportsTemperature: "effort-none" },
+					models: [
+						{ ...model, id: "completions-model", api: "openai-completions" },
+						{ ...model, id: "messages-model", api: "anthropic-messages" },
+						{ ...model, id: "google-model", api: "google-generative-ai" },
+					],
+				},
+				openrouter: {
+					modelOverrides: { "anthropic/claude-sonnet-4.5": { compat: { supportsTemperature: "effort-none" } } },
+				},
+			});
+
+			const registry = await createModelRegistry(authStorage, modelsJsonPath);
+			const supportsTemperature = (provider: string, id: string) =>
+				(registry.find(provider, id)?.compat as { supportsTemperature?: unknown } | undefined)?.supportsTemperature;
+
+			expect(supportsTemperature("demo", "completions-model")).toBe("effort-none");
+			expect(supportsTemperature("demo", "messages-model")).toBe(false);
+			expect(supportsTemperature("demo", "google-model")).toBe(false);
+			expect(registry.find("openrouter", "anthropic/claude-sonnet-4.5")?.api).toBe("anthropic-messages");
+			expect(supportsTemperature("openrouter", "anthropic/claude-sonnet-4.5")).toBe(false);
+		});
+
 		test("model schema accepts thinkingLevelMap and compat schema accepts supportsStrictMode and cacheControlFormat", async () => {
 			writeRawModelsJson({
 				demo: {
