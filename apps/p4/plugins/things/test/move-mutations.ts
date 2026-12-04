@@ -1,4 +1,4 @@
-// The mutation check's rules for moving a workspace (ERNDL-1343; testing.md rule 9), each undone: the move's check
+// The mutation check's rules for moving a workspace (ERNDL-1343; testing.md rule 12), each undone: the move's check
 // and its group uses, the sweep by parent, the pre-move report's rules, a move's reach in the World, the page's
 // destination rule, dialog, drop, drag, paged lists and follow. Spread into the things plugin's `mutations.ts`; the browser ones run with `P4_BROWSER_TESTS=1`.
 
