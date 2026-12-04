@@ -18,7 +18,13 @@ import { eventually } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { ModelProviderInput, ModelProviderV1 } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { type Person, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import {
+	type Person,
+	type ProvidersServer,
+	providersServer,
+	storedPendingCredentialCount,
+	storedProvider,
+} from "./server-world.ts";
 import { workerWorld } from "./worker-world.ts";
 
 const Kind = defineThing("providers.test-oauth", {
@@ -241,6 +247,113 @@ describe("a refresh whose caller went away", () => {
 });
 
 describe("a new credential", () => {
+	it("clears a prepared replacement that did not reach Secrets before restart", async () => {
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
+		const before = storedProvider(s.w, thing);
+		assert.ok(typeof before?.revision === "string");
+		assert.deepEqual(
+			await store.prepareCredential(
+				{
+					operation: "prepared-before-secrets",
+					kind: "signIn",
+					thing,
+					expectedRevision: before.revision,
+					change: { method: "api_key", models: ["fresh"], failedAt: 0, holder: "" },
+				},
+				context,
+			),
+			{ kind: "prepared" },
+		);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
+
+		await s.w.reload("@earendil-works/p4-providers", context);
+		store = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);
+		assert.deepEqual(await rowOf(thing), {
+			thing,
+			provider: test.provider.id,
+			method: "oauth",
+			status: "signedIn",
+			models: ["small"],
+		});
+	});
+
+	it("settles prepared metadata when restart finds the replacement in Secrets", async () => {
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
+		const before = storedProvider(s.w, thing);
+		assert.ok(typeof before?.token === "string");
+		assert.ok(typeof before.revision === "string");
+		const operation = "prepared-after-secrets";
+		const change = { method: "api_key" as const, models: ["fresh"], failedAt: 0, holder: "" };
+		assert.deepEqual(
+			await store.prepareCredential(
+				{ operation, kind: "signIn", thing, expectedRevision: before.revision, change },
+				context,
+			),
+			{ kind: "prepared" },
+		);
+		const value = Buffer.from(JSON.stringify({ type: "api_key", key: WINNER }), "utf8");
+		let revision: string;
+		try {
+			revision = await (await s.host.get(Secrets, {}, context)).replace(
+				{ thing, token: before.token, value, expectedRevision: before.revision },
+				context,
+			);
+		} finally {
+			value.fill(0);
+		}
+		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
+		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
+
+		await s.w.reload("@earendil-works/p4-providers", context);
+		store = await s.host.get(ModelProviderStore, {}, context);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.equal(storedProvider(s.w, thing)?.revision, revision);
+		assert.deepEqual(await rowOf(thing), {
+			thing,
+			provider: test.provider.id,
+			method: "api_key",
+			status: "signedIn",
+			models: ["fresh"],
+		});
+		assert.equal((await store.authorize({ thing }, context)).auth.apiKey, WINNER);
+	});
+
+	it("settles metadata when Secrets commits a replacement before result delivery fails", async () => {
+		await store.create({ thing, provider: "test-oauth", credential: EXPIRED }, context);
+		const originalRoot = s.host.root.bind(s.host);
+		let failDelivery = true;
+		const mockedRoot = mock.method(s.host, "root", async (...args: Parameters<typeof s.host.root>) => {
+			const result = await originalRoot(...args);
+			if (failDelivery) {
+				failDelivery = false;
+				throw new Error("replacement result delivery failed");
+			}
+			return result;
+		});
+		try {
+			await assert.rejects(
+				store.replace({ thing, provider: test.provider.id, credential: { type: "api_key", key: WINNER } }, context),
+				/replacement result delivery failed/,
+			);
+		} finally {
+			mockedRoot.mock.restore();
+		}
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.ok(
+			await stored(thing, (value) => new TextDecoder().decode(value).includes(WINNER)),
+			"the committed replacement was lost",
+		);
+		assert.deepEqual(await rowOf(thing), {
+			thing,
+			provider: test.provider.id,
+			method: "api_key",
+			status: "signedIn",
+			models: ["fresh"],
+		});
+	});
+
 	it("accepts no workspace selector", async () => {
 		await assert.rejects(
 			store.create(

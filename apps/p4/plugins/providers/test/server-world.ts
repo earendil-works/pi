@@ -220,6 +220,17 @@ export function storedProvider(w: World, thing: string) {
 	return db.prepare(`SELECT * FROM "providers.model-providers:providers.model-providers" WHERE thing = ?`).get(thing);
 }
 
+/** How many crash-recovery records remain for model provider `thing`. */
+export function storedPendingCredentialCount(w: World, thing: string): number {
+	using db = new DatabaseSync(w.path, { readOnly: true });
+	const row = db
+		.prepare(
+			`SELECT COUNT(*) AS count FROM "providers.model-providers:providers.pending-credentials" WHERE thing = ?`,
+		)
+		.get(thing) as { count: number };
+	return row.count;
+}
+
 /** Whether `value` is attempt `attempt` waiting for an answer, done, or ended. */
 function settled(value: Attempt | null, attempt: string): boolean {
 	if (value === null || value.attempt !== attempt) return false;

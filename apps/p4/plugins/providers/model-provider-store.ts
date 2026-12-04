@@ -3,8 +3,9 @@
 // auth, never stored credentials or provider diagnostics.
 //
 // A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads;
-// background settlement outlives the caller and store object so a rotation is not lost. The Secrets revision orders
-// both credential writes and the Provider metadata derived from them. A lease belongs to the server process and runs
+// background settlement outlives the caller and store object so a rotation is not lost. Safe pending metadata lets a
+// restarted store finish a credential replacement that Secrets committed. The Secrets revision orders both credential
+// writes and the Provider metadata derived from them. A lease belongs to the server process and runs
 // out only with its refresh: a refresh still running (its
 // provider may ignore the abort pi-ai gives it) never has its refresh token sent a second time; a request waiting for it gives
 // up after a while instead. A lease of a process that is gone (a restart) holds nothing; so a release that could not
@@ -16,6 +17,7 @@ import {
 	type AuthResult,
 	arr,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	type Credential,
 	type CredentialStore,
@@ -48,7 +50,7 @@ import {
 	ServerRuntime,
 	withSecret,
 } from "@earendil-works/p4/v1/server";
-import { ModelProviderStore, ModelProviderTypes, type ProviderChange } from "./contract.server.ts";
+import { ModelProviderStore, ModelProviderTypes, ProviderChange } from "./contract.server.ts";
 import { type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Turns } from "./turns.ts";
@@ -80,6 +82,19 @@ const Device = defineTable("providers.device", {
 	key: ["device"],
 });
 
+/** Safe metadata staged before a credential replacement crosses into Secrets. */
+const PendingCredentials = defineTable("providers.pending-credentials", {
+	version: 1,
+	columns: {
+		thing: str(),
+		operation: str(),
+		signIn: bool(),
+		expectedRevision: str(),
+		change: json(ProviderChange, { version: 1 }),
+	},
+	key: ["thing"],
+});
+
 /**
  * No ambient credentials: a model provider resolves only what it stored, never the server's environment variables or
  * files (the Pi's own keys become model providers of their own).
@@ -105,7 +120,10 @@ const RELEASED = { holder: "" } as const;
 /** What a request learned of its refresh: whether it failed (or was refused at once, after a failed one). */
 type Refresh = { failed: boolean };
 
+type Preparation = Parameters<Reference<typeof ModelProviderStore>["prepareCredential"]>[0];
 type Settlement = Parameters<Reference<typeof ModelProviderStore>["settleCredential"]>[0];
+type Cancellation = Parameters<Reference<typeof ModelProviderStore>["cancelCredential"]>[0];
+type PendingCredential = Omit<Settlement, "revision">;
 
 /** Serves `ModelProviderStore` on `host`. */
 export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
@@ -114,10 +132,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 		(_params, self) => {
 			const rows = self.table(Rows);
 			const device = self.table(Device);
+			const pendingCredentials = self.table(PendingCredentials);
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
 			const secrets = self.get(Secrets, {});
 			const turns = new Turns();
+			const replacements = new Turns();
 			const read = (thing: string, context: Context) => self.tx((tx: Tx) => tx.get(rows, { thing }), context);
 			const credentialOf = (row: NonNullable<Awaited<ReturnType<typeof read>>>, context: Context) =>
 				withSecret(
@@ -170,11 +190,46 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					}, BACKGROUND_CONTEXT);
 				}
 			};
+			const prepareCredential = ({ operation, kind, thing, expectedRevision, change }: Preparation, ctx: Context) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return { kind: "changed" } as const;
+					const pending = await tx.get(pendingCredentials, { thing });
+					if (pending !== undefined) {
+						return pending.operation === operation
+							? ({ kind: "prepared" } as const)
+							: ({ kind: "busy" } as const);
+					}
+					tx.put(pendingCredentials, { operation, signIn: kind === "signIn", thing, expectedRevision, change });
+					return { kind: "prepared" } as const;
+				}, ctx);
+			const cancelCredential = ({ thing, operation }: Cancellation, ctx: Context) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(pendingCredentials, { thing }))?.operation === operation) {
+						tx.delete(pendingCredentials, { thing });
+					}
+					return null;
+				}, ctx);
+			const settlePrepared = (
+				thing: string,
+				expectedRevision: string,
+				revision: string,
+				operation: string,
+				change: ProviderChange,
+				ctx: Context,
+			) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
+					tx.update(rows, { thing }, { ...change, revision });
+					if ((await tx.get(pendingCredentials, { thing }))?.operation === operation) {
+						tx.delete(pendingCredentials, { thing });
+					}
+					return true;
+				}, ctx);
 			const settleCredential = async (
-				{ kind, thing, expectedRevision, revision, change }: Settlement,
+				{ operation, kind, thing, expectedRevision, revision, change }: Settlement,
 				ctx: Context,
 			) => {
-				if (await settle(thing, expectedRevision, change, ctx, revision)) return null;
+				if (await settlePrepared(thing, expectedRevision, revision, operation, change, ctx)) return null;
 				// A refresh can read a new sign-in's revision before its metadata write. Reconcile the model cut,
 				// but leave the current lease and cooling state alone.
 				const { method, models } = change;
@@ -184,9 +239,22 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					if (row === undefined || row.revision === revision) break;
 					const current = await withSecret(secrets, { thing, token: row.token }, (_, rev) => rev, ctx);
 					// A newer credential superseded this write; never rewrite the credential to settle metadata.
-					if (revision !== current || (await settle(thing, row.revision, metadata, ctx, revision))) break;
+					if (revision !== current) break;
+					if (await settlePrepared(thing, row.revision, revision, operation, metadata, ctx)) return null;
 				}
+				await cancelCredential({ thing, operation }, ctx);
 				return null;
+			};
+			const prepareMetadata = async (host: Host<P4Principal>, args: Preparation) => {
+				try {
+					return await prepareCredential(args, BACKGROUND_CONTEXT);
+				} catch (error) {
+					if (!isChordError(error, "released") && !isChordError(error, "unavailable")) throw error;
+					return host.root(
+						async (ctx) => (await ctx.get(ModelProviderStore, {})).prepareCredential(args, ctx),
+						BACKGROUND_CONTEXT,
+					);
+				}
 			};
 			const persistMetadata = async (host: Host<P4Principal>, args: Settlement): Promise<null> => {
 				try {
@@ -198,6 +266,45 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						async (ctx) => (await ctx.get(ModelProviderStore, {})).settleCredential(args, ctx),
 						BACKGROUND_CONTEXT,
 					);
+				}
+			};
+			const forgetMetadata = async (host: Host<P4Principal>, args: Cancellation): Promise<null> => {
+				try {
+					return await cancelCredential(args, BACKGROUND_CONTEXT);
+				} catch (error) {
+					if (!isChordError(error, "released") && !isChordError(error, "unavailable")) throw error;
+					return host.root(
+						async (ctx) => (await ctx.get(ModelProviderStore, {})).cancelCredential(args, ctx),
+						BACKGROUND_CONTEXT,
+					);
+				}
+			};
+			const reconcileReplacementFailure = async (
+				host: Host<P4Principal>,
+				row: { readonly thing: string; readonly token: string },
+				expectedSecretRevision: string,
+				prepared: PendingCredential,
+				error: unknown,
+			): Promise<void> => {
+				try {
+					if (error instanceof PluginError && error.code === "secrets.changed") {
+						await forgetMetadata(host, prepared);
+						return;
+					}
+					const revision = await host.root(
+						async (ctx) =>
+							withSecret(
+								await ctx.get(Secrets, {}),
+								{ thing: row.thing, token: row.token },
+								(_, rev) => rev,
+								ctx,
+							),
+						BACKGROUND_CONTEXT,
+					);
+					if (revision === expectedSecretRevision) await forgetMetadata(host, prepared);
+					else await persistMetadata(host, { ...prepared, revision });
+				} catch {
+					// Keep the prepared metadata: startup can reconcile it once Secrets is readable again.
 				}
 			};
 			/**
@@ -261,20 +368,43 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							await ifStill(host, thing, row.revision, RELEASED);
 							return current;
 						}
-						// The old store's reference can be gone by now. Do not use the caller's context after a rotation.
-						const written = await replaceCredential(host, row, next, revision);
 						const models = rotatedModels(thing, provider, next, context);
+						const change = {
+							...RELEASED,
+							method: next.type,
+							...(models === undefined ? {} : { models }),
+							failedAt: 0,
+						};
+						const operation = crypto.randomUUID();
+						const prepared = await prepareMetadata(host, {
+							operation,
+							kind: "refresh",
+							thing,
+							expectedRevision: row.revision,
+							change,
+						});
+						if (prepared.kind !== "prepared") throw new Error("providers: the credential changed");
+						// The old store's reference can be gone by now. Do not use the caller's context after a rotation.
+						let written: string;
+						try {
+							written = await replaceCredential(host, row, next, revision);
+						} catch (error) {
+							await reconcileReplacementFailure(
+								host,
+								row,
+								revision,
+								{ operation, kind: "refresh", thing, expectedRevision: row.revision, change },
+								error,
+							);
+							throw error;
+						}
 						await persistMetadata(host, {
+							operation,
 							kind: "refresh",
 							thing,
 							expectedRevision: row.revision,
 							revision: written,
-							change: {
-								...RELEASED,
-								method: next.type,
-								...(models === undefined ? {} : { models }),
-								failedAt: 0,
-							},
+							change,
 						});
 						return next;
 					} catch (error) {
@@ -302,6 +432,43 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				}
 				return { method: credential.type, models, failedAt: 0, ...RELEASED };
 			};
+			self.open(
+				async (ctx) => {
+					for (;;) {
+						const prepared = await self.tx(async (tx): Promise<PendingCredential | null> => {
+							const pending = query(PendingCredentials).orderBy((row) => row.thing, "asc");
+							for await (const row of tx.rows(pendingCredentials, pending)) {
+								return {
+									operation: row.operation,
+									kind: row.signIn ? "signIn" : "refresh",
+									thing: row.thing,
+									expectedRevision: row.expectedRevision,
+									change: row.change,
+								};
+							}
+							return null;
+						}, ctx);
+						if (prepared === null) return;
+						const row = await read(prepared.thing, ctx);
+						if (row === undefined || row.revision !== prepared.expectedRevision) {
+							await cancelCredential(prepared, ctx);
+							continue;
+						}
+						const revision = await withSecret(
+							secrets,
+							{ thing: row.thing, token: row.token },
+							(_, rev) => rev,
+							ctx,
+						);
+						if (revision === prepared.expectedRevision) {
+							await cancelCredential(prepared, ctx);
+							continue;
+						}
+						await settleCredential({ ...prepared, revision }, ctx);
+					}
+				},
+				() => {},
+			);
 			return {
 				rows: self.queries(
 					rows,
@@ -338,27 +505,58 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					}
 					return null;
 				},
-				replace: async ({ thing, provider, credential }, ctx) => {
-					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
-					const saved = credential as Credential;
-					const metadata = await signedIn(provider, saved);
-					const row = await read(thing, ctx);
-					if (row?.provider !== provider)
-						throw invalid("args", "providers: this model provider cannot sign in again");
-					ctx.abortSignal?.throwIfAborted();
-					const { host } = runtime.value;
-					// After replacing the credential, settle its metadata even if the caller or old object goes away.
-					const revision = await replaceCredential(host, row, saved);
-					return persistMetadata(host, {
-						kind: "signIn",
-						thing,
-						expectedRevision: row.revision,
-						revision,
-						change: metadata,
-					});
-				},
+				replace: ({ thing, provider, credential }, ctx) =>
+					replacements.run(thing, async () => {
+						// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
+						const saved = credential as Credential;
+						const metadata = await signedIn(provider, saved);
+						const { host } = runtime.value;
+						for (;;) {
+							const row = await read(thing, ctx);
+							if (row?.provider !== provider) {
+								throw invalid("args", "providers: this model provider cannot sign in again");
+							}
+							ctx.abortSignal?.throwIfAborted();
+							const operation = crypto.randomUUID();
+							const prepared = await prepareMetadata(host, {
+								operation,
+								kind: "signIn",
+								thing,
+								expectedRevision: row.revision,
+								change: metadata,
+							});
+							if (prepared.kind === "busy") {
+								await sleep(POLL_MS, ctx);
+								continue;
+							}
+							if (prepared.kind === "changed") continue;
+							let revision: string;
+							try {
+								revision = await replaceCredential(host, row, saved, row.revision);
+							} catch (error) {
+								await reconcileReplacementFailure(
+									host,
+									row,
+									row.revision,
+									{ operation, kind: "signIn", thing, expectedRevision: row.revision, change: metadata },
+									error,
+								);
+								if (error instanceof PluginError && error.code === "secrets.changed") continue;
+								throw error;
+							}
+							return persistMetadata(host, {
+								operation,
+								kind: "signIn",
+								thing,
+								expectedRevision: row.revision,
+								revision,
+								change: metadata,
+							});
+						}
+					}),
 				remove: ({ thing }, ctx) =>
 					self.tx(async (tx) => {
+						tx.delete(pendingCredentials, { thing });
 						tx.delete(rows, { thing });
 						return null;
 					}, ctx),
@@ -399,7 +597,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					await settle(thing, expectedRevision, change, ctx);
 					return null;
 				},
+				prepareCredential,
 				settleCredential,
+				cancelCredential,
 				device: (_args, ctx) =>
 					self.tx(async (tx) => {
 						const found = await tx.get(device, { device: "pi" });
@@ -419,7 +619,7 @@ function replaceCredential(
 	host: Host<P4Principal>,
 	row: { readonly thing: string; readonly token: string },
 	credential: Credential,
-	expectedRevision?: string,
+	expectedRevision: string,
 ): Promise<string> {
 	return host.root(async (root) => {
 		const vault = await root.get(Secrets, {});
@@ -429,7 +629,7 @@ function replaceCredential(
 					thing: row.thing,
 					token: row.token,
 					value,
-					...(expectedRevision === undefined ? {} : { expectedRevision }),
+					expectedRevision,
 				},
 				root,
 			),

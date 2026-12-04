@@ -67,7 +67,7 @@ export type ProviderChange = Static<typeof ProviderChange>;
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = local("providers.model-providers", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		/** Model provider `thing`'s row, without its Secrets token or revision. */
@@ -82,9 +82,21 @@ export const ModelProviderStore = local("providers.model-providers", {
 		authorize: method(obj({ thing: str() }), RequestAuth),
 		/** Changes model provider `thing`'s metadata while its row is still at `expectedRevision`. */
 		settle: method(obj({ thing: str(), expectedRevision: str(), change: ProviderChange })),
-		/** Settles metadata for a credential write already committed as `revision` in Secrets. */
+		/** Reserves safe metadata before replacing a credential in Secrets. */
+		prepareCredential: method(
+			obj({
+				operation: str(),
+				kind: oneOf("signIn", "refresh"),
+				thing: str(),
+				expectedRevision: str(),
+				change: ProviderChange,
+			}),
+			union([obj({ kind: oneOf("prepared") }), obj({ kind: oneOf("busy") }), obj({ kind: oneOf("changed") })]),
+		),
+		/** Settles metadata for a prepared credential write already committed as `revision` in Secrets. */
 		settleCredential: method(
 			obj({
+				operation: str(),
 				kind: oneOf("signIn", "refresh"),
 				thing: str(),
 				expectedRevision: str(),
@@ -92,6 +104,8 @@ export const ModelProviderStore = local("providers.model-providers", {
 				change: ProviderChange,
 			}),
 		),
+		/** Cancels one exact credential replacement that did not commit in Secrets. */
+		cancelCredential: method(obj({ thing: str(), operation: str() })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), str()),
 	},
