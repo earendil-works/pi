@@ -146,7 +146,11 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				await page.open(start);
 				await page.browser.click("[data-place]");
 				const entry = `[data-places-sheet] [data-switcher-app="test-home.launcher"]`;
-				await page.browser.wait(`document.querySelector('${entry}') !== null`);
+				// Aimed once the sheet is in place and the entry at its place: its link follows the path's rows.
+				await page.browser.wait(
+					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(pathTo([pi, A, C], "?app=test-home.launcher"))}`,
+				);
+				await page.browser.settled(`[data-sheet-frame="drawer"]`);
 				const pages = await openPages(page);
 				await clickElsewhere(page, entry, "ctrl");
 				await eventually(
