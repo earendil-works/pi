@@ -18,6 +18,8 @@
 		"test/**/*.tsx",
 		"bench/**/*.ts",
 		"bench/**/*.tsx",
-		"scripts/**/*.ts"
+		"scripts/**/*.ts",
+		"docs/recipes/**/*.ts",
+		"docs/recipes/**/*.tsx"
 	]
 }

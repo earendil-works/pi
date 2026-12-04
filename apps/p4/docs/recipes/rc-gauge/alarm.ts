@@ -1,0 +1,28 @@
+// A consumer of the interface: server code that holds any meter through `gauge.meter`, never naming its kind.
+import { bool, type FacetHost, local, method, obj, type P4Principal, str } from "@earendil-works/p4/v1";
+import { thingAs } from "@earendil-works/p4/v1/server";
+import { MeterV1 } from "./contract.ts";
+
+/** Whether a meter reads above 90, as its caller sees it. */
+export const GaugeAlarm = local("gauge.alarm", {
+	version: 1,
+	params: {},
+	members: { high: method(obj({ workspace: str(), meter: str() }), bool()) },
+});
+
+/** Serves `GaugeAlarm` on `host`. */
+export function serveAlarm(host: FacetHost<P4Principal>): void {
+	host.serve(GaugeAlarm, (_params, self) => {
+		const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
+		return {
+			high: async ({ workspace, meter }, ctx) => {
+				const held = await asMeter({ workspace, thing: meter }, ctx); // the real object, admitted by its kind
+				try {
+					return (held.level?.value ?? 0) > 90;
+				} finally {
+					held.release();
+				}
+			},
+		};
+	});
+}

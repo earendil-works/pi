@@ -1,0 +1,105 @@
+// The tally kind on the server: who gets what (Count includes Read, which a withheld Read row doesn't take away; Count withheld leaves a reader), a make's start
+// written by `making`, the goal as a setting behind Edit, the event after the add, and the row gone with the thing.
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
+import { within } from "../../../../test/until.ts";
+import { TallyKind } from "../contract.ts";
+import tallyServer from "../server.ts";
+import { TallyStore } from "../store.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let k: KindServer<typeof TallyKind>;
+beforeEach(async () => {
+	k = await kindServer({ name: "@earendil-works/p4-tally", root: ROOT, server: tallyServer }, TallyKind, context);
+});
+afterEach(() => k.close());
+
+describe("who gets what", () => {
+	it("gives everyone here Count, which includes Read", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		assert.deepEqual(await k.granted(ann, k.pi, tally), ["add", "count", "counted", "goal", "read", "write"]);
+	});
+
+	it("keeps Read in effect while Count gives it, though Read is withheld on its own row", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "read", false);
+		await k.holding(ann, k.pi, tally, async (ref) => assert.notEqual(ref.count, undefined));
+	});
+
+	it("leaves a reader when Count is withheld", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "write", false);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "read", true);
+		await k.holding(ann, k.pi, tally, async (ref) => {
+			assert.equal(ref.add, undefined);
+			assert.notEqual(ref.count, undefined);
+		});
+	});
+});
+
+describe("counting", () => {
+	it("counts up for Count and shows the count to Read", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
+			assert.equal(await ref.add!({ by: 2 }, ctx), 2);
+			await until(ref.count!, (count) => count === 2, within("the count", ctx));
+		});
+	});
+
+	it("fires counted after the add, to a reader", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
+			const heard: number[] = [];
+			await ref.counted!.on(({ value }) => heard.push(value.count), ctx);
+			await ref.add!({ by: 3 }, ctx);
+			await until(ref.count!, () => heard.length === 1, within("the event", ctx));
+			assert.deepEqual(heard, [3]);
+		});
+	});
+
+	it("starts at the make's start", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi, "Pushups", { start: 10 });
+		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
+			await until(ref.count!, (count) => count === 10, within("the start", ctx));
+		});
+	});
+});
+
+describe("the goal, a setting", () => {
+	it("is set by Edit and refused outside its schema", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "edit", true);
+		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
+			await ref.setGoal!({ goal: 50 }, ctx);
+			await until(ref.goal!, (goal) => goal === 50, within("the goal", ctx));
+			await refused(ref.setGoal!({ goal: -1 }, ctx), "invalid");
+		});
+	});
+
+	it("is not settable with Count alone", async () => {
+		const ann = await k.person("Ann");
+		const tally = await k.thingIn(k.pi);
+		await k.holding(ann, k.pi, tally, async (ref) => assert.equal(ref.setGoal, undefined));
+	});
+});
+
+describe("deleting", () => {
+	it("clears the row, and clearing again is harmless", async () => {
+		const tally = await k.thingIn(k.pi, "Laps", { start: 4 });
+		const store = await k.host.get(TallyStore, {}, context);
+		await store.clear({ tally }, context);
+		await store.clear({ tally }, context);
+		assert.deepEqual((await store.rows.of.page({ tally }, 1, context)).items, []);
+	});
+});

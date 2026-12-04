@@ -1,0 +1,28 @@
+// The team plugin's texts people read.
+import { defineMessages } from "@earendil-works/p4/v1";
+
+export const messages = defineMessages("team", {
+	en: {
+		plugin: "Teams",
+		team: "Team",
+		board: "Board",
+		overview: "Overview",
+		home: "Teams",
+		tickRead: "Read",
+		tickEdit: "Edit",
+		newNotebook: "New notebook",
+		name: "Name",
+		make: "Make",
+		more: "More",
+		loading: "Loading…",
+		denied: "You can't open this.",
+		invite: "Invite",
+		hub: "Hub",
+		pickOne: "Pick a team.",
+		noHub: "No hub here.",
+		settings: "Settings",
+		badge: "Badge",
+		sessions: "Sessions",
+		chip: "Team",
+	},
+});
