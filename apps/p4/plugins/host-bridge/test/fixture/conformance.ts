@@ -642,6 +642,41 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
+		name: "a hello asked under the fallback and delivered leaves nothing asked: Show anyway's page gets its fresh hello",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			...show(),
+			at({ kind: "crashed" }, state("loading", true), giveAgain, { kind: "reload" }),
+			at(COMMITTED, state("loading", true), ...COMMIT_EFFECTS),
+			at({ kind: "navigationStarted" }, state("loading", true)),
+			at({ kind: "scriptFailed" }, state("loading", true)),
+			at({ kind: "lost" }, { state: "fallback", recovered: true, reason: "unreachable" }, giveAgain),
+			at(
+				{ kind: "navigationEnded", settled: true },
+				{ state: "fallback", recovered: true, reason: "unreachable" },
+				sayHello,
+			),
+			at({ kind: "delivered" }, { state: "fallback", recovered: true, reason: "unreachable" }),
+			at({ kind: "showAnyway" }, state("shown")),
+			at({ kind: "scriptFailed" }, state("shown"), sayHello),
+		],
+	},
+	{
+		name: "an unsettled end under the fallback leaves a navigation under way, as on a page",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			...show(),
+			at({ kind: "crashed" }, state("loading", true), giveAgain, { kind: "reload" }),
+			at(COMMITTED, state("loading", true), ...COMMIT_EFFECTS),
+			at({ kind: "lost" }, { state: "fallback", recovered: true, reason: "unreachable" }, giveAgain),
+			at({ kind: "navigationEnded", settled: false }, { state: "fallback", recovered: true, reason: "unreachable" }),
+			at({ kind: "showAnyway" }, state("shown")),
+			at({ kind: "scriptFailed" }, state("shown")),
+		],
+	},
+	{
 		name: "a crash under the fallback takes Show anyway away: the document is gone",
 		apps: "both",
 		steps: [

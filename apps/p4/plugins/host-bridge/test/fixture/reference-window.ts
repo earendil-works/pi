@@ -190,30 +190,18 @@ export class ReferenceWindow {
 
 	#page(event: WindowEvent): WindowEffect[] {
 		switch (event.kind) {
-			case "navigationStarted":
-				this.#navigating = true;
-				return [];
-			case "committed": {
-				this.#navigating = this.#navigating && !event.settled;
-				this.#document = event.document;
-				this.#retry = "clear";
+			case "committed":
+				this.#follow(event);
 				this.#to("loading");
 				return event.document ? [{ kind: "hello" }, { kind: "checkSignedIn" }] : [{ kind: "hello" }];
-			}
+			case "navigationStarted":
 			case "navigationEnded":
-				// Not settled: another navigation may still commit (one whose start went unseen), so one is under way.
-				this.#navigating = !event.settled;
-				if (!event.settled) return [];
-				if (this.#retry !== "owed") return [];
-				this.#retry = "asking";
-				return [{ kind: "hello" }];
+			case "delivered":
+				return this.#follow(event);
 			case "ready":
 				if (this.#state !== "loading") return [];
 				this.#to("shown");
 				this.#recovered = false;
-				return [];
-			case "delivered":
-				if (this.#retry === "asking") this.#retry = "clear";
 				return [];
 			case "signedInPage":
 				// Only about a document of the Pi that is there: a crashed or replaced one's late answer counts for nothing.
@@ -264,29 +252,43 @@ export class ReferenceWindow {
 				if (this.#state === "fallback") this.#document = false;
 				return [];
 			case "navigationStarted":
-				if (this.#state === "fallback") this.#navigating = true;
-				return [];
 			case "navigationEnded":
-				// Under the cover as in `loading`: a settled end clears the navigation and asks a `hello` owed.
-				if (this.#state !== "fallback" || !event.settled) return [];
-				this.#navigating = false;
-				if (this.#retry !== "owed") return [];
-				this.#retry = "asking";
-				return [{ kind: "hello" }];
 			case "committed":
-				if (this.#state !== "fallback") return [];
-				// Show anyway shows what is there now: the Pi's page, or not (`about:blank`, an error page); the commit
-				// does to the navigation and the retry what a commit does in `loading`.
-				this.#document = event.document;
-				this.#navigating = this.#navigating && !event.settled;
-				this.#retry = "clear";
-				return [];
+			case "delivered":
+				// Under the fallback the page goes on: its navigation, retry and document follow it as in `loading`, for
+				// Show anyway (a commit sets what it would show: Pi's page, or `about:blank`, an error page).
+				return this.#state === "fallback" ? this.#follow(event) : [];
 			case "browserGone":
 				// The person's Reload or Sign in needs a web view to sign in with; the new one holds no document.
 				this.#learn(event.route);
 				if (this.#state === "fallback") this.#document = false;
 				return [{ kind: "recreate" }];
 			default:
+				return [];
+		}
+	}
+
+	/** The page's navigation, `retry` and `document` as its events set them: in `loading`, `shown` and the fallback. */
+	#follow(
+		event: Extract<WindowEvent, { kind: "navigationStarted" | "navigationEnded" | "committed" | "delivered" }>,
+	): WindowEffect[] {
+		switch (event.kind) {
+			case "navigationStarted":
+				this.#navigating = true;
+				return [];
+			case "navigationEnded":
+				// Not settled: another navigation may still commit (one whose start went unseen), so one is under way.
+				this.#navigating = !event.settled;
+				if (!event.settled || this.#retry !== "owed") return [];
+				this.#retry = "asking";
+				return [{ kind: "hello" }];
+			case "committed":
+				this.#navigating = this.#navigating && !event.settled;
+				this.#document = event.document;
+				this.#retry = "clear";
+				return [];
+			case "delivered":
+				if (this.#retry === "asking") this.#retry = "clear";
 				return [];
 		}
 	}
