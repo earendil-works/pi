@@ -2,8 +2,8 @@
 
 A **session** is a workspace with its own agents. Its agents live in the session's **agent thing**, which also owns the
 session's data. The agents run on the session's **worker**; people read and write to them through the **transcript**.
-The route, `SessionAgent`, `admitByAgent`, the harness and the things layer are frozen: described here to build on and
-debug, changed only with Mario's yes ([process.md](process.md)). Read [plugins.md](plugins.md) first.
+Read [plugins.md](plugins.md) first. Page work needs "The transcript", "Read marks" and the footguns; the rest is the
+server and worker side.
 
 ## What runs where
 
@@ -75,7 +75,8 @@ nothing; it waits until the current choices are applied.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
 - **Worker objects admit with `admitByAgent(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
-  the answer carries; the session's own worker and the server get all. Name your contract's ticks like A's.
+  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
+  does). Name your contract's ticks like A's.
 
 ```ts
 // transcript/contract.ts
@@ -88,25 +89,15 @@ ticks: {
 host.serve(TranscriptFeed, factory, { admit: admitByAgent(TranscriptFeed) });
 ```
 
-### Reports and `ctx.incarnation`
+### Reports, the start pass
 
-The worker reports what its agents do through `OwnAgent { session }`, admitted for that session's worker only and only
-while the session is live in the World. A denial is how the worker learns the session was archived or removed: the
-harness closes Durable (queued inputs kept) and the worker ends; a restored session's next worker resumes the work.
-
-`report` is fenced in its transaction by the reporting worker's incarnation (Chord's `ctx.incarnation`, never from the
-report) and a `seq` the server keeps. Answers: `applied`; `sendWhole` (a new worker's first report must be whole);
-`behind { seq }` (go on with a whole report); `stale` (an older worker: stop); `gone` (the agent thing went). Reports
-are sent on transitions only, one at a time. After an applied report, `FactsPublisher` writes the session's World row
-facts (`touchedAt`, `attention`, `SessionSummary`) only when they differ.
-
-### Keeping work going
-
-- The worker stays up while a run is active or a Durable sleep is armed (`WorkerBusy`), else stops after its idle time.
-- **The start pass**: whenever the runner the route uses changes (the server's start, a runner reload, a wrap), the
-  server sweeps worker data of sessions with no A row, then starts each session whose A row reports work or a wake
-  (`agents.pending`), archived ones skipped, four at once, by holding `SessionStart { session }`.
-- Other plugins' server code lists sessions through `SessionIndex` (`one`, `all` paged); nothing there starts a worker.
+The worker reports through `OwnAgent { session }`, admitted for that worker only while the session is live in the
+World; a denial (archived, removed) ends the worker, and a restored session's next worker resumes the work. A report is
+fenced by the worker's `ctx.incarnation` (Chord's, never from the report) and a `seq` the server keeps
+(`store.ts` `fence`); then `FactsPublisher` writes the session's World row facts if they changed. The worker stays up
+while a run or a Durable sleep is armed. Whenever the runner changes, the start pass sweeps data of sessions with no A
+row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins list sessions through
+`SessionIndex` (`/v1/server`); nothing there starts a worker.
 
 ### The transcript
 
@@ -116,7 +107,9 @@ references), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes)
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
-`entries`. Rows are built from the entries only when they change, never per token; the streaming answer and queued
+`entries`. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
+`EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
+change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
 card with `toolCard(self, name, card)`.
 
@@ -129,37 +122,59 @@ card with `toolCard(self, name, card)`.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them.
 
-**Sending from server code:** hold the feed as the server (admitted with every tick) and submit (type-checked):
+**Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
 
 ```ts
-const runtime = self.registry(ServerRuntime); // in an object of your server facet
-await runtime.value.host.root(async (ctx) => {
-	const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "send");
-	await feed!.submit({ text, requestId }, ctx);
-}, context);
+const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "send");
+await feed!.submit({ text, requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
-A `requestId` sent twice is taken once; clients choose random ids.
+A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
+hold worker objects (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but an input has an
+author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** an entry records no sender today (the feed's admission carries no identity). `SenderLine`
-(`MessageSender`: person, subagent, agent) is offered so every transcript draws senders alike; the transcript's own
-rows place it once entries record the sender
-([ERNDL-1485 Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485), planned).
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `harness.input`
+with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
+with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
+(`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
+own "You".
 
 ### Read marks
 
-`ReadAt` (`sessions.read-at`) is a mark per person and session: the newest answer's time they have seen. It only rises.
-A session is unread when its summary's `answeredAt` is above the mark (`unread(ReadAt, SessionSummary.field("answeredAt"))`
-in a Selection; `markOf(row)` on the page). Only what shows a session marks it: the transcript reports the newest answer
-on screen with the page visible (`onShown`), and its host writes the mark with `markRead(marks, session, at, ctx)`,
-where a refusal for being lower (`markBelow`) is done. Lists of sessions are World rows; see [page.md](page.md).
+`ReadAt` (`sessions.read-at`) is a mark per person and session: the newest answer's time they have seen, an answer's
+time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the summary's `answeredAt`.
+It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
+`markOf(row)` on the page); a row with no stored mark is never unread.
+
+**Reading it:** the reader's marks ride on the session's row in its parent's children (type-checked):
+
+```ts
+const own = useLive(useHeld(Workspace, { workspace: session }));
+const parent = useWatch(own?.info)?.parent ?? undefined;
+const above = useLive(
+	useHeld(Workspace, parent === undefined ? undefined : { workspace: parent }, { follow: ["children"] }),
+);
+const row = useWatch(above?.children)?.rows.find((child) => child.id === session); // children: a whole list
+// undefined: loading, or no mark stored
+const mark = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
+```
+
+Entries since the mark: take it once when the session opens (reading raises it), then the answers whose `timestamp` is
+above it, paging earlier (`entries`, or `ConversationTranscript.loadEarlier`) until one is not. `<Transcript>` takes no
+cutoff: such a view is built on the feed, or is a change to the transcript plugin (`Conversation` -> `committedRows`
+in `transcript-view.tsx`).
+
+**Writing it:** only what shows a session marks it. The transcript reports the newest answer on screen (`onShown`);
+the host sets `MyMarks.set({ workspace: session, row: session, mark: ReadAt.name, value }, ctx)` once the marks are
+held, and a refusal with message key `markBelow` is done (the transcript's `markRead` does this; it isn't exported).
 
 ## Rules
 
 - Lists never read A or the worker: they read the session's World row and summary.
 - A choice goes through A's methods, never into Durable on the worker: the harness overwrites a change made there.
-- A worker object of yours admits with `admitByAgent`; its ticks are named like A's, each giving Read.
-- A component that shows one session or conversation is keyed by it.
+- A worker object of yours admits with `admitByAgent` and names its ticks like A's; every tick on A includes Read, so
+  your `read` must give what every holder reads.
+- A component that shows one session or conversation is keyed by it ([page.md](page.md#memo-and-keys)).
 - What shows a session marks it read; the transcript never writes the mark.
 
 ## Latency and cost
@@ -168,24 +183,8 @@ where a refusal for being lower (`markBelow`) is done. Lists of sessions are Wor
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row.
-- **A hold names the followed members it reads** (`follow: ["settings", "conversations"]`), or the first answer misses
-  them and costs a round trip.
 
 ## Footguns
-
-**A view showing one session, not keyed by it.** The page keeps a view mounted when it shows another workspace, so
-held state (the newest answer reported, a refusal, shown trackers) leaks into the next session.
-
-```tsx
-// wrong
-export function SessionView(props: WorkspaceViewProps) {
-	return <SessionContents {...props} />;
-}
-// right (transcript/session-view.tsx)
-export function SessionView(props: WorkspaceViewProps) {
-	return <SessionContents key={props.workspace} {...props} />;
-}
-```
 
 **Writing the read mark before the marks are held.**
 
@@ -212,17 +211,6 @@ report: (report, ctx) => store.report({ session, incarnation: report.incarnation
 report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, report }, ctx),
 ```
 
-**A contribution that declares the server object it reads.** An object contributes only once what it declares is live,
-so the harness sees no settings until the server answers. Hold it inside the routine:
-
-```ts
-// right (sessions/settings.ts): the contribution stands from the facet's load
-self.onLive(async (ctx) => {
-	const own = runtime.value.host.hold(OwnAgent, { session: runtime.value.session }, ctx);
-	...
-});
-```
-
 **A session's id taken as its agent thing's.** Today A has an id of its own.
 
 ```ts
@@ -241,7 +229,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:20-32`, `sessions/worker.ts:12-18`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:147-277`; worker-server objects `:284-381`.
-- A private store and its tables: `sessions/store.ts:66-373`, `sessions/tables.ts:37-92`; the smallest kind with its
+- A private store and its tables: `sessions/store.ts:66-418`, `sessions/tables.ts:37-92`; the smallest kind with its
   own data: `sessions/defaults.ts:47-89`.
 - The agent thing: `sessions/agent-thing.ts:16-46`; the session's `making`: `sessions/session.ts:15-42`;
   `sessions/start-location.ts:33-69`; checks beyond a tick: `sessions/choice-checks.ts:24-56`.
@@ -257,8 +245,6 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Don't copy
 
-- Relative imports into the things plugin (`sessions/holding.ts:41-42`, `sessions/agent-things.ts:8`,
-  `transcript/web.tsx:10`): built-in only. Your plugin imports `@earendil-works/p4/v1*`.
 - `sessions/reporter.ts:435-441`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:37-40`,
   `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
@@ -268,7 +254,8 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Planned (target-api §9, §20)
 
-- Entries that record who sent an input ([ERNDL-1485 Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485)).
+- Who sent an input, as described above, lands with [ERNDL-1485 Who sent an input: recorded in the entry and told to
+  the model](https://linear.app/earendil/issue/ERNDL-1485); until then the feed records no author.
 - The agent thing gets the session's id ([ERNDL-1484 A session's agent thing has the session's id](https://linear.app/earendil/issue/ERNDL-1484)).
 - Archiving subagents: the `archive` tick, `archiveAgent`, `archivedConversations`
   ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
@@ -277,9 +264,9 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Where to read next
 
-- Recipes ([recipes.md](recipes.md)): making a session and sending it an input; reading a transcript's entries; "I want
-  a mark that only rises (a read-at)"; "I want a card for my tool"; "I want to draw my entry kind in the transcript";
-  "I want another transcript, or a header item, in the coding app".
+- Recipes ([recipes.md](recipes.md)): "I want to make a session and send it an input", "I want to read a session's
+  transcript", "I want a mark that only rises (a read-at)", "I want a card for my tool", "I want to draw my entry kind
+  in the transcript".
 - Design: `reference/target-api.md` §9 (sessions, the agent thing, reaching the worker, the start pass), §18 (tool
   cards), §20 "Sessions in lists" (read marks, the rail).
 - Durable (`packages/durable`): README "Watching a Conversation" (views, `ConversationTranscript`), "Busy
