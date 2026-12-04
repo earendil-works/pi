@@ -120,9 +120,7 @@ One at a time; a requester's abort counts only before the rollout's first step; 
   plugin's path or `import()`. Each process hands in its own instances (`SERVER_MODULES` in `server.ts`,
   `WORKER_MODULES` in `worker.ts`).
 - **Pinned:** `test/entry-points.test.ts` pins every runtime name, `test/bases.test.ts` each base's files,
-  `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`). A change Mario approves moves them with `reference/target-api.md` §2, and a
-  new `ServerRuntime` field is built in every place one is made (`src/server.ts`, `src/api/v1/testing.ts`,
-  `test/topology.ts`, `plugins/sign-in/test/support.ts`).
+  `test/api.test.ts` the module graphs (`/v1` holds no Node module; no worker reaches `/v1/server`).
 - **Not exported:** `withoutAbortSignal`, `pluginFile`; no `terminal` facet kind.
 
 ## The test harness
