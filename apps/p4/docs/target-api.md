@@ -3992,13 +3992,10 @@ planned); normally one hook run per delete. The kinds' own gone tables (notes, c
 
 ## 23. Data
 
-- **Until p4's first lasting deploy, p4's contracts and tables change in place at version 1** (decision 144): stored
-  data may be wiped, nobody writes migrations. p4.mariozechner.at, where every landing deploys p4, is an ephemeral test
-  instance: its data is wiped whenever that is simpler, so it is no lasting deploy. The first lasting deploy is the
-  team's own p4, whose data must survive updates; it starts the migrations.
-- **From p4's first lasting deploy** (decision 125): every change bumps its version: a table's with `evolveTable`; a
-  kind's change, of its members or its ticks, is its next version (below); a contract's change, its `evolve`. The
-  decisions that set a date for this (Monday 2026-11-30) keep their text as records of their time.
+- **Every stored-data change bumps its version** (Mario, 2026-12-04; how: [data.md](data.md)): a table's with
+  `evolveTable`; a document's with its migration; a kind's change, of its members or its ticks, is its next version
+  (below); a contract's change, its `evolve`. Nothing changes in place, and a test opens the old store. Decisions 125
+  and 144, which kept version 1 in place until a first lasting deploy, are superseded.
 - **A thing's data lives as long as its thing:** `deleted` clears it, and runs again after calls still running at the
   delete have ended (section 22).
 

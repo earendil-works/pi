@@ -148,7 +148,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.3k | the map; the process; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 6.5k | the map; the process; one name per thing |
 | `plugins.md` | 5.7k | plugins and kinds; the shared rules |
 | `data.md` | 2.8k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 5.6k | tests |
