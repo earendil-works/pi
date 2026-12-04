@@ -2096,7 +2096,7 @@ builds it.
 
 ## One fixed file vault for the MVP (ERNDL-1282, 2026-12-03)
 
-213. DECIDED (the main session, reversible): **the MVP has one fixed `secrets.file` vault in Pi.** Supersedes 158's
+213. DECIDED (Mario, 2026-12-03): **the MVP has one fixed `secrets.file` vault in Pi.** Supersedes 158's
      nearest-vault direction, 160's selection of a vault when a secret is put, and 161's removable-vault lifecycle.
      `FileVaultKind` keeps its one declaration, so the things layer creates its one thing fixed in Pi under 212: nobody,
      server code included, removes, deletes, moves or links it elsewhere. Every secret uses that vault; the MVP has no
