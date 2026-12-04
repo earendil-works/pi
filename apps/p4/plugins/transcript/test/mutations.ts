@@ -457,6 +457,15 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the other session's answer reported",
 	},
 	{
+		rule: "on a touch screen the answer's actions stand side by side",
+		file: `${T}/rows/rows.module.css`,
+		find: "\t.answerActions > * {\n\t\tinline-size: var(--semantic-dimension-size-x-large);",
+		replace:
+			"\t.answerActions > * + * {\n\t\tmargin-inline-start: -40px;\n\t}\n\n\t.answerActions > * {\n\t\tinline-size: var(--semantic-dimension-size-x-large);",
+		tests: PAGE,
+		fails: "Copy and Quote overlap",
+	},
+	{
 		rule: "a skeleton until the first view arrives",
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',

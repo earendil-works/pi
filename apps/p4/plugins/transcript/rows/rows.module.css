@@ -133,16 +133,16 @@
 }
 
 /*
- * On a touch screen the targets (a finger's size) are much larger than the icons: they overlap each other and hang
- * over the line's ends and the room above and below, so the icons stand as close as with a mouse, the first at the
- * line's start.
+ * On a touch screen each action is a finger's target, 48 px square (Elanor's x-large, as the other bars' buttons), its
+ * icon at the interface's size (20 px: a quiet button's 16 px reads too small under a finger). The targets stand side
+ * by side, never over each other; the first icon stays at the line's start, the targets overhanging the room before
+ * it and above and below.
  */
 @media (pointer: coarse) {
 	.answerFoot {
 		margin-block-start: var(--semantic-dimension-space-gap-medium);
 	}
 
-	/* Icons at the interface's size (20px): a quiet button's 16px read as too small under a finger. */
 	.answerActions {
 		--answer-icon: var(--semantic-dimension-size-icon);
 		--answer-overhang: calc((var(--answer-icon) - var(--semantic-dimension-size-x-large)) / 2);
@@ -152,35 +152,13 @@
 		margin-inline-start: var(--answer-overhang);
 	}
 
+	.answerActions > * {
+		inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-x-large);
+	}
+
 	.answerActions svg {
 		inline-size: var(--answer-icon);
 		block-size: var(--answer-icon);
-	}
-
-	.answerActions > * + * {
-		margin-inline-start: calc(2 * var(--answer-overhang) + var(--answer-action-gap));
-	}
-
-	/*
-	 * Where two targets overlap, each is cut off halfway between their icons (a cut element is not hit there): a tap
-	 * goes to the nearer icon. Uncut, the later button lay over the earlier's icon, and a tap on Copy quoted.
-	 */
-	.answerActions > * {
-		--answer-action-cut: calc(
-			(var(--semantic-dimension-size-x-large) - var(--answer-icon) - var(--answer-action-gap)) /
-			2
-		);
-	}
-
-	.answerActions > :not(:first-child) {
-		clip-path: inset(-100vh 0 -100vh var(--answer-action-cut));
-	}
-
-	.answerActions > :not(:last-child) {
-		clip-path: inset(-100vh var(--answer-action-cut) -100vh 0);
-	}
-
-	.answerActions > :not(:first-child, :last-child) {
-		clip-path: inset(-100vh var(--answer-action-cut));
 	}
 }
