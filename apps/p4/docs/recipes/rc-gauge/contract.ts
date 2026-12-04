@@ -1,0 +1,25 @@
+// The meter interface (`gauge.meter`: a level from 0 to 100 everyone let in reads, Read for its readers) and the
+// gauge plugin's own kind implementing it: a manual meter people set by hand (its Set tick, its own store).
+import { defineInterface, defineThing, int, method, obj, str } from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+
+/** A meter, whatever measures it: its level, read through Read. */
+export const MeterV1 = defineInterface("gauge.meter", {
+	version: 1,
+	state: { level: int({ min: 0, max: 100 }) },
+	ticks: { read: { label: messages.message("tickRead"), gives: ["level"] } },
+	defaultTicks: { everyone: ["read"], agents: ["read"] },
+});
+
+/** A meter set by hand: the interface's level and Read, plus its own Set. */
+export const ManualMeter = defineThing("gauge.manual", {
+	implements: MeterV1,
+	version: 1,
+	makers: "people",
+	methods: {
+		setLevel: method(obj({ level: int({ min: 0, max: 100 }) })),
+		/** Sets the level to another meter's in the same workspace: refused unless the caller may read that one. */
+		copyFrom: method(obj({ meter: str() })),
+	},
+	ticks: { set: { label: messages.message("tickSet"), for: "people", gives: ["read", "setLevel", "copyFrom"] } },
+});

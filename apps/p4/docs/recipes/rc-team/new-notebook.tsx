@@ -1,0 +1,59 @@
+// "New notebook": a button that opens a sheet (Back closes it first) with the name, made with the workspace's Make.
+import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { mayMake, NotesKind } from "@earendil-works/p4/v1";
+import {
+	SheetFrame,
+	useAction,
+	useMakeIn,
+	useMessages,
+	useSheet,
+	useViewHost,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import { messages } from "./messages.ts";
+
+/** The button and its sheet; nothing while the workspace offers no notebooks to make. */
+export function NewNotebook({ workspace }: { readonly workspace: string }) {
+	const held = useWorkspace(workspace);
+	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
+	if (makes === undefined || !mayMake(makes, NotesKind)) return null;
+	// The sheet's owner is mounted only while the make is offered: losing it unmounts the owner, and its open sheet
+	// leaves its history entry with it.
+	return <NewNotebookSheet workspace={workspace} />;
+}
+
+/** The button and the sheet it opens, which owns the sheet's history entry. */
+function NewNotebookSheet({ workspace }: { readonly workspace: string }) {
+	const sheet = useSheet();
+	const makeIn = useMakeIn();
+	const host = useViewHost();
+	const action = useAction();
+	const [name, setName] = useState("");
+	const { t } = useMessages(messages);
+	const make = () =>
+		action.run(async (ctx) => {
+			const { thing } = await makeIn(workspace, NotesKind, { name, input: {} }, ctx);
+			host.openTarget({ kind: "thing", workspace, thing }); // the page navigates; a host shows it its way
+			sheet.close(); // a navigation's page took the sheet's entry and closed it; else this does
+		});
+	return (
+		<>
+			<Button data-team-new onClick={() => sheet.open("new-notebook")}>
+				{t("newNotebook")}
+			</Button>
+			{sheet.isOpen("new-notebook") && (
+				<SheetFrame title={t("newNotebook")} onClose={() => sheet.close()}>
+					<Stack gap="small">
+						<Input aria-label={t("name")} value={name} onChange={(event) => setName(event.currentTarget.value)} />
+						<Button hierarchy="primary" pending={action.pending} disabled={name.trim() === ""} onClick={make}>
+							{t("make")}
+						</Button>
+						{action.error && <Text role="alert">{action.error}</Text>}
+					</Stack>
+				</SheetFrame>
+			)}
+		</>
+	);
+}
