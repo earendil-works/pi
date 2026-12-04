@@ -247,9 +247,24 @@ migration and a test that opens the old store; nothing is edited in place. How: 
 **Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
 use (a list open, a worker running), in a test.
 
-**Values handed to Chord** (state, admissions, params, arguments, results) are never changed afterwards: make a new
-one, as Chord compares by identity. What Chord calls back
-alone is a property (an arrow function), never a method.
+**State is read-only.** Values handed to Chord (state, admissions, params, arguments, results) and values read from
+it are shared and immutable by contract (nothing enforces it): never change one, never copy one to protect it; make a
+new one, as Chord compares by identity. Change things through methods; the accepted change comes back as state. A page
+may show a guess while a call runs ([page.md](page.md), "A thing that goes away, optimistic UI"). What Chord calls
+back alone is a property (an arrow function), never a method.
+
+**References go away** (ERNDL-1536, planned). A thing can go away between any two steps: deleted, unlinked, access
+withdrawn, released, its host closed. Nothing prevents it, so:
+- **sync reads keep the last state**: `ref.member.value`, `ref.granted`, `withTicks(ref, …)`, `at(key).value` answer
+  what arrived last and never throw (every value is a network hop old anyway; a dead one just stops changing);
+- **calls reject**: the outcome for that one thing, never a failure of the whole render, loop or request;
+- **events stop**, with no end marker;
+- **`ref.state` says why** (`failed { denied }`, `ended`); a link down is `loading`: reads work, calls wait.
+
+Your code decides when to let go of the reference: a page through `useLive` (`undefined` once it isn't live;
+`useRefState` says why), the harness by rerunning its parts without the thing, server code where it holds one. Until
+ERNDL-1536 lands, a sync read of a denied or ended reference throws: read through `withTicks` and keep one thing's
+failure from ending the rest.
 
 **Code:** the root `AGENTS.md`'s Chord v2 style holds for plugins (one concept per file, a header line, doc comments,
 no flag parameters, tagged unions, casts with their why). Also:
@@ -267,8 +282,8 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 ## 9. Footguns
 
-A reference can end between any two steps (unlinked, deleted, access withdrawn): every read and call can fail, so handle
-it per thing ([harness.md](harness.md#footguns) shows the wrong and right code).
+A reference can go away between any two steps: its reads keep the last state, its calls reject (§7, "References go
+away"; [harness.md](harness.md#footguns) shows a part).
 
 ```ts
 // A capped plain list: runs for every holder, hides row 1,001

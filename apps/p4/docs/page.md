@@ -77,6 +77,25 @@ linger 0.
   ([apps.md](apps.md)).
 - A page hold that walks levels (the anchored apps' reach) adds a wave per level: keep chains out of page holds.
 
+## A thing that goes away, optimistic UI
+
+- A held thing can go away (deleted, unlinked, access withdrawn): `useLive(ref)` turns `undefined` and
+  `useRefState(ref)` says why (`ended`, `failed`); show that, and never read a member to find out
+  ([plugins.md](plugins.md) §7, "References go away"). The page's store drops an ended reference at once; a component
+  keeps its object until it unmounts.
+- **Optimistic UI:** state is read-only and changes come back from the server. To show a guess while a call runs,
+  React's `useOptimistic` over the call (in a transition): Chord applies the answering host's commits before the answer
+  arrives, so the real value replaces the guess, never the old one; a failed call drops the guess.
+
+```tsx
+const [shown, guess] = useOptimistic(list.rows, (rows, row: Note) => [...rows, row]);
+const add = (text: string) =>
+	startTransition(async () => {
+		guess({ id: "pending", text, at: Date.now(), author });
+		await action.run((ctx) => write.add({ text }, ctx));
+	});
+```
+
 ## Lists on the page
 
 The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On the page:

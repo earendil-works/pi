@@ -200,25 +200,14 @@ const write = withTicks(held.ref, "write");
 if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
 ```
 
-**Assuming a reference stays live.** A thing can go away (unlinked, deleted, its tick taken back) between any two
-steps: no check and no fresh hold prevents it. Every read and call on a reference can fail; handle it per thing, and
-never let one gone thing take down a whole render or loop.
+**Assuming a reference stays live.** A thing can go away mid-turn ([plugins.md](plugins.md) §7, "References go
+away"): the holding reruns the part without it, and a turn already running reads its last state once. A call on it
+rejects: let "it's gone" reach the agent, never fail the turn.
 
 ```ts
-// wrong: one thing released since the part ran throws here and fails the whole request
-render: () => things.map(({ ref }) => withTicks(ref, "read")?.text.value).join("\n\n"),
-// right: a gone thing costs its own line; a call's rejection is an outcome
-render: () =>
-	things
-		.flatMap(({ ref }) => {
-			try {
-				return [withTicks(ref, "read")?.text.value ?? ""];
-			} catch {
-				return []; // ended since the part ran
-			}
-		})
-		.join("\n\n"),
-await edit.add(args, ctx).catch((error) => reportGone(thing, error)); // or let it reach the agent: "it's gone"
+// right: a thing gone since the part ran renders its last text in this turn; the next turn no longer has it
+render: () => things.map(({ ref }) => withTicks(ref, "read")?.text.value ?? "").join("\n\n"),
+await edit.add(args, ctx).catch((error) => reportGone(thing, error)); // or let the rejection reach the agent
 ```
 
 **Text where a script wants a value.**
