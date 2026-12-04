@@ -1,4 +1,4 @@
-// `SessionAgent` served (target §9, "Reaching the worker"; ERNDL-1250 test 3): the asking rule (a person only about
+// `SessionAccess` served (target §9, "Reaching the worker"; ERNDL-1250 test 3): the asking rule (a person only about
 // themselves, a session's worker only about its own session, the server about anyone); the answer is the caller's on
 // the session's own agent thing with every tick its ticks give, following a grant and a withholding live; a plain
 // workspace, a missing agent thing, an archived session and a private session's outsider answer `null`.
@@ -12,7 +12,7 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
-import { callerKey, SessionAgent } from "@earendil-works/p4/v1/server";
+import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { collected, within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -25,15 +25,15 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** Runs `fn` with `principal` holding `SessionAgent { session, caller }`. */
+/** Runs `fn` with `principal` holding `SessionAccess { session, caller }`. */
 function asking<T>(
 	principal: P4Principal,
 	session: string,
 	caller: string,
-	fn: (answer: Reference<typeof SessionAgent>["answer"], ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (answer: Reference<typeof SessionAccess>["answer"], ctx: Ctx<P4Principal>) => Promise<T>,
 ) {
 	return s.n.host.root(
-		async (ctx) => fn((await ctx.get(SessionAgent, { session, caller }, { readyTimeout: 500 })).answer, ctx),
+		async (ctx) => fn((await ctx.get(SessionAccess, { session, caller }, { readyTimeout: 500 })).answer, ctx),
 		context,
 		{ principal },
 	);

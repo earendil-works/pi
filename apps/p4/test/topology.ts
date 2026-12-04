@@ -1,9 +1,9 @@
 // The test topology: p4's server and its session workers as hosts in one process, linked in memory, each with its
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
-// runner it contributes is asked by the start pass alone. `SessionAgent` comes from the agents probe (the answers a test
-// sets) or from the things and sessions plugins (a real session's agent thing). `reload` renews a plugin's facet object
-// on the server or a worker (its objects restart, as after an edit); `count` reads the server's metrics.
+// runner it contributes is asked by the start pass alone. `SessionAccess` comes from the agents probe (the answers a
+// test sets) or from the things and sessions plugins (a real session's agent thing). `reload` renews a plugin's facet
+// object on the server or a worker (its objects restart, as after an edit); `count` reads the server's metrics.
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -57,12 +57,12 @@ const SERVER_PLUGINS: readonly Plugin[] = [
 ];
 
 /**
- * Who serves `SessionAgent` on the server: the agents probe, from the answers a test sets (`letIn`, `shut`), or the
+ * Who serves `SessionAccess` on the server: the agents probe, from the answers a test sets (`letIn`, `shut`), or the
  * things and sessions plugins, from a real session's agent thing.
  */
 export type Agents = "probe" | "sessions";
 
-/** The server's plugins serving `SessionAgent` (see `Agents`). */
+/** The server's plugins serving `SessionAccess` (see `Agents`). */
 const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
 	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
 	sessions: [
@@ -105,7 +105,7 @@ export type Topology = {
 
 /**
  * Starts a topology: the server loaded, with its route to session workers; `idleMs` is each worker's idle time, `agents`
- * who serves `SessionAgent`.
+ * who serves `SessionAccess`.
  */
 export async function topology(context: Context, idleMs = 60_000, agents: Agents = "probe"): Promise<Topology> {
 	// The topology's own root: the data and work roots inside, so its close removes only what it made.

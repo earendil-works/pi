@@ -1,7 +1,7 @@
 # 11 · Sessions: a workspace with agents in it
 
 This chapter teaches sessions as built: the agent thing as [ERNDL-1250 p4: The agent thing and
-SessionAgent](https://linear.app/earendil/issue/ERNDL-1250) built it in the sessions plugin, made as a fixed thing in
+SessionAccess](https://linear.app/earendil/issue/ERNDL-1250) built it in the sessions plugin, made as a fixed thing in
 the session's own make commit (target §8, "Things a workspace is made with", §9). Archiving subagents comes with
 ERNDL-1266 (planned).
 
@@ -154,7 +154,7 @@ flowchart TB
   end
   HD -- "setModel / moveLocation" --> A
   TC -- "send, stop, read" --> CV
-  CV == "ticks on A (SessionAgent)" ==> A
+  CV == "ticks on A (SessionAccess)" ==> A
   S -- "fixed thing" --> A
   A -- "writes" --> CFG
   CFG -. "settings to follow" .-> CV
@@ -523,8 +523,8 @@ function LocationChip({ session, value, onMove }: { session: string; value: Loca
 - **Below the header, `Transcript { session, conversation }` and `SessionComposer { session, conversation, ref? }`**
   draw a conversation with its tool cards and, below it, the composer (inside the session view, chapter 12). Both
   hold the conversation's `TranscriptFeed` on the worker, which admits the viewer by their Read, Send and Stop on A
-  (`admitByAgent`): Kim gets the transcript and no composer (`SessionComposer` renders nothing without Send); Leo gets
-  the composer but no Stop button. The transcript writes no read mark: it reports the newest answer shown
+  (`admitBySessionAccess`): Kim gets the transcript and no composer (`SessionComposer` renders nothing without Send);
+  Leo gets the composer but no Stop button. The transcript writes no read mark: it reports the newest answer shown
   (`onShown`), and whoever hosts it writes the mark.
 - **No archive button here:** archiving a session is its parent's Archive, like any workspace's (the Settings view,
   Super Admin: chapter 13). The worker's work freezes with it (Durable closed, the worker stopped) and resumes where it

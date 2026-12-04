@@ -1,6 +1,6 @@
 // The providers plugin's tests' server: the things plugin's test host (`world`) with Providers and Secrets, the
 // base runtime (the host for holds that outlive a call, and the vault's data directory), and a
-// test plugin that serves `SessionAgent` from the answers a test sets (ERNDL-1250 serves it in a Pi) and adds test
+// test plugin that serves `SessionAccess` from the answers a test sets (ERNDL-1250 serves it in a Pi) and adds test
 // providers (`ModelProviderTypes`) with their flows; with what the cases set up there: people, workspaces with a
 // session's agent put in, sign-ins run to their attempt, model providers made by a person.
 
@@ -32,7 +32,7 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { OneThing, ServerRuntime, SessionAgent } from "@earendil-works/p4/v1/server";
+import { OneThing, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
 import { within } from "../../../test/until.ts";
 import { FileVaultKind } from "../../secrets/contract.ts";
 import secretsFacet from "../../secrets/server.ts";
@@ -50,7 +50,7 @@ export type Person = Extract<P4Principal, { kind: "person" }>;
 /** Who sets things up in the tests. */
 const BY = { kind: "plugin", plugin: "test" } as const;
 
-/** The test's `SessionAgent` answers: who is let in on a session's agent thing, with which ticks. */
+/** The test's `SessionAccess` answers: who is let in on a session's agent thing, with which ticks. */
 const TestAgents = local("providers-test.agents", {
 	version: 1,
 	params: {},
@@ -78,7 +78,7 @@ export type ProvidersServer = {
 	 * put in (a session's workspace has the session's id); its id.
 	 */
 	workspace(name: string, parent?: string): Promise<string>;
-	/** Lets `principal` in on session `session`'s agent thing (`SessionAgent` answers it), or takes them out. */
+	/** Lets `principal` in on session `session`'s agent thing (`SessionAccess` answers it), or takes them out. */
 	agent(session: string, principal: P4Principal, letIn: boolean): Promise<void>;
 	/** Runs `fn` as `principal` with their `CredentialSignIn`. */
 	signInAs<T>(
@@ -233,7 +233,7 @@ const Answers = defineTable("providers-test.answers", {
 	key: ["session", "caller"],
 });
 
-/** The test plugin: `SessionAgent` from the answers a test set, and the test providers with their flows. */
+/** The test plugin: `SessionAccess` from the answers a test set, and the test providers with their flows. */
 function testFacet(providers: readonly TestProvider[]) {
 	return defineFacet((host, self) => {
 		host.serve(TestAgents, (_params, object) => {
@@ -260,7 +260,7 @@ function testFacet(providers: readonly TestProvider[]) {
 					}, ctx),
 			};
 		});
-		host.serve(SessionAgent, ({ session, caller }, _principal, object) => {
+		host.serve(SessionAccess, ({ session, caller }, _principal, object) => {
 			const rows = object.liveQuery(object.get(TestAgents, {}).answers.one, { session, caller }, { first: 1 });
 			return {
 				answer: object.derive([rows], ([{ rows: found }]) =>

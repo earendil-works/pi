@@ -88,7 +88,7 @@ export default defineFacet((_host, self) => {
   its `beforeTool` hooks run again from the top. Keyed by the arguments, a yes never applies to another command.
 - **The plugin delivers the answer:** whatever shows Leo the question hands his answer to the parked task with
   Durable's `harness.signal()`; who may answer is the plugin's rule (here: holders of Send on the session's agent
-  thing, through `SessionAgent`).
+  thing, through `SessionAccess`).
 - **The tool card** shows the call as parked while its slot sleeps; the session's run state has no "waiting for
   approval" (nothing in the base tells a person's yes apart from any other sleep).
 - **Code mode:** a direct call parked by a hook sleeps durably. A script waiting on a parked nested call keeps its own

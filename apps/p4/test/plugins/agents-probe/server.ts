@@ -1,14 +1,15 @@
-// The agents probe on the server: `SessionAgent` served from the answers a test set (the probe's `ProbeAgents`, through
+// The agents probe on the server: `SessionAccess` served from the answers a test set (the probe's `ProbeAgents`,
+// through
 // `letIn` and `shut` of `test/support.ts`), so the route to session workers admits whom a test names, for any session
 // id, without the things and sessions plugins. A test loads it in the sessions plugin's place (`leaveOut:
-// ["sessions"]`: one plugin serves `SessionAgent`).
+// ["sessions"]`: one plugin serves `SessionAccess`).
 
 import { defineFacet, forbidden } from "@earendil-works/p4/v1";
-import { SessionAgent } from "@earendil-works/p4/v1/server";
+import { SessionAccess } from "@earendil-works/p4/v1/server";
 import { ProbeAgents } from "../probe/contract.ts";
 
 export default defineFacet((host) => {
-	host.serve(SessionAgent, ({ session, caller }, principal, self) => {
+	host.serve(SessionAccess, ({ session, caller }, principal, self) => {
 		// Asked by the route's admission (the server), as the sessions plugin's answer is.
 		if (principal.kind !== "server") throw forbidden("agents probe: the server asks");
 		const rows = self.liveQuery(self.get(ProbeAgents, {}).answers.one, { session, caller }, { first: 1 });

@@ -2,8 +2,9 @@
 // session as the people let in on the session's agent thing see it. Read gives Durable's conversation view (a window
 // over the entries, the running answer, the queue), earlier pages and an image's bytes; Send gives `submit` (every
 // message: a turn, a steering message, a queued one); Stop gives `abort`. Its ticks are named like the agent thing's,
-// so `admitByAgent` grants each one the caller's answer on A carries (Send and Stop include Read). Images travel as
-// references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. `/v1` re-exports it.
+// so `admitBySessionAccess` grants each one the caller's answer on A carries (Send and Stop include Read). Images
+// travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. `/v1`
+// re-exports it.
 
 import {
 	arr,

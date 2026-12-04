@@ -91,7 +91,7 @@ apply path: with its `restartNeeded`, `comparison` and `record`), `restart(ctx)`
 and `close(ctx)`; workers idle 300 ms by default (`idleMs`). The test sign-ins sit beside the built-in sign-in plugin,
 whose link check judges a link by the token it carries and leaves a test token (another shape) alone. The tests' own
 `test/support.ts` adds the probe (`PROBE`: a plugin under test that drives a session's worker, serves the route's
-`SessionAgent` as a test sets it with `letIn` and `shut`, has the commands `probe.start`, `probe.image` (the last
+`SessionAccess` as a test sets it with `letIn` and `shut`, has the commands `probe.start`, `probe.image` (the last
 started worker fits an image and collects after it), `probe.script` (it runs a code-mode script in a thread of its
 `WorkerRuntime.codemode`) and `probe.commit` for a launched server, and whose route `GET
 /_probe/principal` answers who a request signed in as), the person `ANN`, `constantPlugin(name, value)` (a single-file
@@ -102,7 +102,7 @@ worker plugin serving one value), `alive`, and for launched processes `launch` (
 import { testServer } from "@earendil-works/p4/v1/testing";
 const t = await testServer({ plugins: [PROBE, fileURLToPath(new URL("../", import.meta.url))] }, context);
 try {
-	await letIn(t.host, "s1", ANN, context);                              // `test/support.ts`: the probe's SessionAgent
+	await letIn(t.host, "s1", ANN, context);                              // `test/support.ts`: the probe's SessionAccess
 	const client = await t.client(ANN, context);
 	const held = await client.get(MyWorkerContract, { session: "s1" }, context);   // the session's worker starts
 } finally {

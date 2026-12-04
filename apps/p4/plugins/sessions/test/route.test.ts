@@ -1,4 +1,4 @@
-// The route to a session's worker on the sessions plugin's real `SessionAgent` (target §9, "Reaching the worker";
+// The route to a session's worker on the sessions plugin's real `SessionAccess` (target §9, "Reaching the worker";
 // ERNDL-1250 tests 4 and 12), at the topology tier (`test/topology.ts` with the things and sessions plugins: the server
 // and its workers as hosts in one process): a visitor present in the session without a tick on its agent thing can't
 // wake its worker; a person given Send alone reaches it; a session's worker never reaches another session's worker;
@@ -91,7 +91,7 @@ async function refused(promise: Promise<unknown>, code: string): Promise<void> {
 	await assert.rejects(promise, (error: unknown) => isChordError(error) && error.code === code);
 }
 
-describe("the route on the sessions plugin's SessionAgent", () => {
+describe("the route on the sessions plugin's SessionAccess", () => {
 	it("starts no worker for a visitor without a tick on the agent thing; Send alone reaches it", async () => {
 		const { session, agent } = await privateSession();
 		const bob = await person("Bob", session);

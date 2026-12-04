@@ -159,7 +159,7 @@ the harness, the coding tools and a subagent tool: never compare the two.
   `bench/providers.ts` records a worker's heap with one provider's request code against all of them, and what the
   model lists cost per session.
 - **Many workers at once** (the start pass, [ERNDL-1250 p4: The agent thing and
-  SessionAgent](https://linear.app/earendil/issue/ERNDL-1250)): whenever the runner changes (a restart, a reload of the
+  SessionAccess](https://linear.app/earendil/issue/ERNDL-1250)): whenever the runner changes (a restart, a reload of the
   runner plugin), the start pass starts the worker of every working or sleeping session, at most four at once, so a Pi
   with many sessions doesn't fork them in one moment; a sleeping session keeps its worker up until its sleep is due, and
   nothing caps live workers. On Android that meets the 32-child-process limit unless it is lifted (`testing.md`,

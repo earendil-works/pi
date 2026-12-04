@@ -1,7 +1,7 @@
-// `admitByAgent` (`src/api/v1/admit-by-agent.ts`): a worker object admitted from its caller's answer on the session's
-// agent thing (a stand-in server serves `SessionAgent` as the test sets it): a person granted exactly the answer's ticks
-// the object declares, denied on `null`, following the answer live; the session's own worker and the server granted
-// every declared tick; another session's worker denied.
+// `admitBySessionAccess` (`src/api/v1/admit-by-session-access.ts`): a worker object admitted from its caller's answer
+// on the session's agent thing (a stand-in server serves `SessionAccess` as the test sets it): a person granted exactly
+// the answer's ticks the object declares, denied on `null`, following the answer live; the session's own worker and the
+// server granted every declared tick; another session's worker denied.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -23,8 +23,8 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { SessionAgent } from "@earendil-works/p4/v1/server";
-import { admitByAgent, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { SessionAccess } from "@earendil-works/p4/v1/server";
+import { admitBySessionAccess, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { callerKey } from "../src/app.ts";
 import { within } from "./until.ts";
 
@@ -46,11 +46,11 @@ afterEach(async () => {
 	for (const host of hosts.splice(0).reverse()) await host.close(context);
 });
 
-/** Ann's answer on the agent thing, as the stand-in server's `SessionAgent` gives it (anyone else gets none). */
+/** Ann's answer on the agent thing, as the stand-in server's `SessionAccess` gives it (anyone else gets none). */
 type Answer = { agent: string; ticks: string[] } | null;
 const Answers = defineRegistry<Answer, Answer>("test.answers", { version: 1 });
 
-/** A stand-in server serving `SessionAgent` with Ann's answer as `answer` sets it, and worker `s1` linked to it. */
+/** A stand-in server serving `SessionAccess` with Ann's answer as `answer` sets it, and worker `s1` linked to it. */
 async function setUp() {
 	let answer: Writable<Answer> | undefined;
 	const server = createHost<P4Principal>({
@@ -69,7 +69,7 @@ async function setUp() {
 						answer = self.writable<Answer>(null);
 						self.contribute(Answers, answer);
 					});
-					host.serve(SessionAgent, ({ caller }, _principal, self) => ({
+					host.serve(SessionAccess, ({ caller }, _principal, self) => ({
 						answer: self.derive([self.registry(Answers)], ([given]) =>
 							caller === callerKey(ANN) ? given : null,
 						),
@@ -103,7 +103,7 @@ async function setUp() {
 						Chat,
 						() => ({ doLook: async () => null, doSend: async () => null, doStop: async () => null }),
 						{
-							admit: admitByAgent(Chat),
+							admit: admitBySessionAccess(Chat),
 						},
 					),
 				),
@@ -115,7 +115,7 @@ async function setUp() {
 	return { worker, answer: answer! };
 }
 
-describe("admitByAgent", () => {
+describe("admitBySessionAccess", () => {
 	it("grants a person exactly the answer's declared ticks, denies on null, and follows the answer live", async () => {
 		const { worker, answer } = await setUp();
 		await worker.root(

@@ -1,6 +1,6 @@
 // Which model providers reach agents (`session-models.ts`): `SessionModels { session }` lists the
 // model providers the session's agent may Use, nearest last, complete only once each listed one's rows are in; it
-// follows a withhold live; everyone the session's agent thing lets in (`SessionAgent`) reads the list, the session's
+// follows a withhold live; everyone the session's agent thing lets in (`SessionAccess`) reads the list, the session's
 // own worker and the server also get one model's definition (refused for a provider not listed or a model it doesn't
 // offer) and the merged rows filtered by a search; `NewSessionModels { workspace }` lists what a new session's agents
 // there would get, for anyone present there; `ModelProviderModels` names the provider, never the thing.

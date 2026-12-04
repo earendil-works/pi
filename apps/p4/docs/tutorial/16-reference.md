@@ -139,7 +139,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `machineTick`, `machineAvailable`, `checkMachine` (with the type `MachineAnswer`) | the machine rule: Use of a person, Work of an agent, the server always; a refusal saying why | [9](09-interfaces-machines.md), [11](11-sessions.md) |
 | `Preferences` | the preference registry | [14](14-approvals-and-more.md) |
 | `callerOf`, `callerOfPrincipal`\*, `thingsSourceOf`\* (ERNDL-1427, planned), `rootsOf`\*, `givesTo`\*, `abortWhenLost`\* | a source's caller; server lists; ticks on a named thing; streams that end with a tick | [4](04-making-things.md), [9](09-interfaces-machines.md) |
-| `SessionAgent`\*, `callerKey`\* | the base's contract the route to a session's worker holds (declared by the base, served by the sessions plugin: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)), and a principal's key in it | [11](11-sessions.md) |
+| `SessionAccess`\*, `callerKey`\* | the base's contract the route to a session's worker holds (declared by the base, served by the sessions plugin: [ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)), and a principal's key in it | [11](11-sessions.md) |
 
 ## Page (`/v1/web`)
 
@@ -182,7 +182,7 @@ commands, ...), what each re-exports from Chord, Durable and pi-ai, and `/v1/tes
 | `MachineEnvs` (with `MachineEnvironment`) | each machine kind's execution environment on the worker, keyed by kind, read by the machine part | [9](09-interfaces-machines.md) |
 | `NodeExecutionEnv`, `ExecutionEnv`, `ConversationId`, `lazyStream` | Durable's local execution environment and its type, the conversation id; a stream that starts after an async step (`/v1/worker`) | [9](09-interfaces-machines.md), [10](10-logins-and-secrets.md), [11](11-sessions.md) |
 | an event member's `on(listener, ctx)` | listens to a kind's events on the worker until `ctx` is aborted | [13b](13b-polls.md) |
-| `admitByAgent` | a worker object's admission from `SessionAgent`'s answer ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)) | [11](11-sessions.md) |
+| `admitBySessionAccess` | a worker object's admission from `SessionAccess`'s answer ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)) | [11](11-sessions.md) |
 
 ## The `Workspace` contract and the agent tools
 
@@ -326,7 +326,7 @@ classDef later fill:#ffffff,stroke:#9aa3ad,stroke-dasharray:4 3,color:#69707a;
 0. **Chord:** `listOf` and `whileFollowed`; a base change answered as "restart needed", naming the files; ticks in
    remote contracts (`evolve` tick edits, `tickMapping`, `ticksOf`); shared entries removed (third-party kinds pinned).
 1. **The things layer:** interfaces and workspace kinds; the agent thing on the server owning the session's data, and
-   `SessionAgent`; workspace views and the View menu; presence and the tick rules (Who may, the Share modal, management
+   `SessionAccess`; workspace views and the View menu; presence and the tick rules (Who may, the Share modal, management
    ticks for named agents only, the two warnings); the management listing; private making, `requires`, the things a
    workspace is made with (fixed or starter) in its own commit and a workspace kind's `made`; the lists, paged through
    the index; code mode in the harness and the agent tools `people_manage` and `ticks_set`; every built-in kind promised
