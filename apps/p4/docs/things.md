@@ -45,7 +45,26 @@ its code can't read the stored input, and retries with backoff (`madePending` sh
 commit. The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at
 or below it is denied, and only its parent's archived fold lists it. A restore brings back exactly what that archive
 took. A removal cuts the top line in one commit (the subtree gives nothing from then on), then `things.remove` clears
-it one workspace per background commit.
+it one workspace per background commit, found by parent, deepest first.
+
+**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Link there). The
+write reads both lines at its turn (`tree.ts:273-282`), then its check decides at the commit: Link at the parent and
+at `to` for a wire caller (`checks.ts:234-246`), then the structure (`tree.ts:798-824`: live and right below, `to` live
+and neither it nor below it, holding workspaces, the kind's `madeIn`). The one commit removes the uses of groups whose
+managing workspace it leaves (`tree.ts:330-371`, found by the groups, never the subtree), sets the line's parent, and
+rewrites the path text of the line and of every line below it, archived ones included, with one statement
+(`tree.ts:302-320`, `store.ts:516-530`). No other row stores a path, and a removal sweeps by parent, so a move above a
+removal under way changes nothing for it. Races are decided at the commit: an archive or removal committed first
+leaves no live line and the move is refused as for none; one committed after sees the new path. The World follows the
+parent change: memos and watchers at and below it are asked again; open views at or below it are built again, those
+above its old or new place take only the moved row (`world-views.ts:722-754`).
+
+**The pre-move report** (`store.ts:531-555`) runs the move's own check first, so it reveals nothing the move
+wouldn't. It reads three World answers (`move-report.ts`: what the workspace's agents stop getting from above, who
+stops being present; named where the caller may see them, else counted), takes one snapshot of the subtree at its turn
+(`subtreeOf`, `thing-references.ts:54-71`) in which each plugin's `ThingReferences` contribution counts its stored
+choices naming a lost thing, and flags archived lines below with one index seek (`tree.ts:289-294`,
+`archivedLeftOut`). A failed contribution fails the report.
 
 **The World** (`world.ts`, one per store attempt, owned by the store object):
 
@@ -85,6 +104,8 @@ denied.
 | `useViewHost().openTarget` | `view-host.ts` |
 | Which view opens; which app draws; Home's default | `view-order.ts`, `use-view-order.ts`, `views.ts`; `app-order.ts`, `apps.ts`, `default-app.ts` |
 | Hosted views, route pieces, page-lifetime holds | `hosted-view.tsx`, `hosted-route.ts`, `page-holds.ts` |
+| Moving: `MoveDialog` (a destination level by level, by the rule the drag shares, `move-read.ts:63-77`), `useMoveDrop` (moves at once when the report takes nothing and no `moveOption` is on, with `MovedNotice` and Undo; else the dialog), `useWorkspaceDrag` (pointer drag props for rows) | `move-dialog.tsx`, `move-drop.ts`, `move-options.ts`, `moved-notice.tsx`, `move-drag.ts` |
+| An open page following its moved target: the paths the page showed each target at; an address naming one whose rows now differ is replaced with the new path (`?app=` kept only while it still draws there); a reload of the old path is Not available | `shown-targets.ts`, `page-view.ts:350-364` |
 
 ## Where to look
 
@@ -101,6 +122,8 @@ denied.
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
 | A tick a kind renamed, an old tick row | `entries.ts` (`tickMapping`, rows of unknown versions fail closed), `kind-forms.ts` |
 | An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |
+| A move refused, or its report | `tree.ts` (`moving`, `moveWorkspaceRefusal`), `checks.ts` `moveWorkspaceCheck`, `store.ts` `moveReport`; `test/move-workspace.test.ts` |
+| A Selection or an open page after a move | `world-views.ts` `#moved`; `shown-targets.ts`, `page-view.ts`; `test/page-follow.test.ts` |
 
 The layer's own test hosts: `test/world.ts` (the plugin on a SQLite file with counted work, `reload`, `rows`),
 `test/world-probe.ts` (the World alone), `test/reference.ts` (the dumb model the differential test compares with);
@@ -249,8 +272,6 @@ To understand how the layer works (read, don't copy into plugins):
 Not built, things-layer parts only (the other planned items are their area docs'):
 - §22 step 3: calls counted per thing, `deleted` run again after them ([ERNDL-1251 Deleting a thing: option R in the
   things layer](https://linear.app/earendil/issue/ERNDL-1251)).
-- §8 "Moving a workspace": `moveWorkspace`, `moveReport` ([ERNDL-1343 Moving
-  workspaces](https://linear.app/earendil/issue/ERNDL-1343)).
 - §7, §14: interface and kind lists for server code ([ERNDL-1427
   thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427)).
 
