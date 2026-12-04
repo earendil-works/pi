@@ -5,7 +5,8 @@
 // objects down to a control's box, lengths in code points; the app's messages are the spec's, field by field; the first
 // values are kept for the `hello` and carry no number, each change and each `hello` take the next one; messages waiting
 // to go out keep no released page alive, and go nowhere once the app signed in anew, a pointer waiting behind another
-// too.
+// too; a script's outcome counts only while no later `hello` went out; shown anyway, the app sends nothing, and a
+// `hello` on its way as it falls silent is delivered at once.
 import Foundation
 import Testing
 import WebKit
@@ -246,6 +247,122 @@ import WebKit
 			try await page.callJavaScript("return seen.some((m) => m.kind === 'pointer' && m.ask === \(fresh))") as? Bool == true
 		}
 		#expect(try await page.callJavaScript("return seen.filter((m) => m.kind === 'pointer').map((m) => m.ask)") as? [Int] == [fresh])
+	}
+
+	@Test @MainActor func aScriptsOutcomeCountsOnlyWhileNoLaterHelloWentOutAndShownAnywayNothingGoes() async throws {
+		// ERNDL-1185, D1 (Astra, review round 37): a pointer between a failed hello and its fresh one ended the retry.
+		let pi = try TestPi()
+		defer { pi.close() }
+		_ = NSApplication.shared
+		var configuration = WebPage.Configuration()
+		configuration.websiteDataStore = .nonPersistent()
+		let bridge = HostBridge(configuration: &configuration)
+		let page = WebPage(configuration: configuration)
+		bridge.page = page
+		bridge.origin = pi.origin
+		for try await _ in page.load(pi.origin) {}
+		var outcomes: [ScriptOutcome] = []
+		bridge.onScript = { outcomes.append($0) }
+		bridge.update(SafeAreas())
+		// Two hellos that run: only the latest is delivered (Astra, review round 38).
+		_ = bridge.hello()
+		_ = bridge.hello()
+		try await until("a hello ran") { !outcomes.isEmpty }
+		try await Task.sleep(for: .milliseconds(200))
+		#expect(outcomes == [.delivered])
+		// The page breaks what the app's script uses: a pointer, then a hello, both fail; the pointer's is the
+		// hello's to carry.
+		_ = try await page.callJavaScript("window.parse = JSON.parse; JSON.parse = () => { throw new Error('broken') }")
+		_ = bridge.pointer(CGPoint(x: 10, y: 8))
+		_ = bridge.hello()
+		try await until("the hello failed") { outcomes.count == 2 }
+		_ = bridge.hello()
+		try await until("the next hello failed") { outcomes.count == 3 }
+		#expect(outcomes == [.delivered, .failed, .failed])
+		// Silent (shown anyway): nothing goes out, also what was queued before, and no hello is said; speaking again,
+		// only what is sent then (Astra, review rounds 38 and 39).
+		_ = try await page.callJavaScript(
+			"JSON.parse = window.parse; window.seen = []; addEventListener('pi-host', (e) => { seen.push(e.detail.kind); window.helloTop = e.detail.values?.insets?.top })")
+		_ = bridge.hello()
+		// Two pointers: the second waits behind the first (Astra, review round 40).
+		_ = bridge.pointer(CGPoint(x: 20, y: 8))
+		_ = bridge.pointer(CGPoint(x: 25, y: 8))
+		var changed = SafeAreas()
+		changed.insets.top += 1
+		bridge.update(changed)
+		bridge.speaks = false
+		#expect(bridge.hello() == nil)
+		_ = bridge.pointer(CGPoint(x: 30, y: 8))
+		// Values changed while silent come with the hello after it, not on their own (Astra, review round 41).
+		changed.insets.top += 1
+		bridge.update(changed)
+		bridge.speaks = true
+		let resumed = try #require(bridge.hello())
+		try await until("the hello after the silence came") {
+			try await page.callJavaScript("return seen.includes('hello')") as? Bool == true
+		}
+		try await Task.sleep(for: .milliseconds(200))
+		#expect(try await page.callJavaScript("return seen") as? [String] == ["hello"], "only hello \(resumed)")
+		#expect(try await page.callJavaScript("return window.helloTop") as? Double == 2, "the values changed while silent")
+		// The hello on its way as the app fell silent, delivered then; the resumed one, delivered as it ran.
+		#expect(outcomes == [.delivered, .failed, .failed, .delivered, .delivered], "\(outcomes)")
+	}
+
+	@Test @MainActor func aHelloOnItsWayAsTheAppFallsSilentIsDeliveredAtOnceItsOutcomeDropped() async throws {
+		// Astra, review round 43: Show anyway between a retry's hello and its outcome left the retry asking.
+		let pi = try TestPi()
+		defer { pi.close() }
+		_ = NSApplication.shared
+		var configuration = WebPage.Configuration()
+		configuration.websiteDataStore = .nonPersistent()
+		let bridge = HostBridge(configuration: &configuration)
+		let page = WebPage(configuration: configuration)
+		bridge.page = page
+		bridge.origin = pi.origin
+		for try await _ in page.load(pi.origin) {}
+		var outcomes: [ScriptOutcome] = []
+		bridge.onScript = { outcomes.append($0) }
+		bridge.update(SafeAreas())
+		// It would fail: the page broke what the app's script uses.
+		_ = try await page.callJavaScript("window.parse = JSON.parse; JSON.parse = () => { throw new Error('broken') }")
+		_ = try #require(bridge.hello())
+		bridge.speaks = false
+		#expect(outcomes == [.delivered])
+		try await Task.sleep(for: .milliseconds(300))
+		#expect(outcomes == [.delivered], "its own outcome dropped")
+		// One whose script runs as the app falls silent: its failure after that is dropped too (Astra, review rounds 44
+		// and 45). The script waits in the page on a request the Pi holds, recorded as it arrives.
+		bridge.speaks = true
+		pi.hold(true)
+		defer { pi.hold(false) }
+		_ = try await page.callJavaScript("""
+			JSON.parse = () => {
+				const held = new XMLHttpRequest();
+				held.open("GET", "/held-in-script", false);
+				held.send();
+				throw new Error("broken");
+			};
+			""")
+		_ = try #require(bridge.hello())
+		try await until("the hello's script runs") { pi.pages.contains("/held-in-script") }
+		bridge.speaks = false
+		#expect(outcomes == [.delivered, .delivered])
+		pi.hold(false)
+		// Drained with a message that is no `hello` (a new one would drop the old outcome by itself).
+		_ = try await page.callJavaScript(
+			"JSON.parse = window.parse; window.kinds = []; addEventListener('pi-host', (e) => kinds.push(e.detail.kind))")
+		bridge.speaks = true
+		var changed = SafeAreas()
+		changed.insets.top = 7
+		bridge.update(changed)
+		try await until("the values came") {
+			try await page.callJavaScript("return kinds.includes('values')") as? Bool == true
+		}
+		#expect(outcomes == [.delivered, .delivered], "its failure dropped")
+		// Falling silent with none on its way reports nothing.
+		bridge.speaks = true
+		bridge.speaks = false
+		#expect(outcomes == [.delivered, .delivered])
 	}
 
 	@Test @MainActor func aMessageWaitingAsTheAppSignsInAnewGoesNowhere() async throws {

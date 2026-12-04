@@ -1,8 +1,9 @@
 // The command channel's client (CommandChannel.swift) against a socket the test holds, answering as p4's server does
-// (`apps/p4/src/local-socket.ts`): a running Pi gives its page's origin and its owner link; no data directory, no
-// socket and a socket nobody listens on are no Pi; a data directory others can reach is not the owner's; a starting Pi,
-// a holder that never answers and answers p4 does not give are each told apart; an owner link that is not the Pi's own
-// is refused; an answer split over several writes is read whole.
+// (`apps/p4/src/local-socket.ts`): a running Pi gives its page's origin, and an owner link on it, each to its own
+// question; a sign-in given up asks for no link; no data directory, no socket and a socket nobody listens on are no Pi;
+// a data directory others can reach is not the owner's; a starting Pi, a holder that never answers, and answers p4 does
+// not give or refusals are each told apart; an owner link that is not the Pi's own is refused; an answer split over
+// several writes is read whole.
 import Darwin
 import Foundation
 import Testing
@@ -11,46 +12,63 @@ import Testing
 /// A running Pi's status, on port 8789.
 private let running = #"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1}"#
 
+/// The origin of the running Pi.
+private let pi = URL(string: "http://127.0.0.1:8789")!
+
 /// A starting Pi's status, also its answer to a command while its plugins load.
 private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 
 @Suite struct CommandChannelTests {
-	@Test func aRunningPiGivesItsOriginAndOwnerLink() async throws {
-		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p3/owner#token"}"#)
+	@Test func aRunningPiGivesItsOriginAndOnItsOwnQuestionAnOwnerLink() async throws {
+		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
 		defer { held.close() }
-		let connection = try await CommandChannel(dataDirectory: held.directory).connect()
-		#expect(connection.origin == URL(string: "http://127.0.0.1:8789"))
-		#expect(connection.ownerLink == URL(string: "http://127.0.0.1:8789/_p3/owner#token"))
+		let channel = CommandChannel(dataDirectory: held.directory)
+		let origin = try await channel.origin()
+		#expect(origin == URL(string: "http://127.0.0.1:8789"))
+		#expect(held.requests == [#"{"kind":"status"}"#], "no link asked for: asking uses up the one before")
+		#expect(try await channel.ownerLink(for: origin) == URL(string: "http://127.0.0.1:8789/_p4/sign-in/owner/#token"))
 		#expect(held.requests == [#"{"kind":"status"}"#, #"{"kind":"command","name":"owner-link"}"#])
+	}
+
+	@Test func aSignInGivenUpAsksForNoLink() async throws {
+		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
+		defer { held.close() }
+		let asked = Task {
+			withUnsafeCurrentTask { $0?.cancel() }
+			return try await CommandChannel(dataDirectory: held.directory).ownerLink(for: URL(string: "http://127.0.0.1:8789")!)
+		}
+		await #expect(throws: CancellationError.self) { try await asked.value }
+		#expect(held.requests.isEmpty)
 	}
 
 	@Test func noDirectoryNoSocketAndNobodyListeningAreNoPi() async throws {
 		let missing = URL(filePath: "/tmp/pikit-missing-\(getpid())")
-		await #expect(throws: CommandChannelError.noPi) { try await CommandChannel(dataDirectory: missing).connect() }
+		await #expect(throws: CommandChannelError.noPi) { try await CommandChannel(dataDirectory: missing).origin() }
 		let empty = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: empty) }
-		await #expect(throws: CommandChannelError.noPi) { try await CommandChannel(dataDirectory: empty).connect() }
+		await #expect(throws: CommandChannelError.noPi) { try await CommandChannel(dataDirectory: empty).origin() }
 		// A socket file a killed server left: nobody listens on it.
 		let held = try HeldSocket(status: running, command: running)
 		defer { held.close() }
 		held.stopListening()
-		await #expect(throws: CommandChannelError.noPi) { try await CommandChannel(dataDirectory: held.directory).connect() }
+		await #expect(throws: CommandChannelError.noPi) { try await CommandChannel(dataDirectory: held.directory).origin() }
 	}
 
 	@Test func aDataDirectoryOthersCanReachIsNotTheOwners() async throws {
 		let held = try HeldSocket(status: running, command: running)
 		defer { held.close() }
 		chmod(held.directory.path(percentEncoded: false), 0o755)
-		await #expect(throws: CommandChannelError.notOwners) { try await CommandChannel(dataDirectory: held.directory).connect() }
+		await #expect(throws: CommandChannelError.notOwners) { try await CommandChannel(dataDirectory: held.directory).origin() }
 		#expect(held.requests.isEmpty, "nothing is asked of a socket that may not be the owner's")
 	}
 
 	/// Starting is the status's answer, or the owner link's while the plugins load (p4 answers it with the status).
-	@Test(arguments: [(starting, running), (running, starting)])
-	func aStartingPiIsToldApart(_ status: String, _ command: String) async throws {
-		let held = try HeldSocket(status: status, command: command)
+	@Test func aStartingPiIsToldApart() async throws {
+		let held = try HeldSocket(status: starting, command: starting)
 		defer { held.close() }
-		await #expect(throws: CommandChannelError.starting) { try await CommandChannel(dataDirectory: held.directory).connect() }
+		let channel = CommandChannel(dataDirectory: held.directory)
+		await #expect(throws: CommandChannelError.starting) { try await channel.origin() }
+		await #expect(throws: CommandChannelError.starting) { try await channel.ownerLink(for: pi) }
 	}
 
 	@Test func aHolderThatNeverAnswersIsSilent() throws {
@@ -63,32 +81,37 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 
 	@Test func anOwnerLinkThatIsNotThePisIsRefused() async throws {
 		let links = [
-			"http://127.0.0.1:9999/_p3/owner#t", "http://example.com:8789/_p3/owner#t", "https://127.0.0.1:8789/_p3/owner#t",
-			"http://127.0.0.1:8789/elsewhere#t", "http://127.0.0.1:8789/_p3/owner",
+			"http://127.0.0.1:9999/_p4/sign-in/owner/#t", "http://example.com:8789/_p4/sign-in/owner/#t",
+			"https://127.0.0.1:8789/_p4/sign-in/owner/#t", "http://127.0.0.1:8789/elsewhere#t",
+			"http://127.0.0.1:8789/_p4/sign-in/owner/",
 		]
 		for link in links {
 			let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":"\#(link)"}"#)
 			defer { held.close() }
 			await #expect(throws: CommandChannelError.unexpected("an owner link that is not the Pi's"), "\(link)") {
-				try await CommandChannel(dataDirectory: held.directory).connect()
+				try await CommandChannel(dataDirectory: held.directory).ownerLink(for: pi)
 			}
 		}
 	}
 
-	@Test func answersP4DoesNotGiveAreUnexpected() async throws {
-		let pairs: [(status: String, command: String)] = [
-			(running, #"{"kind":"unknown","name":"owner-link"}"#),
-			(running, #"{"kind":"failed","error":"Error: the command threw"}"#),
-			("not json", running),
-			(#"{"kind":"running","port":0}"#, running),
-			// A Bool is no port, also where it would read as 1 and the link is on port 1.
-			(#"{"kind":"running","port":true}"#, #"{"kind":"answer","value":"http://127.0.0.1:1/_p3/owner#t"}"#),
-		]
-		for pair in pairs {
-			let held = try HeldSocket(status: pair.status, command: pair.command)
+	@Test func answersP4DoesNotGiveAndRefusalsAreUnexpected() async throws {
+		// A Bool is no port, also where it would read as 1.
+		for status in [#"{"kind":"unknown"}"#, "not json", #"{"kind":"running","port":0}"#, #"{"kind":"running","port":true}"#] {
+			let held = try HeldSocket(status: status, command: running)
 			defer { held.close() }
-			await #expect("\(pair)") {
-				try await CommandChannel(dataDirectory: held.directory).connect()
+			await #expect("\(status)") {
+				try await CommandChannel(dataDirectory: held.directory).origin()
+			} throws: { error in
+				if case CommandChannelError.unexpected = error { return true }
+				return false
+			}
+		}
+		// `owner-link` throws while its server does not listen yet (p4's `plugins/sign-in/owner.ts`).
+		for command in [#"{"kind":"unknown","name":"owner-link"}"#, #"{"kind":"failed","error":"Error: p4: the server does not listen yet"}"#] {
+			let held = try HeldSocket(status: running, command: command)
+			defer { held.close() }
+			await #expect("\(command)") {
+				try await CommandChannel(dataDirectory: held.directory).ownerLink(for: pi)
 			} throws: { error in
 				if case CommandChannelError.unexpected = error { return true }
 				return false

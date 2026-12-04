@@ -1,10 +1,12 @@
 // A stand-in Pi for measuring the app with the stand-in page (scripts/measure.sh; owner, 2026-11-28: the app's memory
 // is measured with a blank page, p4's page apart; since ERNDL-1474 the host bridge's shared stand-in). It answers the
 // command channel at `<dir>/server.sock` as p4 does (`status`: running on its page server's port; the command
-// `owner-link`: a link with a fresh token, which makes the one before used up), takes the owner link's post with a
-// sign-in cookie for the current token only (403 otherwise), and serves, to a request with that cookie, the host
-// bridge's shared stand-in page at its root (`apps/p4/plugins/host-bridge/test/fixture/stand-in.html` and its script:
-// p4's real page bridge in a small page). The data directory must not exist yet. Runs until stopped.
+// `owner-link`: a link with a fresh token, which makes the one before used up), takes the owner link's post as p4 does
+// (a sign-in token for the current link's token only, 403 otherwise), answers `/_p4/signed-in` as p4 does (200 for a
+// sign-in it issued, as `Bearer`; 401 without one: the app checks and keeps its sign-in in that document), and serves
+// the host bridge's shared stand-in page at its root (`apps/p4/plugins/host-bridge/test/fixture/stand-in.html` and its
+// script: p4's real page bridge in a small page), to anyone, as p4 serves its page. The data directory must not exist
+// yet. Runs until stopped.
 //
 //   node stand-in-pi.mjs <new data directory>
 import { randomUUID } from "node:crypto";
@@ -29,8 +31,8 @@ const socket = join(dir, "server.sock");
 const startedAt = Date.now();
 /** The token of the link handed out last, until it is redeemed. */
 let token;
-/** The cookies of the sign-ins made. */
-const signedIn = new Set();
+/** The sign-ins issued, by token. */
+const signIns = new Set();
 
 /**
  * The bridge's shared stand-in page (ERNDL-1474, section 8): p4's real page bridge in a small page, read once. The
@@ -42,16 +44,9 @@ const FILES = {
 	"/stand-in.js": { body: readFileSync(join(FIXTURE, "stand-in.js")), type: "text/javascript; charset=utf-8" },
 };
 
-/** The stand-in's sign-in cookie a request came with, if it is one it gave. */
-function cookieOf(request) {
-	const found = (request.headers.cookie ?? "").split(";").map((pair) => pair.trim().split("="));
-	const value = found.find(([name]) => name === "p3-stand-in")?.[1];
-	return value !== undefined && signedIn.has(value) ? value : undefined;
-}
-
 const http = createServer((request, response) => {
 	const path = new URL(request.url ?? "/", "http://stand-in").pathname;
-	if (request.method === "POST" && path === "/_p3/owner") {
+	if (request.method === "POST" && path === "/_p4/sign-in/owner/") {
 		let body = "";
 		request.on("data", (chunk) => {
 			body += chunk;
@@ -68,19 +63,28 @@ const http = createServer((request, response) => {
 				return;
 			}
 			token = undefined;
-			const cookie = randomUUID();
-			signedIn.add(cookie);
-			response.writeHead(200, { "content-type": "application/json", "set-cookie": `p3-stand-in=${cookie}; Path=/; HttpOnly` });
-			response.end('"signed in"');
+			const signIn = randomUUID();
+			signIns.add(signIn);
+			response.writeHead(200, { "content-type": "application/json" });
+			response.end(JSON.stringify({ token: signIn, open: "/" }));
 		});
 		return;
 	}
+	if (path === "/_p4/signed-in") {
+		const bearer = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+		if (bearer !== undefined && signIns.has(bearer)) {
+			response.writeHead(200, { "content-type": "application/json" }).end("null");
+			return;
+		}
+		response.writeHead(401, { "content-type": "text/plain; charset=utf-8" }).end("Unauthorized");
+		return;
+	}
 	const file = FILES[path];
-	if (file !== undefined && cookieOf(request) !== undefined) {
+	if (file !== undefined) {
 		response.writeHead(200, { "content-type": file.type }).end(file.body);
 		return;
 	}
-	response.writeHead(file !== undefined ? 403 : 404).end();
+	response.writeHead(404).end();
 });
 
 http.listen(0, "127.0.0.1", () => {
@@ -102,7 +106,7 @@ http.listen(0, "127.0.0.1", () => {
 				answer = { kind: "running", pid: process.pid, workers: [], port, version: "0.0.0", startedAt };
 			} else if (question.kind === "command" && question.name === "owner-link") {
 				token = randomUUID();
-				answer = { kind: "answer", value: `http://127.0.0.1:${port}/_p3/owner#${token}` };
+				answer = { kind: "answer", value: `http://127.0.0.1:${port}/_p4/sign-in/owner/#${token}` };
 			} else {
 				answer = { kind: "failed", error: "not a question the stand-in answers" };
 			}

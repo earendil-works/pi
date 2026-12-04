@@ -7,8 +7,9 @@
 // in the Debug menu (in the transparent one in the bar's row, also while the menu bar is shown; below the bar in the
 // opaque one, also with the menu bar away); the empty part of the top bar drags the window, a drag from the page's
 // control there does not; the Edit menu is there; File > New Pi Window opens another window showing the Pi, a window of
-// its own also with tabs preferred; with no Pi the window shows the cover and says it waits for one. Run with ⌘U or
-// `xcodebuild test -scheme Pi` (it takes the screen; the Mac must be unlocked and in automation mode).
+// its own also with tabs preferred; with no Pi the window shows the cover, says it waits for one, and its covered page
+// is out of the accessibility tree. Run with ⌘U or `xcodebuild test -scheme Pi` (it takes the screen; the Mac must be
+// unlocked and in automation mode).
 import XCTest
 
 @MainActor
@@ -45,8 +46,16 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
 	}
 
-	/// The person menu in the page's top bar: the owner, named after this Mac's user.
+	/// The person menu in the page's top bar: the owner, named after this Mac's user. p4 lays out its desktop top bar
+	/// from 48rem on: a narrower window (macOS may tile it at half the screen) is zoomed first (Astra, review round 37:
+	/// the phone bar has an Account button instead).
 	private func personMenu() -> XCUIElement {
+		if window.frame.width < 800 {
+			app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()
+			let deadline = Date().addingTimeInterval(5)
+			while window.frame.width < 800, Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+			XCTAssertGreaterThanOrEqual(window.frame.width, 800, "the window zoomed")
+		}
 		let menu = page.descendants(matching: .any).matching(NSPredicate(format: "(title ==[c] %@ OR label ==[c] %@) AND elementType == %d", NSUserName(), NSUserName(), XCUIElement.ElementType.popUpButton.rawValue)).firstMatch
 		XCTAssertTrue(menu.waitForExistence(timeout: 30), "no person menu")
 		return menu
@@ -78,6 +87,8 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		// The cover's debug line says the window's state (WindowState.swift).
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
+		// ERNDL-1185, D3: the covered web view is out of the accessibility tree.
+		XCTAssertFalse(page.exists, "the covered page is no accessibility target")
 	}
 
 	func testClicksOnThePagesTopRowReachThePageWindowed() throws {
@@ -212,8 +223,8 @@ final class PiUITests: XCTestCase {
 	/**
 	 Puts the window in full screen, runs `away` with the page's person menu and the bar's height (measured before) with
 	 the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar (the
-	 pointer at the screen's top edge) and runs `revealed` with the menu, the bar's top in the window (below the menu bar
-	 on a display without a notch, 0 on one with a notch, whose menu bar is above the window) and the bar's height;
+	 pointer at the screen's top edge) and runs `revealed` with the menu, the bar's top in the window (below the menu
+	 bar on a display without a notch, 0 on one with a notch, whose menu bar is above the window) and the bar's height;
 	 leaves full screen. The bar's window buttons are not in the accessibility tree there; the menu bar, which they show
 	 with, says whether they show.
 	 */

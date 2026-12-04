@@ -14,7 +14,11 @@
 // - The app's messages go out one after the other, in the order sent (each is a script run in the page): a pointer
 //   given again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello`
 //   (ERNDL-1474, section 4, the host's rule 4). The script dispatches `pi-host` on `window` only in a top-level
-//   document on the Pi's origin: it runs in whatever document the web view holds then.
+//   document on the Pi's origin: it runs in whatever document the web view holds then. How each ended goes to the
+//   window (`onScript`, ERNDL-1185, D1): the latest `hello` that ran, and a failed script sent since the latest `hello`
+//   (an earlier one's is carried by that `hello`, which gives the page everything again).
+// - Shown anyway (`speaks` false), the app says nothing until the page's next `hello` or a commit (ERNDL-1474,
+//   section 5); signed out, until the window signs in again.
 // - The page's messages arrive at the handler `piHost`, in the page's world, and are taken only from the main frame on
 //   the Pi's own origin: frames inside the page and other sites get nothing through. Each is read as the spec says
 //   (`PageMessage.read`): `version` first; in another version only a `hello` counts (the page speaks a bridge the app
@@ -211,6 +215,14 @@ enum HostMessage: Encodable, Equatable {
 	}
 }
 
+/// How a script the app sent the page ended.
+enum ScriptOutcome: Equatable {
+	/// The app's latest `hello` ran in the page, or can no longer fail: the app fell silent with it on its way.
+	case delivered
+	/// The script failed: its document went away under it, its process ended, or the page broke what it uses.
+	case failed
+}
+
 /// The bridge to one page: the app's values and pointer in, the page's messages out.
 @MainActor
 final class HostBridge {
@@ -232,14 +244,38 @@ final class HostBridge {
 			connection += 1
 			// A pointer waiting behind one on its way is the connection's before too (Astra, review round 31).
 			nextPointer = nil
+			helloOnItsWay = false
 		}
 	}
 	/// The Pi's origin, as messages are checked against it.
 	private var piOrigin: Origin?
-	/// How many times the origin was set: a message waiting to go out goes nowhere once the app signed in anew.
+	/// How many times the origin was set or the app fell silent: a message waiting to go out goes nowhere once the app
+	/// signed in anew or stopped speaking.
 	private var connection = 0
 	/// The page's messages, from the main frame on the Pi's origin only.
 	var onMessage: ((PageMessage) -> Void)?
+	/// How each script the app sent ended (D1): the latest `hello`'s run, and the failure of one sent since it. None of
+	/// a sign-in before.
+	var onScript: ((ScriptOutcome) -> Void)?
+	/// Whether the app speaks the bridge: messages sent while it does not are dropped, and so are those still waiting
+	/// to go out as it falls silent (Astra, review round 39). The latest `hello` on its way then can no longer fail:
+	/// it is reported `delivered` at once, its own outcome dropped (Astra, review round 43).
+	var speaks = true {
+		didSet {
+			// Falling silent, not every assignment (the window sets it at each event).
+			guard oldValue, !speaks else { return }
+			connection += 1
+			nextPointer = nil
+			if helloOnItsWay {
+				helloOnItsWay = false
+				onScript?(.delivered)
+			}
+		}
+	}
+	/// Whether the latest `hello`'s outcome is still to come.
+	private var helloOnItsWay = false
+	/// How many `hello`s the app sent: a script's outcome counts only while no later `hello` went out.
+	private var hellos = 0
 	/// The values given last.
 	private var current: SafeAreas?
 	/// The number of the values sent last: it grows with each, never starting again.
@@ -278,7 +314,10 @@ final class HostBridge {
 	/// Sends the page the app's `hello`: the current values with a new number, which it returns (none before any
 	/// values). The page's `ready` with that number or a later one answers it.
 	func hello() -> Int? {
-		guard let current else { return nil }
+		guard let current, speaks else { return nil }
+		hellos += 1
+		// On its way only if it goes out at all (Opus, review round 44).
+		helloOnItsWay = page != nil && piOrigin != nil
 		sequence += 1
 		send(.hello(sequence: sequence, values: current))
 		return sequence
@@ -289,6 +328,8 @@ final class HostBridge {
 	/// before was delivered (a pointer moves faster than the page needs to hear of it).
 	func pointer(_ at: CGPoint?) -> Int {
 		ask += 1
+		// None kept while silent: it would go out behind one on its way once the app speaks again.
+		guard speaks else { return ask }
 		nextPointer = (ask, at)
 		if !pointerOnItsWay { sendPointer() }
 		return ask
@@ -307,7 +348,7 @@ final class HostBridge {
 	/// Sends `message` to the page once the message before it was run, then calls `done`. Nothing goes out before the
 	/// app connected.
 	private func send(_ message: HostMessage, done: (() -> Void)? = nil) {
-		guard let page, let piOrigin else {
+		guard let page, let piOrigin, speaks else {
 			done?()
 			return
 		}
@@ -317,12 +358,25 @@ final class HostBridge {
 		// The page held weakly, and only once the message before was run: a message waiting keeps no closed page
 		// alive (Astra, review round 29), and one of a sign-in given up meanwhile goes nowhere (Astra, review round
 		// 30).
+		let hello = if case .hello = message { true } else { false }
+		let hellos = hellos
 		sending = Task { [weak self, weak page] in
 			await before?.value
 			// A document that went away meanwhile (a navigation) says `hello` once its bridge starts, and the app
 			// answers it then.
-			if self?.connection == connection {
-				_ = try? await page?.callJavaScript(Self.script, arguments: arguments, contentWorld: .page)
+			// Shown anyway meanwhile: what waited goes nowhere either (Astra, review round 38).
+			if self?.connection == connection, let page {
+				let outcome: ScriptOutcome?
+				do {
+					_ = try await page.callJavaScript(Self.script, arguments: arguments, contentWorld: .page)
+					outcome = hello ? .delivered : nil
+				} catch {
+					outcome = .failed
+				}
+				if let outcome, let self, self.connection == connection, self.hellos == hellos {
+					if hello { self.helloOnItsWay = false }
+					self.onScript?(outcome)
+				}
 			}
 			done?()
 		}

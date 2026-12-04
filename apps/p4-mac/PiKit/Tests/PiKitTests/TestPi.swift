@@ -1,12 +1,16 @@
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
-// on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p3 does (a
-// sign-in cookie for the current token, named per Pi as p3's `p3-<id>`, a 403 for any other) and answers every other
-// request with an empty document, as a p4 whose page has not rendered yet would look to the app (`/stand-in.html`: the
-// bridge's shared stand-in page, with its script `/stand-in.js`, Fixture.swift; `/cut`: the start of one, then the
-// connection reset; `/stall`: the start of one, never the rest; `/garbled`: the start of one, then what is no HTTP;
-// `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it starts; the root is the stand-in page
-// too if asked for), recording the sign-in cookies it came with, its own and any other Pi's. Its answers can be held
-// back (`hold`) to keep a navigation provisional, and its pages made unreachable (`resetPages`).
+// on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p4 does (a
+// sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
+// gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other request
+// with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the sign-in it
+// read at its start (`window.signInAtStart`, as p4's page reads it once), (`/stand-in.html`: the bridge's shared
+// stand-in page, with its script `/stand-in.js`, Fixture.swift; `/cut`: the start of one, then the connection reset;
+// `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the rest; `/garbled`: the
+// start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it
+// starts; the root is the stand-in page too if asked for), recording each document's path and each sign-in it was asked
+// about. Its answers can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional;
+// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), and
+// its pages made unreachable (`resetPages`, all but the sign-in's document).
 import Darwin
 import AppKit
 import Foundation
@@ -17,17 +21,31 @@ import WebKit
 final class TestPi: @unchecked Sendable {
 	let channel: HeldSocket
 	let port: Int
-	private let fd: Int32
 	private let lock = NSLock()
 	private var serving = true
 	private var holding = false
+	private var holdingSignInDocument = false
+	private var holdingRedeems = false
+	private var redeemPosts = 0
+	/// The sign-in whose checks are held back, if any.
+	private var heldCheck: String?
 	private var resetting = false
+	private var revoked: Set<String> = []
+	private var asked: [String] = []
 	private let links: Links
 	/// Whether the root is the stand-in page.
 	private let standInRoot: Bool
 	private let silent = Countdown()
-	private var pageRequests: [(path: String, cookies: [String: String])] = []
-	private let stopped = DispatchSemaphore(value: 0)
+	private var pageRequests: [String] = []
+	/// Whether `/cut-once` was cut.
+	private var cutOnce = false
+	/// The port the channel names: `port`, or another one the Pi listens on since (`listenOnAnotherPort`).
+	private let named: NamedPort
+	/// Its listeners, until each stopped.
+	private let listeners = DispatchGroup()
+
+	/// p4's page that checks a sign-in (p4's `SIGNED_IN_PATH`), as p4 names it: not the app's constant.
+	static let signedIn = "/_p4/signed-in"
 
 	/// The data directory the app is given.
 	var dataDirectory: URL { channel.directory }
@@ -35,8 +53,38 @@ final class TestPi: @unchecked Sendable {
 	/// A stand-in Pi whose root is the empty document, or the bridge's stand-in page (`standInRoot`).
 	init(standInRoot: Bool = false) throws {
 		self.standInRoot = standInRoot
+		let (fd, port) = try Self.listening()
+		self.port = port
+		named = NamedPort(port)
+		// Tokens apart from other Pis': a sign-in says which Pi gave it.
+		links = Links(prefix: "pi\(port)-")
+		let named = self.named
+		let links = self.links
+		let silent = self.silent
+		channel = try HeldSocket { request in
+			// Nil keeps the connection open, unanswered.
+			guard !silent.take() else { return nil }
+			let port = named.port
+			guard request != #"{"kind":"status"}"# else {
+				return #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
+			}
+			return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
+		}
+		accept(on: fd)
+	}
+
+	/// Has the Pi also listen on another port, which its channel names from now on, as a Pi started again with the
+	/// same data directory; the origin there.
+	func listenOnAnotherPort() throws -> URL {
+		let (fd, port) = try Self.listening()
+		named.port = port
+		accept(on: fd)
+		return URL(string: "http://127.0.0.1:\(port)")!
+	}
+
+	/// A socket listening on a free port of 127.0.0.1, and the port.
+	private static func listening() throws -> (Int32, Int) {
 		let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-		self.fd = fd
 		var address = sockaddr_in()
 		address.sin_family = sa_family_t(AF_INET)
 		address.sin_addr.s_addr = inet_addr("127.0.0.1")
@@ -46,30 +94,23 @@ final class TestPi: @unchecked Sendable {
 			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) == 0 && getsockname(fd, $0, &size) == 0 }
 		}
 		guard bound, listen(fd, 16) == 0 else { throw POSIXError(.EADDRINUSE) }
-		port = Int(UInt16(bigEndian: address.sin_port))
-		// Tokens apart from other Pis': a cookie's value says which Pi set it.
-		links = Links(prefix: "pi\(port)-")
-		let running = #"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
-		let port = self.port
-		let links = self.links
-		let silent = self.silent
-		channel = try HeldSocket { request in
-			// Nil keeps the connection open, unanswered.
-			guard !silent.take() else { return nil }
-			guard request != #"{"kind":"status"}"# else { return running }
-			return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p3/owner#\#(links.next())"}"#
-		}
+		return (fd, Int(UInt16(bigEndian: address.sin_port)))
+	}
+
+	/// Answers the connections `fd` accepts until the server stops, then closes it.
+	private func accept(on fd: Int32) {
+		listeners.enter()
 		Thread.detachNewThread { [self] in
 			while isServing {
 				var entry = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
 				guard poll(&entry, 1, 20) > 0 else { continue }
-				let client = accept(fd, nil, nil)
+				let client = Darwin.accept(fd, nil, nil)
 				guard client >= 0 else { continue }
 				// One thread per connection: WebKit opens connections it sends nothing on (preconnects).
 				Thread.detachNewThread { [self] in serve(client) }
 			}
 			Darwin.close(fd)
-			stopped.signal()
+			listeners.leave()
 		}
 	}
 
@@ -92,26 +133,30 @@ final class TestPi: @unchecked Sendable {
 		}
 		let head = String(decoding: request, as: UTF8.self)
 		let response: Data
-		if head.hasPrefix("POST /_p3/owner ") {
+		if head.hasPrefix("POST /_p4/sign-in/owner/ ") {
+			lock.withLock { redeemPosts += 1 }
+			while lock.withLock({ holdingRedeems && serving }) { usleep(10_000) }
 			response = Data(signIn(head, client).utf8)
+		} else if head.hasPrefix("GET \(Self.signedIn) "), let bearer = Self.bearer(in: head) {
+			lock.withLock { asked.append(bearer) }
+			while lock.withLock({ heldCheck == bearer && serving }) { usleep(10_000) }
+			response = Data(checked(bearer).utf8)
 		} else {
 			let path = String(head.split(separator: " ").dropFirst().first ?? "")
-			// The sign-in cookies, any Pi's, from a line `Cookie: a=b; p3-pi1234=<token>`.
-			var cookies: [String: String] = [:]
-			for line in head.split(separator: "\r\n") where line.lowercased().hasPrefix("cookie:") {
-				for pair in line.dropFirst("cookie:".count).split(separator: ";") {
-					let parts = pair.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1).map(String.init)
-					if parts.count == 2, parts[0].hasPrefix("p3-") { cookies[parts[0]] = parts[1] }
-				}
-			}
-			lock.withLock { pageRequests.append((path, cookies)) }
-			if lock.withLock({ resetting }) {
+			lock.withLock { pageRequests.append(path) }
+			if path != Self.signedIn, lock.withLock({ resetting }) {
 				resetConnection(client)
 				return
 			}
-			while lock.withLock({ holding && serving }) { usleep(10_000) }
-			if path == "/cut" || path == "/stall" {
-				start(client, reset: path == "/cut")
+			while lock.withLock({ (path == Self.signedIn ? holdingSignInDocument : holding) && serving }) { usleep(10_000) }
+			// The one cut of `/cut-once` claimed at once: requests come on threads of their own (Astra, review round
+			// 38).
+			let firstCut = path == "/cut-once" && lock.withLock { () -> Bool in
+				defer { cutOnce = true }
+				return !cutOnce
+			}
+			if path == "/cut" || path == "/stall" || firstCut {
+				start(client, reset: path != "/stall")
 				return
 			}
 			if path == "/garbled" {
@@ -125,14 +170,17 @@ final class TestPi: @unchecked Sendable {
 				_ = Array(garbage.utf8).withUnsafeBufferPointer { write(client, $0.baseAddress, $0.count) }
 				return
 			}
-			if path == "/redirect-loop" {
+			if path == Self.signedIn {
+				let body = "Unauthorized"
+				response = Data("HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)".utf8)
+			} else if path == "/redirect-loop" {
 				response = Data("HTTP/1.1 302 Found\r\nLocation: /redirect-loop\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
 			} else if path == "/alert" {
 				response = Self.ok("text/html", Data("<!doctype html><title>Frame</title><script>alert('from the frame')</script>".utf8))
 			} else if let file = Self.standIn[path == "/" && standInRoot ? "/stand-in.html" : path], let body = try? Data(contentsOf: hostBridgeFixture.appending(path: file.name)) {
 				response = Self.ok(file.type, body)
 			} else {
-				response = Self.ok("text/html", Data("<!doctype html><title>Pi</title><div id=root></div>".utf8))
+				response = Self.ok("text/html", Data(Self.emptyDocument.utf8))
 			}
 		}
 		var left = response[...]
@@ -167,8 +215,23 @@ final class TestPi: @unchecked Sendable {
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
 
-	/// The name of this Pi's sign-in cookie.
-	var cookieName: String { "p3-pi\(port)" }
+	/// The empty document: it records the sign-in it read at its start, as p4's page reads it once.
+	private static let emptyDocument =
+		#"<!doctype html><title>Pi</title><div id=root></div><script>window.signInAtStart = localStorage.getItem("p4.sign-in")</script>"#
+
+	/// The token of a request's `Authorization: Bearer <token>`, if any.
+	private static func bearer(in head: String) -> String? {
+		let line = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("authorization: bearer ") }
+		return line.map { String($0.dropFirst("authorization: bearer ".count)) }
+	}
+
+	/// `/_p4/signed-in` asked about `bearer`: 200 for a sign-in this Pi gave and did not revoke, else 401.
+	private func checked(_ bearer: String) -> String {
+		let valid = links.redeemedTokens.contains { Self.signIn(for: $0) == bearer } && !lock.withLock { revoked.contains(bearer) }
+		return valid
+			? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull"
+			: "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nContent-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
+	}
 
 	/// The shared stand-in's files by path, each with its type: p4's real page bridge in a small page.
 	private static let standIn: [String: (name: String, type: String)] = [
@@ -184,8 +247,8 @@ final class TestPi: @unchecked Sendable {
 	/// The page's origin.
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
-	/// The owner link's post: reads its body, answers a sign-in cookie for the current token (`cookieName`, the token
-	/// its value), 403 for any other.
+	/// The owner link's post: reads its body, answers the sign-in token for the current link's token (`signIn(for:)`)
+	/// as p4 does, 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
 		let length = head.split(separator: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
 			.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
@@ -198,9 +261,12 @@ final class TestPi: @unchecked Sendable {
 		}
 		let token = (try? JSONSerialization.jsonObject(with: Data(posted)) as? [String: String])?["token"]
 		guard let token, links.redeem(token) else { return "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
-		let body = #""signed in""#
-		return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: \(cookieName)=\(token); Path=/; HttpOnly; SameSite=Lax\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+		let body = #"{"token":"\#(Self.signIn(for: token))","open":"/"}"#
+		return "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 	}
+
+	/// The sign-in token the owner link with `token` gives.
+	static func signIn(for token: String) -> String { "signed-in-\(token)" }
 
 	/// The links handed out and the sign-ins accepted so far.
 	var counts: (links: Int, signIns: Int) { links.counts }
@@ -208,8 +274,28 @@ final class TestPi: @unchecked Sendable {
 	/// The tokens redeemed so far, in order.
 	var redeemed: [String] { links.redeemedTokens }
 
-	/// The pages requested so far, each with the sign-in cookies it came with, by name.
-	var pages: [(path: String, cookies: [String: String])] { lock.withLock { pageRequests } }
+	/// The paths of the documents requested so far (a request with a sign-in is none).
+	var pages: [String] { lock.withLock { pageRequests } }
+
+	/// The sign-ins `/_p4/signed-in` was asked about so far, in order.
+	var checks: [String] { lock.withLock { asked } }
+
+	/// Revokes the sign-in `token`: `/_p4/signed-in` refuses it from now on.
+	func revoke(_ token: String) {
+		lock.withLock { _ = revoked.insert(token) }
+	}
+
+	/// Holds back the answers to checks of the sign-in `token` (none: lets them go). A check held is recorded at once.
+	func holdChecks(of token: String?) {
+		lock.withLock { heldCheck = token }
+	}
+
+	/// A sign-in the Pi gives elsewhere (another browser redeeming a link): valid, kept in no window.
+	func signInElsewhere() -> String {
+		let token = links.next()
+		_ = links.redeem(token)
+		return Self.signIn(for: token)
+	}
 
 	/// Leaves the next request on the command channel unanswered, the connection open: the client waits out its
 	/// timeout.
@@ -222,13 +308,28 @@ final class TestPi: @unchecked Sendable {
 		links.useUpNext()
 	}
 
-	/// Holds back the answers to requests from now on (`true`), or lets them go.
+	/// Holds back the answers to document requests from now on (`true`), or lets them go; the sign-in's document
+	/// (`/_p4/signed-in`) is answered all the same.
 	func hold(_ held: Bool) {
 		lock.withLock { holding = held }
 	}
 
-	/// Resets the connection of every page request from now on, with no answer (`true`): its page cannot be reached,
-	/// though its channel answers and it takes its owner links.
+	/// Holds back the answers to requests for the sign-in's document (`/_p4/signed-in`) from now on (`true`), or lets
+	/// them go.
+	func holdSignInDocument(_ held: Bool) {
+		lock.withLock { holdingSignInDocument = held }
+	}
+
+	/// How many owner links were posted to it, answered or held.
+	var posts: Int { lock.withLock { redeemPosts } }
+
+	/// Holds the answers to owner links' posts back (`true`) or lets them go.
+	func holdRedeems(_ held: Bool) {
+		lock.withLock { holdingRedeems = held }
+	}
+
+	/// Resets the connection of every document request but the sign-in's (`/_p4/signed-in`) from now on, with no answer
+	/// (`true`): its page cannot be reached, though its channel and its sign-in answer.
 	func resetPages(_ reset: Bool) {
 		lock.withLock { resetting = reset }
 	}
@@ -236,7 +337,7 @@ final class TestPi: @unchecked Sendable {
 	/// Stops the page server and the channel: the Pi went away.
 	func stop() {
 		guard lock.withLock({ () -> Bool in defer { serving = false }; return serving }) else { return }
-		stopped.wait()
+		listeners.wait()
 		channel.stopListening()
 	}
 
@@ -260,6 +361,21 @@ final class TestPi: @unchecked Sendable {
 				try await Task.sleep(for: .milliseconds(50))
 			}
 		}
+	}
+}
+
+/// The port a TestPi's channel names.
+private final class NamedPort: @unchecked Sendable {
+	private let lock = NSLock()
+	private var current: Int
+
+	init(_ port: Int) {
+		current = port
+	}
+
+	var port: Int {
+		get { lock.withLock { current } }
+		set { lock.withLock { current = newValue } }
 	}
 }
 

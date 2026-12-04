@@ -13,8 +13,8 @@ import SwiftUI
 import WebKit
 
 /// The window's content: the page of the Pi in `dataDirectory`, or of the one the app shows by default (one Pi per
-/// window; several windows may show one Pi, each signed in on its own: owner, 2026-12-02). The Pi is the view's for
-/// its life: another Pi is another `PiWindow` (Opus, review round 24).
+/// window; several windows may show one Pi, owner, 2026-12-02, sharing its one sign-in as a browser's tabs do: owner,
+/// 2026-12-04). The Pi is the view's for its life: another Pi is another `PiWindow` (Opus, review round 24).
 public struct PiWindow: View {
 	private let dataDirectory: URL?
 	/// Made once for the window, in its task: a value made in `init` would be made again with each new `PiWindow`.
@@ -34,8 +34,10 @@ public struct PiWindow: View {
 					.accessibilityHidden(!model.state.isShown)
 					.background(WindowAccessor(model: model))
 			}
-			let state = model?.state ?? .signingIn
-			if !state.isShown { Cover(state: state) }
+			let state = model?.state ?? .connecting
+			if !state.isShown {
+				Cover(state: state, signIn: { model?.signIn() }, showAnyway: { model?.showAnyway() })
+			}
 		}
 		.ignoresSafeArea()
 		.toolbar { ToolbarSpacer(.flexible) }
@@ -52,17 +54,35 @@ public struct PiWindow: View {
 
 /**
  What the window shows while the page is not on screen: the page's background colour, so nothing flashes, with the
- window's state as a plain debug line and a loading indicator while it is on its way to the page. What a person sees
- when a Pi cannot be reached is the fallback's (ERNDL-1185).
+ window's state as a plain debug line and a loading indicator while it is on its way to the page. Signed out, it says
+ so and offers Sign in (owner, 2026-12-04). The fallback, and a page slow to say `ready`, say what happened and offer
+ Reload, plus Show anyway where a document of the Pi is there (ERNDL-1185, "Recovery"; the words proposed there).
  */
 private struct Cover: View {
 	let state: WindowState
+	/// Signs in again: the cover's Sign in and Reload.
+	let signIn: () -> Void
+	/// Shows the page as it is: the cover's Show anyway.
+	let showAnyway: () -> Void
 
 	var body: some View {
 		ZStack {
 			Color(nsColor: .piPageBackground)
 			VStack(spacing: 12) {
 				if state.isLoading { ProgressView().controlSize(.small) }
+				if case .signedOut = state {
+					Text("Signed out", bundle: .module)
+					Button(String(localized: "Sign In", bundle: .module), action: signIn)
+				}
+				if let trouble = state.trouble {
+					Text(Self.words(for: trouble))
+					HStack {
+						Button(String(localized: "Reload", bundle: .module), action: signIn)
+						if state.offersShowAnyway {
+							Button(String(localized: "Show Anyway", bundle: .module), action: showAnyway)
+						}
+					}
+				}
 				Text(verbatim: state.description)
 					.font(.caption.monospaced())
 					.foregroundStyle(.secondary)
@@ -70,6 +90,16 @@ private struct Cover: View {
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("loading")
+	}
+
+	/// What the cover says happened.
+	private static func words(for trouble: WindowState.Reason) -> String {
+		switch trouble {
+		case .crashed: String(localized: "The page stopped working.", bundle: .module)
+		case .unreachable: String(localized: "Pi isn't reachable.", bundle: .module)
+		case .signInRefused: String(localized: "Couldn't sign in.", bundle: .module)
+		case .notReady: String(localized: "The page isn't responding.", bundle: .module)
+		}
 	}
 }
 

@@ -24,16 +24,17 @@ PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it w
 ## Test
 
 ```sh
-xcodebuild test -scheme Pi -derivedDataPath build/dd     # the gate: UI tests and the package's tests (or ⌘U in Xcode)
+xcodebuild test -scheme Pi -derivedDataPath build/dd     # UI tests and the package's tests (or ⌘U in Xcode)
 (cd PiKit && swift test)                                 # the package's tests alone, no Xcode project (windows open briefly, no pointer)
 ```
 
-The scheme's Test action starts a p4 from this checkout for the UI tests and stops it after them
-(`scripts/ui-test-pi.sh`, with the Node on the `PATH`, nvm's or Homebrew's): the tests' runner is sandboxed and cannot
-start one. The tests take the screen while they run, and need an unlocked Mac in automation mode: once, `sudo
-automationmodetool enable-automationmode-without-authentication`. They choose the full-screen bar's mode in the Debug
-menu, which keeps it as the dev app's user default. The page's side of the bridge is tested in p4's browser tests
-(`apps/p4/plugins/host-bridge/test/`).
+Per change, the package's tests and the UI tests the change concerns (`-only-testing:PiUITests/PiUITests/<test>`); the
+whole UI suite in a complete review (owner, 2026-12-04). The scheme's Test action starts a p4 from this checkout for the
+UI tests and stops it after them (`scripts/ui-test-pi.sh`, with the Node on the `PATH`, nvm's or Homebrew's): the tests'
+runner is sandboxed and cannot start one. The tests take the screen while they run, and need an unlocked Mac in
+automation mode: once, `sudo automationmodetool enable-automationmode-without-authentication`. They choose the
+full-screen bar's mode in the Debug menu, which keeps it as the dev app's user default. The page's side of the bridge is
+tested in p4's browser tests (`apps/p4/plugins/host-bridge/test/`).
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known.
@@ -71,9 +72,13 @@ frames back; `scripts/test-measure-interrupts.sh` checks that without the screen
 
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
-  page), so the window shows no page when that never comes: a p4 without the host bridge plugin or with one of another
-  version, a server error page, a page whose bridge plugin was removed. What a person sees when a Pi cannot be reached
-  is ERNDL-1185; Reload and Show anyway on the cover are ERNDL-1213.
+  page), so the window never shows the page by itself when that never comes: a p4 without the host bridge plugin or with
+  one of another version, a server error page, a page whose bridge plugin was removed. After 8 s the cover offers Reload
+  and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a second
+  failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show anyway
+  over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
+- A window whose task SwiftUI starts again while its owner link's post is under way loads a new sign-in document over
+  the one that would keep the answer: that sign-in stays unused on `/me`, and the window redeems another link.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
   `app-region` in Chromium; p4's top bar marks its own) and only once the page answered that there is no control there
   (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
@@ -89,16 +94,19 @@ frames back; `scripts/test-measure-interrupts.sh` checks that without the screen
 ## How it is built
 
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests: the window (`PiWindow.swift`,
-  `PiWindowModel.swift`, its states in `WindowState.swift`), the Pi's command channel (`CommandChannel.swift`), the
-  app's own sign-in with the owner link (`OwnerSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`),
-  the safe areas and how the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons
-  as drawn in `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire
-  format `apps/p4/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases
-  from `apps/p4/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`),
-  window dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in
-  `PagePointer.swift`), the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`,
-  `FullScreenClickForwarder.swift`), links (`PageNavigation.swift`), dialogs (`PageDialogs.swift`) and the keyboard held
-  from a covered page (`PageKeyboard.swift`).
+  `PiWindowModel.swift`, its states in `WindowState.swift`: ERNDL-1474's "The window's states" with ERNDL-1185's
+  recovery, shared with the Windows app and checked against `reference-window.ts`'s traces), the Pi's command channel
+  (`CommandChannel.swift`), the app's own sign-in, which the Pi's windows share as a browser's tabs, reusing the kept
+  one and redeeming an owner link only when none is kept or it is refused, each step a script in the Pi's
+  `/_p4/signed-in` (`PageSignIn.swift`), each Pi's own website data store (`PiDataStore.swift`), the safe areas and how
+  the window's frames become them (`SafeAreas.swift`, `ChromeTracker.swift`; the window buttons as drawn in
+  `WindowButtons.swift`), the host bridge's app side (`HostBridge.swift`; the spec is ERNDL-1474, the wire format
+  `apps/p4/plugins/host-bridge/bridge.ts`, and the unit tests load its shared stand-in page and conformance cases from
+  `apps/p4/plugins/host-bridge/test/fixture/`; origins compared as a browser serializes them in `Origin.swift`), window
+  dragging (`TitlebarDrag.swift`, on `EventMonitor.swift`; the pointer as the page hears of it in `PagePointer.swift`),
+  the full-screen bar's two modes and the Debug menu (`FullScreenBar.swift`, `FullScreenClickForwarder.swift`), links
+  (`PageNavigation.swift`), dialogs (`PageDialogs.swift`) and the keyboard held from a covered page
+  (`PageKeyboard.swift`).
 - `Pi.xcodeproj`: a thin project with the app target (`App/`: the entry point, the icon and the asset catalog) and the
   UI tests (`UITests/`). Swift Package Manager alone builds no app bundle and runs no UI tests. Its build settings are
   all in `Config/*.xcconfig`, its folders are synchronized with the disk, so adding a file never changes the project
