@@ -2,7 +2,8 @@
 
 A **session** is a workspace with its own agents. Its agents live in the session's **agent thing**, which also owns the
 session's data. The agents run on the session's **worker**; people read and write to them through the **transcript**.
-Read [plugins.md](plugins.md) first.
+Read [plugins.md](plugins.md) first. Page work needs "The transcript", "Read marks" and the footguns; the rest is the
+server and worker side.
 
 ## What runs where
 
@@ -88,25 +89,15 @@ ticks: {
 host.serve(TranscriptFeed, factory, { admit: admitByAgent(TranscriptFeed) });
 ```
 
-### Reports and `ctx.incarnation`
+### Reports, the start pass
 
-The worker reports what its agents do through `OwnAgent { session }`, admitted for that session's worker only and only
-while the session is live in the World. A denial is how the worker learns the session was archived or removed: the
-harness closes Durable (queued inputs kept) and the worker ends; a restored session's next worker resumes the work.
-
-`report` is fenced in its transaction by the reporting worker's incarnation (Chord's `ctx.incarnation`, never from the
-report) and a `seq` the server keeps. Answers: `applied`; `sendWhole` (a new worker's first report must be whole);
-`behind { seq }` (go on with a whole report); `stale` (an older worker: stop); `gone` (the agent thing went). Reports
-are sent on transitions only, one at a time. After an applied report, `FactsPublisher` writes the session's World row
-facts (`touchedAt`, `attention`, `SessionSummary`) only when they differ.
-
-### Keeping work going
-
-- The worker stays up while a run is active or a Durable sleep is armed (`WorkerBusy`), else stops after its idle time.
-- **The start pass**: whenever the runner the route uses changes (the server's start, a runner reload, a wrap), the
-  server sweeps worker data of sessions with no A row, then starts each session whose A row reports work or a wake
-  (`agents.pending`), archived ones skipped, four at once, by holding `SessionStart { session }`.
-- Other plugins' server code lists sessions through `SessionIndex` (`one`, `all` paged); nothing there starts a worker.
+The worker reports through `OwnAgent { session }`, admitted for that worker only while the session is live in the
+World; a denial (archived, removed) ends the worker, and a restored session's next worker resumes the work. A report is
+fenced by the worker's `ctx.incarnation` (Chord's, never from the report) and a `seq` the server keeps
+(`store.ts` `fence`); then `FactsPublisher` writes the session's World row facts if they changed. The worker stays up
+while a run or a Durable sleep is armed. Whenever the runner changes, the start pass sweeps data of sessions with no A
+row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins list sessions through
+`SessionIndex` (`/v1/server`); nothing there starts a worker.
 
 ### The transcript
 
@@ -116,7 +107,9 @@ references), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes)
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
-`entries`. Rows are built from the entries only when they change, never per token; the streaming answer and queued
+`entries`. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
+`EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
+change, never per token; the streaming answer and queued
 inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
 card with `toolCard(self, name, card)`.
 
@@ -148,17 +141,39 @@ own "You".
 
 ### Read marks
 
-`ReadAt` (`sessions.read-at`) is a mark per person and session: the newest answer's time they have seen. It only rises.
-A session is unread when its summary's `answeredAt` is above the mark (`unread(ReadAt, SessionSummary.field("answeredAt"))`
-in a Selection; `markOf(row)` on the page). Only what shows a session marks it: the transcript reports the newest answer
-on screen with the page visible (`onShown`), and its host writes the mark with `markRead(marks, session, at, ctx)`,
-where a refusal for being lower (`markBelow`) is done. Lists of sessions are World rows; see [page.md](page.md).
+`ReadAt` (`sessions.read-at`) is a mark per person and session: the newest answer's time they have seen, an answer's
+time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the summary's `answeredAt`.
+It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
+`markOf(row)` on the page); a row with no stored mark is never unread.
+
+**Reading it:** the reader's marks ride on the session's row in its parent's children (type-checked):
+
+```ts
+const own = useLive(useHeld(Workspace, { workspace: session }));
+const parent = useWatch(own?.info)?.parent ?? undefined;
+const above = useLive(
+	useHeld(Workspace, parent === undefined ? undefined : { workspace: parent }, { follow: ["children"] }),
+);
+const row = useWatch(above?.children)?.rows.find((child) => child.id === session); // children: a whole list
+// undefined: loading, or no mark stored
+const mark = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
+```
+
+Entries since the mark: take it once when the session opens (reading raises it), then the answers whose `timestamp` is
+above it, paging earlier (`entries`, or `ConversationTranscript.loadEarlier`) until one is not. `<Transcript>` takes no
+cutoff: such a view is built on the feed, or is a change to the transcript plugin (`Conversation` -> `committedRows`
+in `transcript-view.tsx`).
+
+**Writing it:** only what shows a session marks it. The transcript reports the newest answer on screen (`onShown`);
+the host sets `MyMarks.set({ workspace: session, row: session, mark: ReadAt.name, value }, ctx)` once the marks are
+held, and a refusal with message key `markBelow` is done (the transcript's `markRead` does this; it isn't exported).
 
 ## Rules
 
 - Lists never read A or the worker: they read the session's World row and summary.
 - A choice goes through A's methods, never into Durable on the worker: the harness overwrites a change made there.
-- A worker object of yours admits with `admitByAgent`; its ticks are named like A's, each giving Read.
+- A worker object of yours admits with `admitByAgent` and names its ticks like A's; every tick on A includes Read, so
+  your `read` must give what every holder reads.
 - A component that shows one session or conversation is keyed by it ([page.md](page.md#memo-and-keys)).
 - What shows a session marks it read; the transcript never writes the mark.
 
@@ -194,17 +209,6 @@ useEffect(() => {
 report: (report, ctx) => store.report({ session, incarnation: report.incarnation, report }, ctx),
 // right (own-agent.ts)
 report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, report }, ctx),
-```
-
-**A contribution that declares the server object it reads.** An object contributes only once what it declares is live,
-so the harness sees no settings until the server answers. Hold it inside the routine:
-
-```ts
-// right (sessions/settings.ts): the contribution stands from the facet's load
-self.onLive(async (ctx) => {
-	const own = runtime.value.host.hold(OwnAgent, { session: runtime.value.session }, ctx);
-	...
-});
 ```
 
 **A session's id taken as its agent thing's.** Today A has an id of its own.
