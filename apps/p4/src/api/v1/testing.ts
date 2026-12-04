@@ -4,7 +4,8 @@
 // process with the built-in plugins and the plugins under test, its session workers as real processes, clients signed
 // in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own). `workerScripts`: the
 // worker scripts of a root's plugins as a Pi builds them, what a runner's (or a wrap's) start and reload ship.
-// `openPage` and `Browser`: a page test's server and headless browser (`open-page.ts`, `browser.ts`).
+// `openPage` and `Browser`: a page test's server and headless browser (`open-page.ts`, `browser.ts`). `person` and
+// `owner`: the people a test signs in as (`test-people.ts`).
 
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -54,6 +55,7 @@ export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
 export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
+export { owner, person } from "./test-people.ts";
 
 /**
  * Which facet of a plugin a test loads: its server facet, or its worker facet on session `session`'s worker. Each gets

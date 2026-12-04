@@ -9,8 +9,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
-import { Browser, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { Browser, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 
 /** A started Pi: its server, the edited copy of the built-in plugins, a browser signed in there, and their close. */
 export type EditedPi = {
@@ -37,14 +36,15 @@ export async function editedPi(context: Context): Promise<EditedPi> {
 	try {
 		server = await testServer({ builtIn }, context);
 		const started = server;
-		const issued = await started.host.root(async (ctx) => {
-			const owner = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
-			const person = { id: owner.person, name: owner.name };
-			return (await ctx.get(SignIns, {})).issue(
-				{ person, provider: "test", subject: owner.person, label: "browser test", kind: "browser" },
-				ctx,
-			);
-		}, context);
+		const { id, name } = await owner(started, context);
+		const issued = await started.host.root(
+			async (ctx) =>
+				(await ctx.get(SignIns, {})).issue(
+					{ person: { id, name }, provider: "test", subject: id, label: "browser test", kind: "browser" },
+					ctx,
+				),
+			context,
+		);
 		browser = await Browser.start();
 		const origin = `http://127.0.0.1:${started.port}`;
 		// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.

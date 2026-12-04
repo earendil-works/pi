@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { owner as machineOwner } from "@earendil-works/p4/v1/testing";
 import { SignIns } from "../contract.server.ts";
 import { OWNER_PATH } from "../owner.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
@@ -42,9 +42,9 @@ describe("the owner link", () => {
 		assert.equal(signed.status, 200);
 		assert.equal(signed.headers.get("set-cookie"), null);
 		const { token: signIn } = (await signed.json()) as { token: string };
-		const owner = await (await w.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+		const owner = await machineOwner(w, context);
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(signIn, context);
-		assert.equal(principal?.kind === "person" ? principal.id : undefined, owner.person);
+		assert.equal(principal?.kind === "person" ? principal.id : undefined, owner.id);
 		assert.equal((await post(w, { token })).status, 403, "used up");
 	});
 

@@ -12,8 +12,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { owner, person } from "@earendil-works/p4/v1/testing";
 import notesServer from "../../../../plugins/notes/server.ts";
-import { ThingsStore } from "../../../../plugins/things/contract.server.ts";
 import { type World, world } from "../../../../plugins/things/test/world.ts";
 import { within } from "../../../../test/until.ts";
 import { Hub, MotdKind, Team } from "../contract.ts";
@@ -70,15 +70,13 @@ describe("filing from server code", () => {
 	it("makes a notebook as the plugin, with its first note", async () => {
 		const things = await w.host.get(Things, {}, context);
 		const thing = await fileNotebook(things, { workspace: pi, name: "Inbox", text: "hello" }, context);
-		const store = await w.host.get(ThingsStore, {}, context);
-		const { person, name } = await store.machineOwner({}, context);
 		const first = await w.host.root(
 			async (ctx) => {
 				const read = withTicks(await ctx.get(NotesKind.contract, { workspace: pi, thing }), "read");
 				return (await read!.page({}, ctx)).rows[0]?.text;
 			},
 			context,
-			{ principal: { kind: "person", id: person, name } },
+			{ principal: await owner(w, context) },
 		);
 		assert.equal(first, "hello");
 	});
@@ -100,10 +98,7 @@ describe("the owners' team settings", () => {
 		);
 
 	it("admits the owner and refuses anyone else", async () => {
-		const store = await w.host.get(ThingsStore, {}, context);
-		const owner = await store.machineOwner({}, context);
-		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
-		assert.equal(await holds({ kind: "person", id: owner.person, name: owner.name }), true);
-		assert.equal(await holds({ kind: "person", id: leo, name: "Leo" }), false);
+		assert.equal(await holds(await owner(w, context)), true);
+		assert.equal(await holds(await person(w, { name: "Leo" }, context)), false);
 	});
 });

@@ -16,9 +16,9 @@ import {
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
 import { callerKey, createHttp } from "@earendil-works/p4/v1/server";
+import { person } from "@earendil-works/p4/v1/testing";
 import { serverCoreFacet } from "../../../src/server.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { assertPlans, pages, recorded } from "../../things/test/plans.ts";
 import { THINGS } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
@@ -53,7 +53,6 @@ describe("the plans of the sign-in plugin's reads", () => {
 				],
 				context,
 			);
-			const things = await host.get(ThingsStore, {}, context);
 			const signIns = await host.get(SignIns, {}, context);
 			const flow = await host.get(SignInFlow, {}, context);
 			// The start, through the idle routine's first read (the earliest sign-in by `by_last_used`, then it waits):
@@ -70,9 +69,8 @@ describe("the plans of the sign-in plugin's reads", () => {
 					`the start: ${steps.join(" | ")}`,
 				);
 			}
-			const by = { kind: "plugin", plugin: "test" } as const;
-			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);
-			const ben = await things.createPerson({ name: "Ben", madeBy: by }, context);
+			const ann = (await person({ host }, { name: "Ann" }, context)).id;
+			const ben = (await person({ host }, { name: "Ben" }, context)).id;
 			const issue = (person: string, name: string) =>
 				signIns.issue(
 					{

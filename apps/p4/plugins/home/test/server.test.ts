@@ -3,9 +3,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, DefaultApp, type P4Principal, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, DefaultApp, withTicks } from "@earendil-works/p4/v1";
+import { owner } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { HOME_APP } from "../app-id.ts";
 import homeServer from "../server.ts";
@@ -17,15 +17,9 @@ let w: World | undefined;
 
 afterEach(() => w?.close(context));
 
-/** The machine's owner as a principal. */
-async function ownerOf(at: World): Promise<P4Principal> {
-	const { person, name } = await (await at.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-	return { kind: "person", id: person, name };
-}
-
 /** The install's default app, as the owner reads it. */
 async function defaultApp(at: World): Promise<string | null> {
-	const principal = await ownerOf(at);
+	const principal = await owner(at, context);
 	return at.host.root(async (ctx) => (await ctx.get(DefaultApp, {})).app.value, context, { principal });
 }
 
@@ -46,7 +40,7 @@ describe("the home plugin's server", () => {
 	it("starts on a Pi whose owner chose a default before the plugin's first start, the choice kept", async (t) => {
 		// A Pi without the home plugin, where the owner chose a default; then the plugin's first start on the same store.
 		const before = await world(context);
-		const principal = await ownerOf(before);
+		const principal = await owner(before, context);
 		await before.host.root(
 			async (ctx) => withTicks(await ctx.get(DefaultApp, {}), "set")!.setApp({ app: "test.launcher" }, ctx),
 			context,

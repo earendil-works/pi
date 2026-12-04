@@ -8,8 +8,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, openPage, owner } from "@earendil-works/p4/v1/testing";
 import {
 	at,
 	chromePage,
@@ -137,13 +136,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [],
-				as: async (server, ctx) => {
-					const owner = await server.host.root(
-						async (rctx) => (await rctx.get(ThingsStore, {})).machineOwner({}, rctx),
-						ctx,
-					);
-					return { kind: "person", id: owner.person, name: owner.name };
-				},
+				as: owner,
 				viewport: { ...DESKTOP, width: 768 },
 			},
 			context,

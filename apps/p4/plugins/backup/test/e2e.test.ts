@@ -27,10 +27,9 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { FileSystemSyncRemote, makeWorkspace, NodeExecutionEnv, Things } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { BackupsList, type TargetChoice } from "../contract.ts";
 import { oneOf } from "./backup-world.ts";
 
@@ -74,7 +73,7 @@ describe("whether the Pi is backed up", () => {
 		await cp(fileURLToPath(new URL("../../", import.meta.url)), builtIn, { recursive: true });
 		const t = await testServer({ builtIn }, context);
 		try {
-			const client = await t.client(await ownerOf(t), context);
+			const client = await t.client(await machineOwner(t, context), context);
 			const backup = await held(t, client);
 			await backup.setEnabled(true, context);
 			const target = await folderTarget(t, join(dir, "backups"));
@@ -119,7 +118,7 @@ describe("a session's backup", () => {
 				(names) => names.length > 0,
 			);
 			assert.ok(slots.length > 0);
-			const owner = await t.client(await ownerOf(t), context);
+			const owner = await t.client(await machineOwner(t, context), context);
 			const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
 			const thing = await oneOf(t, BackupKind.name);
 			const synced = await eventually(
@@ -197,12 +196,6 @@ describe("the catch-up", () => {
 	});
 });
 
-/** The owner of `t`'s Pi, as a principal. */
-async function ownerOf(t: TestServer): Promise<P4Principal> {
-	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-	return { kind: "person", id: person, name };
-}
-
 /** The backup thing as its Manage holder holds it: every member. */
 type Managed = WithTicks<typeof BackupKind.contract, ["manage"]>;
 
@@ -221,7 +214,7 @@ async function held(t: TestServer, client: Host<P4Principal>): Promise<Managed> 
 
 /** Runs `fn` with the backup thing held by the owner through a client of their own. */
 async function asOwner<T>(t: TestServer, fn: (backup: Managed, context: Context) => Promise<T>): Promise<T> {
-	const client = await t.client(await ownerOf(t), context);
+	const client = await t.client(await machineOwner(t, context), context);
 	try {
 		return await fn(await held(t, client), context);
 	} finally {

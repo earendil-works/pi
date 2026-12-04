@@ -24,21 +24,22 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { callerKey, makeWorkspace, OneThing, Secrets, Things, withSecret } from "@earendil-works/p4/v1/server";
-import { TEST_MODEL_PROVIDER, type TestServer, testModelProvider, testServer } from "@earendil-works/p4/v1/testing";
+import {
+	owner as machineOwner,
+	type PagePerson,
+	person,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testModelProvider,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
-import { ThingsStore } from "../../../../plugins/things/contract.server.ts";
 import { within } from "../../../../test/until.ts";
 import { setUpHome, startSession } from "../setup.ts";
 
-/** A person, as a link signs in. */
-type Person = Extract<P4Principal, { kind: "person" }>;
-
-/** Who the test's own people are made by. */
-const BY = { kind: "plugin", plugin: "test" } as const;
-
 let t: TestServer;
-let owner: Person;
-let ann: Person;
+let owner: PagePerson;
+let ann: PagePerson;
 let home: string;
 let notebook: string;
 let session: string;
@@ -48,12 +49,9 @@ let agents: string;
 // Every case gets its own server, and its own place on it.
 beforeEach(async () => {
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	// People come from sign-ins. The built-in plugins' tests make them in the things plugin's own store (internal, no
-	// contract); a third-party test has no public way to make a person yet.
-	const store = await t.host.get(ThingsStore, {}, context);
-	const machineOwner = await store.machineOwner({}, context);
-	owner = { kind: "person", id: machineOwner.person, name: machineOwner.name };
-	ann = { kind: "person", id: await store.createPerson({ name: "Ann", madeBy: BY }, context), name: "Ann" };
+	// People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
+	owner = await machineOwner(t, context);
+	ann = await person(t, { name: "Ann" }, context);
 	({ home, notebook } = await asServer(async (ctx) => setUpHome(await ctx.get(Things, {}), owner.id, ctx)));
 	const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);
 	const model = { provider, model: "faux-1", thinking: "off" } as const;
@@ -71,7 +69,7 @@ function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
 }
 
 /** Runs `fn` as `person`, over a link signed in as them: what their page or a script of theirs does. */
-async function as<T>(person: Person, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function as<T>(person: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
 	return (await t.client(person, context)).root(fn, context);
 }
 

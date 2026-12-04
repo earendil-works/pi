@@ -516,7 +516,7 @@ describe("the entry points", () => {
 		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 68);
 	});
 
-	it("`/v1/testing`: the plugin tier, the test server, a root's worker scripts and the browser driver", () => {
+	it("`/v1/testing`: the plugin tier, the test server, a root's worker scripts, the browser driver and people", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -525,6 +525,8 @@ describe("the entry points", () => {
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
 			"openPage",
+			"owner",
+			"person",
 			"testModelProvider",
 			"testPlugin",
 			"testServer",

@@ -8,9 +8,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { statusNames } from "./chrome-page.ts";
 
@@ -28,13 +27,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [],
-				as: async (server, ctx) => {
-					const owner = await server.host.root(
-						async (rctx) => (await rctx.get(ThingsStore, {})).machineOwner({}, rctx),
-						ctx,
-					);
-					return { kind: "person", id: owner.person, name: owner.name };
-				},
+				as: owner,
 				viewport: DESKTOP,
 			},
 			context,

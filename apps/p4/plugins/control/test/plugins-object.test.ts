@@ -18,14 +18,11 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { type ApplyResult, type DiscoveryRows, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { owner as machineOwner, person } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../src/followed-value.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Source } from "../../things/contract.ts";
 import { type World, world } from "../../things/test/world.ts";
 import controlServer from "../server.ts";
-
-const BY: Source = { kind: "plugin", plugin: "test" };
 
 /** A clean record numbered `seq`. */
 const recordOf = (seq: number): ApplyRecord => ({
@@ -82,9 +79,7 @@ beforeEach(async () => {
 		{ name: "p4.server", facet: b.facet },
 		{ name: "@earendil-works/p4-control", facet: controlServer },
 	]);
-	const store = await w.host.get(ThingsStore, {}, context);
-	const { person, name } = await store.machineOwner({}, context);
-	owner = { kind: "person", id: person, name };
+	owner = await machineOwner(w, context);
 });
 
 afterEach(() => w.close(context));
@@ -96,15 +91,14 @@ function observers(): Record<string, number> {
 
 describe("control.plugins", () => {
 	it("is the owner's: every other person, an agent and the server are refused", async () => {
-		const store = await w.host.get(ThingsStore, {}, context);
-		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		const leo = await person(w, { name: "Leo" }, context);
 		const refused = async (principal: P4Principal) => {
 			await assert.rejects(
 				w.host.root((ctx) => ctx.get(ControlPlugins, {}, { readyTimeout: 500 }), context, { principal }),
 				(error) => isChordError(error) && error.code === "forbidden",
 			);
 		};
-		await refused({ kind: "person", id: leo, name: "Leo" });
+		await refused(leo);
 		await refused({ kind: "worker", session: "s1" });
 		await refused({ kind: "server" });
 		await w.host.root(

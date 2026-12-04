@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, MySignIns, type P4Principal, until } from "@earendil-works/p4/v1";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { person } from "@earendil-works/p4/v1/testing";
 import { SignIns } from "../contract.server.ts";
 import { signInWorld } from "./support.ts";
 
@@ -15,10 +15,8 @@ describe("a person's own sign-ins", () => {
 	it("lists only the caller's, ends one of theirs and none of another's", async () => {
 		const w = await signInWorld(context);
 		try {
-			const store = await w.host.get(ThingsStore, {}, context);
-			const by = { kind: "plugin", plugin: "test" } as const;
-			const ada = await store.createPerson({ name: "Ada", madeBy: by }, context);
-			const bo = await store.createPerson({ name: "Bo", madeBy: by }, context);
+			const ada = (await person(w, { name: "Ada" }, context)).id;
+			const bo = (await person(w, { name: "Bo" }, context)).id;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (person: string, name: string, label: string) =>
 				signIns.issue(
@@ -66,8 +64,7 @@ describe("a person's own sign-ins", () => {
 	it("names each sign-in's provider as people read it, from the providers there; none for one not there", async () => {
 		const w = await signInWorld(context);
 		try {
-			const store = await w.host.get(ThingsStore, {}, context);
-			const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+			const ada = (await person(w, { name: "Ada" }, context)).id;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (provider: string) =>
 				signIns.issue(
@@ -97,8 +94,7 @@ describe("a person's own sign-ins", () => {
 	it("lists them by their last use, the latest first, made in another order", async () => {
 		const w = await signInWorld(context);
 		try {
-			const store = await w.host.get(ThingsStore, {}, context);
-			const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+			const ada = (await person(w, { name: "Ada" }, context)).id;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (label: string) =>
 				signIns.issue(
@@ -142,8 +138,7 @@ describe("a person's own sign-ins", () => {
 	it("pages them 50 at a time, the latest used first, the caller's own on whichever page it falls", async () => {
 		const w = await signInWorld(context);
 		try {
-			const store = await w.host.get(ThingsStore, {}, context);
-			const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+			const ada = (await person(w, { name: "Ada" }, context)).id;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const now = Date.now;
 			const start = now();
@@ -199,8 +194,7 @@ describe("a person's own sign-ins", () => {
 	it("is the same for two of the person's devices: nothing in it is one device's", async () => {
 		const w = await signInWorld(context);
 		try {
-			const store = await w.host.get(ThingsStore, {}, context);
-			const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+			const ada = (await person(w, { name: "Ada" }, context)).id;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (label: string) =>
 				signIns.issue(

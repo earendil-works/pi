@@ -6,8 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, createHost, type P4Principal, webSocketLink } from "@earendil-works/p4/v1";
-import { testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { person, testServer } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../things/test/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 
@@ -38,16 +37,15 @@ describe("a sign-in's links", () => {
 	it("open with the token as a subprotocol, answered `p4`; a revoke closes that sign-in's and no other's", async () => {
 		const server = await testServer({}, context);
 		try {
-			const [laptop, phone, ada] = await server.host.root(async (ctx) => {
-				const store = await ctx.get(ThingsStore, {});
-				const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, ctx);
+			const ada = (await person(server, { name: "Ada" }, context)).id;
+			const [laptop, phone] = await server.host.root(async (ctx) => {
 				const signIns = await ctx.get(SignIns, {});
 				const issue = (label: string) =>
 					signIns.issue(
-						{ person: { id: person, name: "Ada" }, provider: "test", subject: person, label, kind: "browser" },
+						{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label, kind: "browser" },
 						ctx,
 					);
-				return [await issue("laptop"), await issue("phone"), person] as const;
+				return [await issue("laptop"), await issue("phone")] as const;
 			}, context);
 			const refused = await linkAt(server.port, ["p4"]);
 			assert.notEqual(refused.readyState, WebSocket.OPEN, "no token: refused");

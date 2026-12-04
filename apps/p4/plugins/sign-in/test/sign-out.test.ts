@@ -20,9 +20,8 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Authenticators, Http, type HttpRequest, type Router } from "@earendil-works/p4/v1/server";
-import { testServer } from "@earendil-works/p4/v1/testing";
+import { person, testServer } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { kindE2E } from "../../things/test/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 import { issuedHere } from "../sign-ins.ts";
@@ -52,14 +51,13 @@ const closedOf = (socket: WebSocket) =>
 
 /** Ada, a person of `w`'s store, with a sign-in of hers. */
 async function ada(w: SignInWorld) {
-	const store = await w.host.get(ThingsStore, {}, context);
-	const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+	const { id } = await person(w, { name: "Ada" }, context);
 	const signIns = await w.host.get(SignIns, {}, context);
 	const issued = await signIns.issue(
-		{ person: { id: person, name: "Ada" }, provider: "test", subject: person, label: "laptop", kind: "browser" },
+		{ person: { id, name: "Ada" }, provider: "test", subject: id, label: "laptop", kind: "browser" },
 		context,
 	);
-	return { person, signIns, ...issued };
+	return { person: id, signIns, ...issued };
 }
 
 /** Ada's sign-ins left, by id. */
@@ -238,13 +236,12 @@ describe("signing out on p4's server", () => {
 	it("ends the request's own sign-in and answers, then its links close; another of the person's stays", async () => {
 		const server = await testServer({}, context);
 		try {
+			const ada = (await person(server, { name: "Ada" }, context)).id;
 			const [laptop, phone] = await server.host.root(async (ctx) => {
-				const store = await ctx.get(ThingsStore, {});
-				const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, ctx);
 				const signIns = await ctx.get(SignIns, {});
 				const issue = (label: string) =>
 					signIns.issue(
-						{ person: { id: person, name: "Ada" }, provider: "test", subject: person, label, kind: "browser" },
+						{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label, kind: "browser" },
 						ctx,
 					);
 				return [await issue("laptop"), await issue("phone")] as const;
@@ -291,23 +288,20 @@ describe("signing out on p4's server", () => {
 		async () => {
 			const e = await kindE2E(context);
 			try {
+				const ada = (await person(e.t, { name: "Ada" }, context)).id;
 				const issued = await e.t.host.root(async (ctx) => {
-					const person = await (await ctx.get(ThingsStore, {})).createPerson(
-						{ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } },
-						ctx,
-					);
 					const signIns = await ctx.get(SignIns, {});
 					const made = await signIns.issue(
 						{
-							person: { id: person, name: "Ada" },
+							person: { id: ada, name: "Ada" },
 							provider: "test",
-							subject: person,
+							subject: ada,
 							label: "laptop",
 							kind: "browser",
 						},
 						ctx,
 					);
-					return { person, ...made };
+					return { person: ada, ...made };
 				}, context);
 				const sent = asHttp(request(SIGN_OUT_PATH, { method: "POST", token: issued.token }));
 				let principal: P4Principal | undefined;

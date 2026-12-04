@@ -2283,27 +2283,29 @@ See: [`testing.md`](testing.md) "The rules"; target
 
 `testServer({ plugins })` (`/v1/testing`) starts p4's real server in the test's process on a fresh data directory,
 the built-in plugins and yours loaded, session workers forked as real processes. `host.root(fn)` runs code as the
-server; `client(principal)` is a link signed in as a person, as their page is. `testModelProvider` makes a model
-provider in a workspace whose models (`faux-1`, `faux-thinking`) answer with a script, no sign-in.
+server; `client(principal)` is a link signed in as a person, as their page is. `person` makes a person (put into the
+workspaces `in` names) and `owner` names the machine's owner: the principals to sign in as. `testModelProvider` makes a
+model provider in a workspace whose models (`faux-1`, `faux-thinking`) answer with a script, no sign-in.
 
 ```ts
 // rc-ops/test/ops.test.ts
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { callerKey, Things } from "@earendil-works/p4/v1/server";
-import { TEST_MODEL_PROVIDER, type TestServer, testModelProvider, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../../plugins/things/contract.server.ts";
+import {
+  owner as machineOwner,
+  type PagePerson,
+  person,
+  TEST_MODEL_PROVIDER,
+  type TestServer,
+  testModelProvider,
+  testServer,
+} from "@earendil-works/p4/v1/testing";
 import { setUpHome, startSession } from "../setup.ts";
 
-/** A person, as a link signs in. */
-type Person = Extract<P4Principal, { kind: "person" }>;
-
-/** Who the test's own people are made by. */
-const BY = { kind: "plugin", plugin: "test" } as const;
-
 let t: TestServer;
-let owner: Person;
-let ann: Person;
+let owner: PagePerson;
+let ann: PagePerson;
 let home: string;
 let notebook: string;
 let session: string;
@@ -2313,12 +2315,9 @@ let agents: string;
 // Every case gets its own server, and its own place on it.
 beforeEach(async () => {
   t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-  // People come from sign-ins. The built-in plugins' tests make them in the things plugin's own store (internal, no
-  // contract); a third-party test has no public way to make a person yet.
-  const store = await t.host.get(ThingsStore, {}, context);
-  const machineOwner = await store.machineOwner({}, context);
-  owner = { kind: "person", id: machineOwner.person, name: machineOwner.name };
-  ann = { kind: "person", id: await store.createPerson({ name: "Ann", madeBy: BY }, context), name: "Ann" };
+  // People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
+  owner = await machineOwner(t, context);
+  ann = await person(t, { name: "Ann" }, context);
   ({ home, notebook } = await asServer(async (ctx) => setUpHome(await ctx.get(Things, {}), owner.id, ctx)));
   const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);
   const model = { provider, model: "faux-1", thinking: "off" } as const;
@@ -2334,8 +2333,9 @@ afterEach(() => t?.close(context));
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the
   last repeats).
 - A server per case, in `beforeEach` ([`testing.md`](testing.md) "The rules").
-- Making people through `ThingsStore` (`createPerson`, `machineOwner`) is the built-in plugins' tests' way: it is the
-  things plugin's internal store, no contract. A third-party test has no public helper to make a person yet.
+- `person(t, { name, in: [workspace] })` puts the person in as the owner would by hand; without `in` they are in
+  nowhere until someone puts them in (`Workspace.putIn`). Both helpers answer a `PagePerson`, what `client`, `token`,
+  `openPage`'s `as` and `testModelProvider`'s `by` take; `openPage({ as: owner, … })` signs a page in as the owner.
 - A plugin's facet alone, with stubs, is `testPlugin(dir, { kind: "server", stubs })`.
 
 See: [`testing.md`](testing.md).

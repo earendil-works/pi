@@ -10,8 +10,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { BROWSER_SKIP, DESKTOP, openPage, owner } from "@earendil-works/p4/v1/testing";
 import { type GridStorage, GridStore } from "../grid-store.ts";
 
 /** A `Storage` holding at most `capacity` characters (names and values), full past it, as browsers are. */
@@ -139,13 +138,7 @@ describe("useStoredGrid in a page", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [],
-				as: async (server, ctx) => {
-					const owner = await server.host.root(
-						async (r) => (await r.get(ThingsStore, {})).machineOwner({}, r),
-						ctx,
-					);
-					return { kind: "person", id: owner.person, name: owner.name };
-				},
+				as: owner,
 				viewport: DESKTOP,
 			},
 			context,

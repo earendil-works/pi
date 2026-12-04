@@ -37,10 +37,9 @@ import {
 	type WebSocketLike,
 	webSocketLink,
 } from "@earendil-works/p4/v1";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
 import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { Me } from "../../things/me.ts";
 
 /** The fixture, copied for each run as a Pi's user root gets it: Chord loads no plugin inside another (the host bridge). */
@@ -531,7 +530,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 	});
 
 	it("signs the owner in through a relayed visit of its sign-in route: a fresh owner link's sign-in", async () => {
-		const owner = await t.host.root(async (ctx) => (await ctx.get(ThingsStore, {})).machineOwner({}, ctx), context);
+		const owner = await machineOwner(t, context);
 		const principal = (token?: string) => {
 			const headers: [string, string][] = token === undefined ? [] : [["Authorization", `Bearer ${token}`]];
 			return relay.http({ method: "GET", path: "/_probe/principal", headers });
@@ -544,7 +543,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 		assert.equal(answer.kind === "response" && answer.status, 200);
 		assert.deepEqual(JSON.parse(answer.kind === "response" ? answer.body.toString("utf8") : "null"), {
 			kind: "person",
-			id: owner.person,
+			id: owner.id,
 			name: owner.name,
 			signIn: token.slice(0, token.indexOf(".")),
 		});
@@ -634,12 +633,9 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 			]);
 			client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 			await named(client.load([], context), "the client's load");
-			const owner = await t.host.root(
-				async (ctx) => (await ctx.get(ThingsStore, {})).machineOwner({}, ctx),
-				context,
-			);
+			const owner = await machineOwner(t, context);
 			const me = await until((await named(client.get(Me, {}, context), "Me")).me, () => true, within("Me", context));
-			assert.deepEqual(me, { kind: "person", id: owner.person, name: owner.name, owner: true });
+			assert.deepEqual(me, { kind: "person", id: owner.id, name: owner.name, owner: true });
 			const held = t.host.references(Me);
 			assert.equal((await until(held, (all) => all.length === 1, within("the hold", context))).length, 1);
 			relay.drop();

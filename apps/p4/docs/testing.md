@@ -38,16 +38,18 @@ in [base.md](base.md). What a test may import:
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
 (`packages/chord/src/node/plugins/discover.ts:296-298`).
 
-**People in a test.** `kindServer` makes them (`n.person`); built-in tests on `testServer` or `openPage` use the
-internal `ThingsStore` (`createPerson`, `putParty`, `machineOwner`; `plugins/chrome/test/chrome-page.ts:56`). **Gap:** a third party can sign a page in as any person principal, and
-a manager can put one in (`Workspace.putIn`), but `/v1` cannot make a person or name the machine's owner; a
-`/v1/testing` helper is a question for Mario.
+**People in a test.** On `testServer` or `openPage`, `person(server, { name, in? }, ctx)` (`/v1/testing`) makes a
+person, put into each workspace of `in` as the owner would by hand, and `owner(server, ctx)` names the machine's owner;
+both answer the principal a client, a token or a page signs in as (`openPage({ as: owner, … })`). `kindServer` makes
+its own (`n.person`). A built-in's test reaches the internal `ThingsStore` only for more than people (ticks, invites,
+removals).
 
 ## Helpers
 
 | Helper | Where | What |
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
+| `person(server, { name, in? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person put into `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts:46-87` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts:261-284` | a part's tools; a refusal's code and message key |
@@ -188,11 +190,11 @@ afterEach(() => n.close());
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts:52-55`). A built-in: copy it into one root with every built-in it imports
+  `plugins/chrome/test/plugins-chip.test.ts:45-48`). A built-in: copy it into one root with every built-in it imports
   by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
   `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
   (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
-  (`plugins/control/test/plugins-e2e.test.ts:152`).
+  (`plugins/control/test/plugins-e2e.test.ts:144`).
 
 ## Footguns
 

@@ -19,7 +19,6 @@ import {
 	ControlPlugins,
 	BACKGROUND_CONTEXT as context,
 	failingPlugins,
-	type P4Principal,
 	pluginState,
 	type Reference,
 	type RunningHost,
@@ -33,12 +32,11 @@ import {
 	type WorkerPluginsReport,
 	WorkerRunners,
 } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { AGENTS_PROBE, letIn, PROBE, WITHOUT_SESSIONS } from "../../../test/support.ts";
 import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The checkout's built-in plugins, which a case copies (no tests). */
 const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
@@ -67,15 +65,9 @@ async function serverWith(files: Readonly<Record<string, string>>) {
 	return { t: running, builtIn, userRoot: await realpath(userRoot) };
 }
 
-/** The machine owner's principal on `t`. */
-async function ownerOf(t: TestServer): Promise<P4Principal> {
-	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-	return { kind: "person", id: person, name };
-}
-
 /** The owner's `control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
 async function ownersView(t: TestServer): Promise<Reference<typeof ControlPlugins>> {
-	const client = await t.client(await ownerOf(t), context);
+	const client = await t.client(await machineOwner(t, context), context);
 	const view = await client.get(ControlPlugins, {}, context);
 	(await view.plugins.watch(context)).start(async () => {});
 	(await view.problems.watch(context)).start(async () => {});
@@ -206,7 +198,7 @@ describe("control.plugins end to end", () => {
 
 	it("shows a running worker with its failing plugin, and nothing of it once it exited", async () => {
 		const { t } = await serverWith({ "wfail.worker.ts": SETUP_THROWS });
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const view = await ownersView(t);
 		await letIn(t.host, "s1", owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
@@ -253,7 +245,7 @@ describe("control.plugins end to end", () => {
 
 	it("counts a worker's failure no more once the session's next worker started with the repair", async () => {
 		const { t, userRoot } = await serverWith({ "wfail.worker.ts": SETUP_THROWS });
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const view = await ownersView(t);
 		await letIn(t.host, "s1", owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
@@ -279,7 +271,7 @@ describe("control.plugins end to end", () => {
 			"worker-broken.worker.ts": SETUP_THROWS,
 		});
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		assert.ok(failingNow(view).has("base-broken"));
 		await letIn(t.host, "server", owner, context);
 		await (await t.client(owner, context)).get(Probe, { session: "server" }, context);
@@ -299,7 +291,7 @@ describe("control.plugins end to end", () => {
 	it("keeps the failure of a worker that started during an apply with the shipped bytes and failed them", async () => {
 		const { t, userRoot } = await serverWith({ "fresh.worker.ts": WEB_OK });
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		await letIn(t.host, "s1", owner, context);
 		const runner = (await t.host.registry(WorkerRunners, context)).value!;
 		const reload = runner.reload.bind(runner);
@@ -329,7 +321,7 @@ describe("control.plugins end to end", () => {
 	it("clears a worker that runs a rollback's bytes, skipped by the step, while another worker fails them", async () => {
 		const { t, userRoot } = await serverWith({ "conditional.worker.ts": WEB_OK });
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const client = await t.client(owner, context);
 		for (const session of ["s1", "s2"]) await letIn(t.host, session, owner, context);
 		const [first] = await Promise.all(["s1", "s2"].map((session) => client.get(Probe, { session }, context)));
@@ -358,7 +350,7 @@ export default defineFacet(() => {
 	it("clears an uninstalled plugin from a worker restarted before the workers step, which reported it at its start", async () => {
 		const { t, userRoot } = await serverWith({ "gone.worker.ts": SETUP_THROWS });
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		await letIn(t.host, "s1", owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
 		const before = probe.pid.value;
@@ -405,7 +397,7 @@ export default defineFacet(() => {
 	it("keeps sessions named server and web apart from the base through a crash and a replacement during an apply", async () => {
 		const { t, userRoot } = await serverWith({ "fresh.worker.ts": WEB_OK, "base-broken.server.ts": SETUP_THROWS });
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const client = await t.client(owner, context);
 		for (const session of ["server", "web"]) await letIn(t.host, session, owner, context);
 		const [server, web] = await Promise.all(
@@ -464,7 +456,7 @@ export default defineFacet(() => {
 	it("keeps a crashed worker's peer failing until a repair, then shows both workers clean", async () => {
 		const { t, userRoot } = await serverWith({ "mixed.worker.ts": WEB_OK });
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const client = await t.client(owner, context);
 		for (const session of ["s1", "s2"]) await letIn(t.host, session, owner, context);
 		const [first, second] = await Promise.all(["s1", "s2"].map((session) => client.get(Probe, { session }, context)));
@@ -540,7 +532,7 @@ describe("each host's reports are complete", () => {
 
 	it("lists a worker plugin whose setup failed at the worker's start again at its next reload", async () => {
 		const { t, userRoot } = await serverWith({ "wbroken.worker.ts": SETUP_THROWS, "wother.worker.ts": WEB_OK });
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const view = await ownersView(t);
 		await letIn(t.host, "s1", owner, context);
 		await (await t.client(owner, context)).get(Probe, { session: "s1" }, context);
@@ -577,7 +569,7 @@ export default defineFacet(() => {
 	it("keeps a session's newer worker when a wrap delivers the older one's ready and exit after the successor is ready", async () => {
 		const { t } = await serverWith({ "refuses.worker.ts": REFUSES });
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		await letIn(t.host, "s1", owner, context);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
 		const delivered = runtime.workerReported;
@@ -636,7 +628,7 @@ export default defineFacet(() => {
 			(failures) => failures.some(({ host }) => host.kind === "web"),
 			within("the page's entry", context),
 		);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		await letIn(t.host, "s1", owner, context);
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
 		const delivered = runtime.workerReported;
@@ -682,7 +674,7 @@ export default defineFacet(() => {
 	it("publishes nothing for a clean apply with nothing edited", async () => {
 		const { t } = await serverWith({});
 		const view = await ownersView(t);
-		const owner = await ownerOf(t);
+		const owner = await machineOwner(t, context);
 		const client = await t.client(owner, context);
 		for (const session of ["s1", "s2"]) {
 			await letIn(t.host, session, owner, context);

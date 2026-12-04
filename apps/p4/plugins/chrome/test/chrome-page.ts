@@ -8,8 +8,7 @@
 
 import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type Browser, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { type Browser, type OpenedPage, openPage, owner, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { StoreWrites } from "../../things/test/page-world.ts";
 import {
 	at,
@@ -52,10 +51,7 @@ export async function ownerPage(
 			plugins: [...plugins],
 			// Super Admin and Home left out: home's global apps are the tests' own, and no install default is offered.
 			leaveOut: ["admin", "home"],
-			as: async (server, ctx) => {
-				const owner = await server.host.root(async (r) => (await r.get(ThingsStore, {})).machineOwner({}, r), ctx);
-				return { kind: "person", id: owner.person, name: owner.name };
-			},
+			as: owner,
 			viewport: look.viewport,
 			colorScheme: look.colorScheme,
 		},

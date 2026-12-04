@@ -12,32 +12,31 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
 import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
+import { person } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
+import { SignOuts } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
 import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
 
 let w: SignInWorld;
 let signIns: Reference<typeof SignIns>;
-let store: Reference<typeof ThingsStore>;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
 	signIns = await w.host.get(SignIns, {}, context);
-	store = await w.host.get(ThingsStore, {}, context);
 });
 
 afterEach(() => w.close(context));
 
 /** A person and a sign-in of theirs: its id and token. */
 async function signedIn(name = "Ada") {
-	const person = await store.createPerson({ name, madeBy: { kind: "plugin", plugin: "test" } }, context);
+	const { id } = await person(w, { name }, context);
 	const issued = await signIns.issue(
-		{ person: { id: person, name }, provider: "test", subject: person, label: "a browser", kind: "browser" },
+		{ person: { id, name }, provider: "test", subject: id, label: "a browser", kind: "browser" },
 		context,
 	);
-	return { person, ...issued };
+	return { person: id, ...issued };
 }
 
 /** The status `/_p4/signed-in` (a route that needs a principal) answers `request`. */
@@ -149,7 +148,7 @@ describe("a sign-in's token", () => {
 
 	it("issues leave no timer behind: the idle routine keeps one wait (Opus)", async () => {
 		const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
-		const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+		const ada = (await person(w, { name: "Ada" }, context)).id;
 		const issue = () =>
 			signIns.issue(
 				{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label: "a browser", kind: "browser" },
@@ -249,19 +248,19 @@ describe("a sign-in's token", () => {
 
 describe("a person's sign-ins", () => {
 	it("list by their last use, the latest first, then by id: one order, also for two used in one millisecond", async (t: TestContext) => {
-		const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
-		const ada = { id: person, name: "Ada" };
+		const { id } = await person(w, { name: "Ada" }, context);
+		const ada = { id, name: "Ada" };
 		const at = Date.now();
 		t.mock.method(Date, "now", () => at);
 		const ids: string[] = [];
 		for (let i = 0; i < 6; i++) {
 			const issued = await signIns.issue(
-				{ person: ada, provider: "test", subject: person, label: `device ${i}`, kind: "device" },
+				{ person: ada, provider: "test", subject: id, label: `device ${i}`, kind: "device" },
 				context,
 			);
 			ids.push(issued.id);
 		}
-		const rows = (await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items;
+		const rows = (await signIns.rows.ofPersonByLastUse.page({ person: id }, 10, context)).items;
 		assert.deepEqual(
 			rows.map(({ id }) => id),
 			ids.toSorted().reverse(),

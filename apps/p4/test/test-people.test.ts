@@ -1,0 +1,102 @@
+// The people a plugin's test signs in as (`person`, `owner` of `@earendil-works/p4/v1/testing`). `person`: a new
+// person, signed in through a client as themselves (no owner); put into each workspace its `in` names, and into no
+// other; a workspace that doesn't exist rejects. `owner`: the machine's owner, whom an owner's object admits.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	ControlPlugins,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	type Reference,
+	type RefState,
+	until,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import { Things } from "@earendil-works/p4/v1/server";
+import { owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { Me } from "../plugins/things/me.ts";
+import { within } from "./until.ts";
+
+let t: TestServer;
+let pi: string;
+
+beforeEach(async () => {
+	t = await testServer({}, context);
+	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+});
+
+afterEach(() => t.close(context));
+
+/** A Coding workspace in Pi, made as the server. */
+function workspaceInPi(name: string): Promise<string> {
+	return t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const args = { kind: "coding.coding", workspace: pi, name, input: {}, by: { kind: "manual" } } as const;
+		return (await things.makeWorkspace(args, ctx)).workspace;
+	}, context);
+}
+
+/** Who `principal` is to the server: `Me` held over a client signed in as them, once it answered. */
+async function meOf(principal: P4Principal) {
+	const client = await t.client(principal, context);
+	const me = client.hold(Me, {}, context);
+	await until(me.state, (state) => state.kind === "live", within("Me", context));
+	return me.me.value;
+}
+
+/** Where a hold `ref` settles: live, or denied. */
+function settled(ref: Pick<Reference<typeof Workspace>, "state">, what: string): Promise<RefState> {
+	return until(
+		ref.state,
+		(state) => state.kind === "live" || (state.kind === "failed" && state.cause.kind === "denied"),
+		within(what, context),
+	);
+}
+
+describe("person", () => {
+	it("makes a person a client signs in as, no owner", async () => {
+		const leo = await person(t, { name: "Leo" }, context);
+		assert.equal(leo.kind, "person");
+		assert.equal(leo.name, "Leo");
+		assert.deepEqual(await meOf(leo), { kind: "person", id: leo.id, name: "Leo", owner: false });
+	});
+
+	it("puts them into each workspace `in` names, and into no other", async () => {
+		const team = await workspaceInPi("Team");
+		const other = await workspaceInPi("Other");
+		const elsewhere = await workspaceInPi("Elsewhere");
+		const leo = await person(t, { name: "Leo", in: [team, other] }, context);
+		const client = await t.client(leo, context);
+		for (const workspace of [team, other]) {
+			const state = await settled(client.hold(Workspace, { workspace }, context), `put into ${workspace}`);
+			assert.equal(state.kind, "live", "a person `in` names is let into the workspace");
+		}
+		const outside = await settled(client.hold(Workspace, { workspace: elsewhere }, context), "not put in");
+		assert.equal(outside.kind, "failed", "a person is let into no workspace `in` doesn't name");
+	});
+
+	it("rejects a workspace that doesn't exist", async () => {
+		await assert.rejects(person(t, { name: "Leo", in: ["no-such-workspace"] }, context), {
+			code: "invalid",
+			message: /things: no workspace no-such-workspace/,
+		});
+	});
+});
+
+describe("owner", () => {
+	it("is the machine's owner, whom an owner's object admits", async () => {
+		const machine = await owner(t, context);
+		assert.deepEqual(
+			await meOf(machine),
+			{ kind: "person", id: machine.id, name: machine.name, owner: true },
+			"owner answers the machine's owner",
+		);
+		const client = await t.client(machine, context);
+		const state = await settled(client.hold(ControlPlugins, {}, context), "the owner's plugins");
+		assert.equal(state.kind, "live", "the owner holds an owner's object");
+		const leo = await person(t, { name: "Leo", in: [pi] }, context);
+		const refused = await settled((await t.client(leo, context)).hold(ControlPlugins, {}, context), "not the owner");
+		assert.equal(refused.kind, "failed", "a person who isn't the owner is refused it");
+	});
+});
