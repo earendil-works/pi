@@ -34,8 +34,8 @@ type AppProps<R = undefined> = {
 ```
 
 The root kind is an ordinary workspace kind: `defineWorkspace`, served with `workspaceServer` even without hooks (else
-it can't be made). App ids use view id characters, the plugin's short name first; a duplicate id stays with the first
-plugin by name.
+it can't be made). App ids use view id characters, the plugin's short name first; a duplicate id is reported and stays
+with the first plugin by name (`things/apps.ts:89-103`).
 
 ## Which app draws
 
@@ -64,8 +64,8 @@ owner picks another with "Use as home for everyone" in the switcher.
 
 - **The app decides what the focus shows:** its own screens for the kinds it knows, anything else the focus's own view
   by the order (`useViewOrder(target, { where: "tab" })`), hosted with `HostedView` and `route.inner`. Where the order
-  ends at Settings (a kind with no view), the app renders `<Settings target />` in its main area. The base's
-  full-page Settings face is never inside an app.
+  ends at Settings (a kind with no view), the app renders `<Settings target />` in its main area (a test finds it
+  by `[data-things-settings="thing"]`). The base's full-page Settings face is never inside an app.
 - **The frame holds the persistent chrome.** What stays on screen across the app's navigations (a rail, a drawer,
   header data) is held by the app's root component with the ordinary hooks and passed down by context; the component
   that draws it only renders.
@@ -73,16 +73,15 @@ owner picks another with "Use as home for everyone" in the switcher.
   `route.go` (a history step) or `route.replace`, and hands `route.inner` to what it hosts. `parse` is a trust
   boundary: what it can't read is `undefined`, and the host falls back to the start. Prefix segments with `~`
   (`~settings`) so they never collide with an id that starts a hosted view's piece.
-- **Navigate by path, keep the app.** A row whose path you know is a link: `targetPath(ids, target, { kind: "app",
-  app })` with `followLink`, one push, no lookup. Code holding only an id calls `useViewHost().openTarget(target)`,
-  which looks the path up and keeps `?app=` while `keepsApp` holds (the path still has the root kind; a global app
-  always).
+- **Navigate by path, keep the app** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)).
+  A link names the app: `targetPath(ids, target, { kind: "app", app })`. `openTarget` keeps `?app=` while `keepsApp`
+  holds (the target's path still has the root kind; a global app always).
 - **Gears open the app's settings screen.** A workspace's gear is `route.go("settings")`; the screen's "All settings"
   and a hosted thing's gear open the Settings face with `openTarget(target, { kind: "settings" })`, leaving the app.
 - **Workspaces an app needs come from a starter pass:** `coding/starter.ts` makes a Pi's Coding once (no record and
   `Things.hasWorkspaceOfKind` false), then writes the record in every case, so a removed Coding never returns.
-- **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer opened through `useSheet`, so Back
-  closes it first and a pick inside it takes its entry. Widening closes the drawer through the sheet.
+- **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer that is a sheet
+  ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens.
 - **No app inside a tab.** A Super Admin tab shows the target's own view. Where an app would draw the target's full
   page (`pickApp` with no face over its path rows), the tab header offers **Open in {app}**, a push, so Back returns to
   the tab (`admin/admin-tabs.tsx`, `useAppOf`).
@@ -93,6 +92,19 @@ It lists Home; Pi for a reader present there; each anchored app's roots under th
 global apps under "Apps". Groups with a root on the current path come first, then the global apps, then the rest. Each
 entry links to its real destination: the current path with `?app=` (a global app, the nearest root), an outer root's
 address, or for a root the reader holds inert, the reader's own place below it (Kim's "Coding" opens her session).
+
+Test hooks, the same in both forms: desktop `[data-switcher]` opens `[data-switcher-popup]`; phone `[data-place]` opens
+`[data-places-sheet]`. Entries: `[data-switcher-home]`, `[data-switcher-pi]`, `[data-switcher-app="<app>"]`, an
+anchored app's root `[data-switcher-root="<workspace>"]`, `[data-switcher-set-home]`
+(`chrome/test/workspace-switcher.test.ts`, `page-sheets.test.ts`).
+
+### An anchored app with no root
+
+Named where no workspace of its root kind is on the path (`/?app=reading.app`), the app gets `root: null`. The coding
+app shows an empty state. To list the roots the reader reaches instead, walk as the switcher does: Pi's `children`
+(`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked the same way; below
+each row the reader is present in, `useDescendants(row.id, { kinds: [Root] })` (it admits only readers present
+there). Model: `chrome/app-reach.tsx:28-109`. Pi's `children` alone miss roots below a reader's places.
 
 ### Settings screens
 
@@ -108,12 +120,11 @@ One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports
 
 ## Latency and cost
 
-- **Name the follow set.** An open level is `useWorkspace(level, { follow: ["children"] })`: the first answer carries
-  the rows. A level once opened keeps following while the frame holds it, so it reopens at once.
+- **Holds name their follow sets; token components once per list** ([page.md](page.md#holds-and-follow-sets)). A
+  rail level once opened keeps following while the frame holds it, so it reopens at once.
 - **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { under: root, screen: "coding.app"
   })` is one list for the app's life; without `screen` it belongs to the history entry.
-- **Sort on change only** (`useMemo` over the row array); rows memoized by their row object, so a session's report
-  re-renders its row and level only. Take a token component once per list: `useComponent(SessionMark)`.
+- Rows memoized by their row object, so a session's report re-renders its row and level only.
 - **An anchored app costs every page.** The chrome's `AppReach` page hold walks the reader's places for the switcher (a
   `Workspace` hold per inert level, `Locate` and `DescendantsList` per place), adding a request wave to a reload
   ([ERNDL-1510 The switcher's app reach adds a request wave to every reload once an anchored app is installed](https://linear.app/earendil/issue/ERNDL-1510)).
@@ -147,16 +158,6 @@ if (pick.kind !== "view") return null;
 return <HostedView target={focus} view={pick.shown.entry.view} piece={route.inner} onPiece={onPiece} />;
 ```
 
-**An address built from an id.** `/w/<id>` alone is not the target's real path: "Not available", never rewritten.
-
-```ts
-// wrong
-navigate(`/w/${session}?app=coding.app`);
-// right: the path you know, or the host looks it up
-followLink(event, targetPath([...levelIds, session], { kind: "workspace", workspace: session }, APP));
-useViewHost().openTarget({ kind: "workspace", workspace: session });
-```
-
 **A workspace gear that leaves the app.**
 
 ```ts
@@ -169,8 +170,7 @@ route.go("settings");
 **A segment that names nothing here.** `~settings` on a thing's address falls back in place:
 `useEffect(() => { if (route.value === "settings") route.replace("main"); }, [route]);`
 
-**A session frame not keyed by the session.** Its state (shown trackers, refusals) leaks across a switch:
-`<SessionFrame key={focus.workspace} session={focus.workspace} />`.
+Addresses built from an id and frames not keyed by their target: [page.md "Footguns"](page.md#footguns).
 
 ## Reference code
 
@@ -195,14 +195,11 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Don't copy
 
-- Other plugins' internals imported by path (`coding/project.ts:25`, `project-screen.tsx:10`, `project-make.tsx:11`,
-  `new-session.tsx:18-19`, `new-project.tsx:11`, `mark-read.ts:10`): reach other plugins only through `/v1*`.
-- `admin/admin-actions.tsx:464-475`: `useDialog` copied from `things/dialog.ts`.
-- `useHeld(..., { follow })` cast to `Reference & LiveRef` (`admin/plugins-tab.tsx:31`, `chrome/switcher.ts:212`): a
-  typing gap; `coding/session-frame.tsx:35` needs no cast.
+- Internals imported by path, the `useDialog` copy, the `LiveRef` cast, the hard-coded bar height:
+  [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:25`,
+  `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:233-235` re-parses keys `parseGrid` checked; `:372-386` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:518`: wraps each row to copy a field it has.
-- `admin/admin.module.css:8`: bar height hard-coded; `coding/coding.module.css:8-13` uses tokens.
 - Not models: `admin/admin-tabs.tsx:92-201` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
   (nested ternaries).
 
