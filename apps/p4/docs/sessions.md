@@ -1,7 +1,5 @@
 # Sessions and the transcript
 
-A **session** is a workspace with its own agents. Its agents live in the session's **agent thing**, which also owns the
-session's data. The agents run on the session's **worker**; people read and write to them through the **transcript**.
 Read [plugins.md](plugins.md) first. Page work needs "The transcript", "Read marks" and the footguns; the rest is the
 server and worker side.
 
@@ -44,7 +42,7 @@ per-session rights over the agents:
 | `configure` | all | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 
 Defaults: Everyone here Read and Send, guests Read, the agents Configure (so an agent may switch its own model). The
-maker gets every tick. Archiving the session is the parent's Archive, never a tick on A.
+maker gets every tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
 
 - **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
   shows the model and run state of dozens of sessions for free.
@@ -75,8 +73,7 @@ nothing; it waits until the current choices are applied.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
 - **Worker objects admit with `admitByAgent(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
-  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
-  does). Name your contract's ticks like A's.
+  the answer carries; the session's own worker and the server get all. Name your contract's ticks like A's.
 
 ```ts
 // transcript/contract.ts
@@ -129,15 +126,11 @@ const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MA
 await feed!.submit({ text, requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
-A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
-hold worker objects (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but an input has an
-author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
+A request id sent twice is taken once, whoever sends it. The server and the session's own worker may hold worker
+objects too (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but send as a person.
 
-**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `harness.input`
-with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
-with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
-(`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
-own "You".
+**Who sent an input:** no entry records it yet (the feed's admission carries no identity), so `SenderLine` is not
+placed by the transcript's rows (Planned).
 
 ### Read marks
 
@@ -182,7 +175,8 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 - **Never start a worker to show a list or a header:** A and the World row answer from the server.
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
-- **Rows are rebuilt per commit, not per token;** a new entry renders only its row.
+- **Rows are rebuilt per commit, not per token;** a new entry renders only its row
+  (`transcript/test/transcript-view.test.ts:512-550` counts renders).
 
 ## Footguns
 
@@ -225,7 +219,7 @@ const agent = useLive(useHeld(AgentKind.contract,
 
 ## Reference code
 
-Paths under `apps/p4/plugins/`, lines at origin/main.
+Paths under `apps/p4/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:20-32`, `sessions/worker.ts:12-18`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:147-277`; worker-server objects `:284-381`.
@@ -254,13 +248,15 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Planned (target-api §9, §20)
 
-- Who sent an input, as described above, lands with [ERNDL-1485 Who sent an input: recorded in the entry and told to
-  the model](https://linear.app/earendil/issue/ERNDL-1485); until then the feed records no author.
+- [ERNDL-1485 Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485):
+  the feed records the admitted person as the input's author (entry `harness.input` with `{ author }`, read with
+  `inputAuthor` and `saidParts`), the model gets a sender block first (the harness's `senders` section), a request id
+  becomes its sender's own, and `submit` refuses the server and the session's own worker.
 - The agent thing gets the session's id ([ERNDL-1484 A session's agent thing has the session's id](https://linear.app/earendil/issue/ERNDL-1484)).
 - Archiving subagents: the `archive` tick, `archiveAgent`, `archivedConversations`
   ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
 - A new session's first answer unread for its maker ([ERNDL-1441 A new session's first answer unread for its maker](https://linear.app/earendil/issue/ERNDL-1441)).
-- A waker on the server ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
+- A waker on the server: [harness.md](harness.md).
 
 ## Where to read next
 
