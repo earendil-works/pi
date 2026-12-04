@@ -1,4 +1,4 @@
-// The WebView2 profile of a Pi (PiProfile.cs): its name is the hex SHA-256 of `p3:<key>` (64 lowercase hex characters,
+// The WebView2 profile of a Pi (PiProfile.cs): its name is the hex SHA-256 of `p4:<key>` (64 lowercase hex characters,
 // as WebView2 takes a profile name), the same for the same key in every run and another for another key, also for keys
 // that differ only in case or a trailing separator (the app resolves the key; this only names it); a key with a lone
 // surrogate is refused, not named as the key with a replacement character would be.
@@ -13,10 +13,10 @@ public sealed class PiProfileTests
 	[TestMethod]
 	public void TheNameIsTheHexSha256OfTheKeyWithItsPrefix()
 	{
-		// SHA-256 of "p3:C:\Users\ck\.pi\p3\default", computed apart from the app (shasum -a 256 on the Mac).
+		// SHA-256 of "p4:C:\Users\ck\.pi\p4\default", computed apart from the app (shasum -a 256 on the Mac).
 		Assert.AreEqual(
-			"c73d3f588018445d8c3eb66d9c75ab7756272124fe3f51971f093248a6ce4948",
-			PiProfile.Name(@"C:\Users\ck\.pi\p3\default"));
+			"75e4f6923b84a9aafad2ff0ad62ceba0b1e85c2c69582b9491b96a899362b97e",
+			PiProfile.Name(@"C:\Users\ck\.pi\p4\default"));
 	}
 
 	[TestMethod]

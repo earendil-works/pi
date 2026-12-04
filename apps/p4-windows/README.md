@@ -1,8 +1,8 @@
-# Pi for Windows (p3)
+# Pi for Windows (p4)
 
-The Windows app of Pi Roam (p3): a native window that shows a Pi's page, with the system's caption buttons floating
-over the page and the page told where they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows
-app: skeleton"); it parallels the macOS app (`apps/p3-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
+The Windows app of p4: a native window that shows a Pi's page, with the system's caption buttons floating over the
+page and the page told where they are (its safe areas). The plan and the decisions are in ERNDL-1085 ("Windows app:
+skeleton"); it parallels the macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
 
 **For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
@@ -10,7 +10,7 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 folder by the build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page: a top bar
 marked for dragging with a control in it, and the values it applied. Remote Pis come first (owner, 2026-12-01): the
 channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its Windows part ERNDL-1227;
-`IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p3's command channel to be safe on
+`IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p4's command channel to be safe on
 Windows (ERNDL-1059).
 
 ## Build, run and test from a Mac
@@ -185,8 +185,8 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   `StandIn/` by `Pi.csproj`), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder.
   A message of the page's that does not fit the bridge is reported to the debug output (`Trace`: a debugger or DebugView
   reads it), a fixed line naming its kind, never the page's text.
-- The icon is p3-mac's logo:
-  `magick -background none -density 300 ../p3-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
+- The icon is p4-mac's logo:
+  `magick -background none -density 300 ../p4-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.
 - `Pi.UITests/`: the UI tests, their driver (`PiApp.cs`), their DevTools client (`DevTools.cs`) and the stand-in page
   as they read it (`StandIn.cs`).
@@ -197,12 +197,13 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   of the stand-in's page in the published folder).
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.Pi.Dev\`: a development build
   never shares an installed app's (`Earendil.Pi`). In it each Pi has a WebView2 profile of its own (owner, 2026-11-28),
-  named from SHA-256 of `p3:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
+  named from SHA-256 of `p4:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data directory's real path
   in upper case until its id is readable (the stand-in's folder for now), so no Pi receives another's cookies; as the
   macOS app's website data store per Pi. A directory moved, or first seen through a link or a short name before it
   existed, gets a new profile (the page's local storage starts empty, the old profile stays on disk); so does every Pi
-  once, when the key becomes its id, and the stand-in once, after a build from before the key was upper case. Two Pis in
-  a case-sensitive directory (as WSL marks them) whose names differ only in case share a profile. A build from before
-  this kept the stand-in's browser data in WebView2's default profile, which stays on disk unused.
+  once, when the key becomes its id, and the stand-in once, after a build from before the key was upper case or had
+  the prefix `p4`. Two Pis in a case-sensitive directory (as WSL marks them) whose names differ only in case share a
+  profile. A build from before this kept the stand-in's browser data in WebView2's default profile, which stays on disk
+  unused.
 - Building needs two project settings found in the spike: `EnableMsixTooling` (without it a published app lacks its
   resources and crashes at start) and `WindowsSdkPackageVersion` 10.0.26100.87 (the default gives trimming warnings).

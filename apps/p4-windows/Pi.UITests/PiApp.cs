@@ -126,7 +126,7 @@ sealed partial class PiApp : IDisposable
 	}
 
 	/// <summary>A new WebView2 user data folder for one launch.</summary>
-	public static string NewDataFolder() => Directory.CreateTempSubdirectory("p3-windows-webview-").FullName;
+	public static string NewDataFolder() => Directory.CreateTempSubdirectory("p4-windows-webview-").FullName;
 
 	/// <summary>A TCP port free on the loopback now.</summary>
 	static int FreePort()

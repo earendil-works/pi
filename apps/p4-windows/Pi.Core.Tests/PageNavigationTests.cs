@@ -23,7 +23,8 @@ public sealed class PageNavigationTests
 	{
 		foreach (var cause in new[] { Click, Script, Redirect })
 		{
-			Assert.AreEqual(new Navigation.Allow(), PageNavigation.Decide("http://127.0.0.1:8789/_p3/owner#t", cause, Pi));
+			Assert.AreEqual(
+				new Navigation.Allow(), PageNavigation.Decide("http://127.0.0.1:8789/_p4/sign-in/owner/#t", cause, Pi));
 			Assert.AreEqual(new Navigation.Allow(), PageNavigation.Decide("about:blank", cause, Pi));
 			Assert.AreEqual(new Navigation.Allow(), PageNavigation.Decide("about:blank", cause, null));
 		}

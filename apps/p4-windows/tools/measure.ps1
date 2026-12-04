@@ -1,5 +1,5 @@
 # Measures a published build of the app inside the VM (tools/vm measure runs it over SSH), as the macOS app is measured
-# (ERNDL-1084, "How it is measured"; apps/p3-mac/scripts/measure.swift):
+# (ERNDL-1084, "How it is measured"; apps/p4-mac/scripts/measure.swift):
 #   measure.ps1 size <dir>                 MB on disk by part: .NET, Windows App SDK, C#/WinRT projection, WebView2 SDK, app
 #   measure.ps1 run <exe> <data> <runs> <id>
 #                                          in the desktop session: a first launch (its time printed apart), then <runs>

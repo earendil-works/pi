@@ -1,7 +1,7 @@
 // How the app reaches the Pi it shows: the channel answers the Pi's address and a one-time owner link, which signs the
 // web view in as the owner (ERNDL-1085, "Connecting"). The app never starts or stops a Pi. For now the app's stand-in
 // answers (`Pi/StandInChannel.cs`); the channel to a remote Pi takes its place (ERNDL-1088, its Windows part
-// ERNDL-1227), and a Pi on this PC waits for p3's command channel on Windows (ERNDL-1059): the window's model
+// ERNDL-1227), and a Pi on this PC waits for p4's command channel on Windows (ERNDL-1059): the window's model
 // (PageModel) knows the channel by this interface only.
 namespace Pi.Core;
 

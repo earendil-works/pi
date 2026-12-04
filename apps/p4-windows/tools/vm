@@ -1,12 +1,12 @@
 #!/bin/bash
-# Builds, runs and tests the Windows app (apps/p3-windows) in a Windows 11 VM on this Mac, QEMU or Parallels, over SSH.
+# Builds, runs and tests the Windows app (apps/p4-windows) in a Windows 11 VM on this Mac, QEMU or Parallels, over SSH.
 # You edit on the Mac; the app builds and runs in Windows (WinUI 3 builds only there).
 #
 # Target: $PI_WIN_TARGET (qemu or parallels), else the one that is running.
 #   tools/vm setup [--native-aot]  once per VM: SSH key, OpenSSH in Windows (automatic on Parallels), tools in C:\Tools;
 #                               --native-aot adds the MSVC Build Tools that `publish` needs
 #   tools/vm status             target, address, user, tools, desktop session, app
-#   tools/vm sync               copy the sources into the VM (C:\dev\p3-windows)
+#   tools/vm sync               copy the sources into the VM (C:\dev\p4-windows)
 #   tools/vm test               sync, then the unit tests (Pi.Core.Tests)
 #   tools/vm format [--check]   sync, `dotnet format` in the VM (whitespace, code style and analyzer fixes), the C#
 #                               files it changed copied back here; --check only says whether something would change
@@ -16,7 +16,7 @@
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
 #   tools/vm dev                build + run
 #   tools/vm stop               stop the app (the Debug build)
-#   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p3-windows-publish\<rid> (setup --native-aot)
+#   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p4-windows-publish\<rid> (setup --native-aot)
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
 #                               first, default 5; tools/measure.ps1); it takes the screen for some minutes
@@ -48,12 +48,12 @@ APP=$(cd "$HERE/.." && pwd)
 STATE=${PI_WIN_STATE:-$HOME/.config/pi-windows}
 KEY=$STATE/id_ed25519
 QEMU_DIR=${PI_WIN_QEMU_DIR:-$HOME/Developer/VMs/win11}
-REMOTE='C:\dev\p3-windows'
+REMOTE='C:\dev\p4-windows'
 # The host bridge's shared fixture (ERNDL-1474, section 8), which the app's stand-in serves and its unit tests run: in
 # the VM where the projects find it, beside the app's folder as in the repo.
 FIXTURE=$APP/../p4/plugins/host-bridge/test/fixture
 REMOTE_FIXTURE='C:\dev\p4\plugins\host-bridge\test\fixture'
-PUBLISH='C:\dev\p3-windows-publish'
+PUBLISH='C:\dev\p4-windows-publish'
 DEVTOOLS_PORT=9222
 
 # ——— Targets: where the VM is, how to reach it, how to see its screen ———

@@ -119,7 +119,7 @@ public sealed class PageModelTests
 	/// <summary>A channel that answers as <see cref="Answer"/> says, counting the asks.</summary>
 	sealed class Channel : IPiChannel
 	{
-		/// <summary>A fresh owner link for each ask, as p3's: the n-th ask's is <see cref="LinkOf"/>(n).</summary>
+		/// <summary>A fresh owner link for each ask, as p4's: the n-th ask's is <see cref="LinkOf"/>(n).</summary>
 		public Func<CancellationToken, Task<PiConnection>> Answer { get; set; }
 
 		public Channel() => Answer = _ => Task.FromResult(new PiConnection(Pi, LinkOf(asked)));
@@ -228,7 +228,7 @@ public sealed class PageModelTests
 	{
 		// Opus, review round 5: loaded in its display form (Uri.ToString()), the link lost escapes (`%20` became a
 		// space).
-		const string escaped = "https://pi-stand-in.example/_p3/owner?t=a%2Bb%3D%26c%20d";
+		const string escaped = "https://pi-stand-in.example/_p4/sign-in/owner/#a%2Bb%3D%26c%20d";
 		channel.Answer = _ => Task.FromResult(new PiConnection(Pi, new Uri(escaped)));
 		model.Start();
 		model.Measured();

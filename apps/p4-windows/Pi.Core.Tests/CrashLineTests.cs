@@ -16,7 +16,7 @@ public sealed class CrashLineTests
 		InvalidOperationException error;
 		try
 		{
-			throw new InvalidOperationException("failed to load https://pi.example/_p3/owner?t=zq7tokenzq7");
+			throw new InvalidOperationException("failed to load https://pi.example/_p4/sign-in/owner/#zq7tokenzq7");
 		}
 		catch (InvalidOperationException thrown)
 		{
@@ -41,7 +41,7 @@ public sealed class CrashLineTests
 	[TestMethod]
 	public void AnErrorNeverThrownHasNoStack()
 	{
-		var line = CrashLine.Of(new TimeoutException("https://pi.example/_p3/owner?t=secret"), At);
+		var line = CrashLine.Of(new TimeoutException("https://pi.example/_p4/sign-in/owner/#secret"), At);
 		StringAssert.EndsWith(line, "System.TimeoutException 0x80131505 no stack");
 	}
 }

@@ -1,6 +1,6 @@
 // Each Pi has its own WebView2 profile (PiProfile in Pi.Core; owner, 2026-11-28), so no Pi receives another's cookies.
-// Two stand-in Pis on 127.0.0.1, on two ports, each sign their browser in with a cookie of their own (`p3-<id>`) and
-// record the p3 cookies every request carries: in one user data folder, as the app has it, each Pi's profile carries
+// Two stand-in Pis on 127.0.0.1, on two ports, each sign their browser in with a cookie of their own (`p4-<id>`) and
+// record the p4 cookies every request carries: in one user data folder, as the app has it, each Pi's profile carries
 // its own cookie back and never the other's, either way (a browser shares cookies between the ports of one host: one
 // profile for both would send both), and in a later run (a new browser process on the same folder) the key's cookie is
 // still there. The key is the data directory's real path in upper case (PiDataDirectory): a junction to a directory,
@@ -30,7 +30,7 @@ public sealed class ProfileTests
 	/// </summary>
 	[TestInitialize]
 	public void MakeFolder() =>
-		temporary = PiDataDirectory.RealPath(Directory.CreateTempSubdirectory("p3-windows-profiles-").FullName);
+		temporary = PiDataDirectory.RealPath(Directory.CreateTempSubdirectory("p4-windows-profiles-").FullName);
 
 	[TestCleanup]
 	public void RemoveFolder() => PiApp.RemoveFolder(temporary);
@@ -84,8 +84,8 @@ public sealed class ProfileTests
 			Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", inherited);
 		}
 		CollectionAssert.AreEqual(
-			new[] { "", "p3-one", "p3-one" }, one.Carried, "Pi one's requests: its own sign-in, also in the later run");
-		CollectionAssert.AreEqual(new[] { "", "p3-two" }, two.Carried, "Pi two's requests: its own sign-in only");
+			new[] { "", "p4-one", "p4-one" }, one.Carried, "Pi one's requests: its own sign-in, also in the later run");
+		CollectionAssert.AreEqual(new[] { "", "p4-two" }, two.Carried, "Pi two's requests: its own sign-in only");
 	}
 
 	[TestMethod]
@@ -185,7 +185,7 @@ public sealed class ProfileTests
 
 	/// <summary>
 	/// A stand-in Pi for the cookie test: an HTTP server on 127.0.0.1 that answers every request with its sign-in cookie
-	/// (<c>p3-&lt;id&gt;</c>, a day long) and records the p3 cookies each request for its page carried.
+	/// (<c>p4-&lt;id&gt;</c>, a day long) and records the p4 cookies each request for its page carried.
 	/// </summary>
 	sealed class CookiePi : IDisposable
 	{
@@ -206,7 +206,7 @@ public sealed class ProfileTests
 		/// <summary>The Pi's key, as a data directory's would be.</summary>
 		public string Key => $@"C:\STAND-INS\{id.ToUpperInvariant()}";
 
-		/// <summary>The p3 cookies each request for the page carried, by name, in order ("" for none).</summary>
+		/// <summary>The p4 cookies each request for the page carried, by name, in order ("" for none).</summary>
 		public string[] Carried
 		{
 			get
@@ -251,14 +251,14 @@ public sealed class ProfileTests
 					if (!line.StartsWith("Cookie:", StringComparison.OrdinalIgnoreCase)) continue;
 					cookies = string.Join(",", line["Cookie:".Length..].Split(';')
 						.Select(cookie => cookie.Split('=')[0].Trim())
-						.Where(name => name.StartsWith("p3-", StringComparison.Ordinal))
+						.Where(name => name.StartsWith("p4-", StringComparison.Ordinal))
 						.Order());
 				}
 				// The page's requests only (Chromium asks for a favicon too).
 				if (request.StartsWith("GET / ", StringComparison.Ordinal))
 					lock (carried) carried.Add(cookies);
 				var answer = Encoding.ASCII.GetBytes(
-					$"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: p3-{id}={id}; Max-Age=86400; Path=/\r\n" +
+					$"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: p4-{id}={id}; Max-Age=86400; Path=/\r\n" +
 					"Content-Length: 0\r\nConnection: close\r\n\r\n");
 				await stream.WriteAsync(answer);
 			}

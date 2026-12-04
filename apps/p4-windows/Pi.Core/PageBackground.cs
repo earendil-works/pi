@@ -1,4 +1,4 @@
-// The page's background colour, light and dark: p3's `--semantic-color-background-canvas` (Elanor's `pi` tokens,
+// The page's background colour, light and dark: p4's `--semantic-color-background-canvas` (Elanor's `pi` tokens,
 // graphite 25 and graphite 900). The window, the cover over the web view and WebView2's own background are painted in
 // it, so nothing shows in another colour before the page draws (ERNDL-1085, "no flash"); the flash test reads it back
 // from the screen.
