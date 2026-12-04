@@ -2302,3 +2302,24 @@ builds it.
        tokens as Elanor's Field, Input and primary Button do. Rejected: drawing the link page through the React page
        (a base change for one form).
      - **The table moved to version 2** (`things.invites`, `name` renamed `note`): an old link's name reads as its note.
+
+## The Guests group's rows and honest refusals (ERNDL-1502, planned)
+
+221. DECIDED (Mario, 2026-12-03: "i expect to be able to set the ticks of a guest group capped to everyone here"; the
+     main session: the Take out trap and the refusals with it; the main session on the plan of [ERNDL-1502 Invites and
+     guests](https://linear.app/earendil/issue/ERNDL-1502)): **a workspace's Guests group has tick rows, capped by
+     Everyone here; no Take out trap; a refused link says why.** Amends 186 ("never rows of its own").
+     - **The route:** for each Guests group a person counts through there, the group's given rows plus the kind's
+       `guests` defaults less the ticks withheld on the group's row at or below the link; each tick counts only where
+       Everyone here has it in effect (the cap 186 already had). The same for a workspace's own ticks and its Make
+       ticks. A ✕ on the Guests row takes a default away though a default is no row (the rules keep what is withheld
+       on a group's row per group). Rejected: writing the defaults as rows (the group is made at the first guest, long
+       after the links, and a Guests group from above reaches things linked anywhere below).
+     - **The store** writes rows naming a Guests group like any group's (its subtree rule kept); Who may's Guests line
+       offers no ✓ the cap would make ineffective and draws one with its reason, as under the Agents veto.
+     - **No trap:** Who is here marks the Guests row and asks before Take out, naming how many guests go; a guest link
+       is refused while Guests is out, and the dialog offers `Workspace.putGuestsBack` and then the link. Rejected:
+       a guests state on `Workspace` for a proactive notice (World work for one dialog).
+     - **Refusals name their reason** (`invalid`, `expired`, `gone`, `inviter`, `guestsOut`, `groupGone`) to whoever
+       holds the link's secret; an expired link stays until the sweep so it keeps saying "expired". Used up and never
+       valid stay one reason: a spent link leaves no row.
