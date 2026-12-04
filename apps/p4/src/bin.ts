@@ -22,6 +22,7 @@ import {
 	keptPort,
 	openDataDir,
 	pis,
+	RESTART_EXIT,
 	readConfig,
 } from "./files.ts";
 import { COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
@@ -35,7 +36,7 @@ import {
 	type ServerStatus,
 	type SupervisorAnswer,
 } from "./local-socket.ts";
-import { type RunningServer, startServer } from "./server.ts";
+import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>]
 
@@ -169,7 +170,7 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 			port: port ?? kept.port,
 			version: version(),
 			worker: WORKER,
-			onStop: (why) => end(why.kind === "stopped" ? 0 : 1),
+			onStop: (why) => end(exitCodeOf(why)),
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
@@ -183,6 +184,21 @@ async function serve(path: string, port: number | undefined): Promise<void> {
 	const link = supervised ? "" : await opening(dataDir);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
+}
+
+/**
+ * The exit code of a server ending as `end`: 0 when stopped, `RESTART_EXIT` when it asked to be started again (its
+ * supervisor does so at once; a foreground server only stops), 1 when its store failed.
+ */
+function exitCodeOf(end: ServerEnd): number {
+	switch (end.kind) {
+		case "stopped":
+			return 0;
+		case "restart":
+			return RESTART_EXIT;
+		case "failed":
+			return 1;
+	}
 }
 
 /** Starts the server in the background under its supervisor unless it runs, and prints its port and an owner link. */

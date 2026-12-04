@@ -316,19 +316,21 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = local("things.store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
 			one: obj({ thing: str() }),
 			ofIds: obj({ things: arr(str()) }),
 			ofMaker: obj({ sourceKey: str(), kind: str() }),
+			ofMakers: obj({ start: str() }),
 		}),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: str() }),
 			ofIds: obj({ workspaces: arr(str()) }),
 			children: obj({ parent: str() }),
 			ofKind: obj({ kind: str() }),
+			ofMakers: obj({ start: str() }),
 		}),
 		links: queries(LinkRow, {
 			one: obj({ workspace: str(), thing: str() }),
@@ -429,6 +431,8 @@ export const ThingsStore = local("things.store", {
 		archivedOf: method(obj({ workspaces: arr(str()) }), arr(ArchivedOf)),
 		/** Whether a workspace of workspace kind `kind` exists, not removed (see `Things.hasWorkspaceOfKind`). */
 		hasWorkspaceOfKind: method(obj({ kind: str() }), bool()),
+		/** Whether a person or a session's agent made a thing or a workspace here (see `Things.madeByPersonOrAgent`). */
+		madeByPersonOrAgent: method(obj({}), bool()),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -626,7 +630,7 @@ export const ThingSecrets = local("things.secrets", {
  * a local contract takes data, not tokens) and the answer a caller gets for a thing now. Trusted: server code only.
  */
 export const Things = local("things.things", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
@@ -650,6 +654,13 @@ export const Things = local("things.things", {
 		 * first that stands: in practice one page and one read. Server code only.
 		 */
 		hasWorkspaceOfKind: method(obj({ kind: str() }), bool()),
+		/**
+		 * Whether a person or a session's agent made a thing or a workspace in this Pi that is still there: what tells a
+		 * Pi in use from a fresh one, whose things and workspaces plugins made (a restore replaces only a fresh Pi). Reads
+		 * one row of each maker index per kind of maker; a removal's rows count until its job cleared them. Server code
+		 * only.
+		 */
+		madeByPersonOrAgent: method(obj({}), bool()),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
 		 * first start offering its app as home (the home plugin's `home.app`). An owner's choice is never replaced: a

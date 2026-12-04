@@ -1,0 +1,249 @@
+// Restoring a new Pi from a backup through the backup thing (`onboarding.ts`):
+// - plugin tier, a folder on this device: a Pi is new while plugins alone made what is in it (its first start's
+//   things), not once a person made a session; the backups in a folder are listed by device; a restore on a Pi that is
+//   not new is refused, nothing staged; one of a device the folder holds none of is refused, nothing staged, and a
+//   restore after it goes through; a restore writes the restored Pi into the staging folder, marked complete, the
+//   running Pi's own data untouched, then asks for the restart; a second restore is refused once one is staged;
+// - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
+//   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there.
+
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	BackupKind,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	SessionWorkspace,
+	ThisDevice,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import {
+	FileSyncStateStore,
+	FileSystemSyncRemote,
+	makeWorkspace,
+	NodeExecutionEnv,
+	ServerRuntime,
+	SessionIndex,
+	stagedDir,
+	Things,
+	uploadSession,
+} from "@earendil-works/p4/v1/server";
+import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { eventually } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { refused } from "../../things/test/kind-server.ts";
+import type { TargetChoice } from "../contract.ts";
+import { BackupDevice } from "../device.ts";
+import {
+	asOwner,
+	type BackupWorld,
+	folderChoice,
+	type Managed,
+	newSession,
+	oneOf,
+	withBackup,
+} from "./backup-world.ts";
+import { storeWithWriter } from "./store-with-writer.ts";
+
+/**
+ * Backs up a Pi's server store as device `device` into the world's folder: a store of three commits, uploaded as
+ * `server-<device>` (what a Pi's backup leaves there, here with no sessions).
+ */
+async function backedUp(world: BackupWorld, device: string): Promise<void> {
+	const opened = await storeWithWriter();
+	const state = await mkdtemp(join(tmpdir(), "p4-onboarding-state-"));
+	try {
+		for (const n of [1, 2, 3]) await opened.add(n);
+		const files = new NodeExecutionEnv({ cwd: world.folder });
+		await uploadSession({
+			sessionId: `server-${device}`,
+			device,
+			source: opened.store,
+			store: new FileSystemSyncRemote(files, world.folder),
+			state: new FileSyncStateStore(files, state),
+			context,
+		});
+	} finally {
+		await opened.close();
+		await rm(state, { recursive: true, force: true });
+	}
+}
+
+/** Restores device `device`'s backup from the world's folder, as the owner. */
+const restore = (world: BackupWorld, device: string) =>
+	asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device }, ctx));
+
+/** Whether anything is staged in the world's data directory. */
+const staged = (world: BackupWorld) => existsSync(stagedDir(world.dataDir));
+
+describe("whether a Pi is new", () => {
+	it("is new with what plugins made at its first start, a session of theirs too", async () => {
+		await withBackup(async (world) => {
+			assert.equal(await asOwner(world, (backup, ctx) => backup.isNew({}, ctx)), true, "a fresh Pi is new");
+			await newSession(world, "a plugin's");
+			assert.equal(
+				await asOwner(world, (backup, ctx) => backup.isNew({}, ctx)),
+				true,
+				"a plugin's make keeps it new",
+			);
+		});
+	});
+
+	it("is not new once a person made a session", async () => {
+		await withBackup(async (world) => {
+			await personsSession(world);
+			assert.equal(await asOwner(world, (backup, ctx) => backup.isNew({}, ctx)), false, "a person's session counts");
+		});
+	});
+});
+
+/** Makes a session in Pi as its owner made it. */
+async function personsSession(world: BackupWorld): Promise<void> {
+	const store = await world.t.host.get(ThingsStore, {}, context);
+	const { person } = await store.machineOwner({}, context);
+	const args = { kind: SessionWorkspace.name, workspace: world.pi, name: "mine", input: {} };
+	await store.makeWorkspace({ ...args, by: { kind: "person", person } }, context);
+}
+
+describe("the backups in a folder", () => {
+	it("are listed by device", async () => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			await backedUp(world, "b");
+			const found = await asOwner(world, (backup, ctx) => backup.backupsIn(folderChoice(world), ctx));
+			assert.deepEqual([...found].sort(), ["a", "b"]);
+		});
+	});
+});
+
+describe("a restore", () => {
+	it("is refused on a Pi that is not new, nothing staged", async () => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			await personsSession(world);
+			await refused(restore(world, "a"), "invalid", "notNewPi");
+			assert.equal(staged(world), false, "a refused restore stages nothing");
+		});
+	});
+
+	it("of a device the folder holds no backup of is refused, nothing staged, and one after it goes through", async () => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			await refused(restore(world, "z"), "invalid", "noBackupThere");
+			assert.equal(staged(world), false, "a refused restore stages nothing");
+			await restore(world, "a");
+			assert.equal(staged(world), true, "the restore after a refused one is staged");
+		});
+	});
+
+	it("writes the restored Pi into the staging folder, marked complete, the running Pi's data untouched, then restarts", async (t) => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+			const restart = t.mock.method(runtime, "restart", () => {});
+			const entries = async () => (await readdir(world.dataDir)).filter((name) => name !== "staged").sort();
+			const before = await entries();
+			await restore(world, "a");
+			const there = await readdir(stagedDir(world.dataDir));
+			assert.ok(there.includes(".complete"), "the staged Pi is marked complete");
+			assert.ok(existsSync(join(stagedDir(world.dataDir), "server", "store.sqlite")), "its server store is staged");
+			assert.deepEqual(await entries(), before, "the running Pi's own data is untouched");
+			await eventually(
+				() => restart.mock.callCount(),
+				(calls) => calls === 1,
+			);
+		});
+	});
+
+	it("is refused while one is staged: the staging folder is one", async () => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			await restore(world, "a");
+			await refused(restore(world, "a"), "invalid", "restoring");
+		});
+	});
+});
+
+/** The probe plugin: a session worker's writer. */
+const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
+
+/** Who makes the end-to-end case's session. */
+const PROBE_BY = { kind: "plugin", plugin: "p4-test-backup-probe" } as const;
+
+/** Runs `fn` with the backup thing held by `t`'s owner, through a client of theirs. */
+async function heldByOwner<T>(t: TestServer, fn: (backup: Managed) => Promise<T>): Promise<T> {
+	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+	const owner: P4Principal = { kind: "person", id: person, name };
+	const client = await t.client(owner, context);
+	try {
+		const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
+		const thing = await oneOf(t, BackupKind.name);
+		const backup = withTicks(await client.get(BackupKind.contract, { workspace: pi, thing }, context), "manage");
+		if (backup === undefined) throw new Error("onboarding test: the owner holds the backup thing without Manage");
+		return await fn(backup);
+	} finally {
+		await client.close(context);
+	}
+}
+
+/** This device's folder `path` on `t`, as a folder target's choice. */
+async function folderOn(t: TestServer, path: string): Promise<TargetChoice> {
+	return { type: "folder", settings: { machine: await oneOf(t, ThisDevice.name), path } };
+}
+
+describe("a new Pi restored and restarted", () => {
+	it("is the backed-up Pi, its session there", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-onboarding-")));
+		const folder = join(dir, "backups");
+		await mkdir(folder);
+		// Workers stay up past their first flush (the test server's 300 ms would stop them first).
+		const old = await testServer({ plugins: [PROBE], idleMs: 30_000 }, context);
+		let fresh: TestServer | undefined;
+		try {
+			const choice = await folderOn(old, folder);
+			await heldByOwner(old, async (backup) => {
+				await backup.setTarget(choice, context);
+				await backup.setEnabled(true, context);
+			});
+			const session = await old.host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				const input = { model: null, location: null };
+				const args = { workspace: await things.pi({}, ctx), name: "kept", input, by: PROBE_BY };
+				return (await makeWorkspace(things, SessionWorkspace, args, ctx)).workspace;
+			}, context);
+			await old.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(1, ctx), context);
+			// The server store up to date, the session's row in it: its bookmark at its latest commit.
+			const device = (await old.host.get(BackupDevice, {}, context)).device.value;
+			const store = (await old.host.registry(ServerRuntime, context)).value.store;
+			const targetId = (await heldByOwner(old, async (backup) => backup.target.value))!.id;
+			const bookmark = join(old.dataDir, "backup", targetId, `server-${device}.json`);
+			await eventually(
+				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
+				(head) => head === store.lastSeq,
+			);
+			await old.close(context);
+
+			fresh = await testServer({ plugins: [PROBE] }, context);
+			const target = await folderOn(fresh, folder);
+			await heldByOwner(fresh, async (backup) => {
+				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
+				assert.deepEqual(await backup.backupsIn(target, context), [device], "the folder holds the old Pi's backup");
+				await backup.restore({ target, device }, context);
+			});
+			fresh = await fresh.restart(context);
+			const index = await fresh.host.get(SessionIndex, {}, context);
+			const all = (await index.sessions.all.page({}, 10, context)).items.map((row) => row.session);
+			assert.deepEqual(all, [session], "the restarted Pi has the old Pi's session");
+			assert.equal(existsSync(stagedDir(fresh.dataDir)), false, "the staged data was taken");
+		} finally {
+			await (fresh ?? old).close(context).catch(() => {});
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
+});

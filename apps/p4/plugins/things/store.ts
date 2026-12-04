@@ -20,6 +20,7 @@ import {
 	inArray,
 	invalid,
 	type P4Principal,
+	prefix,
 	query,
 	type StoreSelf,
 	type TableItem,
@@ -559,6 +560,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
+			madeByPersonOrAgent: (_args, ctx) => madeByPersonOrAgent(q, ctx),
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
 			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
@@ -773,6 +775,21 @@ async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: stri
 	return false;
 }
 
+/** The beginnings of the maker keys (`sourceKey`) of a person's and a session's agent's makes. */
+const PERSON_OR_AGENT = ["person/", "agent/"] as const;
+
+/**
+ * Whether a person or a session's agent made a thing or a workspace still there (`Things.madeByPersonOrAgent`): one
+ * row of each maker index per beginning of a maker key, so its cost does not grow with the Pi.
+ */
+async function madeByPersonOrAgent(q: ReturnType<typeof namedQueries>, ctx: Context): Promise<boolean> {
+	for (const start of PERSON_OR_AGENT) {
+		if ((await q.things.ofMakers.page({ start }, 1, ctx)).items.length > 0) return true;
+		if ((await q.workspaces.ofMakers.page({ start }, 1, ctx)).items.length > 0) return true;
+	}
+	return false;
+}
+
 /**
  * Whether the `made` hook of what a pending make makes can run now (target §4, §8): `absent` while no plugin registers
  * its kind (its hooks); for a thing, `unfit` while the code registered can't read the stored input (its `input` refuses
@@ -863,6 +880,12 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				// Index `by_maker`: what a source made of a kind (a one thing: `OneThing`).
 				ofMaker: ({ sourceKey, kind }: { sourceKey: string; kind: string }) =>
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
+				// Index `by_maker`: what the makers whose keys begin with `start` made (`Things.madeByPersonOrAgent`).
+				ofMakers: ({ start }: { start: string }) =>
+					query(Things)
+						.where((r) => prefix(r.madeByKey, start))
+						.orderBy((r) => r.madeByKey, "asc")
+						.orderBy((r) => r.kind, "asc"),
 			},
 		),
 		workspaces: self.queries(
@@ -893,6 +916,11 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 					query(Workspaces)
 						.where((w) => eq(w.parent, parent))
 						.orderBy((w) => w.workspace, "asc"),
+				// Index `by_maker`: the lines made by the makers whose keys begin with `start` (`Things.madeByPersonOrAgent`).
+				ofMakers: ({ start }: { start: string }) =>
+					query(Workspaces)
+						.where((w) => prefix(w.madeByKey, start))
+						.orderBy((w) => w.madeByKey, "asc"),
 				// Index `by_name`: a kind's lines, live and archived, by folded name (`Things.hasWorkspaceOfKind`).
 				ofKind: ({ kind }: { kind: string }) =>
 					query(Workspaces)

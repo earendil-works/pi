@@ -94,7 +94,13 @@ describe("the plans of the things store's queries", () => {
 					pages(things.things.ofMaker, { sourceKey: `person/${ann}`, kind: Board.name }),
 					`${T}.things:by_maker`,
 				],
+				["things.ofMakers", pages(things.things.ofMakers, { start: "person/" }), `${T}.things:by_maker`],
 				["workspaces.one", first(things.workspaces.one, { workspace: team }), undefined],
+				[
+					"workspaces.ofMakers",
+					pages(things.workspaces.ofMakers, { start: "plugin/" }),
+					`${T}.workspaces:by_maker`,
+				],
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
 				["workspaces.ofKind", first(things.workspaces.ofKind, { kind: "things.plain" }), `${T}.workspaces:by_name`],
 				["links.one", first(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
