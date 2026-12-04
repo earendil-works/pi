@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv } from "@earendil-works/p4/v1/server";
-import { eventually } from "../../../test/until.ts";
 import { MAX_PAUSE_MS, PausedOutbox } from "../pause.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 
@@ -72,10 +71,9 @@ describe("a paused store's outbox", () => {
 			assert.equal(dropped(world), false);
 			mock.timers.tick(1);
 			await commits(world, 6, 1);
-			await eventually(
-				() => dropped(world),
-				(gone) => gone,
-			);
+			// The commit queued the check; it drops, then writes the new time: both done once the queue settled.
+			await world.pause.settled();
+			assert.equal(dropped(world), true);
 			// The 30 days start over: a commit right after stays.
 			const restarted = JSON.parse(await readFile(join(world.dir, "backup", "paused.json"), "utf8")).since;
 			assert.equal(restarted, Date.now());
