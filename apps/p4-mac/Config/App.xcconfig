@@ -1,0 +1,21 @@
+// The app target. Its Info.plist is generated from the INFOPLIST_KEY_ settings below (English only: a string catalog
+// for them comes with a second language).
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = Pi
+// The development identifier, so it never collides with an installed app: the released app is com.earendil.pi
+// (ERNDL-1084, Identifiers).
+PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev
+INFOPLIST_KEY_CFBundleDisplayName = Pi
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
+INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
+// The page asks for the camera and the microphone through WebKit, which asks the system first.
+INFOPLIST_KEY_NSCameraUsageDescription = Pages of your Pi use the camera when you ask them to.
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Pages of your Pi use the microphone when you ask them to.
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+
+// Not sandboxed: the app reaches the Pi's socket in ~/.pi/p4. The sandbox and the hardened runtime come with their
+// entitlements (ERNDL-1087).
+ENABLE_APP_SANDBOX = NO
+ENABLE_HARDENED_RUNTIME = NO
