@@ -245,6 +245,13 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 		}
 		case "answer":
 			return { kind: row.kind, chars: answerOf(row.entry.model![0] as AssistantMessage).text.length, images: [] };
+		case "streaming": {
+			// Its text so far, as an answer's: the estimator learns from each frame's height, which grows with the text (the
+			// thinking is folded under "Thought").
+			const partial = model.live.get("answer");
+			const chars = partial === undefined ? 0 : answerOf(partial as unknown as AssistantMessage).text.length;
+			return { kind: row.kind, chars, images: [] };
+		}
 		case "queued": {
 			const input = model.live.get("queued").find((each) => each.id === row.id);
 			return { kind: row.kind, chars: textOf(saidOf(input?.entry, input?.content).content).length, images: [] };

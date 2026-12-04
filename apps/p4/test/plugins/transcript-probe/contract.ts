@@ -42,11 +42,13 @@ export const Seed = obj({
 
 /**
  * What `stream` writes: an answer of `text` arriving in `deltas` growing pieces through `pi.live`, then committed
- * (unless `commit` is false); `at`, its response's start, continues an answer streamed before; `every`, the
- * milliseconds between deltas, paces them from the first (none: as fast as the commits go).
+ * (unless `commit` is false); `thinking`, its thinking, arriving before the text in the same pieces; `at`, its
+ * response's start, continues an answer streamed before; `every`, the milliseconds between deltas, paces them from the
+ * first (none: as fast as the commits go).
  */
 export const Stream = obj({
 	text: str(),
+	thinking: opt(str()),
 	deltas: int({ min: 1 }),
 	commit: opt(bool()),
 	at: opt(int()),

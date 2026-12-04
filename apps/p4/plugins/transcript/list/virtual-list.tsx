@@ -2,12 +2,12 @@
 // between two spacers; the rest are heights in the `Layout`, measured by one `ResizeObserver` once drawn (kept per
 // conversation) or estimated. Scroll positions count from the top, so content arriving below the reader needs no
 // correction. At the end the list follows the end as rows grow; scrolling away stops following, and "Jump to latest"
-// brings it back. While the agent writes, the end holds its room (a row replaced by a shorter one leaves room the next
-// content fills). Content changing above the reader keeps the first visible row in place: the browser's
-// `overflow-anchor` where it has it (the spacers are never anchors), else by hand (Safari): held as a transform of the
-// rows while a finger is down or a fling runs, written to `scrollTop` at rest. A range change that would drop exactly
-// the rows the last one added keeps them (no oscillation at an edge). A hidden list (a phone pane not shown) measures
-// nothing.
+// brings it back. While the agent writes, the end holds its measured room (a row replaced by a shorter one leaves room
+// the next content fills; an estimate never holds room). Content changing above the reader keeps the first visible row
+// in place: the browser's `overflow-anchor` where it has it (the spacers are never anchors), else by hand (Safari):
+// held as a transform of the rows while a finger is down or a fling runs, written to `scrollTop` at rest. A range
+// change that would drop exactly the rows the last one added keeps them (no oscillation at an edge). A hidden list (a
+// phone pane not shown) measures nothing.
 
 import { Button } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
@@ -199,6 +199,9 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 					changed = true;
 				}
 			}
+			// While the agent writes, the end keeps the most room the rows had, as measured: an estimate never counts (a
+			// new row's estimate held would stay as empty room below it once it measured shorter).
+			if (latest.current.holding) s.held = Math.max(s.held, current.total);
 			if (changed) redraw((n) => n + 1);
 		});
 		return observing;
@@ -282,10 +285,10 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		pin();
 	};
 
-	// While the agent writes, the end keeps the most room it had; released when the run ends.
+	// The room the end held (raised by the measurements) is released when the run ends.
 	const s = state.current;
 	const total = layout.total;
-	s.held = props.holding ? Math.max(s.held, total) : 0;
+	if (!props.holding) s.held = 0;
 	// Rows came or went (a commit, an earlier page): the range keeps its rows, by key, so the rows drawn stay the same
 	// and the browser's anchor (one of them) stays in the DOM.
 	if (s.layout !== layout) {

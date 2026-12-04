@@ -767,6 +767,52 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(deploy, (probe) => probe.busy({ on: false }, context));
 			});
 
+			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no Jump to latest at the end", async () => {
+				const steps = await w.session("Steps");
+				await w.show(steps);
+				await w.writer(steps, (probe) =>
+					probe.say({ from: w.reader, text: "look around where are you?" }, context),
+				);
+				// A long answer streamed first, a delta a frame or so: the streaming row's heights the estimator learns.
+				await w.writer(steps, (probe) => probe.stream({ text: LONG, deltas: 20, every: 50 }, context));
+				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
+				for (const what of ["pwd", "ls"])
+					await w.writer(steps, (probe) => probe.call({ tool: "bash", what, result: "/home" }, context));
+				// The next step thinks (folded under "Thought") before it writes anything.
+				await w.writer(steps, (probe) =>
+					probe.stream(
+						{
+							text: "",
+							thinking: "Where am I? The folder, then its files. ".repeat(40),
+							deltas: 4,
+							commit: false,
+						},
+						context,
+					),
+				);
+				await w.page.browser.wait(
+					`[...document.querySelectorAll("[data-transcript-answer=note]")].some((e) => e.textContent.includes("Thought"))`,
+				);
+				await frames(w.page.browser, 3);
+				const state = await scrolled(w.page.browser);
+				const spacers = await read<{ top: number; bottom: number }>(
+					w,
+					`(() => { const at = (end) => document.querySelector('[data-transcript-spacer="' + end + '"]').offsetHeight; return { top: at("top"), bottom: at("bottom") }; })()`,
+				);
+				const rows = state.rows.reduce((sum, row) => sum + row.height, 0);
+				assert.ok(
+					spacers.bottom <= 1,
+					`no room held below the rows: scrollHeight ${state.height}, rows ${rows}, spacers ${spacers.top} and ${spacers.bottom}`,
+				);
+				assert.equal(state.atEnd, true, "following the end");
+				assert.equal(
+					await read(w, `document.querySelector("[data-transcript-jump]") === null`),
+					true,
+					"no Jump to latest",
+				);
+				await w.writer(steps, (probe) => probe.busy({ on: false }, context));
+			});
+
 			it("draws only the rows within 1.5 viewports each way, at the start, the middle and the end", async () => {
 				const big = await w.session("Two thousand");
 				await w.writer(big, (probe) => probe.seed({ from: w.reader, count: 2000 }, context));

@@ -141,7 +141,7 @@ export default defineFacet((host, self) => {
 					}
 					return null;
 				},
-				stream: async ({ text, deltas, commit = true, at = now(), every }, ctx) => {
+				stream: async ({ text, thinking = "", deltas, commit = true, at = now(), every }, ctx) => {
 					const durable = (await open(ctx)).durable;
 					await durable.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, MAIN);
@@ -151,15 +151,22 @@ export default defineFacet((host, self) => {
 					for (let i = 1; i <= deltas; i++) {
 						// Paced from the first delta, so a slow commit doesn't push the later ones back.
 						if (every !== undefined) await sleepUntil(started + (i - 1) * every);
-						const partial = text.slice(0, Math.ceil((text.length * i) / deltas));
+						// The thinking first, then the text: the pieces cut both as one.
+						const written = Math.ceil(((thinking.length + text.length) * i) / deltas);
+						const partial = answer(
+							text.slice(0, Math.max(written - thinking.length, 0)),
+							at,
+							[],
+							thinking.slice(0, written),
+						);
 						await durable.commit(async (tx) => {
 							const live = await tx.doc(LiveDoc, MAIN);
-							live.generation = { attempt: 1, message: answer(partial, at) as never };
+							live.generation = { attempt: 1, message: partial as never };
 						}, ctx);
 					}
 					if (!commit) return null;
 					await durable.commit(async (tx) => {
-						await tx.appendEntry(AssistantEntry, MAIN, { model: [answer(text, at)] });
+						await tx.appendEntry(AssistantEntry, MAIN, { model: [answer(text, at, [], thinking)] });
 						const live = await tx.doc(LiveDoc, MAIN);
 						delete live.generation;
 						delete live.run;
@@ -319,15 +326,17 @@ function sleepUntil(at: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, Math.max(at - Date.now(), 0)));
 }
 
-/** An assistant message: its text, and tool calls (a tool-calling answer). */
+/** An assistant message: its thinking first when given, its text, and tool calls (a tool-calling answer). */
 function answer(
 	text: string,
 	timestamp: number,
 	calls: readonly { id: string; name: string; arguments: JsonObject }[] = [],
+	thinking = "",
 ) {
 	return {
 		role: "assistant" as const,
 		content: [
+			...(thinking === "" ? [] : [{ type: "thinking" as const, thinking }]),
 			...(text === "" ? [] : [{ type: "text" as const, text }]),
 			...calls.map((call) => ({ type: "toolCall" as const, ...call })),
 		],

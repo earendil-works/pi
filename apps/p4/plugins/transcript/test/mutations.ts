@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
 // cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
-// kept heights' bound, a row leaving the DOM unobserved, following only the reader's input, and rows memoized; who sent
-// a message (ERNDL-1485). `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
+// kept heights' bound, a row leaving the DOM unobserved, following only the reader's input, the end holding only
+// measured room, and rows memoized; who sent a message (ERNDL-1485). `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
@@ -139,6 +139,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
+	},
+	{
+		rule: "the end holds only measured room while the agent writes (never a new row's estimate)",
+		file: `${T}/list/virtual-list.tsx`,
+		find: "\tif (!props.holding) s.held = 0;\n",
+		replace: "\ts.held = props.holding ? Math.max(s.held, total) : 0;\n",
+		tests: PAGE,
+		fails: "no room held below the rows",
 	},
 	{
 		rule: "a pick shows only over the choices it was made over",
