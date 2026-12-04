@@ -3,7 +3,8 @@
 // supervisor over their sockets in the data directory; the cases include what a crash leaves behind, a server or a
 // session worker that does not stop (each holder killed right after its own answer), a server or supervisor that does
 // not answer, a stop during a start, the stop's answer on the socket, a held take guard (the supervisor's named in the
-// log), a store that fails, two starts at once and the supervisor's waits (a stop after a crash). The cases run at
+// log), a store that fails, two starts at once and the supervisor's waits (a stop after a crash, none after a restart
+// the server asked for). The cases run at
 // once: each has its own home, so nothing but the machine is shared.
 
 import assert from "node:assert/strict";
@@ -17,6 +18,7 @@ import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
+import { RESTART_EXIT } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
 import { alive, launch, PROBE, startOf } from "./support.ts";
@@ -138,6 +140,37 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 		assert.deepEqual(await exchange(path, { kind: "status" }), { kind: "none" }, path);
 	}
 }
+
+describe("the supervisor", () => {
+	it("starts a server that asked to restart again at once, as no crash", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "restarting");
+		await mkdir(dataDir, { mode: 0o700 });
+		const asked = join(home, "asked");
+		// A stand-in server: it listens, and the first one asks to restart (exits `RESTART_EXIT`); the next one runs.
+		const server = [
+			"-e",
+			`const fs = require("node:fs");
+			const first = !fs.existsSync(${JSON.stringify(asked)});
+			if (first) fs.writeFileSync(${JSON.stringify(asked)}, "");
+			process.on("SIGTERM", () => process.exit(0));
+			process.send("listening", () => first && process.exit(${RESTART_EXIT}));
+			setInterval(() => {}, 1000);`,
+		];
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => supervisor.kill("SIGKILL"));
+		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
+		const text = await eventually(
+			() => readFile(join(dataDir, "logs", "server.log"), "utf8").catch(() => ""),
+			(now) => [...now.matchAll(/the server starts/g)].length === 2,
+		);
+		assert.match(text, /the server restarts/, "the supervisor says the server restarts");
+		// A crash's wait says "starting it again in …": a restart has none.
+		assert.doesNotMatch(text, /starting it again in/, "a restart the server asked for waits for nothing");
+		await exchange(supervisorSocket(dataDir), { kind: "stop" });
+		assert.equal(await exited, 0);
+	});
+});
 
 describe("the p4 command", { concurrency: true }, () => {
 	it("starts a Pi in the background once, says its port and a fresh owner link (the sign-in plugin's), says it runs, and stops it", async (t) => {

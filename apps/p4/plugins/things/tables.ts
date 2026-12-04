@@ -134,6 +134,7 @@ export const Workspaces = defineTable("things.workspaces", {
 		by_activity: ["kind", "touchedAt", "workspace"],
 		children: ["parent", "workspace"],
 		children_of: ["parent", "kind"],
+		by_maker: ["madeByKey", "workspace"],
 		under: ["pathText"],
 		under_of: ["kind", "pathText"],
 		recent: ["parent", "touchedAt", "workspace"],

@@ -4934,6 +4934,30 @@ const MUTATIONS: readonly Mutation[] = [
 	...MOVES,
 	...NEWCOMER,
 	...OWNERS,
+	{
+		rule: "ERNDL-1160: a workspace an agent made counts as made by someone",
+		file: `${T}/store.ts`,
+		find: "if ((await q.workspaces.ofMakers.page({ start }, 1, ctx)).items.length > 0) return true;",
+		replace: "",
+		tests: [`${T}/test/things-object.test.ts`],
+		fails: "an agent's workspace counts",
+	},
+	{
+		rule: "ERNDL-1160: a thing a person made counts as made by someone",
+		file: `${T}/store.ts`,
+		find: 'const PERSON_OR_AGENT = ["person/", "agent/"] as const;',
+		replace: 'const PERSON_OR_AGENT = ["agent/"] as const;',
+		tests: [`${T}/test/things-object.test.ts`],
+		fails: "a person's thing counts",
+	},
+	{
+		rule: "ERNDL-1160: what a plugin made never counts",
+		file: `${T}/store.ts`,
+		find: 'const PERSON_OR_AGENT = ["person/", "agent/"] as const;',
+		replace: 'const PERSON_OR_AGENT = ["person/", "agent/", "plugin/"] as const;',
+		tests: [`${T}/test/things-object.test.ts`],
+		fails: "a plugin's makes leave the Pi fresh",
+	},
 ];
 
 await mutate(MUTATIONS);
