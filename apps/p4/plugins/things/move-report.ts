@@ -2,14 +2,16 @@
 // it at the report's turn: the things its sessions' agents get from above at the workspace now and would not get at its
 // new parent (the lost set: usually a handful, a Coding's logins, machines, tools and Defaults; a thing of a kind that
 // stacks `nearest` is replaced, not lost, where the agents get another of its kind at the new parent), and the parties
-// present at the workspace now that are not at the new parent and have no entry of their own at it (they lose it); what
-// the workspace hides from above is no loss. Three answers of the World over its caches, memoized at containers (the
+// present at the workspace now that are not at the new parent and have no entry of their own at it (they lose it; an
+// owner never does: present everywhere by the owner route); what the workspace hides from above is no loss. Three answers of the World over its caches, memoized at containers (the
 // workspace's own on its parent's): O(things and parties available there and at the new parent), never the subtree.
 // Under the hidden-names rule a lost thing is named only where the caller is let in on it at the parent, a party only
 // where the caller's people list there shows it; the rest are counted. The stored choices naming a lost thing are their
 // plugins' (`thing-references.ts`).
 
+import type { Caches } from "./caches.ts";
 import type { Asker } from "./callers.ts";
+import { partyOf } from "./contract.ts";
 import { hereOf, type ListReads, peopleOf } from "./list-rows.ts";
 import type { PartyRow } from "./lists.ts";
 import type { LostThing, MovedUses } from "./moves.ts";
@@ -24,8 +26,8 @@ const AGENTS: Asker = { kind: "agents" };
  * What moving `workspace` (live, right below `parent`) to right below `to` takes from it, as the World has it now:
  * compared at the workspace itself, so what it hides from above (a party, a thing, everything with its switches) is no
  * loss. A thing is lost when the Agents get it at the workspace now, it is not linked there (its links move with it),
- * and they don't get it at `to`; a party when it is present at the workspace now, not at `to`, and has no entry of its
- * own there.
+ * and they don't get it at `to`; a party when it is present at the workspace now, not at `to`, has no entry of its own
+ * there, and is no owner.
  */
 export function moveLosses(
 	r: Pick<ListReads, "rules" | "c" | "kinds">,
@@ -50,10 +52,16 @@ export function moveLosses(
 	}
 	const parties: string[] = [];
 	for (const party of now.present) {
-		if (after.present.has(party)) continue;
+		if (after.present.has(party) || isOwner(c, party)) continue;
 		if (c.members.get({ workspace, partyKey: party }) === undefined) parties.push(party);
 	}
 	return { things, parties };
+}
+
+/** Whether party `key` is a person with the owner flag (present wherever a workspace exists). */
+function isOwner(c: Pick<Caches, "persons">, key: string): boolean {
+	const party = partyOf(key);
+	return party.kind === "person" && c.persons.get({ person: party.person })?.owner === 1;
 }
 
 /** The part of a move's report the World answers: `losses` named or counted for `caller` at `parent`, and the uses. */

@@ -55,6 +55,7 @@ const party = {
 	unnamed: false,
 	from: null,
 	hidden: false,
+	owner: false,
 };
 
 describe("Locate's answer", () => {
@@ -254,6 +255,36 @@ describe("Locate, served by the World", () => {
 		assert.deepEqual(await located(kim.principal, { workspace: deploy, person: leo.id }), REFUSED);
 	});
 
+	it("places an owner from Pi, marked, for every reader of the people list there, a guest included", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", deploy);
+		const owner = (await store.machineOwner({}, context)).person;
+		const there = await located(ann.principal, { workspace: deploy, person: owner });
+		assert.deepEqual(there.kind === "ready" && there.placement === "people" && [rowOf(there), there.through], [
+			{
+				id: `person/${owner}`,
+				party: { kind: "person", person: owner },
+				name: "Ann",
+				unnamed: false,
+				from: pi,
+				hidden: false,
+				owner: true,
+			},
+			null,
+		]);
+		const link = await store.createInvite(
+			{ workspace: deploy, role: "guest", by: { kind: "person", person: owner } },
+			context,
+		);
+		const redeemed = await store.redeemInvite({ link, name: "Kim" }, context);
+		assert.equal(redeemed.kind, "made");
+		const kim: P4Principal = { kind: "person", id: redeemed.kind === "made" ? redeemed.person : "", name: "Kim" };
+		assert.equal(rowOf(await located(kim, { workspace: deploy, person: owner }))?.owner, true);
+		// No one else's row for the guest.
+		assert.deepEqual(await located(kim, { workspace: deploy, person: ann.id }), REFUSED);
+	});
+
 	it("follows live: a rename changes the row, a revoke turns it denied", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
@@ -298,7 +329,15 @@ describe("Locate, served by the World", () => {
 		const answer = await located(ann.principal, { workspace: team, person: leo.id });
 		assert.deepEqual(answer.kind === "ready" && answer.placement === "people" && [answer.through, answer.row], [
 			kids,
-			{ id: `person/${leo.id}`, party: leo.party, name: "Leo", unnamed: false, from: org, hidden: false },
+			{
+				id: `person/${leo.id}`,
+				party: leo.party,
+				name: "Leo",
+				unnamed: false,
+				from: org,
+				hidden: false,
+				owner: false,
+			},
 		]);
 		// Opus's round-1 probe: the machine's owner too.
 		const owner = await store.machineOwner({}, context);

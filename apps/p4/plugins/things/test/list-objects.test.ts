@@ -368,17 +368,24 @@ describe("a workspace's people", () => {
 		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
 		await store.putParty({ workspace: deploy, party: { kind: "group", group: guests }, source: BY }, context);
 		const people = async (who: P4Principal) => {
-			let seen: readonly { name: string; hidden: boolean }[] = [];
-			await holding<{ name: string; hidden: boolean }>(who, PeopleList, { workspace: deploy }, async (held) => {
-				seen = held.rows();
-			});
-			return seen.map(({ name, hidden }) => `${name}${hidden ? " (hidden)" : ""}`);
+			let seen: readonly { name: string; hidden: boolean; owner: boolean }[] = [];
+			await holding<{ name: string; hidden: boolean; owner: boolean }>(
+				who,
+				PeopleList,
+				{ workspace: deploy },
+				async (held) => {
+					seen = held.rows();
+				},
+			);
+			return seen.map(({ name, hidden, owner }) => `${name}${hidden ? " (hidden)" : ""}${owner ? " (owner)" : ""}`);
 		};
-		assert.deepEqual(await people(ann.principal), ["Ann", "Guests", "Bob (hidden)"]);
-		assert.deepEqual(await people(kim.principal), ["Kim"], "a guest: their own row, no one else's");
+		// The store's owner (the machine's user), renamed apart from Ann: listed for everyone, a guest included.
+		await store.renamePerson({ person: (await store.machineOwner({}, context)).person, name: "Olga" }, context);
+		assert.deepEqual(await people(ann.principal), ["Ann", "Guests", "Olga (owner)", "Bob (hidden)"]);
+		assert.deepEqual(await people(kim.principal), ["Kim", "Olga (owner)"], "a guest: their own row and the owners'");
 		// Without Manage people there, no hidden rows.
 		const lea = await person("Lea", deploy);
-		assert.deepEqual(await people(lea.principal), ["Ann", "Guests", "Lea"]);
+		assert.deepEqual(await people(lea.principal), ["Ann", "Guests", "Lea", "Olga (owner)"]);
 	});
 
 	it("names a session's agent only for a caller present in that session", async () => {
@@ -398,6 +405,148 @@ describe("a workspace's people", () => {
 		};
 		assert.deepEqual(await labels(ann.principal), ["Fix the login"]);
 		assert.deepEqual(await labels(bob.principal), [""]);
+	});
+});
+
+describe("the owners' rows", () => {
+	/** `who`'s people list at `workspace`, each row as `name (from) [hidden] [owner]`, `from` the list's own name. */
+	const listed = async (who: P4Principal, workspace: string, places: Record<string, string>) => {
+		let seen: readonly { name: string; from: string | null; hidden: boolean; owner: boolean }[] = [];
+		await holding<(typeof seen)[number]>(who, PeopleList, { workspace }, async (held) => {
+			seen = held.rows();
+		});
+		return seen.map(
+			({ name, from, hidden, owner }) =>
+				`${name} (${from === null ? "here" : places[from]})${hidden ? " hidden" : ""}${owner ? " owner" : ""}`,
+		);
+	};
+
+	it("lists every owner from Pi, never hidden, also one put in lower or switched off there", async () => {
+		const owner = await store.machineOwner({}, context);
+		await store.renamePerson({ person: owner.person, name: "Olga" }, context);
+		const asOwner: P4Principal = { kind: "person", id: owner.person, name: "Olga" };
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const ann = await person("Ann", team);
+		const places = { [pi]: "Pi", [team]: "Team" };
+		assert.deepEqual(
+			await listed(asOwner, pi, places),
+			["Olga (here) owner"],
+			"the owner's own row in Pi, from here",
+		);
+		assert.deepEqual(
+			await listed(ann.principal, deploy, places),
+			["Ann (Team)", "Olga (Pi) owner"],
+			"the owner's row at Deploy, from Pi",
+		);
+		assert.deepEqual(await listed(asOwner, deploy, places), ["Ann (Team)", "Olga (Pi) owner"], "the owner's own");
+		// Put in at Team and switched off at Deploy by a Manage people holder there: still one row, from Pi, shown.
+		const olga: Party = { kind: "person", person: owner.person };
+		await store.putParty({ workspace: team, party: olga, source: BY }, context);
+		await give(deploy, ann.party, ["managePeople"]);
+		await store.setSwitch({ workspace: deploy, item: { kind: "party", party: olga }, shown: false }, context);
+		assert.deepEqual(
+			await listed(ann.principal, deploy, places),
+			["Ann (Team)", "Olga (Pi) owner"],
+			"an owner put in at Team and switched off at Deploy: one row, from Pi, shown",
+		);
+		assert.deepEqual(await listed(ann.principal, team, places), ["Ann (here)", "Olga (Pi) owner"]);
+	});
+
+	it("reads no person beyond the present ones and the owners: the owners come by their index", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const others = new Set<string>();
+		for (let i = 0; i < 30; i++) others.add((await person(`P${i}`)).id);
+		const get = engine.c.persons.get.bind(engine.c.persons);
+		let read = 0;
+		t.mock.method(engine.c.persons, "get", (key: { readonly person: string }) => {
+			if (others.has(key.person)) read++;
+			return get(key);
+		});
+		await holding<{ name: string }>(ann.principal, PeopleList, { workspace: team }, async (held) => {
+			assert.equal(held.rows().length, 2);
+		});
+		assert.equal(read, 0);
+	});
+
+	it("patches an owner made, turned or gone into every people list, by key, as a fresh World lists them", async (t: TestContext) => {
+		const { world, fresh, write, tables, put, count } = await probe(t);
+		const by = { kind: "plugin", plugin: "test" } as const;
+		const olga = { person: "olga", name: "Olga", owner: 0, madeBy: by, madeByKey: "plugin/test" } as const;
+		const ada = { kind: "person", person: "ada" } as const;
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "team", "pi");
+			put.line(tx, "deploy", "team");
+			put.member(tx, "team", ada);
+			tx.put(tables.persons, { ...olga, person: "ada", name: "Ada" });
+			tx.put(tables.persons, olga);
+		});
+		const lists = async (w: Engine) => {
+			const told: Record<string, readonly { readonly id: string; readonly owner: boolean }[]> = {};
+			const held: { detach(): void }[] = [];
+			for (const workspace of ["team", "deploy"]) {
+				const attached = await w.attachList(
+					{ list: "people", workspace, asker: ada },
+					{
+						advance: (call) => {
+							if (call.kind === "value") told[workspace] = call.value as (typeof told)[string];
+						},
+						end: () => {},
+					},
+				);
+				told[workspace] = attached!.value as (typeof told)[string];
+				held.push(attached!);
+			}
+			const owners = () =>
+				["team", "deploy"].map((at) =>
+					told[at]!.filter(({ owner }) => owner)
+						.map(({ id }) => id)
+						.join(","),
+				);
+			return {
+				owners,
+				detach: () => {
+					for (const one of held) one.detach();
+				},
+			};
+		};
+		const open = await lists(world);
+		const both = async () => {
+			const clean = fresh();
+			const again = await lists(clean);
+			const pair = [open.owners(), again.owners()];
+			again.detach();
+			clean.close();
+			return pair;
+		};
+		const snaps = [await both()];
+		const asked = count("things.world.lists");
+		await write((tx) => tx.update(tables.persons, { person: "olga" }, { owner: 1 }));
+		snaps.push(await both());
+		await write((tx) => tx.delete(tables.persons, { person: "olga" }));
+		snaps.push(await both());
+		await write((tx) => tx.put(tables.persons, { ...olga, person: "otto", name: "Otto", owner: 1 }));
+		snaps.push(await both());
+		open.detach();
+		const none = ["", ""];
+		const otto = ["person/otto", "person/otto"];
+		assert.deepEqual(
+			snaps,
+			[
+				[none, none],
+				[
+					["person/olga", "person/olga"],
+					["person/olga", "person/olga"],
+				],
+				[none, none],
+				[otto, otto],
+			],
+			"each list patched to the owners a fresh World lists",
+		);
+		// Ada's lists are patched, never asked whole: the persons changed are no asker's and decide no access there.
+		assert.equal(count("things.world.lists") - asked, 0);
 	});
 });
 

@@ -123,8 +123,9 @@ export type DescendantRow = Static<typeof DescendantRow>;
 /**
  * A party present in a workspace, as Who is here shows it: its key (`partyKey`) as its id, the party, its name under
  * the hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"), where it was
- * put in (`null`: here; else the workspace above, nearest at or above, on the caller's own path) and whether it is
- * hidden here (only a Manage people holder sees such a row).
+ * put in (`null`: here; else the workspace above, nearest at or above, on the caller's own path), whether it is
+ * hidden here (only a Manage people holder sees such a row) and whether it is an owner (`owner`: a person with the
+ * owner flag, present everywhere by the owner route, so their row comes from Pi and is never hidden).
  */
 export const PartyRow = obj({
 	id: str(),
@@ -133,6 +134,7 @@ export const PartyRow = obj({
 	unnamed: bool(),
 	from: union([str(), nul()]),
 	hidden: bool(),
+	owner: bool(),
 });
 
 /** A party present in a workspace (see `PartyRow`). */

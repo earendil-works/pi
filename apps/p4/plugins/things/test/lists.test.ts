@@ -51,6 +51,7 @@ describe("the lists' orders", () => {
 			unnamed: false,
 			from: null,
 			hidden: false,
+			owner: false,
 		});
 		assert.deepEqual(
 			[party("p2", "a"), party("p1", "b")].sort((a, b) => PartyRowOrder.compare(a, b)).map(({ id }) => id),

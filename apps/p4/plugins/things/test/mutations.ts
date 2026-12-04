@@ -1225,6 +1225,74 @@ const NEWCOMER: readonly Mutation[] = [
 	},
 ];
 
+/** The owners in the people lists (ERNDL-1524): from Pi for every reader, patched in as they come and go. */
+const OWNERS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1524: an owner's row in every people list",
+		file: `${T}/list-rows.ts`,
+		find: 'for (const { person } of r.c.persons.index("owners").get(1).values()) {',
+		replace: 'for (const { person } of r.c.persons.index("owners").get(2).values()) {',
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "the owner's own row in Pi, from here",
+	},
+	{
+		rule: "ERNDL-1524: an owner's row comes from Pi, also where a member row puts them lower",
+		file: `${T}/list-rows.ts`,
+		find: "return partyRow(r, here, key, party, pi, false, true);",
+		replace: "return partyRow(r, here, key, party, putIn(r, here.workspace, key), false, true);",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "the owner's row at Deploy, from Pi",
+	},
+	{
+		rule: "ERNDL-1524: an owner's row is never hidden",
+		file: `${T}/list-rows.ts`,
+		find: "return partyRow(r, here, key, party, pi, false, true);",
+		replace: "return partyRow(r, here, key, party, pi, true, true);",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "the owner's own row in Pi, from here",
+	},
+	{
+		rule: "ERNDL-1524: an owner made, turned or gone is patched into every people list",
+		file: `${T}/world.ts`,
+		find: 'for (const key of pending.owners) for (const list of this.#lists) patch(list, "parties", key);',
+		replace: "void pending.owners;",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "each list patched to the owners a fresh World lists",
+	},
+	{
+		rule: "ERNDL-1524: an owner is no move loss",
+		file: `${T}/move-report.ts`,
+		find: "if (after.present.has(party) || isOwner(c, party)) continue;",
+		replace: "if (after.present.has(party)) continue;",
+		tests: [`${T}/test/move-workspace.test.ts`],
+		fails: "an owner is no loss",
+	},
+	{
+		rule: "ERNDL-1524: Who is here offers no control on an owner's row",
+		file: `${T}/who-is-here.tsx`,
+		find: "{manage === undefined || party.owner ? null : party.from === null ? (",
+		replace: "{manage === undefined ? null : party.from === null ? (",
+		tests: [`${T}/test/who-is-here.test.ts`],
+		fails: "[data-things-hide-party]",
+	},
+	{
+		rule: "ERNDL-1524: Who is here marks an owner's row",
+		file: `${T}/who-is-here.tsx`,
+		find: "{party.owner ? (",
+		replace: "{false ? (",
+		tests: [`${T}/test/who-is-here.test.ts`],
+		fails: "data-things-party-owner",
+	},
+	{
+		rule: "ERNDL-1524: the person page's header marks an owner",
+		file: `${T}/person-view.tsx`,
+		find: '{row.owner ? <Mark marker="owner" text={t("owner")} /> : null}',
+		replace: "",
+		tests: [`${T}/test/person-view.test.ts`],
+		fails: 'data-things-person-mark=\\"owner\\"',
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",
@@ -4840,6 +4908,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...PEOPLE_PAGES,
 	...MOVES,
 	...NEWCOMER,
+	...OWNERS,
 ];
 
 await mutate(MUTATIONS);

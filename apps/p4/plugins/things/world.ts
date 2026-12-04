@@ -142,6 +142,8 @@ type Pending = {
 	presence: boolean;
 	/** The sessions whose line was made, gone or back: an agent row may appear or go in any list of parties. */
 	readonly sessions: Set<string>;
+	/** The persons who became or stopped being an owner (made or gone as one too): every people list has owners' rows. */
+	readonly owners: Set<string>;
 	readonly renamed: Set<string>;
 	/** Things whose fields a list row shows changed (name, view, link count, fixed mark). */
 	readonly shown: Set<string>;
@@ -665,7 +667,9 @@ export class World {
 		const groupMembers = commit.changes(c.groupMembers);
 		for (const { before, after } of persons) {
 			const { person } = (after ?? before)!;
-			pending.labels.add(partyKey({ kind: "person", person }));
+			const key = partyKey({ kind: "person", person });
+			pending.labels.add(key);
+			if ((before?.owner === 1) !== (after?.owner === 1)) pending.owners.add(key);
 			// A name decides nobody's access: a renamed person is only a label, patched by key where shown.
 			if (before !== undefined && after !== undefined && before.owner === after.owner) continue;
 			pending.persons.add(person);
@@ -757,8 +761,9 @@ export class World {
 	 * of a person it touched, and those reading groups at and below a workspace whose own groups changed (every one for
 	 * owners' groups); then patches by key, in those not asked, what only changed what a row shows: a thing whose shown
 	 * fields changed in the lists of things at and below the workspaces linking it, a party's label in the lists
-	 * showing it, every shown agent in every list after a presence change (whom an agent is named for), and a session
-	 * made, gone or back in every list of parties (its agent's row may come or go there).
+	 * showing it, every shown agent in every list after a presence change (whom an agent is named for), a session
+	 * made, gone or back in every list of parties (its agent's row may come or go there), and an owner made, gone or
+	 * turned in every list of parties (an owner's row is in every people list).
 	 */
 	#askLists(pending: Pending, watched: ReadonlySet<string>): void {
 		const asked = new Set<AskedSource>();
@@ -799,6 +804,8 @@ export class World {
 			const key = partyKey({ kind: "agent", session });
 			for (const list of this.#lists) patch(list, "parties", key);
 		}
+		// An owner made, gone, or a person's owner flag turned: an owner's row is in every people list.
+		for (const key of pending.owners) for (const list of this.#lists) patch(list, "parties", key);
 		for (const [list, keys] of patches) this.#patchList(list, keys);
 	}
 
@@ -1360,6 +1367,7 @@ function emptyPending(): Pending {
 		refiled: new Set(),
 		presence: false,
 		sessions: new Set(),
+		owners: new Set(),
 		renamed: new Set(),
 		shown: new Set(),
 		persons: new Set(),

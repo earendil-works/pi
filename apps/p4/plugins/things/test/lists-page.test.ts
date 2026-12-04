@@ -208,7 +208,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "people",
 					params: {},
 					alone: false,
-					row: { ...partyRow(leoParty, "Leo"), from: null, hidden: false },
+					row: { ...partyRow(leoParty, "Leo"), from: null, hidden: false, owner: false },
 				},
 				{
 					probe: "picker",
