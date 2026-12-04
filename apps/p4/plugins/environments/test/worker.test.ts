@@ -10,6 +10,7 @@
 // part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and reports the second.
 
 import assert from "node:assert/strict";
+import { realpath } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -197,7 +198,7 @@ describe("the environment", () => {
 			const output: string[] = [];
 			const ran = await env!.exec("pwd", { onOutput: (text) => output.push(text) }, ctx);
 			assert.ok(ran.ok && ran.value.exitCode === 0);
-			assert.equal(output.join("").trim(), "/tmp");
+			assert.equal(output.join("").trim(), await realpath("/tmp"));
 		});
 	});
 
