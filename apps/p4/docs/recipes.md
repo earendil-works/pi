@@ -2,12 +2,11 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is four small plugins in
-[`recipes/`](recipes/): `rc-tally` (a kind: a number people and agents count up), `rc-team` (workspace kinds, apps and
-the page), `rc-gauge` (an interface) and `rc-ops` (server code and people driving a real server). Every block below is
-cut from them, with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs
-their tests. They aren't installed: copy one into `apps/p4/plugins/<name>/` (fixing its relative test imports),
-rename, and go.
+[`target-api.md`](target-api.md) is the design. The code is four small plugins in [`recipes/`](recipes/): `rc-tally` (a
+kind: a number people and agents count up), `rc-team` (workspace kinds, apps and the page), `rc-gauge` (an interface)
+and `rc-ops` (server code and people driving a real server). Every block below is an excerpt from those checked files,
+with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
+They aren't installed: copy one into `apps/p4/plugins/<name>/` (fixing its relative test imports) and rename.
 
 ---
 
@@ -127,7 +126,9 @@ export default defineFacet((host) => {
 - A member a tick gives is a builder (`count: () => …`): it runs only for a caller granted it, so a caller without it
   opens no read.
 - `self.get` only in `implement`'s factory; a method uses what the factory declared, or `ctx.get`.
-- Store writes in `deleted` need no "is it gone" check: the things layer removes a late write.
+- `deleted` may run again: make it safe to repeat. A call still under way can write after it and bring a row back (here
+  `add`'s `put`); rerunning `deleted` after such calls is planned. A background write updates only what still exists:
+  [`things.md`](things.md) "Footguns".
 - A write that changes a few columns is `tx.update`; state holds data, never English (`""`, and a message in the view).
 
 Test it: [a kind's server side](#i-want-to-test-my-kinds-server-side). See: target
@@ -154,10 +155,11 @@ import { messages } from "./messages.ts";
 ```
 
 - `for`: `"people"`, `"agents"` or `"all"` (the default); a tick gives only ticks whose `for` covers its own.
-- A member no tick gives goes to everyone let in.
 - ✕ on a tick withholds it on its own row only: with Count given, ✕ on Read leaves Read in effect ("given by Count").
+  The defaults give Count only (it gives Read): withholding Count takes Read with it, so a reader needs Read given
+  on its own row, as the test does.
 - Manage people and Manage ticks never go to the Agents row; a kind's `defaultTicks.agents` naming them is refused.
-- Guests (a share's) get `guests`, capped per tick by what Everyone here has. Decide it on purpose.
+- Guests (a share's) get `guests`, capped per tick by what Everyone here has.
 
 Test: `rc-tally/test/server.test.ts`, "who gets what".
 
@@ -360,18 +362,15 @@ export function serveCounting(host: FacetHost<P4Principal>): void {
 // rc-tally/test/server.test.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { until } from "@earendil-works/p4/v1";
-import { within } from "../../../../test/until.ts";
 
   it("fires counted after the add, to a reader", async () => {
     const ann = await k.person("Ann");
     const tally = await k.thingIn(k.pi);
     await k.holding(ann, k.pi, tally, async (ref, ctx) => {
-      const heard: number[] = [];
-      await ref.counted!.on(({ value }) => heard.push(value.count), ctx);
+      const heard = Promise.withResolvers<number>();
+      await ref.counted!.on(({ value }) => heard.resolve(value.count), ctx);
       await ref.add!({ by: 3 }, ctx);
-      await until(ref.count!, () => heard.length === 1, within("the event", ctx));
-      assert.deepEqual(heard, [3]);
+      assert.equal(await heard.promise, 3);
     });
   });
 ```
@@ -468,13 +467,15 @@ export function serveAlarm(host: FacetHost<P4Principal>): void {
 ```ts
 // rc-gauge/server.ts
 import { thingInterface } from "@earendil-works/p4/v1/server";
+import { MeterV1 } from "./contract.ts";
 
   thingInterface(host, MeterV1); // one owner per interface: its history
 ```
 ```tsx
 // rc-gauge/web.tsx
 import { BuildIcon, interfaceHeading, thingPage } from "@earendil-works/p4/v1/web";
-import { ManualMeter } from "./contract.ts";
+import { ManualMeter, MeterV1 } from "./contract.ts";
+import { messages } from "./messages.ts";
 
   interfaceHeading(self, MeterV1, { title: messages.message("meter"), Icon: BuildIcon });
   thingPage(self, ManualMeter, { title: messages.message("manual"), Icon: BuildIcon, views: [] });
@@ -482,6 +483,7 @@ import { ManualMeter } from "./contract.ts";
 ```ts
 // rc-gauge/worker.ts
 import { thingHarness } from "@earendil-works/p4/v1/worker";
+import { ManualMeter } from "./contract.ts";
 
   thingHarness(self, ManualMeter);
 ```
@@ -538,6 +540,7 @@ import { Team } from "./contract.ts";
 ```tsx
 // rc-team/web.tsx
 import { GroupIcon, workspacePage } from "@earendil-works/p4/v1/web";
+import { Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { TeamBoard } from "./team-board.tsx";
 
@@ -548,9 +551,8 @@ import { TeamBoard } from "./team-board.tsx";
   });
 ```
 
-- `making` answers what is written in the make's commit: `showsThings`, `showsPeople`, `view`, `without`, the things
-  it is made with (`things`, each `fixed` or a starter thing) and `requires`, rechecked in the commit. It resolves its
-  input inside itself and answers none; work after the commit is its `made`, retried until it succeeds.
+- `making` answers what the make's commit writes (`showsThings`, `showsPeople`, `view`, `without`, the `things` it
+  is made with, `requires`); work after the commit is `made` ([`plugins.md`](plugins.md) §4).
 - `leaf: true` holds no workspaces (a session); `madeIn` names the parent workspace kinds.
 - Its `views` ids are registered exactly by its `workspacePage`, in that order; the first is its own view.
 - The maker gets every workspace tick that fits them.
@@ -590,6 +592,7 @@ import { Hub } from "./contract.ts";
 ```tsx
 // rc-team/web.tsx
 import { appView, GroupIcon, workspacePage } from "@earendil-works/p4/v1/web";
+import { Hub } from "./contract.ts";
 import { HubApp } from "./hub-app.tsx";
 import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
@@ -602,12 +605,14 @@ import { messages } from "./messages.ts";
     root: Hub,
     View: HubApp,
     route: hubRoute,
+  });
 ```
 ```tsx
 // rc-team/hub-app.tsx
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { type AppProps, useMessages } from "@earendil-works/p4/v1/web";
 import type { HubMode } from "./hub-route.ts";
+import { messages } from "./messages.ts";
 
 export function HubApp({ root, path, focus, route }: AppProps<HubMode>) {
   const { t } = useMessages(messages);
@@ -646,12 +651,13 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
 }
 ```
 
-- The focus shows its own view by the view order (`useViewOrder(target, { where: "tab" })`), hosted with the rest of
-  the app's piece; a kind with no view shows its Settings face; denied or gone shows a translated "not available".
-- `root === null` (no hub on the path) is a screen of its own, before any hook that needs the root.
-- Which app draws, and moving inside it with `openTarget` (`?app=` kept): [`apps.md`](apps.md), [`page.md`](page.md).
-- A guest of one team gets the app with the hub an inert path row; the rail names inert rows and opens only present
-  ones.
+- The focus shows its view by the view order, hosted with the app's piece; no view: its Settings face.
+- `root === null` (no hub on the path) is its own screen, before any hook needing the root.
+- Which app draws; `openTarget` inside it: [`apps.md`](apps.md), [`page.md`](page.md).
+- A guest of one team gets the app, the hub an inert path row; the rail opens present rows.
+
+Test it from the switcher: [`testing.md`](testing.md) "UI tests" ("An app from the switcher"),
+`plugins/chrome/test/workspace-switcher.test.ts`.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "Views and
 apps"](target-api.md#views-and-apps).
@@ -671,26 +677,10 @@ shows").
 ### I want another transcript, or a header item, in the coding app
 
 The coding app reads which transcript and composer a coding session uses, and the items its header adds, from its own
-registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web facet.
+registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web facet:
+`self.contribute(CodingSessionParts, [{ slot: "header", id: "team.chip", Item: SessionChip }])` (`rc-team/web.tsx`,
+`rc-team/session-chip.tsx`).
 
-```tsx
-// rc-team/web.tsx
-import { CodingSessionParts } from "@earendil-works/p4/v1/web";
-import { SessionChip } from "./session-chip.tsx";
-
-  self.contribute(CodingSessionParts, [{ slot: "header", id: "team.chip", Item: SessionChip }]);
-```
-```tsx
-// rc-team/session-chip.tsx
-import { Text } from "@earendil-works/elanor-react";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { messages } from "./messages.ts";
-
-export function SessionChip({ session }: { readonly session: string }) {
-  const { t } = useMessages(messages);
-  return <Text data-team-chip={session}>{t("chip")}</Text>;
-}
-```
 
 - `transcript` and `composer` take the first entry by plugin name, else the transcript plugin's; `header` takes every
   entry in plugin order, after the gear.
@@ -742,10 +732,11 @@ See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
 
 Server code is trusted: `makeWorkspace(things, Kind, { workspace, name, input, by }, ctx)` makes a workspace right
 below one, `makeThing(things, Kind, ...)` a thing in any workspace, both typed by the kind's input; `things.pi()` is
-Pi's id. `by` says who it is for: a person (put in, with every workspace tick that fits them) or the plugin (an
+Pi's id. `by` names whom it is for: a person (put in, with every workspace tick that fits them) or the plugin (an
 automated source, cleaned up with it). `without` leaves default ticks out of the new link. Such code lives in a
 plugin's server facet (`server.ts`, or a file it imports): an object's method or a hook calls it with `Things` from
-`ctx.get(Things, {})`; here a test calls it as the server.
+`ctx.get(Things, {})`; here a test calls it as the server, on a real server ([against a real
+server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing.md`](testing.md) "Commands").
 
 ```ts
 // rc-ops/setup.ts
@@ -799,7 +790,7 @@ async function as<T>(person: Person, fn: (ctx: Ctx<P4Principal>) => Promise<T>):
 ```
 ```ts
 // rc-ops/test/ops.test.ts
-import { callerKey } from "@earendil-works/p4/v1/server";
+import { callerKey, Things } from "@earendil-works/p4/v1/server";
 
 /** The ticks `caller` (a principal's `callerKey`) has on `thing` in `workspace` now; none: not let in. */
 function ticksOf(workspace: string, thing: string, caller: string): Promise<readonly string[] | undefined> {
@@ -881,11 +872,9 @@ describe("people", () => {
 });
 ```
 
-- `putIn` takes a party the picker offers the caller (`usePicker` on the page); one no longer offered is refused.
-- Taking someone out removes this workspace's row; one present from above stays present (hide them with
-  `hideParty`).
-- Links expire (7 days by default, at most 90: `invite` in `plugins/things/workspace.ts`); a one-use link is spent by
-  its redemption. The page adds its origin.
+- `putIn` takes a party the picker offers the caller (`usePicker`); one no longer offered is refused.
+- Taking out removes this workspace's row; one present from above stays (`hideParty` hides them).
+- Links expire (7 days by default, at most 90: `invite` in `plugins/things/workspace.ts`).
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
@@ -965,7 +954,9 @@ describe("ticks", () => {
   agent (`{ kind: "agent", session }`).
 - `"withheld"` (✕) withholds only that row's tick; another tick giving it keeps it in effect.
 - An owner's Manage ticks are never withheld: refused.
-- A session's agents' caller key is their worker's (`callerKey({ kind: "worker", session })`): what `answerOf` takes.
+- A session's agents' caller key is their worker's (`callerKey({ kind: "worker", session })`). Ask their answer in the
+  session: they are present there, and Home's notebook comes down into it. `answerOf(...).ticks` lists the ticks in
+  effect, no members (a reference's `granted` has both).
 
 See: target [§11](target-api.md#11-ticks-who-may).
 
@@ -1247,7 +1238,7 @@ asking the same list shares one.
 
 ```tsx
 // rc-team/team-board.tsx
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Stack, Text } from "@earendil-works/elanor-react";
 import { NotesKind } from "@earendil-works/p4/v1";
 import {
   compareNames,
@@ -1259,6 +1250,7 @@ import {
   WhatIsHere,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
@@ -1269,6 +1261,13 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const narrow = useNarrowViewport();
   const host = useViewHost();
   const { t } = useMessages(messages);
+  // Sorted once per list, and one callback for every row: an unchanged row keeps its props and doesn't render.
+  const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
+  const open = useMemo(
+    () => (thing: string) =>
+      host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: "notes.notes" }),
+    [host, workspace],
+  );
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
       <Stack direction="row" gap="small">
@@ -1282,14 +1281,8 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
         <Text>{t("loading")}</Text>
       ) : (
         <div className={styles.grid}>
-          {[...notebooks.rows].sort(compareNames).map((row) => (
-            <Button
-              key={row.id}
-              data-team-notebook={row.id}
-              onClick={() => host.openTarget({ kind: "thing", workspace, thing: row.id })}
-            >
-              {row.name}
-            </Button>
+          {rows.map((row) => (
+            <Notebook key={row.id} row={row} open={open} />
           ))}
         </div>
       )}
@@ -1420,27 +1413,33 @@ import { SeenAt } from "./contract.ts";
 import { isChordError, MyMarks } from "@earendil-works/p4/v1";
 import { messageOf, useAction, useHeld } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useState } from "react";
+import { SeenAt } from "./contract.ts";
 
 export function useMarkSeen(workspace: string, tally: string): (shown: number) => void {
   const marks = useHeld(MyMarks, {});
   const action = useAction();
-  // The newest count reported: kept until the marks are held, so a report before then isn't lost.
-  const [shown, setShown] = useState<number>();
+  // The newest count reported, with the tally it was reported for: kept until the marks are held (a report before
+  // then isn't lost), and never written for another tally the component shows since.
+  const [seen, setSeen] = useState<{ readonly tally: string; readonly shown: number }>();
   useEffect(() => {
-    if (marks === undefined || shown === undefined) return;
+    if (marks === undefined || seen?.tally !== tally) return;
+    const { shown } = seen;
     action.run((ctx) =>
       marks.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx).catch((error: unknown) => {
         if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
       }),
     );
-  }, [marks, shown, workspace, tally, action.run]);
-  return useCallback((at: number) => setShown((before) => (before !== undefined && before >= at ? before : at)), []);
+  }, [marks, seen, workspace, tally, action.run]);
+  return useCallback(
+    (shown: number) =>
+      setSeen((before) => (before?.tally === tally && before.shown >= shown ? before : { tally, shown })),
+    [tally],
+  );
 }
 ```
 
 - `rises` is for number schemas only (`int()`, `num()`); on any other the declaration throws.
 - A row with no mark stored is at the fallback; a rising mark can't be set back to it (that is below too).
-- Only what shows the row sets the mark, with the value it showed (the server's, never the page's clock).
 - A lower value is refused as `invalid` with the message key `markBelow` (`messageOf`, no text to match): another tab
   saw further, so it is done, not an error.
 
@@ -1451,7 +1450,7 @@ See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summ
 Every row of a Selection, and every present child of a level, carries every mark its viewer has stored on it
 (`row.marks`, by name). So a list that draws unread dots needs no filter on the read mark: it reads the mark from the
 row. `markOf` and `SessionMark` from `/v1/web` do it for sessions: here a view listing the sessions right in a
-workspace, newest first (a Selection the team plugin registers with `serveSelections`).
+workspace, newest first, a page at a time (a Selection the team plugin registers with `serveSelections`).
 
 ```ts
 // rc-team/contract.ts
@@ -1468,33 +1467,36 @@ export const TeamSessions = defineSelection("team.sessions", {
 // rc-team/sessions.tsx
 import { Button, Stack } from "@earendil-works/elanor-react";
 import {
-  markOf,
   SessionMark,
+  useAction,
   useComponent,
+  useMessages,
   useSelection,
   useViewHost,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { TeamSessions } from "./contract.ts";
-import styles from "./sessions.module.css";
+import { messages } from "./messages.ts";
 
 export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
   const Mark = useComponent(SessionMark);
   const rows = useSelection(TeamSessions, { under: workspace });
   const host = useViewHost();
+  const action = useAction();
+  const { t } = useMessages(messages);
+  const open = useMemo(() => (session: string) => host.openTarget({ kind: "workspace", workspace: session }), [host]);
   if (rows.kind !== "ready") return null;
   return (
     <Stack gap="xSmall">
       {rows.rows.map((row) => (
-        <Button
-          key={row.id}
-          hierarchy="tertiary"
-          className={markOf(row) === "unread" ? styles.unread : undefined}
-          onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
-        >
-          {Mark && <Mark row={row} />} {row.name}
-        </Button>
+        <SessionRow key={row.id} row={row} Mark={Mark} open={open} />
       ))}
+      {rows.moreAfter && (
+        <Button hierarchy="tertiary" pending={action.pending} onClick={() => action.run((ctx) => rows.more(ctx))}>
+          {t("more")}
+        </Button>
+      )}
     </Stack>
   );
 }
@@ -1576,8 +1578,10 @@ describe("a session", () => {
 - Pick a random `requestId`: a submit repeating one (a retry) is taken once, whoever sends it.
 - The model must be one a new session's agents are offered there (a model provider linked there or above, with Use
   for the agents), checked just before the make's commit; later choices are `setModel` on the agent thing.
-- An input is sent as a person (or an agent): from their page (`SessionComposer`) or over their link, as Ann does
-  here; `submit` refuses the server and the session's own worker ([`sessions.md`](sessions.md)).
+- Send an input as a person: from their page (`SessionComposer`) or over their link, as Ann does here
+  ([`sessions.md`](sessions.md)). Refusing the server's and the session's own worker's submits is planned ([ERNDL-1485
+  Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485)).
+- `answered`, `textOf`: [the next recipe](#i-want-to-read-a-sessions-transcript).
 
 See: target [§9](target-api.md#9-sessions-and-the-agent-thing); [`sessions.md`](sessions.md).
 
@@ -1614,6 +1618,8 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 - `MAIN_CONVERSATION` (`"1"`) is the session's main conversation; subagents' keys come from the agent thing's
   `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web`) draw and write it; don't build a transcript of your own.
+- The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from
+  `/v1/web` (an `import type` in a server test loads nothing).
 
 See: target [§9 "Reaching the worker"](target-api.md#reaching-the-worker),
 [§18](target-api.md#18-reusing-built-ins).
@@ -1660,7 +1666,7 @@ describe("a secret", () => {
 ```
 
 - Never the value in state, a make input, a log or a store row: a credential comes into a make as a one-time sign-in
-  attempt the kind's `making` adopts and puts into `Secrets` (the providers plugin's model provider kinds do).
+  attempt that `making` puts into `Secrets` (the model provider kinds).
 - Workers and pages can't hold `Secrets`. A worker needing a credential asks its kind's server object, which reads it
   with `withSecret` and answers only what the call needs (a request's auth).
 
@@ -1847,16 +1853,10 @@ const BIG_COUNTS = [
 
 - Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
-- Hooks run in install order: the always-installed ones present at open, then every extension added later in the
-  order added (kinds, a late always-installed one); image fitting runs last, so an image your `afterTool` returns is
-  fitted. A gate can't rely on its place: a hook that rewrites the arguments may run after it.
-- Let go, the gate is gone: a call it parked wakes and is checked again without it. Here `tally_add` goes with the last
-  tally, so the call ends `tool_unavailable`; a tool that stays runs if the other gates pass.
-- A throwing `beforeTool` blocks the call with its text, reported nowhere; any other throwing hook is reported naming
-  your kind.
+- Order, a gate let go, a throwing hook: [`harness.md`](harness.md) "Hooks while held".
 
 Test it: a hook is a function. Take it from the part `kindServer.giving` builds (`part.hooks[0].handlers`) and call
-its `beforeTool` with each answer it may read (`tally/test/worker.test.ts`, "gives the big-count gate").
+its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`, "gives the big-count gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
 
@@ -1908,6 +1908,8 @@ import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
 import { type ThingViewProps, useAction, useEvents, useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import type { TallyKind } from "./contract.ts";
+import { messages } from "./messages.ts";
 import type { TallyMode } from "./tally-route.ts";
 
 export function TallyView({ ref, route }: ThingViewProps<typeof TallyKind, TallyMode>) {
@@ -2047,9 +2049,7 @@ columns), use a CSS container query: each pane's body is the query container.
 }
 ```
 
-- A narrow pane on a desktop shows the desktop form ([things-decisions](things-decisions.md) 188); reflow it
-  by container queries, never by measuring.
-- Touch targets 48 px or more; Elanor's tokens, never fixed colours.
+- A narrow pane on a desktop keeps the desktop form; touch targets and tokens: [`page.md`](page.md).
 
 See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.md) "UI tests" (`PHONE`,
 `DESKTOP`).
@@ -2082,38 +2082,27 @@ See: target [§18](target-api.md#18-reusing-built-ins).
 Every text people read is a message of the plugin's catalog (`defineMessages`), its keys names; the page renders with
 `useMessages(messages).t`. Ticks' labels and refusals are messages too ([a caller's
 ticks](#i-want-to-check-a-callers-ticks-from-server-code) shows a refusal); agent-facing text is plain English. Another
-plugin may add a language for the namespace by contributing its own catalog.
+plugin may add a language for the namespace by contributing its own catalog. A text with values is a function (`goalOf:
+(goal: number) => ...` in `rc-tally/messages.ts`).
 
 ```ts
-// rc-tally/messages.ts
-// The tally plugin's texts people read: its ticks' labels, its titles, its view's texts, its refusals.
+// rc-gauge/messages.ts
+// The gauge plugin's texts people read.
 import { defineMessages } from "@earendil-works/p4/v1";
 
-export const messages = defineMessages("tally", {
+export const messages = defineMessages("gauge", {
   en: {
-    plugin: "Tallies",
-    kindTitle: "Tally",
-    view: "Count",
     tickRead: "Read",
-    tickWrite: "Count",
-    tickEdit: "Edit",
-    tickClear: "Reset",
-    add: "+1",
-    goal: "Goal",
-    goalOf: (goal: number) => `Goal: ${goal}`,
-    progress: (count: number, goal: number) => `${count} of ${goal}`,
-    noGoal: "No goal",
-    reached: (count: number) => `${count} · goal reached`,
-    loading: "Loading…",
-    readOnly: "You may see this tally, not count.",
-    cardCounted: "Counted",
-    cardCountedTimes: (count: number) => (count === 1 ? "Counted once" : `Counted ${count} times`),
+    tickSet: "Set",
+    meter: "Meter",
+    manual: "Manual meter",
+    mayNotRead: "You may not read that meter.",
   },
 });
 ```
 
 ```tsx
-// rc-tally/web.tsx
+// rc-gauge/web.tsx
 import { Translations } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
@@ -2121,8 +2110,10 @@ import { messages } from "./messages.ts";
 ```
 
 ```ts
-// rc-tally/test/messages.test.ts
+// rc-gauge/test/messages.test.ts
+// The gauge plugin's texts: every key has a text, and a second catalog renders in its place.
 import { it } from "node:test";
+import "@earendil-works/p4/v1";
 import { checkCatalog } from "../../../../plugins/things/test/catalog.ts";
 import { messages } from "../messages.ts";
 
@@ -2245,6 +2236,8 @@ describe("counting", () => {
 - A workspace kind or several plugins: `world(context, [facets])` (`plugins/things/test/world.ts`).
 - These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
   `/v1/testing` (`testPlugin`, `testServer`).
+- The recipe plugins have no plan test and no browser test: copy notes' plans
+  (`plugins/things/test/plans.test.ts:131-133`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 
