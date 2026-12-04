@@ -317,7 +317,8 @@ Under `apps/p4/plugins/`.
 - **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
 - **environments**: `contract.ts:17-39` (an interface, a kind implementing it), `contract.server.ts:28-67` (a
   cross-plugin rule), `machines.ts:24-72` (constant admissions over `givesTo`).
-- **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`).
+- **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
+  startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:121-143` (a timed job off a live query).
 - **backup**: `store.ts:276-295` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
   with a schema per type).
@@ -326,8 +327,6 @@ Under `apps/p4/plugins/`.
 
 - `environments/worker.ts:91-109`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
   `backup/targets.ts:71-79`: hand-made keyed compose (footgun above).
-- `secrets/server.ts:267-305`, `providers/model-provider-store.ts:723-730`: runtime
-  checks and `try/catch` against our own typed modules.
 - `providers/session-models.ts:285-297`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
   (a prototype key passes; use `Object.hasOwn`).
 - History in comments, also in the model files: `notes/messages.ts:1`, `notes/worker.ts:6`,

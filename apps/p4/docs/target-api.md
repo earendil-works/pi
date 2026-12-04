@@ -846,10 +846,11 @@ checked in the types and again at runtime, in `defineThing` and in every `Kind.e
   and `reachMachine(things, hosts, workspace, machine, ctx)` finds a machine's native `MachineHost` (`env`, its files
   and commands; `hidden`, the folders it never shows) by the kind of the server's answer there (built with the backup's
   folder target; Files' and Terminals' parts of the host, names, staged uploads and PTYs, with ERNDL-1262, planned); the
-  providers plugin similarly has per-kind sign-in and model code. The MVP's one fixed file vault instead has built-in
-  key custody in Secrets; a vault backend registry is deferred with pluggable vaults. Native handles and secrets never
-  enter the remote interface. An uninstalled kind's contribution goes with its plugin, so the lookup answers none, as
-  the hold does.
+  providers plugin similarly has per-kind sign-in and model code. Secrets is intentionally different: the MVP resolves
+  its fixed `secrets.file` thing directly and uses its built-in file key custodian. There is no public vault backend
+  registry, and registering another kind that implements `VaultV1` does not make it eligible for writes. Native handles
+  and secrets never enter the remote interface. An uninstalled kind's contribution goes with its plugin, so the lookup
+  answers none, as the hold does.
 - **Worker native code too:** `MachineEnvs` (`environments.envs`, `/v1/worker`) holds each machine kind's
   `{ kind, env(thing, location, ctx) }`, contributed by its worker facet; the owner's interface-wide part asks the entry
   of a held machine's kind for `env` (offered while the published grant has Work; the machine's reference, live with
@@ -951,8 +952,11 @@ Reinstalling restores everything.
 | `providers.model-provider` | one per pi-ai built-in provider (`providers.<id>`, `BUILT_IN_MODEL_PROVIDERS`), a compatible endpoint (ERNDL-1330, planned) | server: its sign-in flow (`CredentialFlows`) and its models' definitions (`ModelDefinitions`); worker: the provider's request code (`ModelProviderCode`); page: the sign-in form as Make, Settings ([ERNDL-1260 p4: providers reimplemented](https://linear.app/earendil/issue/ERNDL-1260)) |
 | `secrets.vault` | `secrets.file`, its one thing fixed in Pi | server: its built-in file key custody ([ERNDL-1282 p4: The vault](https://linear.app/earendil/issue/ERNDL-1282)) |
 
-`VaultV1` identifies the built-in key-custodian role so Things can bind `secrets.file`; it is not an extension
-mechanism in the MVP. Vault kind and backend registration are not public APIs.
+`VaultV1` identifies the built-in key-custodian role so Things can record `secrets.file`; it is not an extension
+mechanism in the MVP. Vault kind and backend registration are not public APIs. A future custodian must preserve the
+single-vault and migration guarantees of
+[ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521), rather than becoming eligible merely by implementing the
+interface.
 
 **The model provider interface** (`providers.model-provider`, `ModelProviderV1`, `/v1`): `info` plain
 (`ModelProviderInfo { provider, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain", models:
@@ -2569,42 +2573,63 @@ Pickers use actor projections, not raw rows:
 
 ## 15. Secrets: the vault
 
-A vault keeps credentials out of state, input and transcripts. `secrets.file` implements the key-custodian interface
-`secrets.vault` (`VaultV1`, section 7); its `one` thing is fixed in Pi and seals keys on disk. A secret belongs to one
-ordinary thing and goes with it.
+A vault keeps encryption keys, never secret values. `Secrets` keeps each authenticated encrypted value in its own
+Chord store, and `secrets.file` keeps the exact key version that opens it in a protected file outside Pi's data
+directory. `secrets.file` implements the marker interface `secrets.vault` (`VaultV1`, section 7); its `one` thing is
+fixed in Pi. A secret belongs to one ordinary thing and goes with it.
 
 ```ts
 // Server only, including during the thing's `making`: every secret uses Pi's fixed file vault.
 const secrets = await ctx.get(Secrets, {});
-const { token } = await secrets.put({ value: credential, thing }, ctx);
+const { token, revision: initialRevision } = await secrets.put({ value: credential, thing }, ctx);
 const { value, revision } = await secrets.get({ token, thing }, ctx); // Refused when it is not this thing's.
 const nextRevision = await secrets.replace({ token, thing, value: refreshed, expectedRevision: revision }, ctx);
 await secrets.remove({ token, thing }, ctx);
 ```
 
-`value` is a bounded byte array, such as a provider's serialized credential, cleared by its caller after each use.
+`value` is a bounded byte array, such as a provider's serialized credential. `withSecret` reads it for one callback
+and clears the returned buffer in `finally`; a caller that uses `get` directly clears its own copy.
 
-- **One fixed vault:** every secret uses Pi's `secrets.file` thing. `put` has no vault or workspace selector, and an
-  existing secret never moves. There is no nearest-vault, per-workspace or per-person choice in the MVP.
-- **The vault stays with Pi:** Things creates it as a fixed `one` thing, so it cannot be unlinked, deleted, moved or
-  linked elsewhere. The MVP therefore needs no reservation against vault removal and no "vault in use" refusal.
-  Pluggable or removable vaults, including their selection and departure rules, are deferred.
-- **Gone with the thing:** secrets are removed after the thing's `deleted`, and with a make refused or whose `making`
-  threw after `put`.
-- **Never in plain state, input or archives:** the thing keeps the token in its plugin's store. A secret arrives through
-  a one-time attempt handle (a finished sign-in), never in `input`, stored hook input or a request. For logins
-  the handle is a finished sign-in attempt of the providers plugin (`CredentialSignIns { person }`, one object per
-  person, its attempts keyed by a sign-in flow of the plugin's registry `CredentialFlows`: one per model provider kind,
-  named as the kind): the model provider's `making` adopts it with `adopt({ attempt })`, bound to the person who started
-  the attempt and usable once, which answers `{ flow, credential }`; `making` refuses a flow other than its kind's own
-  (each kind closes over its pi-ai provider) and stores the credential (in the providers plugin's own store until the
-  vault, [ERNDL-1282](https://linear.app/earendil/issue/ERNDL-1282)); `signInAgain` (Manage) adopts the caller's next
-  attempt the same way. A third-party kind with a secret has no such handle yet.
-- **Agents never get the value.** A worker can't reach `Secrets`. A login gives the worker its request auth through
-  `authorize` (Use, as on main), in memory, for model requests only; no tool result, environment variable, prompt or
-  transcript holds it. Secrets as environment variables are not part of this rework.
-- **Deferred:** pluggable, removable and per-person vaults. A later decision must define their selection, key-custody
-  registration and departure rules before adding them.
+- **One fixed vault, no routing API:** every write resolves Pi's one `secrets.file` thing directly. `put` has no vault
+  or workspace selector, an existing secret never moves, and another `VaultV1` implementation is not eligible for
+  production writes. There is no nearest-vault, per-workspace, per-person or public backend-registry behavior.
+- **Key-only custody:** the file custodian receives only the vault id and, on reads, an immutable `keyReference`. It
+  returns a fresh 32-byte key copy, which Secrets clears. It never receives a token, thing-controlled text, plaintext,
+  nonce, tag or ciphertext. Missing, unsafe or wrong key material fails closed with a finite `secrets.*` error.
+- **Safe public errors:** the stable codes are `secrets.access_denied`, `secrets.item_missing`, `secrets.changed`,
+  `secrets.key_missing` and `secrets.vault_failed`. Each carries translated person-facing `MessageData`; filesystem,
+  custodian, Provider, key-reference, ciphertext, path, payload and internal-storage diagnostics do not cross the
+  public Secrets API.
+- **Split storage:** `things.secrets` keeps only `tokenHash`, the ordinary `thing`, the fixed `vault` and the encrypted
+  value's `reference`. Secrets' private `secrets.encrypted-values` table keeps the association plus `keyReference`,
+  nonce, ciphertext, tag and opaque revision. AES-256-GCM authenticates the token hash and every association, so rows
+  cannot be exchanged between tokens, things, vaults, references, keys or revisions.
+- **A recoverable write:** `put` first reserves exact pending Things metadata for the current Secrets writer, then
+  encrypts and inserts the provisional value, then atomically promotes that reservation to `things.secrets` while the
+  ordinary thing is still live or still making. The promotion is the successful write's linearization point. On
+  startup a new Secrets object fences older record and ciphertext writers, claims stale pending writes, discards their
+  exact provisional revision, and pages through encrypted values to remove rows with no committed Things record.
+- **Gone with the thing:** `things.retire` runs the kind's idempotent `deleted` hook and `ThingSecrets.retire` in one
+  retrying attempt. Cleanup deletes ciphertext before its Things record and needs no key or working custodian. A make
+  refused or abandoned after `put` follows the same retirement path; owner retirement wins over an in-flight pending
+  secret write.
+- **Stable token, opaque revisions:** replacement uses the same token, thing and fixed vault, but a fresh nonce and
+  revision. `expectedRevision` makes a stale refresh fail with `secrets.changed`; unconditional replacement is for an
+  explicit sign-in again. Revisions are equality-only values, not counters.
+- **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte
+  buffer, puts it in Secrets, clears the buffer, and stores only the opaque token, Secrets revision and safe account
+  metadata. Before replacement it persists `providers.pending-credentials`; after `Secrets.replace` it settles the
+  matching Provider metadata. A proven non-commit cancels the pending row; an ambiguous result is reconciled against
+  Secrets' current revision or retained for startup. The public provider row exposes neither token nor revision.
+- **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
+  only to construct request-scoped authorization; no stored credential, token, revision, ciphertext or key reaches a
+  page, worker store, tool result, prompt, transcript or model context.
+- **Backup separation:** ordinary Chord backup carries `things.secrets`, pending recovery metadata, authenticated
+  ciphertext and key references, but never the file key. Restoring only Chord data leaves the value unreadable; the
+  exact separately retained key file restores it. Secrets are never present in plaintext backup data.
+- **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
+  selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
+  [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).
 
 ---
 
@@ -2853,7 +2878,7 @@ adds; the last column says what happens to main's.
 | server | `thingServer` (`things.kinds`, `things.kind-hooks`) | a kind's object for one caller, its data with the versions it binds, and its hooks | replaces `serveThing` |
 | server | `workspaceServer` (`things.workspace-kinds`, `things.kind-hooks`) | a workspace kind's data and hooks (new) | |
 | server | `thingInterface` (`things.interfaces`) | an interface's owner: its history (new) | |
-| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7); vault backends are deferred with pluggable vaults | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, the providers' per-kind sign-in flows `CredentialFlows` and model definitions `ModelDefinitions`) | each implementing kind's native code for the owner (section 7); Secrets has no vault registry and resolves its built-in fixed file custodian directly | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `serveSelections` (`things.selections`) | the Selections a plugin's screens show, by name (section 14) (new) | |
 | server | `serveThingReferences` (`things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8) (new) | |
@@ -4080,9 +4105,18 @@ named):
 | `things.links` (changed) | (as on main) | adds the index `by_kind` (`workspace`, `of`): one `stacking: "nearest"` thing per workspace, checked by key at make, link and move |
 | `things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, role, name, expiry, one use or several, the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
-| `things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; pending-make eligibility is not stored, section 15 |
+| `things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; no ciphertext, key reference or revision, section 15 |
+| `things.pending-secrets` | `tokenHash` | one provisional write's current writer, thing, fixed vault, encrypted-value reference and provisional revision; promoted exactly to `things.secrets` or recovered at Secrets startup |
+| `things.secret-writer` | `row` | the current Secrets writer id, fencing reservations and commits from an older plugin object during reload or restart |
 | `things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
+
+Ciphertext is not a Things datum. The Secrets plugin's private `secrets.encrypted-values` table stores one current
+row per reference: the Things association, immutable key reference, nonce, ciphertext, authentication tag and opaque
+revision. Its `secrets.writer` row fences provisional inserts. The Providers plugin's private
+`providers.pending-credentials` table stores only an operation id and safe metadata prepared before a credential
+replacement; startup compares the current Secrets revision to settle or cancel it. None of these tables stores
+plaintext, a key or Provider response diagnostics.
 
 What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete
 (`things.retire`, section 22, carrying the thing's kind: a delete waits for a plugin serving the kind), a cut
@@ -4230,10 +4264,10 @@ What is still to decide, with whom, and the problem each decision solves.
    notices](https://linear.app/earendil/issue/ERNDL-1280); section 13).** Several people may answer one request: Anna
    and Leo both start the OpenAI sign-in a session asked for, and one of them wastes it. Claims would stop that, at the
    price of a claim nobody finishes.
-2. **Pluggable and per-person vaults (Caren,
-   [ERNDL-1092 Settings: secrets](https://linear.app/earendil/issue/ERNDL-1092); section 15).** The MVP puts every secret
-   in Pi's fixed file vault. Supporting Anna's own keychain later requires decisions for vault selection, key-custody
-   registration and departure before adding another vault kind.
+2. **Pluggable vault custody
+   ([ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521); section 15).** The MVP puts every secret under Pi's fixed
+   file custodian. Supporting Keychain, 1Password or another custodian later requires a fenced whole-Pi migration of
+   keys or ciphertext, recovery and retirement rules; it does not restore nearest-vault or per-workspace selection.
 3. **Export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238); section
    17).** Only the hooks and the HTTP transport are settled: who may export, what a workspace export holds and how a
    failed import is staged are not. Moving the coding workspace to another Pi needs all three.

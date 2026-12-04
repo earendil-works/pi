@@ -2112,9 +2112,21 @@ builds it.
      `FileVaultKind` keeps its one declaration, so the things layer creates its one thing fixed in Pi under 212: nobody,
      server code included, removes, deletes, moves or links it elsewhere. Every secret uses that vault; the MVP has no
      nearest-vault choice, per-workspace or per-person vault, override, reservation against vault removal, or
-     "vault in use" refusal. `VaultV1` stays the marker interface for the built-in key-custodian role, not an extension
-     mechanism in the MVP. Multiple, removable, pluggable, workspace-specific and per-person vaults require a later
-     decision.
+     "vault in use" refusal.
+     - `VaultV1` marks the built-in key-custodian role; it is not a public extension mechanism. Secrets resolves the
+       fixed file vault and its custodian directly. There is no backend registry, and another implementing kind is not
+       eligible for writes.
+     - The file vault keeps versioned encryption keys only. Secrets owns authenticated ciphertext, key references,
+       nonces, tags and revisions in its private Chord store; Things owns only the ordinary Thing, fixed vault,
+       token hash and encrypted-value reference.
+     - `put` persists writer-fenced pending Things metadata, writes provisional ciphertext, then promotes the exact
+       reservation while its ordinary Thing remains eligible. Startup fences stale writers, settles pending writes and
+       removes encrypted rows with no committed Things record.
+     - Provider credential replacement is separately fenced by persisted safe metadata. An ambiguous result is settled
+       from Secrets' current revision or retained for startup; it never copies the credential into Provider metadata.
+     - Future custody is a single active-vault migration problem, not workspace routing. Key transfer, re-encryption,
+       recovery and retirement are deferred to [ERNDL-1521 Pluggable secret vaults: one active vault, key transfer and
+       migration](https://linear.app/earendil/issue/ERNDL-1521).
 
 
 ## The transcript built (ERNDL-1267, 2026-12-03)

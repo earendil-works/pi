@@ -1670,10 +1670,23 @@ describe("a secret", () => {
 });
 ```
 
-- Never the value in state, a make input, a log or a store row: a credential comes into a make as a one-time sign-in
-  attempt that `making` puts into `Secrets` (the model provider kinds).
-- Workers and pages can't hold `Secrets`: a worker asks its kind's server object, which answers only what the call
-  needs.
+- Never the value in state, a make input, a log or a feature plugin's store row: a credential comes into a make as a
+  one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
+- Every `put` uses Pi's fixed file vault. There is no workspace, vault or backend selector, and another `VaultV1` kind
+  does not become eligible by being installed.
+- Secrets stores authenticated ciphertext in its own Chord table; the file vault stores only the exact 32-byte key
+  version. A Chord backup therefore carries ciphertext and key references, not the key. Keep and restore the key file
+  separately.
+- A successful write promotes pending Things metadata only after its ciphertext exists. At startup Secrets fences old
+  writers, removes abandoned provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
+  record.
+- Model Providers keep only the token, revision and safe account metadata. Their persisted pending replacement
+  metadata lets startup reconcile a refresh or sign-in when `Secrets.replace` committed but its result was lost.
+- Workers and pages can't hold `Secrets`: Provider server code answers a worker with one request's authorization, never
+  the stored credential, token, ciphertext or key.
+
+Future custodians require the whole-Pi migration and recovery design in
+[ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521), not workspace routing or a public backend registry.
 
 See: target [§15](target-api.md#15-secrets-the-vault).
 
