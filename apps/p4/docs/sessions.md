@@ -2,8 +2,7 @@
 
 A **session** is a workspace with its own agents. Its agents live in the session's **agent thing**, which also owns the
 session's data. The agents run on the session's **worker**; people read and write to them through the **transcript**.
-The route, `SessionAgent`, `admitByAgent`, the harness and the things layer are frozen: described here to build on and
-debug, changed only with Mario's yes ([process.md](process.md)). Read [plugins.md](plugins.md) first.
+Read [plugins.md](plugins.md) first.
 
 ## What runs where
 
@@ -141,10 +140,8 @@ await runtime.value.host.root(async (ctx) => {
 
 A `requestId` sent twice is taken once; clients choose random ids.
 
-**Who sent an input:** an entry records no sender today (the feed's admission carries no identity). `SenderLine`
-(`MessageSender`: person, subagent, agent) is offered so every transcript draws senders alike; the transcript's own
-rows place it once entries record the sender
-([ERNDL-1485 Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485), planned).
+**Who sent an input:** no entry records it today (the feed's admission carries no identity), so a transcript can't
+name the sender; `SenderLine` exists for when entries do (Planned).
 
 ### Read marks
 
@@ -159,7 +156,7 @@ where a refusal for being lower (`markBelow`) is done. Lists of sessions are Wor
 - Lists never read A or the worker: they read the session's World row and summary.
 - A choice goes through A's methods, never into Durable on the worker: the harness overwrites a change made there.
 - A worker object of yours admits with `admitByAgent`; its ticks are named like A's, each giving Read.
-- A component that shows one session or conversation is keyed by it.
+- A component that shows one session or conversation is keyed by it ([page.md](page.md#memo-and-keys)).
 - What shows a session marks it read; the transcript never writes the mark.
 
 ## Latency and cost
@@ -168,24 +165,8 @@ where a refusal for being lower (`markBelow`) is done. Lists of sessions are Wor
 - **One follow per conversation** on the worker, shared by all readers; no linger, so a worker with no reader idles out.
 - **Images travel as references**, their bytes loaded when a row draws them.
 - **Rows are rebuilt per commit, not per token;** a new entry renders only its row.
-- **A hold names the followed members it reads** (`follow: ["settings", "conversations"]`), or the first answer misses
-  them and costs a round trip.
 
 ## Footguns
-
-**A view showing one session, not keyed by it.** The page keeps a view mounted when it shows another workspace, so
-held state (the newest answer reported, a refusal, shown trackers) leaks into the next session.
-
-```tsx
-// wrong
-export function SessionView(props: WorkspaceViewProps) {
-	return <SessionContents {...props} />;
-}
-// right (transcript/session-view.tsx)
-export function SessionView(props: WorkspaceViewProps) {
-	return <SessionContents key={props.workspace} {...props} />;
-}
-```
 
 **Writing the read mark before the marks are held.**
 
@@ -241,7 +222,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:20-32`, `sessions/worker.ts:12-18`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:147-277`; worker-server objects `:284-381`.
-- A private store and its tables: `sessions/store.ts:66-373`, `sessions/tables.ts:37-92`; the smallest kind with its
+- A private store and its tables: `sessions/store.ts:66-418`, `sessions/tables.ts:37-92`; the smallest kind with its
   own data: `sessions/defaults.ts:47-89`.
 - The agent thing: `sessions/agent-thing.ts:16-46`; the session's `making`: `sessions/session.ts:15-42`;
   `sessions/start-location.ts:33-69`; checks beyond a tick: `sessions/choice-checks.ts:24-56`.
@@ -257,8 +238,6 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Don't copy
 
-- Relative imports into the things plugin (`sessions/holding.ts:41-42`, `sessions/agent-things.ts:8`,
-  `transcript/web.tsx:10`): built-in only. Your plugin imports `@earendil-works/p4/v1*`.
 - `sessions/reporter.ts:435-441`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:37-40`,
   `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
@@ -277,9 +256,9 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 ## Where to read next
 
-- Recipes ([recipes.md](recipes.md)): making a session and sending it an input; reading a transcript's entries; "I want
-  a mark that only rises (a read-at)"; "I want a card for my tool"; "I want to draw my entry kind in the transcript";
-  "I want another transcript, or a header item, in the coding app".
+- Recipes ([recipes.md](recipes.md)): "I want to make a session and send it an input", "I want to read a session's
+  transcript", "I want a mark that only rises (a read-at)", "I want a card for my tool", "I want to draw my entry kind
+  in the transcript".
 - Design: `reference/target-api.md` §9 (sessions, the agent thing, reaching the worker, the start pass), §18 (tool
   cards), §20 "Sessions in lists" (read marks, the rail).
 - Durable (`packages/durable`): README "Watching a Conversation" (views, `ConversationTranscript`), "Busy

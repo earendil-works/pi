@@ -1,10 +1,8 @@
 # The harness: what a session's agent gets
 
 A session's agent runs on the session's **worker** (one process per session) in Durable's harness. A plugin gives the
-agent tools, prompt text, hooks, model providers and environments through a **harness part** of its kind. The harness
-itself (its registries, its runtime, `/v1/worker`) is frozen: this doc says how it works, for building parts and
-debugging; a change to it is a question for Mario first ([process.md](process.md)). Read [plugins.md](plugins.md)
-first.
+agent tools, prompt text, hooks, model providers and environments through a **harness part** of its kind. Read
+[plugins.md](plugins.md) first.
 
 ## What runs where
 
@@ -74,8 +72,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 
 ### Tools
 
-- **Names** `<kind noun>_<verb>` (`_list`, `_read`, `_create`, `_write`). Many actions: one tool with a tagged action
-  (`notes_write`'s `change`), never a flag parameter.
+- **Names** follow [names.md](names.md): `<plugin>_<verb>` (`notes_list`). Many actions: one tool with a tagged
+  action (`notes_write`'s `change`), never a flag parameter.
 - **Ids from `_list`.** Every other tool takes the id `_list` answered, so descriptions stay fixed text.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type enforces it); `output` is the model's text. A text-only tool declares `str()`.
@@ -93,7 +91,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 
 A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
-content does. The machine part's section reads the request's environment:
+content does. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is reserved. The machine part's
+section reads the request's environment:
 
 ```ts
 // environments/worker.ts
@@ -105,6 +104,13 @@ return {
 		return machine === undefined ? undefined : `Tools run on ${machine}, in ${env.cwd}.`;
 	},
 };
+```
+
+Test a section by calling its `render` with the fields it reads; Durable's full `PromptInput` is not needed
+(`environments/test/worker.test.ts:151-157`):
+
+```ts
+section.render({ conversationId: conversation as ConversationId, env } as never, context);
 ```
 
 ### Hooks while held
@@ -139,25 +145,40 @@ providers) and no `tool_search`. Tools behind code mode are deferred: the model 
 
 ### Models and environments
 
-The session's models are the model provider kinds' `providers` (the providers plugin's interface-wide part,
-`plugins/providers/worker.ts`); a choice names the provider's thing id. A tool or conversation runs where its location
-says, through the `env` of the first part that gives one (the environments plugin's machine part,
-`plugins/environments/worker.ts`). The agent thing holds the choices; the harness writes them into Durable
-([sessions.md](sessions.md#models-and-locations)). Secrets never reach the worker: a login gives request auth in memory.
+`providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
+(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). Secrets never
+reach the worker: a login gives request auth in memory.
+
+### Making as the agent
+
+`makeAsAgent` (`/v1/worker`) is built: a make through the session's `Workspace` held as its worker, answered once the
+held list has the new thing. `session.makes` and `session.make`, which wire it into `HarnessSession`, are not
+([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
+Today a tool makes through the workspace itself (the agents need Make there; the new thing joins
+`session.things(Kind)` with the next published list):
+
+```ts
+const made = await chord(async (ctx) => {
+	const workspace = await ctx.get(Workspace, { workspace: session.workspace });
+	if (workspace.makeThing === undefined) throw forbidden("no Make here");
+	return workspace.makeThing({ kind: NotesKind.name, name, input: {} }, ctx);
+}, context);
+```
 
 ## Rules
 
 - A part is a pure function of `(things, session)`; other live state goes through `again`.
-- Build hooks and prompt sections once (module level, or once per object) and return the same objects: the harness
-  compares tools, sections and hooks by identity, and a new object reinstalls the kind's extension.
+- The part runs only when its things, a grant or its function change, or `again` asks. Tools and sections that close
+  over `things` are built in the call (notes, environments). What doesn't depend on `things` (a gate's hooks, a fixed
+  section) is built once: the harness compares tools, sections and hooks by identity, and a call that returns the same
+  objects installs nothing.
 - Handle `things.length === 0`: return `{}` or a namespace and prompt only.
 - An `effect` moves stored data once; it never submits or waits (`HarnessEffects` has neither).
 - Nothing on the worker writes a model or location into Durable: choices go through the agent thing.
 
 ## Latency and cost
 
-- **55 MiB per session worker, settled** ([testing.md](testing.md)). Code mode adds about 9 MiB after the first
-  script; a provider's first request loads its SDK. A plugin that adds to the worker says so in its plan.
+- **The worker's memory budget** is in [testing.md](testing.md); code mode and a provider's first request add to it.
 - **A direct tool costs tokens on every request.** `direct` only for tools the model calls all the time.
 - **A resume or submit waits for the parts** (`ready`, effects) up to `READY_MS`: a slow `ready` delays every
   worker's first answer.
@@ -173,16 +194,6 @@ if (!held.granted.has("write")) throw forbidden(`notes: you may not write ${note
 // right (notes/worker.ts): the reference decides now
 const write = withTicks(held.ref, "write");
 if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
-```
-
-**A hook rebuilt per call.**
-
-```ts
-// wrong: a new array each give reinstalls the extension and wakes every parked call
-thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks: [hook(ToolTask, { beforeTool })] }));
-// right
-const APPROVALS = [hook(ToolTask, { beforeTool })];
-thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks: APPROVALS }));
 ```
 
 **Text where a script wants a value.**
@@ -247,7 +258,6 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 - **Read every table row before the first table write** in a transaction; `admit(tx, draft)` comes before the commit's
   own writes, once per commit.
 - **Only the harness appends to a busy conversation:** send a write submission, never a raw `tx.appendEntry()`.
-- **`beforeTool` runs again on every wake.** Idempotent side effects, memoized deadlines.
 - **One wait per signal key**; a second wait needs a new key.
 - **An after-run follow-up loop is yours to bound:** `maxTurns` doesn't bound it.
 - **A `cancel` and an abort handler run more than once:** make them idempotent.
@@ -271,13 +281,11 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 - The amount of state in `harness/agent-parts.ts` and `harness/runtime.ts`: read them to learn when a part is called,
   never as the shape of a part. A part looks like `againWhen`: small, one job.
-- `environments/worker.ts:91-109` (`envsByKind`) and `providers/registries.ts:11-29`: hand-made copies of Chord's
-  `keyedEntries` (`packages/chord/src/registries/entries.ts`).
-- Comments citing old code, decision numbers or review rounds: say the rule instead.
+- `environments/worker.ts:91-109` (`envsByKind`): see plugins.md's Don't copy.
 
 ## Planned (target-api §6, §13)
 
-- Making as the agent ([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
+- `session.makes`, `session.make`, `notes_create` ([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
 - `thing_request` in namespace `things` (target §13); `location_move`
   ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
@@ -288,18 +296,7 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 - Recipes: "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want a hook while my kind
   is held (a gate)", "I want to test an agent tool" ([recipes.md](recipes.md)).
 - Design: `reference/target-api.md` §6, §12 (hooks), §15 (secrets).
-- Durable (`packages/durable`), by question:
-
-| Question | Read |
-| --- | --- |
-| extensions, tools, hooks, system prompt | README "Extensions", "Tools", "Hooks", "System Prompt"; `docs/spec.md` §7 |
-| tools that park, who may call a tool | README "Tools that park", "Who may call a tool" |
-| code mode | README "Code Mode"; spec §7.6; `src/codemode/` |
-| a conversation's agent, settings, environment | README "Per-Conversation Agent", "Settings", "Environment" |
-| busy, steer, follow-up, abort, subagents | README "Busy Conversations", "Abort and Subagents", "Child Tasks" |
-| compaction, reset, handoff | README "Compaction", "Reset and Handoff" |
-| tasks, signals, sleeps | spec §5 (§5.6 sleeps, §5.7 signals) |
-| footguns | spec §12 |
-
+- Durable: the README's table "Durable: what to read for which question"; for parts also Durable's README "Tools that
+  park" and "Who may call a tool".
 - Source: `plugins/harness/runtime.ts` (lifetime, `READY_MS`, the end), `agent-parts.ts` (when a part is called, what
   is reinstalled).
