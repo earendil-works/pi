@@ -284,6 +284,9 @@ const viaThing: number[] = [];
 const viaSessions: number[] = [];
 let lost = 0;
 let named = 0;
+// More workspace ids than choices can name the lost things (each live session's two and those elsewhere), none a real
+// session: the subtree weighed with them takes the read by the thing.
+const padding = Array.from({ length: 2 * SESSIONS + ELSEWHERE_CHOICES + 1 }, (_, i) => `bench-padding-${i}`);
 for (let i = 0; i < ROUNDS; i++) {
 	const started = performance.now();
 	const report = await store.moveReport({ parent: codingA, workspace: project, to: codingB }, context);
@@ -295,13 +298,7 @@ for (let i = 0; i < ROUNDS; i++) {
 	lost = found.things.length;
 	const under = subtreeOf(theWorld.c, project);
 	// The same subtree weighed as larger than every choice naming the things: the read by the thing is taken.
-	const weighed: SubtreeSessions = {
-		size: Number.MAX_SAFE_INTEGER - 1,
-		has: under.has,
-		ids: under.ids,
-		linked: under.linked,
-		linkedOf: under.linkedOf,
-	};
+	const weighed: SubtreeSessions = { ...under, workspaces: new Set([...under.workspaces, ...padding]) };
 	for (const [samples, subtree] of [
 		[viaThing, weighed],
 		[viaSessions, under],

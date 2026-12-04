@@ -2,8 +2,8 @@
 // `ThingReferences`): in the moved subtree, the live sessions' locations and models (each session's defaults and its
 // conversations' own choices) and the session defaults linked there, each naming a thing that stops coming. Each is
 // read the cheaper of two ways, decided by reading: the rows naming those things, in their indexes' order, while they
-// are no more than `under.size` together (then kept where `under` holds them, and they are the answer); once more are
-// there, what `under` holds, by key. Neither read visits more than `under.size` index entries (and one) to decide.
+// are no more than the subtree's workspaces together (then kept where `under` holds them, and they are the answer); once
+// more are there, what `under` holds, by key. Neither read visits more than that many index entries (and one) to decide.
 
 import type { Ctx, FacetHost, MessageData, P4Principal, QueryPage } from "@earendil-works/p4/v1";
 import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v1/server";
@@ -40,7 +40,7 @@ export async function sessionChoices(
 	under: SubtreeSessions,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly Tally[]> {
-	if (under.size === 0) return [];
+	if (under.workspaces.size === 0) return [];
 	const store = await ctx.get(AgentStore, {});
 	// A method's arguments are its own to keep (mutable): a copy of the few lost things.
 	const args = { things: [...things] };
@@ -52,10 +52,10 @@ export async function sessionChoices(
 			{ what: LOCATION, column: "machine", page: (n) => store.settingChoices.byMachine.page(args, n, ctx) },
 			{ what: MODEL, column: "provider", page: (n) => store.settingChoices.byProvider.page(args, n, ctx) },
 		],
-		under.size,
+		under.workspaces.size,
 	);
 	if (naming !== undefined) {
-		for (const { what, thing, row } of naming) if (under.has(row.session)) tally.add(what, thing);
+		for (const { what, thing, row } of naming) if (under.workspaces.has(row.session)) tally.add(what, thing);
 		return tally.all();
 	}
 	// More name them than the subtree holds: each of its sessions' choices by key instead.
@@ -64,7 +64,7 @@ export async function sessionChoices(
 		if (named.has(row.machine)) tally.add(LOCATION, row.machine);
 		if (named.has(row.provider)) tally.add(MODEL, row.provider);
 	};
-	const sessions = [...under.ids()];
+	const sessions = [...under.workspaces];
 	const agents: string[] = [];
 	for await (const row of everyRow(sessions.length, (n, after) =>
 		store.agentChoices.ofSessions.page({ sessions }, n, ctx, after === undefined ? {} : { after }),
@@ -86,7 +86,7 @@ export async function defaultsChoices(
 	under: SubtreeSessions,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly Tally[]> {
-	if (under.size === 0) return [];
+	if (under.workspaces.size === 0) return [];
 	const store = await ctx.get(DefaultsStore, {});
 	const args = { things: [...things] };
 	const tally = new Counts();
@@ -95,15 +95,15 @@ export async function defaultsChoices(
 			{ what: DEFAULTS, column: "machine", page: (n) => store.names.byMachine.page(args, n, ctx) },
 			{ what: DEFAULTS, column: "provider", page: (n) => store.names.byProvider.page(args, n, ctx) },
 		],
-		under.size,
+		under.workspaces.size,
 	);
 	if (naming !== undefined) {
-		for (const { thing, row } of naming) if (under.linked(row.thing)) tally.add(DEFAULTS, thing);
+		for (const { thing, row } of naming) if (under.things.has(row.thing)) tally.add(DEFAULTS, thing);
 		return tally.all();
 	}
 	// More name them than the subtree holds: the defaults linked in it, by key instead.
 	const named = new Set(things);
-	const defaults = [...under.linkedOf(SessionDefaultsKind.name)];
+	const defaults = [...(under.thingsOfKind.get(SessionDefaultsKind.name) ?? [])];
 	for await (const row of everyRow(defaults.length, (n, after) =>
 		store.names.ofThings.page({ defaults }, n, ctx, after === undefined ? {} : { after }),
 	)) {

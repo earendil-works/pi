@@ -76,14 +76,14 @@ describe("a move's report", () => {
 });
 
 describe("the two reads", () => {
-	/** The subtree holding `workspaces` and the defaults things `defaults`, weighed as `size`. */
-	const subtree = (workspaces: readonly string[], defaults: readonly string[], size: number): SubtreeSessions => ({
-		size,
-		has: (workspace) => workspaces.includes(workspace),
-		ids: () => workspaces,
-		linked: (thing) => defaults.includes(thing),
-		linkedOf: () => defaults,
+	/** The subtree holding `workspaces` and the defaults things `defaults`. */
+	const subtree = (workspaces: readonly string[], defaults: readonly string[]): SubtreeSessions => ({
+		workspaces: new Set(workspaces),
+		things: new Set(defaults),
+		thingsOfKind: new Map([[SessionDefaultsKind.name, defaults]]),
 	});
+	/** Ids of workspaces holding no session, which only weigh a subtree. */
+	const padding = Array.from({ length: 1000 }, (_, i) => `empty-${i}`);
 	const at = (machine: string) => ({ kind: "at" as const, location: { machine, folder: "/w" } });
 	const model = (provider: string) => ({ provider, model: "m", thinking: "off" as const });
 
@@ -99,9 +99,9 @@ describe("the two reads", () => {
 		await store.set({ thing: "d1", defaults: { ...on("m1"), model: model("p1") } }, context);
 		await store.set({ thing: "d-outside", defaults: on("m1") }, context);
 		const things = ["m1", "p1"];
-		const read = (size: number) =>
+		const read = (workspaces: readonly string[]) =>
 			s.n.host.root(async (ctx) => {
-				const under = subtree(["w", "s1", "s2"], ["d1"], size);
+				const under = subtree(workspaces, ["d1"]);
 				const sessions = await sessionChoices(things, under, ctx);
 				const defaults = await defaultsChoices(things, under, ctx);
 				return [
@@ -110,9 +110,9 @@ describe("the two reads", () => {
 				].sort();
 			}, context);
 		const expected = ["choiceDefaults m1 1", "choiceDefaults p1 1", "choiceLocation m1 3", "choiceModel p1 1"];
-		// Weighed as one workspace: more rows name the things, so what the subtree holds is read by key.
-		assert.deepEqual(await read(1), expected, "read by key (more name the things): the same counts");
+		// Three workspaces: more rows name the things, so what the subtree holds is read by key.
+		assert.deepEqual(await read(["w", "s1", "s2"]), expected, "read by key (more name the things): the same counts");
 		// More workspaces than choices: the choices are read by the thing and kept where the subtree holds them.
-		assert.deepEqual(await read(1000), expected);
+		assert.deepEqual(await read(["w", "s1", "s2", ...padding]), expected);
 	});
 });

@@ -37,12 +37,21 @@ let w: World;
 let store: Reference<typeof ThingsStore>;
 let pi: string;
 
-/** What the test contribution was asked last, and the choices it keeps: session → the thing its location names. */
+/** What the test contribution was asked last, and the choices it keeps: a session's (or a thing's) id → the thing named. */
 const ASKED: { things: readonly string[]; under: SubtreeSessions | undefined } = { things: [], under: undefined };
 const CHOICES = new Map<string, string>();
 /** Whether the test contribution's read fails; a gate its read waits at, telling when it started. */
 let failContribution = false;
 let waiting: { started: () => void; wait: Promise<void> } | undefined;
+/** When set, the test contribution reads by key, waiting at the gate before each: the subtree's sessions or its boards. */
+let byKey: "sessions" | "boards" | undefined;
+
+/** Waits at the test contribution's gate, if one is set. */
+async function gate(): Promise<void> {
+	if (waiting === undefined) return;
+	waiting.started();
+	await waiting.wait;
+}
 
 /** A plugin storing one choice per session (a location naming a thing), counted by the thing for a move's report. */
 const REFERENCES: PluginFacet<P4Principal> = {
@@ -51,16 +60,21 @@ const REFERENCES: PluginFacet<P4Principal> = {
 		serveThingReferences(host, {
 			name: "test.choices",
 			references: async (things, under) => {
-				if (waiting !== undefined) {
-					waiting.started();
-					await waiting.wait;
-				}
+				if (byKey === undefined) await gate();
 				if (failContribution) throw new Error("choices store not ready");
 				ASKED.things = things;
 				ASKED.under = under;
 				const counts = new Map<string, number>();
-				for (const [session, thing] of CHOICES) {
-					if (things.includes(thing) && under.has(session)) counts.set(thing, (counts.get(thing) ?? 0) + 1);
+				const count = (thing: string | undefined) => {
+					if (thing !== undefined && things.includes(thing)) counts.set(thing, (counts.get(thing) ?? 0) + 1);
+				};
+				if (byKey === undefined) {
+					for (const [session, thing] of CHOICES) if (under.workspaces.has(session)) count(thing);
+				} else {
+					for (const id of byKey === "sessions" ? under.workspaces : (under.thingsOfKind.get(Board.name) ?? [])) {
+						await gate();
+						count(CHOICES.get(id));
+					}
 				}
 				return [...counts].map(([thing, count]) => ({
 					thing,
@@ -74,6 +88,7 @@ const REFERENCES: PluginFacet<P4Principal> = {
 
 beforeEach(async () => {
 	CHOICES.clear();
+	byKey = undefined;
 	resetFixed();
 	w = await world(context, [REFERENCES, FIXED_FACET]);
 	store = await w.host.get(ThingsStore, {}, context);
@@ -389,7 +404,7 @@ describe("the pre-move report", () => {
 			]),
 		);
 		assert.deepEqual([...ASKED.things].sort(), [seen, hidden].sort());
-		assert.equal(ASKED.under!.size, 3);
+		assert.equal(ASKED.under!.workspaces.size, 3);
 		assert.equal(report.archivedLeftOut, false);
 		// Nothing written: the group's use stays.
 		assert.ok(
@@ -533,6 +548,40 @@ describe("the pre-move report", () => {
 		);
 		assert.deepEqual((await store.moveReport({ parent: a, workspace: w1, to: a }, context)).things, []);
 	});
+
+	it("says archived sessions are left out exactly while some below stay archived, through partial restores and a move", async () => {
+		const a = await make(pi, "A"),
+			b = await make(pi, "B"),
+			c = await make(pi, "C"),
+			moved = await make(a, "W");
+		const project = await make(moved, "Project"),
+			first = await make(project, "1"),
+			other = await make(project, "2");
+		const archive = (parent: string, thing: string, archived: boolean) =>
+			store.setArchived({ parent, thing, archived }, context);
+		/** Asserts the lines `ids` are the archived ones on disk (flag and stamp) and the report from `parent` says so. */
+		const check = async (parent: string, ids: readonly string[]) => {
+			const rows = w.rows("workspaces");
+			const archived = rows.filter((row) => row.archived === 1).map((row) => String(row.workspace));
+			const stamped = rows.filter((row) => Number(row.archivedAt) > 0).map((row) => String(row.workspace));
+			assert.deepEqual(archived.sort(), [...ids].sort(), "the archived flags");
+			assert.deepEqual(stamped.sort(), [...ids].sort(), "the archive stamps");
+			const report = await store.moveReport({ parent, workspace: moved, to: b }, context);
+			assert.equal(report.archivedLeftOut, ids.length > 0);
+		};
+		await check(a, []);
+		await archive(project, first, true);
+		await check(a, [first]);
+		await archive(moved, project, true);
+		await check(a, [project, first, other]);
+		await store.moveWorkspace({ parent: a, workspace: moved, to: c }, context);
+		await check(c, [project, first, other]);
+		// Restoring one line below the archived project brings the project back with it; the other stays archived.
+		await archive(moved, first, false);
+		await check(c, [other]);
+		await archive(project, other, false);
+		await check(c, []);
+	});
 });
 
 describe("the report's stored choices (Astra, ERNDL-1343 round 1)", () => {
@@ -578,6 +627,40 @@ describe("the report's stored choices (Astra, ERNDL-1343 round 1)", () => {
 		assert.equal((await report()).choices[0]?.count, 1);
 		assert.equal(during.choices[0]?.count, 1, "an ancestor's move during the read keeps the choice counted");
 	});
+
+	for (const read of ["sessions", "boards"] as const) {
+		it(`counts every unchanged choice when an ancestor moves while a contribution reads its ${read} by key`, async () => {
+			const a = await make(pi, "A"),
+				b = await make(pi, "B"),
+				c = await make(pi, "C"),
+				moved = await make(a, "W");
+			const board = (workspace: string, name: string) =>
+				store.make({ kind: Board.name, name, workspace, input: {}, by: BY }, context);
+			const lost = await board(a, "Box");
+			for (let i = 0; i < 4; i++) {
+				const session = await make(moved, `s${i}`);
+				CHOICES.set(read === "sessions" ? session : await board(session, "Board"), lost);
+			}
+			byKey = read;
+			const report = () => store.moveReport({ parent: a, to: b, workspace: moved }, context);
+			assert.equal((await report()).choices[0]?.count, 4);
+			const start = Promise.withResolvers<void>(),
+				finish = Promise.withResolvers<void>();
+			waiting = { started: start.resolve, wait: finish.promise };
+			const reading = report();
+			try {
+				// The contribution waits at its first id: the ancestor moves while it is part way through.
+				await start.promise;
+				await store.moveWorkspace({ parent: pi, workspace: a, to: c }, context);
+			} finally {
+				waiting = undefined;
+				finish.resolve();
+			}
+			const during = (await reading).choices[0]?.count;
+			assert.equal((await report()).choices[0]?.count, 4);
+			assert.equal(during, 4, `the subtree is one snapshot for the whole read: counted ${during} during the move`);
+		});
+	}
 });
 
 describe("a move racing a removal of its destination (Astra, ERNDL-1343 round 1)", () => {

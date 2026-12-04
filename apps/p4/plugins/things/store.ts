@@ -541,15 +541,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					const losses = moveLosses(reads, args);
 					const asker = caller ?? SERVER_CALLER;
 					const reported = reportedLosses(reads, args.parent, asker, losses, usesCount(found.uses));
-					return { losses, reported, archived: await tree.archivedBelow(tx, found.from) };
+					// The subtree the contributions read, taken at this turn: one snapshot, whatever moves while they read.
+					const under = subtreeOf(caches, args.workspace);
+					return { losses, reported, under, archived: await tree.archivedBelow(tx, found.from) };
 				}, ctx);
 				if (read === undefined) return EMPTY_REPORT;
-				// The stored choices, from each plugin that keeps them, in the subtree as the caches have it when each reads
-				// (named by its root: an ancestor's move meanwhile changes no count). A failed read fails the report: one
-				// without a plugin's choices is not the report a person confirms.
-				const under = subtreeOf(caches, args.workspace);
+				// The stored choices, from each plugin that keeps them, in the subtree taken at the report's turn. A failed read
+				// fails the report: one without a plugin's choices is not the report a person confirms.
 				const counts = await Promise.all(
-					referencesRegistry.value.map((references) => references.references(read.losses.things, under, ctx)),
+					referencesRegistry.value.map((references) => references.references(read.losses.things, read.under, ctx)),
 				);
 				return { ...read.reported, choices: counts.flat(), archivedLeftOut: read.archived };
 			},

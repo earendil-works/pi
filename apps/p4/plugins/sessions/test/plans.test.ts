@@ -213,13 +213,7 @@ describe("the plans of the agent thing's store's reads", () => {
 					0,
 				);
 			// The moved subtree: one session.
-			const under = {
-				size: 1,
-				ids: () => ["s0"],
-				has: (id: string) => id === "s0",
-				linked: () => false,
-				linkedOf: () => [],
-			};
+			const under = { workspaces: new Set(["s0"]), things: new Set<string>(), thingsOfKind: new Map() };
 			const read = async () => {
 				const before = steps();
 				const rows = await host.root((ctx) => sessionChoices(["m1"], under, ctx), context);
