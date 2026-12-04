@@ -3762,9 +3762,9 @@ and the focus's tab (its key written into the address in place, its face resolve
 - **Actions** (a node's ⋯ menu or right click; a sheet on long press on a phone) show only when the reference has the
   member their tick gives, so nothing is offered and then refused (the table below).
 - **Tabs:** one per target in the grid, keyed by the target only (`w.<ws>`, `t.<ws>.<thing>`, `p.`, `g.`, `plugins`;
-  a thing clicked or addressed from another workspace than its open tab's, where it comes from above, is that tab: a
-  click focuses it, an address takes it over with its own workspace, face and piece, and a click retargets it when the
-  reader may no longer open the tab's own occurrence);
+  a thing clicked or addressed from another workspace than its open tab's, any workspace it is seen in (linked there,
+  or coming from above), is that tab: a click focuses it, an address takes it over with its own workspace, face and
+  piece, and a click retargets it when the reader may no longer open the tab's own occurrence);
   its face and the last piece of each face are the tab's state, so a View | Settings switch keeps the tab and restores
   that face's piece. The focused tab's face and piece come from the address (Back and Forward render what the entry
   names), and its stored state follows the address; focusing a tab pushes its face and piece from storage; `openTarget`
