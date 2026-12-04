@@ -53,7 +53,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### A harness part: tools, prompt sections, hooks
-- **Docs:** core, `harness.md`; about 20k.
+- **Docs:** core, `harness.md`; about 21k.
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
