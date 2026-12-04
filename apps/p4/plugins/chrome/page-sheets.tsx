@@ -48,6 +48,50 @@ export function PlacesSheet(props: {
 	const texts = useSwitcherTexts();
 	const action = useAction();
 	const href = useLinkHref();
+	const groups = switcher.groups.map((group) => (
+		<SideNavigation.Group data-switcher-group={group.key} key={group.key}>
+			<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>
+			<SideNavigation.List>
+				{group.entries.map((entry) => (
+					<Entry
+						data={{
+							"data-switcher-app": entry.app.app,
+							...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
+						}}
+						href={href(entry.path)}
+						key={entry.key}
+						path={entry.path}
+					>
+						{texts.entry(group, entry)}
+					</Entry>
+				))}
+			</SideNavigation.List>
+		</SideNavigation.Group>
+	));
+	// One group after the apps': Pi settings and "Use as home for everyone".
+	const bottom =
+		switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
+			<SideNavigation.Group>
+				{switcher.piSettings === undefined ? null : (
+					<SideNavigation.List>
+						<Entry data={{ "data-switcher-pi": "" }} href={href(switcher.piSettings)} path={switcher.piSettings}>
+							{t("piSettings")}
+						</Entry>
+					</SideNavigation.List>
+				)}
+				{switcher.setHome === undefined ? null : (
+					<Button
+						className={styles.action}
+						data-switcher-set-home=""
+						disabled={action.pending}
+						hierarchy="tertiary"
+						onClick={() => action.run(switcher.setHome!)}
+					>
+						{t("useAsHome")}
+					</Button>
+				)}
+			</SideNavigation.Group>
+		);
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
 			<SideNavigation.Root className={styles.list} data-places-sheet="">
@@ -80,52 +124,8 @@ export function PlacesSheet(props: {
 						</Entry>
 					</SideNavigation.List>
 				</SideNavigation.Group>
-				{switcher.groups.map((group) => (
-					<SideNavigation.Group data-switcher-group={group.key} key={group.key}>
-						<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>
-						<SideNavigation.List>
-							{group.entries.map((entry) => (
-								<Entry
-									data={{
-										"data-switcher-app": entry.app.app,
-										...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
-									}}
-									href={href(entry.path)}
-									key={entry.key}
-									path={entry.path}
-								>
-									{texts.entry(group, entry)}
-								</Entry>
-							))}
-						</SideNavigation.List>
-					</SideNavigation.Group>
-				))}
-				{switcher.piSettings === undefined ? null : (
-					<SideNavigation.Group>
-						<SideNavigation.List>
-							<Entry
-								data={{ "data-switcher-pi": "" }}
-								href={href(switcher.piSettings)}
-								path={switcher.piSettings}
-							>
-								{t("piSettings")}
-							</Entry>
-						</SideNavigation.List>
-					</SideNavigation.Group>
-				)}
-				{switcher.setHome === undefined ? null : (
-					<SideNavigation.Group>
-						<Button
-							className={styles.action}
-							data-switcher-set-home=""
-							disabled={action.pending}
-							hierarchy="tertiary"
-							onClick={() => action.run(switcher.setHome!)}
-						>
-							{t("useAsHome")}
-						</Button>
-					</SideNavigation.Group>
-				)}
+				{groups}
+				{bottom}
 				{menu === undefined ? null : (
 					<>
 						<Separator />

@@ -3,11 +3,14 @@
 // failed.
 
 import { Text } from "@earendil-works/elanor-react";
+import { inputAuthor } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, useMessages } from "@earendil-works/p4/v1/web";
-import { answerOf, imagesOf, textOf } from "../content.ts";
+import { use } from "react";
+import { answerOf, imagesOf, saidOf, textOf } from "../content.ts";
 import type { QueuedInput } from "../live-store.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
+import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { Notice } from "../stand-ins/notice.tsx";
 import { useLiveSlice } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
@@ -15,22 +18,27 @@ import styles from "./rows.module.css";
 import { UserMessage } from "./user-row.tsx";
 
 /**
- * Queued input `id`, while it is queued: faded, no time; the last of a run queued the same way carries the run's note
- * (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8, without the sender, which comes with ERNDL-1485: his run is
- * one sender's, p4's every message's until then; nor his Edit beside the reader's own, moved to ERNDL-981).
+ * Queued input `id`, while it is queued, by its sender: faded, no time; the last of a run queued the same way by one
+ * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8, without his Edit beside the
+ * reader's own, moved to ERNDL-981).
  */
 export function QueuedRow({ id }: { readonly id: number }) {
 	const labels = useMessageLabels();
+	const senders = use(SendersContext);
 	const inputs = useLiveSlice("queued").filter(
 		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
 	);
 	const at = inputs.findIndex((input) => input.id === id);
 	const queued = inputs[at];
 	if (queued === undefined) return null;
-	const content = queued.content as Parameters<typeof textOf>[0];
-	const shared = inputs[at + 1]?.mode === queued.mode;
+	const { author, content } = saidOf(queued.entry, queued.content);
+	const next = inputs[at + 1];
+	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
 	return (
 		<UserMessage
+			// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
+			// plain input, placed as Durable's own `pi.user`.
+			sender={queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders)}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
 			pending

@@ -1,10 +1,11 @@
 // The transcript's rows (`rows.ts`, pure; ERNDL-1267 test 5): every row kind from a fixture transcript; a turn's
 // consecutive calls (and the thoughts between them) one activity row, opened into call rows; an append leaves every
 // earlier row the same object; a page loaded before keeps every later row's object; the live tail keyed as its
-// committed answer, kept while its rows stay the same.
+// committed answer, kept while its rows stay the same; an input entry (`harness.input`) a user row as `pi.user` is.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { INPUT_ENTRY } from "@earendil-works/p4/v1";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { RowCache } from "../row-cache.ts";
 import { answerKey, CallCache, committedRows, type Row, tailRows } from "../rows.ts";
@@ -56,6 +57,18 @@ function fixture(): TranscriptItem[] {
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
 describe("committed rows", () => {
+	it("draws an input entry as a user row, as Durable's own pi.user", () => {
+		id = 0;
+		const author = { kind: "person", id: "p1", name: "Ann" };
+		const input = entry(
+			INPUT_ENTRY,
+			{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 1 },
+			{ author },
+		);
+		const rows = committedRows([input, user("continue")], new Set(), new RowCache(), new CallCache());
+		assert.deepEqual(kinds(rows), ["edge", "user", "user"], "an input entry is a user row");
+	});
+
 	it("draws every row kind; a turn's calls are one activity row, opened into its steps", () => {
 		const items = fixture();
 		const cache = new RowCache<Row>();

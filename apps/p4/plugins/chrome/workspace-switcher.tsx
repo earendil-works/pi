@@ -16,7 +16,7 @@ import {
 	useMessageText,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import { Fragment, type MouseEvent, type ReactNode } from "react";
+import { type FocusEvent, Fragment, type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { type SwitcherEntry, type SwitcherGroup, useSwitcher } from "./switcher.ts";
@@ -30,6 +30,55 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 	const action = useAction();
 	const popup = usePopup();
 	const href = useLinkHref();
+	const focus = useFocusKept(switcher.groups);
+	const groups = switcher.groups.map((group) => (
+		<Fragment key={group.key}>
+			<ProjectSwitcher.Separator />
+			<ProjectSwitcher.Group data-switcher-group={group.key}>
+				<ProjectSwitcher.GroupLabel>{texts.group(group)}</ProjectSwitcher.GroupLabel>
+				{group.entries.map((entry) => (
+					<SwitcherLink
+						data={{
+							"data-switcher-entry": entry.key,
+							"data-switcher-app": entry.app.app,
+							...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
+						}}
+						href={href(entry.path)}
+						key={entry.key}
+						path={entry.path}
+					>
+						{texts.entry(group, entry)}
+					</SwitcherLink>
+				))}
+			</ProjectSwitcher.Group>
+		</Fragment>
+	));
+	// At the menu's bottom, after the groups: Pi settings and "Use as home for everyone".
+	const bottom =
+		switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
+			<>
+				<ProjectSwitcher.Separator />
+				{switcher.piSettings === undefined ? null : (
+					<SwitcherLink
+						data={{ "data-switcher-pi": "" }}
+						href={href(switcher.piSettings)}
+						path={switcher.piSettings}
+					>
+						{t("piSettings")}
+					</SwitcherLink>
+				)}
+				{switcher.setHome === undefined ? null : (
+					<ProjectSwitcher.Item
+						closeOnClick={false}
+						data-switcher-set-home=""
+						disabled={action.pending}
+						onClick={() => action.run(switcher.setHome!)}
+					>
+						{t("useAsHome")}
+					</ProjectSwitcher.Item>
+				)}
+			</>
+		);
 	return (
 		<ProjectSwitcher.Root {...popup}>
 			<ProjectSwitcher.Trigger className={styles.trigger} data-switcher="">
@@ -37,59 +86,40 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 			</ProjectSwitcher.Trigger>
 			<ProjectSwitcher.Portal>
 				<ProjectSwitcher.Positioner align="start" sideOffset={4}>
-					<ProjectSwitcher.Popup data-switcher-popup="">
+					<ProjectSwitcher.Popup data-switcher-popup="" onFocus={focus.onFocus} ref={focus.popup}>
 						<SwitcherLink data={{ "data-switcher-home": "" }} href={href(homePath([]))} path={homePath([])}>
 							{t("home")}
 						</SwitcherLink>
-						{switcher.groups.map((group) => (
-							<Fragment key={group.key}>
-								<ProjectSwitcher.Separator />
-								<ProjectSwitcher.Group data-switcher-group={group.key}>
-									<ProjectSwitcher.GroupLabel>{texts.group(group)}</ProjectSwitcher.GroupLabel>
-									{group.entries.map((entry) => (
-										<SwitcherLink
-											data={{
-												"data-switcher-app": entry.app.app,
-												...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
-											}}
-											href={href(entry.path)}
-											key={entry.key}
-											path={entry.path}
-										>
-											{texts.entry(group, entry)}
-										</SwitcherLink>
-									))}
-								</ProjectSwitcher.Group>
-							</Fragment>
-						))}
-						{switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
-							<ProjectSwitcher.Separator />
-						)}
-						{switcher.piSettings === undefined ? null : (
-							<SwitcherLink
-								data={{ "data-switcher-pi": "" }}
-								href={href(switcher.piSettings)}
-								path={switcher.piSettings}
-							>
-								{t("piSettings")}
-							</SwitcherLink>
-						)}
-						{switcher.setHome === undefined ? null : (
-							<ProjectSwitcher.Item
-								closeOnClick={false}
-								data-switcher-set-home=""
-								disabled={action.pending}
-								onClick={() => action.run(switcher.setHome!)}
-							>
-								{t("useAsHome")}
-							</ProjectSwitcher.Item>
-						)}
+						{groups}
+						{bottom}
 						<ErrorLine text={action.error} />
 					</ProjectSwitcher.Popup>
 				</ProjectSwitcher.Positioner>
 			</ProjectSwitcher.Portal>
 		</ProjectSwitcher.Root>
 	);
+}
+
+/**
+ * Keeps keyboard focus on an entry, not on its place in the menu, when the reach regroups the open menu (an app gaining
+ * a second place moves from Apps into a group of its own, its entry mounted anew): the menu's list navigation would
+ * focus whichever entry now has the old index, and Enter would open that one. Gives the popup's ref and focus handler.
+ */
+function useFocusKept(groups: readonly SwitcherGroup[]) {
+	const popup = useRef<HTMLDivElement>(null);
+	const focused = useRef<string | undefined>(undefined);
+	// Read while rendering, before the menu's own effects move focus to the old index.
+	const kept = focused.current;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the groups change (the entries moved).
+	useLayoutEffect(() => {
+		if (kept !== undefined) popup.current?.querySelector<HTMLElement>(`[data-switcher-entry="${kept}"]`)?.focus();
+	}, [groups]);
+	return {
+		popup,
+		onFocus: (event: FocusEvent<HTMLElement>) => {
+			focused.current = event.target.dataset.switcherEntry;
+		},
+	};
 }
 
 /**

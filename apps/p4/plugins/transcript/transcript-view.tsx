@@ -15,7 +15,7 @@ import {
 	useRefState,
 } from "@earendil-works/p4/v1/web";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { answerOf, contentOf, imagesOf, textOf } from "./content.ts";
+import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
 import { TranscriptFeed } from "./contract.ts";
 import type { Quote, TranscriptProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
@@ -27,6 +27,7 @@ import { messages } from "./messages.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
 import { type AnyRow, CallCache, committedRows, type Row, type TailRow, tailRows } from "./rows.ts";
+import { SendersContext, useSenders } from "./senders.ts";
 import { ShownTracker } from "./shown.ts";
 import styles from "./transcript.module.css";
 import { TranscriptContext, type TranscriptShared } from "./transcript-context.ts";
@@ -164,6 +165,7 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 		() => ({ model, session, conversation, toggle, shown, quote }),
 		[model, session, conversation, toggle, shown, quote],
 	);
+	const senders = useSenders(session);
 	const heights = useMemo(
 		() => parts.heights.of(`${session}/${conversation}`),
 		[parts.heights, session, conversation],
@@ -178,22 +180,24 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 	const onEarlier = useCallback(() => model.loadEarlier(), [model]);
 	return (
 		<TranscriptContext value={shared}>
-			<div className={styles.transcript} role="log" aria-label={t("sessionView")} data-transcript={conversation}>
-				<VirtualList
-					rows={rows}
-					heights={heights}
-					estimate={estimate}
-					measured={measured}
-					renderRow={renderRow}
-					holding={busy}
-					onEarlier={onEarlier}
-					jumpLabel={t("jump")}
-					scrollerRef={(element) => {
-						shown.root(element);
-						if (element !== null) estimator.resize(element.clientWidth);
-					}}
-				/>
-			</div>
+			<SendersContext value={senders}>
+				<div className={styles.transcript} role="log" aria-label={t("sessionView")} data-transcript={conversation}>
+					<VirtualList
+						rows={rows}
+						heights={heights}
+						estimate={estimate}
+						measured={measured}
+						renderRow={renderRow}
+						holding={busy}
+						onEarlier={onEarlier}
+						jumpLabel={t("jump")}
+						scrollerRef={(element) => {
+							shown.root(element);
+							if (element !== null) estimator.resize(element.clientWidth);
+						}}
+					/>
+				</div>
+			</SendersContext>
 		</TranscriptContext>
 	);
 }
@@ -232,7 +236,10 @@ function useTail(live: LiveStore, committed: ReadonlySet<string>): readonly Tail
 /** What the estimator reads of `row`: its kind, its text's length, its images. */
 function estimable(row: AnyRow, model: ConversationModel): Estimable {
 	switch (row.kind) {
-		case "user":
+		case "user": {
+			const { content } = saidOf(row.entry, row.entry.model?.[0]?.content);
+			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
+		}
 		case "entry": {
 			const content = contentOf(row.entry);
 			return { kind: row.kind, chars: textOf(content).length, images: imagesOf(content) };
@@ -241,7 +248,7 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 			return { kind: row.kind, chars: answerOf(row.entry.model![0] as AssistantMessage).text.length, images: [] };
 		case "queued": {
 			const input = model.live.get("queued").find((each) => each.id === row.id);
-			return { kind: row.kind, chars: textOf(input?.content as Parameters<typeof textOf>[0]).length, images: [] };
+			return { kind: row.kind, chars: textOf(saidOf(input?.entry, input?.content).content).length, images: [] };
 		}
 		default:
 			return { kind: row.kind, chars: 0, images: [] };

@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
-// code mode's (ERNDL-1252) and a kind's hooks' (ERNDL-1360).
+// code mode's (ERNDL-1252), a kind's hooks' (ERNDL-1360) and who sent an input (ERNDL-1485).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
@@ -14,6 +14,8 @@ const AGAIN = [`${H}/test/again-when.test.ts`];
 const COMPOSE = [`${H}/test/compose.test.ts`];
 const CODEMODE = [`${H}/test/codemode.test.ts`];
 const INSTALLED = [`${H}/test/installed-tool.test.ts`];
+const CONTRACT = [`${H}/test/contract.test.ts`];
+const SENDERS = [`${H}/test/senders.test.ts`];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
@@ -914,6 +916,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const last = this.#last;",
 		tests: PARTS,
 		fails: "one publication per extension at open",
+	},
+	{
+		rule: "ERNDL-1485: a submit places the input as a harness.input entry with its author",
+		file: `${H}/runtime.ts`,
+		find: "target.submit({ ...inputDraft(author, text), requestId }",
+		replace: 'target.submit({ type: "input", content: inputDraft(author, text).content, requestId }',
+		tests: SENDERS,
+		fails: "placed as harness.input with its author, the block first",
+	},
+	{
+		rule: "ERNDL-1485: the model reads the sender block before the text",
+		file: `${H}/contract.ts`,
+		find: '\t\t\t{ type: "text", text: senderText(author) },\n',
+		replace: "",
+		tests: [...CONTRACT, ...SENDERS],
+		fails: "the draft: the sender block, the text, a harness.input entry",
+	},
+	{
+		rule: "ERNDL-1485: the sender block escapes every value",
+		file: `${H}/contract.ts`,
+		find: '.replaceAll(\'"\', "&quot;")',
+		replace: "",
+		tests: CONTRACT,
+		fails: "every value escaped",
+	},
+	{
+		rule: "ERNDL-1485: the sender block orders its attributes per kind",
+		file: `${H}/contract.ts`,
+		find: '\t\t\t\t["kind", "agent"],\n\t\t\t\t["session", author.session],\n\t\t\t\t["name", author.name],',
+		replace: '\t\t\t\t["name", author.name],\n\t\t\t\t["session", author.session],\n\t\t\t\t["kind", "agent"],',
+		tests: CONTRACT,
+		fails: "the attributes in the kind's order",
+	},
+	{
+		rule: "ERNDL-1485: readers drop the sender block by position",
+		file: `${H}/contract.ts`,
+		find: "return parts.slice(1);",
+		replace: "return parts;",
+		tests: CONTRACT,
+		fails: "the block dropped, the typed words kept",
+	},
+	{
+		rule: "ERNDL-1485: the senders section is installed right after code mode's",
+		file: `${H}/runtime.ts`,
+		find: "before: [codemode, SENDERS]",
+		replace: "before: [codemode]",
+		tests: [...SENDERS, ...RUNTIME],
+		fails: "code mode's section, then the senders section, then a part's",
 	},
 ];
 

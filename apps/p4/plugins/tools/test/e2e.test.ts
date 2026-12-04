@@ -31,6 +31,7 @@ import {
 	holdingOf,
 	ModelProviderKind,
 	PROVIDER,
+	SENDER,
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import { CodingToolsKind } from "../contract.ts";
@@ -116,7 +117,7 @@ async function turn(harness: OpenHarness, calls: readonly [string, JsonObject][]
 		...calls.map(([name, args]) => fauxAssistantMessage([fauxToolCall(name, args)], { stopReason: "toolUse" })),
 		fauxAssistantMessage([fauxText("done")]),
 	]);
-	const id = await harness.submit(undefined, { text: "go", requestId }, context);
+	const id = await harness.submit(undefined, { text: "go", requestId, author: SENDER }, context);
 	assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
 	const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 	const results = (await root.context(context)).messages.filter((message) => message.role === "toolResult");

@@ -1,12 +1,13 @@
 // The transcript's page tests' probe: a session worker's object that writes a conversation as Durable would (a fixture
-// of entries, a streaming answer through `pi.live`, a run going on, a queued input), so a page test drives the real
-// feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
+// of entries, a streaming answer through `pi.live`, a run going on, a queued input, inputs by their senders), so a page
+// test drives the real feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
 
 import {
 	arr,
 	bool,
 	defineEntry,
 	defineThing,
+	InputAuthor,
 	int,
 	method,
 	obj,
@@ -28,8 +29,16 @@ export const ProbeProvider = defineThing("transcript-probe.provider", {
 /** The probe's own entry kind: a note from someone, drawn by its renderer. */
 export const ProbeNote = defineEntry<{ from: string; text: string }>("probe.note");
 
-/** What `seed` writes: `count` entries of the fixture's mix (person messages, answers, tool calls with results). */
-export const Seed = obj({ count: int({ min: 1 }), images: opt(int({ min: 0 })), callsPerTurn: opt(int({ min: 1 })) });
+/**
+ * What `seed` writes: `count` entries of the fixture's mix (messages, by `from` as input entries, else Durable's own
+ * `pi.user`; answers; tool calls with results).
+ */
+export const Seed = obj({
+	count: int({ min: 1 }),
+	images: opt(int({ min: 0 })),
+	callsPerTurn: opt(int({ min: 1 })),
+	from: opt(InputAuthor),
+});
 
 /**
  * What `stream` writes: an answer of `text` arriving in `deltas` growing pieces through `pi.live`, then committed
@@ -55,8 +64,18 @@ export const TranscriptProbe = remote("transcript-probe.writer", {
 		stream: method(Stream),
 		/** Sets or clears a run going on (`pi.live.run`). */
 		busy: method(obj({ on: bool() })),
-		/** Appends a person's message, with `images` screenshots before its text when given. */
-		say: method(obj({ text: str(), images: opt(int({ min: 1 })) })),
+		/**
+		 * Appends a message, with `images` screenshots before its text when given: an input entry by `from` (the sender
+		 * block first, as the harness places one), else Durable's own `pi.user`.
+		 */
+		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
+		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
+		queue: method(obj({ text: str(), from: InputAuthor })),
+		/**
+		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
+		 * message, or `queued` as a follow-up input placed as that kind.
+		 */
+		foreign: method(obj({ text: str(), queued: bool() })),
 		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */
 		failed: method(obj({ error: str() })),
 		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */

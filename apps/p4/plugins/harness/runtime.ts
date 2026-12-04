@@ -20,6 +20,7 @@ import {
 	type Context,
 	conversationId,
 	forbidden,
+	inputDraft,
 	invalid,
 	type P4Principal,
 	type RegistryValue,
@@ -54,6 +55,7 @@ import { AgentParts, type Plugins } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { messages } from "./messages.ts";
+import { SENDERS } from "./senders.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
 import { Wakeups } from "./wakeups.ts";
@@ -266,7 +268,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		},
 		deadline,
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
-		submit: async (conversation, { text, requestId }, context) => {
+		submit: async (conversation, { text, requestId, author }, context) => {
 			await ready(context);
 			refuseEnded();
 			const { durable } = opened.value;
@@ -278,7 +280,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			return (await target.submit({ type: "input", content: text, requestId }, context)).id;
+			return (await target.submit({ ...inputDraft(author, text), requestId }, context)).id;
 		},
 	};
 	self.contribute(SessionHarness, harness);
@@ -299,8 +301,9 @@ type Sources = {
 
 /**
  * Durable on the session's store, paused, with the harness's own extensions and the always-installed ones installed
- * (code mode, the `HarnessPlugins` ones, image fitting), and the root conversation made. Its base context is the
- * background one (aborted with the opening), carrying the worker's host for `chord()`: every task phase inherits it.
+ * (code mode, the senders section, the `HarnessPlugins` ones, image fitting), and the root conversation made. Its base
+ * context is the background one (aborted with the opening), carrying the worker's host for `chord()`: every task phase
+ * inherits it.
  */
 async function open(runtime: WorkerRuntime, sources: Sources, opening: Context): Promise<Opened> {
 	// Chord gives every opener's context a signal (aborted when the object closes).
@@ -348,7 +351,8 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			session.release();
 			cancel();
 		};
-		const own = { before: [codemode], after: [createFitImagesExtension(runtime.images)] };
+		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
+		const own = { before: [codemode, SENDERS], after: [createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			registry,
 			session.session,

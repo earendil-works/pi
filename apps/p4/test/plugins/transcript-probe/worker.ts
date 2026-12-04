@@ -6,7 +6,11 @@ import {
 	allow,
 	constant,
 	defineFacet,
+	INPUT_ENTRY,
+	type InputAuthor,
+	inputDraft,
 	type JsonObject,
+	senderText,
 	ToolResultEntry,
 	UserEntry,
 	until,
@@ -85,7 +89,7 @@ export default defineFacet((host, self) => {
 			let clock = Date.now();
 			const now = () => ++clock;
 			return {
-				seed: async ({ count, images = 0, callsPerTurn = 2 }, ctx) => {
+				seed: async ({ count, images = 0, callsPerTurn = 2, from }, ctx) => {
 					const durable = (await open(ctx)).durable;
 					const shot = images > 0 ? png(200_000) : "";
 					let written = 0;
@@ -103,9 +107,7 @@ export default defineFacet((host, self) => {
 													{ type: "image" as const, data: shot, mimeType: "image/png" },
 												]
 											: `Message ${written}: please look at the build again, it fails on CI but not here.`;
-									await tx.appendEntry(UserEntry, MAIN, {
-										model: [{ role: "user", content, timestamp: now() }],
-									});
+									await said(tx, from, content, now());
 									written++;
 								} else if (kind < 6) {
 									await tx.appendEntry(AssistantEntry, MAIN, { model: [answer(ANSWER, now())] });
@@ -172,7 +174,7 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return null;
 				},
-				say: async ({ text, images }, ctx) => {
+				say: async ({ text, images, from }, ctx) => {
 					const shot = images === undefined ? "" : png(2_000);
 					const content =
 						images === undefined
@@ -185,10 +187,27 @@ export default defineFacet((host, self) => {
 									})),
 									{ type: "text" as const, text },
 								];
-					await (await open(ctx)).durable.commit(
-						(tx) => tx.appendEntry(UserEntry, MAIN, { model: [{ role: "user", content, timestamp: now() }] }),
+					await (await open(ctx)).durable.commit((tx) => said(tx, from, content, now()), ctx);
+					return null;
+				},
+				foreign: async ({ text, queued }, ctx) => {
+					const durable = (await open(ctx)).durable;
+					const entry = { kind: "probe.foreign", data: { text } };
+					if (queued) {
+						const root = await durable.root(ctx);
+						await root.submit({ type: "input", content: text, entry, whenBusy: "followUp" }, ctx);
+						return null;
+					}
+					await durable.commit(
+						(tx) =>
+							tx.appendEntry(MAIN, { ...entry, model: [{ role: "user", content: text, timestamp: now() }] }),
 						ctx,
 					);
+					return null;
+				},
+				queue: async ({ text, from }, ctx) => {
+					const root = await (await open(ctx)).durable.root(ctx);
+					await root.submit({ ...inputDraft(from, text), whenBusy: "followUp" }, ctx);
 					return null;
 				},
 				failed: async ({ error }, ctx) => {
@@ -274,6 +293,26 @@ export default defineFacet((host, self) => {
 		{ admit: () => constant(allow({})) },
 	);
 });
+
+/** A user message's content, as the probe writes it: a text, or parts. */
+type Content = string | readonly ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+
+/**
+ * Appends a message saying `content` at `at`: by `from`, an input entry as the harness places one (its sender block
+ * first, `inputDraft`'s order); else Durable's own `pi.user`.
+ */
+async function said(tx: Tx, from: InputAuthor | undefined, content: Content, at: number): Promise<void> {
+	const parts = typeof content === "string" ? [{ type: "text" as const, text: content }] : content;
+	if (from === undefined) {
+		await tx.appendEntry(UserEntry, MAIN, { model: [{ role: "user", content: [...parts], timestamp: at }] });
+		return;
+	}
+	await tx.appendEntry(MAIN, {
+		kind: INPUT_ENTRY,
+		data: { author: from },
+		model: [{ role: "user", content: [{ type: "text", text: senderText(from) }, ...parts], timestamp: at }],
+	});
+}
 
 /** Waits until `at` (a `Date.now()` time). */
 function sleepUntil(at: number): Promise<void> {

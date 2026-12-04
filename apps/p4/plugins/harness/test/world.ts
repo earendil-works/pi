@@ -23,6 +23,7 @@ import {
 	type Facet,
 	type Host,
 	type HostError,
+	type InputAuthor,
 	memoryLinkPair,
 	obj,
 	openStore,
@@ -34,6 +35,7 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { callerKey } from "@earendil-works/p4/v1/server";
 import {
 	fauxProvider,
 	type HarnessPart,
@@ -55,6 +57,9 @@ import harnessWorker from "../worker.ts";
 
 /** The test worker's session. */
 export const SESSION = "s1";
+
+/** Who the tests' inputs are from: a person. */
+export const SENDER = { kind: "person", id: "p1", name: "Ann" } as const satisfies InputAuthor;
 
 /** The harness plugin as a worker loads it. */
 export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
@@ -138,6 +143,9 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const host = createHost<P4Principal>({
 		address: Session({ id }),
 		principal: { kind: "worker", session: id },
+		// Keyed as `src/worker.ts` keys its host (Chord's rule: every host alike): one object per person, shared by
+		// their sign-ins.
+		principalKey: callerKey,
 		store,
 		readyTimeout: 5000,
 		...(options.closeTimeout === undefined ? {} : { closeTimeout: options.closeTimeout }),

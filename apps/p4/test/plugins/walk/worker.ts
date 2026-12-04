@@ -28,6 +28,9 @@ const script = (notebook: string) =>
 /** The notebook the next send names (the script is the provider's next answer). */
 const next = { notebook: "" };
 
+/** Who the walk's inputs are from: a person. */
+const WALKER = { kind: "person", id: "walker", name: "Walker" } as const;
+
 export default defineFacet((host, self) => {
 	// One faux provider per provider thing (a part is called again at every change of the holding).
 	const providers = new Map<string, Provider>();
@@ -77,7 +80,11 @@ export default defineFacet((host, self) => {
 				send: async ({ text, notebook }, ctx) => {
 					next.notebook = notebook;
 					const harness = (await until(harnesses, (value) => value !== undefined, ctx))!;
-					const id = await harness.submit(undefined, { text, requestId: `walk-${Date.now()}` }, ctx);
+					const id = await harness.submit(
+						undefined,
+						{ text, requestId: `walk-${Date.now()}`, author: WALKER },
+						ctx,
+					);
 					const settled = await (await harness.durable.submission(id, ctx))!.wait(ctx);
 					const root = await harness.durable.root(ctx);
 					// Newest first (the entries' default order): the last tool result is the first found.

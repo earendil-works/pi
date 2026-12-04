@@ -4,7 +4,7 @@
 // words from the cards' summaries; opened, its calls (and the thoughts between them) follow it as rows of their own, so
 // the list virtualizes them like any row. Every row comes from the row cache: an unchanged row is the same object.
 
-import type { JsonObject } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, type JsonObject } from "@earendil-works/p4/v1";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
@@ -57,8 +57,12 @@ export type TailRow =
 /** Any row the list draws. */
 export type AnyRow = Row | TailRow;
 
-/** The entry kinds the rows know (Durable's built-in ones); any other is another plugin's (`entry`). */
+/**
+ * The entry kinds the rows know (Durable's built-in ones, and the harness's input entry); any other is another
+ * plugin's (`entry`).
+ */
 const KNOWN = {
+	input: INPUT_ENTRY,
 	user: "pi.user",
 	assistant: "pi.assistant",
 	toolResult: "pi.tool-result",
@@ -126,6 +130,7 @@ export function committedRows(
 			case KNOWN.assistant:
 				assistantRows(entry, results, activity, rows, cache, calls);
 				break;
+			case KNOWN.input:
 			case KNOWN.user: {
 				activity.flush();
 				const key = `e:${entry.id}`;

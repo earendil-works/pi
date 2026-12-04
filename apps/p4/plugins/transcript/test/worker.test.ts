@@ -4,7 +4,8 @@
 // Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
 // conversation however many people read it, and a reload of the harness
 // plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
-// references in the view and in pages, their bytes through `image`.
+// references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
+// (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -12,6 +13,8 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	conversationKey,
+	INPUT_ENTRY,
+	isChordError,
 	MAIN_CONVERSATION,
 	type P4Principal,
 	type RefState,
@@ -191,7 +194,7 @@ describe("one follow per conversation", () => {
 			)) as ConversationView;
 			assert.deepEqual(
 				view.entries.filter(({ kind }) => kind !== SystemEntry.kind).map(({ kind }) => kind),
-				[UserEntry.kind, AssistantEntry.kind, UserEntry.kind, AssistantEntry.kind],
+				[INPUT_ENTRY, AssistantEntry.kind, INPUT_ENTRY, AssistantEntry.kind],
 			);
 			assert.equal(feed.state.value.kind, "live");
 		});
@@ -308,6 +311,82 @@ describe("a queued input's images", () => {
 			assert.equal(Buffer.from(await feed.image(reference.ref, ctx)).toString("base64"), shot);
 			gate.resolve();
 		});
+	});
+});
+
+describe("who sends", () => {
+	it("a person's send records them as its author, by id and name, the model reading their sender block", async () => {
+		const ann = await s.n.person("Ann");
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ text: "hi", requestId: "r1" }, ctx);
+			const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
+			assert.deepEqual(
+				{ data: input?.data, content: input?.model?.[0]?.content },
+				{
+					data: { author: { kind: "person", id: ann.id, name: "Ann" } },
+					content: [
+						{ type: "text", text: `<sender kind="person" id="${ann.id}" name="Ann"/>` },
+						{ type: "text", text: "hi" },
+					],
+				},
+				"Ann's send recorded with her as the author",
+			);
+		});
+	});
+
+	// Astra, round 1 (must 1): the feed is one object per person, shared by their sign-ins; a send recorded the name of
+	// the sign-in that made it, not the caller's.
+	it("a send records its own caller's name: another sign-in of the same person, renamed since, sends as itself", async () => {
+		const ann = await s.n.person("Ann");
+		const phone = { ...ann, signIn: "phone", name: "Ann" };
+		const desktop = { ...ann, signIn: "desktop", name: "Anne" };
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		await feeding(phone, () =>
+			feeding(desktop, async (feed, ctx) => {
+				await feed.submit({ text: "hello", requestId: "desktop" }, ctx);
+				const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
+				assert.deepEqual(
+					(input?.data as { author?: unknown } | undefined)?.author,
+					{ kind: "person", id: ann.id, name: "Anne" },
+					"the desktop sign-in's name",
+				);
+			}),
+		);
+	});
+
+	it("a request id is its sender's own: two people's sends with one id both go, one person's retry once", async () => {
+		const ann = await s.n.person("Ann");
+		const bob = await s.n.person("Bob");
+		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
+		const harness = await w.harness(context);
+		const send = (person: P4Principal, text: string) =>
+			feeding(person, (feed, ctx) => feed.submit({ text, requestId: "same" }, ctx));
+		await send(ann, "from Ann");
+		await send(bob, "from Bob");
+		await send(ann, "Ann's retry");
+		await harness.durable.waitForIdle(context);
+		const root = await harness.durable.root(context);
+		const inputs = (await root.entries({ order: "ascending" }, 50, undefined, context)).items.filter(
+			({ kind }) => kind === INPUT_ENTRY,
+		);
+		assert.deepEqual(
+			inputs.map((entry) => (entry.data as { author: { name: string } }).author.name),
+			["Ann", "Bob"],
+			"one input per sender",
+		);
+	});
+
+	it("the session's own worker and the server are refused: Send is a person's", async () => {
+		for (const principal of [{ kind: "worker", session }, { kind: "server" }] as const) {
+			await feeding(principal, async (feed, ctx) => {
+				await assert.rejects(
+					feed.submit({ text: "hi", requestId: "r1" }, ctx),
+					(error) => isChordError(error, "forbidden"),
+					`a ${principal.kind} refused`,
+				);
+			});
+		}
 	});
 });
 

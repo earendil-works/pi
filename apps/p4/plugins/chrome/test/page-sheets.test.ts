@@ -1,6 +1,6 @@
 // The phone's sheets (`page-sheets.tsx`) in a browser: the places sheet lists where the page is (the inert crumbs as
-// text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's; Pi settings at the
-// bottom for an owner, Pi held by the frame), a pick taking the sheet's entry for the new page (no sheet entry left
+// text) and the app switcher's entries (links to their destinations, a Ctrl+click the browser's; Pi settings for an
+// owner, Pi held once by the frame), a pick taking the sheet's entry for the new page (no sheet entry left
 // behind), Back closing it first; once its close resolves (the history back on its base entry), nothing of it is shown
 // or hit-testable, light and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top
 // view's slot (home's app's too, home having no View menu). In an app (ERNDL-1209) the places sheet, a `SheetFrame` drawer,
@@ -163,7 +163,8 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("the places sheet lists Pi settings below the apps for an owner, a link to Pi's Settings, Pi held by the frame", async () => {
+	// Where Pi settings sits and where it goes: the switcher's phone case (`workspace-switcher.test.ts`).
+	it("the places sheet lists Pi settings for an owner, Pi held once by the frame", async () => {
 		await ownerPage([], { viewport: PHONE }, async (page) => {
 			await recordFrames(page);
 			await page.open("/");
@@ -175,18 +176,6 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 			await eventually(piHolds, (n) => n === 1);
 			await page.browser.click("[data-place]");
 			await page.browser.wait(`document.querySelector("[data-places-sheet] [data-switcher-pi]") !== null`);
-			// Home first, then the apps (the fresh Pi's Coding once reached), then Pi settings (ERNDL-1507).
-			await page.browser.wait(
-				`document.querySelector('[data-places-sheet] [data-switcher-app="coding.app"]') !== null`,
-			);
-			const order = `[...document.querySelectorAll("[data-places-sheet] :is([data-switcher-home], [data-switcher-group], [data-switcher-pi])")].map((e) => e.hasAttribute("data-switcher-pi") ? "pi" : e.hasAttribute("data-switcher-home") ? "home" : "group").join(" ")`;
-			assert.equal(await page.browser.evaluate(order), "home group pi");
-			assert.match(
-				await page.browser.evaluate<string>(
-					`document.querySelector("[data-places-sheet] [data-switcher-pi]").getAttribute("href")`,
-				),
-				/^\/w\/[^/?]+\/settings$/,
-			);
 			assert.equal(await piHolds(), 1);
 		});
 	});

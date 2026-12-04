@@ -17,8 +17,6 @@ export const messages = defineMessages("transcript", {
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
-		/** A person's message (entries don't record who sent one: a neutral name, never "You"). */
-		personMessage: "Message",
 		loading: "Loading…",
 		loadingConversation: "Loading the conversation",
 		earlier: "Earlier messages",
@@ -97,6 +95,8 @@ export const messages = defineMessages("transcript", {
 		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
 		sentThisYear: (at: number) => `${formatTime(at, DAY)}, ${formatTime(at, CLOCK)}`,
 		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)}, ${formatTime(at, CLOCK)}`,
+		/** The reader's own message (its `aria-label`). */
+		you: "You",
 		messageRole: "message",
 		someone: "Someone",
 		anAgent: "Agent",

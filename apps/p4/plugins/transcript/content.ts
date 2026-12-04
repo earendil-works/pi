@@ -1,11 +1,28 @@
 // A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
-// answer's text and thinking, and what the list's estimate reads of a row (its text's length, its images' sizes).
+// input's author and what its sender said (without the sender block), an answer's text and thinking, and what the
+// list's estimate reads of a row (its text's length, its images' sizes).
 
+import { type InputAuthor, inputAuthor, saidParts } from "@earendil-works/p4/v1";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/p4/v1/web";
 import type { ImageReference } from "./contract.ts";
 
 /** A user message's or a result's content: a text, or parts. */
-type Content = string | readonly ({ readonly type: "text"; readonly text: string } | ImageReference)[];
+export type Content = string | readonly ({ readonly type: "text"; readonly text: string } | ImageReference)[];
+
+/** An input as a row draws it: who sent it (`undefined` for Durable's own `pi.user`) and what they said. */
+export type Said = { readonly author: InputAuthor | undefined; readonly content: Content | undefined };
+
+/**
+ * The input `entry` records (a committed entry, or a queued input's `entry`) with `content`, its user message's: the
+ * author from the entry's data, the content without the sender block an input entry's message starts with.
+ */
+export function saidOf(entry: { readonly kind: string; readonly data?: unknown } | undefined, content: unknown): Said {
+	const author = inputAuthor(entry);
+	// Casts: a user message's content as the feed sends it (images as references); an input entry's is always parts,
+	// the sender block first (`inputDraft`), dropped by position.
+	if (author === undefined) return { author, content: content as Content | undefined };
+	return { author, content: saidParts(content as Exclude<Content, string>) };
+}
 
 /** The text of `content`: the string, or its text parts joined by blank lines. */
 export function textOf(content: Content | undefined): string {

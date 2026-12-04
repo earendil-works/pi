@@ -14,7 +14,7 @@ import type {
 	Harness,
 	SubmissionId,
 } from "@earendil-works/pi-durable";
-import type { ConversationKey, Location, ModelChoice } from "./contract.ts";
+import type { ConversationKey, InputAuthor, Location, ModelChoice } from "./contract.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
@@ -112,11 +112,12 @@ export type OpenHarness = {
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**
 	 * The one way to start work: waits until what the agent holds is applied, its parts are ready and their effects ran
-	 * (each at most the harness's ready bound), then submits `text` to `conversation` (the main one when `undefined`).
+	 * (each at most the harness's ready bound), then submits `text` by `author` to `conversation` (the main one when
+	 * `undefined`), placed as an input entry with the sender block first (`inputDraft`).
 	 */
 	submit(
 		conversation: ConversationKey | undefined,
-		input: { readonly text: string; readonly requestId: string },
+		input: { readonly text: string; readonly requestId: string; readonly author: InputAuthor },
 		context: Context,
 	): Promise<SubmissionId>;
 };

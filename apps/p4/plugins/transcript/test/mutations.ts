@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): images as
 // references, the rows' identity cache, the live slices notified per key once per frame, the
 // open block's lex, the DOM bound, anchoring by hand, the kept heights' bound, a row leaving the DOM unobserved,
-// following only the reader's input, and rows memoized.
+// following only the reader's input, and rows memoized; who sent a message (ERNDL-1485).
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
@@ -264,8 +264,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a run queued the same way shares one note, on its last",
 		file: `${T}/rows/live-rows.tsx`,
-		find: "const shared = inputs[at + 1]?.mode === queued.mode;",
-		replace: "const shared = false;",
+		find: "const shared = next !== undefined && next.mode === queued.mode && sameAuthor(",
+		replace: "const shared = false && sameAuthor(",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "the run's note only on its last",
 	},
@@ -473,11 +473,102 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PAGE,
 	},
 	{
-		rule: "a person's message is named neutrally",
-		file: `${T}/messages.ts`,
-		find: 'personMessage: "Message",',
-		replace: 'personMessage: "You",',
+		rule: "ERNDL-1485: the reader's own message is theirs, by the author's id",
+		file: `${T}/senders.ts`,
+		find: "author.id === senders.reader",
+		replace: "author.id !== senders.reader",
+		tests: [`${T}/test/senders.test.ts`],
+		fails: "Anna's own by her id",
+	},
+	{
+		rule: "ERNDL-1485: a person's name now, looked up by id, before the stored one",
+		file: `${T}/senders.ts`,
+		find: "name: senders.nameOf(author.id) ?? author.name",
+		replace: "name: author.name",
+		tests: [`${T}/test/senders.test.ts`],
+		fails: "Leo's name now, before the stored one",
+	},
+	{
+		rule: "ERNDL-1485: an input entry's text drops the sender block",
+		file: `${T}/content.ts`,
+		find: "return { author, content: saidParts(content as Exclude<Content, string>) };",
+		replace: "return { author, content: content as Content };",
 		tests: PAGE,
+		fails: "each message by its sender, the sender block never shown",
+	},
+	{
+		rule: "ERNDL-1485: an input entry is a user row",
+		file: `${T}/rows.ts`,
+		find: "\t\t\tcase KNOWN.input:\n",
+		replace: "",
+		tests: [`${T}/test/rows.test.ts`],
+		fails: "an input entry is a user row",
+	},
+	{
+		rule: "ERNDL-1485: the reader's own has the status room, nobody else's",
+		file: `${T}/rows/user-row.tsx`,
+		find: "{own ? <Message.Status /> : null}",
+		replace: "<Message.Status />",
+		tests: PAGE,
+		fails: "nobody else's has it",
+	},
+	{
+		rule: "ERNDL-1485: a queued run is one sender's",
+		file: `${T}/rows/live-rows.tsx`,
+		find: "&& sameAuthor(author, inputAuthor(next.entry))",
+		replace: "",
+		tests: PAGE,
+		fails: "a note at the end of each sender's run",
+	},
+	{
+		rule: "ERNDL-1485: a send's author is its admitted person; a request id each sender's own",
+		file: `${T}/worker.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: "requestId: `transcript:${author.id}:${requestId}`",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in place, a template literal there.
+		replace: "requestId: `transcript:${requestId}`",
+		tests: [`${T}/test/worker.test.ts`],
+		fails: "one input per sender",
+	},
+	{
+		rule: "ERNDL-1485: the session's own worker and the server send nothing through the feed",
+		file: `${T}/worker.ts`,
+		find: 'if (principal?.kind !== "person") throw forbidden(',
+		replace: "if (false) throw forbidden(",
+		tests: [`${T}/test/worker.test.ts`],
+		fails: "a worker refused",
+	},
+	{
+		rule: "ERNDL-1485: a send's author is the call's own caller, not the person the shared feed was made for",
+		file: `${T}/worker.ts`,
+		find: "const author = authorOf(ctx.principal);",
+		replace: "const author = authorOf(_principal);",
+		tests: [`${T}/test/worker.test.ts`],
+		fails: "the desktop sign-in's name",
+	},
+	{
+		rule: "ERNDL-1485: the senders change only with the reader or the people's rows (no message renders per entry)",
+		file: `${T}/senders.ts`,
+		find: "}, [reader, rows]);",
+		replace: "}, [reader, rows, people]);",
+		tests: PAGE,
+		fails: "rows drawn before rendered again",
+	},
+	{
+		rule: "ERNDL-1485: another plugin's message without a renderer is Someone's",
+		file: `${T}/rows/entry-row.tsx`,
+		find: "<UserMessage sender={SOMEONE}",
+		replace: '<UserMessage sender={{ kind: "reader" }}',
+		tests: PAGE,
+		fails: "each by a person the transcript does not know",
+	},
+	{
+		rule: "ERNDL-1485: a queued input of another plugin's kind is Someone's, not the agent's",
+		file: `${T}/rows/live-rows.tsx`,
+		find: "queued.entry !== undefined && author === undefined ? SOMEONE : ",
+		replace: "",
+		tests: PAGE,
+		fails: "each by a person the transcript does not know",
 	},
 ];
 

@@ -23,6 +23,7 @@ import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/faux-model-p
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { scripted } from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { within } from "../../../test/until.ts";
+import { SENDER } from "../../harness/test/world.ts";
 import { ModelProviderV1 } from "../contract.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 import { type WorkerWorld, workerWorld } from "./worker-world.ts";
@@ -75,7 +76,7 @@ const choosing = (provider: string, model: string): SessionSettings => ({
 
 /** Submits `text` to the main conversation and waits for it to settle: its status. */
 async function submitted(harness: OpenHarness, text: string, requestId: string): Promise<string> {
-	const id = await harness.submit(undefined, { text, requestId }, context);
+	const id = await harness.submit(undefined, { text, requestId, author: SENDER }, context);
 	return (await (await harness.durable.submission(id, context))!.wait(within(`the answer to ${text}`, context)))
 		.status;
 }
