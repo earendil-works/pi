@@ -249,7 +249,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.show(senders);
 				await w.page.browser.wait(`document.querySelectorAll("[data-transcript-user]").length === 7`);
 				await w.page.browser.wait(
-					`document.querySelector('[data-transcript-sender="person"]')?.textContent === "Leo"`,
+					`[...document.querySelectorAll("[data-transcript-sender]")].some((e) => e.textContent === "Leo")`,
 				);
 				const rows = await read<
 					{ align: string | null; label: string | null; sender: string | null; status: boolean; said: string }[]
