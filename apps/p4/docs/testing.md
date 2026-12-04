@@ -1,12 +1,10 @@
 # Testing and performance
 
-Every task reads through "Don't copy"; "Performance and benches" only for work that could cost memory or time.
-
 ## Commands
 
 Node 26.3.1 or newer (slayer: `export PATH=/home/badlogic/node-v26.11.1-linux-x64/bin:$PATH`). In a fresh worktree,
 after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at the root: pi-ai's generated model data is
-gitignored, and the checks and tests need it. Tests that load built packages need `npm run build`. On slayer, suites,
+gitignored, and the checks and tests need it. Some tests need `npm run build`. On slayer, suites,
 builds and mutation runs go through `/home/badlogic/rework-notes/heavy.sh test -- <command>`.
 
 | Command (in `apps/p4`) | What |
@@ -19,27 +17,31 @@ builds and mutation runs go through `/home/badlogic/rework-notes/heavy.sh test -
 
 ## What runs where: the tiers
 
-A plugin's tests live in `plugins/<name>/test/`; no build reads it and no release ships it. Imports follow
-[plugins.md](plugins.md) §1 (`/v1/testing` in `test/`). **Built-in plugins' tests** may also import, by relative
-path, `test/until.ts`, the things test helpers (`plugins/things/test/*`), another built-in's contract files, and
-Chord's `NodeSqliteDatabase` for a plan test. **A third party's tests** have `/v1*` and `/v1/testing` only. The base's
-own tiers are in [base.md](base.md).
+A plugin's tests live in `plugins/<name>/test/`; no build reads it and no release ships it. The base's own tiers are
+in [base.md](base.md). What a test may import:
+
+| | built-in plugin's test | third party's test |
+| --- | --- | --- |
+| `/v1*`, `/v1/testing`, its own files | yes | yes |
+| by relative path: `test/until.ts`, other plugins' test helpers (`plugins/things/test/*`, `plugins/harness/test/*`) and source files (`things/contract.server.ts`, `harness/agent-parts.ts`, a store) | yes | no |
+| Chord directly | `NodeSqliteDatabase`, for a plan test | no |
 
 | Tier | Helper | What is real | Who has it |
 | --- | --- | --- | --- |
-| a facet alone (ms) | `testPlugin(root, { kind: "server" } \| { kind: "worker", session }, ctx)` | one facet as production builds it; other plugins as `stubs` (`t.unserved()`) | `/v1/testing` |
-| a kind on the server (ms) | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
+| a facet alone | `testPlugin(root, { kind: "server" } \| { kind: "worker", session }, ctx)` | one facet as production builds it; other plugins as `stubs` (`t.unserved()`) | `/v1/testing` |
+| a kind on the server | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
 | the things layer | `world(ctx, facets)` (`plugins/things/test/world.ts`) | the things store and the World | built-in |
 | a harness part in a conversation | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host, faux model provider, a restart | built-in until [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331) |
-| end to end (s) | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
-| the page (s) | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
+| end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
+| the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
 (`packages/chord/src/node/plugins/discover.ts:296-298`).
 
 **People in a test.** `kindServer` makes them (`n.person`); built-in tests on `testServer` or `openPage` use the
-internal `ThingsStore` (`createPerson`, `putParty`, `machineOwner`; `plugins/chrome/test/chrome-page.ts:56`). **Gap:** a third party can sign a page in as any person principal, but
-`/v1` cannot make a person, put them in, or sign in as the owner; a `/v1/testing` helper is a question for Mario.
+internal `ThingsStore` (`createPerson`, `putParty`, `machineOwner`; `plugins/chrome/test/chrome-page.ts:56`). **Gap:** a third party can sign a page in as any person principal, and
+a manager can put one in (`Workspace.putIn`), but `/v1` cannot make a person or name the machine's owner; a
+`/v1/testing` helper is a question for Mario.
 
 ## Helpers
 
@@ -52,7 +54,7 @@ internal `ThingsStore` (`createPerson`, `putParty`, `machineOwner`; `plugins/chr
 | `recorded`, `first`, `pages`, `assertPlans` | `plugins/things/test/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER` | `/v1/testing` | a faux model provider ([recipes.md](recipes.md)) |
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
-| `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (Anna, Kim, Lea; `chrome: true` for the real chrome); history calls; wait for an address |
+| `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |
 
 A test of a things module imports `@earendil-works/p4/v1` first (a circular import).
 
@@ -83,16 +85,14 @@ A test of a things module imports `@earendil-works/p4/v1` first (a circular impo
       (model: `plugins/admin/test/mutations.ts`) on the shared runner `test/mutate.ts`. Each `--rule=<rule>` runs in
       its own copy of p4, so several run side by side.
     - The runner applies it in the copy (`find` exactly once) and runs `tests` (type-checks them for `types: true`);
-      one must fail and print `fails`, the rule's own assertion message. A failure elsewhere counts as `ELSEWHERE`:
-      not caught. A `fails` text the passing run prints already is refused.
+      one must fail and print `fails`, the rule's own assertion message (`"the workspace's Settings shows its
+      General"`). Without it, a page that never loads counts as caught; a failure elsewhere counts as `ELSEWHERE`. A `fails` text the passing run prints already is refused.
     - **A case timeout:** the runner passes none yet, so a mutant that hangs a wait is killed after 300 s with nothing
       printed ([ERNDL-1505 The mutation runner runs tests without the case timeout, so a rule naming a wait can't be
       judged](https://linear.app/earendil/issue/ERNDL-1505)). Until then, a case whose rule names a wait sets
       `{ timeout: CASE_MS }` (90 s, `plugins/admin/test/admin-tabs.test.ts:17`), so the hung wait prints.
 
 ## A kind's tests
-
-The model is the notes plugin's `plugins/notes/test/` (cited under "Reference code").
 
 ```ts
 // plugins/notes/test/server.test.ts:41-45, :196-202
@@ -110,24 +110,26 @@ afterEach(() => n.close());
 			await until(notes.state, (state) => state.kind === "live" && notes.add === undefined, within("a reader", ctx));
 ```
 
-- **Who gets what:** `n.granted(principal, where, thing)` per tick, for a person put in, the agent, the owner and an
-  outsider; a grant changed while held (above); hidden in a workspace or taken out: denied, live.
+- **Who gets what** (rule 4): `n.granted(principal, where, thing)`; hidden in a workspace or taken out: denied, live.
 - **Making:** `n.thingIn` and `n.things.make({ by })` make as server code and trust `by`. To test who may make, hold
   `Workspace` as that person: `n.host.root(async (ctx) => (await ctx.get(Workspace, { workspace })).makeThing, context,
   { principal })`. Without a Make tick `makeThing` is `undefined`; a kind its `makes` doesn't offer is refused
   `forbidden` with the key `mayNotMake` (`plugins/things/test/make.test.ts:156-182`).
-- **Reload:** `n.reload()` while held, pages and holds kept; end to end, `kindE2E`'s `reload` (a real edit and apply).
+- **Reload** (rule 5): `n.reload()` while held; end to end, `kindE2E`'s `reload` (a real edit and apply).
 - **The harness part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
-  until the member is gone, then call (`plugins/notes/test/worker.test.ts:146-158`). `giving` renders no prompt and
-  restarts no worker (`n.reload()` reloads the server facet). For a rendered section (`system.sections?.<key>`,
-  `plugins/harness/test/codemode.test.ts:165-173`), the part called again as the holding changes, or a reload or
-  restart, use `harnessWorld` with `partFacet(name, Kind, part)` (`plugins/harness/test/runtime.test.ts:476-500`).
+  until the member is gone, then call (`plugins/notes/test/worker.test.ts:146-158`). A prompt section: call its
+  `render` ([harness.md](harness.md) "Prompt sections"). The part in a real conversation with code mode: `giving`,
+  then `extensionOf` (`harness/agent-parts.ts`) installed in Durable (`plugins/harness/test/codemode.test.ts:648-714`;
+  its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
+  the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
+  so a section that reads a reference's values can't render there.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
   ordered walk: `SCAN t USING INDEX`) or by the key, never sorts in a temporary B-tree, and finds joined rows by key.
   The shape: `recorded(/<store>:/)`, `openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)))`,
-  `createHost`, load `THINGS` and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
+  `createHost`, load `THINGS`, a `p4.server` facet serving `ServerRuntime` (`RUNTIME` of `plugins/things/test/world.ts`;
+  without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
   `plugins/sessions/test/plans.test.ts:97-106`; the notes queries: `plugins/things/test/plans.test.ts:131-133`.
 - **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
@@ -135,47 +137,41 @@ afterEach(() => n.close());
 
 ## UI tests
 
-```ts
-const page = await openPage(
-	{ plugins: ["test/plugins/things-probe"], as: ANNA, viewport: PHONE, colorScheme: "dark" },
-	context,
-);
-try {
-	await page.open(`/w/${pi}/${A}/settings`);
-	const general = `document.querySelector('[data-things-settings="workspace"] [data-things-general]')`;
-	await page.browser.wait(`${general} !== null`);
-	assert.equal(await page.browser.evaluate(`${general}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`), true);
-	assert.deepEqual(page.browser.errors, []);
-	assert.deepEqual(page.server.errors, []);
-} finally {
-	await page.close(context);
-}
-```
-
-- **The driver** (`Browser`, `src/api/v1/browser.ts`): `wait(expression)`, `click` (waits until enabled, visible and
-  on top), `type` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
+- **The driver** (`Browser`, `src/api/v1/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
+  visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console` and `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet": a typo hangs until the case timeout.
-- **Every look:** `PHONE`, `DESKTOP`, light and dark. `onEveryPage` runs a component on its probe without the chrome;
+- **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
+  `page.server.errors` empty, and closes the page in `finally`. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`page-world.ts:387`) with `openPage`.
 - **Visibility, not existence.** `querySelector(...) !== null` passes on a page rendered hidden or blank, and
   `x?.closest(...) !== null` passes when `x` is missing. Wait for the element itself, then assert
   `checkVisibility({ visibilityProperty: true, opacityProperty: true })`: `click` and `settled` hit-test, but don't
   check an ancestor's opacity.
 - **Exact history steps.** `recordHistory(page)` before `page.open`; take the baseline (`historyMoves(page)`) once
-  the page shows. Assert the exact list per step, never a count of entries: opening a sheet is `["pushState"]`, closing it with its close button
-  `["traverseTo"]`, a pick that navigates `["pushState"]` (or `["pushState", "replaceState"]` where the page settles
-  the entry). The browser's own Back records nothing; assert it with `browser.history()` (the entry index, Back to the
-  entry before) and `at`. Model: `plugins/chrome/test/history-moves.test.ts:82-118`. To prove nothing more moved,
-  `evaluate(TRACK_TRAVERSALS)`, then `evaluate(TRAVERSALS_SETTLED)` (`test/held-traversals.ts`), never a count of
-  frames.
+  the page shows; assert each step's new calls exactly, never a count of entries (`plugins/chrome/test/history-moves.test.ts:21-118`;
+  its `moved` helper is local: copy it):
+
+  | Step | New calls |
+  | --- | --- |
+  | a pick from a desktop menu or popup | `["pushState"]` |
+  | a phone sheet opened | `["pushState"]` |
+  | a pick from an open sheet (it replaces the sheet's entry) | `["replaceState"]`: open and pick, `["pushState", "replaceState"]` |
+  | the sheet's close button | `["traverseTo"]` |
+  | a navigation the page settles (the switcher's Home) | `["pushState", "replaceState"]` |
+  | the browser's Back | none: assert `(await browser.history()).index` and `at` |
+
+  To prove nothing more moved, `evaluate(TRACK_TRAVERSALS)`, then `evaluate(TRAVERSALS_SETTLED)`
+  (`test/held-traversals.ts`), never a count of frames.
 - **What the page sends:** `recordFrames(page)`, then `sentHolds(page)` (each hold's id, contract and params) and
   `sentFrames(page)` (holds, releases, calls, follows). A `follow` frame after its hold means the view read a member
   its hold didn't name: one more wave. `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
-- **The first wave** (the base's waves counter is local to `test/open-request-waves.test.ts`): `gateFrames(page, "")`
-  holds back every frame; click the row; wait until `heldFrames` holds the open's holds (its `Locate` and the thing),
-  sent before any answer; `releaseFrames(page)`; then assert `sentFrames` has no `follow` for those hold ids.
+- **The first wave** (the base's waves counter is local to `test/open-request-waves.test.ts`): open the workspace's
+  `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
+  frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
+  `things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns at the first frame);
+  `releaseFrames(page)`; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; on a desktop click `[data-switcher]` (`[data-switcher-popup]`), on a phone `[data-place]`
   (`[data-places-sheet]`); then `[data-switcher-root="<id>"]` (also `-app`, `-home`, `-pi`); assert a visible element
@@ -184,7 +180,7 @@ try {
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts:180-188`), or `test/plugins/page-opener` (`openTarget`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
-  remounts anyway, so a missing key shows only on the way back to a still-held one (`:271-299`).
+  remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`, and the next `apply` loads it (it gets no dirty
   mark: waiting for one hangs; `plugins/chrome/test/plugins-chip.test.ts:52-55`). For a built-in, `leaveOut: [name]` and pass a copy
   in `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
@@ -226,19 +222,15 @@ await browser.back();
 await at(page, start); // test-app-page.ts: waits for the address
 ```
 
-**A mutation without `fails`**: a page that never loads counts as a catch. Name the rule's own assertion message
-(`fails: "the workspace's Settings shows its General"`).
-
 ## Reference code
-
-Paths under `apps/p4/`, at origin/main.
 
 - A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across
   a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:28-120`;
   end to end with an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:49-75` (`testPlugin`, mocked timers).
-- Pages: `plugins/chrome/test/history-moves.test.ts:21-79` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
-  (visibility by hit test), `plugins/sessions/test/web.test.ts:104-145` (the frame gate holds a save).
+- Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
+  `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
+  (visibility by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
 - Helpers: `test/until.ts`, `test/mutate.ts:115-161`, `plugins/things/test/kind-server.ts:93-209`,
   `plugins/things/test/page-world.ts:82-123`, `:255-330`, `:399-470`, `plugins/things/test/plans.ts`,
@@ -251,7 +243,6 @@ Paths under `apps/p4/`, at origin/main.
   `test/topology.ts:47`, `plugins/things/test/make.test.ts:138`, and per-test ones in sessions, backup, coding,
   environments, control): deadlines.
 - `plugins/admin/test/admin-page.ts:132-135` (`press`): `element.click()` after a presence check, no real input.
-- `pageWorld`'s `shows` (`page-world.ts:209`): presence only.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
 - `plugins/transcript/test/transcript-view.test.ts:124-182`: one world shared by about 40 cases in `before`.
@@ -261,11 +252,12 @@ Paths under `apps/p4/`, at origin/main.
 
 ### The worker's budget: 55 MiB
 
-No session worker's USS (the memory only that process holds: what one more worker costs) may exceed **55 MiB** in any
-phase. The memory test is `bench/harness.ts`'s worker part: ten workers with the harness and a real provider against
-a local HTTPS stub, idle, after an answer and through a burst of 20 tool-calling turns. It declares the budget
-(`WORKER_BUDGET_MIB`, `bench/support/memory.ts:15`) only in a **release** run (from source a worker reads nearly twice
-as much), which the daily run makes (`release-bench.log`).
+No session worker's settled USS (the memory only that process holds: what one more worker costs) may exceed
+**55 MiB** in a release run. The memory test is `bench/harness.ts`'s worker part: ten workers with the harness and a
+real provider against a local HTTPS stub, settled when idle, after an answer, after a burst of 20 tool-calling turns
+and after images (an image's peak inside its tool call carries no budget; `bench/harness.ts:18-23`). From source a
+worker reads about twice as much, so only the daily run's release bench checks it (`WORKER_BUDGET_MIB`,
+`bench/support/memory.ts:15`).
 
 - **A package that adds to the worker states its cost in its plan.** Code mode's cost: `bench/codemode.ts`'s rows.
 
@@ -278,12 +270,11 @@ as much), which the daily run makes (`release-bench.log`).
 - Open natives (connections, sandboxes) on first use, one per worker.
 - No new dependency, flag or process without its expected cost in the plan.
 - No `--enable-source-maps` in workers (the whole map parsed at the first stack trace).
-- Latency on a phone is round trips: count an open's request waves ([page.md](page.md)).
 
 **Readings:** memory as settled USS (`settled`, `bench/support/memory.ts`), never right after the work; heap with
 no-op telemetry after GC (the in-memory recorder keeps every span: a false leak); time as medians, cold run apart.
 
-**A kind's targets** (its issue reports them from the daily run): heap per held thing at most 2 KiB over Chord's own
+**A kind's targets** (design targets its issue reports against the daily run): heap per held thing at most 2 KiB over Chord's own
 (200 holders, after GC, against the things plugin's bare test kind); its worker facet idle under 0.1 MiB; a change
 reaching the last of 100 holders under 10 ms; a thing's first page one index read.
 
@@ -291,8 +282,7 @@ reaching the last of 100 holders under 10 ms; a thing's first page one index rea
 
 A bench is `apps/p4/bench/<name>.ts` (helpers in `bench/support/`, its plugins in `bench/plugins/`), with a quick test
 in `bench/test/` pinning its metrics. Model it on `bench/skeleton.ts` and record through `bench/support/result.ts`
-(`time`, `memory`, `allocated`, `write`; `runs(20, 10)` for full and quick). Default thresholds: `ms` +10 %,
-`MiB` +0.5, `bytes/op` +8, `count` any increase; its own only with the same-commit spread that justifies it.
+(`time`, `memory`, `allocated`, `write`; `runs(20, 10)` for full and quick).
 
 - **While building, reviewing and gating, benches only compile.** `npm run check` type-checks `bench/**`; a change
   that breaks a bench fixes it to compile. No bench, `npm run test:bench` or `bench:compare` runs then.
@@ -305,4 +295,4 @@ in `bench/test/` pinning its metrics. Model it on `bench/skeleton.ts` and record
 
 ## Where to read next
 
-Source: `src/api/v1/{testing,browser}.ts`, `plugins/things/test/*`, `bench/support/`, `bench/compare/`.
+Source: `src/api/v1/{testing,browser}.ts`, `bench/compare/`.
