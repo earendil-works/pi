@@ -68,18 +68,16 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("shows Kim only herself among Deploy fix's people (desktop)", async () => {
+	it("shows Kim only herself and the owner, marked, among Deploy fix's people (desktop)", async () => {
 		await adminPage("kim", { viewport: DESKTOP }, async (page, world) => {
 			await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=admin.app`);
 			await press(page, `[data-admin-fold='people.${world.deploy}']`);
-			await shows(page, `[data-admin-people='${world.deploy}'] [data-admin-party]`);
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-admin-people='${world.deploy}'] [data-admin-party]")]
-						.map((p) => p.textContent)`,
-				),
-				["kim"],
-			);
+			const rows = `[...document.querySelector("[data-admin-people='${world.deploy}']").children]
+				.map((row) => row.firstElementChild.textContent
+					+ (row.querySelector("[data-admin-owner]") === null ? "" : " (owner)"))`;
+			await page.browser.wait(`${rows}.length === 2`);
+			// The machine's user names the owner; a guest sees no other member, but every owner.
+			assert.deepEqual(await page.browser.evaluate(rows), ["Badlogic (owner)", "kim"]);
 		});
 	});
 
@@ -177,19 +175,20 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await press(page, `[data-admin-fold='people.${world.coding}']`);
 			const rows = `[...document.querySelector("[data-admin-people='${world.coding}']").children]
 				.map((row) => row.firstElementChild.textContent
+					+ (row.querySelector("[data-admin-owner]") === null ? "" : " (owner)")
 					+ (row.querySelector("[data-admin-hidden]") === null ? "" : " (hidden)"))`;
-			await page.browser.wait(`${rows}.length === 4`);
+			await page.browser.wait(`${rows}.length === 5`);
 			assert.deepEqual(
 				await page.browser.evaluate(rows),
-				["leo", "Zed", "an agent", "Amy (hidden)"],
-				"People in Who is here's order",
+				["Badlogic (owner)", "leo", "Zed", "an agent", "Amy (hidden)"],
+				"People in Who is here's order, the owner among the named",
 			);
 			// The unnamed agent is text, no button; the hidden person carries the mark.
 			assert.equal(
 				await page.browser.evaluate(
 					`[...document.querySelectorAll("[data-admin-people='${world.coding}'] [data-admin-party]")].length`,
 				),
-				3,
+				4,
 			);
 		});
 	});

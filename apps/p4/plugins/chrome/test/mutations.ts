@@ -1045,6 +1045,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\tvar(--safe-area-inset-top, 0px)\n",
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
+	{
+		rule: "ERNDL-1524: /me's heading marks an owner",
+		file: `${C}/me-page.tsx`,
+		find: '{me?.kind === "person" && me.owner ? (',
+		replace: "{false ? (",
+		tests: [`${C}/test/me-page.test.ts`],
+		fails: "[data-me-owner]",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -2,10 +2,11 @@
 // people list the World serves: a Manage people holder gets the rows' switches (from above), Take out (put in here;
 // never a session's own agent there), the default "Show people from above", Make group (made through the real store),
 // Add (the picker; a put-in the store refuses at its turn shows its message), Invite (the link answered, labelled with
-// the inviter's optional note, made without one too; a note typed at once after it opens kept, at both widths); a reader
-// without Manage people gets the rows only, an agent they may not name as "an agent"; a guest sees only their own row;
-// a person's or group's name opens their page through the view host, an agent's opens nothing.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the inviter's optional note, made without one too; a note typed at once after it opens kept, at both widths); the
+// owner's row marked, from Pi, with no control; a reader without Manage people gets the rows only, an agent they may
+// not name as "an agent"; a guest sees only their own row and the owners'; a person's or group's name opens their page
+// through the view host (an owner's too), an agent's opens nothing. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -40,6 +41,12 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-party="${kids}"] [data-things-hide-party="${kids}"]`);
 			await w.shows(`[data-things-party="person/${w.page.as.id}"] [data-things-take-out]`);
 			assert.ok(await w.gone(`[data-things-party="agent/${w.team}"] [data-things-take-out]`), "its own agent stays");
+			// The owner, from Pi and marked: nothing takes them out or hides them.
+			const owner = `person/${(await w.store((store, ctx) => store.machineOwner({}, ctx))).person}`;
+			await w.shows(`[data-things-party="${owner}"] [data-things-party-owner="${owner}"]`);
+			await w.shows(`[data-things-party="${owner}"] [data-things-from]`);
+			for (const control of ["[data-things-take-out]", "[data-things-hide-party]"])
+				assert.ok(await w.gone(`[data-things-party="${owner}"] ${control}`), control);
 			assert.ok(await w.gone(`[data-things-party="${leo}"]`), "hidden: folded");
 			await w.page.browser.click(`[data-things-hidden-fold="people"]`);
 			await w.shows(`[data-things-party="${leo}"]`);
@@ -170,6 +177,12 @@ describe("Who is here's names", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-party-open="person/${w.page.as.id}"]`);
 			await w.page.browser.click(`[data-things-party-open="person/${w.page.as.id}"]`);
 			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/p/${w.page.as.id}"`);
+			// The owner's name opens their page too (what it shows a member: person-view.test.ts).
+			await w.page.browser.back();
+			const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
+			await w.shows(`[data-things-party-open="person/${owner}"]`);
+			await w.page.browser.click(`[data-things-party-open="person/${owner}"]`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/p/${owner}"`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
@@ -186,6 +199,9 @@ describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
 		// The owner isn't put into Team: the member's own row, and a guest's (no one else's: they see no other members).
 		await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="${role === "owner" ? leo : me}"]`);
 		assert.equal(await w.gone(`[data-things-party="${leo}"]`), role === "guest");
+		// Every role sees the owners, marked, the guest included.
+		const owner = `person/${(await w.store((store, ctx) => store.machineOwner({}, ctx))).person}`;
+		await w.shows(`[data-things-party="${owner}"] [data-things-party-owner]`);
 		if (role !== "owner") {
 			assert.ok(await w.gone("[data-things-invite-open]"));
 			return;

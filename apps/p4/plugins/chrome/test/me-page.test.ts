@@ -11,7 +11,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { chromePage, ERROR_TEXT, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { chromePage, ERROR_TEXT, ownerPage, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
 /** The listed sign-ins: each item's name, whether it is this browser's, its details, and whether it fits the window. */
 const ITEMS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => {
@@ -128,6 +128,23 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna Maria"`);
 			// The sign-ins stay below them.
 			await page.browser.wait(`document.querySelector("[data-sign-in-out]") !== null`);
+		});
+	});
+
+	it("marks an owner in the heading, once; a member not at all", async () => {
+		await ownerPage([], { viewport: DESKTOP }, async (page) => {
+			await page.open("/me");
+			await page.browser.wait(`document.querySelector("[data-me] h1 [data-me-owner]")?.textContent === "Owner"`);
+			// Their details show their groups, no second Owner.
+			await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
+			const owners = `[...document.querySelectorAll("[data-me] *")]
+				.filter((e) => e.children.length === 0 && e.textContent === "Owner").length`;
+			assert.equal(await page.browser.evaluate(owners), 1);
+		});
+		await chromePage("anna", async (page) => {
+			await page.open("/me");
+			await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-me-owner]")`), null);
 		});
 	});
 

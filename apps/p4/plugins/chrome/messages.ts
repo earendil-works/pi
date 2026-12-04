@@ -41,6 +41,7 @@ export const messages = defineMessages("chrome", {
 		stopped: "This view stopped with an error.",
 		details: "Details",
 		meHint: "Only you see this page.",
+		owner: "Owner",
 		signIns: "Your sign-ins",
 		signInsHint: "Every browser and device signed in as you. End one you no longer use.",
 		thisBrowser: "This browser",

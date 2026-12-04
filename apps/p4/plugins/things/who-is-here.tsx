@@ -1,11 +1,11 @@
 // `WhoIsHere` (target §18): the persons, groups and agent parties put in here or coming down (`usePeople`, names
-// under the hidden-names rule; a guest gets their own row only), for a Manage people holder each from above
-// with its switch (`hideParty`, the hidden ones folded), Take out for one put in here (never a session's own agent in
-// its session), the workspace's default "Show people from above", Make group, Add (someone already on this Pi, through
-// the picker) and Invite. A person's or group's name opens their page (through the view host: a tab in a host). Whole,
+// under the hidden-names rule; a guest gets their own row and the owners'; each owner marked Owner, from Pi, with no
+// control), for a Manage people holder each from above with its switch (`hideParty`, the hidden ones folded), Take out
+// for one put in here (never a session's own agent in its session, never an owner), the workspace's default "Show
+// people from above", Make group, Add (someone already on this Pi, through the picker) and Invite. A person's or group's name opens their page (through the view host: a tab in a host). Whole,
 // sorted on the page (named parties by name, then the unnamed agents), no counts.
 
-import { Button, Field, Input, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
+import { Button, Chip, Field, Input, SelectionControlAndLabel, Stack, Switch } from "@earendil-works/elanor-react";
 import { type Context, type Party, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
 import {
 	compareNames,
@@ -62,8 +62,14 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 						</Button>
 					)}
 				</span>
+				{party.owner ? (
+					<Chip.Root data-things-party-owner={party.id} density="compact" variant="soft">
+						<Chip.Label>{t("owner")}</Chip.Label>
+					</Chip.Root>
+				) : null}
 				{party.from === null ? null : <FromLabel from={party.from} />}
-				{manage === undefined ? null : party.from === null ? (
+				{/* An owner is present by the owner route: nothing here takes them out or hides them. */}
+				{manage === undefined || party.owner ? null : party.from === null ? (
 					// A session's own agent stays in its session.
 					party.party.kind === "agent" && party.party.session === workspace ? null : (
 						<Button

@@ -4,8 +4,8 @@
 // nothing) and lists, each whole and live and sorted by name on the page, no counts anywhere: the workspaces right
 // below, the Archived fold (`useArchived`, paged, read only while open; Restore and Delete only), the things here (for
 // a Hide, Link or Manage ticks holder the management listing, bare rows marked) with those from above folded under From
-// above, and the People fold (target §14's order: named parties, then unnamed agents, hidden ones last; hidden marked;
-// in Pi's, an owner reading it first, marked Owner: owners are no parties).
+// above, and the People fold (target §14's order: named parties, then unnamed agents, hidden ones last; hidden and
+// owners marked).
 // Inert nodes are named, open toward presence, and offer no actions and no tab. Fixed things carry a lock. The nodes
 // the address opens (its path, the focused tab's path) are opened, the focused tab's row highlighted, and the fold
 // holding it opened. A node reads the focus through `useAdminMark`, so a tab switch renders again only the rows whose
@@ -47,7 +47,6 @@ import {
 	useComponent,
 	useHeld,
 	useManagedThings,
-	useMe,
 	useMessages,
 	useMoveDrop,
 	usePageState,
@@ -159,7 +158,6 @@ export function TreeLevel({
 				id={info.id}
 				ws={ref}
 				present={present}
-				pi={info.parent === null}
 				child={(row, mark) => <LevelChild key={row.id} row={row} parent={ref} mark={mark} onLevel={onLevel} />}
 			/>
 		</nav>
@@ -304,7 +302,6 @@ function Node({
 						id={id}
 						ws={ref}
 						present={present}
-						pi={root}
 						child={(row, mark) => <ChildNode key={row.id} row={row} path={path} parent={ref} mark={mark} />}
 					/>
 				</div>
@@ -448,14 +445,11 @@ function WorkspaceContent({
 	id,
 	ws,
 	present,
-	pi,
 	child,
 }: {
 	readonly id: string;
 	readonly ws: Reference<typeof Workspace>;
 	readonly present: boolean;
-	/** Whether this is Pi's: its People fold lists an owner reading it too. */
-	readonly pi: boolean;
 	readonly child: (row: ChildRow, mark: ReactNode) => ReactNode;
 }) {
 	const children = useWatch(ws.children);
@@ -476,7 +470,7 @@ function WorkspaceContent({
 					</Fold>
 					<ThingsGroup id={id} ws={ws} />
 					<Fold label="people" marker={`people.${id}`} reveal={party}>
-						<PeopleRows id={id} pi={pi} />
+						<PeopleRows id={id} />
 					</Fold>
 				</>
 			) : null}
@@ -735,38 +729,19 @@ function Mark({ data, text }: { readonly data: "bare" | "hidden" | "owner"; read
 
 /**
  * The parties present in `id` in target §14's order: shown ones before hidden ones, named parties before unnamed
- * agents, each part by name (a guest sees only herself); in Pi's (`pi`), an owner reading it first.
+ * agents, each part by name (a guest sees only herself and the owners).
  */
-function PeopleRows({ id, pi }: { readonly id: string; readonly pi: boolean }) {
+function PeopleRows({ id }: { readonly id: string }) {
 	const people = usePeople(id);
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(partyOrder)), [rows]);
 	if (sorted === undefined) return null;
 	return (
 		<Stack align="stretch" data-admin-people={id}>
-			{pi ? <OwnerRow rows={sorted} /> : null}
 			{sorted.map((row) => (
 				<PartyNode key={row.id} workspace={id} row={row} />
 			))}
 		</Stack>
-	);
-}
-
-/**
- * The reader's own row at the top of Pi's People, when they are an owner: owners are no parties (their access is the
- * owner route), so Pi's people list never names them. Their name, marked Owner; nothing to open, take out or tick.
- * None when a party row names them already.
- */
-function OwnerRow({ rows }: { readonly rows: readonly PartyRow[] }) {
-	const { t } = useMessages(messages);
-	const me = useMe();
-	if (me?.kind !== "person" || !me.owner) return null;
-	if (rows.some(({ party }) => party.kind === "person" && party.person === me.id)) return null;
-	return (
-		<div className={styles.row} data-admin-owner-row={me.id}>
-			<Text className={styles.name}>{me.name}</Text>
-			<Mark data="owner" text={t("owner")} />
-		</div>
 	);
 }
 
@@ -779,7 +754,7 @@ function partyOrder(a: PartyRow, b: PartyRow): number {
 
 /**
  * A party row: a person or a group opens their tab, a session's named agent its session's (an unnamed agent, one the
- * reader may not name, opens nothing); its hidden mark and where it comes from.
+ * reader may not name, opens nothing); its owner and hidden marks and where it comes from.
  */
 function PartyNode({ workspace, row }: { readonly workspace: string; readonly row: PartyRow }) {
 	const { t } = useMessages(messages);
@@ -803,6 +778,7 @@ function PartyNode({ workspace, row }: { readonly workspace: string; readonly ro
 					{name}
 				</Button>
 			)}
+			{row.owner ? <Mark data="owner" text={t("owner")} /> : null}
 			{row.hidden ? <Mark data="hidden" text={t("hiddenMark")} /> : null}
 			{row.from === null ? null : <FromLabel from={row.from} />}
 		</div>

@@ -1,10 +1,10 @@
 // The person page (`person-view.tsx`, the view `things.person`) in a browser, hosted as a host's tab shows it (the
 // components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who sees a person
-// in Team's people sees their name and where they come from; the person themself and the owners see their details
-// (`PersonDetails`); a guest, who sees no other members, gets "Not available" naming nothing; on their own page the
-// person gets "You", Rename (the header follows by key) and the way to `/me`; a hidden person shows "Hidden here" to a
-// Manage people holder only; the page holds `Person` only for the person themself or an owner. At both widths, light
-// and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// in Team's people sees their name and where they come from, an owner marked Owner (also on their own page, once); the
+// person themself and the owners see their details (`PersonDetails`); a guest, who sees no other members, gets "Not
+// available" naming nothing; on their own page the person gets "You", Rename (the header follows by key) and the way to
+// `/me`; a hidden person shows "Hidden here" to a Manage people holder only; the page holds `Person` only for the
+// person themself or an owner. At both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -82,6 +82,36 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`location.pathname === "/me"`);
 			assert.deepEqual(w.page.browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens an owner's page for a member, marked Owner, without their details", async () => {
+		const w = await pageWorld();
+		try {
+			const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
+			await w.probe("person", { p: owner });
+			await w.shows(`[data-things-person="${owner}"] [data-things-person-mark="owner"]`);
+			await w.shows(`[data-things-person="${owner}"] [data-things-from="above"]`);
+			assert.ok(await w.gone("[data-things-person-details]"));
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("marks an owner's own page Owner once: in the header, not in their details", async () => {
+		const w = await pageWorld({ role: "owner" });
+		try {
+			const me = w.page.as.id;
+			await w.probe("person", { p: me });
+			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="owner"]`);
+			await w.shows(`[data-things-person-details="${me}"] [data-things-person-groups]`);
+			const owners = `[...document.querySelectorAll("[data-things-person] *")]
+				.filter((e) => e.children.length === 0 && e.textContent === "Owner").length`;
+			assert.equal(await w.page.browser.evaluate(owners), 1);
+			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}

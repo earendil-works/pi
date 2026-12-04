@@ -1,10 +1,10 @@
 // `PersonDetails` (target §10, §18; the token is `/v1/web`'s): a person's details as they and the owners see them, on
 // the person page and on `/me`. For the person themself, their name with Rename (`renamePerson`, given by the tick
-// `rename`); an "Owner" chip for an owner (the flag is theirs and the owners' to see, so it sits here, not in a page's
-// header); their groups, one row per group (its rows joined by id), each with who manages it and how they came in. It
-// holds `Person` only for the person themself or an owner (`useMe`), whom it admits, and draws nothing for anyone else.
+// `rename`); their groups, one row per group (its rows joined by id), each with who manages it and how they came in.
+// The owner flag is everyone's to see, so the pages' headers mark it ("Owner"), not this part. It holds `Person` only
+// for the person themself or an owner (`useMe`), whom it admits, and draws nothing for anyone else.
 
-import { Chip, Heading, Stack, Table } from "@earendil-works/elanor-react";
+import { Heading, Stack, Table } from "@earendil-works/elanor-react";
 import { type Reference, withTicks } from "@earendil-works/p4/v1";
 import { useMe, useMessages, usePerson, useWatch } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
@@ -37,11 +37,6 @@ function Details({ person }: { readonly person: Reference<typeof Person> }) {
 			{rename === undefined ? null : (
 				<RenameField name={info.name} onRename={(name, ctx) => rename.renamePerson({ name }, ctx)} />
 			)}
-			{info.owner ? (
-				<Chip.Root data-things-owner="" density="compact" variant="soft">
-					<Chip.Label>{t("owner")}</Chip.Label>
-				</Chip.Root>
-			) : null}
 			<section className={styles.part} data-things-person-groups="">
 				<Heading level={2} size={5}>
 					{t("groups")}

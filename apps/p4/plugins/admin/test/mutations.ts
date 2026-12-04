@@ -217,12 +217,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: '"[data-view-sheet]") === null && !history.state?.p4sheet',
 	},
 	{
-		rule: "ERNDL-1274: Pi's People lists an owner reading it, marked Owner",
+		rule: "ERNDL-1524: the People fold marks an owner's row",
 		file: `${A}/admin-tree.tsx`,
-		find: 'if (me?.kind !== "person" || !me.owner) return null;',
-		replace: 'if (me?.kind !== "person" || me.owner) return null;',
-		tests: [`${A}/test/owner-row.test.ts`],
-		fails: "[data-admin-owner-row=",
+		find: '{row.owner ? <Mark data="owner" text={t("owner")} /> : null}',
+		replace: "",
+		tests: [`${A}/test/admin-tree.test.ts`],
+		fails: "Badlogic (owner)",
 	},
 	{
 		rule: "ERNDL-1274: Open in app picks the app on a thing's linked path, not where it is seen from",
