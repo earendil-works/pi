@@ -34,7 +34,8 @@ own tiers are in [base.md](base.md).
 | end to end (s) | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
 | the page (s) | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
-Never pass a built-in's folder in `plugins` too: it loads twice.
+Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
+(`packages/chord/src/node/plugins/discover.ts:296-298`).
 
 **People in a test.** `kindServer` makes them (`n.person`); built-in tests on `testServer` or `openPage` use the
 internal `ThingsStore` (`createPerson`, `putParty`, `machineOwner`; `plugins/chrome/test/chrome-page.ts:56`). **Gap:** a third party can sign a page in as any person principal, but

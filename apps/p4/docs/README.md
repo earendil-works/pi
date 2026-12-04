@@ -21,7 +21,7 @@ Tokens are bytes / 3.5.
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.5k | this map; how an item goes from its Linear issue to main; one name per thing |
 | `plugins.md` | 5.9k | a plugin and its kinds, the store, hooks, messages; the shared rules |
-| `testing.md` | 6.3k | test tiers and rules, a kind's tests, UI tests; "Performance and benches" (1.0k of it) only for performance work |
+| `testing.md` | 6.4k | test tiers and rules, a kind's tests, UI tests; "Performance and benches" (1.0k of it) only for performance work |
 | `things.md` | 4.9k | the things layer: writes, makes, the World, admission, the page host |
 | `base.md` | 5.2k | server, workers, runner, command, apply and restart, the API, the test harness |
 | `harness.md` | 4.9k | the agent's worker side: parts, tools, prompt, hooks, code mode, models |

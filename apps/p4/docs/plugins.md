@@ -28,8 +28,8 @@ plugins/<plugin>/
   sessions and coding still reach into `things/` this way: don't copy). A third party's kind is a pinned npm dependency.
 - **Tests** of a built-in plugin may also import `test/until.ts`, `plugins/things/test/*`, `things/contract.server.ts`
   and, for plan tests, Chord's SQLite adapter; a third party's have `/v1/testing` only.
-- **Built-in or under test:** a folder in `apps/p4/plugins/` is built-in, loaded by every Pi and every test server; a
-  plugin elsewhere is loaded with `testServer({ plugins: [dir] })`. Never pass a built-in folder there (it loads twice).
+- **Built-in or under test:** a folder in `apps/p4/plugins/` is built-in, loaded by every Pi and test server; a plugin
+  elsewhere is loaded with `testServer({ plugins: [dir] })`. A built-in folder passed there is refused as a duplicate.
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
   built-in kind's `contract.ts` too) answers "restart needed".
 
