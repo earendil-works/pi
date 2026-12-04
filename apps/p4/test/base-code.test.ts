@@ -41,6 +41,8 @@ async function bases() {
 		context,
 	);
 	made.push(() => plugins.close());
+	// Keep the setup files' sub-millisecond timestamps before the millisecond-resolution load times in `records`.
+	await new Promise((resolve) => setTimeout(resolve, 20));
 	return { dir, plugins };
 }
 
