@@ -4,7 +4,7 @@
 // harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
 // and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
 // of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's, recorded as the
-// input's author from the admitted principal (target §6, "Who sent an input").
+// input's author from the call's caller (target §6, "Who sent an input").
 
 import {
 	type Context,
@@ -15,6 +15,7 @@ import {
 	type InputAuthor,
 	invalid,
 	local,
+	type P4Principal,
 	str,
 	unknown,
 	until,
@@ -57,13 +58,8 @@ export default defineFacet((host) => {
 	});
 	host.serve(
 		TranscriptFeed,
-		({ conversation }, principal, _admitted, self) => {
+		({ conversation }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
-			// Who sends through this object: its admitted person, as their sign-in names them, never what the page says.
-			// The session's own worker and the server are admitted (every tick, `admitByAgent`) but send nothing here:
-			// Send is the people's tick, and their code submits through `SessionHarness` with an author of its own.
-			const author: InputAuthor | undefined =
-				principal.kind === "person" ? { kind: "person", id: principal.id, name: principal.name } : undefined;
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
 			// its caller's context lets it, and for the conversation, which a key of no conversation of the session
@@ -99,8 +95,7 @@ export default defineFacet((host) => {
 				},
 				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
 				submit: async ({ text, requestId }, ctx) => {
-					if (author === undefined)
-						throw forbidden(`transcript: a ${principal.kind} sends through SessionHarness`);
+					const author = authorOf(ctx.principal);
 					await (await open(ctx)).harness.submit(
 						conversation,
 						{ text, requestId: `transcript:${author.id}:${requestId}`, author },
@@ -117,6 +112,19 @@ export default defineFacet((host) => {
 		{ admit: admitByAgent(TranscriptFeed) },
 	);
 });
+
+/**
+ * Who sends a call made by `principal`: the call's own caller (Chord runs a call as its hold's principal), never the
+ * principal the object was made for, which another sign-in of the same person shares (by person id) and whose name may
+ * be older; never what the page says. The session's own worker and the server are admitted (every tick,
+ * `admitByAgent`) but send nothing here: Send is the people's tick, and their code submits through `SessionHarness` with
+ * an author of its own.
+ */
+function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { kind: "person" }> {
+	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.
+	if (principal?.kind !== "person") throw forbidden(`transcript: a ${principal?.kind} sends through SessionHarness`);
+	return { kind: "person", id: principal.id, name: principal.name };
+}
 
 /** A page of `conversation`'s entries, newest last: the ones right before `maxEntryId` unless `ascending`. */
 async function entriesOf(conversation: Conversation, query: EntriesQuery, context: Context) {

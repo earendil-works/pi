@@ -335,6 +335,26 @@ describe("who sends", () => {
 		});
 	});
 
+	// Astra, round 1 (must 1): the feed is one object per person, shared by their sign-ins; a send recorded the name of
+	// the sign-in that made it, not the caller's.
+	it("a send records its own caller's name: another sign-in of the same person, renamed since, sends as itself", async () => {
+		const ann = await s.n.person("Ann");
+		const phone = { ...ann, signIn: "phone", name: "Ann" };
+		const desktop = { ...ann, signIn: "desktop", name: "Anne" };
+		FAUX.setResponses([fauxAssistantMessage("hello")]);
+		await feeding(phone, () =>
+			feeding(desktop, async (feed, ctx) => {
+				await feed.submit({ text: "hello", requestId: "desktop" }, ctx);
+				const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
+				assert.deepEqual(
+					(input?.data as { author?: unknown } | undefined)?.author,
+					{ kind: "person", id: ann.id, name: "Anne" },
+					"the desktop sign-in's name",
+				);
+			}),
+		);
+	});
+
 	it("a request id is its sender's own: two people's sends with one id both go, one person's retry once", async () => {
 		const ann = await s.n.person("Ann");
 		const bob = await s.n.person("Bob");

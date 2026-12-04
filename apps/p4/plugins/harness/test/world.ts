@@ -35,6 +35,7 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { callerKey } from "@earendil-works/p4/v1/server";
 import {
 	fauxProvider,
 	type HarnessPart,
@@ -142,6 +143,9 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const host = createHost<P4Principal>({
 		address: Session({ id }),
 		principal: { kind: "worker", session: id },
+		// Keyed as `src/worker.ts` keys its host (Chord's rule: every host alike): one object per person, shared by
+		// their sign-ins.
+		principalKey: callerKey,
 		store,
 		readyTimeout: 5000,
 		...(options.closeTimeout === undefined ? {} : { closeTimeout: options.closeTimeout }),
