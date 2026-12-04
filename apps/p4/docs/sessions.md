@@ -73,7 +73,8 @@ nothing; it waits until the current choices are applied.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
 - **Worker objects admit with `admitByAgent(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
-  the answer carries; the session's own worker and the server get all. Name your contract's ticks like A's.
+  the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
+  does). Name your contract's ticks like A's.
 
 ```ts
 // transcript/contract.ts
@@ -126,11 +127,15 @@ const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MA
 await feed!.submit({ text, requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
-A request id sent twice is taken once, whoever sends it. The server and the session's own worker may hold worker
-objects too (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but send as a person.
+A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
+hold worker objects (the route and `admitByAgent` admit them; the start pass holds `SessionStart`), but an input has an
+author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** no entry records it yet (the feed's admission carries no identity), so `SenderLine` is not
-placed by the transcript's rows (Planned).
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `harness.input`
+with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
+with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
+(`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
+own "You".
 
 ### Read marks
 
@@ -248,10 +253,6 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §9, §20)
 
-- [ERNDL-1485 Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485):
-  the feed records the admitted person as the input's author (entry `harness.input` with `{ author }`, read with
-  `inputAuthor` and `saidParts`), the model gets a sender block first (the harness's `senders` section), a request id
-  becomes its sender's own, and `submit` refuses the server and the session's own worker.
 - The agent thing gets the session's id ([ERNDL-1484 A session's agent thing has the session's id](https://linear.app/earendil/issue/ERNDL-1484)).
 - Archiving subagents: the `archive` tick, `archiveAgent`, `archivedConversations`
   ([ERNDL-1266 Subagents](https://linear.app/earendil/issue/ERNDL-1266)).
