@@ -15,11 +15,17 @@
 // updater's switch takes it too, `withRuntimeLock`), so two app instances make one copy, and a folder under a key is
 // always a complete copy: the rename is the copy's last step, and a removal renames a copy away before it deletes it.
 // What a crash leaves (a staging folder, half copied or half deleted) the next copy clears. The check of a clone reads
-// no file's bytes (5 s for the payload's 234 MB): the bundle's signature covers them, and the clone shares them. The
+// no file's bytes (6 s for the payload's 380 MiB): the bundle's signature covers them, and the clone shares them. The
 // smoke test checks the hashes. The copy's executables carry no quarantine (`unquarantine`).
 import CryptoKit
 import Darwin
 import Foundation
+
+/// Node's path in a payload.
+private let nodePath = "node/bin/node"
+
+/// The p4 command's path in a payload.
+private let p4Path = "p4/node_modules/@earendil-works/p4/dist/p4.js"
 
 /// A copy of the payload, ready to run.
 public struct RuntimeCopy: Sendable, Equatable {
@@ -31,12 +37,10 @@ public struct RuntimeCopy: Sendable, Equatable {
 	public let build: RuntimeBuild
 
 	/// The copy's Node.
-	public var node: URL { directory.appending(path: "node/bin/node", directoryHint: .notDirectory) }
+	public var node: URL { directory.appending(path: nodePath, directoryHint: .notDirectory) }
 
 	/// The copy's p4 command, which the copy's Node runs.
-	public var p4: URL {
-		directory.appending(path: "p4/node_modules/@earendil-works/p4/dist/p4.js", directoryHint: .notDirectory)
-	}
+	public var p4: URL { directory.appending(path: p4Path, directoryHint: .notDirectory) }
 }
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.
@@ -73,11 +77,13 @@ public enum RuntimeCopyError: Error, Equatable {
 	case changed
 	/// The quarantine could not be taken off the copy's file.
 	case quarantined(String)
+	/// The copy's Node is not executable: the copy could not run.
+	case notExecutable(String)
 }
 
 /// The copy of `payload` in `root`, made now unless it is there: `payload` is a folder with a `MANIFEST`, `root` the
-/// folder that keeps the copies (made when missing, and kept out of Time Machine). It blocks: about 2 s for p4's
-/// payload, and longer while another process copies; never call it on the main actor.
+/// folder that keeps the copies (made when missing, and kept out of Time Machine). It blocks: about 1 s for p4's
+/// payload on an M2, and longer while another process copies; never call it on the main actor.
 public func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy {
 	let manifestURL = payload.appending(path: "MANIFEST", directoryHint: .notDirectory)
 	guard let manifest = try? Data(contentsOf: manifestURL) else { throw RuntimeCopyError.noManifest(manifestURL) }
@@ -104,6 +110,8 @@ func copyRuntime(manifest: Data, from payload: URL, into root: URL) throws -> Ru
 				throw RuntimeCopyError.changed
 			}
 			let executables = try check(staging, against: entries)
+			// Its bytes are right, but a Node that lost its mode would be reused under the key and never start.
+			guard executables.contains(nodePath) else { throw RuntimeCopyError.notExecutable(nodePath) }
 			if !cloned { try checkHashes(staging, against: entries) }
 			try unquarantine(executables, in: staging)
 			_ = try runtimeBuild(in: staging)
@@ -155,7 +163,7 @@ private func checkKey(_ key: String) throws {
 	guard key.count == 64, key.allSatisfy(\.isLowercaseHexDigit) else { throw RuntimeCopyError.notAKey(key) }
 }
 
-/// `root`, made when missing and kept out of Time Machine: about 230 MB a copy, which the bundle can always make again.
+/// `root`, made when missing and kept out of Time Machine: 380 MiB a copy, which the bundle can always make again.
 private func makeRoot(_ root: URL) throws {
 	try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
 	var values = URLResourceValues()
@@ -209,8 +217,7 @@ private func manifestEntries(_ manifest: Data) throws -> [String: ManifestEntry]
 			entries.updateValue(ManifestEntry(size: size, sha256: fields[0]), forKey: path) == nil
 		else { throw RuntimeCopyError.badManifest(line: index + 1) }
 	}
-	for path in ["build.json", "node/bin/node", "p4/node_modules/@earendil-works/p4/dist/p4.js"]
-	where entries[path] == nil {
+	for path in ["build.json", nodePath, p4Path] where entries[path] == nil {
 		throw RuntimeCopyError.incompleteManifest(path)
 	}
 	return entries
@@ -268,7 +275,7 @@ private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) 
 		defer { try? file.close() }
 		var hasher = SHA256()
 		// Each piece in a pool of its own: without it, the pieces Foundation reads stay until the walk ends (a peak
-		// footprint of 330 MiB for p4's payload, 4.5 MiB with it; measured).
+		// footprint of 330 MiB for the payload, 4.5 MiB with it; measured).
 		while try autoreleasepool(invoking: {
 			guard let piece = try file.read(upToCount: 1 << 20), !piece.isEmpty else { return false }
 			hasher.update(data: piece)

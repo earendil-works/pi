@@ -4,7 +4,7 @@
 // as is a manifest without the build, Node or p4, and a payload without a manifest or a readable build; a copy already
 // there is used as it is; a new payload's copy leaves the other copies and the updater's files alone; a removed copy
 // is gone at once and its key copied anew, also with a read-only folder in it, and a key that is no key is refused; a
-// payload replaced while it is copied lands nothing; a copy across volumes is checked by every hash; what a crash left
+// payload replaced while it is copied lands nothing, nor does one whose Node is not executable; a copy across volumes is checked by every hash; what a crash left
 // is cleared, also when the copy asked for is there, a staging folder made read-only never stops a copy, and clearing
 // one changes no mode outside it; copies at once make one folder, a copy waits for the lock the updater holds, and
 // the updater removes a copy and writes `Current` under one lock; the copy's executables carry no quarantine; the root
@@ -25,6 +25,9 @@ import Testing
 		init(_ files: [String: String] = Fixture.files) throws {
 			folder = FileManager.default.temporaryDirectory.appending(path: "runtime-\(UUID().uuidString)")
 			for (path, content) in files { try write(content, at: path) }
+			if files["node/bin/node"] != nil {
+				#expect(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
+			}
 			try writeManifest(files)
 		}
 
@@ -123,6 +126,14 @@ import Testing
 		try FileManager.default.removeItem(atPath: file)
 		try FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: "/etc/x")
 		#expect(throws: RuntimeCopyError.unlisted(path)) { try fixture.copy() }
+		#expect(try fixture.copies() == [])
+	}
+
+	@Test func aNodeThatIsNotExecutableLeavesNothingUnderTheKey() throws {
+		let fixture = try Fixture()
+		defer { fixture.done() }
+		#expect(chmod(fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o644) == 0)
+		#expect(throws: RuntimeCopyError.notExecutable("node/bin/node")) { try fixture.copy() }
 		#expect(try fixture.copies() == [])
 	}
 
@@ -436,7 +447,6 @@ import Testing
 		defer { fixture.done() }
 		let quarantine = "0081;00000000;Safari;"
 		let node = fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false)
-		#expect(chmod(node, 0o755) == 0)
 		#expect(setxattr(node, "com.apple.quarantine", quarantine, quarantine.utf8.count, 0, 0) == 0)
 		let copy = try fixture.copy()
 		#expect(getxattr(copy.node.path(percentEncoded: false), "com.apple.quarantine", nil, 0, 0, 0) == -1)

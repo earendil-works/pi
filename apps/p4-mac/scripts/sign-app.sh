@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
-# signs the app, which seals it:
+# signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's sign job trusts its
+# checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: no link and nothing but files
+# and folders in the bundle, so no write lands outside it; the app's bundle id is Config/App.xcconfig's; Node is the
+# pinned official binary (scripts/node.env), since it is the file that gets the JIT entitlements. Then:
 #
 #   1. the payload's code, by name, and nothing else (scripts/payload-code.txt): Node with node.entitlements (V8's JIT
 #      under the hardened runtime) and esbuild, each with its identifier. Any other Mach-O file in the payload, found
@@ -18,17 +21,26 @@
 #
 # Nothing in the bundle runs here: CI's sign job runs it on the build job's artifact (ERNDL-1089).
 set -euo pipefail
-app="$(cd "${1:?usage: sign-app.sh <Pi.app> [identity]}" && pwd)"
+app="$(cd "${1:?usage: sign-app.sh <Pi.app> [identity]}" && pwd -P)"
 identity="${2:--}"
 cd "$(dirname "$0")/.."
+source scripts/node.env
 runtime="$app/Contents/Resources/runtime"
-[ -d "$runtime" ] || { echo "sign-app: $runtime is missing (scripts/build-app.sh puts it there)" >&2; exit 1; }
+fail() { echo "sign-app: $*" >&2; exit 1; }
+
+odd="$(find "$app" \( -type l -o \( ! -type f ! -type d \) \) -print -quit)"
+[ -z "$odd" ] || fail "the bundle holds a link or a special file: $odd"
+[ -d "$runtime" ] || fail "$runtime is missing (scripts/build-app.sh puts it there)"
+bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
+found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
+[ "$found_id" = "$bundle_id" ] || fail "the app's bundle id is $found_id, not $bundle_id"
+echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
+	fail "node/bin/node is not the pinned Node $NODE_VERSION"
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-
 sign=(codesign --force --sign "$identity")
 if [ "$identity" != "-" ]; then sign+=(--options runtime --timestamp); fi
-bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")"
 
 ./scripts/payload-code.sh "$runtime" >"$work/code"
 while IFS=$'\t' read -r path suffix; do

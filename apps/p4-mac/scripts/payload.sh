@@ -7,20 +7,22 @@
 #   p4/                           p4's release as an npm user gets it: `npm run release:p4:local`'s isolated install
 #                                 (node_modules/@earendil-works/p4/dist/p4.js, its dependencies, esbuild's binary)
 #
-# The release is built and installed by that Node, so nothing of the builder's Node ends up in it. The checkout is left
-# as it was. sign-app.sh writes the manifest after signing.
+# The release is built and installed by that Node, so nothing of the builder's Node ends up in it. The checkout's
+# tracked files are left as they were (the release build replaces the ignored `dist/` folders of p4 and the workspace
+# packages it builds). Only the install's `node_modules` ships: its `package.json` and lock name this run's temporary
+# tarballs, which would change the manifest's key with every build. sign-app.sh writes the manifest after signing.
+# Needs the checkout installed (`npm ci --ignore-scripts`, then `npm run hydrate:model-data` at the root).
 #
 #   ./scripts/payload.sh                 → build/runtime
 #
 # Environment (optional):
-#   P4_MAC_RELEASE_DIR   where release:p4:local builds, kept afterwards (outside the repository; one build at a time;
-#                        default: a folder of this run's own in $TMPDIR, removed at the end)
+#   P4_MAC_RELEASE_DIR   where release:p4:local builds, kept afterwards (an absolute path outside the repository; one
+#                        build at a time; default: a folder of this run's own in $TMPDIR, removed at the end)
 set -euo pipefail
+case "${P4_MAC_RELEASE_DIR:-/}" in /*) ;; *) echo "payload: P4_MAC_RELEASE_DIR must be an absolute path" >&2; exit 1 ;; esac
 cd "$(dirname "$0")/.."
 root="$(cd ../.. && pwd)"
-
-NODE_VERSION=v26.13.1
-NODE_SHA256=af6202f5370a3a5209e85dc543758dfd9f44c8726626a236730cd603a67a8559
+source scripts/node.env
 
 runtime="$PWD/build/runtime"
 cache="$PWD/build/cache"
@@ -38,20 +40,22 @@ mkdir -p "$runtime/node/bin"
 
 # Node: the official build, checked against its pinned hash.
 archive="$cache/node-$NODE_VERSION-darwin-arm64.tar.xz"
-if [ ! -f "$archive" ] || ! echo "$NODE_SHA256  $archive" | shasum -a 256 -c - >/dev/null 2>&1; then
-	curl -fsSL -o "$archive" "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-darwin-arm64.tar.xz"
-	echo "$NODE_SHA256  $archive" | shasum -a 256 -c - >/dev/null
+if [ ! -f "$archive" ] || ! echo "$NODE_ARCHIVE_SHA256  $archive" | shasum -a 256 -c - >/dev/null 2>&1; then
+	curl -fsSL --max-time 600 -o "$archive" "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-darwin-arm64.tar.xz"
+	echo "$NODE_ARCHIVE_SHA256  $archive" | shasum -a 256 -c - >/dev/null
 fi
 unpacked="$cache/node-$NODE_VERSION-darwin-arm64"
 rm -rf "$unpacked"
 tar -xf "$archive" -C "$cache"
+echo "$NODE_BINARY_SHA256  $unpacked/bin/node" | shasum -a 256 -c - >/dev/null
 cp "$unpacked/bin/node" "$runtime/node/bin/node"
 cp "$unpacked/LICENSE" "$runtime/node/LICENSE"
 
 # p4's release, built, packed and installed by the pinned Node and its npm. Its release test runs later, against the
 # bundle (smoke-app.sh).
 (cd "$root" && PATH="$unpacked/bin:$PATH" npm run release:p4:local -- --out "$release" --force --skip-test)
-ditto "$release/install" "$runtime/p4"
+mkdir "$runtime/p4"
+ditto "$release/install/node_modules" "$runtime/p4/node_modules"
 # npm's links to the packages' commands: nothing runs them, and a link would point outside what the manifest lists.
 find "$runtime/p4/node_modules" -name .bin -type d -prune -exec rm -rf {} +
 
@@ -61,6 +65,13 @@ if [ -n "$(git -C "$root" status --porcelain)" ]; then commit="$commit-dirty"; f
 committed="$(TZ=UTC git -C "$root" log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
 printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" "$NODE_VERSION" \
 	>"$runtime/build.json"
+
+# npm's hidden lock names the tarballs too.
+rm -f "$runtime/p4/node_modules/.package-lock.json"
+if grep -rqF -e "$release" -e "$(cd "$release" && pwd -P)" "$runtime/p4"; then
+	echo "payload: the install names this build's release folder ($release)" >&2
+	exit 1
+fi
 
 links="$(find "$runtime" -type l)"
 if [ -n "$links" ]; then
