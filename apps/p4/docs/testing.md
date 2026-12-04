@@ -253,45 +253,9 @@ await browser.click("[data-tab-close]");
 
 ## Performance and benches
 
-### The worker's budget: 55 MiB
-
-No session worker's settled USS (the memory only that process holds: what one more worker costs) may exceed
-**55 MiB** in a release run. The memory test is `bench/harness.ts`'s worker part: ten workers with the harness and a
-real provider against a local HTTPS stub, settled when idle, after an answer, after a burst of 20 tool-calling turns
-and after images (an image's peak inside its tool call carries no budget; `bench/harness.ts:18-23`). From source a
-worker reads about twice as much, so only the daily run's release bench checks it (`WORKER_BUDGET_MIB`,
-`bench/support/memory.ts:15`).
-
-- **A package that adds to the worker states its cost in its plan.** Code mode's cost: `bench/codemode.ts`'s rows.
-
-### Rules
-
-- No work on a hot path that nobody asked for: no walks, copies, compilations or allocations per call.
-- Keep worker facets small; heavy, rarely used code goes on the server. A heavy worker library needs its cost in the
-  plan and Mario's yes. Two plugins inlining one library load it twice: share it through a contract.
-- Open natives (connections, sandboxes) on first use, one per worker.
-- No new dependency, flag or process without its expected cost in the plan.
-- No `--enable-source-maps` in workers (the whole map parsed at the first stack trace).
-
-**Readings:** settled USS (`settled`, `bench/support/memory.ts`); heap with no-op telemetry (the in-memory recorder
-keeps every span: a false leak).
-
-**A kind's design targets**, reported in its issue: heap per held thing at most 2 KiB over Chord's own (200 holders,
-after GC, against the things plugin's bare test kind); the worker facet idle under 0.1 MiB; a change reaching the last
-of 100 holders under 10 ms; a first page one index read.
-
-### Benches
-
-A bench is `apps/p4/bench/<name>.ts`, with a quick test in `bench/test/` pinning its metrics. Model it on
-`bench/skeleton.ts`; record through `bench/support/result.ts`.
-
-- **While building, reviewing and gating, benches only compile.** `npm run check` type-checks `bench/**`; a change
-  that breaks a bench fixes it to compile. No bench, `npm run test:bench` or `bench:compare` runs then.
-- **The daily run** (`/home/badlogic/rework-notes/daily-bench.sh`, 02:00 UTC on origin/main): the suite serially with
-  browser tests, `test:bench`, every bench through `heavy.sh bench`, the release bench, into
-  `/home/badlogic/rework-notes/bench-daily/<date>/`. A regression is chased from there, in an item of its own.
-- **Chasing it:** `bench:compare`, an A/B of a ref against your checkout (exit 0 clean, 1 regressed, 2 undecided):
-  `--prepare` under `heavy.sh test`, then the compare under `heavy.sh bench`, the only numbers that count.
+Performance work reads [performance.md](performance.md): benches, `bench:compare`, profiles, counters and the 55 MiB
+worker budget. While building, reviewing and gating, benches only compile: `npm run check` type-checks `bench/**`, a
+change that breaks a bench fixes it to compile, and no bench, `npm run test:bench` or `bench:compare` runs then.
 
 ## Where to read next
 

@@ -1,7 +1,7 @@
 // The apply bench (`bench/apply.ts`) in the result format: run quick, it records the first apply after a start (the
 // first launch's apart), the applies after a base edit and with nothing changed, under the names `bench:compare`
 // matches across runs. The soak's readings are metrics too; the soak itself takes minutes and is run by hand
-// (`testing.md`, "Performance").
+// (`performance.md`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

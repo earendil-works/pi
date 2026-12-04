@@ -1,4 +1,4 @@
-// Sessions in lists (ERNDL-1276; target §20, testing.md, "Performance"): on the sessions server's test host
+// Sessions in lists (ERNDL-1276; target §20, performance.md): on the sessions server's test host
 // with a sidebar plugin's Selections (`plugins/sessions/test/lists-plugin.ts`), a team of 50 persons in Team, a project
 // of 500 sessions (100 in a quick run), each answered once, and 9 more projects of 20 sessions never answered; the
 // measuring person has read the project's first session up to its answer. Measured:

@@ -1,4 +1,4 @@
-// The benches' memory readings (`testing.md`, "Benches"), every one in bytes: a process's USS from `/proc`,
+// The benches' memory readings (`performance.md`), every one in bytes: a process's USS from `/proc`,
 // read once it settled by p3's memory test's rule (sampled every 250 ms, 12 s idle at least, so a worker's memory
 // reducer has run; a server's after a full garbage collection, through the bench's `gc` plugin), where it sits by
 // mapping, and the bytes the JavaScript heap allocates per call of a function. And the session worker's budget and the
@@ -11,7 +11,7 @@ import { GCProfiler, getHeapStatistics } from "node:v8";
 import { askServer } from "../../src/local-socket.ts";
 import type { Threshold } from "./result.ts";
 
-/** `testing.md`'s budget: no session worker's USS above 55 MiB, in any phase. */
+/** `performance.md`'s budget: no session worker's settled USS above 55 MiB in a release run. */
 export const WORKER_BUDGET_MIB = 55;
 
 /**
