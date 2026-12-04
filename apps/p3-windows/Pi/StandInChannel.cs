@@ -44,6 +44,9 @@ sealed class StandInChannel : IPiChannel
 	/// <summary>The stand-in's page.</summary>
 	const string Page = "stand-in.html";
 
+	/// <summary>The stand-in's script, which its page loads relative to where it is.</summary>
+	const string Script = "stand-in.js";
+
 	/// <summary>
 	/// The stand-in's answer to <paramref name="request"/>: its script for a last segment <c>stand-in.js</c> (also
 	/// relative to a route), its page for anything else. One of the two packaged files, chosen by a constant: nothing of
@@ -57,9 +60,6 @@ sealed class StandInChannel : IPiChannel
 			File.OpenRead(Path.Combine(Folder, script ? Script : Page)).AsRandomAccessStream(), 200, "OK",
 			$"Content-Type: {(script ? "text/javascript" : "text/html")}; charset=utf-8");
 	}
-
-	/// <summary>The stand-in's script, which its page loads relative to where it is.</summary>
-	const string Script = "stand-in.js";
 
 	/// <inheritdoc/>
 	public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>

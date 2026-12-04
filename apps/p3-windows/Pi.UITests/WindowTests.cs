@@ -294,11 +294,24 @@ public sealed class WindowTests
 		PiApp.Until(() => "the reloaded page asked", () => Page.Asked > before);
 		App.WaitForPage();
 		Assert.AreEqual("\"/stand-in/next\"", Page.DevTools.Evaluate("location.pathname"));
-		// Any name but the script's gets the page, also a drive-relative one: the stand-in chooses between its two files
-		// by a constant, and nothing of a request reaches a path (Astra, the fix review of round 11).
-		Assert.AreEqual("true", Page.DevTools.Evaluate(
-			"fetch('/C:win.ini').then((answer) => answer.text())" +
-			".then((text) => text.includes('<title>Pi stand-in</title>'))"));
+		// Any name but the script's gets the page: the stand-in chooses between its two files by a constant, and nothing
+		// of a request reaches a path (Astra, the fix review of round 11 and its re-review). A file beside them, and a
+		// drive-relative name, get the page, not a file.
+		string extra = Path.Combine(Path.GetDirectoryName(PiApp.Executable)!, "StandIn", "extra.txt");
+		File.WriteAllText(extra, "not the page");
+		try
+		{
+			foreach (string name in new[] { "extra.txt", "C:win.ini" })
+			{
+				Assert.AreEqual("true", Page.DevTools.Evaluate(
+					$"fetch('/{name}').then((answer) => answer.text())" +
+					".then((text) => text.includes('<title>Pi stand-in</title>'))"), name);
+			}
+		}
+		finally
+		{
+			File.Delete(extra);
+		}
 	}
 
 	[TestMethod]

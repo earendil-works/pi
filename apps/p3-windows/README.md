@@ -61,6 +61,24 @@ check` does not cover C#.
 
 ## Tests
 
+How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follows the same rules):
+
+- A behaviour is tested in the lowest layer that can show it: the page's side in p4's browser tests, the app's logic in
+  `Pi.Core.Tests` without a screen, the rest in the UI tests.
+- No test modes: tests use only what a person or the platform has (WebView2's own environment variables, Windows
+  settings, put back afterwards).
+- Tests read what the page shows through its DevTools (opened by WebView2's own variable, never by the app) and the
+  window, its cover and its buttons through UI Automation; input is real (`SendInput`), and where the window drags comes
+  from Windows' own hit test (`WM_NCHITTEST`).
+- A stand-in Pi acts as a Pi from outside: it answers the channel and serves the host bridge's shared stand-in page
+  (`Pi/StandInChannel.cs`). The channel to a remote Pi takes its place (ERNDL-1088, ERNDL-1227).
+- The flash test reads the window from the screen from the moment it appears, light and dark, every 25 to 40 ms; it
+  catches more under QEMU than with a GPU.
+- Numbers count only with a GPU: Parallels or a PC.
+- Every rule is mutation-checked: undo it, and a test must fail (`apps/p4/docs/testing.md`, rule 9). Since round 7 of
+  the migration's review each new or changed rule was, by hand; a systematic run over the two state machines is open
+  (ERNDL-1085).
+
 - **`Pi.Core.Tests`** (MSTest): the host bridge's shared conformance cases (`ConformanceTests.cs`: every page message
   read as `conformance.json` expects, and every trace for any host and for the apps run through the model of the page,
   its state machine and the bridge's numbers and scripts), the safe areas and their JSON, the host bridge's messages and
