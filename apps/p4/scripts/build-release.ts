@@ -1,4 +1,5 @@
-// Builds what p4 ships besides its sources (as p3's `apps/p3/docs/slices/26-release.md` designed it), into `dist/`: the
+// Builds what p4 ships besides its sources (as p3's release slice designed it,
+// `075bf7226:apps/p3/docs/slices/26-release.md`), into `dist/`: the
 // base code bundled, one bundle per process (`main.js`, the command and the server; `worker.js`, a session worker, its
 // image processor on its own thread; `codemode-worker.js`, a code-mode script's worker thread; `supervisor.js`; the
 // base, Chord and `ws` inlined where used, so no process loads TypeScript, and a worker or the supervisor none of the

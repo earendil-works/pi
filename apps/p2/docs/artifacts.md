@@ -3,7 +3,8 @@
 Artifacts are pages and documents the agent writes for the person: an html page (a chart, a tool, a game, an editor
 such as Max's glyph editor) or a Markdown document. They belong to the session, keep every version, show in the
 transcript where the agent shows them, open as views beside the chat (docs/views.md), and are listed in the artifacts
-side panel. Plugin: `plugins/artifacts`. Decision: "Artifacts and views" in `apps/p3/docs/decisions.md`.
+side panel. Plugin: `plugins/artifacts`. Decision: "Artifacts and views" in `apps/p3/docs/decisions.md` (in git at
+`075bf7226`).
 
 ## What it does
 
