@@ -1,9 +1,9 @@
 # p4
 
 One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
-Chord and Durable. p4 is the target API (`docs/target-api.md`) built clean after p3; this is its base (the server, the
-session workers, the command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and
-apps come with their own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
+Chord and Durable, to the target API (`docs/target-api.md`). This is its base (the server, the session workers, the
+command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps come with their
+own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
 Safari 26.2, Firefox 147 or newer), and says so in one without it.
 
 ## The command
@@ -21,7 +21,7 @@ p4 list            the Pis on this machine and their state
 ```
 
 A Pi is its data directory: `~/.pi/p4/<name>` for `--pi <name>`. Without an option it is the default Pi, named
-`default` (`~/.pi/p4/default`), on port 8799 (p3's default Pi used 8789, so the two never collide). `--dir <path>` is a
+`default` (`~/.pi/p4/default`), on port 8799. `--dir <path>` is a
 Pi in any directory whose path is short enough for its sockets (a socket path holds at most 108 bytes on Linux and
 Android, 103 on macOS; the longest is `<data directory>/supervisor.sock`, so a data directory's path has at most 92
 bytes, 87 on macOS), and whose parent is the owner's or root's and not writable by every user without the sticky bit;
