@@ -13,7 +13,7 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   - **Design**: the problem with an example, what runs where (server, worker, page), one case traced, the files, the
     contracts, the tests, the numbers, the docs it changes.
   - **Decisions**: each with the problem, the options, the choice and why.
-  - **Sign-off**: the commits, the explainer, a review summary, what to check by hand.
+  - **Sign-off**: what changed in a few lines, the commits, a review summary, what to check by hand.
 - To save it, fetch the issue fresh and edit only your part: a description saved from an older copy erases others'
   edits.
 
@@ -76,8 +76,7 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   Never Linear's closing words (`fixes`, `closes`, `resolves`) next to a key: an issue is Done only after the people's
   review. A conflict in a file you did not change: stop and ask.
 - Push with `git push origin HEAD:main`.
-- After landing: an explainer (one plain page of short prose with code linked to GitHub lines) or, for UI, a video of
-  at most 5 minutes; Mario's and Armin's code review; device checks (Safari on iOS, Chrome and Firefox on Android).
+- After landing: Mario's and Armin's code review; device checks (Safari on iOS, Chrome and Firefox on Android).
   Their findings are fixed in a polish pass. Done when a review comes back clean.
 
 ## Writing to Mario and Linear
