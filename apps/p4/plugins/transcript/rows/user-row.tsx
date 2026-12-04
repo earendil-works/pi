@@ -2,8 +2,8 @@
 // `Message`, the reader's own at the end side named "You" with room for the status before its time, anyone else's at
 // the start side under its sender line (the `SenderLine` token: a person's name, a robot and an agent's name); its
 // pictures above its text (which folds under Show more when long, keeping its line breaks), its quotes as
-// `Message.Quote` references to what it answers. Who sent it is the input entry's author (`senders.ts`), never its
-// text.
+// `Message.Quote` references to what it answers, the reference tags a pill sent as pills again. Who sent it is the
+// input entry's author (`senders.ts`), never its text.
 
 import { Message } from "@earendil-works/elanor-react";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
@@ -13,6 +13,8 @@ import { SenderLine } from "../contract.web.ts";
 import { useMessageLabels } from "../message-labels.ts";
 import { useMessageTime } from "../message-time.ts";
 import { messageParts, plainText } from "../quote-text.ts";
+import { ReferencePill } from "../reference-pill.tsx";
+import { referenceLabel, referenceParts } from "../references.ts";
 import { type Sender, SendersContext, senderOf } from "../senders.ts";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
@@ -86,18 +88,33 @@ export function UserMessage(props: {
  */
 function SaidText({ text }: { readonly text: string }) {
 	const parts = useMemo(() => messageParts(text), [text]);
-	if (!parts.some((part) => part.kind === "quote")) return <p className={styles.said}>{text}</p>;
+	if (!parts.some((part) => part.kind === "quote")) return <SaidWords text={text} />;
 	return parts.map((part, index) =>
 		part.kind === "text" ? (
 			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
-			<p className={styles.said} key={index}>
-				{part.text}
-			</p>
+			<SaidWords key={index} text={part.text} />
 		) : (
 			// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
 			<Message.Quote data-transcript-quoted="" key={index}>
 				{plainText(part.text)}
 			</Message.Quote>
 		),
+	);
+}
+
+/** A paragraph of a message's own words, each reference tag in it as its pill. */
+function SaidWords({ text }: { readonly text: string }) {
+	const parts = useMemo(() => referenceParts(text), [text]);
+	return (
+		<p className={styles.said}>
+			{parts.map((part, index) =>
+				part.kind === "text" ? (
+					part.text
+				) : (
+					// biome-ignore lint/suspicious/noArrayIndexKey: a message's parts do not change.
+					<ReferencePill key={index} kind={part.reference.kind} label={referenceLabel(part.reference)} />
+				),
+			)}
+		</p>
 	);
 }

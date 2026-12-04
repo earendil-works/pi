@@ -3,7 +3,8 @@
 // so an app swaps each alone; and the transcript's two extension points: entry renderers (`entryRenderer`, another
 // plugin's entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked) and tool
 // cards (`toolCard`, a tool's card, with the call's types the card reads). One entry per entry kind and per tool name:
-// the first by plugin name wins, a second is reported. Tokens, types and registrations only: the base bundle carries
+// the first by plugin name wins, a second is reported. Experiment (roam-tabs): what `@` suggests besides people
+// (`MentionSources`), each pick sent as a reference tag (`references.ts`) that a sent message shows as a pill again. Tokens, types and registrations only: the base bundle carries
 // this file; the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
 
 import type { ImageReference } from "@earendil-works/p4/v1";
@@ -21,6 +22,7 @@ import {
 import { defineComponent, type EntryRecord } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode, Ref } from "react";
 import { collect } from "../things/collect.ts";
+import type { ReferenceKind } from "./references.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -273,3 +275,49 @@ export const ToolCards = defineRegistry<readonly ToolCardEntry[], ReadonlyMap<st
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
 	collect(self, ToolCards, [{ tool, card }]);
 }
+
+export {
+	parseReference,
+	type Reference,
+	type ReferenceKind,
+	type ReferencePart,
+	referenceLabel,
+	referenceParts,
+	referenceTag,
+} from "./references.ts";
+
+/**
+ * One thing `@` suggests besides people: its pill's words (`label`, with `hint` beside it in the list) and the tag the
+ * message carries in its place, what the agent reads (`referenceTag`).
+ */
+export type MentionItem = {
+	readonly key: string;
+	readonly kind: ReferenceKind;
+	readonly label: string;
+	readonly hint?: string | undefined;
+	readonly tag: string;
+};
+
+/**
+ * What a mention source is rendered with while `@` is typed: the workspace the composer is in (a session's id, or the
+ * workspace a new session starts in), what was typed after `@`, and where it reports its items for it (each source
+ * filters by `query` itself; a new report replaces the last).
+ */
+export type MentionSourceProps = {
+	readonly workspace: string;
+	readonly query: string;
+	readonly onItems: (items: readonly MentionItem[]) => void;
+};
+
+/** A group of things `@` suggests, offered by a plugin: its heading in the list and the component that finds them. */
+export type MentionSource = {
+	readonly key: string;
+	readonly title: MessageData;
+	readonly Source: ComponentType<MentionSourceProps>;
+};
+
+/** The groups `@` suggests besides people, from every plugin that contributes some, in plugin order. */
+export const MentionSources = defineRegistry<readonly MentionSource[], readonly MentionSource[]>(
+	"transcript.mention-sources",
+	{ version: 1 },
+);

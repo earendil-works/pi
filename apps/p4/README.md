@@ -88,6 +88,8 @@ first apply; a release records none, its code changes by an upgrade).
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
   `test/` folder.
+- `experiments/`: plugins that are no built-ins, tried on a Pi of their own (`roam-tabs`: sessions as tabs, its
+  `README.md`).
 - `bench/`: the benches (`skeleton.ts`, `runner.ts`, `route.ts`, `apply.ts`, `things.ts`, `lists.ts`, `archive.ts`,
   `environments.ts`, `providers.ts`, `harness.ts`, `codemode.ts`, `sessions.ts`, `session-lists.ts`, `transcript.ts`,
   `backup.ts`, `admin.ts`), their result format and readings (`bench/support/`),

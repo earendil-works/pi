@@ -1,6 +1,7 @@
 // The transcript plugin's web facet: the components behind `/v1/web`'s tokens (`Transcript`, `SessionComposer`,
 // `Composer`, `SenderLine`), code mode's tool card, the registries of its extension points (`EntryRenderers`,
-// `ToolCards`: one entry per entry kind and per tool name, the first by plugin name, a second reported), the session's
+// `ToolCards`: one entry per entry kind and per tool name, the first by plugin name, a second reported; `MentionSources`,
+// every plugin's sources of what `@` suggests besides people, in plugin order), the session's
 // own view (`transcript.session`, on sessions only), and its texts. What its parts share for the page's life lives
 // here, in the facet (a reload of the plugin starts it over): the models of the held conversations, the measured
 // heights of the 8 conversations shown last, the rows' estimator.
@@ -15,6 +16,7 @@ import {
 	Composer,
 	type EntryRendererEntry,
 	EntryRenderers,
+	MentionSources,
 	SenderLine,
 	SessionComposer,
 	type SessionComposerProps,
@@ -41,6 +43,8 @@ export default defineFacet((host, self) => {
 	host.serve(ToolCards, {
 		compose: (table, { report }) => collectedByKey<ToolCardEntry>(table, (entry) => entry.tool, report),
 	});
+	// What `@` suggests besides people: every plugin's sources, in plugin order.
+	host.serve(MentionSources, { compose: (table) => table.flatMap(({ value }) => value) });
 	const models = new ConversationModels(FRAMES);
 	const parts: TranscriptParts = { models, heights: new KeptHeights(), estimator: new RowEstimator() };
 	self.contribute(Components, [

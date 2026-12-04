@@ -26,6 +26,7 @@
 			"bench/**",
 			"scripts/**",
 			"docs/recipes/**",
+			"experiments/**",
 			"*.json",
 			"!package-lock.json"
 		]

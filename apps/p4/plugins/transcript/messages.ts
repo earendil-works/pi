@@ -63,6 +63,8 @@ export const messages = defineMessages("transcript", {
 		nobodyFound: "Nobody found",
 		person: "person",
 		agent: "agent",
+		/** A pill's description where a screen reader names it: "workspace", "session", "model"... */
+		reference: (kind: "workspace" | "session" | "model" | "machine" | "file") => kind,
 		mentionedPerson: (name: string) => `${name} · person`,
 		mentionedAgent: (name: string) => `${name} · agent`,
 		pasted: "Pasted",

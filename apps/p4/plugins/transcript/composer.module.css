@@ -58,6 +58,24 @@
 	block-size: var(--semantic-dimension-size-icon);
 }
 
+/* A list with pills (mention sources' items) is wider than one of names; each pill's hint follows it, quieter. */
+.suggestions {
+	min-inline-size: min(20rem, 90vw);
+	max-block-size: min(26rem, 60vh);
+	overflow-y: auto;
+}
+
+.suggestionHint {
+	min-inline-size: 0;
+	flex: 1;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-align: end;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /*
  * The pickers below the field are as wide as their value. Where the row is too narrow for both (a phone), the model's
  * name gives way first, cut short, and the thinking level, one short word, keeps its width.

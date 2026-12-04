@@ -120,6 +120,9 @@ card with `toolCard(self, name, card)`.
   at once, unordered: a send right after a pick may go to the previous model.
 - `Composer`: the field alone. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across
   page loads.
+- `MentionSources` (registry): what `@` suggests besides people, each plugin's groups in plugin order. A pick is a pill
+  sent as a reference tag (`referenceTag`, `<workspace id="…" name="…"/>`) the agent reads; a sent message shows it as
+  the pill again (`referenceParts`). Used by `experiments/roam-tabs`.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them.
 

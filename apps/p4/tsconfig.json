@@ -20,6 +20,8 @@
 		"bench/**/*.tsx",
 		"scripts/**/*.ts",
 		"docs/recipes/**/*.ts",
-		"docs/recipes/**/*.tsx"
+		"docs/recipes/**/*.tsx",
+		"experiments/**/*.ts",
+		"experiments/**/*.tsx"
 	]
 }

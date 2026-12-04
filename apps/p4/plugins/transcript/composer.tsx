@@ -180,6 +180,8 @@ const DraftRoot = memo(function DraftRoot(props: {
 		switch (chip.kind) {
 			case "mention":
 				return t(chip.party);
+			case "ref":
+				return t("reference", chip.ref);
 			case "paste":
 				return t("pastedText");
 			case "quote":

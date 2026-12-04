@@ -1,7 +1,8 @@
-// The chips in the composer's text: a mention of a person or an agent, sent as `@name`; a pasted text of more than
-// ten lines, sent as that text; and a long answer quoted whole, sent as its Markdown quote in place. Backspace turns a
-// mention back into its text (the suggestions open on it) and selects a paste or a quote first, as each is costly to
-// lose. The callbacks are module-level: the prompt renders every chip again when one changes identity. Ported from
+// The chips in the composer's text: a mention of a person or an agent, sent as `@name`; a pill for a thing a mention
+// source offers (a workspace, a session, a model, a machine, a file), sent as its tag for the agent; a pasted text of
+// more than ten lines, sent as that text; and a long answer quoted whole, sent as its Markdown quote in place.
+// Backspace turns a mention back into its text (the suggestions open on it), removes a pill whole (its text would be
+// the tag) and selects a paste or a quote first, as each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes identity. Ported from
 // p3's transcript plugin (its composer on Elanor's Composer).
 
 import { Chip, Composer, type ComposerValue, Mention, Tooltip } from "@earendil-works/elanor-react";
@@ -11,9 +12,19 @@ import type { ReactElement, ReactNode } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { ReferencePill } from "./reference-pill.tsx";
 
 /** A mention of a person or an agent; `label` is the name it is sent as. */
 const MentionChip = obj({ kind: lit("mention"), id: str(), label: str(), party: oneOf("person", "agent") });
+
+/** A pill for a thing a mention source offers: its words, and the tag sent in its place (`MentionItem`). */
+const RefChip = obj({
+	kind: lit("ref"),
+	id: str(),
+	label: str(),
+	ref: oneOf("workspace", "session", "model", "machine", "file"),
+	tag: str(),
+});
 
 /** A long pasted text, sent as `text`; `label` gives its line count. */
 const PasteChip = obj({ kind: lit("paste"), id: str(), label: str(), text: str() });
@@ -25,13 +36,17 @@ const PasteChip = obj({ kind: lit("paste"), id: str(), label: str(), text: str()
  */
 const QuoteChip = obj({ kind: lit("quote"), id: str(), label: str(), text: str() });
 
-const Segment = union([str(), MentionChip, PasteChip, QuoteChip]);
+const Segment = union([str(), MentionChip, RefChip, PasteChip, QuoteChip]);
 
 /** The schema of a message, words and chips in order; checks a stored draft (draft.ts). */
 export const Message = arr(Segment);
 
-/** A chip in a message: a mention, a long paste or a quoted answer. */
-export type MessageChip = Static<typeof MentionChip> | Static<typeof PasteChip> | Static<typeof QuoteChip>;
+/** A chip in a message: a mention, a pill, a long paste or a quoted answer. */
+export type MessageChip =
+	| Static<typeof MentionChip>
+	| Static<typeof RefChip>
+	| Static<typeof PasteChip>
+	| Static<typeof QuoteChip>;
 
 /** A message as the composer holds it (Elanor's `ComposerValue`). */
 export type Message = ComposerValue<MessageChip>;
@@ -60,11 +75,12 @@ export function toText(value: Message): string {
 	return text;
 }
 
-/** Backspace on a chip: a mention turns back into its text, a paste or a quote is selected first. */
-export const chipDeletion = (chip: MessageChip) => (chip.kind === "mention" ? "revert" : "select");
+/** Backspace on a chip: a mention turns back into its text, a pill goes whole, a paste or a quote is selected first. */
+export const chipDeletion = (chip: MessageChip) =>
+	chip.kind === "mention" ? "revert" : chip.kind === "ref" ? "whole" : "select";
 
-/** The arrow keys move past a mention in one press instead of selecting it: it is quick to type again. */
-export const chipSelectable = (chip: MessageChip) => chip.kind !== "mention";
+/** The arrow keys move past a mention or a pill in one press instead of selecting it: each is quick to pick again. */
+export const chipSelectable = (chip: MessageChip) => chip.kind === "paste" || chip.kind === "quote";
 
 const SPOKEN_CHARACTERS = 60;
 
@@ -188,6 +204,8 @@ function chipText(chip: Exclude<MessageChip, { kind: "quote" }>): string {
 	switch (chip.kind) {
 		case "mention":
 			return `@${chip.label}`;
+		case "ref":
+			return chip.tag;
 		case "paste":
 			return chip.text;
 	}
@@ -217,6 +235,8 @@ function ChipView(props: { readonly chip: MessageChip }) {
 					{`@${chip.label}`}
 				</WithTooltip>
 			);
+		case "ref":
+			return <ReferencePill kind={chip.ref} label={chip.label} />;
 		case "paste":
 			return (
 				<WithTooltip

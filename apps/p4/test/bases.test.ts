@@ -141,6 +141,7 @@ describe("the bases", () => {
 				"plugins/things/views.ts",
 				"plugins/things/who-may-page.ts",
 				"plugins/transcript/contract.web.ts",
+				"plugins/transcript/references.ts",
 				"src/api/v1/check-value.ts",
 				"src/api/v1/held.ts",
 				"src/api/v1/index.ts",
