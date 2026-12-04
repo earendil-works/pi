@@ -6,6 +6,7 @@
 // the first by plugin name wins, a second is reported. Tokens, types and registrations only: the base bundle carries
 // this file; the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
 
+import type { ImageReference } from "@earendil-works/p4/v1";
 import {
 	type Context,
 	type ConversationKey,
@@ -20,7 +21,6 @@ import {
 import { defineComponent, type EntryRecord } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode, Ref } from "react";
 import { collect } from "../things/collect.ts";
-import type { ImageReference } from "./contract.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time

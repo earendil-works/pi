@@ -6,7 +6,7 @@
 // available" in place, the address kept.
 
 import { Skeleton } from "@earendil-works/elanor-react";
-import { MAIN_CONVERSATION, TranscriptFeed, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, MAIN_CONVERSATION, withTicks } from "@earendil-works/p4/v1";
 import {
 	type ComposerHandle,
 	useHeld,
@@ -32,7 +32,7 @@ export function SessionFrame({ session }: { readonly session: string }) {
 	const onShown = useMarkRead(session);
 	const composer = useRef<ComposerHandle>(null);
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
-	const feed = useLive(useHeld(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }));
+	const feed = useLive(useHeld(AgentConversation, { session, conversation: MAIN_CONVERSATION }));
 	const writes = withTicks(feed, "send") !== undefined;
 	if (held.kind === "denied") return <Empty data="not-available" text={t("notAvailable")} />;
 	if (entries === undefined) return <Skeleton data-coding-frame-loading="" />;

@@ -5,7 +5,7 @@
 // writes no read mark. Without Read it says so; while the feed loads, a skeleton.
 
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, withTicks } from "@earendil-works/p4/v1";
 import {
 	type AssistantMessage,
 	useHeld,
@@ -16,7 +16,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { answerOf, contentOf, imagesOf, saidOf, textOf } from "./content.ts";
-import { TranscriptFeed } from "./contract.ts";
 import type { Quote, TranscriptProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import type { Estimable, RowEstimator } from "./list/estimate.ts";
@@ -42,7 +41,7 @@ export type TranscriptParts = {
 /** The transcript of a session's conversation (see the file's head). */
 export function TranscriptView(props: TranscriptProps & { readonly parts: TranscriptParts }) {
 	const { t } = useMessages(messages);
-	const ref = useHeld(TranscriptFeed, { session: props.session, conversation: props.conversation });
+	const ref = useHeld(AgentConversation, { session: props.session, conversation: props.conversation });
 	const live = useLive(ref);
 	const state = useRefState(ref);
 	const reader = withTicks(live, "read");

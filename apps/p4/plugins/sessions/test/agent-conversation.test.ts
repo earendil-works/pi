@@ -1,8 +1,8 @@
-// The transcript plugin on a session's worker (ERNDL-1267 tests 1 to 4): `TranscriptFeed` admitted from the caller's
-// answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the worker
-// links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with Read;
-// Configure Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable observation per
-// conversation however many people read it, and a reload of the harness
+// `AgentConversation` on a session's worker (ERNDL-1267 tests 1 to 4; the sessions plugin serves it): admitted from the
+// caller's answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the
+// worker links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort, with
+// Read; Configure Read; a withholding cuts a held feed live; an archived session admits nobody); one Durable
+// observation per conversation however many people read it, and a reload of the harness
 // plugin while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
 // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
 // (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused.
@@ -13,6 +13,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	conversationKey,
+	defineFacet,
 	INPUT_ENTRY,
 	isChordError,
 	MAIN_CONVERSATION,
@@ -43,11 +44,15 @@ import {
 	PROVIDER,
 	SETTINGS,
 } from "../../harness/test/world.ts";
-import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
-import { type EntriesPage, type ImageReference, TranscriptFeed } from "../contract.ts";
-import transcriptWorker from "../worker.ts";
+import { serveAgentConversation } from "../agent-conversation.ts";
+import { AgentConversation, type EntriesPage, type ImageReference } from "../contract.ts";
+import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
-const TRANSCRIPT = { name: "@earendil-works/p4-transcript", facet: transcriptWorker };
+/** The sessions plugin's worker facet as far as this file tests it: `AgentConversation` alone. */
+const CONVERSATIONS = {
+	name: "@earendil-works/p4-sessions",
+	facet: defineFacet((host) => serveAgentConversation(host)),
+};
 
 let s: SessionsServer;
 let w: HarnessWorld;
@@ -61,7 +66,7 @@ beforeEach(async () => {
 	w = await harnessWorld(context, {
 		sessionId: session,
 		server: s.n.host,
-		facets: [TRANSCRIPT],
+		facets: [CONVERSATIONS],
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
 		settings: SETTINGS,
 	});
@@ -73,7 +78,7 @@ afterEach(async () => {
 });
 
 /** A feed granted Read and Send. */
-type Reader = WithTicks<typeof TranscriptFeed, ["read", "send"]>;
+type Reader = WithTicks<typeof AgentConversation, ["read", "send"]>;
 
 /** Runs `fn` with `principal` holding the feed of `conversation` on the worker, granted Read and Send. */
 function feeding<T>(
@@ -83,7 +88,7 @@ function feeding<T>(
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {
-			const feed = await ctx.get(TranscriptFeed, { session, conversation }, { readyTimeout: 2000 });
+			const feed = await ctx.get(AgentConversation, { session, conversation }, { readyTimeout: 2000 });
 			const reader = withTicks(feed, "read", "send");
 			assert.ok(reader !== undefined, "granted Read and Send");
 			return fn(reader, ctx);
@@ -99,8 +104,9 @@ async function grantedTo(principal: P4Principal): Promise<string[] | undefined> 
 		return await w.host
 			.root(
 				async (ctx) => [
-					...(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }, { readyTimeout: 2000 }))
-						.granted,
+					...(
+						await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }, { readyTimeout: 2000 })
+					).granted,
 				],
 				context,
 				{ principal },

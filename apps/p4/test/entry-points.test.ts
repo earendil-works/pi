@@ -41,6 +41,7 @@ describe("the entry points", () => {
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord), [
 			"ATTENTION",
+			"AgentConversation",
 			"AgentKind",
 			"AgentsPage",
 			"AgentsPicker",
@@ -160,7 +161,6 @@ describe("the entry points", () => {
 			"ThinkingLevel",
 			"ThisDevice",
 			"ToolResultEntry",
-			"TranscriptFeed",
 			"UserEntry",
 			"VIEW_ID_PATTERN",
 			"VaultV1",

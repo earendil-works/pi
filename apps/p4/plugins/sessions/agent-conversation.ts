@@ -1,16 +1,15 @@
-// The transcript plugin on a session's worker (target §9, "Reaching the worker"): `TranscriptFeed`, one conversation as
-// the people let in on the session's agent thing see it, admitted from their answer on it (`admitBySessionAccess`).
-// Behind it, one local object per conversation (`Followed`) follows Durable's view once, however many people read it,
-// across the harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces
-// the harness and the view continues), and maps it once to images as references (`image-references.ts`). Every holder
-// reads (each of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's,
-// recorded as the input's author from the call's caller (target §6, "Who sent an input").
-
+// `AgentConversation` served on a session's worker (target §9, "Reaching the worker"): one conversation as the people
+// let in on the session's agent thing see it, admitted from their answer on it (`admitBySessionAccess`). Behind it, one
+// local object per conversation (`Followed`) follows Durable's view once, however many people read it, across the
+// harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
+// and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
+// of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's, recorded as the
+// input's author from the call's caller (target §6, "Who sent an input"). The transcript plugin draws it on the page.
 import {
 	type Context,
 	type ConversationKey,
 	conversationId,
-	defineFacet,
+	type FacetHost,
 	forbidden,
 	type InputAuthor,
 	invalid,
@@ -28,20 +27,21 @@ import {
 	type OpenHarness,
 	SessionHarness,
 } from "@earendil-works/p4/v1/worker";
-import { type EntriesQuery, type ImageRef, TranscriptFeed } from "./contract.ts";
+import { AgentConversation, type EntriesQuery, type ImageRef } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
  * no conversation of the session), `view` with images as references.
  */
-const Followed = local("transcript.followed", {
+const Followed = local("sessions.followed-conversation", {
 	version: 1,
 	params: { conversation: str() },
 	members: { raw: unknown(), view: unknown() },
 });
 
-export default defineFacet((host) => {
+/** Serves `AgentConversation` on `host`, and the one follow per conversation behind it. */
+export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 	// No linger: a follower left after its last reader would keep the worker from its idle stop.
 	host.serve(Followed, ({ conversation }, self) => {
 		const harness = self.registry(SessionHarness);
@@ -57,7 +57,7 @@ export default defineFacet((host) => {
 		return { raw, view };
 	});
 	host.serve(
-		TranscriptFeed,
+		AgentConversation,
 		({ conversation }, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
@@ -67,7 +67,7 @@ export default defineFacet((host) => {
 			const open = async (ctx: Context): Promise<{ harness: OpenHarness; conversation: Conversation }> => {
 				const value = await until(harness, (found) => found !== undefined, ctx);
 				const found = await value!.durable.conversation(id, ctx);
-				if (found === undefined) throw invalid("args", `transcript: no conversation ${conversation} here`);
+				if (found === undefined) throw invalid("args", `sessions: no conversation ${conversation} here`);
 				return { harness: value!, conversation: found };
 			};
 			// Every holder reads: each of the agent thing's ticks gives Read (target §3: an editing tick gives the reading
@@ -87,7 +87,7 @@ export default defineFacet((host) => {
 							ctx,
 						);
 						const entry = page.items[0];
-						if (entry === undefined) throw invalid("args", "transcript: no image there");
+						if (entry === undefined) throw invalid("args", "sessions: no image there");
 						return imageBytes(entryContent(entry, ref), ref.part);
 					}
 					const raw = await until(followed.raw, () => true, ctx);
@@ -98,7 +98,7 @@ export default defineFacet((host) => {
 					const author = authorOf(ctx.principal);
 					await (await open(ctx)).harness.submit(
 						conversation,
-						{ text, requestId: `transcript:${author.id}:${requestId}`, author },
+						{ text, requestId: `sessions:${author.id}:${requestId}`, author },
 						ctx,
 					);
 					return null;
@@ -109,9 +109,9 @@ export default defineFacet((host) => {
 				},
 			};
 		},
-		{ admit: admitBySessionAccess(TranscriptFeed) },
+		{ admit: admitBySessionAccess(AgentConversation) },
 	);
-});
+}
 
 /**
  * Who sends a call made by `principal`: the call's own caller (Chord runs a call as its hold's principal), never the
@@ -122,7 +122,7 @@ export default defineFacet((host) => {
  */
 function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { kind: "person" }> {
 	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.
-	if (principal?.kind !== "person") throw forbidden(`transcript: a ${principal?.kind} sends through SessionHarness`);
+	if (principal?.kind !== "person") throw forbidden(`sessions: a ${principal?.kind} sends through SessionHarness`);
 	return { kind: "person", id: principal.id, name: principal.name };
 }
 

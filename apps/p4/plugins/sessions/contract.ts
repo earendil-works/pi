@@ -3,11 +3,13 @@
 // the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
 // worker reports it, where a session starts, and the objects between a session's worker and the server: `OwnAgent`
 // (what the worker follows and reports), `AgentThings` (what the session's agent party is given) and `SessionStart`
-// (what the start pass holds to start a worker). Data only; every facet imports it.
+// (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on the session's
+// worker (the transcript plugin draws it). Data only; every facet imports it.
 
 import {
 	arr,
 	bool,
+	bytes,
 	ConversationKey,
 	defineMark,
 	defineSummary,
@@ -31,6 +33,7 @@ import {
 	type Static,
 	str,
 	union,
+	unknown,
 	VIEW_ID_PATTERN,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -378,4 +381,76 @@ export const SessionStart = remote("sessions.start", {
 	hostAddress: ({ session }) => Session({ id: session }),
 	admission: obj({}),
 	state: {},
+});
+
+/** Where an image's bytes are: a part of a committed entry's model message, or of a queued input. */
+export const ImageRef = union([
+	obj({ kind: lit("entry"), entry: int({ min: 1 }), message: int({ min: 0 }), part: int({ min: 0 }) }),
+	obj({ kind: lit("queued"), item: int({ min: 1 }), part: int({ min: 0 }) }),
+]);
+
+/** Where an image's bytes are (see `ImageRef`). */
+export type ImageRef = Static<typeof ImageRef>;
+
+/**
+ * An image part as the feed sends it, in place of pi-ai's `{ type: "image", data, mimeType }`: its type, where its
+ * bytes are, and its size in pixels when its header says it (`null` otherwise), so a row lays it out before it loads.
+ */
+export type ImageReference = {
+	readonly type: "image";
+	readonly mimeType: string;
+	readonly ref: ImageRef;
+	readonly width: number | null;
+	readonly height: number | null;
+};
+
+/** A page of entries before (or between) what a view holds, newest last, and whether more lie before it. */
+export const EntriesPage = obj({ items: arr(unknown()), more: bool() });
+
+/** A page of entries (see `EntriesPage`); its items are Durable's entries with images as references. */
+export type EntriesPage = Static<typeof EntriesPage>;
+
+/**
+ * What `entries` takes: Durable's entry query (bounds inclusive, ids from the entries a view holds) and how many: 100
+ * at most, one page as p2 measured it (about 1 MB with long tool outputs, images aside).
+ */
+export const EntriesQuery = obj({
+	minEntryId: opt(int({ min: 1 })),
+	maxEntryId: opt(int({ min: 1 })),
+	order: opt(oneOf("ascending", "descending")),
+	limit: int({ min: 1, max: 100 }),
+});
+
+/** What `entries` takes (see `EntriesQuery`). */
+export type EntriesQuery = Static<typeof EntriesQuery>;
+
+/** A message to send: its text and an id the client chose (a retried send with the same id is taken once). */
+export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str({ min: 1, max: 200 }) });
+
+/**
+ * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
+ * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
+ * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
+ * every message, a turn, a steering message, a queued one) and `abort` (Stop). Its ticks are named like the agent
+ * thing's, so `admitBySessionAccess` grants each one the caller's answer on A carries (Send and Stop include Read).
+ * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
+ * transcript plugin draws it; `/v1` re-exports it.
+ */
+export const AgentConversation = remote("sessions.agent-conversation", {
+	version: 1,
+	params: { session: str(), conversation: ConversationKey },
+	hostAddress: ({ session }) => Session({ id: session }),
+	admission: obj({}),
+	state: { view: unknown() },
+	methods: {
+		entries: method(EntriesQuery, EntriesPage),
+		image: method(ImageRef, bytes()),
+		submit: method(Send),
+		abort: method(),
+	},
+	ticks: {
+		read: { gives: ["view", "entries", "image"] },
+		send: { gives: ["submit"] },
+		stop: { gives: ["abort"] },
+	},
 });

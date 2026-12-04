@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	AgentConversation,
 	BackupKind,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -18,7 +19,6 @@ import {
 	type P4Principal,
 	Plain,
 	ThisDevice,
-	TranscriptFeed,
 	until,
 	Workspace,
 	withTicks,
@@ -204,7 +204,7 @@ describe("a session", () => {
 			await manage.putIn({ party: { kind: "person", person: ann.id } }, ctx); // Ann gets Send there by default
 		});
 		const answer = await as(ann, async (ctx) => {
-			const feed = await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION });
+			const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
 			// A random id per input: a retry with the same id is taken once.
 			await withTicks(feed, "send")!.submit({ text: "Hi!", requestId: randomUUID() }, ctx);
 			const read = withTicks(feed, "read")!;

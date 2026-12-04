@@ -1,7 +1,8 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
 // thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep), and the
 // rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks),
-// and the read mark and the status mark (ERNDL-1276).
+// the read mark and the status mark (ERNDL-1276), and `AgentConversation`'s: images as references, an image's size
+// from its header (ERNDL-1267), and who sends (ERNDL-1485).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -386,6 +387,60 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return [own, own];",
 		tests: [`${S}/test/follow-folder.test.ts`],
 		fails: "the folder is offered when the main conversation works elsewhere",
+	},
+	{
+		rule: "an entry with images is sent with references, never its bytes",
+		file: `${S}/image-references.ts`,
+		find: "if (!images && entry.edits === undefined) return entry as unknown as JsonValue;",
+		replace: "return entry as unknown as JsonValue;",
+		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "a queued write goes out as its id and mode",
+		file: `${S}/image-references.ts`,
+		find: '(item.mode === "write" ? { id: item.id, mode: item.mode } : shownQueued(item))',
+		replace: "shownQueued(item)",
+		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "a view with the same entries reuses their mapping",
+		file: `${S}/image-references.ts`,
+		find: "if (view.entries !== lastEntries) {",
+		replace: "if (true) {",
+		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "fill bytes before a JPEG marker are skipped",
+		file: `${S}/image-size.ts`,
+		find: "\t\twhile (bytes.at(offset + 1) === 0xff) offset++;\n",
+		replace: "",
+		tests: [`${S}/test/image-size.test.ts`],
+	},
+	{
+		rule: "ERNDL-1485: a send's author is its admitted person; a request id each sender's own",
+		file: `${S}/agent-conversation.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: "requestId: `sessions:${author.id}:${requestId}`",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in place, a template literal there.
+		replace: "requestId: `sessions:${requestId}`",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "one input per sender",
+	},
+	{
+		rule: "ERNDL-1485: the session's own worker and the server send nothing through the feed",
+		file: `${S}/agent-conversation.ts`,
+		find: 'if (principal?.kind !== "person") throw forbidden(',
+		replace: "if (false) throw forbidden(",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "a worker refused",
+	},
+	{
+		rule: "ERNDL-1485: a send's author is the call's own caller, not the person the shared feed was made for",
+		file: `${S}/agent-conversation.ts`,
+		find: "const author = authorOf(ctx.principal);",
+		replace: "const author = authorOf(_principal);",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "the desktop sign-in's name",
 	},
 ];
 

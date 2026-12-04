@@ -76,7 +76,6 @@ const PROMISED = [
 	"plugins/things/selection-spec.ts",
 	"plugins/tools/contract.ts",
 	"plugins/tools/messages.ts",
-	"plugins/transcript/contract.ts",
 ];
 
 /**

@@ -70,7 +70,7 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 			);
 			const held = (await sentHolds(w.page)).map(({ contract }) => contract);
 			assert.equal(
-				held.some((contract) => contract === "sessions.agent" || contract === "transcript.feed"),
+				held.some((contract) => contract === "sessions.agent" || contract === "sessions.agent-conversation"),
 				false,
 				held.join(", "),
 			);

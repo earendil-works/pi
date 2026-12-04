@@ -68,8 +68,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)".
 - **target-api:** §9.
-- **Source:** `plugins/sessions/agent-thing.ts`, `store.ts` (the report fence), `start-pass.ts`, `facts.ts`;
-  `plugins/transcript/contract.ts`, `worker.ts`, `rows.ts`, `live-store.ts`; on the page `session-view.tsx`,
+- **Source:** `plugins/sessions/agent-thing.ts`, `store.ts` (the report fence), `start-pass.ts`, `facts.ts`,
+  `agent-conversation.ts`; `plugins/transcript/rows.ts`, `live-store.ts`; on the page `session-view.tsx`,
   `mark-read.ts`, `shown.ts`, `test/session-view.test.ts` (`sessions.md` "Reference code").
 - **Durable:** for worker work: README "Watching a Conversation", "Busy Conversations", "Abort and Subagents"; spec §9.
 - **Skip:** `things.md`, `apps.md`, `base.md`.

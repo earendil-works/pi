@@ -12,13 +12,13 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
+	AgentConversation,
 	BACKGROUND_CONTEXT as context,
 	MAIN_CONVERSATION,
 	type P4Principal,
 	type Party,
 	type Reference,
 	type Source,
-	TranscriptFeed,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -125,7 +125,7 @@ async function shiftEnter(world: PageWorld): Promise<void> {
 /** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
 function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
 	return world.page.server.host.root(async (ctx) => {
-		const feed = withTicks(await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION }), "read")!;
+		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "read")!;
 		const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
 		return (view.docs["pi.live"] as { run?: unknown } | undefined)?.run !== undefined;
 	}, context);

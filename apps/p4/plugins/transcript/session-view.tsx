@@ -5,10 +5,9 @@
 // transcript: the view writes the reader's `ReadAt` with the newest answer the transcript reports shown (`onShown`), as
 // target §20's frame does.
 
-import { MAIN_CONVERSATION, MyMarks, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, MAIN_CONVERSATION, MyMarks, withTicks } from "@earendil-works/p4/v1";
 import { useAction, useHeld, useLive, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TranscriptFeed } from "./contract.ts";
 import { type ComposerHandle, SessionComposer, Transcript } from "./contract.web.ts";
 import { markRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
@@ -27,7 +26,7 @@ export function SessionView(props: WorkspaceViewProps) {
 function SessionContents({ workspace }: WorkspaceViewProps) {
 	const composer = useRef<ComposerHandle>(null);
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
-	const live = useLive(useHeld(TranscriptFeed, { session: workspace, conversation: MAIN_CONVERSATION }));
+	const live = useLive(useHeld(AgentConversation, { session: workspace, conversation: MAIN_CONVERSATION }));
 	const writes = withTicks(live, "send") !== undefined;
 	const { onShown, error } = useMarkRead(workspace);
 	return (

@@ -5,9 +5,8 @@
 // `abandoned`: cancelled). And the activity row's words: each tool's card's summary for its calls, in the order the
 // tools were first called, the generic words for a tool without a card.
 
-import type { JsonObject, JsonValue, MessageData, TableItem } from "@earendil-works/p4/v1";
+import type { ImageReference, JsonObject, JsonValue, MessageData, TableItem } from "@earendil-works/p4/v1";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
-import type { ImageReference } from "./contract.ts";
 import type {
 	CallStatus,
 	CardCall,

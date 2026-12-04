@@ -90,7 +90,7 @@ export function shownEntry(entry: EntryRecord): JsonValue {
 /** The bytes of the image `ref` names in `entry` (or in the queued input `queued`), refused when there is none. */
 export function imageBytes(content: Content | undefined, part: number): Uint8Array {
 	const found = typeof content === "string" ? undefined : content?.[part];
-	if (found?.type !== "image") throw invalid("args", "transcript: no image there");
+	if (found?.type !== "image") throw invalid("args", "sessions: no image there");
 	return Uint8Array.from(atob((found as ImagePart).data), (char) => char.charCodeAt(0));
 }
 

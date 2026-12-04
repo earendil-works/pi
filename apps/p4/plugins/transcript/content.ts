@@ -2,9 +2,9 @@
 // input's author and what its sender said (without the sender block), an answer's text and thinking, and what the
 // list's estimate reads of a row (its text's length, its images' sizes).
 
+import type { ImageReference } from "@earendil-works/p4/v1";
 import { type InputAuthor, inputAuthor, saidParts } from "@earendil-works/p4/v1";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/p4/v1/web";
-import type { ImageReference } from "./contract.ts";
 
 /** A user message's or a result's content: a text, or parts. */
 export type Content = string | readonly ({ readonly type: "text"; readonly text: string } | ImageReference)[];

@@ -5,6 +5,7 @@
 // items (a commit, a page) or to one live slice; nothing they hear of re-renders the others. One model per held feed,
 // kept by the facet's `ConversationModels` while the feed lives; it follows the view while something subscribes.
 
+import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import {
 	ConversationTranscript,
@@ -13,7 +14,6 @@ import {
 	type EntryRecord,
 	type TranscriptItem,
 } from "@earendil-works/p4/v1/web";
-import type { EntriesPage, EntriesQuery, ImageRef } from "./contract.ts";
 import { LiveStore, type Schedule } from "./live-store.ts";
 import type { Gap } from "./rows.ts";
 

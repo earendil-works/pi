@@ -1522,7 +1522,7 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 
 A session is a workspace of kind `SessionWorkspace` (`sessions.session`, a leaf); server code makes one like any
 workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`). Its agents
-live in its fixed agent thing; a person with Send there writes to them through `TranscriptFeed` (`/v1`), one
+live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`), one
 conversation of the session on its worker: `submit({ text, requestId })` (Send), `abort()` (Stop). The first hold
 starts the worker.
 
@@ -1552,7 +1552,7 @@ export async function startSession(
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { MAIN_CONVERSATION, TranscriptFeed, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, MAIN_CONVERSATION, until, Workspace, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
 import { within } from "../../../../test/until.ts";
 
@@ -1563,7 +1563,7 @@ describe("a session", () => {
       await manage.putIn({ party: { kind: "person", person: ann.id } }, ctx); // Ann gets Send there by default
     });
     const answer = await as(ann, async (ctx) => {
-      const feed = await ctx.get(TranscriptFeed, { session, conversation: MAIN_CONVERSATION });
+      const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
       // A random id per input: a retry with the same id is taken once.
       await withTicks(feed, "send")!.submit({ text: "Hi!", requestId: randomUUID() }, ctx);
       const read = withTicks(feed, "read")!;
@@ -1591,9 +1591,9 @@ See: target [§9](target-api.md#9-sessions-and-the-agent-thing); [`sessions.md`]
 
 ### I want to read a session's transcript
 
-Read on the agent thing gives `TranscriptFeed`'s `view` (Durable's conversation view: a window over the newest entries,
-live, and the conversation's documents) and `entries({ minEntryId?, maxEntryId?, order?, limit })`, pages of at most
-100 entries before what a view holds. Entries are Durable's `EntryRecord`s: `kind` (`pi.user`, `pi.assistant`, a
+Read on the agent thing gives `AgentConversation`'s `view` (Durable's conversation view: a window over the newest
+entries, live, and the conversation's documents) and `entries({ minEntryId?, maxEntryId?, order?, limit })`, pages of at
+most 100 entries before what a view holds. Entries are Durable's `EntryRecord`s: `kind` (`pi.user`, `pi.assistant`, a
 plugin's own), `model` (the messages they add to the model's context) and `data`; images come as references
 (`image(ref)` gives the bytes).
 

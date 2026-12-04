@@ -334,26 +334,24 @@ export {
 } from "../../../plugins/providers/contract.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 // The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and
-// its readers' read mark, the session defaults, a conversation's run, where a session starts, and the nullable choices.
+// its readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices,
+// and an agent conversation on the session's worker (`AgentConversation`, "Reaching the worker") with what its members
+// take and answer.
 export {
+	AgentConversation,
 	AgentKind,
+	EntriesPage,
+	EntriesQuery,
+	ImageRef,
+	type ImageReference,
 	LocationOrNull,
 	ModelChoiceOrNull,
 	ReadAt,
 	RunState,
+	Send,
 	SessionDefaultsKind,
 	SessionSummary,
 	SessionWorkspace,
 	StartLocation,
 } from "../../../plugins/sessions/contract.ts";
 export { CodingToolsKind } from "../../../plugins/tools/contract.ts";
-// The transcript plugin's contract (target §9, "Reaching the worker"): a conversation of a session on its worker, and
-// what its members take and answer.
-export {
-	EntriesPage,
-	EntriesQuery,
-	ImageRef,
-	type ImageReference,
-	Send,
-	TranscriptFeed,
-} from "../../../plugins/transcript/contract.ts";

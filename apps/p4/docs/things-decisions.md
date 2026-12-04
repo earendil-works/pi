@@ -2120,10 +2120,10 @@ builds it.
 214. DECIDED (the main session on the plan of [ERNDL-1267 Transcript](https://linear.app/earendil/issue/ERNDL-1267),
      Mario's ask that the transcript perform, taking p2's and Max roam's lessons): **what the transcript's rows, live
      state and list promise.**
-     - **The worker serves a conversation once:** `TranscriptFeed { session, conversation }` is admitted by the caller's
-       answer on the agent thing (`admitBySessionAccess`; its ticks named like A's: `read`, `send`, `stop`, giving
-       `view`, `entries`, `image`; `submit`; `abort`, since a tick is never a member's name); one local object per
-       conversation follows Durable's view across the harnesses (Chord's follow over a changing source) for every
+     - **The worker serves a conversation once:** `AgentConversation { session, conversation }` is admitted by the
+       caller's answer on the agent thing (`admitBySessionAccess`; its ticks named like A's: `read`, `send`, `stop`,
+       giving `view`, `entries`, `image`; `submit`; `abort`, since a tick is never a member's name); one local object
+       per conversation follows Durable's view across the harnesses (Chord's follow over a changing source) for every
        reader, and maps it once to images as references (an unchanged entry stays the same object). Rejected: an HTTP
        route for image bytes (a second access path to check).
      - **Committed rows only per commit:** the page merges every view into Durable's `ConversationTranscript` (a value

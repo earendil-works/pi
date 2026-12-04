@@ -8,6 +8,7 @@
 // holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while it shows.
 
 import {
+	AgentConversation,
 	AgentKind,
 	type Context,
 	MAIN_CONVERSATION,
@@ -17,7 +18,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { TranscriptFeed } from "./contract.ts";
 import { Composer, type SessionComposerProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
@@ -26,7 +26,7 @@ import { ModelPickers } from "./model-pickers.tsx";
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
-	const live = useLive(useHeld(TranscriptFeed, { session: props.session, conversation: props.conversation }));
+	const live = useLive(useHeld(AgentConversation, { session: props.session, conversation: props.conversation }));
 	const sender = withTicks(live, "read", "send");
 	if (sender === undefined) return null;
 	// Read gives the parts of the feed the model uses.
@@ -113,4 +113,4 @@ function savedChoice(
 }
 
 /** A feed granted Read and Send. */
-type Sender = WithTicks<typeof TranscriptFeed, ["read", "send"]>;
+type Sender = WithTicks<typeof AgentConversation, ["read", "send"]>;
