@@ -99,6 +99,19 @@ public sealed class TitlebarLayoutTests
 	}
 
 	[TestMethod]
+	public void TheShownAndTheCoveredTitlebarAreaAreTheSamePhysicalPixelsAtAFractionalScale()
+	{
+		// Astra, review of the migration, round 12: at 1.875 physical pixels per CSS pixel the bar is 38.5 CSS pixels, 72
+		// rows covered; row 72 (38.4 CSS pixels) was the page's to drag from, shown, and no caption, covered.
+		layout.Measure(Windowed with { TextScale = 1.25 });
+		Assert.AreEqual(72, captions[^1].Single().Height, "covered: rows 0 to 71");
+		Assert.IsNotNull(layout.Pointer(new PhysicalPoint(30, 71)), "the last row in");
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(30, 72)), "the first row out");
+		Assert.IsNotNull(layout.Pointer(new PhysicalPoint(1427, 30)), "the last column in");
+		Assert.IsNull(layout.Pointer(new PhysicalPoint(1428, 30)), "the first column out");
+	}
+
+	[TestMethod]
 	public void TheCursorIsLookedAtEachFrameOnlyInAShownPagesTitlebarArea()
 	{
 		// Astra, review of the migration, round 9 and 10: covered, the whole bar is caption, and the poll cost a frame

@@ -97,17 +97,16 @@ public sealed class TitlebarLayout(
 	/// <summary>
 	/// The cursor is at the pixel <paramref name="cursor"/> of the client area (none: not over the window): the point
 	/// in the titlebar area to give the page, none outside it (over the caption buttons, below the bar, in full screen;
-	/// while the cover is up, PagePointer gives the page none).
+	/// while the cover is up, PagePointer gives the page none). A pixel is in the area when it is in the area's physical
+	/// rectangle, the one the covered caption is: at a fractional scale, a test in CSS pixels and the rounded edges
+	/// disagree on one row.
 	/// </summary>
 	public CssPoint? Pointer(PhysicalPoint? cursor)
 	{
 		(PhysicalPoint Pixel, CssPoint Point)? now = null;
-		if (cursor is { } pixel && Areas?.TitlebarArea is { } area)
-		{
-			var point = new CssPoint(pixel.X / pixels, pixel.Y / pixels);
-			if (point.X >= area.X && point.X < area.Right && point.Y >= area.Y && point.Y < area.Bottom)
-				now = (pixel, point);
-		}
+		if (cursor is { } pixel && Areas is not null && Physical(Areas.TitlebarArea) is { } bar &&
+			pixel.X >= bar.X && pixel.X < bar.X + bar.Width && pixel.Y >= bar.Y && pixel.Y < bar.Y + bar.Height)
+			now = (pixel, new CssPoint(pixel.X / pixels, pixel.Y / pixels));
 		if (now != pointer)
 		{
 			pointer = now;
@@ -134,7 +133,7 @@ public sealed class TitlebarLayout(
 	void MarkCaption()
 	{
 		if (Areas is null) return;
-		PhysicalRect[] rects = Covered ? [.. Physical(Areas.TitlebarArea)]
+		PhysicalRect[] rects = Covered ? Physical(Areas.TitlebarArea) is { } bar ? [bar] : []
 			: pointer is { } given && given.Point == drag ? [new(given.Pixel.X, given.Pixel.Y, 1, 1)]
 			: [];
 		if (rects.SequenceEqual(caption)) return;
@@ -143,13 +142,13 @@ public sealed class TitlebarLayout(
 	}
 
 	/// <summary>
-	/// <paramref name="rect"/> in physical pixels, each edge rounded on its own; nothing when it covers no pixel (full
+	/// <paramref name="rect"/> in physical pixels, each edge rounded on its own; none when it covers no pixel (full
 	/// screen's titlebar area of no height).
 	/// </summary>
-	IEnumerable<PhysicalRect> Physical(CssRect rect)
+	PhysicalRect? Physical(CssRect rect)
 	{
 		int left = (int)Math.Round(rect.X * pixels), top = (int)Math.Round(rect.Y * pixels);
 		int right = (int)Math.Round(rect.Right * pixels), bottom = (int)Math.Round(rect.Bottom * pixels);
-		if (right > left && bottom > top) yield return new(left, top, right - left, bottom - top);
+		return right > left && bottom > top ? new(left, top, right - left, bottom - top) : null;
 	}
 }

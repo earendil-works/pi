@@ -40,7 +40,7 @@ sealed class PageHost : IPageView
 	/// <summary>The Pi's profile key (PiProfile), from its channel.</summary>
 	readonly string key;
 	// Set in SetUp, before the model starts: the model calls into the view only once started (`IPageView`'s calls below
-	// use them unchecked).
+	// use them unchecked), but for `Show`, which a measure before the start reaches (it skips the link until then).
 	CoreWebView2? core;
 	/// <summary>The app's link to the page; a pointer or a cover before it is set up goes nowhere.</summary>
 	PageLink? link;

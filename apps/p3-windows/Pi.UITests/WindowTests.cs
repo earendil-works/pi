@@ -297,11 +297,13 @@ public sealed class WindowTests
 		// Any name but the script's gets the page: the stand-in chooses between its two files by a constant, and nothing
 		// of a request reaches a path (Astra, the fix review of round 11 and its re-review). A file beside them, and a
 		// drive-relative name, get the page, not a file.
-		string extra = Path.Combine(Path.GetDirectoryName(PiApp.Executable)!, "StandIn", "extra.txt");
-		File.WriteAllText(extra, "not the page");
+		// The probe is the test's own: a new name, created anew, so it neither overwrites nor deletes another file.
+		string probe = $"probe-{Guid.NewGuid():N}.txt";
+		string extra = Path.Combine(Path.GetDirectoryName(PiApp.Executable)!, "StandIn", probe);
+		using (var file = new FileStream(extra, FileMode.CreateNew)) file.Write("not the page"u8);
 		try
 		{
-			foreach (string name in new[] { "extra.txt", "C:win.ini" })
+			foreach (string name in new[] { probe, "C:win.ini" })
 			{
 				Assert.AreEqual("true", Page.DevTools.Evaluate(
 					$"fetch('/{name}').then((answer) => answer.text())" +

@@ -3,10 +3,10 @@
 // stand-in, `stand-in.html` with `stand-in.js`, ERNDL-1474, section 8) as the Pi, served from the app's folder through
 // WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), as a Pi
 // serves its page: its script by that name, the page for any other path (a route of the page's own, such as the
-// stand-in's `/stand-in/next`, which a reload loads; Astra, review of the migration, round 11: a folder mapping served
-// nothing there: measured, the window signed in again and lost the route), and that page as the owner link, a new one
-// at each sign-in as p3's are (`?sign-in=`, which the UI tests read). Its key is that folder's real path in upper case,
-// as a Pi on this PC's would be its data directory's. It is not a test mode: it is the only Pi the skeleton has.
+// stand-in's `/stand-in/next`, which a reload loads; a folder mapping serves files only, and there the window signed in
+// again and lost the route, measured), and that page as the owner link, a new one at each sign-in as p3's are
+// (`?sign-in=`, which the UI tests read). Its key is that folder's real path in upper case, as a Pi on this PC's would
+// be its data directory's. It is not a test mode: it is the only Pi the skeleton has.
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
 
@@ -33,12 +33,18 @@ sealed class StandInChannel : IPiChannel
 	/// <inheritdoc/>
 	public string Key => ProfileKey;
 
-	/// <summary>Serves the stand-in's page to <paramref name="core"/>, from the app's folder.</summary>
+	/// <summary>
+	/// Serves the stand-in's page to <paramref name="core"/>, from the app's folder: its two small files read now, for
+	/// this web view, and answered from memory (no file opened in WebView2's handler, no stream left to the collector).
+	/// </summary>
 	public void Prepare(CoreWebView2 core)
 	{
+		byte[] page = File.ReadAllBytes(Path.Combine(Folder, Page));
+		byte[] script = File.ReadAllBytes(Path.Combine(Folder, Script));
 		core.AddWebResourceRequestedFilter(
 			$"{Origin.GetLeftPart(UriPartial.Authority)}/*", CoreWebView2WebResourceContext.All);
-		core.WebResourceRequested += (_, args) => args.Response = Serve(core.Environment, new Uri(args.Request.Uri));
+		core.WebResourceRequested += (_, args) =>
+			args.Response = Serve(core.Environment, new Uri(args.Request.Uri), page, script);
 	}
 
 	/// <summary>The stand-in's page.</summary>
@@ -48,17 +54,17 @@ sealed class StandInChannel : IPiChannel
 	const string Script = "stand-in.js";
 
 	/// <summary>
-	/// The stand-in's answer to <paramref name="request"/>: its script for a last segment <c>stand-in.js</c> (also
-	/// relative to a route), its page for anything else. One of the two packaged files, chosen by a constant: nothing of
-	/// the request reaches a path (Astra, the fix review of round 11: a segment such as <c>C:x</c> is a rooted path on
-	/// Windows, and <c>Path.Combine</c> drops the folder before it).
+	/// The stand-in's answer to <paramref name="request"/>: its <paramref name="script"/> for a last segment
+	/// <c>stand-in.js</c> (also relative to a route), its <paramref name="page"/> for anything else. Nothing of the
+	/// request reaches a path (a segment such as <c>C:x</c> is a rooted path on Windows).
 	/// </summary>
-	static CoreWebView2WebResourceResponse Serve(CoreWebView2Environment environment, Uri request)
+	static CoreWebView2WebResourceResponse Serve(
+		CoreWebView2Environment environment, Uri request, byte[] page, byte[] script)
 	{
-		bool script = request.Segments[^1] == Script;
+		bool isScript = request.Segments[^1] == Script;
 		return environment.CreateWebResourceResponse(
-			File.OpenRead(Path.Combine(Folder, script ? Script : Page)).AsRandomAccessStream(), 200, "OK",
-			$"Content-Type: {(script ? "text/javascript" : "text/html")}; charset=utf-8");
+			new MemoryStream(isScript ? script : page, writable: false).AsRandomAccessStream(), 200, "OK",
+			$"Content-Type: {(isScript ? "text/javascript" : "text/html")}; charset=utf-8");
 	}
 
 	/// <inheritdoc/>

@@ -79,15 +79,6 @@ public interface IPageView
 	void EndApp(Exception error);
 }
 
-/// <summary>
-/// A stamp of a script the bridge sent, taken when WebView2 was called for it and again when it failed: the number of
-/// the values it carries (<paramref name="Number"/>, a <c>hello</c>'s or a change's), how many navigations had started
-/// (<paramref name="Navigations"/>) and whether one was under way (<paramref name="Navigating"/>). From the call's,
-/// its failure tells a script a later one superseded; from both (the failure's <c>Navigations</c> only), one a
-/// navigation aborted from one that failed for the document there (RetryState).
-/// </summary>
-public readonly record struct ScriptStamp(long Number, int Navigations, bool Navigating);
-
 /// <summary>The window's model of the page in one web view.</summary>
 /// <param name="channel">The channel to the Pi.</param>
 /// <param name="view">The web view.</param>
