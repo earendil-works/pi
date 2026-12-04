@@ -125,7 +125,7 @@ Before writing or reviewing plugin code in `apps/p2` (server and worker facets, 
 
 ## Working on p4
 
-Work on p4 (`apps/p4`: its base, its plugins, its docs) starts by reading [apps/p4/docs/README.md](apps/p4/docs/README.md), then the guides it lists, in its order, in full, and the target API it names. Follow them.
+Work on p4 (`apps/p4`: its base, its plugins, its docs) starts by reading [apps/p4/docs/README.md](apps/p4/docs/README.md), then the reading path it gives for your role, in order, in full. Follow them.
 
 ## Working on p3 (Pi Roam) packages
 

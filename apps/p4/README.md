@@ -1,7 +1,7 @@
 # p4
 
 One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
-Chord and Durable. p4 is the target API (`docs/target-api.md`) built clean beside p3; this is its base (the server, the
+Chord and Durable. p4 is the target API (`docs/reference/target-api.md`) built clean beside p3; this is its base (the server, the
 session workers, the command, the API plugins import) with the runner and control plugins, the things layer
 (`plugins/things`: kinds, the things store and its access index, the workspace family, people and groups, and on the
 page its components, the page host and the view order), the notes kind (`plugins/notes`), the coding tools
@@ -56,14 +56,14 @@ with an error for that); what it prints is in `<data directory>/logs/server.log`
 
 A session's worker starts when someone holds an object on it and the route admits them: the server's own code always,
 anyone else only while the session's agent thing lets them in (`SessionAgent`, declared by the base, served by the
-harness plugin; target-api.md §9). A worker never reaches another session's worker. The runner plugin forks one
+sessions plugin; `docs/sessions.md`). A worker never reaches another session's worker. The runner plugin forks one
 process per session, stops it after its idle time, and fails a session whose worker crashed (or lost its link) until a
 retry or an apply; a stopped session stays stopped until a retry, an apply included.
 
 ## Plugins
 
 A plugin imports p4 only through its API: `@earendil-works/p4/v1` (every host kind), `/v1/server`, `/v1/worker`,
-`/v1/web`; a web facet also the page's host packages, at p4's versions (`docs/target-api.md` §2, "Host packages"); its
+`/v1/web`; a web facet also the page's host packages, at p4's versions (`docs/plugins.md`); its
 own tests also `/v1/testing` (`testPlugin`: one facet built as production builds it, on a host of its own; `testServer`:
 the real server with the built-in plugins and the plugins under test, workers as processes, clients signed in as any
 principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a runner's or a wrap's
@@ -84,7 +84,7 @@ first apply; a release records none, its code changes by an upgrade).
   `control.plugins`; `things`, `notes`, `tools`: the coding tools, `environments`: the machines, `sign-in`,
   `transcript`: a conversation and its page parts, `layout`: the pane grid; `chrome`: the page's frame; `host-bridge`:
   the page's side of the host bridge, with the shared fixture every host's tests load (`test/fixture/`); `harness`: the
-  agent's runtime on a session's worker, Durable with the kinds' parts, `target-api.md` §6).
+  agent's runtime on a session's worker, Durable with the kinds' parts, `docs/harness.md`).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
@@ -94,7 +94,7 @@ first apply; a release records none, its code changes by an upgrade).
   (`bench/compare/`); their tests in `bench/test/` (`npm run test:bench`).
 
 From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
-(`docs/performance.md`, "How to measure"); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
+(`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
 server --dir <path>` runs the server from source. A local release
 (p4 built, packed and installed outside the repository as it would ship, then tested): from the repository root,
 `npm run release:p4:local -- --out /tmp/p4-release --force [--bench]`; the command is then `/tmp/p4-release/p4`.
