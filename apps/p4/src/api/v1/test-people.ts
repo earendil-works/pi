@@ -11,8 +11,8 @@ import type { TestServer } from "./testing.ts";
 /** The machine's owner, as a link or a page signs in: `openPage({ as: owner, … })`. */
 export function owner(server: Pick<TestServer, "host">, context: Context): Promise<PagePerson> {
 	return server.host.root(async (ctx) => {
-		const { person, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
-		return { kind: "person", id: person, name };
+		const { person: id, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
+		return { kind: "person", id, name };
 	}, context);
 }
 

@@ -237,7 +237,9 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 <Menu.Root {...usePopup()}> // right
 ```
 
-**A cast around a held reference** hides nothing: a remote contract's reference is the `LiveRef` already.
+**A cast around a held reference**: a remote contract's reference is the `LiveRef` already, and on a local one (no
+`granted`) the cast silences the type error that would have caught it, so `useLive` reads an undefined grant and never
+answers.
 
 ```tsx
 const mine = useLive(useHeld(MySignIns, {}, LIST) as (Reference<typeof MySignIns> & LiveRef) | undefined); // wrong

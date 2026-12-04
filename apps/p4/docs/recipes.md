@@ -767,9 +767,9 @@ function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
 ```
 ```ts
 // rc-ops/test/ops.test.ts
-/** Runs `fn` as `person`, over a link signed in as them: what their page or a script of theirs does. */
-async function as<T>(person: Person, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
-  return (await t.client(person, context)).root(fn, context);
+/** Runs `fn` as `who`, over a link signed in as them: what their page or a script of theirs does. */
+async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+  return (await t.client(who, context)).root(fn, context);
 }
 ```
 ```ts
@@ -2333,7 +2333,7 @@ afterEach(() => t?.close(context));
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the
   last repeats).
 - A server per case, in `beforeEach` ([`testing.md`](testing.md) "The rules").
-- `person(t, { name, in: [workspace] })` puts the person in as the owner would by hand; without `in` they are in
+- `person(t, { name, in: [workspace] }, context)` puts the person in as the owner would by hand; without `in` they are in
   nowhere until someone puts them in (`Workspace.putIn`). Both helpers answer a `PagePerson`, what `client`, `token`,
   `openPage`'s `as` and `testModelProvider`'s `by` take; `openPage({ as: owner, … })` signs a page in as the owner.
 - A plugin's facet alone, with stubs, is `testPlugin(dir, { kind: "server", stubs })`.

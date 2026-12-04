@@ -68,9 +68,9 @@ function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
 	return t.host.root(fn, context);
 }
 
-/** Runs `fn` as `person`, over a link signed in as them: what their page or a script of theirs does. */
-async function as<T>(person: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
-	return (await t.client(person, context)).root(fn, context);
+/** Runs `fn` as `who`, over a link signed in as them: what their page or a script of theirs does. */
+async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+	return (await t.client(who, context)).root(fn, context);
 }
 
 /** The ticks `caller` (a principal's `callerKey`) has on `thing` in `workspace` now; none: not let in. */

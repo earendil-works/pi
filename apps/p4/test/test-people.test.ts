@@ -1,13 +1,16 @@
 // The people a plugin's test signs in as (`person`, `owner` of `@earendil-works/p4/v1/testing`). `person`: a new
-// person, signed in through a client as themselves (no owner); put into each workspace its `in` names, and into no
-// other; a workspace that doesn't exist rejects. `owner`: the machine's owner, whom an owner's object admits.
+// person, stored as made by hand and signed in through a client as themselves (no owner); put into each workspace its
+// `in` names by hand, and into no other; a workspace that doesn't exist rejects. `owner`: the machine's owner, whom an
+// owner's object admits.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Contract,
 	ControlPlugins,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
+	partyKey,
 	type Reference,
 	type RefState,
 	until,
@@ -15,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
 import { owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { Me } from "../plugins/things/me.ts";
 import { within } from "./until.ts";
 
@@ -46,7 +50,7 @@ async function meOf(principal: P4Principal) {
 }
 
 /** Where a hold `ref` settles: live, or denied. */
-function settled(ref: Pick<Reference<typeof Workspace>, "state">, what: string): Promise<RefState> {
+function settled(ref: Pick<Reference<Contract>, "state">, what: string): Promise<RefState> {
 	return until(
 		ref.state,
 		(state) => state.kind === "live" || (state.kind === "failed" && state.cause.kind === "denied"),
@@ -55,10 +59,16 @@ function settled(ref: Pick<Reference<typeof Workspace>, "state">, what: string):
 }
 
 describe("person", () => {
-	it("makes a person a client signs in as, no owner", async () => {
+	it("makes a person, stored as made by hand, whom a client signs in as, no owner", async () => {
 		const leo = await person(t, { name: "Leo" }, context);
-		assert.equal(leo.kind, "person");
 		assert.equal(leo.name, "Leo");
+		const store = await t.host.get(ThingsStore, {}, context);
+		const [row] = (await store.persons.one.page({ person: leo.id }, 1, context)).items;
+		assert.deepEqual(
+			row,
+			{ person: leo.id, name: "Leo", owner: false, madeBy: { kind: "manual" } },
+			"the person is stored, made by hand",
+		);
 		assert.deepEqual(await meOf(leo), { kind: "person", id: leo.id, name: "Leo", owner: false });
 	});
 
@@ -67,6 +77,15 @@ describe("person", () => {
 		const other = await workspaceInPi("Other");
 		const elsewhere = await workspaceInPi("Elsewhere");
 		const leo = await person(t, { name: "Leo", in: [team, other] }, context);
+		const store = await t.host.get(ThingsStore, {}, context);
+		const party = { kind: "person", person: leo.id } as const;
+		const members = await store.workspaceMembers.where.page({ partyKey: partyKey(party) }, 3, context);
+		const byHand = (workspace: string) => ({ workspace, party, source: { kind: "manual" } });
+		assert.deepEqual(
+			[...members.items].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
+			[byHand(team), byHand(other)].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
+			"a person is put into each workspace of `in` by hand",
+		);
 		const client = await t.client(leo, context);
 		for (const workspace of [team, other]) {
 			const state = await settled(client.hold(Workspace, { workspace }, context), `put into ${workspace}`);
