@@ -25,5 +25,7 @@ export const messages = defineMessages("team", {
 		badge: "Badge",
 		sessions: "Sessions",
 		chip: "Team",
+		moveTo: "Move to…",
+		opensOnBoard: "Open on its board there",
 	},
 });

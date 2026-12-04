@@ -161,6 +161,25 @@ describe("link, unlink and move", () => {
 		assert.deepEqual(unlinked, { kind: "deleted" });
 	});
 
+	it("moves Work under another workspace, after a report of what stops coming down", async () => {
+		const away = await asServer(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const by = { kind: "person", person: owner.id } as const;
+			const pi = await things.pi({}, ctx);
+			return (await makeWorkspace(things, Plain, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
+		});
+		const parent = await as(owner, async (ctx) => {
+			const link = withTicks(await ctx.get(Workspace, { workspace: home }), "link")!; // Link on the parent, and at `to`
+			const report = await link.moveReport({ workspace: work, to: away }, ctx); // nothing written
+			// What comes down from Home now and won't below Away: the notebook and the model provider.
+			assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
+			await link.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
+			const info = (await ctx.get(Workspace, { workspace: work })).info.value;
+			return info.present ? info.parent : undefined;
+		});
+		assert.equal(parent, away);
+	});
+
 	it("archives Work with everything in it, and restores it", async () => {
 		const archive = (archived: boolean) =>
 			as(owner, async (ctx) => {

@@ -122,14 +122,10 @@ export default defineFacet((host) => {
 });
 ```
 
-- A name is one member or one tick, never both: a tick named `count` beside the member `count` is refused.
-- A member a tick gives is a builder (`count: () => …`): it runs only for a caller granted it, so a caller without it
-  opens no read.
-- `self.get` only in `implement`'s factory; a method uses what the factory declared, or `ctx.get`.
+- Names, builders, where `self.get` goes: [`plugins.md`](plugins.md) §2-3.
 - `deleted` may run again: make it safe to repeat. A call still under way can write after it and bring a row back (here
   `add`'s `put`); rerunning `deleted` after such calls is planned. A background write updates only what still exists:
   [`things.md`](things.md) "Footguns".
-- A write that changes a few columns is `tx.update`; state holds data, never English (`""`, and a message in the view).
 
 Test it: [a kind's server side](#i-want-to-test-my-kinds-server-side). See: target
 [§3](target-api.md#3-things-definething),
@@ -184,10 +180,8 @@ import { TallyStore } from "./store.ts";
 
 - Where a person may make one is the workspace's Make tick (`@make:tally.tally`, `@make:*`), capped by `makers`; an
   agent is offered only kinds that give agents a tick.
-- `input` never holds a secret: a credential comes as a one-time attempt handle.
 - A kind whose input needs a form gives `thingPage` a `Make` part; without one a required input can't be made on the
   page.
-- `made` runs after the commit (a workspace kind's too, with no input), retried until it succeeds.
 
 ```ts
 // rc-tally/test/server.test.ts
@@ -488,9 +482,7 @@ import { ManualMeter } from "./contract.ts";
   thingHarness(self, ManualMeter);
 ```
 
-- One owner per interface; a kind implementing it registers on every host (else `not_on_this_host` there).
-- A plain interface member stays plain: no kind tick may name it. A kind adds no members to an interface tick; it
-  declares its own tick (Set above), which may give the interface's (Read).
+- Registration and ticks across an interface: [`plugins.md`](plugins.md) §4.
 - The kind comes from an authority (the caller's answer, the held list, `useLocate`), never from a list row.
 - On the page: `useThingAs(MeterV1, workspace, thing)`; on the worker: `thingHarness(self, MeterV1, part)` over every
   implementing kind; Make: `makeTick(MeterV1)`.
@@ -554,8 +546,6 @@ import { TeamBoard } from "./team-board.tsx";
 - `making` answers what the make's commit writes (`showsThings`, `showsPeople`, `view`, `without`, the `things` it
   is made with, `requires`); work after the commit is `made` ([`plugins.md`](plugins.md) §4).
 - `leaf: true` holds no workspaces (a session); `madeIn` names the parent workspace kinds.
-- Its `views` ids are registered exactly by its `workspacePage`, in that order; the first is its own view.
-- The maker gets every workspace tick that fits them.
 - Custom state goes into a fixed thing made with it (`making`'s `things` with `fixed: true`), never onto the
   workspace: the coding app's project keeps its Defaults so.
 
@@ -693,12 +683,10 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The session
 
 ### I want a settings screen per level in my app
 
-An app shows one settings screen per level (its root, a level below, a session) in its own piece of the address, so Back
-returns and a link names it. For each kind that stacks `nearest` it shows the thing that applies there, read-only when
-it comes from above, with "Override here" (the kind's make step) and "Use inherited" (unlink). The hub app gives the
-focused level the built-in `Settings` under `~settings` (its `HubApp` above); the flat screen to copy is the coding
-app's: `plugins/coding/settings-screen.tsx:50-131` (one `useThings` list feeding every section, the title in a component
-of its own) and `plugins/coding/applies-here.tsx` (each kind's entry, Override here, Use inherited).
+An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
+kind that stacks `nearest`, the thing that applies, read-only from above, with "Override here" and "Use inherited".
+The hub app shows the built-in `Settings` under `~settings`; the flat screen to copy is
+`plugins/coding/settings-screen.tsx:50-131` with `plugins/coding/applies-here.tsx`.
 
 ```ts
 // rc-team/hub-route.ts
@@ -716,130 +704,11 @@ export const hubRoute: RouteShape<HubMode> = {
 };
 ```
 
-- Read the effective thing as `useThings`' last row **not hidden**: a Hide holder's list carries the rows hidden there.
-- Keep Override here offered where nothing applies (none made yet, the one above hidden).
 - A thing the app hosts has no level screen: its gear opens its own Settings face, `openTarget(target, { kind:
   "settings" })`.
 
 See: target [§20 "Flat settings screens"](target-api.md#flat-settings-screens),
 [§18](target-api.md#18-reusing-built-ins) (`ThingPart`'s `readOnly`).
-
-### I want people to move a workspace
-
-A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
-`Workspace`, with Link there and at `to`. Ids, links, ticks and transcripts stay; what came down from the old place
-stops and the new place's starts. On the page, don't call it bare: `MoveDialog` picks a destination and shows what
-the move takes first (`moveReport`), and `useMoveDrop` is the one rule for a drop (moves at once with an Undo when
-nothing is lost, else the dialog). `useWorkspaceDrag` gives the rows' drag props.
-
-```tsx
-// team/team-rows.tsx: a team's workspaces, each a drag source and a drop target (`path`: the ids from Pi to the team)
-export function TeamRows({ team, path }: { readonly team: string; readonly path: readonly string[] }) {
-  const held = useWorkspace(team);
-  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);
-  const moves = useMoveDrop();
-  const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
-  // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
-  // fails must still show its refusal.
-  const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
-  return (
-    <Stack gap="xSmall">
-      {moves.view /* the dialog, or the notice of a move made at once */}
-      {moves.error === undefined ? null : <Text>{moves.error}</Text>}
-      {moving === undefined ? null : (
-        <MoveDialog kind={moving.kind} onClose={() => setMoving(undefined)} parent={team} workspace={moving.id} />
-      )}
-      {(level?.rows ?? []).map((row) => (
-        <TeamRow drag={drag} key={row.id} onMove={setMoving} path={path} row={row} team={team} />
-      ))}
-    </Stack>
-  );
-}
-
-/** One row: Link there (its own hold) decides whether a workspace may be dropped on it. */
-function TeamRow(props: {
-  readonly team: string;
-  readonly path: readonly string[];
-  readonly row: ChildRow;
-  readonly drag: WorkspaceDrag;
-  readonly onMove: (row: ChildRow) => void;
-}) {
-  const { team, path, row, drag, onMove } = props;
-  const here = useWorkspace(row.id);
-  const link = here.kind === "ready" && withTicks(here.ref, "link") !== undefined;
-  return (
-    <span
-      {...drag.source({ parent: team, workspace: row.id, kind: row.kind, name: row.name })}
-      {...drag.target({ workspace: row.id, kind: row.kind, name: row.name, path: [...path, row.id], link })}
-    >
-      {row.name}
-      <Button onClick={() => onMove(row)}>Move to…</Button> {/* on the phone, and from a menu */}
-    </span>
-  );
-}
-```
-
-- The report names only what the caller may see (lost things where they are let in on them, people where they see
-  people), counts the rest, and counts each plugin's stored choices naming a lost thing (`ThingReferences`).
-- Stored choices aren't rewritten: a session's location on a machine that no longer comes down reads as unavailable
-  until re-picked. Uses of groups managed by a workspace the moved one leaves are removed in the same commit.
-- An open page on something that moved follows its new path in place; a cold link to the old path is Not available.
-- The drag uses pointer events (mouse and pen); on a phone, offer Move to (the dialog) instead.
-
-```ts
-// team/test/server.test.ts
-it("moves a team with its notes, after a report that says what it takes", async () => {
-  const hub = await w.host.get(Workspace, { workspace: hubId }, context);
-  const linked = withTicks(hub, "link")!;
-  const report = await linked.moveReport({ workspace: team, to: otherHub }, context);
-  assert.deepEqual(report.things, []);
-  await linked.moveWorkspace({ workspace: team, to: otherHub }, context);
-  const moved = await w.host.get(Workspace, { workspace: team }, context);
-  assert.equal(moved.info.value.parent, otherHub);
-});
-```
-
-See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace).
-
-### I want a line of my own in the Move dialog
-
-A workspace kind's plugin adds a step to moves of its workspaces with `moveOption`: asked before the move with where
-it goes, its `offer` answers a line with a checkbox (on or off at first) and the step run after the move, or nothing.
-It is data, not a component, so `useMoveDrop` can ask it before it decides to move at once. The sessions plugin's
-offers a moved session its new place's folder.
-
-```ts
-// team/web.tsx
-  moveOption(self, {
-    kinds: [Team.name],
-    /** A team moved into another hub takes that hub's board layout, if the hub has one and the team doesn't. */
-    offer: async ({ workspace, to, host }, ctx) => {
-      const layout = await hubLayout(host, to, ctx);             // a read through `host.get`, released after
-      if (layout === undefined) return undefined;
-      return {
-        label: messages.message("takeLayout", layout.name),
-        byDefault: true,
-        run: (runCtx) => setTeamLayout(host, workspace, layout.id, runCtx),
-      };
-    },
-  });
-```
-
-- Offer only what the mover may do: check their ticks in `offer` (`withTicks`), so the line never promises a step
-  that will be refused. A step refused anyway shows its error in the dialog; the move stands.
-- `run` runs after the move committed, in order with the other chosen steps; it is checked as any call.
-- An offer that is on by default makes a drop open the dialog instead of moving at once.
-
-```ts
-// team/test/web.test.ts (browser, on the move probe): the line shows, on at first, and its step ran
-await w.probe("dialog", { w: hub, ws: team, kind: Team.name, to: otherHub });
-await w.shows(`[data-things-move-option="takeLayout"][data-checked]`);
-await w.page.browser.click("[data-things-move-confirm]");
-```
-
-See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace),
-[§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`);
-the sessions plugin's `follow-folder.ts`.
 
 ---
 
@@ -883,9 +752,7 @@ export async function setUpHome(
 
 - The make runs the kind's `making` and checks the input against the kind's schema, as any make; `Plain` is the
   workspace kind with no look of its own.
-- `by` is never taken from a `ctx` that passed through another plugin's store; hooks get theirs as an argument.
-- Where the parent's id comes from is your plugin's business (a setting, a hook's argument): server code has no
-  "current workspace".
+- Server code has no "current workspace": the parent's id is your plugin's (a setting, a hook's argument).
 - Server code is no party: it makes and reads (`answerOf`, `archivedOf`). People put in, give ticks, link and
   archive through their own `Workspace` reference over their link, as the recipes below drive them.
 
@@ -940,10 +807,9 @@ export function NewNotebook({ workspace }: { readonly workspace: string }) {
 }
 ```
 
-- `mayMake(makes, Kind)` decides whether to draw the button; the server checks again at the commit.
+- `mayMake(makes, Kind)` decides the button; the commit checks again.
 - A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`.
-- `AddThing { workspace, of?, onAdded, onClose }` is the built-in dialog: make what `makes` offers, link what may be
-  linked.
+- `AddThing { workspace, of?, onAdded, onClose }` is the built-in make-or-link dialog.
 
 See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing-built-ins).
 
@@ -1001,39 +867,7 @@ On the page, `Workspace.invite({ name, role, uses?, expires?, group? })` answers
 `#`) and the page adds its origin. It is given by Manage people, so `withTicks(ws, "managePeople")` decides whether to
 draw anything.
 
-```tsx
-// rc-team/invite-button.tsx
-import { Button, CopyButton, Stack } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
-import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
-import { messages } from "./messages.ts";
-
-export function InviteButton({ workspace }: { readonly workspace: string }) {
-  const held = useWorkspace(workspace);
-  const manage = held.kind === "ready" ? withTicks(held.ref, "managePeople") : undefined;
-  const [url, setUrl] = useState<string>();
-  const action = useAction();
-  const { t } = useMessages(messages);
-  if (manage === undefined) return null;
-  return (
-    <Stack direction="row" gap="xSmall">
-      <Button
-        data-team-invite
-        onClick={() =>
-          action.run(async (ctx) => {
-            const { url: path } = await manage.invite({ name: "", role: "member" }, ctx);
-            setUrl(`${location.origin}${path}`);
-          })
-        }
-      >
-        {t("invite")}
-      </Button>
-      {url !== undefined && <CopyButton value={url} />}
-    </Stack>
-  );
-}
-```
+The button, nothing without Manage people: `rc-team/invite-button.tsx`.
 
 - A guest joins the workspace's Guests group, never Everyone here.
 - `Invite { workspace, onClose }` is the built-in dialog.
@@ -1071,8 +905,8 @@ describe("ticks", () => {
   agent (`{ kind: "agent", session }`).
 - `"withheld"` (✕) withholds only that row's tick; another tick giving it keeps it in effect.
 - An owner's Manage ticks are never withheld: refused.
-- A session's agents' caller key is their worker's (`callerKey({ kind: "worker", session })`). Ask their answer in the
-  session: they are present there, and Home's notebook comes down into it. `answerOf(...).ticks` lists the ticks in
+- Ask the agents' answer in their session (`callerKey({ kind: "worker", session })`), where they are present and
+  Home's notebook comes down. `answerOf(...).ticks` lists the ticks in
   effect, no members (a reference's `granted` has both).
 
 See: target [§11](target-api.md#11-ticks-who-may).
@@ -1091,26 +925,9 @@ import { messages } from "./messages.ts";
 
   personView(self, { view: "team.badge", title: messages.message("badge"), View: Badge });
 ```
-```tsx
-// rc-team/badge.tsx
-import { Heading, Stack } from "@earendil-works/elanor-react";
-import { PersonDetails, type PersonViewProps, useLocate } from "@earendil-works/p4/v1/web";
 
-export function Badge({ workspace, person }: PersonViewProps) {
-  const located = useLocate({ workspace, person }); // their row as Who is here shows it (the page host's hold)
-  if (located.kind !== "ready" || located.placement !== "people") return null;
-  return (
-    <Stack gap="small">
-      <Heading level={1} size={3}>
-        {located.row.name}
-      </Heading>
-      <PersonDetails person={person} /> {/* their own details: themself and the owners only */}
-    </Stack>
-  );
-}
-```
-
-- A person present only through a group is located through it (`located.through`).
+- The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
+  through a group is located through it (`located.through`).
 - `usePerson(person)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
 
@@ -1122,41 +939,7 @@ See: target [§10](target-api.md#10-people-persons-groups-invites).
 cell per tick, each saying its effect and what a switch may do. `toggle(party, tick, on)` writes the one cell so the
 effect becomes `on`.
 
-```tsx
-// rc-team/write-switches.tsx
-import { SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
-import { partyKey } from "@earendil-works/p4/v1";
-import { useAction, useMessageText, useWhoMay } from "@earendil-works/p4/v1/web";
-
-export function WriteSwitches({ workspace, notebook }: { readonly workspace: string; readonly notebook: string }) {
-  const form = useWhoMay(workspace, notebook, { ticks: ["write"], parties: ["person"] });
-  const action = useAction();
-  const text = useMessageText();
-  if (form.kind !== "ready") return null;
-  return form.lines.map((line) => {
-    const cell = line.cells.write;
-    if (cell === undefined) return null;
-    return (
-      <SelectionControlAndLabel
-        key={partyKey(line.party)}
-        control={
-          <Switch.Root
-            data-team-may-write={line.key}
-            checked={cell.effective}
-            disabled={cell.effective ? !cell.canTurn.off : !cell.canTurn.on}
-            title={cell.reason === undefined ? undefined : text(cell.reason)}
-            onCheckedChange={(on) => action.run((ctx) => form.toggle(line.party, "write", on, ctx))}
-          >
-            <Switch.Thumb />
-          </Switch.Root>
-        }
-      >
-        {line.label}
-      </SelectionControlAndLabel>
-    );
-  });
-}
-```
+The switches: `rc-team/write-switches.tsx`.
 
 - Draw what the cell says (`effective`, `canTurn`, `reason`): the server computes it.
 - Off withholds when another route gives the tick, else clears; on gives, or clears a ✕.
@@ -1172,9 +955,7 @@ server are denied.
 
 ```ts
 // rc-team/team-settings.ts
-import { bool, type FacetHost, method, obj, type P4Principal, remote, Server } from "@earendil-works/p4/v1";
-import { admitOwner } from "@earendil-works/p4/v1/server";
-import { TeamStore } from "./store.ts";
+import { bool, method, obj, remote, Server } from "@earendil-works/p4/v1";
 
 export const TeamSettings = remote("team.settings", {
   version: 1,
@@ -1184,22 +965,12 @@ export const TeamSettings = remote("team.settings", {
   state: { quietByDefault: bool() },
   methods: { setQuietByDefault: method(obj({ quiet: bool() })) },
 });
+```
+```ts
+// rc-team/team-settings.ts
+import { admitOwner } from "@earendil-works/p4/v1/server";
 
-/** Serves `TeamSettings` on `host`, owners only. */
-export function serveTeamSettings(host: FacetHost<P4Principal>): void {
-  host.serve(
-    TeamSettings,
-    (_params, _principal, _admitted, self) => {
-      const store = self.get(TeamStore, {});
-      const row = self.liveQuery(store.settings.all, {}, { first: 1 });
-      return {
-        quietByDefault: self.derive([row], ([{ rows }]) => rows[0]?.quietByDefault ?? false),
-        setQuietByDefault: ({ quiet }, ctx) => store.setQuietByDefault({ quiet }, ctx),
-      };
-    },
     { admit: admitOwner },
-  );
-}
 ```
 
 - No check of who calls inside the factory: admission already decided.
@@ -1301,10 +1072,130 @@ import { NotesKind } from "@earendil-works/p4/v1";
 - `unlinkThing` answers `removed` or `deleted`; a page passes what the person confirmed (`expect`), refused
   (`last_link`) when a Remove has become the last link.
 - A move needs Link here and at `from`; a fixed thing is never unlinked, moved or linked elsewhere.
-- A workspace is no thing: it stays below its parent (moving one is planned: target
-  [§8 "Moving a workspace"](target-api.md#moving-a-workspace)).
+- A workspace is no thing: it moves with `moveWorkspace` (next recipe).
 
 See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
+
+### I want people to move a workspace
+
+A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
+`Workspace`, with Link there and at `to`; `moveReport` (same arguments, nothing written) says first what stops coming
+down. Ids, links, ticks and transcripts stay. On the page, `MoveDialog` picks a destination and shows the report,
+`useMoveDrop` is the one rule for a drop (at once with an Undo when nothing is lost, else the dialog) and
+`useWorkspaceDrag` gives rows their drag props.
+
+```ts
+// rc-ops/test/ops.test.ts
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { Plain, Workspace, withTicks } from "@earendil-works/p4/v1";
+import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+
+  it("moves Work under another workspace, after a report of what stops coming down", async () => {
+    const away = await asServer(async (ctx) => {
+      const things = await ctx.get(Things, {});
+      const by = { kind: "person", person: owner.id } as const;
+      const pi = await things.pi({}, ctx);
+      return (await makeWorkspace(things, Plain, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
+    });
+    const parent = await as(owner, async (ctx) => {
+      const link = withTicks(await ctx.get(Workspace, { workspace: home }), "link")!; // Link on the parent, and at `to`
+      const report = await link.moveReport({ workspace: work, to: away }, ctx); // nothing written
+      // What comes down from Home now and won't below Away: the notebook and the model provider.
+      assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
+      await link.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
+      const info = (await ctx.get(Workspace, { workspace: work })).info.value;
+      return info.present ? info.parent : undefined;
+    });
+    assert.equal(parent, away);
+  });
+```
+```tsx
+// rc-team/team-rows.tsx
+import { Stack, Text } from "@earendil-works/elanor-react";
+import { type ChildRow } from "@earendil-works/p4/v1";
+import { MoveDialog, useMoveDrop, useWatch, useWorkspace, useWorkspaceDrag } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+
+export function TeamRows({ team, path }: { readonly team: string; readonly path: readonly string[] }) {
+  const held = useWorkspace(team, { follow: ["children"] });
+  const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+  const moves = useMoveDrop();
+  const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+  // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
+  // fails must still show its refusal.
+  const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
+  return (
+    <Stack gap="xSmall">
+      {moves.view /* the dialog, or the notice of a move made at once */}
+      {moves.error === undefined ? null : <Text role="alert">{moves.error}</Text>}
+      {moving === undefined ? null : (
+        <MoveDialog kind={moving.kind} onClose={() => setMoving(undefined)} parent={team} workspace={moving.id} />
+      )}
+      {(level?.rows ?? []).map((row) => (
+        <TeamRow drag={drag} key={row.id} onMove={setMoving} path={path} row={row} team={team} />
+      ))}
+    </Stack>
+  );
+}
+```
+
+- The report names what the caller may see and counts the rest, with each plugin's stored choices naming a lost
+  thing (`ThingReferences`); stored choices aren't rewritten (a location there reads as unavailable).
+- An open page follows the new path in place; a cold link to the old path is Not available.
+- The drag takes mouse and pen; on a phone offer Move to (the dialog).
+
+See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace).
+
+### I want a line of my own in the Move dialog
+
+A workspace kind's plugin adds a step to moves of its workspaces with `moveOption` (`/v1/web`): asked before the move,
+its `offer` answers a line with a checkbox and a step run after the move, or nothing. It is data, so `useMoveDrop`
+asks it before deciding to move at once; an offer on by default makes a drop open the dialog.
+
+```ts
+// rc-team/move-board.ts
+import { type Context, type Host, type P4Principal, Workspace, withTicks } from "@earendil-works/p4/v1";
+import type { MoveOption } from "@earendil-works/p4/v1/web";
+import { Team } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+export const opensOnBoard: MoveOption = {
+  kinds: [Team.name],
+  offer: async ({ workspace, to, host }, context) => {
+    if (!(await mayRename(host, to, context))) return undefined;
+    return {
+      label: messages.message("opensOnBoard"),
+      byDefault: false,
+      run: async (ctx) => {
+        const there = await host.get(Workspace, { workspace: to }, ctx);
+        try {
+          await withTicks(there, "rename")?.setWorkspaceView({ workspace, view: "team.board" }, ctx);
+        } finally {
+          there.release();
+        }
+      },
+    };
+  },
+};
+
+/** Whether the person may rename and set views in `to` (Rename there), read through `host` and let go. */
+async function mayRename(host: Host<P4Principal>, to: string, context: Context): Promise<boolean> {
+  const there = await host.get(Workspace, { workspace: to }, context);
+  try {
+    return withTicks(there, "rename") !== undefined;
+  } finally {
+    there.release();
+  }
+}
+```
+
+- Offer only what the mover may do (here Rename at the destination), so the line never promises a refused step; a
+  step refused anyway shows its error, and the move stands.
+- The sessions plugin's (`plugins/sessions/follow-folder.ts`) offers a moved session its new place's folder; its
+  browser test is `plugins/things/test/move-dialog.test.ts`.
+
+See: target [§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`).
 
 ### I want to archive a workspace and restore it
 
@@ -1483,10 +1374,8 @@ function Workspaces({ workspace }: { readonly workspace?: string }) {
 }
 ```
 
-- Children and things are separate questions: a workspace is no thing.
 - Big trees expand on demand: each open node watches its own `children`; a closed one and a closed fold hold none.
-- Open a row with `useViewHost().openTarget(...)`: the page navigates, a host (Super Admin's tab, an app) shows it
-  its way.
+- Open a row with `useViewHost().openTarget(...)` ([`page.md`](page.md)).
 
 See: target [§14](target-api.md#14-lists-finding-things),
 [§21](target-api.md#21-views-apps-routes-and-super-admin).
@@ -1566,8 +1455,7 @@ See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summ
 
 Every row of a Selection, and every present child of a level, carries every mark its viewer has stored on it
 (`row.marks`, by name). So a list that draws unread dots needs no filter on the read mark: it reads the mark from the
-row. `markOf` and `SessionMark` from `/v1/web` do it for sessions: here a view listing the sessions right in a
-workspace, newest first, a page at a time (a Selection the team plugin registers with `serveSelections`).
+row. `markOf` and `SessionMark` (`/v1/web`) do it for sessions, here over a Selection of a workspace's sessions.
 
 ```ts
 // rc-team/contract.ts
@@ -1619,7 +1507,6 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 }
 ```
 
-- Take the component once per list with `useComponent` ([`page.md`](page.md)).
 - A level's children carry them too: `<Mark row={child.presence} />` for each present child.
 - A row never marked is never unread: no mark is written when a session is made.
 - To list only the unread ones, filter on the server: `where: unread(ReadAt, SessionSummary.field("answeredAt"))`.
@@ -1693,8 +1580,7 @@ describe("a session", () => {
 - Everyone present gets Read and Send on the agent thing by default, the agents Configure; an unshared session
   (`shared: false`) leaves Everyone's Read and Send out.
 - Pick a random `requestId`: a submit repeating one (a retry) is taken once, whoever sends it.
-- The model must be one a new session's agents are offered there (a model provider linked there or above, with Use
-  for the agents), checked just before the make's commit; later choices are `setModel` on the agent thing.
+- The model must be one a new session's agents are offered there; later choices are `setModel` on the agent thing.
 - Send an input as a person: from their page (`SessionComposer`) or over their link, as Ann does here
   ([`sessions.md`](sessions.md)). Refusing the server's and the session's own worker's submits is planned ([ERNDL-1485
   Who sent an input: recorded in the entry and told to the model](https://linear.app/earendil/issue/ERNDL-1485)).
@@ -1732,8 +1618,7 @@ function textOf(entry: EntryRecord | undefined): string | undefined {
 ```
 
 - Wait on `view`, which follows each commit; `entries` pages back from it.
-- `MAIN_CONVERSATION` (`"1"`) is the session's main conversation; subagents' keys come from the agent thing's
-  `conversations`.
+- `MAIN_CONVERSATION` is the main conversation; subagents' keys are in the agent thing's `conversations`.
 - On the page, `<Transcript>` and `SessionComposer` (`/v1/web`) draw and write it; don't build a transcript of your own.
 - The feed sends Durable's shapes as `unknown()`: type them with `ConversationView` and `EntryRecord` from
   `/v1/web` (an `import type` in a server test loads nothing).
@@ -1784,8 +1669,8 @@ describe("a secret", () => {
 
 - Never the value in state, a make input, a log or a store row: a credential comes into a make as a one-time sign-in
   attempt that `making` puts into `Secrets` (the model provider kinds).
-- Workers and pages can't hold `Secrets`. A worker needing a credential asks its kind's server object, which reads it
-  with `withSecret` and answers only what the call needs (a request's auth).
+- Workers and pages can't hold `Secrets`: a worker asks its kind's server object, which answers only what the call
+  needs.
 
 See: target [§15](target-api.md#15-secrets-the-vault).
 
@@ -1837,9 +1722,6 @@ describe("the backup", () => {
 ```
 
 - `setTarget` opens the choice once: a folder that isn't there, or a machine not reachable, is refused with why.
-- `setEnabled(true)` backs up every session and the server's own store; `counts` and `server`
-  say how far it is.
-- Other target types are the backup plugin's own (`BackupTargets` is not in `/v1/server`).
 
 See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
