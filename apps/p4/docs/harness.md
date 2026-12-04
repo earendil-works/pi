@@ -76,7 +76,9 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
   action (`notes_write`'s `change`), never a flag parameter.
 - **Ids from `_list`.** Every other tool takes the id `_list` answered, so descriptions stay fixed text.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
-  (`HarnessTool`'s type enforces it); `output` is the model's text. A text-only tool declares `str()`.
+  (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
+  `str()`. A missing `structuredOutput` passes tsc and `giving` tests, which call `execute` directly: only a script
+  catches it (`harness/test/codemode.test.ts:648-714` runs the notes part through code mode).
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice.
 - **Checked twice.** Offer from `granted`; at the call, take the tick again from the reference with
@@ -171,9 +173,10 @@ const made = await chord(async (ctx) => {
 - A part is a pure function of `(things, session)`; other live state goes through `again`.
 - The part runs only when its things, a grant or its function change, or `again` asks. Tools and sections that close
   over `things` are built in the call (notes, environments). What doesn't depend on `things` (a gate's hooks, a fixed
-  section) is built once: the harness compares tools, sections and hooks by identity, and a call that returns the same
-  objects installs nothing.
-- Handle `things.length === 0`: return `{}` or a namespace and prompt only.
+  section) is built once: the harness compares tools, sections and hooks by identity, in order, and a call that
+  returns the same objects installs nothing.
+- Handle `things.length === 0`. A namespace with no tools is still listed in the `codemode` section (notes keeps
+  `notes` listed); `{}` lists nothing.
 - An `effect` moves stored data once; it never submits or waits (`HarnessEffects` has neither).
 - Nothing on the worker writes a model or location into Durable: choices go through the agent thing.
 
