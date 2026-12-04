@@ -1,6 +1,6 @@
 # Plugins and kinds
 
-A p4 plugin: its files, kinds and store, and the rules every plugin follows. Copy notes (`plugins/notes/`).
+Copy notes (`plugins/notes/`).
 
 ## 1. The shape
 
@@ -26,8 +26,8 @@ plugins/<plugin>/
 - **Another plugin's kind or contract comes only through `/v1*`.** A path out of your plugins root is a build error; a
   path into a sibling builds as a copy, a second module whose contexts and registries are not the shared ones (sign-in,
   sessions and coding still reach into `things/` this way: don't copy). A third party's kind is a pinned npm dependency.
-- **Tests** of a built-in plugin may also import `test/until.ts`, `plugins/things/test/*`, `things/contract.server.ts`
-  and, for plan tests, Chord's SQLite adapter; a third party's have `/v1/testing` only.
+- **Tests** import `/v1*` and `/v1/testing`; built-in plugins' tests may import more: [testing.md](testing.md),
+  "What runs where".
 - **Built-in or under test:** a folder in `apps/p4/plugins/` is built-in, loaded by every Pi and test server; a plugin
   elsewhere is loaded with `testServer({ plugins: [dir] })`. A built-in folder passed there is refused as a duplicate.
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
@@ -61,7 +61,7 @@ export const NotesKind = defineThing("notes.notes", {
 | `workspaces`, `stacking` | only when not `"many"`, `"all"`; `stacking: "nearest"`: one per workspace, the nearest wins |
 | `input` | what a make hands over, checked on the server; never a secret |
 | `one` | `{ name, input }`: the plugin's single thing, fixed in Pi; server code finds it with `OneThing { kind }` |
-| `views` | on main, the view ids its `thingPage` registers, exactly, in order (`views: ["notes.notes"]`); goes with ERNDL-1404 |
+| `views` | the view ids its `thingPage` registers, exactly, in order (`views: ["notes.notes"]`), until [ERNDL-1404 p4: kinds declare no view ids](https://linear.app/earendil/issue/ERNDL-1404) |
 
 - **One tick lets a party in;** a member no tick gives is there for everyone let in. Put every member under a tick or
   say in a comment why it is plain.
@@ -72,8 +72,8 @@ export const NotesKind = defineThing("notes.notes", {
 - **Decide in version 1 what each tick gives:** making a plain member given starts a new history; old tick rows then
   count for nothing.
 - **No settings:** a setting is state plus a method behind a tick (`setOrder`).
-- `granted`, and answers read as data (`things.answerOf`, `givesTo`), already hold the ticks given ticks give, and
-  their members: never expand a set by hand.
+- `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
+  `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 
 ## 3. Serving it: the store and `thingServer`
 
@@ -136,7 +136,7 @@ thingServer(host, NotesKind, {
 | `implement` | per caller: `{ thing, workspace, caller, granted, self }` | given members are builders; `caller` is for authorship only |
 | `making` | before the make's commit: `{ thing, workspace, input, by }` | a throw makes nothing; a refused commit runs `deleted` |
 | `made` | after the commit | retried until it succeeds: idempotent |
-| `deleted` | after the thing went, or a refused make | retried, safe to repeat; writes need no gone check |
+| `deleted` | after the thing went, or a refused make | retried, safe to repeat; runs once per delete |
 | `workspaceGone` | a workspace is gone | clears per-workspace data |
 
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
@@ -148,12 +148,13 @@ thingServer(host, NotesKind, {
 
 **Making.** `makers` is only a ceiling: the caller also needs the workspace's Make tick (`makeTick(Kind)`, or
 `@make:*`) there. A plain workspace gives nobody Make (its maker and the owner hold it); Everyone here covers people
-only, agents need the Agents row. So "anyone present makes notebooks" is a workspace kind's default, or one write:
+only, agents need the Agents row. So "anyone present makes notebooks" is a workspace kind's default, or a write per party:
 
 ```ts
 defaultTicks: { everyone: [makeTick(NotesKind)], agents: [makeTick(NotesKind)] },   // a workspace kind's
-// a Manage ticks holder's Workspace reference (`withTicks(ref, "manageTicks")`):
-await manager.setTick({ thing: workspace, party: { kind: "agents" }, tick: makeTick(NotesKind), value: "given" }, ctx);
+// or as a Manage ticks holder (`withTicks(workspaceRef, "manageTicks")`):
+for (const party of [{ kind: "everyone" }, { kind: "agents" }] as const)
+	await manager.setTick({ thing: workspace, party, tick: makeTick(NotesKind), value: "given" }, ctx);
 ```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
@@ -226,12 +227,16 @@ it opened, once.
 - One owner per datum, written only through it. No copies: a named query, a join or `exists`.
 - No hidden caps. A list is `self.list` with `more`; a set deciding access is read whole or fails closed. A list of
   stated small size (a workspace's things) is read whole: `self.list` without `first`.
-- Index and order columns are never optional (store "none" as 0). Each named query names its index in a comment and
+- Index and order columns are never optional (store "none" as 0; a `NULL` matches nothing: Chord `design.md` §10). Each named query names its index in a comment and
   has a plan test ([testing.md](testing.md)). A list's whole order, the key Chord appends included, is its index's: one
   index per order. With `inArray` on a column, order by that column first.
 - Changing some columns is `tx.update`, never `put`: readers of other columns skip.
 - Hot details (streamed tokens, progress) never reach a table a list reads. `self.count` only where an index bounds it.
-- In a transaction read first, then write; deletes last.
+- In a transaction read before a bulk write: `tx.get` after `updateWhere` or `deleteWhere` on the table is refused
+  (`read_after_bulk`).
+- A write already under way when the thing is deleted can land after `deleted` (its rerun is
+  [ERNDL-1251 Deleting a thing: option R](https://linear.app/earendil/issue/ERNDL-1251), planned): background work
+  updates only rows that exist, as notes' `edit` does.
 
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a
@@ -266,7 +271,6 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 - A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:156-163`); equal derived
   arguments keep a query.
-- An agent's tool reads a page now (`notes/server.ts:114-142`), not a held list that grows.
 
 ## 9. Footguns
 
@@ -314,18 +318,17 @@ methods: { change: method(…) }, ticks: { edit: { label, gives: ["change"] } }
 
 ## 10. Reference code
 
-Under `apps/p4/plugins/`, at origin/main.
+Under `apps/p4/plugins/`.
 - **notes**: `contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63` (`thingServer`), `server.ts:87-108` (a list
   per caller with joined names), `server.ts:114-142` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
 - **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
-- **environments**: `contract.ts:17-39` (an interface and a kind implementing it), `contract.ts:51-58` (a `remote`
-  projection), `contract.server.ts:28-67` (a cross-plugin rule written once), `machines.ts:24-72` (constant
-  admissions over `givesTo`).
+- **environments**: `contract.ts:17-39` (an interface, a kind implementing it), `contract.server.ts:28-67` (a
+  cross-plugin rule), `machines.ts:24-72` (constant admissions over `givesTo`).
 - **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`),
   `vault-backends.ts:37-46` (a keyed registry with `keyedEntries`).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:121-143` (a timed job off a live query).
-- **backup**: `store.ts:276-295` (field-by-field comparison), `server.ts:78-115` (the session from the admission),
-  `targets.ts:43-69`, `:81-96` (an extension registry with a schema per type, checked at every open).
+- **backup**: `store.ts:276-295` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
+  with a schema per type).
 
 ## 11. Don't copy
 
@@ -336,12 +339,10 @@ Under `apps/p4/plugins/`, at origin/main.
 - `providers/session-models.ts:285-297`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
   (a prototype key passes; use `Object.hasOwn`).
 - History in comments, also in the model files: `notes/messages.ts:1`, `notes/worker.ts:6`,
-  `notes/test/server.test.ts:487`, backup's headers, `runner/local-runner.ts:4`.
+  `notes/test/server.test.ts:490`, backup's headers, `runner/local-runner.ts:4`.
 
 ## 12. Read next
 
-- Design: [target-api.md](target-api.md) §2 (entry points, host packages), §3 (kinds), §4
-  (`thingServer`), §7 (interfaces), §8 (workspace kinds, makes), §11 (ticks), §23 (versions).
+- Design: [target-api.md](target-api.md) §2-4, §7, §8, §11, §23.
 - Chord's `docs/plugin-authoring.md`: "Values you hand to Chord", "Tables shown live", "Queries other objects read",
   "Contracts and versions"; `design.md` §10 (store), §21 (reload); `src/documents/README.md` (migrations).
-- Source: `plugins/things/thing-server.ts`, `hooks.ts`, `kind.ts`; the exports, `src/api/v1/`.
