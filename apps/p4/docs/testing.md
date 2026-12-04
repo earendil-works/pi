@@ -129,7 +129,7 @@ afterEach(() => n.close());
   `createHost`, load `THINGS`, a `p4.server` facet serving `ServerRuntime` (`RUNTIME` of `plugins/things/test/world.ts`;
   without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
-  `plugins/sessions/test/plans.test.ts:97-106`; the notes queries: `plugins/things/test/plans.test.ts:131-133`.
+  `plugins/sessions/test/plans.test.ts:118-127`; the notes queries: `plugins/things/test/plans.test.ts:130-132`.
 - **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
   (`plugins/things/test/catalog.ts`); the view in a browser ("UI tests").
 
@@ -231,7 +231,7 @@ await at(page, start); // test-app-page.ts: waits for the address
   `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
   (visibility by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
-- Helpers: `test/until.ts`, `test/mutate.ts:115-161`, `plugins/things/test/kind-server.ts:93-209`,
+- Helpers: `test/until.ts`, `test/mutate.ts:119-165`, `plugins/things/test/kind-server.ts:93-209`,
   `plugins/things/test/page-world.ts:82-123`, `:255-330`, `:399-470`, `plugins/things/test/plans.ts`,
   `plugins/transcript/test/page-tools.ts:14-48` (`COUNT_RENDERS`, renders counted through React's DevTools hook),
   `src/api/v1/browser.ts:284-299`.

@@ -2354,7 +2354,7 @@ describe("counting", () => {
 - These helpers are the built-in plugins' (`apps/p4/plugins/things/test/`); a plugin of another root tests through
   `/v1/testing` (`testPlugin`, `testServer`).
 - The recipe plugins have no plan test and no browser test: copy notes' plans
-  (`plugins/things/test/plans.test.ts:131-133`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
+  (`plugins/things/test/plans.test.ts:130-132`) and its view's browser test (`plugins/notes/test/notes-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 

@@ -250,14 +250,14 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:25-31` |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:30` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-295` |
-| Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 164-186` |
+| Whole and paged list hooks | `plugins/things/lists-page.ts:84-118, 165-187` |
 | A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:28-109`, `plugins/chrome/reach-store.ts:21-70` |
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx:25-58`, `plugins/chrome/view-menu.tsx:78-100` |
 | A link: one `useLinkHref()` per list, `followLink` | `plugins/chrome/page-sheets.tsx:254-271`, `plugins/chrome/workspace-switcher.tsx:100-116` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:98-139` |
-| `defineComponent`, `componentOf`, `useComponent` | `src/api/v1/web.ts:323-381`, `plugins/chrome/contract.web.ts` |
+| `defineComponent`, `componentOf`, `useComponent` | `src/api/v1/web.ts:339-397`, `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:11-18`, `plugins/chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
@@ -272,9 +272,9 @@ const narrow = useNarrowViewport(); // right; the look follows the pane with @co
 | --- | --- | --- |
 | `useLive(useHeld(C, p) as (Reference<C> & LiveRef) \| undefined)` | `plugins/chrome/me-page.tsx:36`, `plugins/chrome/switcher.ts:243`, `plugins/admin/plugins-tab.tsx:31` | A cast around an API gap. Use `useThing`/`useWorkspace`, or `useLive(useHeld(…))` as `plugins/coding/session-frame.tsx:35` does |
 | Another plugin's internals imported by path | `plugins/coding/new-project.tsx:11` (`../things/dialog.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
-| A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:464-475` | A helper two built-ins need belongs in one exported place |
+| A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:484-495` | A helper two built-ins need belongs in one exported place |
 | A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:64`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:100-116` |
-| A placeholder contract to keep the hook order | `plugins/things/page-view.ts:145-153` | Split the component, or pass `undefined` params with the real contract |
+| A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
 | A hard-coded bar height | `plugins/admin/admin.module.css:8` | Compute from tokens, as `plugins/coding/coding.module.css:8-13` does |
 
 ## Where to read next

@@ -233,8 +233,8 @@ Under `apps/p4/`:
   `:484-494` `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts:185-213` `workerEnding` (latch, `allSettled`, then `close`); `:228-233` `workerCoreFacet`.
 - `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
-- `src/api/v1/index.ts:192-201` `contribute`, `:209-230` `until`.
-- Contracts to cite per field: `src/api/v1/server.ts:148-218` (`ServerRuntime`), `:280-368` (runner, wraps),
+- `src/api/v1/index.ts:193-202` `contribute`, `:210-231` `until`.
+- Contracts to cite per field: `src/api/v1/server.ts:153-223` (`ServerRuntime`), `:285-373` (runner, wraps),
   `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-agent.ts`, `check-value.ts`,
   `chord-scope.ts`.
 - The server's start: `src/server.ts:276-300` (the route), `:324-348` (`ServerRuntime`), `:349-360` (core facets).

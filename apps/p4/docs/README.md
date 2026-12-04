@@ -32,7 +32,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **target-api:** §3, §4, §24; §14 for lists; §23 for stored data.
 - **Source:** notes, the model kind: `plugins/notes/contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63`, a paged
   list per caller `server.ts:87-108`, a page read now `server.ts:114-142`; tested in `test/server.test.ts`, its plans
-  in `plugins/things/test/plans.test.ts:131-133`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
+  in `plugins/things/test/plans.test.ts:130-132`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
   with tools and no view: `plugins/tools/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
 - **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
@@ -53,7 +53,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### A harness part: tools, prompt sections, hooks
-- **Docs:** core, `harness.md`; about 21k.
+- **Docs:** core, `harness.md`; about 20k.
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
@@ -133,14 +133,14 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | --- | --- | --- |
 | `README.md` (to "Lookup"), `process.md`, `names.md` | 6.2k | the map; the process; one name per thing |
 | `plugins.md` | 5.9k | plugins and kinds; the shared rules |
-| `testing.md` | 6.3k | tests; "Performance and benches" (0.9k of it) for performance work only |
-| `things.md` | 4.9k | the things layer |
+| `testing.md` | 6.2k | tests; "Performance and benches" (0.9k of it) for performance work only |
+| `things.md` | 5.7k | the things layer |
 | `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 4.9k | the agent's worker side |
 | `sessions.md` | 5.0k | sessions and the transcript |
 | `page.md` | 5.2k | the web facet; Elanor and Max's specs ("The look") |
 | `apps.md` | 4.0k | apps, the frame, settings, the switcher, Super Admin |
-| `recipes.md` | 29k | task-first checked code, by heading |
+| `recipes.md` | 31k | task-first checked code, by heading |
 | `target-api.md` | 118k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 63k | why the things layer is as it is, by item number |
 

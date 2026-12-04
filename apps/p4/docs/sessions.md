@@ -223,13 +223,13 @@ const agent = useLive(useHeld(AgentKind.contract,
 
 Paths under `apps/p4/plugins/`.
 
-- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:20-32`, `sessions/worker.ts:12-18`.
+- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:12-18`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:147-277`; worker-server objects `:284-381`.
-- A private store and its tables: `sessions/store.ts:66-418`, `sessions/tables.ts:37-92`; the smallest kind with its
-  own data: `sessions/defaults.ts:47-89`.
+- A private store and its tables: `sessions/store.ts:88-511`, `sessions/tables.ts:53-121`; the smallest kind with its
+  own data: `sessions/defaults.ts:71-133`.
 - The agent thing: `sessions/agent-thing.ts:16-46`; the session's `making`: `sessions/session.ts:15-42`;
   `sessions/start-location.ts:33-69`; checks beyond a tick: `sessions/choice-checks.ts:24-56`.
-- The report fence: `sessions/store.ts:268-300, 408-418`; live admission from the World: `sessions/own-agent.ts:25-69`.
+- The report fence: `sessions/store.ts:309-341, 501-511`; live admission from the World: `sessions/own-agent.ts:25-69`.
 - Publishing a projection after your own commit: `sessions/facts.ts:83-161`; the start pass:
   `sessions/start-pass.ts:48-116`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.

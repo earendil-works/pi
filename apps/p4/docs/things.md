@@ -175,7 +175,7 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
 - Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archived
   fold, the agents picker).
 - `Things.archivedOf` never asks the World: one keyed read of the lines, and one of their ancestors when some are
-  missing (`store.ts:639-670`). Use it for many workspaces at once.
+  missing (`store.ts:714-745`). Use it for many workspaces at once.
 
 ## Footguns
 
@@ -240,7 +240,7 @@ code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:659-699` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:676-716` |
 | Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
 | Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:183-274` |
 
@@ -248,20 +248,20 @@ To understand how the layer works (read, don't copy into plugins):
 
 | What | Where |
 | --- | --- |
-| The write path | `store.ts:293-346`; guarded methods `449-469`, `511-534` |
-| Named queries, each stating its index | `store.ts:757-1008` |
-| Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:654-747` |
+| The write path | `store.ts:321-374`; guarded methods `484-504`, `586-609` |
+| Named queries, each stating its index | `store.ts:832-1078` |
+| Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:771-910` |
 | One rule set, two readers | `access-rules.ts:1-8`, `143-536`, `542-585` |
 | Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
 | How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
 | A view's settle by cost | `world-view.ts:1-28`, `468-563` |
 | Splices and patch by key | `world-rows.ts:95-318` |
-| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:706-831` |
+| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:723-848` |
 
 ## Don't copy
 
-- Party keys built by hand (`world-views.ts:641`, `643`, `773`): use `partyKey()`, the one writer of that text.
-- `startsWith("thing/")` (`world-views.ts:581`): use `namesParty()`.
+- Party keys built by hand (`world-views.ts:642`, `643`, `773`): use `partyKey()`, the one writer of that text.
+- `startsWith("thing/")` (`world-views.ts:582`): use `namesParty()`.
 - A type extracted twice by type gymnastics (`world.ts:129`, `world-rows.ts:229`): use the exported `OrderedValueOp`.
 - Casts with no why (`admission.ts:128`, `138`).
 - `useNames` makes new functions every render (`names.ts:22-31`): children's props change each time.
