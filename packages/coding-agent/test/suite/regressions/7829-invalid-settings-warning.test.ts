@@ -38,6 +38,7 @@ describe("issue #7829 invalid settings warning", () => {
 					}
 				).showRuntimeDiagnostics,
 				session: harness.session,
+				keybindings: { getLoadError: () => undefined },
 				checkForPackageUpdates: vi.fn().mockResolvedValue([]),
 				checkTmuxKeyboardSetup: vi.fn().mockResolvedValue(undefined),
 				maybeWarnAboutAnthropicSubscriptionAuth: vi.fn(),
