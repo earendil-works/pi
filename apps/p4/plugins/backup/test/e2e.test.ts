@@ -34,6 +34,12 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { BackupsList, type TargetChoice } from "../contract.ts";
 import { oneOf } from "./backup-world.ts";
 
+/**
+ * The guard of a case whose work is builds, CPU-bound: its reload builds and applies the plugin: 41-117 s in the gates
+ * (median 74) (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ */
+const BUILDS = { timeout: 600_000 };
+
 /** The probe plugin: a session worker's writer. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
@@ -61,7 +67,7 @@ describe("whether the Pi is backed up", () => {
 		}
 	});
 
-	it("is kept through a reload of the plugin while the owner holds it", async () => {
+	it("is kept through a reload of the plugin while the owner holds it", BUILDS, async () => {
 		// A copy of the built-in plugins, so the test can edit the backup plugin as a person would.
 		const dir = await mkdtemp(join(tmpdir(), "p4-backup-reload-"));
 		const builtIn = join(dir, "built-in");
