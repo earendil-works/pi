@@ -463,6 +463,8 @@ describe("the pre-move report", () => {
 			[`person/${bob}`],
 			"an owner is no loss",
 		);
+		// The report's row keeps its shape: no `owner` (its wire is Workspace's and the store's).
+		assert.equal(Object.hasOwn(report.parties[0]!, "owner"), false);
 		assert.equal(report.unseenParties, 0);
 	});
 

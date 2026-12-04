@@ -40,7 +40,7 @@ export function labelOf(
 
 const UNNAMED: Label = { label: "", unnamed: true, sort: "" };
 
-/** A named record's label: its name and its folded name. */
-function labelled(row: { readonly name: string; readonly sort: string } | undefined): Label | undefined {
+/** A named record's label (a person's, a group's, a session's line): its name and its folded name. */
+export function labelled(row: { readonly name: string; readonly sort: string } | undefined): Label | undefined {
 	return row === undefined ? undefined : { label: row.name, unnamed: false, sort: row.sort };
 }

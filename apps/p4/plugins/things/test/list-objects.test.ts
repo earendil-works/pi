@@ -1,11 +1,11 @@
 // The computed lists on the server (`list-objects.ts`, `list-rows.ts`, the World's sources in `world-rows.ts`; target
-// §14): a person present in a workspace holds its things (let in only; kept nearest last; where each comes
-// from under the hidden-names rule; hidden ones for a Hide holder only), its management listing (bare rows for Hide,
-// Link and Manage ticks holders, `onlyHere` for a Link holder), what they may link there (Link above and here, searched
-// by word starts) and its people (a guest's own row only; hidden ones for a Manage people holder; an agent named only
-// for a caller present in its session); a caller not present is denied; a grant or a rename changes a held list live,
-// in its commit; a commit recomputes only the lists of the workspaces it reaches; a fixed thing's rows are marked
-// `fixed`, a plain thing's not.
+// §14): a person present in a workspace holds its things (let in only; kept nearest last; where each comes from under
+// the hidden-names rule; hidden ones for a Hide holder only), its management listing (bare rows for Hide, Link and
+// Manage ticks holders, `onlyHere` for a Link holder), what they may link there (Link above and here, searched by word
+// starts) and its people (a guest's own row and the owners'; hidden ones for a Manage people holder; every owner from
+// Pi, never hidden; an agent named only for a caller present in its session); a caller not present is denied; a grant
+// or a rename changes a held list live, in its commit; a commit recomputes only the lists of the workspaces it reaches;
+// a fixed thing's rows are marked `fixed`, a plain thing's not.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -26,6 +26,7 @@ import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { compareNames } from "../fold.ts";
+import { hereOf, peopleList, peopleOf } from "../list-rows.ts";
 import { type ThingListRow, ThingRowOrder } from "../lists.ts";
 import { locatedOf } from "../located.ts";
 import type { World as Engine } from "../world.ts";
@@ -34,6 +35,10 @@ import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
+
+/** A person's row as a probe writes it straight into the table (its name and owner flag set per row). */
+const PROBE_BY = { kind: "plugin", plugin: "test" } as const;
+const PROBE_PERSON = { person: "", name: "", owner: 0, madeBy: PROBE_BY, madeByKey: "plugin/test" } as const;
 
 let w: World;
 let engine: Engine;
@@ -464,10 +469,61 @@ describe("the owners' rows", () => {
 			if (others.has(key.person)) read++;
 			return get(key);
 		});
+		// Astra, ERNDL-1524 round 1: a scan of every person (`rows()`) passed a count of `get` alone.
+		const scans = t.mock.method(engine.c.persons, "rows");
 		await holding<{ name: string }>(ann.principal, PeopleList, { workspace: team }, async (held) => {
 			assert.equal(held.rows().length, 2);
 		});
-		assert.equal(read, 0);
+		assert.deepEqual([read, scans.mock.callCount()], [0, 0], "no other person read, no scan of the persons");
+	});
+
+	// Astra, ERNDL-1524 round 1: the owner flag and the name were two reads of the same person.
+	it("reads each person's row once for their row: the owner flag and the name", async (t: TestContext) => {
+		const { world, put, tables, write } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "w", "pi");
+			for (const id of ["olga", "ada"]) {
+				tx.put(tables.persons, { ...PROBE_PERSON, person: id, name: id, owner: id === "olga" ? 1 : 0 });
+				put.member(tx, "w", { kind: "person", person: id });
+			}
+		});
+		const r = world.listReads();
+		const people = peopleOf(r, hereOf(r, "w", { kind: "person", person: "ada" })!);
+		const get = t.mock.method(world.c.persons, "get");
+		assert.deepEqual(
+			[people.rowOf("person/olga")?.owner, people.rowOf("person/ada")?.owner, get.mock.callCount()],
+			[true, false, 2],
+			"one read per person row",
+		);
+	});
+
+	// Astra, ERNDL-1524 round 1: a guest's list of two rows read every member present.
+	it("reads no member present to list a guest's own row and the owners", async (t: TestContext) => {
+		const { world, put, tables, write } = await probe(t);
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "w", "pi");
+			tx.put(tables.groups, {
+				group: "guests",
+				name: "Guests",
+				managedBy: { kind: "workspace", workspace: "w" },
+				managedByKey: "workspace/w",
+				outside: true,
+			});
+			tx.put(tables.groupMembers, { group: "guests", person: "kim", source: PROBE_BY, sourceKey: "plugin/test" });
+			put.member(tx, "w", { kind: "group", group: "guests" });
+			tx.put(tables.persons, { ...PROBE_PERSON, person: "kim", name: "Kim" });
+			tx.put(tables.persons, { ...PROBE_PERSON, person: "olga", name: "Olga", owner: 1 });
+			for (let i = 0; i < 32; i++) {
+				tx.put(tables.persons, { ...PROBE_PERSON, person: `m${i}`, name: `M${i}` });
+				put.member(tx, "w", { kind: "person", person: `m${i}` });
+			}
+		});
+		const get = t.mock.method(world.c.persons, "get");
+		const rows = peopleList(world.listReads(), "w", { kind: "person", person: "kim" }).rows;
+		const members = get.mock.calls.filter((call) => call.arguments[0].person.startsWith("m")).length;
+		assert.deepEqual([names(rows).sort(), members], [["Kim", "Olga"], 0], "a guest's list reads no member");
 	});
 
 	it("patches an owner made, turned or gone into every people list, by key, as a fresh World lists them", async (t: TestContext) => {

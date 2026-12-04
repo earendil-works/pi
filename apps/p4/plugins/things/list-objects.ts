@@ -100,7 +100,8 @@ const ManagedRows = local("things.managed-rows", {
 
 /** The parties present in a workspace as one caller sees them (`PeopleList`). */
 const PartyRows = local("things.party-rows", {
-	version: 1,
+	// Version 2: rows carry `owner`.
+	version: 2,
 	params: { workspace: str(), caller: str() },
 	members: { rows: PartyRowOrder },
 });
@@ -282,7 +283,8 @@ function descendantRowOf(line: WorkspaceLine): DescendantRow {
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = local("things.located", {
-	version: 1,
+	// Version 2: a person's row carries `owner`.
+	version: 2,
 	params: { workspace: str(), thing: str(), person: str(), group: str(), under: str(), caller: str() },
 	members: { located: LocateAnswer },
 });

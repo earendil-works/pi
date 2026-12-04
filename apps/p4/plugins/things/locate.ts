@@ -50,7 +50,8 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
  * seen from `workspace`, under `under` when it is set: live, so a revoke turns it `denied`.
  */
 export const Locate = remote("things.locate", {
-	version: 1,
+	// Version 2: a person's row carries `owner`.
+	version: 2,
 	params: { workspace: str(), thing: str(), person: str(), group: str(), under: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),

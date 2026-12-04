@@ -127,15 +127,19 @@ export type DescendantRow = Static<typeof DescendantRow>;
  * hidden here (only a Manage people holder sees such a row) and whether it is an owner (`owner`: a person with the
  * owner flag, present everywhere by the owner route, so their row comes from Pi and is never hidden).
  */
-export const PartyRow = obj({
-	id: str(),
-	party: Party,
-	name: str(),
-	unnamed: bool(),
-	from: union([str(), nul()]),
-	hidden: bool(),
-	owner: bool(),
-});
+export const PartyRow = obj({ ...partyRowFields(), owner: bool() });
+
+/** A party row's fields but `owner` (see `PartyRow`), which a move's lost party has too (`moves.ts`). */
+export function partyRowFields() {
+	return {
+		id: str(),
+		party: Party,
+		name: str(),
+		unnamed: bool(),
+		from: union([str(), nul()]),
+		hidden: bool(),
+	};
+}
 
 /** A party present in a workspace (see `PartyRow`). */
 export type PartyRow = Static<typeof PartyRow>;
@@ -232,7 +236,8 @@ export const DescendantsList = remote("things.descendants-list", {
 
 /** The parties present in `workspace` (persons, groups, named agents), under the people rules (`usePeople`). */
 export const PeopleList = remote("things.people-list", {
-	version: 1,
+	// Version 2: rows carry `owner`.
+	version: 2,
 	params: { workspace: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),

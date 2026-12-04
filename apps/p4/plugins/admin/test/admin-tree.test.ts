@@ -1,10 +1,11 @@
 // Super Admin's tree (admin-tree.tsx): Pi at the top as the reader sees it, inert nodes named with no actions, nodes
 // off the reader's paths absent; an open node watches its children (a closed one holds nothing) and lists them live and
 // by name, then the Archived fold, the things (from above folded, the management listing's bare rows for a manager,
-// fixed things locked) and the People fold (Who is here's order, hidden marked; a guest sees only herself); the fold
-// holding the focused tab opens and marks it; a tab switch sorts no unchanged list; a closed Archived fold holds
-// nothing; a collapsed node's holds are released once the page's linger ends; a phone level archived while shown says
-// Not available; the phone's controls are 48 px targets. Dragging a workspace node: `admin-drag.test.ts`.
+// fixed things locked) and the People fold (Who is here's order, hidden and owners marked; a guest sees only herself
+// and the owners); the fold holding the focused tab opens and marks it; a tab switch sorts no unchanged list; a closed
+// Archived fold holds nothing; a collapsed node's holds are released once the page's linger ends; a phone level
+// archived while shown says Not available; the phone's controls are 48 px targets. Dragging a workspace node:
+// `admin-drag.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -76,8 +77,8 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				.map((row) => row.firstElementChild.textContent
 					+ (row.querySelector("[data-admin-owner]") === null ? "" : " (owner)"))`;
 			await page.browser.wait(`${rows}.length === 2`);
-			// The machine's user names the owner; a guest sees no other member, but every owner.
-			assert.deepEqual(await page.browser.evaluate(rows), ["Badlogic (owner)", "kim"]);
+			// A guest sees no other member, but every owner.
+			assert.deepEqual(await page.browser.evaluate(rows), ["Anna (owner)", "kim"]);
 		});
 	});
 
@@ -180,7 +181,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`${rows}.length === 5`);
 			assert.deepEqual(
 				await page.browser.evaluate(rows),
-				["Badlogic (owner)", "leo", "Zed", "an agent", "Amy (hidden)"],
+				["Anna (owner)", "leo", "Zed", "an agent", "Amy (hidden)"],
 				"People in Who is here's order, the owner among the named",
 			);
 			// The unnamed agent is text, no button; the hidden person carries the mark.

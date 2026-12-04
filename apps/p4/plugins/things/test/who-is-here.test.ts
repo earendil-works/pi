@@ -196,7 +196,8 @@ describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
 		const leo = `person/${await w.person("Leo")}`;
 		await w.probe("who");
 		// Absence is read only once the workspace's reference is in (the controls come from it); the rows are one list's.
-		// The owner isn't put into Team: the member's own row, and a guest's (no one else's: they see no other members).
+		// The owner isn't put into Team: the member's own row, and a guest's (no other member's: guests see only the
+		// owners besides themself).
 		await w.shows(`[data-things-who-is-here][data-things-held] [data-things-party="${role === "owner" ? leo : me}"]`);
 		assert.equal(await w.gone(`[data-things-party="${leo}"]`), role === "guest");
 		// Every role sees the owners, marked, the guest included.

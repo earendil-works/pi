@@ -222,7 +222,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '{row.owner ? <Mark data="owner" text={t("owner")} /> : null}',
 		replace: "",
 		tests: [`${A}/test/admin-tree.test.ts`],
-		fails: "Badlogic (owner)",
+		fails: "Anna (owner)",
 	},
 	{
 		rule: "ERNDL-1274: Open in app picks the app on a thing's linked path, not where it is seen from",

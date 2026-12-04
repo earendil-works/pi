@@ -6,7 +6,7 @@
 // and said so).
 
 import { arr, bool, int, MessageSchema, obj, type Static, str } from "@earendil-works/p4/v1";
-import { PartyRow } from "./lists.ts";
+import { partyRowFields } from "./lists.ts";
 
 /** How many uses of groups managed by a workspace it leaves a move removed: put-ins, tick rows, invites. */
 export const MovedUses = obj({ members: int(), ticks: int(), invites: int() });
@@ -26,11 +26,21 @@ export const ChoiceCount = obj({ thing: str(), what: MessageSchema, count: int()
 /** Stored choices naming a lost thing (see `ChoiceCount`). */
 export type ChoiceCount = Static<typeof ChoiceCount>;
 
+/**
+ * A party a move takes the workspace from, as the caller's people list at the parent shows it, but without `owner`: an
+ * owner never loses a workspace (present wherever one exists), and the report keeps the row it had before owners were
+ * listed (its wire is `Workspace`'s and the store's).
+ */
+export const LostParty = obj(partyRowFields());
+
+/** A party a move takes away (see `LostParty`). */
+export type LostParty = Static<typeof LostParty>;
+
 /** What a move would take from a workspace, read before it (see the file's head). */
 export const MoveReport = obj({
 	things: arr(LostThing),
 	unseenThings: int(),
-	parties: arr(PartyRow),
+	parties: arr(LostParty),
 	unseenParties: int(),
 	groupUses: MovedUses,
 	choices: arr(ChoiceCount),

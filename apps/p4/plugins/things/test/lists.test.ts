@@ -1,7 +1,8 @@
 // The lists' rows and orders (`lists.ts`): the things lists order nearest last (by `level`, then the key), every other
 // whole list by its key alone (`id`: the page sorts by name); the archived fold by its folded name, the id breaking
 // ties; the management row is a thing row with `onlyHere`, and a thing row refuses it (rows are closed objects); a
-// child row's presence is tagged, an inert one with no facts.
+// child row's presence is tagged, an inert one with no facts; the people rows' contracts change their declaration only
+// with their version.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,14 +10,18 @@ import {
 	ArchivedRowOrder,
 	ChildRow,
 	ChildRowOrder,
+	Locate,
 	ManagedRow,
 	PartyRowOrder,
+	PeopleList,
 	PickerRowOrder,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingRowOrder,
+	Workspace,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
+import { ThingsStore } from "../contract.server.ts";
 
 const row = (id: string, name: string, hidden = false, level = 0): ThingListRow => ({
 	id,
@@ -111,5 +116,24 @@ describe("the rows", () => {
 		);
 		const leaked = { id: "w", kind: "things.plain", name: "W", presence: { kind: "inert", touchedAt: 1 } };
 		assert.notEqual(checkValue(ChildRow, leaked), undefined);
+	});
+});
+
+// Astra, ERNDL-1524 round 1: `PartyRow.owner` changed six declarations at unchanged versions. The lists the page holds
+// moved to version 2; a move's report keeps its row without `owner`, so `Workspace` (whose version reads stored tick
+// rows) and the store's contract did not change.
+describe("the people rows' contracts", () => {
+	it("change their declaration only with their version", () => {
+		const pinned = [PeopleList, Locate, Workspace, ThingsStore].map(({ name, version, fingerprint }) => [
+			name,
+			version,
+			fingerprint,
+		]);
+		assert.deepEqual(pinned, [
+			["things.people-list", 2, "3abe1d3847446727"],
+			["things.locate", 2, "cc5d85bee7f0ae77"],
+			["things.workspace", 1, "dc9bee2f7b00b3e8"],
+			["things.store", 4, "66494c3c2161fedd"],
+		]);
 	});
 });

@@ -1,18 +1,17 @@
 // Super Admin's owner rows (ERNDL-1524): every People fold lists the owners from the people list, each a person's row
-// marked Owner, from Pi (no from line in Pi's own fold), opening their tab and offering no actions; for the owner reading
-// it and for a member alike, in Pi's fold and below it.
+// marked Owner, from Pi (no from line in Pi's own fold), opening their tab; for the owner reading it and for a member
+// alike, in Pi's fold and below it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
 
-/** Waits for the owner Anna's row in `workspace`'s People, marked Owner, and checks it offers no actions. */
+/** Waits for the owner Anna's row in `workspace`'s People, marked Owner; answers its selector. */
 async function ownerRow(page: OpenedPage, workspace: string, anna: string): Promise<string> {
 	const row = `[data-admin-people='${workspace}'] > :has(> [data-admin-party='person/${anna}'])`;
 	await shows(page, `${row} [data-admin-owner]`);
 	assert.equal(await page.browser.text(`${row} [data-admin-owner]`), "Owner");
-	assert.ok(await gone(page, `${row} [data-admin-more]`), "the owner's row offers no actions");
 	return row;
 }
 

@@ -16,10 +16,10 @@
 
 import type { Schema } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
-import type { Caches, ThingLine } from "./caches.ts";
+import type { Caches, PersonLine, ThingLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { itemKey, type Party, partyKey, partyOf } from "./contract.ts";
-import { labelOf } from "./labels.ts";
+import { type Label, labelled, labelOf } from "./labels.ts";
 import {
 	type ManagedRow,
 	ManagedRowOrder,
@@ -305,12 +305,15 @@ function fromOf(here: Here, at: string): string | null {
 	return at === here.workspace ? null : at;
 }
 
+/** No party keys: a guest's list reads no member present. */
+const NO_KEYS: ReadonlySet<string> = new Set();
+
 /**
  * The parties present in `workspace` (`PeopleList`): persons, groups and named agents put in there or coming down,
  * persons hidden there left out; for a Manage people holder there also those present in the workspace above and
  * hidden there (`hidden: true`); and every owner, from Pi (present everywhere by the owner route). A caller who sees no
- * people there (`seesPeople`: a guest) gets their own row and the owners'. A party's row by key over the same `here`
- * and people rule.
+ * people there (`seesPeople`: a guest) gets their own row and the owners', read from those keys alone. A party's row
+ * by key over the same `here` and people rule.
  */
 export function peopleList(r: ListReads, workspace: string, asker: Asker): Computed<PartyRow> {
 	const here = hereOf(r, workspace, asker);
@@ -321,14 +324,16 @@ export function peopleList(r: ListReads, workspace: string, asker: Asker): Compu
 		const row = people.rowOf(key);
 		if (row !== undefined) rows.push(row);
 	};
-	const { present } = here.access;
+	const own = here.who.personKey;
+	// A guest's own key (they count here through their Guests group, never by a member row: not in `present`); the
+	// members present are no rows of theirs, so none is read.
+	const present = people.sees ? here.access.present : NO_KEYS;
+	if (!people.sees && own !== undefined) add(own);
 	for (const key of present) add(key);
 	// Those present above and not here (hidden here) come only to a Manage people holder: the rest are added already.
 	const above = people.above?.present;
 	for (const key of above ?? []) if (!present.has(key)) add(key);
-	const own = here.who.personKey;
-	if (!people.sees && own !== undefined && !present.has(own)) add(own);
-	// The owners no member row puts here or above (a few: index `by_owner`); a guest's own key is no owner's.
+	// The owners no loop above added (a few: index `by_owner`); a guest's own key is no owner's.
 	for (const { person } of r.c.persons.index("owners").get(1).values()) {
 		const key = partyKey({ kind: "person", person });
 		if (!present.has(key) && above?.has(key) !== true) add(key);
@@ -349,7 +354,7 @@ export type PeopleHere = {
  * above has for a Manage people holder who does (their hidden rows' source), and party `key`'s row there
  * (`undefined`: not shown to the caller): an owner's for every caller (from Pi, never hidden), else present and not
  * hidden, hidden here for that holder, or a guest's own (they count here through their Guests group, never by a member
- * row of their own: their own row still shows).
+ * row of their own: their own row still shows). A person's row is read once, for the owner flag and the name.
  */
 export function peopleOf(r: ListReads, here: Here): PeopleHere {
 	const sees = here.who.everything || seesPeople(here.counted);
@@ -360,8 +365,8 @@ export function peopleOf(r: ListReads, here: Here): PeopleHere {
 	// Pi: the farthest of the workspace's ancestors (its depths end at the root).
 	let pi = here.workspace;
 	for (const at of here.depths.keys()) pi = at;
-	// Whether a party no owner's row names shows hidden here (`undefined`: not shown).
-	const hiddenOf = (key: string): boolean | undefined => {
+	// Whether a party that is no owner shows here hidden (`true`), shown (`false`), or not at all (`undefined`).
+	const hiddenHere = (key: string): boolean | undefined => {
 		if (!sees && key !== own) return undefined;
 		const present = here.access.present.has(key);
 		if (present && !here.access.hidden.has(key)) return false;
@@ -374,14 +379,25 @@ export function peopleOf(r: ListReads, here: Here): PeopleHere {
 		rowOf: (key) => {
 			if (!isNamedParty(key)) return undefined;
 			const party = partyOf(key);
-			if (party.kind === "person" && r.c.persons.get({ person: party.person })?.owner === 1)
-				return partyRow(r, here, key, party, pi, false, true);
-			const hidden = hiddenOf(key);
-			return hidden === undefined
-				? undefined
-				: partyRow(r, here, key, party, putIn(r, here.workspace, key), hidden, false);
+			const person = personOf(r.c, party);
+			if (isOwner(person))
+				return partyRow(here, key, party, labelled(person), { at: pi, hidden: false, owner: true });
+			const hidden = hiddenHere(key);
+			if (hidden === undefined) return undefined;
+			const label = party.kind === "person" ? labelled(person) : labelOf(r, party, here.who);
+			return partyRow(here, key, party, label, { at: putIn(r, here.workspace, key), hidden, owner: false });
 		},
 	};
+}
+
+/** Party `party`'s person row (`undefined`: not a person, or gone). */
+export function personOf(c: Pick<Caches, "persons">, party: Party): PersonLine | undefined {
+	return party.kind === "person" ? c.persons.get({ person: party.person }) : undefined;
+}
+
+/** Whether `person` has the owner flag: present wherever a workspace exists, by the owner route. */
+export function isOwner(person: PersonLine | undefined): boolean {
+	return person?.owner === 1;
 }
 
 /**
@@ -418,25 +434,29 @@ export function memberThrough(
 	}
 	if (best === undefined) return undefined;
 	// Not an owner: `people.rowOf` answered none for this person (an owner's row is everyone's).
-	const row = partyRow(r, here, key, { kind: "person", person }, best.from ?? here.workspace, false, false);
+	const party: Party = { kind: "person", person };
+	const placed = { at: best.from ?? here.workspace, hidden: false, owner: false };
+	const row = partyRow(here, key, party, labelOf(r, party, here.who), placed);
 	return row === undefined ? undefined : { row, through: best.id };
 }
 
 /**
- * Party `party` (key `key`)'s row as seen from the caller's workspace (`undefined`: the party is gone): put in at `at`
- * (its own member row's workspace; a person through a group, where the group was put in; an owner, Pi), hidden here or
- * not, an owner or not.
+ * Where a party's row says it was put in (`at`: its own member row's workspace; a person through a group, where the
+ * group was put in; an owner, Pi), whether it is hidden here, whether it is an owner.
+ */
+type Placed = { readonly at: string; readonly hidden: boolean; readonly owner: boolean };
+
+/**
+ * Party `party` (key `key`)'s row as seen from the caller's workspace, labelled `label` (`undefined`: the party is gone,
+ * no row) and placed as `placed` says.
  */
 function partyRow(
-	r: ListReads,
 	here: Here,
 	key: string,
 	party: Party,
-	at: string,
-	hidden: boolean,
-	owner: boolean,
+	label: Label | undefined,
+	{ at, hidden, owner }: Placed,
 ): PartyRow | undefined {
-	const label = labelOf(r, party, here.who);
 	if (label === undefined) return undefined;
 	return { id: key, party, name: label.label, unnamed: label.unnamed, from: fromOf(here, at), hidden, owner };
 }

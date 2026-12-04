@@ -19,6 +19,7 @@ import {
 	LocateAnswer,
 	type P4Principal,
 	type Reference,
+	type Tx,
 	until,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
@@ -26,10 +27,12 @@ import { within } from "../../../test/until.ts";
 import type { Asker } from "../callers.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import type { KeyedSource } from "../list-rows.ts";
 import { locatedOf } from "../located.ts";
 import type { World as Engine } from "../world.ts";
 import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
+import { probe } from "./world-probe.ts";
 
 const BY: Source = { kind: "plugin", plugin: "test" };
 
@@ -230,7 +233,7 @@ describe("Locate, served by the World", () => {
 		assert.deepEqual(denied, Array(denied.length).fill(REFUSED));
 	});
 
-	it("places a person or a group as Who is here shows them: a guest's own row only", async () => {
+	it("places a person or a group as Who is here shows them: a guest's own row and the owners' only", async () => {
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const ann = await person("Ann", team);
@@ -260,12 +263,13 @@ describe("Locate, served by the World", () => {
 		const deploy = await plain(team, "Deploy");
 		const ann = await person("Ann", deploy);
 		const owner = (await store.machineOwner({}, context)).person;
+		await store.renamePerson({ person: owner, name: "Olga" }, context);
 		const there = await located(ann.principal, { workspace: deploy, person: owner });
 		assert.deepEqual(there.kind === "ready" && there.placement === "people" && [rowOf(there), there.through], [
 			{
 				id: `person/${owner}`,
 				party: { kind: "person", person: owner },
-				name: "Ann",
+				name: "Olga",
 				unnamed: false,
 				from: pi,
 				hidden: false,
@@ -283,6 +287,77 @@ describe("Locate, served by the World", () => {
 		assert.equal(rowOf(await located(kim, { workspace: deploy, person: owner }))?.owner, true);
 		// No one else's row for the guest.
 		assert.deepEqual(await located(kim, { workspace: deploy, person: ann.id }), REFUSED);
+	});
+
+	// Opus and Astra, ERNDL-1524 round 1: a held Locate follows the owner flag (a person's change patches the Locates
+	// showing them by key, as a rename does).
+	it("follows an owner flag live: made, gone, made again, the person gone; a stranger and an inert under stay denied", async (t: TestContext) => {
+		const { world: probed, tables, put, write } = await probe(t);
+		const by = { kind: "plugin", plugin: "test" } as const;
+		const row = (id: string, owner: number) => ({
+			person: id,
+			name: id,
+			owner,
+			madeBy: by,
+			madeByKey: "plugin/test",
+		});
+		const asker = (person: string): Asker => ({ kind: "person", person });
+		await write((tx) => {
+			put.line(tx, "pi");
+			put.line(tx, "w", "pi");
+			tx.put(tables.persons, row("reader", 0));
+			put.member(tx, "w", { kind: "person", person: "reader" });
+			tx.put(tables.persons, row("olga", 1));
+			tx.put(tables.persons, row("stranger", 0));
+		});
+		const readers = [
+			["reader", ""],
+			["reader", "pi"],
+			["stranger", ""],
+		] as const;
+		const answers = await Promise.all(
+			readers.map(async ([who, under]) => {
+				const source: KeyedSource = {
+					of: "locate",
+					workspace: "w",
+					thing: "",
+					person: "olga",
+					group: "",
+					under,
+					asker: asker(who),
+				};
+				let now: LocateAnswer | undefined;
+				const held = await probed.attachValue(source, {
+					advance: (update) => {
+						if (update.kind === "value") now = update.value as LocateAnswer;
+					},
+					end: () => {},
+				});
+				now = held!.value as LocateAnswer;
+				t.after(() => held!.detach());
+				return () => now!.kind;
+			}),
+		);
+		const kinds = () => answers.map((kind) => kind());
+		const seen = [kinds()];
+		for (const change of [
+			(tx: Tx) => tx.update(tables.persons, { person: "olga" }, { owner: 0 }),
+			(tx: Tx) => tx.update(tables.persons, { person: "olga" }, { owner: 1 }),
+			(tx: Tx) => tx.delete(tables.persons, { person: "olga" }),
+		]) {
+			await write(change);
+			seen.push(kinds());
+		}
+		assert.deepEqual(
+			seen,
+			[
+				["ready", "denied", "denied"],
+				["denied", "denied", "denied"],
+				["ready", "denied", "denied"],
+				["denied", "denied", "denied"],
+			],
+			"the owner's Locate follows the flag",
+		);
 	});
 
 	it("follows live: a rename changes the row, a revoke turns it denied", async () => {
