@@ -26,7 +26,7 @@ needs it. Paths are under `apps/p4/` unless they start with `packages/`.
 | `base.md` | ?k | the server, workers, runner, the command, apply and restart, the API, the test harness |
 | `harness.md` | ?k | the agent in a session's worker: parts, tools, prompt, hooks, code mode, models |
 | `sessions.md` | ?k | sessions and the transcript: the agent thing, entries, the composer, read marks |
-| `page.md` | ?k | the web facet: holds, the first wave, lists, Elanor, history, sheets, addresses |
+| `page.md` | ?k | the web facet: holds, the first wave, lists, history, sheets, addresses; Elanor and Max's design specs ("The look") |
 | `apps.md` | ?k | apps: `appView`, the frame, pieces and settings, the switcher, Super Admin |
 | `recipes.md` | ?k | task-first code, type-checked and run; read only the headings of your steps |
 | `reference/target-api.md` | 98k | the decided design; read only the sections named below. "(ERNDL-…, planned)" marks what is not built yet |
