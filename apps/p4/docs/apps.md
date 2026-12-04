@@ -1,7 +1,7 @@
 # Apps
 
 An app draws the whole main area under the chrome, its own way: the coding app (a rail beside a session), Super Admin
-(a tree beside tabs). Read [plugins.md](plugins.md) and [page.md](page.md) first.
+(a tree beside tabs).
 
 ## What runs where
 
@@ -145,7 +145,8 @@ function Rail({ root }: { readonly root: string }) {
 </RailTreeProvider>
 ```
 
-**A focus with no view left empty.**
+**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx:88-128` (not its nested
+ternaries).
 
 ```tsx
 // wrong: always hosts one view
@@ -154,7 +155,8 @@ return <HostedView target={focus} view="team.board" piece={route.inner} onPiece=
 const pick = useViewOrder(focus, { where: "tab" });
 if (pick.kind === "settings" && (focus.kind === "workspace" || focus.kind === "thing"))
   return <Settings target={focus} />;
-if (pick.kind !== "view") return null;
+if (pick.kind === "loading") return null;
+if (pick.kind !== "view") return <Empty text={t("notAvailable")} />;   // denied, or nothing offered
 return <HostedView target={focus} view={pick.shown.entry.view} piece={route.inner} onPiece={onPiece} />;
 ```
 
@@ -177,12 +179,12 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 Paths under `apps/p4/plugins/`, lines at origin/main.
 - Registration: `admin/web.tsx:11-20` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
 - `AppProps` dispatch: `coding/coding-app.tsx:36-80` (`root === null` empty state, one provider keyed by root, the
-  main area by focus and path row kind).
+  main area by focus and path row kind; the fallback for other targets follows at `:88-128`).
 - Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:20-103` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
 - The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:47-135` (each `publish` copies the map and
   re-renders the rail: fine for a rail, not for a big tree).
-- Lists: `coding/rail-level.tsx:26-73`, `coding/rail-row.tsx:14-72` (full-path links), `coding/rail-active.tsx:24-77`
+- Lists: `coding/rail-level.tsx:26-73`, `coding/rail-active.tsx:24-77`
   (paged Selection, `openTarget` where the path is unknown).
 - `coding/session-frame.tsx:28-52` (composer only with `send`); `coding/sheet-make.ts:22-44` (a late make moves
   nothing).
@@ -200,6 +202,8 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:233-235` re-parses keys `parseGrid` checked; `:372-386` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:518`: wraps each row to copy a field it has.
+- `coding/rail-row.tsx:25-31`: a bare `href={path}`, wrong under a framing host's link base; links take
+  `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:99-115`).
 - Not models: `admin/admin-tabs.tsx:92-201` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
   (nested ternaries).
 
@@ -207,14 +211,12 @@ Paths under `apps/p4/plugins/`, lines at origin/main.
 
 - Apps inside tabs: [ERNDL-1508 Super Admin tabs showing a workspace's app inside the tab (apps in panes)](https://linear.app/earendil/issue/ERNDL-1508).
 - Open to the side, Go to, Copy link: [ERNDL-1433 Move to, drag and drop, Go to, Copy link](https://linear.app/earendil/issue/ERNDL-1433).
-- The design: [reference/target-api.md §20](reference/target-api.md#20-writing-an-app-the-coding-app),
-  [§21](reference/target-api.md#21-views-apps-routes-and-super-admin), by their "(planned)" marks.
 
 ## Where to read next
 
-- target-api §21 "Which app or view draws", "The address", "Home", "Super Admin", "The chrome"; §20 "Flat settings
-  screens", "Sessions in lists".
+- [target-api](reference/target-api.md), by need: §21 "Which app or view draws", "The address", "Home", "Super Admin",
+  and only the switcher paragraph of "The chrome"; §20 "Flat settings screens". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", "I want a settings screen per
-  level in my app", "I want a global app (home)", "I want a sheet that Back closes".
+  level in my app", "I want a global app (home)".
 - Source: `things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `things/test/app-order.test.ts`,
   `coding/test/`, `chrome/test/workspace-switcher.test.ts`.
