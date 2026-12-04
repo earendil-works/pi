@@ -24,7 +24,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
 | link | a thing's place in a workspace; shown below unless hidden | share, attach |
 | party | whom a grant names: everyone here, the agents, a person, a group, one session's agent | role |
-| tick | one right on a thing for a party in a workspace: Read, Write; on a workspace Make, Link, Manage people | permission, scope |
+| tick | one right on a thing for a party in a workspace: Read, Write; a workspace's Present, Make, Link, Hide, Rename, Manage people, Manage ticks | permission, scope |
 | grant | one row giving or withholding one tick to one party on one thing in one workspace | |
 | answer | a caller's ticks on a thing in a workspace, perhaps none | |
 | admission | Chord's decision, before an object's factory, whether and at which level a principal gets it | access check |
@@ -54,8 +54,6 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | component | a React component offered to others (`defineComponent`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
 | chrome | the page's frame: top bar, breadcrumb, switcher, View menu | shell |
-| question | something a person is asked: an ask or an approval | prompt |
-| artifact | something a session made to be shown | |
 
 ## Names inside a plugin
 
@@ -73,7 +71,7 @@ Examples are from `apps/p4/plugins/notes/` unless named.
 | index | `by_<what it orders by>` | `by_time` |
 | another object | `<plugin>.<what>` | `control.plugins` |
 | messages | namespace = the plugin's name; keys are names, never English | `noNote` (`messages.ts`) |
-| tool | `<plugin>_<verb>` | `notes_list`, `notes_write` (`worker.ts`) |
+| tool | `<noun>_<verb>`: the noun is the plugin's name, or what the tool works on; it is the tool's code-mode namespace | `notes_list`, `notes_write`; `models_list` (`providers/tools.ts`) |
 | files | `server.ts`, `worker.ts`, `web.tsx`; `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
 | view id | the kind's name while it has one view, else `<plugin>.<view>` | `notes.notes`, `transcript.session` |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |

@@ -28,9 +28,11 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
 
 ## Build
 
-- Your own worktree: `git worktree add --detach ../p4-<issue> origin/main`. Never the shared checkout.
-- Complete and solid, never "for later": no stubs, no TODOs, no arbitrary caps (a limit only where the design states
-  it and why), no O(n) walk where an index or a keyed read exists. A deferral needs Mario's yes and a Linear issue.
+- Your own worktree: `git worktree add --detach ../p4-<issue> origin/main`, never the shared checkout. In it,
+  `npm install --ignore-scripts`, then `npm run hydrate:model-data` (pi-ai's generated model data, which git doesn't
+  hold; without it the checks fail in `packages/ai`).
+- Complete and solid, never "for later": no stubs, no TODOs, no hidden caps or O(n) walks (`plugins.md` §7). A
+  deferral needs Mario's yes and a Linear issue.
 - Chord's primitives (lists, follows, queries, registries, admission), never a hand-made one. A missing primitive is
   written up for Mario.
 - **Frozen layers: the API, Chord, Durable, the base (`apps/p4/src/`, the test harness), the things layer
@@ -38,20 +40,16 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
   trace, the change, who it hits, a recommendation. Nothing there is built until he says yes; the work that needs it
   waits. Another plugin is its owner's: agree with them.
 - A reviewer's edge case is not a requirement: ask whether it is in scope before building for it.
-- UI: designed for desktop and phone first; Elanor, the tokens, Max's specs; Back right everywhere (browser and phone
-  back, deep links, inside apps).
-- Stored data changes in place at version 1 until the first lasting deploy. After it: a new version, a migration and a
-  test.
+- UI: designed for desktop and phone first, Back right everywhere (`page.md`).
+- Stored data: `plugins.md` §6.
 - Docs change with the code, in the same series. A doc found wrong or silent is fixed in the commit that shows it.
 
 ## Check while building
 
 - Root `npm run check`, `cd apps/p4 && npm run check` (it type-checks `bench/**` too), and the test files you touched.
-- The mutation check only over the rules you add or change, about 10 minutes (`testing.md`).
-- **No bench runs while building, reviewing or gating**; benches must only compile. They run once a day on main, and a
-  regression is chased from there.
-- Never a fixed sleep: wait on the effect or the process. A hard timeout on every external step (`npm`, browsers,
-  recorders, uploads).
+- The mutation check over the rules you add or change, and benches that only compile while building, reviewing or
+  gating: `testing.md`.
+- Tests wait on effects (`testing.md`). Every external step has a hard timeout (`npm`, browsers, recorders, uploads).
 - On slayer, suites, builds and benches go through `/home/badlogic/rework-notes/heavy.sh`. **Never kill by pattern**
   (`pkill -f`, `killall`): stop only the pids you started.
 
