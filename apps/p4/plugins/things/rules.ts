@@ -445,22 +445,31 @@ export function personCounts(access: WorkspaceAccess, person: PartyKey, entries:
 	if (access.hidden.has(person)) return NOBODY;
 	const self = access.present.has(person);
 	const parties: PartyKey[] = self ? [person] : [];
+	// Split as they are found: every answer read for this counting walks the plain parties and the Guests groups apart.
+	const plain: PartyKey[] = self ? [person] : [];
 	let partOfEveryone = self;
 	let guests: PartyKey[] | undefined;
 	for (const group of entries.groups) {
 		if (!access.present.has(group.party)) continue;
 		parties.push(group.party);
 		if (!group.outside) partOfEveryone = true;
-		if (!group.guests) continue;
+		if (!group.guests) {
+			plain.push(group.party);
+			continue;
+		}
 		guests ??= [];
 		guests.push(group.party);
 	}
 	// A guest's own rows count on their own (a Draw given by name), as anyone's do; only Everyone's never reach them.
-	if (guests !== undefined && !self) parties.push(person);
-	if (partOfEveryone) parties.push(EVERYONE);
+	if (guests !== undefined && !self) {
+		parties.push(person);
+		plain.push(person);
+	}
+	if (partOfEveryone) {
+		parties.push(EVERYONE);
+		plain.push(EVERYONE);
+	}
 	if (parties.length === 0) return NOBODY;
-	// Split once here: every answer read for this counting walks the plain parties and the Guests groups apart.
-	const plain = guests === undefined ? parties : parties.filter((party) => !guests.includes(party));
 	return { parties, plain, named: person, guests: guests ?? NO_GUEST_GROUPS, agent: false };
 }
 

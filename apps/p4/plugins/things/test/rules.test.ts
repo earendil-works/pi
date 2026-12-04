@@ -648,6 +648,30 @@ describe("the rules alone", () => {
 		assert.equal(reads(13), reads(1), "12 more plain groups read the Guests groups no more often");
 	});
 
+	it("splits a guest's parties as it counts them: no comparison of plain groups with the Guests groups (Astra)", () => {
+		const includes = Array.prototype.includes;
+		/** The reads of a 4-long list of Guests group keys while counting a person in 4 Guests groups and `plain` others. */
+		const comparisons = (plain: number) => {
+			const groups = [
+				...Array.from({ length: 4 }, (_, i) => ({ party: `group/guests${i}`, outside: true, guests: true })),
+				...Array.from({ length: plain }, (_, i) => ({ party: `group/plain${i}`, outside: false, guests: false })),
+			];
+			const here = { ...ABOVE_THE_ROOT, present: new Set(groups.map(({ party }) => party)) };
+			let read = 0;
+			Array.prototype.includes = function (this: unknown[], value: unknown, from?: number) {
+				if (this.length === 4 && this[0] === "group/guests0") read += this.length;
+				return includes.call(this, value, from);
+			};
+			try {
+				personCounts(here, "person/bo", { owner: false, groups });
+			} finally {
+				Array.prototype.includes = includes;
+			}
+			return read;
+		};
+		assert.equal(comparisons(13), comparisons(1), "12 more plain groups add no comparisons with the Guests groups");
+	});
+
 	it("the grants of a wide workspace are classified in linear time", () => {
 		const n = 128;
 		let visits = 0;
