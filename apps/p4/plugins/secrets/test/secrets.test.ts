@@ -18,6 +18,7 @@ import {
 	type P4Principal,
 	PluginError,
 	type PluginFacet,
+	type Reference,
 	until,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -240,7 +241,7 @@ function encryptedValueCount(running: World): number {
 
 function secretMakingPlugin(
 	name: string,
-	afterPut: (thing: string, token: string) => Promise<void>,
+	afterPut: (thing: string, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
 	deleted: ((thing: string) => Promise<void>) | undefined = undefined,
 ) {
 	const kind = defineThing(name, { version: 1, makers: "plugin", ticks: {} });
@@ -252,7 +253,7 @@ function secretMakingPlugin(
 				making: async ({ thing }, context) => {
 					const secrets = await context.get(Secrets, {});
 					const { token } = await secrets.put({ thing, value: FIRST }, context);
-					await afterPut(thing, token);
+					await afterPut(thing, token, secrets);
 				},
 				deleted,
 			}),
@@ -281,13 +282,15 @@ describe("Secrets operations", () => {
 		assert.equal(binding.vault, vault);
 	});
 
-	it("runs the kind's deleted hook before cleaning a secret from a throwing make", async (t) => {
+	it("runs the kind's deleted hook before cleaning every secret from a throwing make", async (t) => {
 		const events: string[] = [];
+		const secretCount = 51;
 		let pendingThing: string | undefined;
 		const owner = secretMakingPlugin(
 			"test.secret-making-throws",
-			async (thing) => {
+			async (thing, _token, secrets) => {
 				pendingThing = thing;
+				for (let index = 1; index < secretCount; index++) await secrets.put({ thing, value: SECOND }, context);
 				events.push("put");
 				throw new Error("test making failed");
 			},
@@ -295,17 +298,19 @@ describe("Secrets operations", () => {
 		);
 		const { running, things, thingSecrets, workspace } = await setup(t, [owner.plugin]);
 		const remove = SecretRecordWrites.prototype.remove;
+		let removals = 0;
 		t.mock.method(
 			SecretRecordWrites.prototype,
 			"remove",
 			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
 				if (args[2] === pendingThing) {
+					removals++;
 					assert.equal(
 						encryptedValueCount(running),
-						0,
-						"the encrypted value remained when Things record retirement began",
+						secretCount - removals,
+						"retirement released a Things record before deleting its encrypted value",
 					);
-					events.push("cleanup");
+					if (removals === 1) events.push("cleanup");
 				}
 				return remove.apply(this, args);
 			},
@@ -320,6 +325,7 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 		assert.ok(pendingThing !== undefined);
+		assert.equal(removals, secretCount);
 		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing: pendingThing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
