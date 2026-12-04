@@ -240,17 +240,17 @@ Paths under `apps/p4/plugins/`.
   `sessions/start-pass.ts:48-116`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
 - `TranscriptFeed` and one follow for many readers: `transcript/contract.ts:77-94`, `transcript/worker.ts:38-113`.
-- The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
+- The page model and rows: `transcript/conversation-model.ts:43-198`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
-- Extension points: `transcript/contract.web.ts:164-275`; the smallest card: `transcript/codemode-card.ts:8-12`.
+- Extension points: `transcript/contract.web.ts:157-268`; the smallest card: `transcript/codemode-card.ts:8-12`.
 - Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:52-75`, `transcript/mark-read.ts:9-20`.
 
 ## Don't copy
 
 - `sessions/reporter.ts:435-441`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:37-40`,
-  `transcript/session-composer.tsx:43-46`): it resubscribes every render. Keep it stable
-  (`transcript/conversation-model.ts:75-79`).
+  `transcript/session-composer.tsx:42-45`): it resubscribes every render. Keep it stable
+  (`transcript/conversation-model.ts:72-76`).
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
   understand, don't imitate. `transcript/stand-ins/` waits for Elanor components.
 

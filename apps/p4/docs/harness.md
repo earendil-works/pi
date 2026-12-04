@@ -109,7 +109,7 @@ return {
 };
 ```
 
-Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:151-157`);
+Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:152-158`);
 `harnessWorld` is only for runtime behaviour ([testing.md](testing.md)):
 
 ```ts

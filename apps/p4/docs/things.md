@@ -53,13 +53,13 @@ at `to` for a wire caller (`checks.ts:234-246`), then the structure (`tree.ts:79
 and neither it nor below it, holding workspaces, the kind's `madeIn`). The one commit removes the uses of groups whose
 managing workspace it leaves (`tree.ts:330-371`, found by the groups, never the subtree), sets the line's parent, and
 rewrites the path text of the line and of every line below it, archived ones included, with one statement
-(`tree.ts:302-320`, `store.ts:516-530`). No other row stores a path, and a removal sweeps by parent, so a move above a
+(`tree.ts:302-320`, `store.ts:520-534`). No other row stores a path, and a removal sweeps by parent, so a move above a
 removal under way changes nothing for it. Races are decided at the commit: an archive or removal committed first
 leaves no live line and the move is refused as for none; one committed after sees the new path. The World follows the
 parent change: memos and watchers at and below it are asked again; open views at or below it are built again, those
 above its old or new place take only the moved row (`world-views.ts:722-754`).
 
-**The pre-move report** (`store.ts:531-555`) runs the move's own check first, so it reveals nothing the move
+**The pre-move report** (`store.ts:535-559`) runs the move's own check first, so it reveals nothing the move
 wouldn't. It reads three World answers (`move-report.ts`: what the workspace's agents stop getting from above, who
 stops being present; named where the caller may see them, else counted), takes one snapshot of the subtree at its turn
 (`subtreeOf`, `thing-references.ts:54-71`) in which each plugin's `ThingReferences` contribution counts its stored
@@ -175,7 +175,7 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
 - Whole lists come whole ([plugins.md](plugins.md) §7); what grows without bound is paged (Selections, the archived
   fold, the agents picker).
 - `Things.archivedOf` never asks the World: one keyed read of the lines, and one of their ancestors when some are
-  missing (`store.ts:714-745`). Use it for many workspaces at once.
+  missing (`store.ts:723-754`). Use it for many workspaces at once.
 
 ## Footguns
 
@@ -216,7 +216,7 @@ planned, below). A later `put` stays forever.
 ```ts
 // wrong: a routine
 await self.tx(async (tx) => tx.put(rows, { thing, ...change }), ctx);
-// right: update only what still exists (providers/model-provider-store.ts:149-153)
+// right: update only what still exists (providers/model-provider-store.ts:169-173)
 self.tx(async (tx) => {
 	if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
 	tx.update(rows, { thing }, { ...change, revision: nextRevision });
@@ -240,7 +240,7 @@ code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:676-716` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:704-744` |
 | Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
 | Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:183-274` |
 
@@ -248,15 +248,15 @@ To understand how the layer works (read, don't copy into plugins):
 
 | What | Where |
 | --- | --- |
-| The write path | `store.ts:321-374`; guarded methods `484-504`, `586-609` |
-| Named queries, each stating its index | `store.ts:832-1078` |
+| The write path | `store.ts:325-378`; guarded methods `484-504`, `586-609` |
+| Named queries, each stating its index | `store.ts:841-1079` |
 | Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:771-910` |
 | One rule set, two readers | `access-rules.ts:1-8`, `143-536`, `542-585` |
 | Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
 | How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
 | A view's settle by cost | `world-view.ts:1-28`, `468-563` |
 | Splices and patch by key | `world-rows.ts:95-318` |
-| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:723-848` |
+| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:751-876` |
 
 ## Don't copy
 
