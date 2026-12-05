@@ -2,9 +2,9 @@
 // page, so the page's bridge (`page-bridge.ts`) never runs there, and the host would cover it for good. This script
 // runs there instead, as plain script in the page's HTML: p4's base runs it, in the page's head, only when the page
 // holds no sign-in. It speaks the core over the same transports (`transport.ts`): `hello` at once and when restored
-// from the back-forward cache; after each host `hello`, `signedOut` to a host that names `signIn`, then `ready` once
-// the visit's frame with content is on screen (`frames.ts`), with the latest number the host gave; `bye` when the
-// document is hidden, after which it takes nothing until restored. It applies no values and answers no other
+// from the back-forward cache; after each host `hello`, `signedOut` numbered as it to a host that names `signIn`, then
+// `ready` once the visit's frame with content is on screen (`frames.ts`), with the latest number the host gave; `bye`
+// when the document is hidden, after which it takes nothing until restored. It applies no values and answers no other
 // capability: the signed-out view is a centered message the host covers or shows as it is.
 //
 // It reads only what it uses of the host's messages: a host `hello` with a valid number and capabilities (its values
@@ -96,7 +96,8 @@ class SignedOutBridge {
 			this.#answered = true;
 			this.#owed = true;
 			this.#sequence = Math.max(this.#sequence, hello.sequence);
-			if (hello.signIn) this.#send({ kind: "signedOut", version: VERSION });
+			// Numbered as this `hello`: a host takes it only at or above its latest one, as a `ready` (section 6).
+			if (hello.signIn) this.#send({ kind: "signedOut", version: VERSION, sequence: hello.sequence });
 			this.#answer();
 			return { kind: "hello" };
 		}

@@ -91,6 +91,7 @@ describe("the conformance cases", () => {
 				const at = `${trace.name}, step ${index + 1}`;
 				assert.deepEqual(host.take(step.event), step.sends, at);
 				assert.equal(host.covered, step.covered, at);
+				assert.equal(host.signedOut, step.signedOut, at);
 			});
 		}
 	});

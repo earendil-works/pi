@@ -227,7 +227,7 @@
 				this.#answered = true;
 				this.#owed = true;
 				this.#sequence = Math.max(this.#sequence, hello.sequence);
-				if (hello.signIn) this.#send({ kind: "signedOut", version: VERSION });
+				if (hello.signIn) this.#send({ kind: "signedOut", version: VERSION, sequence: hello.sequence });
 				this.#answer();
 				return { kind: "hello" };
 			}

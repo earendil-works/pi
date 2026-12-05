@@ -35,7 +35,8 @@ export type WindowEvent =
 	// The app's `hello` script ran without error. Not `said`: that comes at the send, before the script ran, since a
 	// page's `ready` may arrive before the script's completion and is compared with the number said.
 	| { readonly kind: "delivered" }
-	// The page says it has no sign-in (the bridge's `signedOut`, capability `signIn`).
+	// The page says it has no sign-in (the bridge's `signedOut`, capability `signIn`): one that counts by the bridge's
+	// numbers (`reference-host.ts`), as a `ready` here is.
 	| { readonly kind: "signedOut" }
 	| { readonly kind: "signInStarted"; readonly route?: string }
 	| { readonly kind: "crashed" }
