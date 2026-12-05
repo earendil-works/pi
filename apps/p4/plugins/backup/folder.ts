@@ -14,6 +14,7 @@ import {
 	type MachineId,
 	obj,
 	type P4Principal,
+	type SessionId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
@@ -116,7 +117,7 @@ async function foundFolder(
 /** The open target of the folder `root` on `host`, its slots named with this Pi's device. */
 async function opened(host: MachineHost, root: string, device: () => Promise<DeviceId>): Promise<Opened> {
 	const remote = new FileSystemSyncRemote(host.env, root);
-	const deleteSession = async (session: string, ctx: Context) => {
+	const deleteSession = async (session: SessionId, ctx: Context) => {
 		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
 		const removed = await host.env.remove(join(root, session), { recursive: true, force: true }, ctx);
 		if (!removed.ok) throw removed.error;

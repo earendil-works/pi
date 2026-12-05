@@ -7,7 +7,7 @@
 // its Markdown lexes only its open block.
 
 import { Collapsible, CopyButton, IconButton } from "@earendil-works/elanor-react";
-import { type EpochMs, epochPlus, NO_TIME } from "@earendil-works/p4/v1";
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
@@ -72,7 +72,7 @@ const keepFocus = (event: { preventDefault(): void }): void => event.preventDefa
  * clock, target §20).
  */
 function answerTime(timestamp: number): EpochMs {
-	return epochPlus(NO_TIME, timestamp);
+	return epochOf(timestamp);
 }
 
 /** An answer's body and, when `final`, its footer; reports itself on screen to `tracker` when given one. */

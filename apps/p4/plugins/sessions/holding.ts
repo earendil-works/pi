@@ -38,7 +38,7 @@ import {
 	ThingHarnessParts,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { type Advertised, pageBinding } from "../things/binding.ts";
+import { type Advertised, advertisedKinds, pageBinding } from "../things/binding.ts";
 import { ThingKindsView } from "../things/kinds-view.ts";
 import { AgentThings, type GivenThing } from "./contract.ts";
 
@@ -74,7 +74,7 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 		const sync = (): void => {
 			if (!following) return;
 			const { holdings, agent, view } = holding.value;
-			const advertised = { kinds: new Map(Object.entries(view.kinds.value)), interfaces: view.interfaces.value };
+			const advertised = { kinds: advertisedKinds(view.kinds.value), interfaces: view.interfaces.value };
 			holdings.sync(agent.things.value, wantsOf(kinds, interfaces, advertised, told));
 		};
 		self.on(kinds, sync);

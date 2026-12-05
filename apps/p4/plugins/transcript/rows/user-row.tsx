@@ -6,7 +6,7 @@
 // text.
 
 import { Message } from "@earendil-works/elanor-react";
-import { type EpochMs, epochPlus, NO_TIME } from "@earendil-works/p4/v1";
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { type ReactNode, use, useMemo } from "react";
 import { imagesOf, saidOf, textOf } from "../content.ts";
@@ -28,7 +28,7 @@ export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 			sender={senderOf(author, senders)}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
-			sentAt={timestamp === undefined ? undefined : epochPlus(NO_TIME, timestamp)}
+			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
 		/>
 	);
 }

@@ -3,12 +3,19 @@
 // Each holds through `useHeld` and renders nothing; the chrome's frame renders every one, outside every view. Tokens
 // and data: the base bundle carries this file through `/v1/web`.
 
-import { defineRegistry, type FacetHost, type FacetSelf, type P4Principal } from "@earendil-works/p4/v1";
+import {
+	defineRegistry,
+	type FacetHost,
+	type FacetSelf,
+	type P4Principal,
+	type PluginName,
+} from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";
 import { collect } from "./collect.ts";
+import { pluginOf } from "./contract.ts";
 
 /** One page hold: its key (its plugin and its place among that plugin's), its plugin and its component. */
-export type PageHoldEntry = { readonly key: string; readonly plugin: string; readonly Hold: ComponentType };
+export type PageHoldEntry = { readonly key: string; readonly plugin: PluginName; readonly Hold: ComponentType };
 
 /** Every plugin's page holds, in plugin order, each setup's in the order it registered them. */
 export const PageHolds = defineRegistry<readonly ComponentType[], readonly PageHoldEntry[]>("things.page-holds", {
@@ -24,8 +31,8 @@ export function pageHold(self: FacetSelf, Hold: ComponentType): void {
 export function servePageHolds(host: FacetHost<P4Principal>): void {
 	host.serve(PageHolds, {
 		compose: (table) =>
-			table.flatMap(({ plugin, value }) =>
-				value.map((Hold, place) => ({ key: `${plugin}:${place}`, plugin, Hold })),
+			table.flatMap((item) =>
+				item.value.map((Hold, place) => ({ key: `${item.plugin}:${place}`, plugin: pluginOf(item), Hold })),
 			),
 	});
 }

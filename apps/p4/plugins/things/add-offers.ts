@@ -4,7 +4,7 @@
 // starting a word of the folded title); and the kind's default ticks per party, in words, with what an unticked party
 // sends (`without: { <party>: "all" }`). Pure: the dialog hands it titles already in the reader's language.
 
-import type { KindName } from "@earendil-works/p4/v1";
+import type { KindName, PluginName } from "@earendil-works/p4/v1";
 import { foldName, matches, wordsOf } from "./fold.ts";
 
 /**
@@ -14,13 +14,17 @@ import { foldName, matches, wordsOf } from "./fold.ts";
 export type Offer = {
 	readonly makes: "thing" | "workspace";
 	readonly kind: KindName;
-	readonly plugin: string;
-	readonly implements: string;
+	readonly plugin: PluginName;
+	readonly implements: KindName;
 	readonly title: string;
 };
 
 /** A plugin's offers in a group: a heading over them, or (one offer) a plain row. */
-export type PluginOffers = { readonly plugin: string; readonly heading: boolean; readonly offers: readonly Offer[] };
+export type PluginOffers = {
+	readonly plugin: PluginName;
+	readonly heading: boolean;
+	readonly offers: readonly Offer[];
+};
 
 /** The offers grouped: an interface's group of plugins, or a plugin of kinds implementing none. */
 export type OfferGroup =
@@ -46,7 +50,7 @@ export function groupOffers(offers: readonly Offer[], query: string): readonly O
 
 /** `offers` by plugin (by name), each plugin's by title; one offer is a plain row. */
 function byPlugin(offers: readonly Offer[]): PluginOffers[] {
-	const plugins = new Map<string, Offer[]>();
+	const plugins = new Map<PluginName, Offer[]>();
 	for (const offer of offers) appended(plugins, offer.plugin, offer);
 	return [...plugins]
 		.sort(([a], [b]) => compare(a, b))

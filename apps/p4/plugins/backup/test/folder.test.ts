@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
 import { FileError, type MachineHost } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { DeviceId } from "../contract.ts";
 import { folderTarget } from "../folder.ts";
 import { BackupTargets } from "../targets.ts";
@@ -52,12 +53,12 @@ describe("the folder target", () => {
 				await mkdir(join(world.folder, name, "slots"), { recursive: true });
 				await writeFile(join(world.folder, name, "head.json"), "{}");
 			}
-			await result.target.deleteSession("s1", context);
+			await result.target.deleteSession(ids.session("s1"), context);
 			assert.deepEqual(
 				["s1", "s1.0a1b2c3d", "s2"].map((name) => existsSync(join(world.folder, name))),
 				[false, true, true],
 			);
-			await result.target.deleteSession("s1", context);
+			await result.target.deleteSession(ids.session("s1"), context);
 		});
 	});
 

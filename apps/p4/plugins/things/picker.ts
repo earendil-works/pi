@@ -18,7 +18,7 @@
 // reader sees).
 
 import type { EpochMs, GroupId, ManagedByKey, PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
-import { epochPlus, NO_TIME } from "@earendil-works/p4/v1";
+import { epochOf, NO_TIME } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";
 import type { Reads, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
@@ -216,7 +216,7 @@ const UNNAMED = { label: "", unnamed: true } as const;
 
 /** A walk's start: before every line by id, and newer than every line (no time is later). */
 const BEFORE_EVERY_LINE = "" as WorkspaceId;
-const NEWEST = epochPlus(NO_TIME, Number.POSITIVE_INFINITY);
+const NEWEST = epochOf(Number.POSITIVE_INFINITY);
 
 /**
  * A session line's place in a walk, as the page gets it: only what its order compares (by name: the folded name a

@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { useThing } from "@earendil-works/p4/v1/web";
-import type { AgentMade } from "@earendil-works/p4/v1/worker";
+import { type AgentMade, type HarnessSession, makeAsAgent } from "@earendil-works/p4/v1/worker";
 import type { EntryId } from "@earendil-works/pi-durable";
 
 const Gauge = defineInterface("test.gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
@@ -81,6 +81,24 @@ describe("typed ids", () => {
 			// @ts-expect-error the row may be a note's: not a meter's for sure
 			const meter: IdOf<typeof Meter> = either;
 			return [asUnion, meter];
+		};
+		assert.equal(typeof check, "function");
+	});
+
+	it("a worker's held things and an agent's make of a union of kinds are either kind's (type checks; never run)", () => {
+		const check = async (
+			pick: typeof Meter | typeof Note,
+			session: HarnessSession,
+			args: Parameters<typeof makeAsAgent>,
+		) => {
+			const held = session.things(pick)[0]!.thing;
+			// @ts-expect-error a held thing of either kind is not a meter for sure
+			const heldMeter: IdOf<typeof Meter> = held;
+			const made = await makeAsAgent(args[0], args[1], pick, args[3], args[4]);
+			// @ts-expect-error a thing made of either kind is not a meter for sure
+			const madeMeter: IdOf<typeof Meter> = made.thing;
+			const either: IdOfEither<typeof Meter | typeof Note>[] = [held, made.thing];
+			return [heldMeter, madeMeter, either];
 		};
 		assert.equal(typeof check, "function");
 	});

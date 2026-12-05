@@ -825,7 +825,7 @@ function directRouteOf(table: Table, line: LineParty, tick: string): MessageData
 		return messages.message("whoMayGuestDefault");
 	const { counted } = line;
 	if (counted === undefined) return undefined;
-	const via = (party: PartyKey) => table.given.ticks.get(party)?.has(tick) === true;
+	const via = (partyKey: PartyKey) => table.given.ticks.get(partyKey)?.has(tick) === true;
 	if (counted.parties.includes(EVERYONE) && via(EVERYONE)) return messages.message("whoMayEveryone");
 	if (line.party.kind === "agent" && counted.parties.includes(AGENTS) && via(AGENTS)) {
 		return messages.message("whoMayAgents");

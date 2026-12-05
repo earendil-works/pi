@@ -81,7 +81,7 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 				return new BackupUploader({
 					sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 					store,
-					session: name,
+					name,
 					device: device.device.value,
 					remote: new TargetRemote((ctx) => openOwnersTarget(backup.target.value, targets.value, ctx)),
 					bookmarks,

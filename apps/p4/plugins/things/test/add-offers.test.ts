@@ -10,7 +10,7 @@ import { defaultsOf, groupOffers, listed, withoutOf } from "../add-offers.ts";
 import { EVERYONE } from "../contract.ts";
 
 const offer = (kind: KindName, plugin: string, title: string, face = "") =>
-	({ makes: "thing", kind, plugin, implements: face, title }) as const;
+	({ makes: "thing", kind, plugin: ids.plugin(plugin), implements: ids.kind(face), title }) as const;
 
 describe("the add dialog's offers", () => {
 	const offers = [

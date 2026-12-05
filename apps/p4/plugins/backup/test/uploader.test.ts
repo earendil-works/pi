@@ -74,7 +74,7 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 				const made = new BackupUploader({
 					sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 					store,
-					session: "s1",
+					name: "s1",
 					device: DEV_A,
 					remote,
 					bookmarks: join(dir, "backup", "t1"),
@@ -280,7 +280,7 @@ async function anotherDevice(world: World) {
 			const uploader = new BackupUploader({
 				sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 				store: opened.store,
-				session: "s1",
+				name: "s1",
 				device: DEV_B,
 				remote: folder,
 				bookmarks,

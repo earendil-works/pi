@@ -206,6 +206,7 @@ describe("the entry points", () => {
 			"defineThing",
 			"defineWorkspace",
 			"epochNow",
+			"epochOf",
 			"epochPlus",
 			"evolveInterface",
 			"failingPlugins",

@@ -48,6 +48,7 @@ import {
 import { type ComponentType, useMemo, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type DefaultParty, defaultsOf, groupOffers, listed, type Offer, withoutOf } from "./add-offers.ts";
+import { NO_KIND } from "./contract.ts";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -253,13 +254,13 @@ function useOffers(workspace: WorkspaceId, wanted: ListKind | undefined): readon
 	return (makes ?? []).flatMap((name): Offer[] => {
 		const kind = kinds?.[name];
 		const workspaceKind = workspaceKinds?.[name];
-		const face = kind?.implements ?? "";
+		const face = kind?.implements ?? NO_KIND;
 		if (wanted !== undefined && wanted.name !== name && wanted.name !== face) return [];
 		if (kind !== undefined)
 			return [{ makes: "thing", kind: name, plugin: kind.plugin, implements: face, title: titleOf(name) }];
 		if (workspaceKind !== undefined)
 			return [
-				{ makes: "workspace", kind: name, plugin: workspaceKind.plugin, implements: "", title: titleOf(name) },
+				{ makes: "workspace", kind: name, plugin: workspaceKind.plugin, implements: NO_KIND, title: titleOf(name) },
 			];
 		// Not in the kinds view yet (it is a moment behind `makes`): offered once it is.
 		return [];

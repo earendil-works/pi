@@ -137,7 +137,7 @@ export const InvitesV1 = defineTable("things.invites", {
 export const Invites = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
 
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
-export type InviteId = Brand<string, "invite">;
+export type InviteId = Brand<string, "things.invite">;
 
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {

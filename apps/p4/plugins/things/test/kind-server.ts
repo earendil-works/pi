@@ -11,6 +11,7 @@ import {
 	type Ctx,
 	type Facet,
 	type IdOf,
+	type IdOfEither,
 	isChordError,
 	type JsonValue,
 	memberNames,
@@ -176,7 +177,8 @@ export async function kindServer<K extends ThingKind>(
 						// way.
 						const granted = (ref as unknown as { readonly granted: ReadonlySet<string> }).granted;
 						held.push({
-							thing,
+							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a generic `K`.
+							thing: thing as IdOfEither<K>,
 							workspace,
 							depth: 0,
 							kind: Kind.name,

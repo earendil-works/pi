@@ -68,7 +68,7 @@ export default defineFacet((host) => {
 					new BackupUploader({
 						sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 						store,
-						session,
+						name: session,
 						device: backup.device.value,
 						remote,
 						bookmarks,

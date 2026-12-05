@@ -11,7 +11,7 @@
 import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
-import { type Advertised, pageBinding } from "./binding.ts";
+import { type Advertised, advertisedKinds, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import type { IdOf } from "./kind.ts";
@@ -67,9 +67,7 @@ export function useKindsView(): Advertised | undefined {
 	const interfaces = useWatch(ref?.interfaces);
 	return useMemo(
 		() =>
-			kinds === undefined || interfaces === undefined
-				? undefined
-				: { kinds: new Map(Object.entries(kinds)), interfaces },
+			kinds === undefined || interfaces === undefined ? undefined : { kinds: advertisedKinds(kinds), interfaces },
 		[kinds, interfaces],
 	);
 }

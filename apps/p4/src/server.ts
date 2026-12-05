@@ -51,8 +51,7 @@ import * as v1 from "@earendil-works/p4/v1";
 import {
 	type EpochMs,
 	epochNow,
-	epochPlus,
-	NO_TIME,
+	epochOf,
 	type PluginName,
 	reportError,
 	Server,
@@ -277,7 +276,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 							bootstrap: options.bases.bootstrap,
 							worker: options.worker,
 							// The process clock's origin: when this process started, as ms since the epoch.
-							loadedAt: epochPlus(NO_TIME, performance.timeOrigin),
+							loadedAt: epochOf(performance.timeOrigin),
 							report: (base, error) => options.onError({ kind: "base", base, error }),
 						},
 						own.context,

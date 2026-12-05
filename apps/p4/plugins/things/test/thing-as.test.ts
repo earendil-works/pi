@@ -410,7 +410,7 @@ describe("the page's binding (pure)", () => {
 				kindView({ ...info, served: servedOf(kindAccepts(info).bindable) }, ids.plugin("test-box"), new Map()),
 			]),
 		),
-		interfaces: { "test.probe": { plugin: "test-probe", versions: [Probe1.identity, Probe2.identity] } },
+		interfaces: { "test.probe": { plugin: ids.plugin("test-probe"), versions: [Probe1.identity, Probe2.identity] } },
 	});
 	const code = (chosen: Selection<PageBinding>) => (chosen.kind === "refused" ? chosen.error.code : "bound");
 	const handle = (chosen: Selection<PageBinding>) => (chosen.kind === "bound" ? chosen.binding.contract : undefined);

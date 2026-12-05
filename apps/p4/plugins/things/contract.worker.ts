@@ -32,7 +32,7 @@ import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earen
 import type { MakeFields } from "./held-make.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
-import type { AnyKind, IdOf, ThingKind } from "./kind.ts";
+import type { AnyKind, IdOf, IdOfEither, ThingKind } from "./kind.ts";
 
 export { makeAsAgent } from "./held-make.ts";
 export {
@@ -52,7 +52,7 @@ export {
  * granted when the list was published.
  */
 export type HeldThing<K extends AnyKind = AnyKind> = {
-	readonly thing: IdOf<K>;
+	readonly thing: IdOfEither<K>;
 	readonly workspace: WorkspaceId;
 	readonly depth: number;
 	readonly kind: KindName;
@@ -75,7 +75,7 @@ export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<Held
 };
 
 /** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */
-export type AgentMade<K extends AnyKind> = { readonly thing: IdOf<K>; readonly held: HeldThing<K> };
+export type AgentMade<K extends AnyKind> = { readonly thing: IdOfEither<K>; readonly held: HeldThing<K> };
 
 /**
  * An agent's make, its input typed by the kind: the type of `HarnessSession.make`, which the holding (ERNDL-1250) adds

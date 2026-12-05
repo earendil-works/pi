@@ -22,7 +22,7 @@ import {
 	conversationId,
 	type EpochMs,
 	epochNow,
-	epochPlus,
+	epochOf,
 	type FacetHost,
 	MAIN_CONVERSATION,
 	type ModelChoice,
@@ -459,7 +459,7 @@ function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined
 	for (const message of messages ?? []) {
 		if (message.timestamp !== undefined) at = Math.max(at ?? 0, message.timestamp);
 	}
-	return at === undefined ? undefined : epochPlus(NO_TIME, at);
+	return at === undefined ? undefined : epochOf(at);
 }
 
 /** The later of two times. */

@@ -50,8 +50,8 @@ export type BackupUploaderOptions = {
 	readonly sync: SyncKit;
 	/** The session's store, its outbox on. */
 	readonly store: ChordStore;
-	/** The session: its store's name at the target. */
-	readonly session: string;
+	/** Its store's name at the target: the session's id, or the server store's name (`server-backup.ts`). */
+	readonly name: string;
 	/** This Pi server's device (`SessionBackup.device`), the one its slots carry. */
 	readonly device: DeviceId;
 	/** Where the store's slots are created: only `putBatch` (an upload never reads the target). */
@@ -145,7 +145,7 @@ export class BackupUploader {
 			await this.#state.delete(name, context);
 			result = await this.#upload(name, context);
 		}
-		if (result.type === "diverged" && name === this.#options.session) {
+		if (result.type === "diverged" && name === this.#options.name) {
 			// Another Pi continued the session first: this store goes up whole as a copy, both histories kept.
 			name = await this.#copy(context);
 			result = await this.#upload(name, context);
@@ -196,12 +196,12 @@ export class BackupUploader {
 	/** The store's name at the target: the session, or its copy once it diverged (`<session>.copy`, read once). */
 	async #name(context: Context): Promise<string> {
 		if (this.#current !== undefined) return this.#current;
-		const { files, bookmarks, session } = this.#options;
-		const read = await files.readTextFile(join(bookmarks, `${session}.copy`), context);
+		const { files, bookmarks, name } = this.#options;
+		const read = await files.readTextFile(join(bookmarks, `${name}.copy`), context);
 		// A missing pointer is a store not copied; any other failure to read it fails (the file system's answer).
 		if (!read.ok && (read.error as { readonly code?: unknown }).code !== "not_found") throw read.error;
 		const copy = read.ok ? copyOf(read.value) : undefined;
-		this.#current = copyName(session, copy);
+		this.#current = copyName(name, copy);
 		return this.#current;
 	}
 
@@ -211,16 +211,16 @@ export class BackupUploader {
 	 * A crash in between leaves a copy with metadata only, and the next start makes another.
 	 */
 	async #copy(context: Context): Promise<string> {
-		const { files, bookmarks, session, describe } = this.#options;
+		const { files, bookmarks, name, describe } = this.#options;
 		// A copy's id is made here.
 		const copy = randomBytes(4).toString("hex") as CopyId;
 		const at = new Date().toISOString();
 		await describe(copy, at, context);
-		const pointer = join(bookmarks, `${session}.copy`);
+		const pointer = join(bookmarks, `${name}.copy`);
 		const temporary = `${pointer}.tmp`;
 		for (const step of [
 			() => files.createDir(bookmarks, { recursive: true }, context),
-			() => files.writeFile(temporary, JSON.stringify({ copy, copyOf: session, at }), context),
+			() => files.writeFile(temporary, JSON.stringify({ copy, copyOf: name, at }), context),
 			() => files.flushFile(temporary, context),
 			() => files.renameFile(temporary, pointer, context),
 			() => files.flushDir(bookmarks, context),
@@ -228,7 +228,7 @@ export class BackupUploader {
 			const done = await step();
 			if (!done.ok) throw done.error;
 		}
-		this.#current = copyName(session, copy);
+		this.#current = copyName(name, copy);
 		return this.#current;
 	}
 

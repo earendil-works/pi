@@ -104,7 +104,8 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
   `managedBy`, `redeemedBy`, `through`, `from`). Lists are plural.
 - One place makes each brand's values, with one cast and a comment saying why (the make, the people writes, a key
   function, `defineThing`, the address parser); everything else reads them typed through its schema. Times come
-  from `epochNow()` (the clock), `epochPlus(at, ms)` (a time and a span) and `NO_TIME` (no time), all in `/v1`.
+  from `epochNow()` (the clock), `epochPlus(at, ms)` (a time and a span), `epochOf(ms)` (an outside library's
+  milliseconds, rounded) and `NO_TIME` (no time), all in `/v1`.
   Tests make theirs with `ids` (`/v1/testing`, testing.md).
 - Tick names have no brand: Chord's `TickName<C>` where the kind is known.
 

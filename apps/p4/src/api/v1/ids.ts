@@ -69,13 +69,21 @@ export const KindName = str<KindName>();
 export type PluginName = Brand<string, "plugin">;
 export const PluginName = str<PluginName>();
 
-/** A time: milliseconds since the epoch. Made by `epochNow()` (the clock), `epochPlus` (time + span), `NO_TIME`. */
+/** A time: milliseconds since the epoch. Made by `epochNow()`, `epochPlus` (time + span), `epochOf`, `NO_TIME`. */
 export type EpochMs = Brand<number, "epochMs">;
 export const EpochMs = int<EpochMs>();
 
 /** Now, in milliseconds since the epoch: the one place an `EpochMs` is made from the clock. */
 export function epochNow(): EpochMs {
 	return Date.now() as EpochMs;
+}
+
+/**
+ * Milliseconds since the epoch from outside p4 (Durable's or pi-ai's times, the process clock's origin) as a time,
+ * rounded to whole milliseconds: the one place such a number becomes an `EpochMs`.
+ */
+export function epochOf(ms: number): EpochMs {
+	return Math.round(ms) as EpochMs;
 }
 
 /** The time `ms` milliseconds after `at` (before it for a negative `ms`): a time from a time and a span. */

@@ -184,6 +184,7 @@ export {
 	CallerKey,
 	EpochMs,
 	epochNow,
+	epochOf,
 	epochPlus,
 	FolderPath,
 	GroupId,
