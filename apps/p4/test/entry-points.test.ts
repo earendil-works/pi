@@ -110,6 +110,7 @@ describe("the entry points", () => {
 			"ManagedThingsList",
 			"ModelChoice",
 			"ModelChoiceOrNull",
+			"ModelId",
 			"ModelInfo",
 			"ModelProviderInfo",
 			"ModelProviderModels",

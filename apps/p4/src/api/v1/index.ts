@@ -348,6 +348,7 @@ export { NotesKind } from "../../../plugins/notes/contract.ts";
 export {
 	BUILT_IN_MODEL_PROVIDERS,
 	type BuiltInModelProvider,
+	ModelId,
 	ModelInfo,
 	ModelProviderInfo,
 	ModelProviderModels,

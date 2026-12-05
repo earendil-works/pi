@@ -8,6 +8,7 @@
 
 import {
 	arr,
+	type Brand,
 	bool,
 	defineInterface,
 	defineThing,
@@ -31,6 +32,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
+
+/** A model's id within its model provider (pi-ai's `Model.id`): made where pi-ai's models become a provider's. */
+export type ModelId = Brand<string, "model">;
+export const ModelId = str<ModelId>();
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
 export const SignInMethod = oneOf("api_key", "oauth");
