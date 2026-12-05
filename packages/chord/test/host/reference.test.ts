@@ -461,6 +461,34 @@ describe("remote references", () => {
 	});
 });
 
+describe("a member handle taken before the grant (ERNDL-1536)", () => {
+	// Astra, round 1: the end walked the last grant's members only, so the handle's own failure became the end's error.
+	it("keeps its own failure after the release, its getter answering undefined", async () => {
+		const Two = remote("test.two", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { n: int() },
+			ticks: { counter: { gives: ["n"] } },
+		});
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const facet = defineFacet<TestPrincipal>((host) =>
+			host.serve(Two, () => ({ n: () => constant(7) }), { admit: () => constant(allow({})) }),
+		);
+		await h.load([], context);
+		const ref = h.hold(Two, {}, context);
+		// Before its first binding every given member is there (slice 15 §1.4).
+		const n = ref.n!;
+		await h.reload([{ name: "@test/app", facet }], context);
+		await waitLive(ref);
+		expect(() => n.value).toThrow(/has not granted/);
+		ref.release();
+		expect(() => n.value).toThrow(/has not granted/);
+		expect(ref.n).toBeUndefined();
+		await h.close(context);
+	});
+});
+
 describe('a binding moved by a retry alone (decision "References share one wire hold")', () => {
 	it("keeps its reference, member handles, state watch and member watch; the sibling it leaves stays failed", async () => {
 		const { client, peer } = await rawProvider({ limits: { part: 64 } });

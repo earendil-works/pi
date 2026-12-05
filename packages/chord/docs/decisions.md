@@ -4888,7 +4888,8 @@ Everything else from earlier lists is decided (see the entries above and `packag
   each state member gave then, read before or not (a pointer to the value its member had, no copy; a derive already
   computed is not computed again, a dirty one computes once), and its last grant, so given members answer by it; a
   member that never had a value (never live; a followed member nothing followed) throws the end's error, a member
-  failed on its own keeps its error. `watch`, `on`, `followMembers`, calls, keyed reads and a member's source (what
+  failed on its own keeps its error, also one its last grant lacks (a handle taken before the grant; no value of an
+  earlier grant is handed out). `watch`, `on`, `followMembers`, calls, keyed reads and a member's source (what
   derives, routines and re-exposures follow) keep rejecting. A denial is the failed path: its references keep their
   last values (one `failed` call to watches), over a link the consumer keeps its replicas, and the next allow binds
   fresh values and the new grant; a second denial for another reason is not told to watches again (any failure after
@@ -4898,7 +4899,9 @@ Everything else from earlier lists is decided (see the entries above and `packag
   long as whoever keeps the reference object. Cost: each end walks the binding's members once (`ctx.get` references
   when their call settles).
 - **Where the values come from:** a member's source when it has one; else what the target shows (`followed`), from
-  the instance the reference attached to only. A release takes them before it lets go (a local object may end with
+  the instance the reference attached to only, taken once: the reference's sources (and held keys) keep those same
+  values for the derives still reading them, never read again after the target let go. A release takes them before it
+  lets go (a local object may end with
   it, synchronously); a local object ends its holders while its sealed instance is still shown; an object over a link
   ends its references before it drops its replicas (unchanged: `Replica.end` drops its value, nothing reads it after).
 - **A live object's derive over a dependency that ended computes on the dependency's last value** and the object

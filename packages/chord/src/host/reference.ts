@@ -373,6 +373,25 @@ const NO_WEAK: readonly WeakRef<ReferenceSource>[] = [];
 /** No member kept: an ended reference that never had values. */
 const NO_LAST: ReadonlyMap<string, Kept> = new Map();
 
+/** No sources: a binding none of whose members was used. */
+const NO_SOURCES: ReadonlyMap<string, ReferenceSource> = new Map();
+
+/** No keys held: a binding that held none. */
+const NO_KEYS: ReadonlyMap<ReferenceSource, Kept | undefined> = new Map();
+
+/**
+ * What a binding takes at its end, once, before it lets go of its target (which may then drop the members and documents
+ * they read): each state member's last state (`members`, which it keeps), and what a read of each held key gave
+ * (`keys`, which the keys' sources keep for the derives still reading them).
+ */
+type LastState = {
+	readonly members: ReadonlyMap<string, Kept>;
+	readonly keys: ReadonlyMap<ReferenceSource, Kept | undefined>;
+};
+
+/** Nothing to keep: a binding that never attached and used nothing. */
+const NOTHING_LAST: LastState = { members: NO_LAST, keys: NO_KEYS };
+
 /**
  * A reference's binding to its object: counted by the object as one of its references while bound, and told of each
  * change of its state. Calls run while live, park while loading (sent in order once live) and reject while failed.
@@ -1203,7 +1222,7 @@ export class Binding implements Holder, UnboundRequest {
 		if (state.kind === "released") return;
 		state.batch.assertOutside("release");
 		// Taken before it lets go: a local object may end at once, a remote one drop its replicas.
-		const last = this.#lastValues(state);
+		const last = this.#lastState(state);
 		// First: an object over a link rejects the calls itself and sends no cancel for them.
 		if (state.kind === "bound") state.target.unhold(this);
 		this.#end(state, this.#released(), last);
@@ -1211,53 +1230,63 @@ export class Binding implements Holder, UnboundRequest {
 
 	/**
 	 * Ends the reference (once) without releasing it from its object (it ended, which tells it before it lets go of
-	 * its instance): it keeps its last state (`#lastValues`), watches end, calls (running and parked) reject with
+	 * its instance): it keeps its last state (`#lastState`), watches end, calls (running and parked) reject with
 	 * `error`, `ref.state` is `ended` with it; the object whose attempt declared it checks again.
 	 */
 	end(error: ChordError): void {
 		const state = this.#state;
 		if (state.kind === "released") return;
-		this.#end(state, error, this.#lastValues(state));
+		this.#end(state, error, this.#lastState(state));
 	}
 
 	/**
-	 * What a read of each state member gives now, for the members its last grant gives at its version, read before or
-	 * not (as a detach keeps them, design §7): a member with a source what that source reads; another the member of what
-	 * its target shows, from the instance it attached to only (never one it never followed); a followed member with no
-	 * source of its own, none (nothing follows it through this reference). Each value as its member has it (a pointer,
-	 * no copy; a derive computes only when dirty). Nothing for a reference that never attached and made no source.
+	 * What it keeps at its end (`LastState`), taken once, before it lets go of its target. Each state member its last
+	 * grant gives at its version, read before or not (as a detach keeps them, design §7): a member with a source what
+	 * that source reads; another the member of what its target shows, from the instance it attached to only (never one
+	 * it never followed); a followed member with no source of its own, none (nothing follows it through this reference).
+	 * A member outside that grant with a source (a handle taken before the grant) keeps only its own failure: no value of
+	 * an earlier grant is handed out. Each value as its member has it (a pointer, no copy; a derive computes only when
+	 * dirty). Nothing for a reference that never attached and made no source.
 	 */
-	#lastValues(state: Unended): ReadonlyMap<string, Kept> {
+	#lastState(state: Unended): LastState {
 		const sources = this.#sources;
+		const keys = this.#heldKeys;
 		const attached = this.#attached;
-		if (sources === undefined && attached === undefined) return NO_LAST;
+		if (sources === undefined && keys === undefined && attached === undefined) return NOTHING_LAST;
 		const contract = this.contract;
 		const version = currentVersion(contract);
+		const granted = grantedMembers(version, this.#projection?.to ?? NO_GRANTS).state;
 		const target = state.kind === "bound" ? state.target : undefined;
-		let last: Map<string, Kept> | undefined;
-		for (const member of grantedMembers(version, this.#projection?.to ?? NO_GRANTS).state.keys()) {
+		let members: Map<string, Kept> | undefined;
+		const keep = (member: string, kept: Kept | undefined): void => {
+			if (kept === undefined) return;
+			members ??= new Map();
+			members.set(member, kept);
+		};
+		for (const member of granted.keys()) {
 			const source = sources?.get(member);
-			let kept: Kept | undefined;
-			if (source !== undefined) kept = source.kept;
+			if (source !== undefined) keep(member, source.kept);
 			else if (target !== undefined && !version.followed.has(member)) {
-				kept = keptFrom(target.followed(member, contract.version), attached);
+				keep(member, keptFrom(target.followed(member, contract.version), attached));
 			}
-			if (kept === undefined) continue;
-			last ??= new Map();
-			last.set(member, kept);
 		}
-		return last ?? NO_LAST;
+		for (const [member, source] of sources ?? NO_SOURCES) {
+			if (granted.has(member)) continue;
+			const kept = source.kept;
+			if (kept?.kind === "failed") keep(member, kept);
+		}
+		return { members: members ?? NO_LAST, keys: keys?.lastValues() ?? NO_KEYS };
 	}
 
 	/** Ends it from `previous`, its state until now, with `error`, keeping `last` (see `end`). */
-	#end(previous: Unended, error: ChordError, last: ReadonlyMap<string, Kept>): void {
+	#end(previous: Unended, error: ChordError, last: LastState): void {
 		// Kept by `ref.state`: its stack is made text now, so the error holds none of the frames' objects.
 		void error.stack;
 		const ended: Ended = { kind: "ended", error };
-		this.#state = { kind: "released", state: ended, last };
+		this.#state = { kind: "released", state: ended, last: last.members };
 		this.#contract = undefined;
 		if (previous.kind === "waiting") previous.leave();
-		for (const at of this.#ats) at.release();
+		for (const at of this.#ats) at.release(last.keys);
 		// Its subscriptions end and its event members untap (taken out first: a stopping subscription finds none).
 		const eventTaps = this.#events?.taps;
 		this.#events = undefined;
@@ -1272,8 +1301,9 @@ export class Binding implements Holder, UnboundRequest {
 		this.#hydratedIn = undefined;
 		if (sources !== undefined || keys !== undefined) {
 			const end = (): void => {
-				for (const source of sources?.values() ?? []) source.end(error);
-				keys?.end(error);
+				// Each with what a read gave before it let go, not read again (its target may have dropped the member).
+				for (const [member, source] of sources ?? NO_SOURCES) source.end(error, last.members.get(member));
+				keys?.end(error, last.keys);
 			};
 			// A batch only when something still follows them (an ending object's derives detached already).
 			const used = keys !== undefined || [...(sources?.values() ?? [])].some((source) => source.inUse);
@@ -1588,14 +1618,17 @@ class KeyedMemberAt {
 		this.#state = { kind: "pinned", source: held.source, release: held.release };
 	}
 
-	/** Keeps what a read gives now, then releases the pin and drops the source (once). */
-	release(): void {
+	/**
+	 * Keeps what a read of its key gave when its reference let go (`keys`: its reference's held keys, by source), then
+	 * releases the pin and drops the source (once).
+	 */
+	release(keys: ReadonlyMap<DeriveSource, Kept | undefined>): void {
 		const state = this.#state;
 		if (state.kind !== "pinned") {
 			this.#state = AT_RELEASED;
 			return;
 		}
-		this.#state = { kind: "released", kept: keptOf(state.source) };
+		this.#state = { kind: "released", kept: keys.get(state.source) };
 		state.release();
 	}
 }

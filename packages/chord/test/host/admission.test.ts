@@ -41,6 +41,7 @@ import { Attempt } from "../../src/host/attempt.ts";
 import { ChordHost } from "../../src/host/host.ts";
 import {
 	type Admit,
+	type AdmitSelf,
 	allow,
 	createHost,
 	defineFacet,
@@ -1252,6 +1253,58 @@ describe("an admission over a reference that ends (ERNDL-1536)", () => {
 });
 
 describe("what a denial keeps (ERNDL-1536)", () => {
+	// Astra, round 1: the outer source took the held member's watch start (failed, its last value) for a failed member.
+	it("a second denial keeps a re-exposed value held through a first: reads keep it, its watch gets one failure", async () => {
+		const Gate = local("test.gate", { version: 1, params: { id: int() }, members: { open: bool(), off: method() } });
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const View = remote("test.view", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			admission: obj({}),
+			state: { n: int() },
+		});
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const gated = (id: number, reason: string) => (_params: unknown, _principal: unknown, self: AdmitSelf) =>
+			self.derive([self.get(Gate, { id }).open], ([open]) => (open ? allow({}) : deny(reason)));
+		const facet = defineFacet<TestPrincipal>((host) => {
+			host.serve(Gate, (_, self) => {
+				const open = self.writable(true);
+				return {
+					open: self.derive([open], ([value]) => value),
+					off: async () => {
+						open.set(false);
+						return null;
+					},
+				};
+			});
+			host.serve(Leaf, () => ({ n: constant(7) }), { admit: gated(1, "leaf gone") });
+			host.serve(View, (_, _principal, _admitted, self) => ({ n: self.get(Leaf, {}).n }), {
+				admit: gated(2, "view gone"),
+			});
+		});
+		await h.load([{ name: "@test/app", facet }], context);
+		const view = await h.get(View, {}, context);
+		const calls = changesOf(await view.n.watch(context));
+		await (await h.get(Gate, { id: 1 }, context)).off(context);
+		await delivered();
+		expect(view.n.value).toBe(7);
+		await (await h.get(Gate, { id: 2 }, context)).off(context);
+		await delivered();
+		expect(view.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		// Readable before the second denial, readable after it: a held value, not a failed member.
+		expect(view.n.value).toBe(7);
+		// One failure for the episode: the second denial tells its watch nothing more.
+		expect(valuesOf(calls)).toEqual([{ failed: "leaf gone" }]);
+		await h.close(context);
+	});
+
 	it("references keep their last values and grant, a watch gets one failed call, calls reject, a derive over a member keeps computing on it; an allow binds again", async () => {
 		const { h, set } = await served({ built: [] }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);

@@ -595,6 +595,26 @@ forEachCodec(() => {
 	});
 
 	describe("the last state of a reference that went away (ERNDL-1536)", () => {
+		// Astra, round 1: the reference's sources read again after the hold's end had ended the replica.
+		it("a live derive over a remote dependency keeps its input at that dependency's last release", async () => {
+			const { server, client } = await linked((h) => void serveNotes(h));
+			const Reader = local("test.reader", { version: 1, params: {}, members: { plus: int() } });
+			let dependency!: Reference<typeof Notes>;
+			const facet = defineFacet<TestPrincipal>((h) =>
+				h.serve(Reader, (_, self) => {
+					dependency = self.get(Notes, { session: "S1" });
+					return { plus: self.derive([dependency.count], ([n]) => n + 1) };
+				}),
+			);
+			await client.reload([{ name: "@test/reader", facet }], context);
+			const reader = await client.get(Reader, {}, context);
+			expect(reader.plus.value).toBe(1);
+			dependency.release();
+			expect([dependency.count.value, reader.state.value.kind, reader.plus.value]).toEqual([0, "live", 1]);
+			await client.close(context);
+			await server.close(context);
+		});
+
 		it("released, a member failed at the end keeps its own error, the others their values", async () => {
 			const { client, peer } = await rawProvider();
 			const got = client.get(Notes, { session: "S1" }, context);

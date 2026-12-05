@@ -373,12 +373,12 @@ export class ReferenceSource extends Source implements Dependent {
 	}
 
 	/**
-	 * Its reference ended, inside a batch: it keeps what a read gives now (reads return it; one with none throws
-	 * `error`), its watches and pass-through subscribers end `ended`, and derives over it are marked (an admission over
-	 * it learns of the end so, and fails closed).
+	 * Its reference ended, inside a batch: it keeps `kept`, what a read gave when its reference let go (taken before its
+	 * target could drop the member it reads: reads return it, none throws `error`), its watches and pass-through
+	 * subscribers end `ended`, and derives over it are marked (an admission over it learns of the end so, and fails
+	 * closed).
 	 */
-	end(error: ChordError): void {
-		const kept = this.kept;
+	end(error: ChordError, kept: Kept | undefined): void {
 		this.#leave();
 		// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
 		this.#state = { kind: "ended", error, kept };
@@ -416,12 +416,21 @@ export class ReferenceSource extends Source implements Dependent {
 	/**
 	 * Stops following the bound member and keeps its value (`failure`: the failure it is held with); a member whose value
 	 * throws becomes failed, one with none yet (a followed member nothing follows, or one not run yet) keeps nothing.
-	 * Whether it holds a value.
+	 * Whether its watches are still to be told `failure`: not when it keeps no value, nor when they had a failure of
+	 * this episode already (a re-exposed reference's member held through its own object's failure).
 	 */
 	#keep(failure: unknown): boolean {
 		const state = this.#state as Extract<SourceState, { readonly kind: "bound" }>;
-		const start: WatchStart = this.#asleep ? NOTHING_KEPT : this.#startOf(state.source);
+		const { source } = state;
+		const start: WatchStart = this.#asleep ? NOTHING_KEPT : this.#startOf(source);
+		// Another reference's member held through its object's failure: its reads give its value (a failed member's
+		// throw), while its watches, which are ours too, had that failure (its start).
+		const held = start.kind === "failed" && source instanceof ReferenceSource ? source.kept : undefined;
 		this.#leave();
+		if (held?.kind === "value") {
+			this.#state = { kind: "held", value: held.value, failure, told: true };
+			return false;
+		}
 		switch (start.kind) {
 			case "value":
 				this.#state = { kind: "held", value: start.value, failure, told: failure !== NO_FAILURE };

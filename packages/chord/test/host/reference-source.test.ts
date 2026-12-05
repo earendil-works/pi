@@ -422,7 +422,7 @@ describe("an ended reference's source (ERNDL-1536)", () => {
 	const owner = { none: () => new ChordError({ code: "not_ready", message: "none" }) };
 	const end = new ChordError({ code: "released", message: "app.x: released" });
 
-	it("keeps what a read gave: the bound member's value, its held value while its target failed, its own failure", () => {
+	it("reads, before its end, the bound member's value, its held value while its target failed, its own failure; keeps it", () => {
 		const bound = new ReferenceSource(batch, owner);
 		batch.commit(() => bound.bind(constant(1) as unknown as Source), context);
 		const held = new ReferenceSource(batch, owner);
@@ -436,7 +436,7 @@ describe("an ended reference's source (ERNDL-1536)", () => {
 		batch.commit(() => lacking.vanish(forbidden, context), context);
 		const never = new ReferenceSource(batch, owner);
 		batch.commit(() => {
-			for (const source of [bound, held, lacking, never]) source.end(end);
+			for (const source of [bound, held, lacking, never]) source.end(end, source.kept);
 		}, context);
 		expect([bound.value, held.value]).toEqual([1, 2]);
 		expect(() => lacking.value).toThrow("not granted");
@@ -449,15 +449,16 @@ describe("an ended reference's source (ERNDL-1536)", () => {
 		]);
 	});
 
-	it("marks its dependents at its end (an admission over it learns of the end so) and ends its subscribers", () => {
+	it("keeps the state it is handed at its end, marks its dependents (an admission learns of the end so), ends its subscribers", () => {
 		const source = new ReferenceSource(batch, owner);
 		batch.commit(() => source.bind(constant(1) as unknown as Source), context);
 		const told: string[] = [];
 		source.dependents.add({ invalidate: () => void told.push("marked"), sourceRetired: () => {} });
 		source.subscribe({ advance: () => {}, end: (ended) => void told.push(ended.kind), endAfterDelivery: () => {} });
-		batch.commit(() => source.end(end), context);
+		// It keeps what it is handed (read before its reference let go), not what its member reads at the end.
+		batch.commit(() => source.end(end, { kind: "value", value: 2 }), context);
 		expect(told).toEqual(["ended", "marked"]);
-		expect(source.value).toBe(1);
+		expect(source.value).toBe(2);
 	});
 });
 

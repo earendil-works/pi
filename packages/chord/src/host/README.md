@@ -572,7 +572,7 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   | `loading` | park: sent in the order made once live, each until the reference's `readyTimeout` (`unavailable/park_timeout`) | the last value; before the first binding a read throws `not_ready` and a `watch` waits for the first value |
   | `live` | run | readable |
   | `failed` | reject at once with the cause's error | a local object that went live once (it failed live, or a retry failed): the last values, a new `watch` opens at them, no frames until a new attempt is live; otherwise reads throw the cause's error and existing watches stay open |
-  | `ended` | throw its `error` | its last state: what each member's read gave at the end (read before or not; a member with none throws `error`, one failed on its own its failure), and `granted`; watches end `ended`, a new `watch`, `on` or `followMembers` rejects with `error` |
+  | `ended` | throw its `error` | its last state: what each member's read gave at the end (read before or not, taken once before it lets go; a member with none throws `error`, one failed on its own, also outside its last grant, its failure), and `granted`; watches end `ended`, a new `watch`, `on` or `followMembers` rejects with `error` |
 
   A denied reference keeps its last state the same way (with one `failed` call to its watches) until the next allow
   binds it again. An ended one keeps plain values only (no source, instance, replica or batch); a derive of a live
