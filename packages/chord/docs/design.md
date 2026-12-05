@@ -953,7 +953,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   of string literals, constraints allowed (`str({ pattern })`, `int({ min: 0 })`); no defaults, optional, nested or
   unknown fields. Checked for every caller with one compiled closed-object pi-schema check (a missing or extra field
   fails `invalid/params`). The identity key is the field values in declared order, each escaped, joined with `|`.
-  Params are never copied or frozen: the object keeps the caller's object, immutable by convention.
+  Params are never copied or frozen: the object keeps the caller's object, immutable by convention. A branded field
+  (`str<WorkspaceId>()`, §27 "Schema helpers") is a `str()` in every respect but its type: `ParamsOf` gives the brand,
+  so a swapped id is a type error, and the fingerprint is the plain field's.
 - **Arguments (R7, Q12, Q15):** always validated with the provider's schema, whoever the caller is (trusted code is
   not type-checked code: plugins are bundled without type checks), never with a schema a peer sent; object schemas are
   closed (`obj()` sets `additionalProperties: false`), so an unknown field fails `invalid/args` instead of being
@@ -4917,6 +4919,17 @@ const accepted = checkAccepts(NotesV2, {
   rejected; bytes are a `{ type: "bytes" }` data marker. Schemas are deep-copied into a private history (never frozen; immutable by convention).
 - **Schema helpers:** `str num int bool nul lit oneOf union obj arr map opt bytes unknown` and `type Static`; the state
   member marks `listOf(Row)` and `whileFollowed(schema)` (section 5).
+- **Brands** (ERNDL-1537): `Brand<B, N>` is `B` (`string` or `number`) told apart by name `N` in the types only, and
+  `str<T>()`, `int<T>()`, `num<T>()` take one (`type WorkspaceId = Brand<string, "workspace">; const WorkspaceId =
+  str<WorkspaceId>()`). The schema is the plain one: the same JSON, the same check (bounds and patterns kept), the same
+  normal form, so a contract, a table, a `json(...)` column or a document fingerprints as with the plain helper, and
+  adding or changing a brand bumps no version. `Static` carries the brand through params, state, methods, events,
+  lists, columns, rows and query conditions, so a value of one brand where another belongs is a type error. A brand's
+  names are keys of one type-level tag record, so brands stack: `WorkspaceId & Brand<string, "session">` is both (a
+  sub-brand: it passes as a `WorkspaceId`, not the reverse). A brand is a promise, not a check: nothing tells a branded
+  value apart at run time, so an app makes each brand's values in one place, with one cast, and reads the rest back
+  typed through its schemas. The branded overload is each helper's last, so `ReturnType<typeof str>` names it: name
+  `StringSchema`, `IntegerSchema` or `NumberSchema` instead (each with an optional type parameter).
 - Chord wraps state mappings as a derive and diffs per object and version (section 22); members an old consumer does not know do
   not appear.
 ---

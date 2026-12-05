@@ -87,6 +87,16 @@ admit: (params, principal, self) => self.derive([role], ([r]) => allow({ granted
 The same for a writable: `items.set([...items.value, item])`, never `items.value.push(item); items.set(items.value)`.
 Nothing freezes values or checks this; a mutated value simply never arrives.
 
+Ids are values like any: give each kind of id a brand so TypeScript tells them apart, at no cost on the wire or in the
+store (`test/examples/101-branded-ids.ts`):
+
+```ts
+type WorkspaceId = Brand<string, "workspace">;
+const WorkspaceId = str<WorkspaceId>();                    // the same JSON, check and fingerprint as str()
+const newWorkspace = () => crypto.randomUUID() as WorkspaceId;   // the one place its values are made
+params: { workspace: WorkspaceId, note: NoteId }            // a swapped id in a get, a row or a query: a type error
+```
+
 ## Tables shown live
 
 A table has no watch. To show its rows live, the object owning it declares a live query with a limit:

@@ -10,7 +10,7 @@ import {
 	eq,
 	inArray,
 	query,
-	type str,
+	type StringSchema,
 	type Table,
 	type TableDefinition,
 	type Tx,
@@ -181,7 +181,7 @@ export class Cleanup {
 }
 
 /** A text column of a table, as a query's callbacks name it. */
-type TextRef = ColumnRefs<{ text: ReturnType<typeof str> }>["text"];
+type TextRef = ColumnRefs<{ text: StringSchema }>["text"];
 
 /** `table`'s rows whose `column` is one of `values`: an index search (IN), in that column's order (no sort). */
 function rowsNaming<C extends Columns, K extends readonly string[]>(

@@ -7,11 +7,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compile } from "@earendil-works/pi-schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { schemaFingerprint } from "../../src/contracts/fingerprint.ts";
+import { hostKind } from "../../src/contracts/host-kind.ts";
 import {
 	arr,
+	type Brand,
 	bool,
 	bytes,
+	type IntegerSchema,
 	int,
+	listOf,
 	lit,
 	map,
 	method,
@@ -20,12 +25,15 @@ import {
 	obj,
 	oneOf,
 	opt,
+	type ParamsOf,
+	remote,
 	type Static,
 	str,
 	union,
 	unknown,
 } from "../../src/contracts/index.ts";
 import { Method } from "../../src/contracts/internal.ts";
+import { defineTable, eq, query, type RowOf } from "../../src/store/index.ts";
 import type { Equal } from "../support.ts";
 
 describe("schema helpers", () => {
@@ -77,6 +85,79 @@ describe("schema helpers", () => {
 	});
 });
 
+describe("brands", () => {
+	type WorkspaceId = Brand<string, "workspace">;
+	type SessionId = WorkspaceId & Brand<string, "session">;
+	type ThingId = Brand<string, "thing">;
+	type EpochMs = Brand<number, "epochMs">;
+	const Server = hostKind("server");
+
+	it("build the plain schema: JSON, fingerprints and table records are unchanged", () => {
+		expect(str<WorkspaceId>()).toEqual(str());
+		expect(str<ThingId>({ max: 8, pattern: "^t" })).toEqual(str({ max: 8, pattern: "^t" }));
+		expect(int<EpochMs>({ min: 0 })).toEqual(int({ min: 0 }));
+		expect(num<EpochMs>()).toEqual(num());
+		expect(schemaFingerprint(str<WorkspaceId>(), "id")).toBe(schemaFingerprint(str(), "id"));
+		const [w, t, at] = [str<WorkspaceId>(), str<ThingId>(), int<EpochMs>()];
+		const branded = remote("example.ids", {
+			version: 1,
+			params: { workspace: w, thing: t },
+			hostAddress: () => Server(),
+			state: { rows: listOf(obj({ thing: t, at })), newest: obj({ thing: t, at }) },
+			methods: { move: method(obj({ to: w, thing: opt(t) }), t) },
+		});
+		const plain = remote("example.ids", {
+			version: 1,
+			params: { workspace: str(), thing: str() },
+			hostAddress: () => Server(),
+			state: { rows: listOf(obj({ thing: str(), at: int() })), newest: obj({ thing: str(), at: int() }) },
+			methods: { move: method(obj({ to: str(), thing: opt(str()) }), str()) },
+		});
+		expect(branded.fingerprint).toBe(plain.fingerprint);
+		const brandedRows = defineTable("example.ids", {
+			version: 1,
+			columns: { workspace: w, thing: t, at },
+			key: ["workspace", "thing"],
+			indexes: { by_time: ["workspace", "at"] },
+		});
+		const plainRows = defineTable("example.ids", {
+			version: 1,
+			columns: { workspace: str(), thing: str(), at: int() },
+			key: ["workspace", "thing"],
+			indexes: { by_time: ["workspace", "at"] },
+		});
+		expect(brandedRows.fingerprint).toBe(plainRows.fingerprint);
+		expect(brandedRows.record).toEqual(plainRows.record);
+	});
+
+	it("type params, columns, rows and arguments by name: a swapped id is refused, a sub-brand passes as its parent", () => {
+		const WorkspaceId = str<WorkspaceId>();
+		const ThingId = str<ThingId>();
+		const Branded = remote("example.typed", {
+			version: 1,
+			params: { workspace: WorkspaceId, thing: ThingId },
+			hostAddress: () => Server(),
+			state: {},
+			methods: { move: method(obj({ to: WorkspaceId }), ThingId) },
+		});
+		const columns = { workspace: WorkspaceId, thing: ThingId, at: int<EpochMs>() };
+		const Rows = defineTable("example.typed", { version: 1, columns, key: ["workspace", "thing"] });
+		const [workspace, session, thing] = ["w", "s", "t"] as [WorkspaceId, SessionId, ThingId];
+		expectTypeOf<Equal<ParamsOf<typeof Branded>["workspace"], WorkspaceId>>().toEqualTypeOf<true>();
+		expectTypeOf<Equal<RowOf<typeof columns>["at"], EpochMs>>().toEqualTypeOf<true>();
+		const params: ParamsOf<typeof Branded> = { workspace: session, thing };
+		// @ts-expect-error: swapped ids
+		const swapped: ParamsOf<typeof Branded> = { workspace: thing, thing: workspace };
+		// @ts-expect-error: a workspace is no session
+		const narrowed: SessionId = workspace;
+		query(Rows).where((r) => eq(r.workspace, session));
+		// @ts-expect-error: a thing's id where a workspace's belongs
+		query(Rows).where((r) => eq(r.workspace, thing));
+		expectTypeOf<Static<typeof WorkspaceId>>().toEqualTypeOf<WorkspaceId>();
+		expect([params, swapped, narrowed]).toHaveLength(3);
+	});
+});
+
 describe("bytes", () => {
 	it("is plain data: the marker and nothing else", () => {
 		const schema = bytes({ min: 1, max: 2 });
@@ -106,7 +187,7 @@ describe("method", () => {
 		expect(method()).toEqual(new Method(nul(), nul()));
 		expect(method(str())).toEqual(new Method(str(), nul()));
 		expect(method(undefined, int())).toEqual(new Method(nul(), int()));
-		expectTypeOf(method(undefined, int())).toEqualTypeOf<Method<ReturnType<typeof nul>, ReturnType<typeof int>>>();
+		expectTypeOf(method(undefined, int())).toEqualTypeOf<Method<ReturnType<typeof nul>, IntegerSchema>>();
 	});
 });
 
@@ -159,7 +240,7 @@ const { arr, bool, bytes, event, hostKind, int, keyed, listOf, lit, local, map, 
 
 export const Home = hostKind("home", { id: str() });
 const item = obj({ id: str(), kind: oneOf("a", "b"), size: opt(int()), tags: arr(str()), blob: bytes() });
-const state = { text: str({ default: "" }), mode: oneOf("on", "off", 1), any: unknown(), flag: bool(), nothing: nul() };
+const state = { owner: str<chord.Brand<string, "owner">>(), at: int<chord.Brand<number, "at">>(), text: str({ default: "" }), mode: oneOf("on", "off", 1), any: unknown(), flag: bool(), nothing: nul() };
 const methods = { plain: method(), put: method(obj({ at: num(), what: union([lit("x"), map(int())]) }), item) };
 export const Stored = local("fixture.stored", {
 	version: 1,
