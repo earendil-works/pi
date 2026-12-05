@@ -14,6 +14,7 @@
 import {
 	type Attention,
 	type Context,
+	type EpochMs,
 	type FacetHost,
 	local,
 	method,
@@ -21,7 +22,7 @@ import {
 	type P4Principal,
 	type Reference,
 	reportError,
-	str,
+	SessionId,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { type RunState, type SessionSummary, SessionWorkspace } from "./contract.ts";
@@ -29,7 +30,7 @@ import { pages } from "./pages.ts";
 import { AgentStore } from "./store.ts";
 
 /** A session's facts: when it was last active, what it asks of its viewers, its summary. */
-type Facts = { readonly touchedAt: number; readonly attention: Attention; readonly summary: SessionSummary };
+type Facts = { readonly touchedAt: EpochMs; readonly attention: Attention; readonly summary: SessionSummary };
 
 /** The sessions' facts publisher (server code of this plugin): see the file's head. */
 export const FactsPublisher = local("sessions.facts-publisher", {
@@ -37,17 +38,17 @@ export const FactsPublisher = local("sessions.facts-publisher", {
 	params: {},
 	members: {
 		/** Publishes session `session`'s facts as its agent thing's row says now, if the World shows others. */
-		publish: method(obj({ session: str() })),
+		publish: method(obj({ session: SessionId })),
 	},
 });
 
 /** What the facts are derived from: an agent thing's row. */
 type FactsSource = {
-	readonly createdAt: number;
-	readonly lastMessage: number;
+	readonly createdAt: EpochMs;
+	readonly lastMessageAt: EpochMs;
 	readonly run: RunState;
 	readonly busy: number;
-	readonly answeredAt: number;
+	readonly answeredAt: EpochMs;
 };
 
 /**
@@ -60,7 +61,7 @@ export function factsOf(row: FactsSource): Facts {
 	const reason = run.kind === "failed" || run.kind === "stopped" ? run.reason : undefined;
 	const attention: Attention = run.kind === "failed" ? "failed" : busy > 0 ? "working" : "none";
 	return {
-		touchedAt: row.lastMessage || row.createdAt,
+		touchedAt: row.lastMessageAt || row.createdAt,
 		attention,
 		summary: { run: run.kind, ...(reason === undefined ? {} : { reason }), busy, answeredAt },
 	};
@@ -85,8 +86,8 @@ export function serveFacts(host: FacetHost<P4Principal>): void {
 		const store = self.get(AgentStore, {});
 		const things = self.get(Things, {});
 		/** Each session's publication under way: the next waits for it (the entry goes when the last one settles). */
-		const turns = new Map<string, Promise<void>>();
-		const publish = (session: string, context: Context): Promise<void> => {
+		const turns = new Map<SessionId, Promise<void>>();
+		const publish = (session: SessionId, context: Context): Promise<void> => {
 			// `publishNow` reports its failures and never rejects.
 			const run = (turns.get(session) ?? Promise.resolve()).then(() => publishNow(store, things, session, context));
 			turns.set(session, run);
@@ -108,7 +109,7 @@ export function serveFacts(host: FacetHost<P4Principal>): void {
 async function publishNow(
 	store: Reference<typeof AgentStore>,
 	things: Reference<typeof Things>,
-	session: string,
+	session: SessionId,
 	context: Context,
 ): Promise<void> {
 	try {
@@ -143,7 +144,7 @@ function sameAsWorld(facts: Facts, world: WorldFacts): boolean {
 export async function healFacts(
 	store: Reference<typeof AgentStore>,
 	things: Reference<typeof Things>,
-	publish: (session: string, context: Context) => Promise<void>,
+	publish: (session: SessionId, context: Context) => Promise<void>,
 	context: Context,
 ): Promise<number> {
 	let asked = 0;

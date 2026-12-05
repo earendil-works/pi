@@ -13,6 +13,7 @@
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type EpochMs,
 	MyMarks,
 	type P4Principal,
 	ReadAt,
@@ -56,7 +57,7 @@ for (let p = 1; p <= OTHERS; p++) {
 
 /** Session `session`'s worker reports its newest answer at `at` (whole reports, `seq` rising per session). */
 const seqs = new Map<SessionId, number>();
-async function answer(session: SessionId, at: number): Promise<void> {
+async function answer(session: SessionId, at: EpochMs): Promise<void> {
 	s.current.set(session, s.n.host.incarnation);
 	const seq = (seqs.get(session) ?? 0) + 1;
 	seqs.set(session, seq);
@@ -66,7 +67,7 @@ async function answer(session: SessionId, at: number): Promise<void> {
 		run: { kind: "idle" },
 		busy: 0,
 		conversations: [],
-		lastMessage: at,
+		lastMessageAt: at,
 		answeredAt: at,
 		wakeAt: null,
 	};
@@ -76,7 +77,7 @@ async function answer(session: SessionId, at: number): Promise<void> {
 		{ principal: { kind: "worker", session } },
 	);
 }
-for (const session of level) await answer(session, 100);
+for (const session of level) await answer(session, ids.epochMs(100));
 console.log(`session-lists: seeded ${level.length + OTHERS * SMALL} sessions`);
 
 const reached: number[] = [];
@@ -112,7 +113,7 @@ await s.n.host.root(
 		for (let round = 0; round < ROUNDS; round++) {
 			// A newer answer: unread, so the session enters the active sessions; then the person reads it, and the mark
 			// reaches all three lists.
-			const at = 1000 + round * 10;
+			const at = ids.epochMs(1000 + round * 10);
 			await answer(session, at);
 			await until(active.list, (list) => list.rows.some((row) => row.row === session), ctx);
 			const started = performance.now();

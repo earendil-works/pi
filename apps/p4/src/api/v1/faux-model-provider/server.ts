@@ -14,10 +14,10 @@ import {
 	obj,
 	opt,
 	str,
+	ThingId,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { ModelDefinitions, thingServer } from "@earendil-works/p4/v1/server";
-import { ThingId } from "../ids.ts";
 import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, SCRIPT_ENV } from "./contract.ts";
 
 /** Each test model provider's script. */

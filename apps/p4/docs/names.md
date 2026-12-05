@@ -106,3 +106,6 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 
 - The coding tools keep Durable's tool names: `read`, `write`, `edit`, `bash`.
 - A kind with many actions may have one tool with a tagged action.
+- A value that is an external library's own object, used as it is (Elanor's chip, also in stored drafts; Durable's
+  inbox item; pi-ai's tool call), keeps its field names (`id`); a type p4 declares follows the rule, also for a value
+  from Durable or pi-ai (a transcript's `ToolCall.toolCall`, a queued row's `item`).

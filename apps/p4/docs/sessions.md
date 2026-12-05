@@ -53,6 +53,10 @@ tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never
   followed only while watched: a hold names them (`follow: ["settings"]`).
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
   `making` writes its row and the session's own folder (never deleted); `deleted` stops the worker, then the rows.
+- **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
+  a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
+  `SessionDefaultsId`, its row's `sessionDefaults`. The tables are at version 2 (`agentThing`, `lastMessageAt`,
+  `lastActivityAt`, a busy run's `startedAt`, `sessionDefaults`), version 1 their history base (data.md).
 
 ### Models and locations
 
@@ -65,13 +69,13 @@ nothing; it waits until the current choices are applied.
 
 ### Reaching the worker
 
-**`SessionAccess { session, caller }`** (declared by the base, served by the sessions plugin) answers `null` or
-`{ agent, ticks }`: the caller's ticks on the session's own agent thing, each with what it gives (Send alone is
+**`SessionAccess { session, callerKey }`** (declared by the base, served by the sessions plugin) answers `null` or
+`{ agentThing, ticks }`: the caller's ticks on the session's own agent thing, each with what it gives (Send alone is
 `["read", "send"]`). It reads only the World and the store, never the worker.
 
 - **The route** (`src/server.ts` `admitRoute`) lets a person reach `Session({ session })` only while the answer is not
   `null`, followed live. The server's own holds pass; a worker never reaches another session's worker.
-- **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
+- **`callerKey` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
 - **Worker objects admit with `admitBySessionAccess(Contract)`** (`/v1/worker`): a person is granted the contract's ticks that
   the answer carries; the session's own worker and the server get all (a method may still refuse them, as `submit`
@@ -155,7 +159,7 @@ const parent = useWatch(own?.info)?.parent ?? undefined;
 const above = useLive(
 	useHeld(Workspace, parent === undefined ? undefined : { workspace: parent }, { follow: ["children"] }),
 );
-const row = useWatch(above?.children)?.rows.find((child) => child.id === session); // children: a whole list
+const row = useWatch(above?.children)?.rows.find((child) => child.workspace === session); // children: a whole list
 const value = row?.presence.kind === "present" ? row.presence.marks[ReadAt.name] : undefined;
 // no row yet: still loading; then the mark, or "none" (never marked: not unread)
 const mark = row === undefined ? "loading" : typeof value === "number" ? value : "none";
@@ -194,10 +198,10 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 
 ```ts
 // wrong: throws until MyMarks is held, and the report is lost
-const onShown = (at: number) => void marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: at }, ctx);
+const onShown = (at: EpochMs) => void marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: at }, ctx);
 // right: keep the newest report, write once held (session-view.tsx useMarkRead)
 const onShown = useCallback(
-	(at: number) => setShown((before) => (before?.session === session && before.at >= at ? before : { session, at })),
+	(at: EpochMs) => setShown((before) => (before?.session === session && before.at >= at ? before : { session, at })),
 	[session],
 );
 useEffect(() => {
@@ -224,7 +228,7 @@ useThing(AgentKind, session, session);
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 const agent = useLive(useHeld(AgentKind.contract,
-	nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined, { follow: ["settings"] }));
+	nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined, { follow: ["settings"] }));
 ```
 
 ## Reference code
@@ -232,27 +236,27 @@ const agent = useLive(useHeld(AgentKind.contract,
 Paths under `apps/p4/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:150-280`; worker-server objects `:287-384`.
-- A private store and its tables: `sessions/store.ts:88-511`, `sessions/tables.ts:53-121`; the smallest kind with its
-  own data: `sessions/defaults.ts:71-133`.
-- The agent thing: `sessions/agent-thing.ts:16-46`; the session's `making`: `sessions/session.ts:15-42`;
-  `sessions/start-location.ts:33-69`; checks beyond a tick: `sessions/choice-checks.ts:24-56`.
-- The report fence: `sessions/store.ts:309-341, 501-511`; live admission from the World: `sessions/own-agent.ts:25-69`.
-- Publishing a projection after your own commit: `sessions/facts.ts:83-161`; the start pass:
-  `sessions/start-pass.ts:48-116`; a paged walk: `sessions/pages.ts:15-22`.
+- Kind, workspace, summary and mark: `sessions/contract.ts:156-259`; worker-server objects `:311-408`.
+- A private store and its tables: `sessions/store.ts:105-495`, `sessions/tables.ts:71-185`; the smallest kind with its
+  own data: `sessions/defaults.ts:66-152`.
+- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-42`;
+  `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
+- The report fence: `sessions/store.ts:342-374, 540-550`; live admission from the World: `sessions/own-agent.ts:27-74`.
+- Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
+  `sessions/start-pass.ts:50-118`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `AgentConversation` and one follow for many readers: `sessions/contract.ts:439-456`,
-  `sessions/agent-conversation.ts:37-113`.
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts:463-480`,
+  `sessions/agent-conversation.ts:36-113`.
 - The page model and rows: `transcript/conversation-model.ts:43-198`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
-- Extension points: `transcript/contract.web.ts:157-268`; the smallest card: `transcript/codemode-card.ts:8-12`.
-- Read marks: `transcript/shown.ts:7-63`, `transcript/session-view.tsx:51-74`, `transcript/mark-read.ts:9-20`.
+- Extension points: `transcript/contract.web.ts:160-280`; the smallest card: `transcript/codemode-card.ts:8-12`.
+- Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:61-85`, `transcript/mark-read.ts:17-28`.
 
 ## Don't copy
 
-- `sessions/reporter.ts:435-441`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
-- An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:37-40`,
-  `transcript/session-composer.tsx:42-45`): it resubscribes every render. Keep it stable
+- `sessions/reporter.ts:445-451`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
+- An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:38-41`,
+  `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
   (`transcript/conversation-model.ts:72-76`).
 - `sessions/holding.ts`, `transcript/list/virtual-list.tsx`: correct but dense; read to
   understand, don't imitate. `transcript/stand-ins/` waits for Elanor components.

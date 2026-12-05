@@ -3,10 +3,10 @@
 // in id order, paged. The backup reads it (a report's session exists; the catch-up walks every session) without
 // reaching the plugin's private store or starting a worker. Through `/v1/server`.
 
-import { local, obj, queries, type Static, str } from "@earendil-works/p4/v1";
+import { local, obj, queries, SessionId, type Static } from "@earendil-works/p4/v1";
 
 /** A session as `SessionIndex` lists it: its id. */
-export const SessionIndexRow = obj({ session: str() });
+export const SessionIndexRow = obj({ session: SessionId });
 
 /** A session as `SessionIndex` lists it (see `SessionIndexRow`). */
 export type SessionIndexRow = Static<typeof SessionIndexRow>;
@@ -18,5 +18,5 @@ export type SessionIndexRow = Static<typeof SessionIndexRow>;
 export const SessionIndex = local("sessions.index", {
 	version: 1,
 	params: {},
-	members: { sessions: queries(SessionIndexRow, { one: obj({ session: str() }), all: obj({}) }) },
+	members: { sessions: queries(SessionIndexRow, { one: obj({ session: SessionId }), all: obj({}) }) },
 });

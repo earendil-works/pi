@@ -6,6 +6,8 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	AgentKind,
+	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	createHost,
@@ -20,7 +22,6 @@ import {
 	remote,
 	Server,
 	Session,
-	type ThingId,
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
@@ -49,7 +50,7 @@ afterEach(async () => {
 });
 
 /** Ann's answer on the agent thing, as the stand-in server's `SessionAccess` gives it (anyone else gets none). */
-type Answer = { agentThing: ThingId; ticks: string[] } | null;
+type Answer = { agentThing: AgentThingId; ticks: string[] } | null;
 const Answers = defineRegistry<Answer, Answer>("test.answers", { version: 1 });
 
 /** A stand-in server serving `SessionAccess` with Ann's answer as `answer` sets it, and worker `s1` linked to it. */
@@ -128,7 +129,7 @@ describe("admitBySessionAccess", () => {
 			context,
 			{ principal: ANN },
 		);
-		answer.set({ agentThing: ids.thing("a1"), ticks: ["read", "send", "configure"] });
+		answer.set({ agentThing: ids.thing("a1", AgentKind), ticks: ["read", "send", "configure"] });
 		await worker.root(
 			async (ctx) => {
 				const chat = await ctx.get(Chat, {});

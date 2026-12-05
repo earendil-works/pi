@@ -2,7 +2,7 @@
 // tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the `walk_wait`
 // tool, and `Walk`, through which the test sends to the main conversation.
 
-import { allow, constant, defineFacet, deny, obj, until } from "@earendil-works/p4/v1";
+import { allow, constant, defineFacet, deny, obj, type PersonId, until } from "@earendil-works/p4/v1";
 import {
 	chord,
 	defineExtension,
@@ -28,8 +28,8 @@ const script = (notebook: string) =>
 /** The notebook the next send names (the script is the provider's next answer). */
 const next = { notebook: "" };
 
-/** Who the walk's inputs are from: a person. */
-const WALKER = { kind: "person", person: "walker", name: "Walker" } as const;
+/** Who the walk's inputs are from: a person (a fixture's id: a test plugin mints its own). */
+const WALKER = { kind: "person", person: "walker" as PersonId, name: "Walker" } as const;
 
 export default defineFacet((host, self) => {
 	// One faux provider per provider thing (a part is called again at every change of the holding).

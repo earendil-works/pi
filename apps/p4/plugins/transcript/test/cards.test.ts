@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { activityWords, callStatus, toolCallOf } from "../cards.ts";
 import type { ToolCardEntry } from "../contract.web.ts";
@@ -22,7 +23,7 @@ const result = (content: object[], isError = false, diagnostics: object[] = [], 
 
 const call = (settled?: EntryRecord, name = "bash"): CallRef => ({
 	kind: "call",
-	id: "c1",
+	toolCall: "c1",
 	name,
 	args: { command: "ls" },
 	entry: {} as EntryRecord,
@@ -73,7 +74,7 @@ describe("a call's fields", () => {
 				summary: { isError: false, durationMs: 5 },
 			},
 		];
-		const live = toolCallOf(call(), slot, nested, "parked", "s1");
+		const live = toolCallOf(call(), slot, nested, "parked", ids.session("s1"));
 		assert.equal(live.parked, true);
 		assert.equal(live.output, "so far");
 		assert.deepEqual(live.details, { n: 1 });
@@ -95,12 +96,12 @@ describe("a call's fields", () => {
 			undefined,
 			undefined,
 			"done",
-			"s1",
+			ids.session("s1"),
 		);
 		assert.equal(settled.output, "out");
 		assert.deepEqual(settled.images, [image]);
 		assert.deepEqual(
-			settled.calls?.map(({ id, args, status }) => [id, args, status]),
+			settled.calls?.map(({ toolCall, args, status }) => [toolCall, args, status]),
 			[["c1/c1", { kind: "cut", text: '{"path":"a"}' }, "error"]],
 		);
 		assert.deepEqual(settled.args, { kind: "object", value: { command: "ls" } });
@@ -108,7 +109,13 @@ describe("a call's fields", () => {
 
 	// Astra, round 1 (must 6): a tool's JSON details with a field named `calls` crashed its card.
 	it("another tool's details are its own, also with a field named calls", () => {
-		const ordinary = toolCallOf(call(result([], false, [], { calls: 3 })), undefined, undefined, "done", "s1");
+		const ordinary = toolCallOf(
+			call(result([], false, [], { calls: 3 })),
+			undefined,
+			undefined,
+			"done",
+			ids.session("s1"),
+		);
 		assert.deepEqual(ordinary.details, { calls: 3 });
 		assert.equal(ordinary.calls, undefined);
 	});
@@ -144,7 +151,7 @@ describe("the activity row's words", () => {
 
 	// Astra, round 1 (must 7's recheck): a result whose call isn't loaded has no arguments for its tool's card.
 	it("a call known only by its result counts in the generic words, also for a carded tool", () => {
-		const orphan: CallRef = { ...call(result([])), kind: "result", id: "c2", args: {} };
+		const orphan: CallRef = { ...call(result([])), kind: "result", toolCall: "c2", args: {} };
 		assert.equal(words([call(), orphan]), "ran 1, used 1");
 	});
 });

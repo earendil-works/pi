@@ -15,7 +15,7 @@
 // resumes configure nothing. A conversation works at its own location, else its owner conversation's, else the
 // session's.
 
-import { type Context, conversationId, conversationKey, type ModelChoice } from "@earendil-works/p4/v1";
+import { type Context, conversationId, conversationKey, type Location, type ModelChoice } from "@earendil-works/p4/v1";
 import {
 	type AgentChange,
 	AgentDoc,
@@ -23,7 +23,6 @@ import {
 	type ConversationRecord,
 	configure,
 	type Harness,
-	type HarnessLocation,
 	type Models,
 	ROOT_CONVERSATION_ID,
 	type SessionSettings,
@@ -180,7 +179,7 @@ export class ConversationSettings {
 	 * Where `conversation` works: its own location, else its owner conversation's, else the session's; `undefined`:
 	 * nowhere.
 	 */
-	location = async (conversation: ConversationId, context: Context): Promise<HarnessLocation | undefined> => {
+	location = async (conversation: ConversationId, context: Context): Promise<Location | undefined> => {
 		const settings = this.#sources.settings();
 		const own = settings?.conversations.get(conversationKey(conversation));
 		if (own?.location !== undefined) return own.location ?? undefined;

@@ -11,7 +11,7 @@
 // edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
 // answered loses it, as p2 does.
 
-import { checkValue } from "@earendil-works/p4/v1";
+import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import { usePageState } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { Message } from "./chips.tsx";
@@ -47,7 +47,7 @@ export type DraftStore = {
 };
 
 /** The store of `person`'s draft `draft`. */
-export function useDraftStore(person: string, draft: string): DraftStore {
+export function useDraftStore(person: PersonId, draft: string): DraftStore {
 	const key = `transcript.composer.${person}.${draft}`;
 	// Each mount makes one (cheap: localStorage is read at the first `read`); page state keeps the first.
 	const made = useMemo(() => draftStore(`p4.${key}`), [key]);

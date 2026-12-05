@@ -13,13 +13,18 @@ import { createContextKey, withContextValue } from "@earendil-works/chord/contex
 import {
 	bool,
 	type Context,
+	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	contribute,
+	conversationKey,
 	defineFacet,
 	defineInterface,
 	defineThing,
 	isChordError,
 	local,
+	MAIN_CONVERSATION,
+	MachineV1,
+	ModelProviderV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
@@ -30,6 +35,7 @@ import {
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
 	againWhen,
@@ -99,12 +105,15 @@ type Own = NonNullable<ReturnType<SessionSettings["conversations"]["get"]>>;
 /** A caller's own value in its context (a GC case's marker). */
 const CALLER = createContextKey<object>("test caller");
 
+/** A model provider the models get later (its thing's id is its provider's name). */
+const LATE = ids.thing("late-1", ModelProviderV1);
+
 /** Whether Durable's scheduling runs (work resumed). */
 const scheduling = async (w: HarnessWorld) => (await (await w.harness(context)).durable.inspect(context)).scheduling;
 
 describe("opening and resuming", () => {
 	it("opens Durable with the root conversation and resumes at once when nothing gives a holding", async () => {
-		world = await harnessWorld(context, { session: false });
+		world = await harnessWorld(context, { standIn: false });
 		const harness = await world.harness(context);
 		assert.ok(await harness.durable.conversation(ROOT_CONVERSATION_ID, context));
 		await eventually(
@@ -196,7 +205,10 @@ describe("a worker's first input", () => {
 			);
 			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 			await settledFor(0);
-			world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
+			world.settle({
+				...SETTINGS,
+				conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+			});
 			assert.equal(await settled(harness, await submitting), "done");
 			assert.deepEqual(seen, ["m2"]);
 		} finally {
@@ -207,7 +219,7 @@ describe("a worker's first input", () => {
 	it("waits for a model provider given while it waited for the settings: its ready, then the settings again", async () => {
 		// Astra's must 1 (review round 5): the give's ready was never asked and the first input ended `no_model`.
 		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
-		const late = fauxProvider({ provider: "late-1", models: [{ id: "m1" }] });
+		const late = fauxProvider({ provider: LATE, models: [{ id: "m1" }] });
 		const given = Promise.withResolvers<void>();
 		const loaded = Promise.withResolvers<void>();
 		let offered = false;
@@ -247,7 +259,7 @@ describe("a worker's first input", () => {
 			mock.restoreAll();
 			world.hold(holdingOf({ [Late.name]: [PROVIDER] }));
 			await given.promise;
-			world.settle({ ...SETTINGS, model: { ...CHOICE, provider: "late-1" } });
+			world.settle({ ...SETTINGS, model: { ...CHOICE, provider: LATE } });
 			late.setResponses([fauxAssistantMessage("from late")]);
 			await settledFor(40);
 			offered = true;
@@ -262,9 +274,75 @@ describe("a worker's first input", () => {
 		}
 	});
 
+	it("waits for a model provider given while it waited for the settings, the settings unchanged: its ready", async () => {
+		// The parts changed during the settings wait, nothing else did: readiness goes round for the parts alone.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const late = fauxProvider({ provider: LATE, models: [{ id: "m1" }] });
+		const given = Promise.withResolvers<void>();
+		const loaded = Promise.withResolvers<void>();
+		let offered = false;
+		let refresh: (() => void) | undefined;
+		let readies = 0;
+		world = await harnessWorld(context, {
+			holding: holdingOf({}),
+			settings: { ...SETTINGS, model: { ...CHOICE, provider: LATE } },
+			facets: [
+				partFacet("test.late", Late, (things) => {
+					if (things.length === 0) return {};
+					given.resolve();
+					return {
+						providers: offered ? [late.provider] : [],
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+						ready: () => {
+							readies++;
+							return loaded.promise;
+						},
+					};
+				}),
+			],
+		});
+		try {
+			const harness = await world.harness(context);
+			// The submit is held in the settings wait while the holding changes; the settings stay the same object.
+			const waiting = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+			const applied = ConversationSettings.prototype.applied;
+			mock.method(
+				ConversationSettings.prototype,
+				"applied",
+				async function (this: ConversationSettings, ctx: Context) {
+					waiting.resolve();
+					await gate.promise;
+					return applied.call(this, ctx);
+				},
+			);
+			const submitting = harness.submit(undefined, { text: "first", requestId: "r-parts", author: SENDER }, context);
+			await waiting.promise;
+			world.hold(holdingOf({ [Late.name]: [PROVIDER] }));
+			await given.promise;
+			gate.resolve();
+			mock.restoreAll();
+			late.setResponses([fauxAssistantMessage("from late")]);
+			await settledFor(40);
+			offered = true;
+			refresh!();
+			loaded.resolve();
+			assert.equal(await settled(harness, await submitting), "done");
+			// Asked for the give made during the settings wait, and for the one its refresh made.
+			assert.equal(readies, 2);
+		} finally {
+			mock.restoreAll();
+			gate.resolve();
+			loaded.resolve();
+		}
+	});
+
 	it("runs on the session's model after a sessions contributor joins a started worker", async () => {
 		// Opus's probe I (review round 5), with the model provider's part the reloaded facet must keep.
-		world = await harnessWorld(context, { session: false });
+		world = await harnessWorld(context, { standIn: false });
 		const harness = await world.harness(context);
 		await eventually(
 			() => scheduling(world!),
@@ -292,7 +370,7 @@ describe("a worker's first input", () => {
 		const held = holdingOf({ [ModelProviderKind.name]: [PROVIDER] });
 		const first = await harnessWorld(context, {
 			holding: held,
-			settings: { ...SETTINGS, conversations: new Map([["1", { model: CHOICE, compaction }]]) },
+			settings: { ...SETTINGS, conversations: new Map([[MAIN_CONVERSATION, { model: CHOICE, compaction }]]) },
 		});
 		world = first;
 		const root = (await (await first.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
@@ -306,7 +384,9 @@ describe("a worker's first input", () => {
 			holding: held,
 			settings: {
 				...SETTINGS,
-				conversations: new Map([["1", { model: { ...CHOICE, model: "m2" }, compaction: null }]]),
+				conversations: new Map([
+					[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") }, compaction: null }],
+				]),
 			},
 		});
 		try {
@@ -399,7 +479,7 @@ describe("the always-installed extensions", () => {
 				object.contribute(HarnessPlugins, given);
 			}),
 		);
-		world = await harnessWorld(context, { session: false, facets: [{ name: "test.plugin", facet: plugin }] });
+		world = await harnessWorld(context, { standIn: false, facets: [{ name: "test.plugin", facet: plugin }] });
 		const harness = await world.harness(context);
 		given!.set([defineExtension({ name: "test.first" }), defineExtension({ name: "test.later" })]);
 		await eventually(
@@ -447,7 +527,7 @@ describe("busy", () => {
 			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper, Dozer] })]),
 		);
 		world = await harnessWorld(context, {
-			session: false,
+			standIn: false,
 			facets: [{ name: "test.plugin", facet: plugin }],
 		});
 		const harness = await world.harness(context);
@@ -457,7 +537,7 @@ describe("busy", () => {
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		const first = await until(harness.deadline, ({ at }) => at !== undefined, context);
+		const first = await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
 		await eventually(
 			() => busy.value,
 			(value) => value === 1,
@@ -468,11 +548,11 @@ describe("busy", () => {
 				tx.createTask(Dozer, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		await until(harness.deadline, (value) => value !== first && value.at !== undefined, context);
+		await until(harness.deadline, (value) => value !== first && value.wakeAt !== undefined, context);
 		assert.equal(busy.value, 1);
 		await harness.durable.abortTask(early, context);
 		await harness.durable.abortTask(late, context);
-		await until(harness.deadline, ({ at }) => at === undefined, context);
+		await until(harness.deadline, ({ wakeAt }) => wakeAt === undefined, context);
 		await eventually(
 			() => busy.value,
 			(value) => value === 0,
@@ -1565,7 +1645,7 @@ describe("a worker restart", () => {
 
 describe("deadlines at a restart", () => {
 	it("resume nothing before work resumes: a due sleep waits for the holding", async () => {
-		const first = await harnessWorld(context, { session: false, facets: [napping] });
+		const first = await harnessWorld(context, { standIn: false, facets: [napping] });
 		world = first;
 		const harness = await first.harness(context);
 		const napper = await harness.durable.commit(
@@ -1573,7 +1653,7 @@ describe("deadlines at a restart", () => {
 				tx.createTask(Napper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
 		await first.stop(context);
 		world = await harnessWorld(context, { facets: [napping], at: first.path });
 		try {
@@ -1787,7 +1867,7 @@ describe("the runner's idle stop", () => {
 	// stopped it while its end still owed a step; an idle worker that isn't ending still stops.
 	it("never stops an ending worker, a timer armed before the end included; an idle one stops", async () => {
 		const idleMs = 100;
-		world = await harnessWorld(context, { session: false, idleMs, facets: [RUNNER] });
+		world = await harnessWorld(context, { standIn: false, idleMs, facets: [RUNNER] });
 		await world.harness(context);
 		const runtime = (await world.host.registry(WorkerRuntime, context)).value;
 		// Idle from the start (nothing held or busy): the idle stop's timer is armed; the end comes before it fires.
@@ -1803,7 +1883,7 @@ describe("the runner's idle stop", () => {
 		);
 		// The control: an idle worker that isn't ending stops after its idle time.
 		await world.close(context);
-		world = await harnessWorld(context, { session: false, idleMs, facets: [RUNNER] });
+		world = await harnessWorld(context, { standIn: false, idleMs, facets: [RUNNER] });
 		await world.harness(context);
 		await eventually(
 			() => world!.closes(),
@@ -1817,7 +1897,7 @@ describe("the runner's idle stop", () => {
 		);
 		const idleMs = 100;
 		world = await harnessWorld(context, {
-			session: false,
+			standIn: false,
 			idleMs,
 			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
 		});
@@ -1827,7 +1907,7 @@ describe("the runner's idle stop", () => {
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
 		// Several idle times pass with every task parked: the armed sleep keeps the worker.
 		await settledFor(idleMs * 5);
 		assert.equal(world.closes(), 0);
@@ -1843,7 +1923,7 @@ describe("the runner's idle stop", () => {
 			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [SleepUntil] })]),
 		);
 		world = await harnessWorld(context, {
-			session: false,
+			standIn: false,
 			idleMs: 50,
 			facets: [{ name: "test.plugin", facet: plugin }, RUNNER],
 		});
@@ -1856,13 +1936,13 @@ describe("the runner's idle stop", () => {
 				}),
 			context,
 		);
-		await until(harness.deadline, ({ at }) => at !== undefined, context);
+		await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
 		const closes = world.closes();
 		await eventually(
 			() => world!.closes(),
 			(count) => count > closes,
 		);
-		assert.equal(harness.deadline.value.at, undefined);
+		assert.equal(harness.deadline.value.wakeAt, undefined);
 	});
 });
 
@@ -2132,7 +2212,7 @@ describe("the models", () => {
 				return { output: [{ type: "text", text: "ok" }] };
 			},
 		});
-		const late = fauxProvider({ provider: "late-1", models: [{ id: "m9" }] });
+		const late = fauxProvider({ provider: LATE, models: [{ id: "m9" }] });
 		let offered = false;
 		let refresh: (() => void) | undefined;
 		world = await harnessWorld(context, {
@@ -2158,7 +2238,9 @@ describe("the models", () => {
 			await paused.promise;
 			world.settle({
 				...SETTINGS,
-				conversations: new Map([["1", { model: { ...CHOICE, provider: "late-1", model: "m9" } }]]),
+				conversations: new Map([
+					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("m9") } }],
+				]),
 			});
 			await settledFor(20);
 			// The models don't have it yet: the conversation keeps its model.
@@ -2182,7 +2264,7 @@ describe("the models", () => {
 			// Astra's must 2 of review round 5 and must 1 of round 6: a follow held up behind another write wrote a choice
 			// a newer row had withdrawn (and, in round 6, whose definition was gone): the next request ended `no_model`.
 			const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
-			const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
+			const late = fauxProvider({ provider: LATE, models: [{ id: "b" }] });
 			let given = offered;
 			let refresh: (() => void) | undefined;
 			world = await harnessWorld(context, {
@@ -2220,18 +2302,20 @@ describe("the models", () => {
 			});
 			try {
 				const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
-				const b = { ...CHOICE, provider: "late-1", model: "b" };
+				const b = { ...CHOICE, provider: LATE, model: ids.model("b") };
 				world.settle({
 					...SETTINGS,
 					conversations: new Map([
-						["1", { model: b }],
-						[String(other.id), { compaction }],
+						[MAIN_CONVERSATION, { model: b }],
+						[conversationKey(other.id), { compaction }],
 					]),
 				});
 				await entered.promise;
 				world.settle({
 					...SETTINGS,
-					conversations: new Map([[String(other.id), { compaction: { ...compaction, reserveTokens: 513 } }]]),
+					conversations: new Map([
+						[conversationKey(other.id), { compaction: { ...compaction, reserveTokens: 513 } }],
+					]),
 				});
 				given = !offered;
 				refresh!();
@@ -2268,7 +2352,7 @@ describe("the models", () => {
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		assert.equal((await root.agent(context)).model, undefined);
-		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m2" } });
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: ids.model("m2") } });
 		await settledFor(0);
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		const asked: string[] = [];
@@ -2289,7 +2373,7 @@ describe("the models", () => {
 		// Astra's must 2 (review round 8): the pair was checked before staging; a withdrawal during it still committed B,
 		// and the next request ended `no_model` though m1 was there.
 		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
-		const late = fauxProvider({ provider: "late-1", models: [{ id: "b" }] });
+		const late = fauxProvider({ provider: LATE, models: [{ id: "b" }] });
 		let given = true;
 		let refresh: (() => void) | undefined;
 		world = await harnessWorld(context, {
@@ -2311,13 +2395,14 @@ describe("the models", () => {
 			() => root.agent(context),
 			(agent) => agent.model?.modelId === "m1",
 		);
-		const ids = await harness.durable.commit(async (tx) => {
-			const made: ConversationId[] = [];
-			for (let i = 0; i < 64; i++) made.push((await tx.createConversation({ ownership: { kind: "ownerless" } })).id);
-			return made;
+		const made = await harness.durable.commit(async (tx) => {
+			const conversations: ConversationId[] = [];
+			for (let i = 0; i < 64; i++)
+				conversations.push((await tx.createConversation({ ownership: { kind: "ownerless" } })).id);
+			return conversations;
 		}, context);
 		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
-		const entries = ids.map((id): [string, Own] => [String(id), { compaction }]);
+		const entries = made.map((id): [ConversationKey, Own] => [conversationKey(id), { compaction }]);
 		// The pass's first agent document opened: it stages its writes.
 		const staging = Promise.withResolvers<void>();
 		const commit = harness.durable.commit.bind(harness.durable);
@@ -2339,14 +2424,17 @@ describe("the models", () => {
 		try {
 			world.settle({
 				...SETTINGS,
-				conversations: new Map([...entries, ["1", { model: { ...CHOICE, provider: "late-1", model: "b" } }]]),
+				conversations: new Map([
+					...entries,
+					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("b") } }],
+				]),
 			});
 			await staging.promise;
 			world.settle({ ...SETTINGS, conversations: new Map(entries) });
 			given = false;
 			refresh!();
 			await eventually(
-				async () => (await harness.durable.conversation(ids[0]!, context))!.agent(context),
+				async () => (await harness.durable.conversation(made[0]!, context))!.agent(context),
 				(agent) => agent.compaction?.reserveTokens === 512,
 			);
 			const asked: string[] = [];
@@ -2376,14 +2464,16 @@ describe("the models", () => {
 			() => root.agent(context),
 			(agent) => agent.model?.modelId === "m1",
 		);
-		const m2 = { ...CHOICE, model: "m2" };
-		const entries: [string, { model: typeof m2 }][] = [];
+		const m2 = { ...CHOICE, model: ids.model("m2") };
+		const entries: [ConversationKey, { model: typeof m2 }][] = [];
 		for (let i = 0; i < 32; i++)
 			entries.push([
-				String((await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context)).id),
+				conversationKey(
+					(await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context)).id,
+				),
 				{ model: m2 },
 			]);
-		entries.push(["1", { model: m2 }]);
+		entries.push([MAIN_CONVERSATION, { model: m2 }]);
 		// Observed only: the pass's commit is neither delayed nor reordered.
 		const committing = Promise.withResolvers<void>();
 		const commit = harness.durable.commit.bind(harness.durable);
@@ -2413,7 +2503,7 @@ describe("the models", () => {
 	it("looks up no model at a submit while the settings and models stay as the follower reconciled them", async () => {
 		// Astra's should (review round 6): each submit looked up every waiting choice, here 32 for another provider.
 		const Lookups = defineThing("test.lookups", { version: 1, ticks: {}, input: obj({}) });
-		const provider = fauxProvider({ provider: "late-1", models: [{ id: "else" }] }).provider;
+		const provider = fauxProvider({ provider: LATE, models: [{ id: "else" }] }).provider;
 		let lookups = 0;
 		const counted = {
 			...provider,
@@ -2434,7 +2524,7 @@ describe("the models", () => {
 			(agent) => agent.model?.modelId === "m1",
 		);
 		// New conversations wait for a model the other provider doesn't have.
-		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: "late-1", model: "b" } });
+		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: LATE, model: ids.model("b") } });
 		FAUX.setResponses(Array.from({ length: 5 }, () => fauxAssistantMessage("ok")));
 		const run = async (i: number) =>
 			assert.equal(
@@ -2487,7 +2577,10 @@ describe("the models", () => {
 		]);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-mid", author: SENDER }, context);
 		await entered.promise;
-		world.settle({ ...SETTINGS, conversations: new Map([["1", { model: { ...CHOICE, model: "m2" } }]]) });
+		world.settle({
+			...SETTINGS,
+			conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+		});
 		await eventually(
 			() => root.agent(context),
 			(agent) => agent.model?.modelId === "m2",
@@ -2495,7 +2588,7 @@ describe("the models", () => {
 		gate.resolve();
 		await settled(harness, id);
 		// A changed session model is for new top-level conversations: the root keeps its agent, also at a submit.
-		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m3" }, conversations: new Map() });
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: ids.model("m3") }, conversations: new Map() });
 		FAUX.setResponses([fauxAssistantMessage("second")]);
 		await settled(
 			harness,
@@ -2591,7 +2684,7 @@ describe("a tool's environment", () => {
 		const read = createCodingTools().tools!.find(({ name }) => name === "read")!;
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),
-			settings: { ...SETTINGS, location: { machine: "nowhere", folder: "/w" } },
+			settings: { ...SETTINGS, location: { machine: ids.thing("nowhere", MachineV1), folder: ids.folder("/w") } },
 			facets: [partFacet("test.files", Files, () => ({ tools: [{ ...read, direct: true }] }))],
 		});
 		const harness = await world.harness(context);

@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	groupedModels,
 	type ListedModel,
@@ -15,10 +16,10 @@ import {
 } from "../model-list.ts";
 
 const MODELS: readonly ListedModel[] = [
-	{ id: "a/opus-4-1", provider: "Anthropic", name: "Claude Opus 4.1", model: "opus-4-1" },
-	{ id: "a/sonnet-5", provider: "Anthropic", name: "Claude Sonnet 5", model: "sonnet-5" },
-	{ id: "o/gpt-5", provider: "OpenAI", name: "GPT-5", model: "gpt-5" },
-	{ id: "r/claude-opus", provider: "OpenRouter", name: "Anthropic: Claude Opus", model: "claude-opus" },
+	{ value: "a/opus-4-1", provider: "Anthropic", name: "Claude Opus 4.1", model: ids.model("opus-4-1") },
+	{ value: "a/sonnet-5", provider: "Anthropic", name: "Claude Sonnet 5", model: ids.model("sonnet-5") },
+	{ value: "o/gpt-5", provider: "OpenAI", name: "GPT-5", model: ids.model("gpt-5") },
+	{ value: "r/claude-opus", provider: "OpenRouter", name: "Anthropic: Claude Opus", model: ids.model("claude-opus") },
 ];
 
 describe("providerOrder", () => {
@@ -51,8 +52,8 @@ describe("groupedModels", () => {
 					reads++;
 					return provider;
 				},
-				id: `${provider}:${n}`,
-				model: `m${n}`,
+				value: `${provider}:${n}`,
+				model: ids.model(`m${n}`),
 				name: `Model ${n}`,
 			})),
 		);
@@ -81,7 +82,7 @@ describe("searchedModels", () => {
 
 	it("matches words at their start, in the name, the id or the provider", () => {
 		assert.deepEqual(
-			searchedModels(MODELS, "opus 4", order).map((model) => model.id),
+			searchedModels(MODELS, "opus 4", order).map((model) => model.value),
 			["a/opus-4-1"],
 		);
 		assert.deepEqual(searchedModels(MODELS, "pus", order), []);
@@ -89,18 +90,18 @@ describe("searchedModels", () => {
 
 	it("ranks a name starting with the query, then words of the name, then the provider, then the rest", () => {
 		assert.deepEqual(
-			searchedModels(MODELS, "claude", order).map((model) => model.id),
+			searchedModels(MODELS, "claude", order).map((model) => model.value),
 			["a/opus-4-1", "a/sonnet-5", "r/claude-opus"],
 		);
 		assert.deepEqual(
-			searchedModels(MODELS, "anthropic", order).map((model) => model.id),
+			searchedModels(MODELS, "anthropic", order).map((model) => model.value),
 			["r/claude-opus", "a/opus-4-1", "a/sonnet-5"],
 		);
 	});
 
 	it("ignores case and accents", () => {
 		assert.deepEqual(
-			searchedModels(MODELS, "SÖNNET", order).map((model) => model.id),
+			searchedModels(MODELS, "SÖNNET", order).map((model) => model.value),
 			["a/sonnet-5"],
 		);
 	});

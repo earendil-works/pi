@@ -5,7 +5,7 @@
 // `abandoned`: cancelled). And the activity row's words: each tool's card's summary for its calls, in the order the
 // tools were first called, the generic words for a tool without a card.
 
-import type { ImageReference, JsonObject, JsonValue, MessageData, TableItem } from "@earendil-works/p4/v1";
+import type { ImageReference, JsonObject, JsonValue, MessageData, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import type {
 	CallStatus,
@@ -75,7 +75,7 @@ export function callStatus(call: CallRef, slot: LiveSlot | undefined, busy: bool
 }
 
 /** The call as its card's `describe`, `running` and `failure` get it. */
-export function cardCallOf(call: CallRef, status: CallStatus, session: string): CardCall {
+export function cardCallOf(call: CallRef, status: CallStatus, session: SessionId): CardCall {
 	return { name: call.name, args: { kind: "object", value: call.args }, status, session };
 }
 
@@ -85,14 +85,14 @@ export function toolCallOf(
 	slot: LiveSlot | undefined,
 	nested: readonly LiveNestedSlot[] | undefined,
 	status: CallStatus,
-	session: string,
+	session: SessionId,
 ): ToolCall {
 	const card = cardCallOf(call, status, session);
 	const result = call.result;
 	if (result === undefined) {
 		return {
 			...card,
-			id: call.id,
+			toolCall: call.toolCall,
 			...(status === "parked" ? { parked: true as const } : {}),
 			output: slot?.output ?? "",
 			...(slot?.details === undefined ? {} : { details: slot.details }),
@@ -111,12 +111,12 @@ export function toolCallOf(
 			: undefined;
 	return {
 		...card,
-		id: call.id,
+		toolCall: call.toolCall,
 		output: message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
 		...(message.details === undefined ? {} : { details: message.details }),
 		images: message.content.filter((part): part is ImageReference => part.type === "image"),
 		diagnostics,
-		...(listed === undefined ? {} : { calls: listed.map((each) => settledNested(each, call.id, session)) }),
+		...(listed === undefined ? {} : { calls: listed.map((each) => settledNested(each, call.toolCall, session)) }),
 	};
 }
 
@@ -165,7 +165,7 @@ function diagnosticsOf(result: EntryRecord): readonly ToolDiagnostic[] {
 }
 
 /** A running script's nested call from its slot. */
-function liveNested(slot: LiveNestedSlot, session: string): NestedCall {
+function liveNested(slot: LiveNestedSlot, session: SessionId): NestedCall {
 	const status: CallStatus =
 		slot.summary !== undefined
 			? slot.summary.isError
@@ -179,7 +179,7 @@ function liveNested(slot: LiveNestedSlot, session: string): NestedCall {
 		args: { kind: "object", value: slot.arguments as JsonObject },
 		status,
 		session,
-		id: slot.callId,
+		toolCall: slot.callId,
 		depth: slot.callId.split("/").length - 1,
 		...(slot.output === undefined ? {} : { output: slot.output }),
 		...(slot.summary?.error === undefined ? {} : { error: slot.summary.error }),
@@ -188,13 +188,13 @@ function liveNested(slot: LiveNestedSlot, session: string): NestedCall {
 }
 
 /** A settled script's nested call from its result's list (its arguments cut). */
-function settledNested(listed: ListedCall, parent: string, session: string): NestedCall {
+function settledNested(listed: ListedCall, parent: string, session: SessionId): NestedCall {
 	return {
 		name: listed.name,
 		args: { kind: "cut", text: listed.args },
 		status: listed.status === "ok" ? "done" : listed.status,
 		session,
-		id: `${parent}/c${listed.id}`,
+		toolCall: `${parent}/c${listed.id}`,
 		depth: 1,
 		...(listed.error === undefined ? {} : { error: listed.error }),
 		...(listed.durationMs === undefined ? {} : { durationMs: listed.durationMs }),

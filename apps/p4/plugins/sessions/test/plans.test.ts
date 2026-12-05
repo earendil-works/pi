@@ -14,15 +14,22 @@ import type { StatementSync } from "node:sqlite";
 import { describe, it } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
+	AgentKind,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	MachineV1,
+	ModelProviderV1,
 	openStore,
 	type P4Principal,
 	Server,
+	SessionDefaultsKind,
+	type SessionId,
 	sqliteBackend,
+	type ThingId,
 } from "@earendil-works/p4/v1";
 import { callerKey, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { assertPlans, pages, recorded } from "../../things/test/plans.ts";
 import { THINGS } from "../../things/test/world.ts";
 import { DefaultsStore } from "../defaults.ts";
@@ -36,9 +43,18 @@ const C = "sessions.store:sessions.conversations";
 const S = "sessions.store:sessions.settings";
 const D = "sessions.defaults-store:sessions.defaults";
 
+/** The seeded agent things, their sessions, their conversations and the session defaults. */
+const A1 = ids.thing("a1", AgentKind);
+const A2 = ids.thing("a2", AgentKind);
+const S1 = ids.session("s1");
+const S2 = ids.session("s2");
+const CONVERSATIONS = [ids.conversation("1"), ids.conversation("2")];
+const D1 = ids.thing("d1", SessionDefaultsKind);
+const D2 = ids.thing("d2", SessionDefaultsKind);
+
 /** A machine and a model's provider every seeded choice names. */
-const AT = { kind: "at", location: { machine: "m1", folder: "/w" } } as const;
-const MODEL = { provider: "p1", model: "m", thinking: "off" } as const;
+const AT = { kind: "at", location: { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") } } as const;
+const MODEL = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m"), thinking: "off" } as const;
 
 describe("the plans of the agent thing's store's reads", () => {
 	it("search their index or the key, and never sort", async () => {
@@ -53,14 +69,14 @@ describe("the plans of the agent thing's store's reads", () => {
 			store,
 			onError: (error) => assert.fail(error.kind),
 		});
-		const current = new Map<string, string>();
+		const current = new Map<SessionId, string>();
 		const base = defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
 						workRoot,
-						currentWorker: (session: string) => current.get(session),
+						currentWorker: (session: SessionId) => current.get(session),
 					}) as unknown as ServerRuntime,
 			});
 			// No runner: the start pass waits for one.
@@ -72,11 +88,11 @@ describe("the plans of the agent thing's store's reads", () => {
 				context,
 			);
 			const agents = await host.get(AgentStore, {}, context);
-			for (const [agent, session] of [
-				["a1", "s1"],
-				["a2", "s2"],
+			for (const [agentThing, session] of [
+				[A1, S1],
+				[A2, S2],
 			] as const) {
-				await agents.insert({ agent, session, model: MODEL, location: AT }, context);
+				await agents.insert({ agentThing, session, model: MODEL, location: AT }, context);
 				current.set(session, "w1");
 				await agents.report(
 					{
@@ -87,57 +103,69 @@ describe("the plans of the agent thing's store's reads", () => {
 							seq: 1,
 							run: { kind: "busy" },
 							busy: 1,
-							conversations: ["1", "2"].map((conversation) => ({
+							conversations: CONVERSATIONS.map((conversation) => ({
 								conversation,
 								name: conversation,
 								model: null,
 								location: null,
 								run: { kind: "idle" },
-								lastActivity: Number(conversation),
+								lastActivityAt: ids.epochMs(Number(conversation)),
 							})),
-							lastMessage: 0,
-							answeredAt: 0,
-							wakeAt: 100,
+							lastMessageAt: ids.epochMs(0),
+							answeredAt: ids.epochMs(0),
+							wakeAt: ids.epochMs(100),
 						},
 					},
 					context,
 				);
-				for (const conversation of ["1", "2"]) {
-					await agents.setModel({ agent, conversation, model: MODEL }, context);
-					await agents.moveLocation({ agent, conversation, location: AT.location }, context);
+				for (const conversation of CONVERSATIONS) {
+					await agents.setModel({ agentThing, conversation, model: MODEL }, context);
+					await agents.moveLocation({ agentThing, conversation, location: AT.location }, context);
 				}
 			}
 			const defaults = await host.get(DefaultsStore, {}, context);
-			for (const thing of ["d1", "d2"]) {
+			for (const sessionDefaults of [D1, D2]) {
 				await defaults.set(
-					{ thing, defaults: { model: MODEL, location: AT.location, shared: true, opensWith: null } },
+					{ sessionDefaults, defaults: { model: MODEL, location: AT.location, shared: true, opensWith: null } },
 					context,
 				);
 			}
-			const things = { things: ["m1", "p1"] };
+			const things = { things: [ids.thing("m1"), ids.thing("p1")] };
 			await assertPlans(recording, [
-				["agents.one", [() => agents.agents.one.page({ agent: "a1" }, 1, context)], undefined],
+				["agents.one", [() => agents.agents.one.page({ agentThing: A1 }, 1, context)], undefined],
 				[
 					"agents.ofSession",
-					[() => agents.agents.ofSession.page({ session: "s1" }, 1, context)],
+					[() => agents.agents.ofSession.page({ session: ids.session("s1") }, 1, context)],
 					`${A}:by_session`,
 				],
 				["agents.pending", pages(agents.agents.pending, {}), `${A}:pending`],
-				["settings.of", pages(agents.settings.of, { agent: "a1" }), undefined],
-				["conversations.of", pages(agents.conversations.of, { agent: "a1" }), `${C}:by_activity`],
+				["settings.ofAgentThing", pages(agents.settings.ofAgentThing, { agentThing: A1 }), undefined],
+				[
+					"conversations.ofAgentThing",
+					pages(agents.conversations.ofAgentThing, { agentThing: A1 }),
+					`${C}:by_activity`,
+				],
 				["agentChoices.byMachine", pages(agents.agentChoices.byMachine, things), `${A}:by_machine`],
 				["agentChoices.byProvider", pages(agents.agentChoices.byProvider, things), `${A}:by_provider`],
 				[
-					"agentChoices.ofSessions",
-					pages(agents.agentChoices.ofSessions, { sessions: ["s1", "s2"] }),
+					"agentChoices.ofWorkspaces",
+					pages(agents.agentChoices.ofWorkspaces, { workspaces: [S1, S2] }),
 					`${A}:by_session`,
 				],
 				["settingChoices.byMachine", pages(agents.settingChoices.byMachine, things), `${S}:by_machine`],
 				["settingChoices.byProvider", pages(agents.settingChoices.byProvider, things), `${S}:by_provider`],
-				["settingChoices.ofAgents", pages(agents.settingChoices.ofAgents, { agents: ["a1", "a2"] }), undefined],
+				[
+					"settingChoices.ofAgentThings",
+					pages(agents.settingChoices.ofAgentThings, { agentThings: [A1, A2] }),
+					undefined,
+				],
 				["names.byMachine", pages(defaults.names.byMachine, things), `${D}:by_machine`],
 				["names.byProvider", pages(defaults.names.byProvider, things), `${D}:by_provider`],
-				["names.ofThings", pages(defaults.names.ofThings, { defaults: ["d1", "d2"] }), undefined],
+				[
+					"names.ofSessionDefaults",
+					pages(defaults.names.ofSessionDefaults, { sessionDefaults: [D1, D2] }),
+					undefined,
+				],
 			]);
 			// Every agent thing in the key's order: a walk of the key from the bookmark on, never a sort.
 			for (const read of pages(agents.agents.all, {})) {
@@ -151,7 +179,11 @@ describe("the plans of the agent thing's store's reads", () => {
 			// The report: A's row by `by_session`, the rows it names by key, nothing whole, nothing sorted.
 			const report = () =>
 				agents.report(
-					{ session: "s1", incarnation: "w1", report: { kind: "changes", seq: 2, ended: ["2"], busy: 0 } },
+					{
+						session: ids.session("s1"),
+						incarnation: "w1",
+						report: { kind: "changes", seq: 2, ended: [ids.conversation("2")], busy: 0 },
+					},
 					context,
 				);
 			for (const plan of await plansOf(report)) {
@@ -213,10 +245,14 @@ describe("the plans of the agent thing's store's reads", () => {
 					0,
 				);
 			// The moved subtree: one session.
-			const under = { workspaces: new Set(["s0"]), things: new Set<string>(), thingsOfKind: new Map() };
+			const under = {
+				workspaces: new Set([ids.workspace("s0")]),
+				things: new Set<ThingId>(),
+				thingsOfKind: new Map(),
+			};
 			const read = async () => {
 				const before = steps();
-				const rows = await host.root((ctx) => sessionChoices(["m1"], under, ctx), context);
+				const rows = await host.root((ctx) => sessionChoices([ids.thing("m1")], under, ctx), context);
 				assert.deepEqual(
 					rows.map(({ thing, what, count }) => `${what.key} ${thing} ${count}`),
 					["choiceLocation m1 1"],
@@ -224,7 +260,10 @@ describe("the plans of the agent thing's store's reads", () => {
 				return steps() - before;
 			};
 			const insert = (i: number) =>
-				agents.insert({ agent: `a${i}`, session: `s${i}`, model: null, location: AT }, context);
+				agents.insert(
+					{ agentThing: ids.thing(`a${i}`, AgentKind), session: ids.session(`s${i}`), model: null, location: AT },
+					context,
+				);
 			for (let i = 0; i < 8; i++) await insert(i);
 			// The first read prepares the statements; the second is the one measured.
 			await read();

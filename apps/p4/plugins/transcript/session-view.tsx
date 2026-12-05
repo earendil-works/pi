@@ -5,7 +5,15 @@
 // transcript: the view writes the reader's `ReadAt` with the newest answer the transcript reports shown (`onShown`), as
 // target §20's frame does.
 
-import { AgentConversation, MAIN_CONVERSATION, MyMarks, withTicks } from "@earendil-works/p4/v1";
+import {
+	AgentConversation,
+	type EpochMs,
+	MAIN_CONVERSATION,
+	MyMarks,
+	type SessionId,
+	sessionOf,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { useAction, useHeld, useLive, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type ComposerHandle, SessionComposer, Transcript } from "./contract.web.ts";
@@ -24,21 +32,23 @@ export function SessionView(props: WorkspaceViewProps) {
 
 /** The view's contents for one session (see `SessionView`). */
 function SessionContents({ workspace }: WorkspaceViewProps) {
+	// The view of the session workspace kind: its workspace is a session.
+	const session = sessionOf(workspace);
 	const composer = useRef<ComposerHandle>(null);
 	// The same reference the transcript and the composer hold (`useHeld`): Send gives the composer, so the Quote.
-	const live = useLive(useHeld(AgentConversation, { session: workspace, conversation: MAIN_CONVERSATION }));
+	const live = useLive(useHeld(AgentConversation, { session, conversation: MAIN_CONVERSATION }));
 	const writes = withTicks(live, "send") !== undefined;
-	const { onShown, error } = useMarkRead(workspace);
+	const { onShown, error } = useMarkRead(session);
 	return (
-		<div className={styles.view} data-transcript-session={workspace}>
+		<div className={styles.view} data-transcript-session={session}>
 			{error === undefined ? null : <Notice notice={{ kind: "state", text: error }} />}
 			<Transcript
-				session={workspace}
+				session={session}
 				conversation={MAIN_CONVERSATION}
 				onShown={onShown}
 				onQuote={writes ? (quote) => composer.current?.quote(quote) : undefined}
 			/>
-			<SessionComposer session={workspace} conversation={MAIN_CONVERSATION} ref={composer} />
+			<SessionComposer session={session} conversation={MAIN_CONVERSATION} ref={composer} />
 		</div>
 	);
 }
@@ -48,16 +58,17 @@ function SessionContents({ workspace }: WorkspaceViewProps) {
  * written (`markRead`) once the reader's `MyMarks` is held (a report before then is kept, not lost); a refusal other
  * than for being lower is the view's `error`.
  */
-function useMarkRead(session: string): {
-	readonly onShown: (answeredAt: number) => void;
+function useMarkRead(session: SessionId): {
+	readonly onShown: (answeredAt: EpochMs) => void;
 	readonly error: string | undefined;
 } {
 	const marks = useHeld(MyMarks, {});
 	const action = useAction();
 	// The newest answer reported, with the session it was reported for (the view may show another one since).
-	const [shown, setShown] = useState<{ readonly session: string; readonly at: number }>();
+	const [shown, setShown] = useState<{ readonly session: SessionId; readonly at: EpochMs }>();
 	const onShown = useCallback(
-		(at: number) => setShown((before) => (before?.session === session && before.at >= at ? before : { session, at })),
+		(at: EpochMs) =>
+			setShown((before) => (before?.session === session && before.at >= at ? before : { session, at })),
 		[session],
 	);
 	// `run` may be a new function each render (the error text's); read through a ref, so only a new report or the

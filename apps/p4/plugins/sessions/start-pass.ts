@@ -26,6 +26,8 @@ import {
 	type FacetHost,
 	type P4Principal,
 	reportError,
+	type SessionId,
+	sessionOf,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import {
@@ -65,7 +67,7 @@ export function serveStartPass(host: FacetHost<P4Principal>): void {
 			changes.set(changes.value + 1);
 		};
 		/** Starts session `session`'s worker: held until it serves `SessionStart` (it is up then), then released. */
-		const start = (session: string, context: Context) =>
+		const start = (session: SessionId, context: Context) =>
 			runtime.value.host
 				.root(async (root) => void (await root.get(SessionStart, { session })), context)
 				.catch((error: unknown) => {
@@ -75,11 +77,11 @@ export function serveStartPass(host: FacetHost<P4Principal>): void {
 					}
 				});
 		/** Starts those of `sessions` not archived (nor gone), `AT_ONCE` at a time at most, until the pass ends. */
-		const startLive = async (sessions: string[], context: Context) => {
+		const startLive = async (sessions: SessionId[], context: Context) => {
 			if (sessions.length === 0) return;
 			const live = (await things.archivedOf({ workspaces: sessions }, context))
 				.filter(({ archived }) => !archived)
-				.map(({ workspace }) => workspace);
+				.map(({ workspace }) => sessionOf(workspace));
 			let at = 0;
 			const one = async (): Promise<void> => {
 				while (at < live.length && context.abortSignal?.aborted !== true) await start(live[at++]!, context);

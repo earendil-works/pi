@@ -253,7 +253,7 @@ function estimable(row: AnyRow, model: ConversationModel): Estimable {
 			return { kind: row.kind, chars, images: [] };
 		}
 		case "queued": {
-			const input = model.live.get("queued").find((each) => each.id === row.id);
+			const input = model.live.get("queued").find((each) => each.id === row.item);
 			return { kind: row.kind, chars: textOf(saidOf(input?.entry, input?.content).content).length, images: [] };
 		}
 		default:

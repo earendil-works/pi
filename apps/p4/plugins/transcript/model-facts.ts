@@ -3,7 +3,14 @@
 // them, the choice as a picker value, the name to show and the thinking levels on offer. Plain TypeScript, so tests
 // import it.
 
-import { type ModelChoice, type ModelInfo, type ProviderRows, THINKING_LEVELS } from "@earendil-works/p4/v1";
+import {
+	type ModelChoice,
+	type ModelId,
+	type ModelInfo,
+	type ProviderId,
+	type ProviderRows,
+	THINKING_LEVELS,
+} from "@earendil-works/p4/v1";
 import type { ListedModel } from "./model-list.ts";
 
 type ThinkingLevel = ModelChoice["thinking"];
@@ -12,7 +19,7 @@ type ThinkingLevel = ModelChoice["thinking"];
 const SEP = "\u0000";
 
 /** A model the picker may choose: its model provider (the thing's id), the provider's name, and its info. */
-export type Entry = { readonly provider: string; readonly providerName: string; readonly model: ModelInfo };
+export type Entry = { readonly provider: ProviderId; readonly providerName: string; readonly model: ModelInfo };
 
 /** What the pickers need of the session's models and choice. */
 export type ModelFacts = {
@@ -25,7 +32,8 @@ export type ModelFacts = {
 	/** The provider of the chosen model; the picker lists it first. */
 	readonly provider: string | undefined;
 	readonly listed: readonly ListedModel[];
-	readonly byId: ReadonlyMap<string, Entry>;
+	/** The entries by picker value. */
+	readonly byValue: ReadonlyMap<string, Entry>;
 };
 
 /**
@@ -33,16 +41,17 @@ export type ModelFacts = {
  * choice shown (`null`: the agent's default).
  */
 export function modelFacts(models: readonly ProviderRows[] | undefined, chosen: ModelChoice | null): ModelFacts {
-	const byId = new Map<string, Entry>();
+	const byValue = new Map<string, Entry>();
 	const listed: ListedModel[] = [];
 	for (const row of models ?? []) {
 		for (const model of row.models) {
-			const id = `${row.id}${SEP}${model.id}`;
-			byId.set(id, { provider: row.id, providerName: row.providerName, model });
-			listed.push({ id, provider: row.providerName, name: model.name, model: model.id });
+			const value = `${row.id}${SEP}${model.id}`;
+			byValue.set(value, { provider: row.id as ProviderId, providerName: row.providerName, model });
+			// The model's id at its provider (pi-ai's `Model.id`, as `ModelInfo` lists it).
+			listed.push({ value, provider: row.providerName, name: model.name, model: model.id as ModelId });
 		}
 	}
-	const entry = chosen === null ? undefined : byId.get(`${chosen.provider}${SEP}${chosen.model}`);
+	const entry = chosen === null ? undefined : byValue.get(`${chosen.provider}${SEP}${chosen.model}`);
 	return {
 		loading: models === undefined,
 		value: entry === undefined || chosen === null ? null : `${chosen.provider}${SEP}${chosen.model}`,
@@ -51,6 +60,6 @@ export function modelFacts(models: readonly ProviderRows[] | undefined, chosen: 
 		thinkingLevel: chosen?.thinking,
 		provider: entry?.providerName,
 		listed,
-		byId,
+		byValue,
 	};
 }

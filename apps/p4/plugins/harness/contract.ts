@@ -3,7 +3,21 @@
 // sent an input (target §6): the entry every input is placed as, its author, and the sender block the model reads
 // first. Data only; browser-safe (Durable's types only, nothing of Durable loads).
 
-import { type Brand, FolderPath, lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
+import {
+	type Brand,
+	FolderPath,
+	lit,
+	type MachineId,
+	type ModelId,
+	obj,
+	oneOf,
+	PersonId,
+	type ProviderId,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
 import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-durable";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
@@ -30,7 +44,7 @@ export const MAIN_CONVERSATION = conversationKey(1 as ConversationId);
  * Where a conversation works: a machine (its thing's id) and a full folder path on it (POSIX: starting with `/`), so
  * every writer (a move, a session's input, session defaults) gets the rule from the schema's check at the wire.
  */
-export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: FolderPath });
+export const Location = obj({ machine: str<MachineId>({ min: 1, max: 200 }), folder: FolderPath });
 
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;
@@ -45,7 +59,11 @@ export const ThinkingLevel = oneOf(...THINKING_LEVELS);
  * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
  * the thinking level.
  */
-export const ModelChoice = obj({ provider: str({ max: 200 }), model: str({ max: 200 }), thinking: ThinkingLevel });
+export const ModelChoice = obj({
+	provider: str<ProviderId>({ max: 200 }),
+	model: str<ModelId>({ max: 200 }),
+	thinking: ThinkingLevel,
+});
 
 /** A model choice (see `ModelChoice`). */
 export type ModelChoice = Static<typeof ModelChoice>;
@@ -63,8 +81,8 @@ export const INPUT_ENTRY = "harness.input";
  * answered or failed). Written by trusted code from who called, never from what a page says.
  */
 export const InputAuthor = union([
-	obj({ kind: lit("person"), id: str(), name: str() }),
-	obj({ kind: lit("agent"), session: str(), name: str() }),
+	obj({ kind: lit("person"), person: PersonId, name: str() }),
+	obj({ kind: lit("agent"), session: SessionId, name: str() }),
 	obj({ kind: lit("subagent"), conversation: ConversationKey, name: str(), outcome: oneOf("answered", "failed") }),
 ]);
 
@@ -94,7 +112,7 @@ export function inputDraft(
 }
 
 /**
- * The sender block the model reads first (`<sender kind="person" id="p1" name="Anna"/>`), its attributes in a fixed
+ * The sender block the model reads first (`<sender kind="person" person="p1" name="Anna"/>`), its attributes in a fixed
  * order per kind (the same author is the same text, for the prompt cache) and every value escaped: names are chosen by
  * people. The system prompt's `senders` section says how to read it; nothing reads it back.
  */
@@ -103,7 +121,7 @@ export function senderText(author: InputAuthor): string {
 		case "person":
 			return block([
 				["kind", "person"],
-				["id", author.id],
+				["person", author.person],
 				["name", author.name],
 			]);
 		case "agent":
@@ -139,9 +157,22 @@ function escapeAttribute(value: string): string {
 export function inputAuthor(
 	entry: { readonly kind: string; readonly data?: unknown } | undefined,
 ): InputAuthor | undefined {
-	// Cast: only the harness writes this kind, always with `InputData` (`inputDraft`).
-	return entry?.kind === INPUT_ENTRY ? (entry.data as InputData).author : undefined;
+	if (entry?.kind !== INPUT_ENTRY) return undefined;
+	// Cast: only the harness writes this kind, always with `InputData` (`inputDraft`), or with `StoredInputData`'s older
+	// person author in entries written before it.
+	const { author } = entry.data as StoredInputData;
+	// A stored entry's format, frozen in Durable's history: a person's author written as `{ kind: "person", id }` reads
+	// as the current shape.
+	return "id" in author ? { kind: "person", person: author.id, name: author.name } : author;
 }
+
+/**
+ * An input entry's data as stored: the current author, or a person's as entries written before typed ids name it
+ * (`id` for `person`), which Durable keeps as committed.
+ */
+type StoredInputData = {
+	readonly author: InputAuthor | { readonly kind: "person"; readonly id: PersonId; readonly name: string };
+};
 
 /**
  * What the sender of an input said: the parts of its user message after the sender block, which `inputDraft` always

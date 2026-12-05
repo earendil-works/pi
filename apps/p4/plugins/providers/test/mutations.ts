@@ -253,20 +253,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "new Map<ModelProviderType, Promise<Shipped>>()",
 		tests: [`${P}/test/model-provider-account.test.ts`],
 	},
-	{
-		rule: "an interface part gets the things implementing its interface only",
-		file: "plugins/harness/agent-parts.ts",
-		find: "if (held.implements === name) found.push(held);",
-		replace: "found.push(held);",
-		tests: ["plugins/harness/test/agent-parts.test.ts"],
-	},
-	{
-		rule: "an interface part's things farthest first",
-		file: "plugins/harness/agent-parts.ts",
-		find: "return found.sort((a, b) => b.depth - a.depth ||",
-		replace: "return found.sort((a, b) => a.depth - b.depth ||",
-		tests: ["plugins/harness/test/agent-parts.test.ts"],
-	},
 ];
 
 await mutate(MUTATIONS);

@@ -5,7 +5,14 @@
 // an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
 // the reporter. `/v1/worker` re-exports it.
 
-import { type Context, defineRegistry, type NativeWatchable, type TableItem } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	defineRegistry,
+	type EpochMs,
+	type NativeWatchable,
+	type TableItem,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { HeldThing } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
@@ -39,12 +46,12 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
  */
 export const HarnessSettings = defineRegistry<RunSettings, RunSettings>("harness.settings", { version: 1 });
 
-/** One value of the holding: the workspace its things are held in, and the held things by kind name. */
+/** One value of the holding: the workspace its things are held in, and the held things by slot. */
 export type Holding = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	/**
-	 * By kind name, each kind's things nearest last (by depth, then id); a kind whose list didn't change keeps its
-	 * array.
+	 * By slot (a kind's name for its part, `interfaceSlot` for an interface-wide part), each slot's things nearest last
+	 * (by depth, then id); a slot whose list didn't change keeps its array.
 	 */
 	readonly things: ReadonlyMap<string, readonly HeldThing[]>;
 };
@@ -94,8 +101,8 @@ export const SessionSettings = defineRegistry<SessionSettings | undefined, Sessi
 	{ version: 1 },
 );
 
-/** The earliest sleep's deadline (`undefined`: no sleep armed), published anew at each change of `at`. */
-export type Deadline = { readonly at: number | undefined };
+/** The earliest sleep's deadline (`undefined`: no sleep armed), published anew at each change of `wakeAt`. */
+export type Deadline = { readonly wakeAt: EpochMs | undefined };
 
 /** The session's open harness, for the transcript and the reporter. */
 export type OpenHarness = {

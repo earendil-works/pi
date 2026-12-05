@@ -7,11 +7,16 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type P4Principal,
+	PI_WORKSPACE,
 	type Reference,
+	type SessionId,
+	sessionOf,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { type Topology, topology } from "../../../test/topology.ts";
@@ -35,7 +40,7 @@ const asServer = <T>(fn: (store: Reference<typeof ThingsStore>) => Promise<T>) =
 	t!.server.root(async (ctx) => fn(await ctx.get(ThingsStore, {})), context);
 
 /** A person named `name` present in `workspace`; their principal. */
-async function person(name: string, workspace: string): Promise<P4Principal> {
+async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const id = await asServer(async (store) => {
 		const made = await store.createPerson({ name, madeBy: BY }, context);
 		await store.putParty({ workspace, party: { kind: "person", person: made }, source: BY }, context);
@@ -51,23 +56,32 @@ async function person(name: string, workspace: string): Promise<P4Principal> {
 async function privateSession() {
 	t = await topology(context, 60_000, "sessions");
 	const pi = await asServer(
-		async (store) => (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace,
+		async (store) => (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, context)).items[0]!.workspace,
 	);
-	const session = await asServer((store) =>
-		store.makeWorkspace(
-			{ kind: SessionWorkspace.name, workspace: pi, name: "Robot", input: { shared: false }, by: BY },
-			context,
+	const session = sessionOf(
+		await asServer((store) =>
+			store.makeWorkspace(
+				{ kind: SessionWorkspace.name, workspace: pi, name: "Robot", input: { shared: false }, by: BY },
+				context,
+			),
 		),
 	);
 	const agent = await t.server.root(
-		async (ctx) => (await (await ctx.get(AgentStore, {})).agents.ofSession.page({ session }, 1, ctx)).items[0]!.agent,
+		async (ctx) =>
+			(await (await ctx.get(AgentStore, {})).agents.ofSession.page({ session }, 1, ctx)).items[0]!.agentThing,
 		context,
 	);
 	return { pi, session, agent };
 }
 
 /** Gives (or withholds) tick `tick` on the agent thing `agent` in `session` to `principal`. */
-const tick = (session: string, agent: string, principal: P4Principal, name: string, gives: boolean) =>
+const tick = (
+	session: SessionId,
+	agent: AgentThingId,
+	principal: Extract<P4Principal, { kind: "person" }>,
+	name: string,
+	gives: boolean,
+) =>
 	asServer((store) =>
 		store.setTicks(
 			{
@@ -76,7 +90,7 @@ const tick = (session: string, agent: string, principal: P4Principal, name: stri
 					{
 						workspace: session,
 						thing: agent,
-						party: { kind: "person", person: principal.kind === "person" ? principal.person : "" },
+						party: { kind: "person", person: principal.person },
 						tick: name,
 						gives,
 					},
@@ -106,8 +120,13 @@ describe("the route on the sessions plugin's SessionAccess", () => {
 
 	it("never lets a session's worker reach another session's worker", async () => {
 		const { pi, session } = await privateSession();
-		const other = await asServer((store) =>
-			store.makeWorkspace({ kind: SessionWorkspace.name, workspace: pi, name: "Other", input: {}, by: BY }, context),
+		const other = sessionOf(
+			await asServer((store) =>
+				store.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: pi, name: "Other", input: {}, by: BY },
+					context,
+				),
+			),
 		);
 		const worker = await t!.client({ kind: "worker", session });
 		await refused(worker.get(Probe, { session: other }, context, { readyTimeout: 1000 }), "forbidden");

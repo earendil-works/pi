@@ -10,36 +10,54 @@ import {
 	type Ctx,
 	defineTable,
 	eq,
+	evolveTable,
 	type FacetHost,
+	idOf,
 	inArray,
 	json,
 	local,
+	type MachineId,
 	method,
 	obj,
 	type P4Principal,
+	type ProviderId,
 	queries,
 	query,
 	type Static,
 	str,
+	ThingId,
 	ThingsList,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
+import { SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { machineOf, providerOf } from "./tables.ts";
 
-/**
- * Each defaults thing's values, and the things they name (`machine`, `provider`: `""` for none; indexes `by_machine`,
- * `by_provider`).
- */
-const Rows = defineTable("sessions.defaults", {
+/** Version 1 of `Rows` (its history base). */
+export const RowsV1 = defineTable("sessions.defaults", {
 	version: 1,
-	columns: { thing: str(), defaults: json(SessionDefaults, { version: 1 }), machine: str(), provider: str() },
+	columns: {
+		thing: SessionDefaultsId,
+		defaults: json(SessionDefaults, { version: 1 }),
+		machine: str<MachineId>(),
+		provider: str<ProviderId>(),
+	},
 	key: ["thing"],
 	indexes: { by_machine: ["machine", "thing"], by_provider: ["provider", "thing"] },
 });
 
-/** A defaults thing as a move's report reads it: its id and the things its values name (`""` for none). */
-export const DefaultsNames = obj({ thing: str(), machine: str(), provider: str() });
+/**
+ * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
+ * indexes `by_machine`, `by_provider`). Version 2: the defaults thing is `sessionDefaults` (was `thing`).
+ */
+export const Rows = evolveTable(RowsV1, (t) => t.rename("thing", "sessionDefaults"));
+
+/** A defaults thing as a move's report reads it: its id and the things its values name (none: `NO_MACHINE`, ...). */
+export const DefaultsNames = obj({
+	sessionDefaults: SessionDefaultsId,
+	machine: str<MachineId>(),
+	provider: str<ProviderId>(),
+});
 
 /** A defaults thing as a move's report reads it (see `DefaultsNames`). */
 export type DefaultsNames = Static<typeof DefaultsNames>;
@@ -49,20 +67,21 @@ export const DefaultsStore = local("sessions.defaults-store", {
 	version: 1,
 	params: {},
 	members: {
-		/** Defaults thing `thing`'s values (none: no such thing). */
-		defaults: queries(SessionDefaults, { of: obj({ thing: str() }) }),
-		/** Writes defaults thing `thing`'s values (a new thing's, or a change). */
-		set: method(obj({ thing: str(), defaults: SessionDefaults })),
-		/** Removes defaults thing `thing`'s values. Safe to repeat. */
-		remove: method(obj({ thing: str() })),
+		/** Defaults thing `sessionDefaults`' values (none: no such thing). */
+		defaults: queries(SessionDefaults, { ofSessionDefaults: obj({ sessionDefaults: SessionDefaultsId }) }),
+		/** Writes defaults thing `sessionDefaults`' values (a new thing's, or a change). */
+		set: method(obj({ sessionDefaults: SessionDefaultsId, defaults: SessionDefaults })),
+		/** Removes defaults thing `sessionDefaults`' values. Safe to repeat. */
+		remove: method(obj({ sessionDefaults: SessionDefaultsId })),
 		/**
 		 * The defaults things naming things (a move's report): those whose location's machine (`byMachine`) or model's
-		 * provider (`byProvider`) is one of `things`, each in its index's order; those of ids `defaults` (the key).
+		 * provider (`byProvider`) is one of `things` (of any kind: the things a move loses), each in its index's order;
+		 * those of `sessionDefaults` (the key).
 		 */
 		names: queries(DefaultsNames, {
-			byMachine: obj({ things: arr(str()) }),
-			byProvider: obj({ things: arr(str()) }),
-			ofThings: obj({ defaults: arr(str()) }),
+			byMachine: obj({ things: arr(ThingId) }),
+			byProvider: obj({ things: arr(ThingId) }),
+			ofSessionDefaults: obj({ sessionDefaults: arr(SessionDefaultsId) }),
 		}),
 	},
 });
@@ -77,57 +96,58 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 				{ map: ({ defaults }) => defaults },
 				{
 					// The key.
-					of: ({ thing }: { thing: string }) => query(Rows).where((row) => eq(row.thing, thing)),
+					ofSessionDefaults: ({ sessionDefaults }: { sessionDefaults: SessionDefaultsId }) =>
+						query(Rows).where((row) => eq(row.sessionDefaults, sessionDefaults)),
 				},
 			),
-			set: ({ thing, defaults }, ctx) =>
+			set: ({ sessionDefaults, defaults }, ctx) =>
 				self.tx(async (tx) => {
 					const machine = machineOf(defaults.location);
-					tx.put(rows, { thing, defaults, machine, provider: providerOf(defaults.model) });
+					tx.put(rows, { sessionDefaults, defaults, machine, provider: providerOf(defaults.model) });
 					return null;
 				}, ctx),
-			remove: ({ thing }, ctx) =>
+			remove: ({ sessionDefaults }, ctx) =>
 				self.tx(async (tx) => {
-					tx.delete(rows, { thing });
+					tx.delete(rows, { sessionDefaults });
 					return null;
 				}, ctx),
 			names: self.queries(
 				rows,
-				{ map: ({ thing, machine, provider }) => ({ thing, machine, provider }) },
+				{ map: ({ sessionDefaults, machine, provider }) => ({ sessionDefaults, machine, provider }) },
 				{
-					// Index `by_machine`, in its order (the key appended: `thing`).
-					byMachine: ({ things }: { things: string[] }) =>
+					// Index `by_machine`, in its order (the key appended: `sessionDefaults`).
+					byMachine: ({ things }: { things: ThingId[] }) =>
 						query(Rows)
 							.where((row) => inArray(row.machine, things))
 							.orderBy((row) => row.machine),
 					// Index `by_provider`, in its order.
-					byProvider: ({ things }: { things: string[] }) =>
+					byProvider: ({ things }: { things: ThingId[] }) =>
 						query(Rows)
 							.where((row) => inArray(row.provider, things))
 							.orderBy((row) => row.provider),
 					// The key.
-					ofThings: ({ defaults }: { defaults: string[] }) =>
-						query(Rows).where((row) => inArray(row.thing, defaults)),
+					ofSessionDefaults: ({ sessionDefaults }: { sessionDefaults: SessionDefaultsId[] }) =>
+						query(Rows).where((row) => inArray(row.sessionDefaults, sessionDefaults)),
 				},
 			),
 		};
 	});
 	thingServer(host, SessionDefaultsKind, {
-		implement: ({ thing, self }) => {
+		implement: ({ thing: sessionDefaults, self }) => {
 			const store = self.get(DefaultsStore, {});
 			return {
 				defaults: () => {
-					const row = self.liveQuery(store.defaults.of, { thing }, { first: 1 });
+					const row = self.liveQuery(store.defaults.ofSessionDefaults, { sessionDefaults }, { first: 1 });
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE);
 				},
-				set: ({ defaults }, ctx) => store.set({ thing, defaults }, ctx),
+				set: ({ defaults }, ctx) => store.set({ sessionDefaults, defaults }, ctx),
 			};
 		},
-		making: async ({ thing, input }, ctx) => {
-			await (await ctx.get(DefaultsStore, {})).set({ thing, defaults: input.defaults }, ctx);
+		making: async ({ thing: sessionDefaults, input }, ctx) => {
+			await (await ctx.get(DefaultsStore, {})).set({ sessionDefaults, defaults: input.defaults }, ctx);
 		},
-		deleted: async (thing, ctx) => {
-			await (await ctx.get(DefaultsStore, {})).remove({ thing }, ctx);
+		deleted: async (sessionDefaults, ctx) => {
+			await (await ctx.get(DefaultsStore, {})).remove({ sessionDefaults }, ctx);
 		},
 	});
 }
@@ -143,13 +163,16 @@ const NONE: SessionDefaults = { model: null, location: null, shared: true, opens
  * row of the server's `ThingsList` of the kind (nearest last, the World's order) that isn't hidden there, its values
  * from its store.
  */
-export async function nearestDefaults(workspace: string, ctx: Ctx<P4Principal>): Promise<SessionDefaults> {
-	const things = await ctx.get(ThingsList, { workspace, of: SessionDefaultsKind.name, from: "" });
+export async function nearestDefaults(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<SessionDefaults> {
+	const things = await ctx.get(ThingsList, { workspace, kind: SessionDefaultsKind.name, from: "" });
 	// The list is sent only while followed: one look, then let go.
 	const listed = await things.list.watch(ctx);
 	const nearest = listed.value.rows.findLast((row) => !row.hidden);
 	await listed.stop();
 	if (nearest === undefined) return NONE;
 	const store = await ctx.get(DefaultsStore, {});
-	return (await store.defaults.of.page({ thing: nearest.thing }, 1, ctx)).items[0] ?? NONE;
+	// The rows are of the kind asked for: each one's thing is a defaults thing.
+	const sessionDefaults = idOf(SessionDefaultsKind, nearest);
+	if (sessionDefaults === undefined) return NONE;
+	return (await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, ctx)).items[0] ?? NONE;
 }

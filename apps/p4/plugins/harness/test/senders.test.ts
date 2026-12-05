@@ -92,7 +92,7 @@ const placed = (text: string) => ({
 	kind: INPUT_ENTRY,
 	data: { author: SENDER },
 	content: [
-		{ type: "text", text: '<sender kind="person" id="p1" name="Ann"/>' },
+		{ type: "text", text: '<sender kind="person" person="p1" name="Ann"/>' },
 		{ type: "text", text },
 	],
 });
@@ -193,7 +193,7 @@ describe("the senders section", () => {
 			);
 		assert.deepEqual(
 			users,
-			["Carry over the chosen color: blue.", '<sender kind="person" id="p1" name="Ann"/> Continue.'],
+			["Carry over the chosen color: blue.", '<sender kind="person" person="p1" name="Ann"/> Continue.'],
 			"the handoff has no block, the input has",
 		);
 		assert.doesNotMatch(SENDERS_TEXT, /Every user message/, "the section claims no block for Durable's own context");

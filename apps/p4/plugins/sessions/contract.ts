@@ -15,11 +15,15 @@ import {
 	defineSummary,
 	defineThing,
 	defineWorkspace,
+	type EpochMs,
+	type IdOf,
 	int,
+	KindName,
 	Location,
 	listOf,
 	lit,
 	MAKE_ANY,
+	type MachineId,
 	ModelChoice,
 	map,
 	method,
@@ -30,11 +34,13 @@ import {
 	remote,
 	Server,
 	Session,
+	SessionId,
 	type Static,
 	str,
+	ThingId,
 	union,
 	unknown,
-	VIEW_ID_PATTERN,
+	ViewId,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
@@ -81,8 +87,8 @@ export const Step = union([
 	obj({ kind: lit("working") }),
 ]);
 
-/** A busy conversation's work: since when its run runs, its tool rounds so far (`pi.live.run.turns`), its step. */
-export const Work = obj({ since: int({ min: 0 }), rounds: int({ min: 0 }), step: Step });
+/** A busy conversation's work: when its run started, its tool rounds so far (`pi.live.run.turns`), its step. */
+export const Work = obj({ startedAt: int<EpochMs>({ min: 0 }), rounds: int({ min: 0 }), step: Step });
 
 /**
  * A conversation's run, from Durable's committed `pi.live` (spec §8.2), as the worker's reporter maps it: busy while a
@@ -109,7 +115,7 @@ export const ConversationInfo = obj({
 	model: ModelChoiceOrNull,
 	location: LocationOrNull,
 	run: RunState,
-	lastActivity: int({ min: 0 }),
+	lastActivityAt: int<EpochMs>({ min: 0 }),
 });
 
 /** One of the session's conversations (see `ConversationInfo`). */
@@ -133,7 +139,7 @@ export type ConversationSetting = Static<typeof ConversationSetting>;
 export const StartLocation = union([
 	obj({ kind: lit("at"), location: Location }),
 	// The machine resolved at the make, never looked up again.
-	obj({ kind: lit("ownFolder"), machine: str({ max: 200 }) }),
+	obj({ kind: lit("ownFolder"), machine: str<MachineId>({ max: 200 }) }),
 	obj({ kind: lit("nowhere") }),
 ]);
 
@@ -186,6 +192,12 @@ export const AgentKind = defineThing("sessions.agent", {
 	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
 });
 
+/** A session's agent thing's id (see `AgentKind`). */
+export type AgentThingId = IdOf<typeof AgentKind>;
+
+/** A session's agent thing's id as a schema (see `AgentKind`). */
+export const AgentThingId = str<AgentThingId>();
+
 /**
  * What every list shows of a session (target §9, "The session's row facts"), to anyone who sees its row: nothing a tick
  * guards. `run`: the main conversation's run kind; `reason`: a failure's or a stop's reason (never its detail, which
@@ -200,7 +212,7 @@ export const SessionSummary = defineSummary({
 		run: oneOf("idle", "busy", "failed", "stopped"),
 		reason: opt(str({ max: 200 })),
 		busy: int({ min: 0 }),
-		answeredAt: int({ min: 0 }),
+		answeredAt: int<EpochMs>({ min: 0 }),
 	}),
 	fields: ["run", "busy", "answeredAt"],
 });
@@ -209,16 +221,22 @@ export const SessionSummary = defineSummary({
 export type SessionSummary = Static<typeof SessionSummary.schema>;
 
 /**
+ * No time (0): an agent row's newest message and answer before the first, no wake set, and the read mark's fallback.
+ * The one `EpochMs` not made from a clock.
+ */
+export const NO_TIME = 0 as EpochMs;
+
+/**
  * A person's read mark on a session (target §20, "Sessions in lists"): the time of the newest answer they have seen
  * there (the summary's `answeredAt` as the worker's clock wrote it, never the page's). Below the summary's
  * `answeredAt` the session is unread for them (`unread(ReadAt, SessionSummary.field("answeredAt"))` in a Selection,
  * `markOf` on the page); none stored (its fallback) is never unread. It only rises, so a stale device can't make an
  * answer unread again. Set only by what shows the session, as it shows it.
  */
-export const ReadAt = defineMark("sessions.read-at", int({ min: 0 }), 0, { rises: true });
+export const ReadAt = defineMark("sessions.read-at", int<EpochMs>({ min: 0 }), NO_TIME, { rises: true });
 
 /** A view's id, or none (`null`: the workspace kind's first). */
-export const ViewOrNull = union([str({ pattern: VIEW_ID_PATTERN }), nul()]);
+export const ViewOrNull = union([ViewId, nul()]);
 
 /**
  * A session (target §9): a leaf workspace with its own agents, made by people and by agents with Make; its make input
@@ -279,6 +297,12 @@ export const SessionDefaultsKind = defineThing("sessions.defaults", {
 	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
 });
 
+/** A session defaults thing's id (see `SessionDefaultsKind`). */
+export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;
+
+/** A session defaults thing's id as a schema (see `SessionDefaultsKind`). */
+export const SessionDefaultsId = str<SessionDefaultsId>();
+
 /**
  * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
  * every reported conversation, the newest message's and the newest answer's times over the top-level conversations,
@@ -290,9 +314,9 @@ const WholeReport = obj({
 	run: RunState,
 	busy: int({ min: 0 }),
 	conversations: arr(ConversationInfo),
-	lastMessage: int({ min: 0 }),
-	answeredAt: int({ min: 0 }),
-	wakeAt: union([int({ min: 0 }), nul()]),
+	lastMessageAt: int<EpochMs>({ min: 0 }),
+	answeredAt: int<EpochMs>({ min: 0 }),
+	wakeAt: union([int<EpochMs>({ min: 0 }), nul()]),
 });
 
 /** What changed since the report before: each field only when it changed; `ended` the conversations that ended. */
@@ -303,9 +327,9 @@ const ChangesReport = obj({
 	busy: opt(int({ min: 0 })),
 	conversations: opt(arr(ConversationInfo)),
 	ended: opt(arr(ConversationKey)),
-	lastMessage: opt(int({ min: 0 })),
-	answeredAt: opt(int({ min: 0 })),
-	wakeAt: opt(union([int({ min: 0 }), nul()])),
+	lastMessageAt: opt(int<EpochMs>({ min: 0 })),
+	answeredAt: opt(int<EpochMs>({ min: 0 })),
+	wakeAt: opt(union([int<EpochMs>({ min: 0 }), nul()])),
 });
 
 /** A report of the session's worker: whole (the first of a worker, and after `sendWhole`), or the changes. */
@@ -346,7 +370,7 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  */
 export const OwnAgent = remote("sessions.own-agent", {
 	version: 1,
-	params: { session: str() },
+	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { settings: union([FollowedSettings, nul()]), choices: listOf(ConversationSetting) },
@@ -354,7 +378,7 @@ export const OwnAgent = remote("sessions.own-agent", {
 });
 
 /** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */
-export const GivenThing = obj({ thing: str(), kind: str(), implements: str(), depth: int({ min: 0 }) });
+export const GivenThing = obj({ thing: ThingId, kind: KindName, implements: KindName, depth: int({ min: 0 }) });
 
 /** One thing the session's agent party is given (see `GivenThing`). */
 export type GivenThing = Static<typeof GivenThing>;
@@ -365,7 +389,7 @@ export type GivenThing = Static<typeof GivenThing>;
  */
 export const AgentThings = remote("sessions.agent-things", {
 	version: 1,
-	params: { session: str() },
+	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { things: arr(GivenThing) },
@@ -377,8 +401,8 @@ export const AgentThings = remote("sessions.agent-things", {
  */
 export const SessionStart = remote("sessions.start", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ session: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: {},
 });
@@ -438,8 +462,8 @@ export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str(
  */
 export const AgentConversation = remote("sessions.agent-conversation", {
 	version: 1,
-	params: { session: str(), conversation: ConversationKey },
-	hostAddress: ({ session }) => Session({ session: session }),
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: { view: unknown() },
 	methods: {

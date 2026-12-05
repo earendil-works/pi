@@ -335,6 +335,7 @@ export {
 	ServerBase,
 } from "../../../plugins/control/contract.ts";
 export {
+	type MachineId,
 	MachineRow,
 	MachineStatus,
 	Machines,
@@ -347,11 +348,13 @@ export { NotesKind } from "../../../plugins/notes/contract.ts";
 export {
 	BUILT_IN_MODEL_PROVIDERS,
 	type BuiltInModelProvider,
+	ModelId,
 	ModelInfo,
 	ModelProviderInfo,
 	ModelProviderModels,
 	ModelProviderV1,
 	NewSessionModels,
+	type ProviderId,
 	ProviderRows,
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
@@ -363,6 +366,7 @@ export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 export {
 	AgentConversation,
 	AgentKind,
+	AgentThingId,
 	EntriesPage,
 	EntriesQuery,
 	ImageRef,

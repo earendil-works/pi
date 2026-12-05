@@ -26,12 +26,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock } from "node:test";
 import {
+	AgentKind,
 	type CommitChanges,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineSelection,
 	epochNow,
 	Locate,
+	MachineV1,
+	ModelProviderV1,
 	type P4Principal,
 	type PersonId,
 	type PluginFacet,
@@ -220,20 +223,25 @@ const reporter = await tree.session(elsewhere, "reporter");
 // The stored choices: each live session's agent thing names Coding A's first two boards (location, model); more name
 // them from sessions this World doesn't hold, more name other things.
 const agents = await w.host.get(AgentStore, {}, context);
-/** An agent thing's row for session `session`, its location on `machine`, its model of `provider`. */
-const choice = (agent: string, session: string, machine: string, provider: string) =>
+/**
+ * An agent thing's row for session `session`, its location on thing `machine`, its model of thing `provider` (boards
+ * here, named as a machine and a provider: what a move's report counts is the column naming them).
+ */
+const choice = (agentThing: string, session: SessionId, machine: ThingId, provider: ThingId) =>
 	agents.insert(
 		{
-			agent,
+			agentThing: ids.thing(agentThing, AgentKind),
 			session,
-			model: { provider, model: "m", thinking: "off" },
-			location: { kind: "at", location: { machine, folder: ids.folder("/work") } },
+			model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m"), thinking: "off" },
+			location: { kind: "at", location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") } },
 		},
 		context,
 	);
 for (const { id } of sessions) await choice(`agent-${id}`, id, lostThings[0]!, lostThings[1]!);
-for (let i = 0; i < ELSEWHERE_CHOICES; i++) await choice(`other-${i}`, `other-session-${i}`, lostThings[0]!, "p");
-for (let i = 0; i < NOISE_CHOICES; i++) await choice(`noise-${i}`, `noise-session-${i}`, `thing-${i % 500}`, "p");
+for (let i = 0; i < ELSEWHERE_CHOICES; i++)
+	await choice(`other-${i}`, ids.session(`other-session-${i}`), lostThings[0]!, ids.thing("p"));
+for (let i = 0; i < NOISE_CHOICES; i++)
+	await choice(`noise-${i}`, ids.session(`noise-session-${i}`), ids.thing(`thing-${i % 500}`), ids.thing("p"));
 const tables = ["workspaces", "things", "links", "workspace-members", "switches", "ticks", "marks"];
 const rows = tables.map((table) => `${table} ${w.rows(table).length}`).join(", ");
 console.log(`move: seeded ${sessions.length} live and ${ARCHIVED} archived sessions: ${rows}`);

@@ -5,24 +5,35 @@
 // ticks give (the things layer's answers carry their closure). It reads only the World and the stores: it never wakes
 // a worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
 
-import { type FacetHost, forbidden, local, type P4Principal, str } from "@earendil-works/p4/v1";
+import {
+	type CallerKey,
+	type FacetHost,
+	forbidden,
+	local,
+	type P4Principal,
+	SessionId,
+} from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { Gives, ThingsStore } from "../things/contract.server.ts";
-import { AgentKind, SessionWorkspace } from "./contract.ts";
+import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
 import { AgentStore } from "./store.ts";
 
 /**
- * Session `session`'s agent thing for the server's own code: its id while `session` is a session with one (`""`:
- * none: no workspace of the session kind, or no agent thing yet). One per session, shared by its callers' answers.
+ * Session `session`'s agent thing for the server's own code: its id while `session` is a session with one
+ * (`NO_AGENT_THING`: none: no workspace of the session kind, or no agent thing yet). One per session, shared by its
+ * callers' answers.
  */
 export const SessionOf = local("sessions.session-of", {
 	version: 1,
-	params: { session: str() },
-	members: { agent: str() },
+	params: { session: SessionId },
+	members: { agentThing: AgentThingId },
 });
 
+/** No agent thing (`SessionOf`'s none): no thing has the empty id. */
+const NO_AGENT_THING = "" as AgentThingId;
+
 /** A caller's answer on a session's agent thing (`SessionAccess`'s). */
-type SessionAccessAnswer = { agent: string; ticks: string[] } | null;
+type SessionAccessAnswer = { agentThing: AgentThingId; ticks: string[] } | null;
 
 /** Serves `SessionOf` and `SessionAccess` on `host`. */
 export function serveSessionAccess(host: FacetHost<P4Principal>): void {
@@ -33,24 +44,26 @@ export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 		const line = self.liveQuery(things.workspaces.one, { workspace: session }, { first: 1 });
 		const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
 		return {
-			agent: self.derive([line, row], ([lines, rows]) =>
-				lines.rows[0]?.kind === SessionWorkspace.name ? (rows.rows[0]?.agent ?? "") : "",
+			agentThing: self.derive([line, row], ([lines, rows]) =>
+				lines.rows[0]?.kind === SessionWorkspace.name
+					? (rows.rows[0]?.agentThing ?? NO_AGENT_THING)
+					: NO_AGENT_THING,
 			),
 		};
 	});
-	host.serve(SessionAccess, ({ session, caller }, principal, self) => {
+	host.serve(SessionAccess, ({ session, callerKey: caller }, principal, self) => {
 		mayAsk(principal, session, caller);
-		const agent = self.get(SessionOf, { session }).agent;
+		const agentThing = self.get(SessionOf, { session }).agentThing;
 		const answers = self.get(Gives, { workspace: session, callerKey: caller }).answers;
 		// The index keeps an answer's object while it is unchanged: so is this one, and no holder is told anew.
 		let last: { readonly from: unknown; readonly answer: SessionAccessAnswer } = { from: undefined, answer: null };
 		return {
-			answer: self.derive([agent, answers], ([id, given]) => {
-				const found = id === "" ? undefined : given[id];
+			answer: self.derive([agentThing, answers], ([id, given]) => {
+				const found = id === NO_AGENT_THING ? undefined : given[id];
 				// Linked in the session itself, of the agent kind: the session's own agent thing, not one from above.
 				const answer = found?.kind === AgentKind.name && found.depth === 0 ? found : undefined;
 				if (answer !== last.from) {
-					last = { from: answer, answer: answer === undefined ? null : { agent: id, ticks: answer.ticks } };
+					last = { from: answer, answer: answer === undefined ? null : { agentThing: id, ticks: answer.ticks } };
 				}
 				return last.answer;
 			}),
@@ -60,10 +73,10 @@ export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 
 /**
  * The asking rule (target §9): a person asks only about themselves, worker S only about callers in S, the server
- * about anyone. `caller` is trusted admission code's (the route's, a worker object's admission), never input; this is
+ * about anyone. `caller` (the params' `callerKey`) is trusted admission code's (the route's, a worker object's admission), never input; this is
  * the trust boundary for a principal asking about someone else.
  */
-function mayAsk(principal: P4Principal, session: string, caller: string): void {
+function mayAsk(principal: P4Principal, session: SessionId, caller: CallerKey): void {
 	switch (principal.kind) {
 		case "server":
 			return;

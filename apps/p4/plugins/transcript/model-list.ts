@@ -4,12 +4,14 @@
 // list, by how well each model matches, and among equal matches in the groups' order. Plain TypeScript, so tests
 // import it.
 
-/** A model in the picker: `id` is its picker value, `model` its model ID. */
+import type { ModelId } from "@earendil-works/p4/v1";
+
+/** A model in the picker: `value` is its picker value, `model` its model ID. */
 export type ListedModel = {
-	readonly id: string;
+	readonly value: string;
 	readonly provider: string;
 	readonly name: string;
-	readonly model: string;
+	readonly model: ModelId;
 };
 
 /** Where the device keeps when each provider's model was last chosen: provider → time (ms). */
@@ -64,7 +66,8 @@ export function providerOrder(
 	return [...new Set(providers)].sort((a, b) => used(b) - used(a) || a.localeCompare(b));
 }
 
-const byName = (a: ListedModel, b: ListedModel): number => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+const byName = (a: ListedModel, b: ListedModel): number =>
+	a.name.localeCompare(b.name) || a.value.localeCompare(b.value);
 
 /**
  * The groups before anything is typed: each provider's models by name, the providers in `order`. The models are

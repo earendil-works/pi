@@ -18,7 +18,7 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type ModelChoice, withTicks } from "@earendil-works/p4/v1";
+import { type FolderPath, type MachineId, type ModelChoice, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	ModelPicker,
@@ -88,7 +88,7 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 }
 
 /** The location choice's value for a folder of its own (no machine has this id). */
-const OWN = "";
+const OWN = "" as MachineId;
 
 /** One edit of a field: its value, and its number (each edit of the form gets the next one). */
 type Edit<T> = { readonly value: T; readonly n: number };
@@ -96,7 +96,7 @@ type Edit<T> = { readonly value: T; readonly n: number };
 /** What the person changed: each field absent while untouched (the live value shows); a model `null` is chosen. */
 type Edits = {
 	readonly model?: Edit<ModelChoice | null>;
-	readonly machine?: Edit<string>;
+	readonly machine?: Edit<MachineId>;
 	readonly folder?: Edit<string>;
 	readonly shared?: Edit<boolean>;
 };
@@ -125,7 +125,7 @@ function DefaultsForm({
 	done,
 	onDone,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly value: SessionDefaults;
 	readonly done: string | undefined;
 	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
@@ -155,7 +155,12 @@ function DefaultsForm({
 				if (readOnly || !complete) return;
 				// The location as the value has it unless the person changed its machine or folder.
 				const moved = edits.machine !== undefined || edits.folder !== undefined;
-				const location = !moved ? value.location : machine === OWN ? null : { machine, folder };
+				// The folder as typed: a full path (`complete`), checked again by `Location`'s schema at the wire.
+				const location = !moved
+					? value.location
+					: machine === OWN
+						? null
+						: { machine, folder: folder as FolderPath };
 				onDone({ model, location, shared, opensWith: value.opensWith }, () =>
 					setEdits((now) => unsent(now, edits)),
 				);
@@ -185,7 +190,8 @@ function DefaultsForm({
 				<Dropdown.Root
 					disabled={readOnly}
 					items={items}
-					onValueChange={(next: string | null) => edit("machine", next ?? OWN)}
+					// An item's value: a listed machine's id, or `OWN`.
+					onValueChange={(next: string | null) => edit("machine", (next ?? OWN) as MachineId)}
 					value={machine}
 				>
 					<Dropdown.Label>{t("location")}</Dropdown.Label>

@@ -10,13 +10,13 @@ import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
 
 /**
- * A tool call as rows carry it: its id, name and arguments, the answer that made it, and its result once there. `kind`
+ * A tool call as rows carry it: its tool call id (pi-ai's), name and arguments, the answer that made it, and its result once there. `kind`
  * says where it came from: the answer that made it (`call`), or only its result, the call lying outside the loaded
  * entries (`result`: no arguments known, so it gets the generic card, never its tool's card).
  */
 export type CallRef = {
 	readonly kind: "call" | "result";
-	readonly id: string;
+	readonly toolCall: string;
 	readonly name: string;
 	readonly args: JsonObject;
 	readonly entry: EntryRecord;
@@ -50,7 +50,7 @@ export type Row =
 /** One row of the live tail. */
 export type TailRow =
 	| { readonly kind: "streaming"; readonly key: string }
-	| { readonly kind: "queued"; readonly key: string; readonly id: number }
+	| { readonly kind: "queued"; readonly key: string; readonly item: number }
 	| { readonly kind: "compacting"; readonly key: string }
 	| { readonly kind: "run-failed"; readonly key: string };
 
@@ -228,7 +228,7 @@ class Activity {
 		this.#calls = [];
 		this.#steps = [];
 		if (calls.length === 0) return;
-		const key = `act:${calls[0]!.id}`;
+		const key = `act:${calls[0]!.toolCall}`;
 		const open = this.#open.has(key);
 		this.#rows.push(this.#cache.row(key, [open, ...calls], () => ({ kind: "activity", key, calls, open })));
 		if (!open) return;
@@ -236,7 +236,7 @@ class Activity {
 			switch (step.kind) {
 				case "call": {
 					const { call } = step;
-					const callKey = `c:${call.id}`;
+					const callKey = `c:${call.toolCall}`;
 					this.#rows.push(this.#cache.row(callKey, [call], () => ({ kind: "call", key: callKey, call })));
 					break;
 				}
@@ -266,7 +266,7 @@ export class CallCache {
 		if (kept !== undefined && kept.result === result) return kept;
 		const ref: CallRef = {
 			kind: "call",
-			id: part.id,
+			toolCall: part.id,
 			name: part.name,
 			args: part.arguments as JsonObject,
 			entry,
@@ -277,11 +277,11 @@ export class CallCache {
 	}
 
 	/** The call of result `result` (call `id`) whose call isn't loaded: its tool's name, no arguments, the result. */
-	ofResult(result: EntryRecord, id: string): CallRef {
+	ofResult(result: EntryRecord, toolCall: string): CallRef {
 		const kept = this.#refs.get(result);
 		if (kept !== undefined) return kept;
 		const name = (result.model?.[0] as { toolName?: string } | undefined)?.toolName ?? "";
-		const ref: CallRef = { kind: "result", id, name, args: {}, entry: result, result };
+		const ref: CallRef = { kind: "result", toolCall, name, args: {}, entry: result, result };
 		this.#refs.set(result, ref);
 		return ref;
 	}
@@ -304,7 +304,7 @@ export function tailRows(
 		rows.push({ kind: "compacting", key: `cmp:${compaction.taskId}` });
 	// Queued inputs show; a queued write is an entry waiting for a boundary, drawn once it is committed.
 	for (const input of slices.queued) {
-		if (input.mode !== "write") rows.push({ kind: "queued", key: `q:${input.id}`, id: input.id });
+		if (input.mode !== "write") rows.push({ kind: "queued", key: `q:${input.id}`, item: input.id });
 	}
 	// A stopped run shows as the "Stopped" marker of its committed answer; any other failure as a notice here.
 	if (slices.failure !== undefined && slices.failure.reason !== "aborted" && !slices.busy)
