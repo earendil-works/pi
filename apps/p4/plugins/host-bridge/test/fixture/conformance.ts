@@ -40,11 +40,12 @@ export type WindowTraceStep = {
 
 /**
  * A trace of an app's window (`reference-window.ts`) from its opening: `connecting`, its `ask` under way, `route` a
- * restored window's. `apps`: both, or the Windows app only (WebView2's browser process).
+ * restored window's. `apps`: both, the Windows app only (WebView2's browser process), or the macOS app only (its
+ * window task started again, `runStarted`).
  */
 export type WindowTrace = {
 	readonly name: string;
-	readonly apps: "both" | "windows";
+	readonly apps: "both" | "windows" | "mac";
 	readonly route?: string;
 	readonly steps: readonly WindowTraceStep[];
 };
@@ -1106,6 +1107,81 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 			at({ kind: "browserGone" }, { state: "fallback", recovered: true, reason: "crashed" }, giveAgain),
 			at({ kind: "signInStarted", route: "/w/pi" }, state("connecting"), giveAgain, { kind: "recreate" }, ask),
 			...signIn("/w/pi"),
+		],
+	},
+	{
+		name: "a run started again during a sign-in starts it over, the restored route kept",
+		apps: "mac",
+		route: "/w/pi",
+		steps: [
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			at({ kind: "noPi" }, state("waitingForPi"), wait),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			...signIn("/w/pi").slice(0, 3),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			...signIn("/w/pi"),
+			...show(),
+		],
+	},
+	{
+		name: "a run started again during a sign-in keeps the recovery: the next failure is the fallback",
+		apps: "mac",
+		steps: [
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "failed", measured: true }, state("waitingForPi", true), wait),
+			at({ kind: "runStarted" }, state("connecting", true), giveAgain, ask),
+			...signIn("/", true).slice(0, 3),
+			at(
+				{ kind: "checked", result: "failed", measured: true },
+				{ state: "fallback", recovered: true, reason: "unreachable" },
+			),
+			at({ kind: "runStarted" }, { state: "fallback", recovered: true, reason: "unreachable" }),
+		],
+	},
+	{
+		name: "a run started again in opening keeps no document of the sign-in before",
+		apps: "mac",
+		steps: [
+			at({ kind: "connected" }, state("opening"), { kind: "open" }),
+			at(COMMITTED, state("opening")),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			at({ kind: "connected" }, state("opening"), { kind: "open" }),
+			at({ kind: "navigationEnded", settled: true }, state("waitingForPi", true), wait),
+		],
+	},
+	{
+		name: "a run started again while redeeming starts over: a refused link is redeemed once more before the fallback",
+		apps: "mac",
+		steps: [
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at({ kind: "redeemed", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at({ kind: "redeemed", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at(
+				{ kind: "redeemed", result: "refused", measured: true },
+				{ state: "fallback", recovered: false, reason: "signInRefused" },
+			),
+		],
+	},
+	{
+		name: "a run started again outside a sign-in leaves the window as it is, a hello owed included",
+		apps: "mac",
+		route: "/w/pi",
+		steps: [
+			...signIn("/w/pi").slice(0, 3),
+			at({ kind: "checked", result: "valid", measured: false }, state("measuring")),
+			at(COMMITTED, state("measuring")),
+			at({ kind: "runStarted" }, state("measuring")),
+			at({ kind: "measured" }, state("loading"), load("/w/pi"), sayHello),
+			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
+			at({ kind: "runStarted" }, state("loading")),
+			at({ kind: "ready" }, state("shown")),
+			at({ kind: "runStarted" }, state("shown")),
+			at({ kind: "signedOut" }, state("signedOut")),
+			at({ kind: "runStarted" }, state("signedOut")),
 		],
 	},
 ];

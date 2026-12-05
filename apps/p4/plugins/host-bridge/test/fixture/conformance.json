@@ -3366,6 +3366,275 @@
 					"effects": [{ "kind": "load", "route": "/w/pi" }]
 				}
 			]
+		},
+		{
+			"name": "a run started again during a sign-in starts it over, the restored route kept",
+			"apps": "mac",
+			"route": "/w/pi",
+			"steps": [
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "noPi" },
+					"view": { "state": "waitingForPi", "recovered": false },
+					"effects": [{ "kind": "wait" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/w/pi" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
+			]
+		},
+		{
+			"name": "a run started again during a sign-in keeps the recovery: the next failure is the fallback",
+			"apps": "mac",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "failed", "measured": true },
+					"view": { "state": "waitingForPi", "recovered": true },
+					"effects": [{ "kind": "wait" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": true },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": true },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": true },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "failed", "measured": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a run started again in opening keeps no document of the sign-in before",
+			"apps": "mac",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "waitingForPi", "recovered": true },
+					"effects": [{ "kind": "wait" }]
+				}
+			]
+		},
+		{
+			"name": "a run started again while redeeming starts over: a refused link is redeemed once more before the fallback",
+			"apps": "mac",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "redeemed", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "redeemed", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "redeemed", "result": "refused", "measured": true },
+					"view": { "state": "fallback", "recovered": false, "reason": "signInRefused" },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a run started again outside a sign-in leaves the window as it is, a hello owed included",
+			"apps": "mac",
+			"route": "/w/pi",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": false },
+					"view": { "state": "measuring", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "measuring", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "runStarted" }, "view": { "state": "measuring", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "measured" },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/w/pi" }, { "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "runStarted" }, "view": { "state": "loading", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "runStarted" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "signedOut" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "runStarted" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] }
+			]
 		}
 	]
 }
