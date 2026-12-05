@@ -109,6 +109,6 @@ describe("deleting", () => {
 		const store = await k.host.get(TallyStore, {}, context);
 		await store.clear({ tally }, context);
 		await store.clear({ tally }, context);
-		assert.deepEqual((await store.rows.of.page({ tally }, 1, context)).items, []);
+		assert.deepEqual((await store.rows.one.page({ tally }, 1, context)).items, []);
 	});
 });

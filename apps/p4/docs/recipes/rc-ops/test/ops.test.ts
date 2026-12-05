@@ -11,16 +11,21 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	AgentConversation,
 	BackupKind,
+	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	FileVaultKind,
 	MAIN_CONVERSATION,
+	type NotebookId,
 	NotesKind,
 	type P4Principal,
 	Plain,
+	type SessionId,
+	type ThingOrWorkspaceId,
 	ThisDevice,
 	until,
 	Workspace,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { callerKey, makeWorkspace, OneThing, Secrets, Things, withSecret } from "@earendil-works/p4/v1/server";
@@ -40,11 +45,11 @@ import { setUpHome, startSession } from "../setup.ts";
 let t: TestServer;
 let owner: PagePerson;
 let ann: PagePerson;
-let home: string;
-let notebook: string;
-let session: string;
+let home: WorkspaceId;
+let notebook: NotebookId;
+let session: SessionId;
 /** The caller key of `session`'s agents (their worker's principal). */
-let agents: string;
+let agents: CallerKey;
 
 // Every case gets its own server, and its own place on it.
 beforeEach(async () => {
@@ -73,10 +78,14 @@ async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>)
 	return (await t.client(who, context)).root(fn, context);
 }
 
-/** The ticks `caller` (a principal's `callerKey`) has on `thing` in `workspace` now; none: not let in. */
-function ticksOf(workspace: string, thing: string, caller: string): Promise<readonly string[] | undefined> {
+/** The ticks a principal (its `callerKey`) has on `thing` in `workspace` now; none: not let in. */
+function ticksOf(
+	workspace: WorkspaceId,
+	thing: ThingOrWorkspaceId,
+	callerKey: CallerKey,
+): Promise<readonly string[] | undefined> {
 	return asServer(
-		async (ctx) => (await (await ctx.get(Things, {})).answerOf({ workspace, thing, caller }, ctx))?.ticks,
+		async (ctx) => (await (await ctx.get(Things, {})).answerOf({ workspace, thing, callerKey }, ctx))?.ticks,
 	);
 }
 
@@ -126,7 +135,7 @@ describe("ticks", () => {
 });
 
 describe("link, unlink and move", () => {
-	let work: string;
+	let work: WorkspaceId;
 	beforeEach(async () => {
 		work = await asServer(async (ctx) => {
 			const by = { kind: "person", person: owner.person } as const;

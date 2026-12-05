@@ -10,21 +10,21 @@ import {
 	type P4Principal,
 	queries,
 	query,
-	str,
 } from "@earendil-works/p4/v1";
+import { MeterId } from "./contract.ts";
 
 /** Every manual meter's level, its named query and its writes. */
 export const GaugeStore = local("gauge.store", {
 	version: 1,
 	params: {},
 	members: {
-		levels: queries(obj({ level: int() }), { of: obj({ meter: str() }) }),
-		setLevel: method(obj({ meter: str(), level: int() })),
-		clear: method(obj({ meter: str() })),
+		levels: queries(obj({ level: int() }), { one: obj({ meter: MeterId }) }),
+		setLevel: method(obj({ meter: MeterId, level: int() })),
+		clear: method(obj({ meter: MeterId })),
 	},
 });
 
-const Levels = defineTable("gauge.levels", { version: 1, columns: { meter: str(), level: int() }, key: ["meter"] });
+const Levels = defineTable("gauge.levels", { version: 1, columns: { meter: MeterId, level: int() }, key: ["meter"] });
 
 /** Serves `GaugeStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -36,7 +36,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				levels,
 				{ map: ({ level }) => ({ level }), reads: ["level"] },
 				{
-					of: ({ meter }: { meter: string }) => query(Levels).where((row) => eq(row.meter, meter)),
+					one: ({ meter }: { meter: MeterId }) => query(Levels).where((row) => eq(row.meter, meter)),
 				},
 			),
 			setLevel: ({ meter, level }, ctx) =>

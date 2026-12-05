@@ -1,7 +1,7 @@
 // The sessions view on plain workspaces: the sessions right in one, newest first, a page at a time, each with its
 // status mark, bold while unread for the reader.
 import { Button, Stack } from "@earendil-works/elanor-react";
-import type { SelectionRow } from "@earendil-works/p4/v1";
+import type { SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	markOf,
 	SessionMark,
@@ -25,12 +25,15 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 	const host = useViewHost();
 	const action = useAction();
 	const { t } = useMessages(messages);
-	const open = useMemo(() => (session: string) => host.openTarget({ kind: "workspace", workspace: session }), [host]);
+	const open = useMemo(
+		() => (session: WorkspaceId) => host.openTarget({ kind: "workspace", workspace: session }),
+		[host],
+	);
 	if (rows.kind !== "ready") return null;
 	return (
 		<Stack gap="xSmall">
 			{rows.rows.map((row) => (
-				<SessionRow key={row.id} row={row} Mark={Mark} open={open} />
+				<SessionRow key={row.row} row={row} Mark={Mark} open={open} />
 			))}
 			{rows.moreAfter && (
 				<Button hierarchy="tertiary" pending={action.pending} onClick={() => action.run((ctx) => rows.more(ctx))}>
@@ -49,13 +52,14 @@ const SessionRow = memo(function SessionRow({
 }: {
 	readonly row: SelectionRow;
 	readonly Mark: ComponentType<SessionMarkProps> | undefined;
-	readonly open: (session: string) => void;
+	readonly open: (session: WorkspaceId) => void;
 }) {
 	return (
 		<Button
 			hierarchy="tertiary"
 			className={markOf(row) === "unread" ? styles.unread : undefined}
-			onClick={() => open(row.id)}
+			// The Selection's one kind is the session workspace kind: every row is keyed by a workspace's id.
+			onClick={() => open(row.row as WorkspaceId)}
 		>
 			{Mark && <Mark row={row} />} {row.name}
 		</Button>

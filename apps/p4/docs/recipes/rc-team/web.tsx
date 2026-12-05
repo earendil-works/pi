@@ -44,7 +44,7 @@ export default defineFacet((_host, self) => {
 	workspaceView(self, { view: "team.overview", title: messages.message("overview"), View: Overview });
 	workspaceView(self, { view: "team.sessions", title: messages.message("sessions"), View: Sessions, kinds: [Plain] });
 	appView(self, { app: "team.home", title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
-	self.contribute(CodingSessionParts, [{ slot: "header", id: "team.chip", Item: SessionChip }]);
+	self.contribute(CodingSessionParts, [{ slot: "header", part: "team.chip", Item: SessionChip }]);
 	moveOption(self, opensOnBoard);
 	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
 	self.contribute(Translations, messages.translations);

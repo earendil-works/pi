@@ -3,7 +3,7 @@
 // waits for a person's yes.
 import { arr, bool, defineFacet, forbidden, int, invalid, obj, str, withTicks } from "@earendil-works/p4/v1";
 import { defineSignal, defineTool, type HeldThing, hook, ToolTask, thingHarness } from "@earendil-works/p4/v1/worker";
-import { TallyKind } from "./contract.ts";
+import { TallyId, TallyKind } from "./contract.ts";
 
 /** A tally the agent holds. */
 type Tally = HeldThing<typeof TallyKind>;
@@ -30,13 +30,13 @@ function tallyList(things: readonly Tally[]) {
 	return defineTool({
 		name: "tally_list",
 		description:
-			"Lists your tallies: each one's `id` (what tally_add takes), `name`, `count`, `goal` and whether you may `add`.",
+			"Lists your tallies: each one's `tally` (its id, what tally_add takes), `name`, `count`, `goal` and whether you may `add`.",
 		parameters: obj({}),
-		structuredOutputSchema: arr(obj({ id: str(), name: str(), count: int(), goal: int(), add: bool() })),
+		structuredOutputSchema: arr(obj({ tally: TallyId, name: str(), count: int(), goal: int(), add: bool() })),
 		replay: "safe",
 		execute: async () => {
 			const rows = things.map(({ thing, ref, granted }) => ({
-				id: thing,
+				tally: thing,
 				name: ref.name.value,
 				count: ref.count?.value ?? 0,
 				goal: ref.goal?.value ?? 0,
@@ -52,7 +52,7 @@ function tallyAdd(things: readonly Tally[]) {
 	return defineTool({
 		name: "tally_add",
 		description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally_list). Answers `{ count }`.",
-		parameters: obj({ tally: str(), by: int({ min: 1, max: 1_000 }) }),
+		parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
 		structuredOutputSchema: obj({ count: int() }),
 		execute: async ({ tally, by }, _api, context) => {
 			const held = things.find(({ thing }) => thing === tally);

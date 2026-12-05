@@ -1,13 +1,13 @@
 // A consumer of the interface: server code that holds any meter through `gauge.meter`, never naming its kind.
-import { bool, type FacetHost, local, method, obj, type P4Principal, str } from "@earendil-works/p4/v1";
+import { bool, type FacetHost, local, method, obj, type P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingAs } from "@earendil-works/p4/v1/server";
-import { MeterV1 } from "./contract.ts";
+import { MeterId, MeterV1 } from "./contract.ts";
 
 /** Whether a meter reads above 90, as its caller sees it. */
 export const GaugeAlarm = local("gauge.alarm", {
 	version: 1,
 	params: {},
-	members: { high: method(obj({ workspace: str(), meter: str() }), bool()) },
+	members: { high: method(obj({ workspace: WorkspaceId, meter: MeterId }), bool()) },
 });
 
 /** Serves `GaugeAlarm` on `host`. */
