@@ -3,7 +3,8 @@
 // to the object instance's own document or derive (its watches and subscribers subscribe there: no extra hop on
 // commits, the commit's value and ops by reference). When the reference's target moves to a new instance (or a new
 // object of its identity), it moves them and sends one frame, a diff from the last value; while it points at nothing it
-// keeps the last value (a pointer, no copy), with one `failed` call when its target failed (none while it loads).
+// keeps the last value (a pointer, no copy), with one `failed` call when its target failed (none while it loads). When
+// its reference ends it keeps what a read gives then (its last state), for the derives that still read it.
 
 import { BACKGROUND_CONTEXT, type Context } from "../context/index.ts";
 import { ChordError } from "../data/index.ts";
@@ -25,16 +26,25 @@ import { Watch, type WatchCall, type WatchEnd } from "../watch.ts";
 /**
  * Where a reference's source stands: never had a value (`unbound`: reads throw what its reference has instead),
  * following an instance's member, holding its last value while pointing at nothing (`failure` while its target is
- * failed: new watches start with it; `told`: its watches got a failure since that value, so the next is whole), failed
- * (a member its target's live instance lacks (not granted), or its compute threw when it was held: reads throw, `last`
- * is the last good value) or ended with its reference (nothing kept).
+ * failed or denied: new watches start with it; `told`: its watches got a failure since that value, so the next is
+ * whole), failed (a member its target's live instance lacks (not granted), or its compute threw when it was held: reads
+ * throw, `last` is the last good value) or ended with its reference, keeping what a read gave then (`kept`: none when
+ * it had no value).
  */
 type SourceState =
 	| { readonly kind: "unbound" }
 	| { readonly kind: "bound"; readonly source: DeriveSource }
 	| { readonly kind: "held"; readonly value: JsonValue; readonly failure: unknown; readonly told: boolean }
 	| { readonly kind: "failed"; readonly error: unknown; readonly last: JsonValue | undefined }
-	| { readonly kind: "ended"; readonly error: ChordError };
+	| { readonly kind: "ended"; readonly error: ChordError; readonly kept: Kept | undefined };
+
+/**
+ * What a read of a member gives, kept once its reference ended (its last state): its value, or the member's own failure
+ * (a member not granted, a derive that threw), which reads throw.
+ */
+export type Kept =
+	| { readonly kind: "value"; readonly value: JsonValue }
+	| { readonly kind: "failed"; readonly error: unknown };
 
 /** Never had a value, or (a followed member nothing follows) has none now. */
 const UNBOUND: SourceState = { kind: "unbound" };
@@ -186,8 +196,32 @@ export class ReferenceSource extends Source implements Dependent {
 				return state.value;
 			case "unbound":
 				throw this.#owner.none();
-			default:
+			case "failed":
 				throw state.error;
+			default:
+				// Ended: what a read gave then.
+				return readKept(state.kept, state.error);
+		}
+	}
+
+	/**
+	 * What a read gives now, to keep (`Kept`): the bound member's, its held value, its failure, its kept state once
+	 * ended; none while it has no value (never had one, or a followed member nothing follows).
+	 */
+	get kept(): Kept | undefined {
+		const state = this.#state;
+		if (state.kind === "ended") return state.kept;
+		if (this.#asleep) return undefined;
+		switch (state.kind) {
+			case "bound":
+				return keptOf(state.source);
+			case "held":
+				return { kind: "value", value: state.value };
+			case "failed":
+				return { kind: "failed", error: state.error };
+			default:
+				// Unbound: it never had a value.
+				return undefined;
 		}
 	}
 
@@ -212,8 +246,12 @@ export class ReferenceSource extends Source implements Dependent {
 				const error = this.#owner.none();
 				return notReady(error) ? NONE_START : { kind: "failed", error, last: undefined };
 			}
-			case "ended":
-				return { kind: "failed", error: state.error, last: undefined };
+			case "ended": {
+				// Its last state, which never moves (a watch through a re-exposure opens at it); none: its end's error.
+				const { kept } = state;
+				if (kept?.kind === "value") return kept;
+				return { kind: "failed", error: kept?.error ?? state.error, last: undefined };
+			}
 		}
 	}
 
@@ -337,18 +375,6 @@ export class ReferenceSource extends Source implements Dependent {
 		this.#failWith(error, state.kind === "unbound" ? undefined : this.#lastGood(), context);
 	}
 
-	/**
-	 * An admission refused its reference's caller (slice 14 §2.2), inside a batch: it keeps no value (reads throw
-	 * `error`, a watch opened now has nothing to start at); watches and subscribers get one failure call per denial and
-	 * stay open, and derives over it fail until the next allow brings a value (`[["r", value]]`). What application code
-	 * already took from it stays with that code.
-	 */
-	deny(error: ChordError, context: Context): void {
-		const state = this.#state;
-		if (state.kind === "ended" || (state.kind === "failed" && state.error === error)) return;
-		this.#failWith(error, undefined, context);
-	}
-
 	/** Fails with `error`, keeping `last` as its last good value: one failure call, and its dependents marked. */
 	#failWith(error: ChordError, last: JsonValue | undefined, context: Context): void {
 		this.#leave();
@@ -358,13 +384,15 @@ export class ReferenceSource extends Source implements Dependent {
 	}
 
 	/**
-	 * Its reference ended, inside a batch: reads throw `error`, watches end `ended`, and derives over it are marked
-	 * (their next read throws it, no cached value stays).
+	 * Its reference ended, inside a batch: it keeps what a read gives now (reads return it; one with none throws
+	 * `error`), its watches and pass-through subscribers end `ended`, and derives over it are marked (an admission over
+	 * it learns of the end so, and fails closed).
 	 */
 	end(error: ChordError): void {
+		const kept = this.kept;
 		this.#leave();
 		// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
-		this.#state = { kind: "ended", error };
+		this.#state = { kind: "ended", error, kept };
 		this.#framed = undefined;
 		// A copy: an ending watch unsubscribes itself.
 		const passed = this.#passed;
@@ -471,4 +499,25 @@ export class ReferenceSource extends Source implements Dependent {
 		if (this.#passed !== undefined) for (const subscriber of this.#passed) source.unsubscribe(subscriber);
 		if (this.followers > 0) source.unfollow();
 	}
+}
+
+/** A read of a kept state: its value, its failure thrown; none throws `ended`, its reference's end. */
+export function readKept(kept: Kept | undefined, ended: ChordError): JsonValue {
+	if (kept === undefined) throw ended;
+	if (kept.kind === "failed") throw kept.error;
+	return kept.value;
+}
+
+/**
+ * What a read of `source` (an instance's member, or another reference's) gives now, to keep: its value as it has it (a
+ * derive computes only when dirty), the member's own failure, or none (a followed member nothing follows, one not run
+ * yet). A reference's source answers as its reads do: its last value while its target is failed or denied.
+ */
+export function keptOf(source: DeriveSource): Kept | undefined {
+	if (source instanceof ReferenceSource) return source.kept;
+	if (!(source instanceof Source)) return { kind: "value", value: source.value };
+	const start = source.start();
+	// A value's start is its source's own state, a `Kept` as it is (no object per member).
+	if (start.kind === "value") return start;
+	return start.kind === "failed" ? { kind: "failed", error: handedOut(start.error) } : undefined;
 }

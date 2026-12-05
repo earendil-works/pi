@@ -1113,12 +1113,16 @@ describe("reload: a released reference's last values go with it while another ve
 		);
 		const host = createHost({ onError: () => {} });
 		await host.load([{ name: "@app/versions", facet }], context);
-		const older = await host.get(H1, { id: 1 }, context);
 		const newer = await host.get(H2, { id: 1 }, context);
-		const mapped = new WeakRef(older.n.value);
-		// Both versions wait with their last values; v1's reference is released, v2's stays.
-		await host.reload([], context);
-		older.release();
+		// Both versions wait with their last values; v1's reference is released, v2's stays. The released reference is
+		// not kept here: the last state it keeps goes with it, and the host keeps nothing of that version.
+		const mapped = await (async () => {
+			const older = await host.get(H1, { id: 1 }, context);
+			const value = new WeakRef(older.n.value);
+			await host.reload([], context);
+			older.release();
+			return value;
+		})();
 		await flushed();
 		await expectCollected(mapped);
 		newer.release();
@@ -1135,12 +1139,15 @@ describe("reload: a released reference's last values go with it while another ve
 		await host.load([{ name: "@app/chain", facet: serve(G1, 1) }], context);
 		const first = await host.get(G1, {}, context);
 		await host.reload([{ name: "@app/chain", facet: serve(G2, 2) }], context);
-		const second = await host.get(G2, {}, context);
-		const snapshot = new WeakRef(second.x.value);
-		// v3 accepts neither: both wait; v2's last request leaves, v1's stays.
-		await host.reload([{ name: "@app/chain", facet: serve(G3, 3) }], context);
-		(await host.get(G3, {}, context)).release();
-		second.release();
+		// v3 accepts neither: both wait; v2's last request leaves (its reference is not kept here), v1's stays.
+		const snapshot = await (async () => {
+			const second = await host.get(G2, {}, context);
+			const value = new WeakRef(second.x.value);
+			await host.reload([{ name: "@app/chain", facet: serve(G3, 3) }], context);
+			(await host.get(G3, {}, context)).release();
+			second.release();
+			return value;
+		})();
 		await delivered();
 		expect(first.state.value.kind).toBe("failed");
 		await expectCollected(snapshot);

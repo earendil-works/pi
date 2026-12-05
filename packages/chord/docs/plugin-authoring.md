@@ -369,8 +369,11 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
   names your plugin stored at an older version. Another value
   rebuilds the person's object; an equal one changes nothing. What a list shows is not in it: a list's condition is
   an argument of its named query.
-- A denial shows `failed { denied }` and keeps no value: reads throw `forbidden`, running calls reject
-  `forbidden/revoked`. What your UI already rendered is yours to hide: watch `ref.state`. An object that had failed
+- A denial shows `failed { denied }`; running calls reject `forbidden/revoked`, later ones `forbidden`. Sync reads
+  keep the last state (values, `ref.granted` and its given members), as they do once a reference ended (released, its
+  object ended, gone, its host closed): one gone thing never fails a whole render or turn. Watch `ref.state` to let go
+  of it, and never act on a grant alone for work that is not a call on the reference (a flag tick): check that it is
+  live too. An object that had failed
   shows the denial too; when the person is allowed again it is retried.
 - **In a component, read the reference with `useLive(ref)`** (a terminal: `scope.live(ref)`) and ask for the right
   you need: `ref?.say && <Send />`, `useWatch(ref?.history)`, `ref?.granted.has("export")`. `useLive` gives the

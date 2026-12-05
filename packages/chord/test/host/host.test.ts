@@ -555,7 +555,9 @@ describe("close", () => {
 			reason: "closed",
 			message: "the host is closed",
 		});
-		expect(() => info.title.value).toThrow("app.info: ended");
+		// Its references keep their last state (their objects ended with the host).
+		expect([info.title.value, outer.title.value]).toEqual(["info", "info"]);
+		expect(info.state.value).toMatchObject({ kind: "ended", error: { message: "app.info: ended" } });
 	});
 
 	it("ends every object at once: calls fail released before any close ran", async () => {

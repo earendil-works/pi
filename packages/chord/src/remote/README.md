@@ -228,7 +228,8 @@ within each link's limits, compression at the origin, activation chains and revo
   every change tells every binding, all retargeted in one batch, then each told (`moved`), whose parked dependent
   checks again: no new hold, no backoff), `remote` and
   `blocksFirstPass` (never: a wait on another host ends this host's first pass), `lastFailure`, `granted` (set in `bound`'s batch, before derives recompute; the last
-  binding's set when equal) and `member` (the last binding's, kept while loading or failed; one it lacks fails,
+  binding's set when equal) and `member` (the last binding's, kept while loading, failed or denied: its references'
+  last values; one it lacks fails,
   `forbidden` when not granted), `call` (only while live; one it lacks fails likewise), `retry` (sends `retry` while failed on an open link, for every
   binding; after a part past the limits only the retrying binding moves, `Binding.transfer`, to a private
   `RemoteObject` with copies of the replicas, `Replica.fork`, placed anew with `host.pathOf` and held with a new id,
@@ -251,7 +252,9 @@ within each link's limits, compression at the origin, activation chains and revo
   is not live, when nothing taps the node (not even parsed) or past the link's limits (`too_large`, counted, the hold
   stays bound); an index outside the bound version is a protocol error. Its last release sends
   `release` on the current link and rejects its calls `released`; `gone`, revocation and the host's close end every
-  reference with their error, each exactly once.
+  reference with their error, each exactly once: it ends first (a reference released meanwhile changes nothing),
+  then each reference, which keeps its last values read through `followed` from the replicas, and only then does it
+  drop its binding and end the replicas (design §7, "A reference that goes away").
 - `Replica`: a state member on the consumer, a `Source` with its own Delta decoder: built from the snapshot, then
   `decode(wire)` (the new value by Delta's `applyImmutable`, structure shared, nothing validated) and `adopt(value,
   ops)` inside the batch, `fail(error)` (a failure call: the watches stay open; the provider's next value for it is

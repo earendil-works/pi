@@ -487,10 +487,10 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   reject at once, dependents show the denial and heal with it, no `parked_long`). From its allow on it follows the
   decision in the flush of the batch that changed it: an equal value (canonical JSON) changes nothing, a source that
   only loads keeps the last decision, another value seals the attempt (calls `unavailable`) and a new one admits, a
-  denial seals it (calls `forbidden/revoked`, no value kept: reads throw `forbidden`, `ref.granted` is
-  empty), a failed source or a decision that throws seals it and the new attempt parks `failed { waiting }`.
+  denial seals it (calls `forbidden/revoked`; its references keep their last state: values, `ref.granted` and its
+  given members), a failed source or a decision that throws seals it and the new attempt parks `failed { waiting }`.
   A rebuild keeps the admission's requests until the next attempt's bound. A failed admitted object still follows
-  a denial (`failed { denied }` in place of its failure, no value, out of presence, its factory not run) and is
+  a denial (`failed { denied }` in place of its failure, its last values kept, out of presence, its factory not run) and is
   retried by another allowed value. `self.job` is refused in an admitted factory. Presence lists a holder from its first allow until a denial; a lingering object whose decision changes
   ends. A reload's staging runs the new `admit` and rehearses the new factory only with a value of an equal
   admission fingerprint. `host.route(Kind, { authorize, resolve, admit })`: a route asks one decision per principal
@@ -557,8 +557,8 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   the ones its ticks give while its binding granted them (optional in the types) and
   `granted` (the ticks and the members they give at its version by the last binding it saw live: an older consumer's
   ticks read back through the history, each only when every member it gives there is granted, and a member removed
-  since through a tick that gave it, `Target.grantedFor`; kept while it loads, waits or fails, emptied by a denial;
-  every given member is there until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
+  since through a tick that gave it, `Target.grantedFor`; kept while it loads, waits, fails or is denied and once it
+  ended; every given member is there until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
 - `ref.state` (a `NativeWatchable<RefState>`, made on first access): `{ kind: "loading" } | { kind: "live" } | { kind:
   "failed"; cause; retryAt }` (`retryAt`: when the object's backoff window ends, `undefined` for a `broken` or
   `waiting` cause) `|
@@ -572,7 +572,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   | `loading` | park: sent in the order made once live, each until the reference's `readyTimeout` (`unavailable/park_timeout`) | the last value; before the first binding a read throws `not_ready` and a `watch` waits for the first value |
   | `live` | run | readable |
   | `failed` | reject at once with the cause's error | a local object that went live once (it failed live, or a retry failed): the last values, a new `watch` opens at them, no frames until a new attempt is live; otherwise reads throw the cause's error and existing watches stay open |
-  | `ended` | throw its `error` | reads throw `released`; watches end `ended` |
+  | `ended` | throw its `error` | its last state: what each member's read gave at the end (read before or not; a member with none throws `error`, one failed on its own its failure), and `granted`; watches end `ended`, a new `watch`, `on` or `followMembers` rejects with `error` |
+
+  A denied reference keeps its last state the same way (with one `failed` call to its watches) until the next allow
+  binds it again. An ended one keeps plain values only (no source, instance, replica or batch); a derive of a live
+  object over a dependency that ended computes on its last value.
 
   Calls made after the reference went live never overtake queued ones (a call a handler makes while they are sent
   queues behind them). A parked call is checked against its deadline when it is about to be sent, and against the

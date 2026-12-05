@@ -385,7 +385,8 @@ host.route(Session, {
   `allow(null)` or `deny(reason)`. Before its first allow a hold is `loading` and **nothing is resolved or
   forwarded** for its principal (a `resolve` already running for another principal finishes). **`deny`:** the
   principal's holds to that address show `failed { denied }`; the relay releases them upstream and rejects their
-  calls in flight and waiting `forbidden/revoked`; a hold of this host's own drops its replicas. A later allow
+  calls in flight and waiting `forbidden/revoked`; a hold of this host's own keeps its replicas as its references'
+  last values (§7, "A reference that goes away"). A later allow
   shows them `loading` at once (the caller has access again: not "no access" through the fence and a host's
   start) and forwards them again (the fence, "Relays"). A decision is told only when nothing it reads changed
   while it was settled (a settle is asynchronous: a denial arriving in it is never answered with the allow read
@@ -1180,14 +1181,16 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({ title,
   sources `accept` their previous version.**
 - **A rebuild keeps the admission's requests** until a later attempt's admission bound its own: a source held only
   by admissions never ends across a rebuild.
-- **What a denial removes.** The denied object's references and replicas hold no value: a read throws `forbidden`,
-  a watch gets one `failed` call, `ref.granted` is empty and its given members are gone, a derive over a member fails as a member until the
-  next allow; over a link the consumer drops its replicas. **Data already delivered to application code is not
-  retracted** (a `WatchHandle`'s `value`, a rendered value, a method's answer): a UI hides what `ref.state` says is
-  denied.
+- **What a denial keeps** (ERNDL-1536; decisions.md, "A reference that goes away keeps its last state"; it
+  replaced "a denial keeps no value"). Access withdrawn is a failure like any other for the denied object's
+  references: their sync reads keep the last state (member values, `ref.granted` and its given members, the last
+  grant), a watch gets one `failed` call and stays open, a derive over a member computes on its last value, and calls
+  reject (`forbidden`, `forbidden/revoked` for those in flight). Over a link the consumer keeps its replicas, unbound.
+  The next allow binds again: fresh values (a watch's next value whole) and the new grant. Nothing new arrives while
+  denied (the provider released the hold); what arrived is out anyway. A UI hides what `ref.state` says is denied.
 - **A failed admitted object follows its admission** (code review 1): an object whose factory broke, or that
-  failed live, still shows a denial at once, `failed { denied }` in place of its failure, with no value kept and
-  its holders out of presence; its failed factory is not run for that. Another allowed value retries it, as a
+  failed live, still shows a denial at once, `failed { denied }` in place of its failure, its references keeping
+  their last values and its holders out of presence; its failed factory is not run for that. Another allowed value retries it, as a
   wake signal does; a source that fails meanwhile changes nothing.
 - **Dependents** of a denied object show `denied` and heal with it (the parked table above). `ref.retry()` on a
   denied object only passes on to the admission's failed dependencies.
@@ -1309,8 +1312,8 @@ location are dropped.
   member (the same object each time) while the binding granted it, else `undefined`; until the reference was first
   live or denied every given member is there, so a factory wires a `self.get` dependency that has not bound yet (its
   reads and calls fail `forbidden` once it binds without the grant). `granted` is the reference's own: the grant of the
-  last binding it saw live, at the reference's version (review round 2); kept while it loads, waits or fails, emptied
-  by a denial, empty before the first. **An older consumer's grant** (decision "Ticks across versions"; ERNDL-1358) is
+  last binding it saw live, at the reference's version (review round 2); kept while it loads, waits, fails or is
+  denied and once it ended (its last state, below), empty before the first. **An older consumer's grant** (decision "Ticks across versions"; ERNDL-1358) is
   its version's names, by one rule: **a tick of its version counts as granted only when every member it gives there is;
   a member removed since counts as granted when a tick that gave it is granted.** In full: a tick of its version when
   every tick it became (`tickMapping`, §27) is granted (a rename reads back under its old name, a split only when all
@@ -1344,7 +1347,8 @@ location are dropped.
   an older version), keeping no node of it. After a `failed` call, the next good value arrives as `[["r", value]]` even
   when unchanged; a watch opened while failed starts at the last value and gets the failure once. No source, mapping,
   document handle or pin of an instance outlives it through a reference: a detached reference keeps only plain last
-  values and its failure; releasing it drops them and its bindings; stopping a keyed watch drops its pin. A host-keyed member of a
+  values and its failure; an ended one drops its bindings and keeps such plain values (below, "A reference that goes
+  away"); stopping a keyed watch drops its pin. A host-keyed member of a
   reference (§5) takes addresses of its kind, checked and turned into canonical keys before its reads and pins. Derives over a failed reference member compute on its last value (a contribution built on it stays); only the
   member's own watches get the `failed` call, and `ref.state` shows the failure (owner, 2026-10-29). A re-exposed member is
   the re-exposing object's reference member, followed the same way. Over a link the same rule: the replica keeps its
@@ -1383,8 +1387,8 @@ location are dropped.
   `on` source, no state member.
 - **Followed members on a reference** (ERNDL-1242): a reference's member of a followed member has a value only while
   something follows it through that reference (a watch, a derive someone follows, a hold re-exposing it); otherwise its
-  reads throw `not_ready` (its start is `none`) and it keeps no last value, also of a failure (a detach takes last
-  values of the members followed then; one with no value yet keeps nothing). It does not count for hydration, unless the
+  reads throw `not_ready` (its start is `none`) and it keeps no last value, also of a failure (a detach, a denial and
+  an end take last values of the members followed then; one with no value yet keeps nothing). It does not count for hydration, unless the
   hold declared it (`follow`, below): `host.get` resolves without it. `watch` on it follows it and resolves once its
   value arrived (`openWhenValued`: one run of the reads behind it on this host, one round trip over a link), or rejects
   with its first failure, never letting go of it in between. Getting or losing its value by its followers alone marks
@@ -1429,7 +1433,7 @@ location are dropped.
   the reference stays live meanwhile. The lease reaches its sources weakly: kept after the release, it keeps nothing
   alive, and its call then changes nothing. The names are untyped (`C` cannot be inferred from `Reference<C>`):
   `FollowedName<C>` types them where the contract is known, and a name that is no followed member throws
-  `invalid/member`; a released reference throws `released`. A page's held objects take one for the names a later
+  `invalid/member`; an ended reference throws its end (it follows nothing any more). A page's held objects take one for the names a later
   holder adds to a reference held with a smaller set.
 - **Remote references of one host share a hold** (decision "References share one wire hold", owner, 2026-11-09 and
   2026-11-12): an eligible reference to a remote object this host holds for the same type, version, fingerprint,
@@ -1460,7 +1464,29 @@ location are dropped.
 | object loading or restarting | park until live | readable (`loading`) |
 | unbound (not served, another version) or parked on a failed dependency | reject at once with the cause | `failed { waiting }` (slice 7a) |
 | object `failed` | reject at once with the cause | `failed` with cause and `retryAt` |
-| denied (slice 14) | reject at once with `forbidden` | none: reference members and replicas hold no value; what application code already has stays with it |
+| denied (slice 14) | reject at once with `forbidden` (`forbidden/revoked` for those in flight) | the last state: values and the last grant (one `failed` call to watches), until the next allow binds again |
+| ended (released, its object ended, revoked, `gone`, its host closed) | reject at once with the end's error | the last state, for good (below) |
+
+- **A reference that goes away keeps its last state** (ERNDL-1536; decisions.md, "A reference that goes away keeps
+  its last state"). Problem: a thing deleted, unlinked or no longer shared, a release, a host closing, each could
+  make every sync read of a reference throw, and one gone thing failed a whole render or an agent's turn. The rule,
+  for a denial and every end alike: **sync reads keep the last state, async work rejects, events stop, `ref.state`
+  says why**, and the holder's code decides when to let go. `ref.member.value`, `ref.granted`, a given-member getter
+  (by the last grant) and `at(key).value` answer what a read gave when the reference was denied or ended: each state
+  member of its binding, read before or not, as its binding had it then (a pointer, no copy; a derive already
+  computed is not computed again). A member that never had a value (the reference was never live; a followed member
+  nothing followed then) throws the end's error, a member failed on its own then (not granted, its derive threw)
+  its own error. `watch`, `on`, `followMembers`, calls, keyed `get`/`watch` and a member's source (what a derive,
+  routine or re-exposure follows) acquire, not read: they reject, or throw, with the end's error. An ended
+  reference keeps those values and its grant and nothing else of its target (no source, instance, replica, contract
+  or batch): its binding takes them at the end, before it lets go (a release before its object may end with it;
+  an object over a link ends its references before it drops its replicas, which they read through what it shows,
+  as references read a sealed instance on its host). Memory: one map entry per member (and per pinned key) for as
+  long as the reference object is kept. A derive of a live object over a dependency that ended computes on the
+  dependency's last value, as over a link, and the object stays live (R18 after live); a watch through such a
+  re-exposure ends with the dependency (as before), a new one opens at the last value and never moves. An
+  admission over a reference that ends fails closed: the end marks what reads it, and the dependency check finds it
+  ended.
 
 - A failed reference stays alive: while held, Chord retries a `transient` failure per the backoff and wakes a
   `waiting` one at the event it waits for; `ref.retry()` tries at once (a Retry button; over a link the `retry
@@ -3981,8 +4007,8 @@ validation, no clone of snapshots or ops.
   first `ack`): a hold keeps one fence per unacknowledged `bound` and decodes a call by what its consumer had
   applied when it sent it, the names before the oldest `bound` it has not acknowledged; a call sent after the
   consumer was told a failure is refused with it. A fence goes with the `ack` of its `bound`, so a consumer that
-  only reads state keeps none. A consumer that receives `failed { denied }` drops the hold's
-  replicas. **Every call made before its caller learnt of the denial is answered `forbidden/revoked`** (owner,
+  only reads state keeps none. A consumer that receives `failed { denied }` keeps the hold's replicas as its
+  references' last values (§7, "A reference that goes away"), unbound until a later `bound`. **Every call made before its caller learnt of the denial is answered `forbidden/revoked`** (owner,
   2026-11-15): in flight, still waiting for a call-window slot (at the consumer, or at a relay for its upstream
   window), or crossing the `failed` on the wire; whether it had got a slot is congestion, not access. A call first
   made after the denial meets the denied reference and gets its plain `forbidden`. `PROTOCOL_VERSION` stays 1.
@@ -4503,7 +4529,8 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   `useEvents(member, listener)`
   (an event member subscribed while mounted, below "Channels"), and `usePageState(key, initial)`:
   `useState`'s pair kept by the page's host under a key, so a component remounted by a plugin reload (a new function)
-  keeps it (§21, "UI on client hosts"). `useLive(ref)` (slice 15 §1.5): the reference while it is live, and
+  keeps it (§21, "UI on client hosts"). `useWatch` of an ended or denied reference's member gives its last value
+  (§7, "A reference that goes away"); `useLive` says it is gone. `useLive(ref)` (slice 15 §1.5): the reference while it is live, and
   while it loads again after it last settled live (a rebind for another `granted`, a link drop: the tools stay up,
   calls park; the reference's own history, not what a render read),
   `undefined` otherwise (no reference, its first load, failed or denied, ended); it re-renders when that changes and

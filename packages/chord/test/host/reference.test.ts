@@ -34,7 +34,7 @@ import {
 	type Self,
 } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
-import { Binding, followMembers } from "../../src/host/reference.ts";
+import { Binding, followMembers, resolveWatchable } from "../../src/host/reference.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { Hold } from "../../src/remote/hold.ts";
@@ -113,15 +113,61 @@ describe("references", () => {
 		expect(counter.doc.value).toEqual({ n: 1 });
 	});
 
-	it("throw released on every use after release, which is idempotent", async () => {
+	it("keep their last state after release, which is idempotent; a watch, a call and a member's source reject released", async () => {
 		const { host } = await loaded((h) => h.serve(Counter, (_, self) => serveCounter(self)));
 		const counter = await host.get(Counter, {}, context);
+		await counter.bump(context);
 		counter.release();
 		counter.release();
 		const released = { code: "released", message: "app.counter: released" };
-		expect(() => counter.doc.value).toThrow("app.counter: released");
+		// Never read before the release: its last value all the same (every member of the binding).
+		expect(counter.doc.value).toEqual({ n: 1 });
+		expect(counter.state.value).toMatchObject({ kind: "ended", error: released });
 		expect(await rejection(counter.doc.watch(context))).toEqual(released);
 		expect(await rejection(counter.bump(context))).toEqual(released);
+		expect(() => resolveWatchable(counter.doc)).toThrow("app.counter: released");
+	});
+
+	it("keep each member at release as their object has it: a computed derive is not computed again, a dirty one once", async () => {
+		const Twice = local("app.twice", { version: 1, params: {}, members: { a: int(), b: int(), set: method(int()) } });
+		const computes: string[] = [];
+		const { host } = await loaded((h) =>
+			h.serve(Twice, (_, self) => {
+				const n = self.writable(2);
+				const counted = (name: string, factor: number) =>
+					self.derive([n], ([v]) => {
+						computes.push(name);
+						return v * factor;
+					});
+				return {
+					a: counted("a", 2),
+					b: counted("b", 3),
+					set: async (value) => {
+						n.set(value);
+						return null;
+					},
+				};
+			}),
+		);
+		const first = await host.get(Twice, {}, context);
+		const second = await host.get(Twice, {}, context);
+		expect(first.a.value).toBe(4);
+		computes.length = 0;
+		first.release();
+		// Computed (at activation, or read): taken as they are.
+		expect([first.a.value, first.b.value, computes]).toEqual([4, 6, []]);
+		// Changed and read by nobody: dirty, each computes once when the release takes it.
+		await second.set(3, context);
+		second.release();
+		expect([second.a.value, second.b.value, computes]).toEqual([6, 9, ["a", "b"]]);
+	});
+
+	it("that never had a value throw their end after release", async () => {
+		const { host } = await loaded((h) => h.serve(Viewer, ({ id }) => ({ n: constant(id) })));
+		// Its object activates after this turn: the reference was never live.
+		const viewer = host.hold(Viewer, { id: 1 }, context);
+		viewer.release();
+		expect(() => viewer.n.value).toThrow("app.viewer: released");
 	});
 
 	it("end their watches when released, while other references keep the object", async () => {
@@ -223,7 +269,7 @@ describe("GC", () => {
 		expect((await settledHeap()) - before).toBeLessThan(500_000);
 	});
 
-	it("a released reference keeps neither its contract nor its object", async () => {
+	it("a released reference keeps neither its contract nor its object, only its last values", async () => {
 		const objects: WeakRef<object>[] = [];
 		const { host } = await loaded((h) =>
 			h.serve(Viewer, ({ id }, self) => {
@@ -240,7 +286,7 @@ describe("GC", () => {
 			return { reference, contract: new WeakRef(Same) };
 		})();
 		await expectCollected(contract, ...objects);
-		expect(() => reference.n.value).toThrow("app.viewer: released");
+		expect(reference.n.value).toBe(1);
 	});
 
 	it("a released reference whose state was read keeps no host", async () => {
@@ -254,6 +300,8 @@ describe("GC", () => {
 		})();
 		await expectCollected(host);
 		expect(reference.state.value).toMatchObject({ kind: "ended", error: { code: "released" } });
+		// Never read, kept as a plain value: no source, instance or batch (which keeps the host).
+		expect(reference.n.value).toBe(1);
 	});
 
 	it("a released reference whose state was read after a failure keeps neither the failure's error nor the host", async () => {
@@ -353,7 +401,7 @@ describe("release", () => {
 		expect(aborted).toHaveLength(2);
 	});
 
-	it("reads, watches and calls after the object ended carry the end's reason; the holder's own release has none", async () => {
+	it("after the object ended, reads keep its last values and watches and calls carry the end's reason; the holder's own release has none", async () => {
 		const Ended = local("app.ended", { version: 1, params: {}, members: { n: int(), m: method() } });
 		const { host } = await loaded((h) => h.serve(Ended, () => ({ n: constant(1), m: async () => null })));
 		const ended = await host.get(Ended, {}, context);
@@ -364,25 +412,19 @@ describe("release", () => {
 			const { code, reason } = error as ChordError;
 			return `${code}/${reason}`;
 		};
-		const thrown = (read: () => unknown) => {
-			try {
-				read();
-				return "no throw";
-			} catch (error) {
-				return reasonOf(error);
-			}
-		};
+		const endOf = (state: RefState) => (state.kind === "ended" ? reasonOf(state.error) : state.kind);
 		expect([
-			thrown(() => ended.n.value),
+			ended.n.value,
+			endOf(ended.state.value),
 			reasonOf(await ended.n.watch(context).catch((error: unknown) => error)),
 			reasonOf(await ended.m(context).catch((error: unknown) => error)),
-		]).toEqual(["released/ended", "released/ended", "released/ended"]);
-		expect(thrown(() => released.n.value)).toBe("released/undefined");
+		]).toEqual([1, "released/ended", "released/ended", "released/ended"]);
+		expect([released.n.value, endOf(released.state.value)]).toEqual([1, "released/undefined"]);
 	});
 });
 
 describe("remote references", () => {
-	it("have the plain members always and the grantable ones while granted; granted is empty before live, released after", async () => {
+	it("have the plain members always and the grantable ones while granted; granted is empty before live, the last after the release", async () => {
 		const Two = remote("app.two", {
 			version: 1,
 			params: {},
@@ -415,8 +457,7 @@ describe("remote references", () => {
 		const two = await host.get(Two, {}, context);
 		expect([two.n, two.bump, [...two.granted], two.m.value]).toEqual([undefined, undefined, ["export"], 1]);
 		two.release();
-		expect(() => two.granted).toThrow("app.two: released");
-		expect(() => two.n).toThrow("app.two: released");
+		expect([two.n, two.bump, [...two.granted], two.m.value]).toEqual([undefined, undefined, ["export"], 1]);
 	});
 });
 
@@ -625,7 +666,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		await host.close(context);
 	});
 
-	it("a retained released factory reference keeps no provider: its at(key) drops the source", async () => {
+	it("a retained released factory reference keeps no provider: its at(key) keeps the last value, not the source", async () => {
 		const from = chordObjects.length;
 		const { host, store, refs, pinned } = await notes();
 		await store.write({ id: "a", title: "x" }, context);
@@ -636,7 +677,9 @@ describe("keyed state members (slice 6a §12)", () => {
 		// The factory's reference and its at(key) are still held here (and by the host's factory).
 		expect(refs).toHaveLength(1);
 		await expectCollected(...chordObjects.slice(from));
-		expect(() => (pinned[0] as unknown as { value: unknown }).value).toThrow("released");
+		const at = pinned[0] as unknown as Watchable<unknown>;
+		expect(at.value).toEqual({ title: "x" });
+		expect(await rejection(at.watch(context))).toMatchObject({ code: "released" });
 	});
 
 	/** Serves `NoteStore` over `definition` (persisted) on `store`, and views pinning one key each. */
@@ -1482,7 +1525,7 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 		await w.close();
 	});
 
-	it("is the reference's for its life: its watches closing let go of nothing, its release of everything", async () => {
+	it("is the reference's for its life: its watches closing let go of nothing, its release of everything but the last value", async () => {
 		const w = await world();
 		const ref = await w.client.get(Panel, {}, context, { follow: ["rows"] });
 		const watch = await ref.rows.watch(context);
@@ -1491,7 +1534,21 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 		expect(ref.rows.value).toBe(7);
 		expect(w.sent.filter((kind) => kind === "follow")).toEqual([]);
 		ref.release();
-		expect(() => ref.rows.value).toThrow();
+		// Followed when it ended: its last value stays readable; nothing follows it any more.
+		expect(ref.rows.value).toBe(7);
+		expect(() => followMembers(ref, ["rows"])).toThrow("released");
+		await w.close();
+	});
+
+	it("a followed member not followed through its reference when it ends keeps no value: its read throws the end", async () => {
+		const w = await world();
+		// Another reference sharing the hold follows it: the replica has a value, which is not this reference's.
+		const other = await w.client.get(Panel, {}, context, { follow: ["rows"] });
+		const ref = await w.client.get(Panel, {}, context);
+		ref.release();
+		expect(() => ref.rows.value).toThrow("released");
+		expect(other.rows.value).toBe(7);
+		other.release();
 		await w.close();
 	});
 
@@ -1715,7 +1772,7 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 	});
 
 	// Astra, round 3, should 3: a denial dropped the binding and kept the replica a joiner had waited for.
-	it("a denial discards the replica a joiner waited for: collected while the plain holder lives (GC)", async () => {
+	it("a denial ends the wait on the replica a joiner waited for: no dependent left on it; collected with its last holder (GC)", async () => {
 		const { client, peer } = await rawProvider();
 		const Rows = remote("test.denied-wait", {
 			version: 1,
@@ -1744,6 +1801,9 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 			joiner.release();
 			await transported();
 			expect(waited).toBeDefined();
+			// The denied binding keeps its replicas as last values; the wait for a first outcome is over.
+			expect(waited!.deref()!.dependents.size).toBe(0);
+			plain.release();
 			await expectCollected(waited!);
 		} finally {
 			FirstOutcomes.prototype.has = has;

@@ -4875,3 +4875,38 @@ Everything else from earlier lists is decided (see the entries above and `packag
 - **Found on the way, fixed on main's paths:** a hold on a draining instance sends its version's mapping, not the raw
   member; a `follow`'s indexes are read off the version the hold binds, not the replacement's contract; a pending hold
   does not resend a failure it told.
+
+## A reference that goes away keeps its last state (ERNDL-1536, 2026-12-04; the owner: "access changes and delete do the same thing: sync is kept, async throws, your code decides when to let go")
+
+- **The problem:** a reference that went away threw on every sync access: `ref.member.value`, `ref.granted`, a
+  given-member getter, `at(key).value`. A denial dropped its values ("a denial keeps no value", slice 14's second part
+  (4)) and a release dropped them too ("release drops last values and bindings", in "References are the only
+  indirection"). In p4 a deleted or unlinked thing reaches its holders as a denial, then a release, so one gone thing
+  failed a whole page render or an agent's turn that read several things.
+- **Taken: sync reads keep the last state; async work rejects; events stop; `ref.state` says why.** For a denial and
+  every end alike (released, its object ended, revoked, `gone`, its host closed). The binding keeps what a read of
+  each state member gave then, read before or not (a pointer to the value its member had, no copy; a derive already
+  computed is not computed again, a dirty one computes once), and its last grant, so given members answer by it; a
+  member that never had a value (never live; a followed member nothing followed) throws the end's error, a member
+  failed on its own keeps its error. `watch`, `on`, `followMembers`, calls, keyed reads and a member's source (what
+  derives, routines and re-exposures follow) keep rejecting. A denial is the failed path: its references keep their
+  last values (one `failed` call to watches), over a link the consumer keeps its replicas, and the next allow binds
+  fresh values and the new grant; a second denial for another reason is not told to watches again (any failure after
+  a failure), `ref.state` shows it. Supersedes the two rules quoted above (their entries stay as history).
+- **Memory:** an ended binding keeps a map of plain values (and a `KeyedMemberAt` its key's), never its sources
+  (a source keeps its host's batch, whose report closure keeps the host), instance, replicas or contract. It lives as
+  long as whoever keeps the reference object. Cost: each end walks the binding's members once (`ctx.get` references
+  when their call settles).
+- **Where the values come from:** a member's source when it has one; else what the target shows (`followed`), from
+  the instance the reference attached to only. A release takes them before it lets go (a local object may end with
+  it, synchronously); a local object ends its holders while its sealed instance is still shown; an object over a link
+  ends its references before it drops its replicas (unchanged: `Replica.end` drops its value, nothing reads it after).
+- **A live object's derive over a dependency that ended computes on the dependency's last value** and the object
+  stays live, as over a link (the provider's hold ignores a re-exposed member's end). A same-host watch through such a
+  re-exposure still ends with the dependency (routines rely on it to stop); a new one opens at the last value and
+  never moves. **An admission over a reference that ends fails closed:** the source's end still marks what reads it,
+  and the dependency check finds the reference ended.
+- **Rejected:** keeping the values only for an end (a denial would still drop them, and in p4 a deleted thing is
+  denied first); emptying the grant on a denial (given members would vanish while the values stay, and `withTicks`
+  would answer nothing for a thing the code still renders); keeping the `ReferenceSource`s at the end (they pin the
+  host); making `Replica.end` keep its value (the references read the replicas before they end).

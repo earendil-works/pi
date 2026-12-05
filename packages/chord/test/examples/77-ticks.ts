@@ -205,7 +205,7 @@ console.log(
 	await add({ id: "s2", kind: "rect" }, context).catch((error: { code: string; message: string }) => error.message),
 );
 
-// 7. No role: denied; the reference keeps no value and nothing granted.
+// 7. No role: denied; the reference keeps its last state (values and grant: reads answer them, calls reject).
 await roles.set({ person: "ada", role: "none" }, context);
 await settled();
 console.log("7. no role:", canvas.state.value.kind, "| granted:", [...canvas.granted]);
