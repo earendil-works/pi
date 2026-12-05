@@ -202,7 +202,7 @@ export const NO_PERSON = "" as PersonId;
 export const EVERYONE = "everyone" as PartyKey;
 export const AGENTS = "agents" as PartyKey;
 
-/** The Agents party's caller key: what the World answers for every session's agents (`givesTo(self, ws, AGENTS)`). */
+/** The Agents party's caller key: what the World answers for every session's agents (`givesTo(self, ws, AGENTS_CALLER)`). */
 export const AGENTS_CALLER = "agents" as CallerKey;
 
 /**

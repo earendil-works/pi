@@ -28,7 +28,7 @@ import {
 	type WorkspaceId,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { AGENTS, callerKey, givesTo, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
+import { AGENTS_CALLER, callerKey, givesTo, ServerRuntime, SessionAccess } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions, NewSessionModelSet, SessionModelSet } from "./contract.server.ts";
 import {
 	type ModelId,
@@ -73,7 +73,7 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 	host.serve(SessionModelSet, ({ session }, self) =>
 		providerSet(self, givesTo(self, session, { kind: "agent", session })),
 	);
-	host.serve(NewSessionModelSet, ({ workspace }, self) => providerSet(self, givesTo(self, workspace, AGENTS)));
+	host.serve(NewSessionModelSet, ({ workspace }, self) => providerSet(self, givesTo(self, workspace, AGENTS_CALLER)));
 	host.serve(
 		SessionModels,
 		({ session }, _principal, _admitted, self) => {

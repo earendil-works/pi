@@ -116,7 +116,7 @@ export {
 	ThingSecrets,
 	Things,
 } from "../../../plugins/things/contract.server.ts";
-export { AGENTS } from "../../../plugins/things/contract.ts";
+export { AGENTS_CALLER } from "../../../plugins/things/contract.ts";
 export type {
 	ServerHooks,
 	WorkspaceHooks,

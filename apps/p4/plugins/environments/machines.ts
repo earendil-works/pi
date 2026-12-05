@@ -18,7 +18,7 @@ import {
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { AGENTS, callerOfPrincipal, givesTo } from "@earendil-works/p4/v1/server";
+import { AGENTS_CALLER, callerOfPrincipal, givesTo } from "@earendil-works/p4/v1/server";
 import { type MachineAnswer, machineAvailable } from "./contract.server.ts";
 import { Machines, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -30,7 +30,7 @@ export function serveMachines(host: FacetHost<P4Principal>): void {
 		({ workspace }, principal, _admitted, self) => {
 			const caller = callerOfPrincipal(principal);
 			const mine = givesTo(self, workspace, caller);
-			const agents = givesTo(self, workspace, AGENTS);
+			const agents = givesTo(self, workspace, AGENTS_CALLER);
 			return {
 				machines: self.derive([mine, agents], ([mine, agents]) =>
 					Object.entries(mine)

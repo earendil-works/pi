@@ -768,17 +768,17 @@ export const OnPath = local("things.on-path", {
 
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
- * machine); or, for `AGENTS`, what the Agents party gets there (every session's agents before any session's own row:
+ * machine); or, for `AGENTS_CALLER`, what the Agents party gets there (every session's agents before any session's own row:
  * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing. Takes an
  * object's or an admission's `self` (only its `get`), so an admission decides from it too (the machine picker's).
  */
 export function givesTo(
 	self: Pick<Self, "get">,
 	workspace: WorkspaceId,
-	caller: Caller | typeof AGENTS,
+	caller: Caller | typeof AGENTS_CALLER,
 ): Watchable<Readonly<Record<string, Static<typeof Answer>>>> {
-	// `AGENTS` is the one text among the callers (a branded key does not narrow by `===`).
-	if (typeof caller === "string") return self.get(Gives, { workspace, callerKey: AGENTS_CALLER }).answers;
+	// The Agents' caller key is the one text among the callers (a branded key does not narrow by `===`).
+	if (typeof caller === "string") return self.get(Gives, { workspace, callerKey: caller }).answers;
 	if (caller.kind === "server") return constant({});
 	return self.get(Gives, { workspace, callerKey: callerKeyOf(caller) }).answers;
 }
