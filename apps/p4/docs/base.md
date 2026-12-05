@@ -109,7 +109,7 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 | Entry point | For | Holds (target-api §2 lists every name) |
 | --- | --- | --- |
 | `@earendil-works/p4/v1` | every facet; browser-safe | `plugin` (every name a plugin declares, target §2 "Names"), Chord's root less its definers of names, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`; the things layer's shared names, every built-in kind and contract |
-| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
+| `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `SignedOutScripts`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
 | `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, the harness's parts, `chord`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, icons, the things page side, chrome and layout |
 | `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness` (`held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close`), `openPage`, `Browser`, `testModelProvider`, `person`, `owner` |
@@ -146,7 +146,9 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 ## Rules
 
 1. **Build on the base's registries from a plugin:** an owner's command is a `ServerCommands` entry (the owner's OS
-   user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, work that keeps a worker
+   user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, script for a page with no
+   sign-in a `SignedOutScripts` entry (plain script, inlined with the page's nonce and run only while the page holds
+   no sign-in: whoever reaches the page runs it, so no data or secret goes there), work that keeps a worker
    alive a `WorkerBusy` count, what a worker's end owes an `atEnd` step (check `ending` first; register before
    acquiring what it closes).
 2. **One runner; wraps change how workers run.** A wrap running sessions elsewhere answers `pids()` and `state()` for

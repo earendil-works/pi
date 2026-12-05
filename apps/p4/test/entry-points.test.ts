@@ -268,6 +268,7 @@ describe("the entry points", () => {
 			"SignInFlow",
 			"SignInProviders",
 			"SignIns",
+			"SignedOutScripts",
 			"ThingSecrets",
 			"Things",
 			"WorkerRunnerWraps",

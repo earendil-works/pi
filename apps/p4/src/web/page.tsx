@@ -6,9 +6,11 @@
 // tokens, so Chord's own themes are off. Signing in: the page connects with the token a sign-in provider's route left
 // in `localStorage`, as its link's second subprotocol (the server answers the first, so the token is never echoed); no
 // cookie. The token read at the start is the page's for its life: its link, its reconnects and its Sign out use it
-// (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token, or once the server refuses it (asked
-// before each reconnect), it shows itself signed out, in its one React root; it forgets the refused token only while
-// it is still the one kept (another tab may have kept a new one).
+// (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token it shows itself signed out, in its one
+// React root, and runs no plugin: the plugins' scripts for a page with no sign-in speak for it (`SignedOutScripts`,
+// put into the page's HTML by the server). Once the server refuses its token (asked before each reconnect), it
+// forgets the token only while it is still the one kept (another tab may have kept a new one) and loads again, as
+// Sign out does: every signed-out page is one started without a token.
 
 import "./page.css";
 import * as BaseUiAccordion from "@base-ui/react/accordion";
@@ -95,28 +97,31 @@ function show(page: React.ReactNode): void {
 	root.render(<CSPProvider disableStyleElements>{page}</CSPProvider>);
 }
 
-/**
- * Shows the page signed out (the connection, if any, stops retrying), forgetting `refused`, the token the server
- * refused, if it is still the one kept: another tab may have kept a new one meanwhile (storage is the origin's), which
- * stays.
- */
-function signOut(refused?: string): void {
-	if (refused !== undefined && localStorage.getItem(SIGN_IN_STORAGE) === refused) {
-		localStorage.removeItem(SIGN_IN_STORAGE);
-	}
+/** Shows the page signed out: it started without a sign-in. */
+function showSignedOut(): void {
 	show(<SignedOut />);
 }
 
 /**
+ * The server refused `token`, the page's sign-in: forgets it while it is still the one kept (another tab may have kept
+ * a new one meanwhile, storage being the origin's, which stays), then loads the page again, as Sign out does: signed
+ * out, or signed in with the token another tab kept.
+ */
+function refused(token: string): void {
+	if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
+	location.reload();
+}
+
+/**
  * Whether the page's token still signs it in, asked before each reconnect: `false` once the server refuses it (the page
- * signs out); a server that doesn't answer is retried.
+ * loads again without it); a server that doesn't answer is retried.
  */
 async function stillSignedIn(token: string): Promise<boolean> {
 	const response = await fetch(SIGNED_IN_PATH, { headers: { Authorization: `Bearer ${token}` } }).catch(
 		() => undefined,
 	);
 	if (response?.status !== 401) return true;
-	signOut(token);
+	refused(token);
 	return false;
 }
 
@@ -138,7 +143,7 @@ if (!("navigation" in window)) {
 	// This document's sign-in for its life (an earlier document of the tab may have left another).
 	if (token === null) {
 		sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);
-		signOut();
+		showSignedOut();
 	} else {
 		sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, token);
 		start(token);

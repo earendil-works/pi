@@ -1,13 +1,14 @@
 // The page's sign-out (`src/web/page.tsx`), its own decision isolated from Chord, React and the network: a tab whose
 // token the server refuses forgets that token only while it is still the one kept, so a new token another tab kept
-// meanwhile stays (Astra); a page started without a token deletes nothing; the token a page starts with is kept in this
-// tab's session storage (what its Sign out ends), and a page started without one keeps none there; every render of its
-// one root is inside Base UI's `CSPProvider` with `disableStyleElements` (the CSP blocks Base UI's inline style). In a
-// browser, at
-// both widths, light and dark: a page opened without a token shows itself signed out, its scripts served signed out,
-// nothing deleted from storage; a signed-in page whose sign-in is revoked loses its link, its token answers 401, and it
-// forgets the token and shows itself signed out; of two tabs, the old one's refused token is forgotten only while it is
-// the one kept, and the other tab stays signed in. Those cases are skipped without `P4_BROWSER_TESTS=1` and
+// meanwhile stays (Astra); a refused token loads the page again, once, and no signed-out view is drawn in place (the
+// page it loads is the signed-out one, whose host learns it from the plugins' signed-out scripts); a page started
+// without a token deletes nothing; the token a page starts with is kept in this tab's session storage (what its Sign
+// out ends), and a page started without one keeps none there; every render of its one root is inside Base UI's
+// `CSPProvider` with `disableStyleElements` (the CSP blocks Base UI's inline style). In a browser, at both widths, light
+// and dark: a page opened without a token shows itself signed out, its scripts served signed out, nothing deleted from
+// storage; a signed-in page whose sign-in is revoked loses its link, its token answers 401, and it forgets the token
+// and loads again signed out; of two tabs, the old one's refused token is forgotten only while it is the one kept, and
+// it loads again with the token the other tab kept. Those cases are skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ import { SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, ids, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
 import { transform } from "esbuild";
 import { LOOKS, type Look } from "../plugins/things/test/page-world.ts";
-import { SIGNED_IN_PATH } from "../src/app.ts";
+import { PAGE_SIGN_IN_STORAGE, SIGNED_IN_PATH } from "../src/app.ts";
 
 /**
  * The page's entry run in a sandbox with `stored` as the origin's storage and `tab` as the tab's; its retry check and
@@ -34,6 +35,8 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 	let draw: ((host: object) => void) | undefined;
 	// Each root the page made, with what it rendered inside the CSP provider, by element type (the stubs' names below).
 	const roots: unknown[][] = [];
+	/** How many times the page loaded again. */
+	const loads = { again: 0 };
 	const element = (type: unknown, props: Record<string, unknown>) => ({ type, props });
 	const modules: Record<string, unknown> = {
 		"@earendil-works/chord/web": {
@@ -73,6 +76,7 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 		// A browser with the Navigation API (the page's entry checks for it).
 		window: { navigation: {} },
 		fetch: () => reply.promise,
+		location: { reload: () => void loads.again++ },
 		localStorage: {
 			getItem: (key: string) => stored.get(key) ?? null,
 			removeItem: (key: string) => {
@@ -85,7 +89,7 @@ async function page(stored: Map<string, string>, removed: string[] = [], tab = n
 			removeItem: (key: string) => void tab.delete(key),
 		},
 	});
-	return { retry, reply, draw, roots };
+	return { retry, reply, draw, roots, loads };
 }
 
 it("a stale tab's refused token leaves the new token another tab kept meanwhile", async () => {
@@ -96,6 +100,14 @@ it("a stale tab's refused token leaves the new token another tab kept meanwhile"
 	reply.resolve({ status: 401 });
 	assert.equal(await asked, false);
 	assert.equal(stored.get("stored"), "new-tab");
+});
+
+it("a refused token loads the page again, once, without it (signed out, or with another tab's)", async () => {
+	const { retry, reply, loads } = await page(new Map([["stored", "this-tab"]]));
+	const asked = retry!();
+	reply.resolve({ status: 401 });
+	assert.equal(await asked, false, "no reconnect once refused");
+	assert.equal(loads.again, 1);
 });
 
 it("a refused token still kept is forgotten", async () => {
@@ -114,13 +126,13 @@ it("a page started without a token deletes nothing", async () => {
 	assert.deepEqual(removed, []);
 });
 
-it("draws the page and then its signed-out view in its one React root, once its token is refused", async () => {
+it("draws no signed-out view in place once its token is refused: the page it loads again is the signed-out one", async () => {
 	const { retry, reply, draw, roots } = await page(new Map([["stored", "this-tab"]]));
 	draw!({});
 	const asked = retry!();
 	reply.resolve({ status: 401 });
 	assert.equal(await asked, false, "no reconnect once refused");
-	assert.deepEqual(roots, [["HostProvider", "SignedOut"]], "one root: the page, then its signed-out view");
+	assert.deepEqual(roots, [["HostProvider"]], "one root: the page, until it loads again");
 });
 
 it("draws a page started without a token signed out, in its one React root", async () => {
@@ -170,18 +182,24 @@ async function signedIn(name: string, look: Look, fn: (page: OpenedPage) => Prom
 /**
  * What a page runs before its own scripts to see its own sign-in checks (the page's `fetch` of `/_p4/signed-in`, which
  * the browser's resource timing leaves out, and `Browser` follows no network events): each one's bearer token and the
- * status it was answered, in `window.signedInChecks`.
+ * status it was answered, kept in the tab's `sessionStorage` (`CHECKS`) across the page's loads.
  */
-const SIGNED_IN_CHECKS = `window.signedInChecks = [];
-const realFetch = window.fetch.bind(window);
+const SIGNED_IN_CHECKS = `const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
 	const response = await realFetch(input, init);
 	if (new URL(String(input), location.href).pathname === ${JSON.stringify(SIGNED_IN_PATH)}) {
 		const token = new Headers(init?.headers).get("Authorization")?.replace(/^Bearer /, "");
-		window.signedInChecks.push({ token, status: response.status });
+		const checks = JSON.parse(sessionStorage.getItem("signedInChecks") ?? "[]");
+		sessionStorage.setItem("signedInChecks", JSON.stringify([...checks, { token, status: response.status }]));
 	}
 	return response;
 };`;
+
+/** The checks `SIGNED_IN_CHECKS` recorded in this tab. */
+const CHECKS = `JSON.parse(sessionStorage.getItem("signedInChecks") ?? "[]")`;
+
+/** The token the tab's page started with (`PAGE_SIGN_IN_STORAGE`: what its link and its Sign out use). */
+const PAGE_TOKEN = `sessionStorage.getItem(${JSON.stringify(PAGE_SIGN_IN_STORAGE)})`;
 
 /** Anna's sign-ins' ids. */
 async function signIns(page: OpenedPage): Promise<readonly SignInId[]> {
@@ -237,7 +255,7 @@ describe("the page signed out, in a browser", { skip: BROWSER_SKIP }, () => {
 			});
 		});
 
-		it(`forgets a revoked sign-in's token and shows itself signed out: its link closed, the check answers 401 (${at})`, async () => {
+		it(`forgets a revoked sign-in's token and loads again signed out: its link closed, the check answers 401 (${at})`, async () => {
 			await signedIn("revoked", look, async (page) => {
 				await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: SIGNED_IN_CHECKS });
 				await page.open("/");
@@ -250,14 +268,14 @@ describe("the page signed out, in a browser", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await page.browser.evaluate(TOKEN), null, "the refused token forgotten");
 				// The page's own check before its reconnect, with the token it signed in with: refused, once.
 				assert.deepEqual(
-					await page.browser.evaluate("window.signedInChecks"),
+					await page.browser.evaluate(CHECKS),
 					[{ token, status: 401 }],
 					"the page asked once, and was refused",
 				);
 			});
 		});
 
-		it(`two tabs: the old tab's refused token is forgotten only while it is the one kept; the other tab stays (${at})`, async () => {
+		it(`two tabs: the old tab's refused token is forgotten only while it is the one kept; it loads again with the other tab's (${at})`, async () => {
 			await signedIn("two-tabs", look, async (page) => {
 				await page.open("/");
 				await page.browser.wait(`document.querySelector("[data-probe]") !== null`);
@@ -280,27 +298,16 @@ describe("the page signed out, in a browser", { skip: BROWSER_SKIP }, () => {
 				);
 				await page.browser.evaluate(`(() => {
 					localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(other.token)});
-					const open = document.createElement("button");
-					open.dataset.openTab = "";
-					open.style.cssText = "position: fixed; inset: 0 auto auto 0; z-index: 9; width: 80px; height: 40px";
-					open.onclick = () => { window.tab = window.open("/", "_blank"); };
-					document.body.append(open);
+					window.beforeReload = true;
 				})()`);
-				// A real click: the browser lets a tab open on a person's gesture.
-				await page.browser.click("[data-open-tab]");
-				await page.browser.wait(`(window.tab?.document.querySelector("[data-probe]") ?? null) !== null`);
 				assert.equal(await revoke(page, old!), true);
-				await page.browser.wait(SIGNED_OUT);
-				assert.equal(await page.browser.evaluate(TOKEN), other.token, "the other tab's token stays");
-				// The other tab, on its own sign-in, is untouched.
-				assert.equal(
-					await page.browser.evaluate(
-						`window.tab.document.querySelector("[data-probe]") !== null && window.tab.document.querySelector(".p4-signed-out") === null`,
-					),
-					true,
+				// Refused, the old tab loads again, as Sign out does: with the token the other tab kept.
+				await page.browser.wait(
+					`window.beforeReload === undefined && document.querySelector("[data-probe]") !== null`,
 				);
+				assert.equal(await page.browser.evaluate(TOKEN), other.token, "the other tab's token stays");
+				assert.equal(await page.browser.evaluate(PAGE_TOKEN), other.token, "the page runs on it");
 				assert.equal(await signedInStatus(page, other.token), 200);
-				await page.browser.evaluate("window.tab.close()");
 			});
 		});
 	}
