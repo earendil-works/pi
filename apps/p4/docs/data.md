@@ -18,13 +18,19 @@ owning object fails `broken`, its data unread. For the things store that stops t
 An older store migrates when its object activates, one version at a time (a restored backup too:
 `store/import-migration.ts`); a fresh store gets the newest version. A store newer than the code is refused.
 
+A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, so typing a column's ids
+(names.md "Ids, keys and fields") bumps no version. Renaming the column does: `things.links` version 2 renamed `of`
+to `kind`, `things.archive-clock` version 2 `last` to `archivedAt`, `things.invites` version 3 `expires` to
+`expiresAt`, each `evolveTable(previous, (t) => t.rename(from, to))` with its test (`plugins/things/test/tables.test.ts`,
+`people.test.ts`).
+
 ## A table: `evolveTable`
 
 ```ts
 // things/tables.ts: the column goes in version 2; version 1 stays, it is the history's base
 const SecretsV1 = defineTable("things.secrets", {
 	version: 1,
-	columns: { tokenHash: str(), thing: str(), vault: str(), vaultKind: str(), reference: str() },
+	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, vaultKind: str(), reference: str() },
 	key: ["tokenHash"],
 	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });
@@ -111,15 +117,15 @@ migrates no note, and a table changed beside it still needs `evolveTable`.
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `things.invites` version 2 has one:
-`plugins/things/test/people.test.ts`, "an old store's invite links"):
+type-checks and passes (on main, the things store's `things.invites` has one: `plugins/things/test/people.test.ts`,
+"an old store's invite links"; `things.links` and `things.archive-clock` theirs in `tables.test.ts`):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
 const OldStore = local("notes.store", {
 	version: 1,
 	params: {},
-	members: { put: method(obj({ notebook: str(), id: str(), text: str() })) },
+	members: { put: method(obj({ notebook: NotebookId, note: NoteId, text: str() })) },
 });
 const oldFacet = defineFacet((host) => {
 	host.serve(OldStore, (_params, self) => {
@@ -131,11 +137,14 @@ const oldFacet = defineFacet((host) => {
 it("reads the notes version 1 wrote", async () => {
 	const path = join(await mkdtemp(join(tmpdir(), "notes-")), "store.db");
 	await on(path, oldFacet, async (host) => {
-		await (await host.get(OldStore, {}, context)).put({ notebook: "n", id: "a", text: "hi" }, context);
+		// The note's id is the plugin's own brand: the old store's row names it as version 1 made it.
+		const row = { notebook: ids.thing("n", NotesKind), note: "a" as NoteId, text: "hi" };
+		await (await host.get(OldStore, {}, context)).put(row, context);
 	});
 	await on(path, defineFacet((host) => serveStore(host)), async (host) => {
-		const page = await (await host.get(NotesStore, {}, context)).notes.of.page({ notebook: "n" }, 10, context);
-		assert.deepEqual(page.items, [{ id: "a", text: "hi", pinned: false }]);
+		const notebook = ids.thing("n", NotesKind);
+		const page = await (await host.get(NotesStore, {}, context)).notes.of.page({ notebook }, 10, context);
+		assert.deepEqual(page.items, [{ note: "a", text: "hi", pinned: false }]);
 	});
 });
 

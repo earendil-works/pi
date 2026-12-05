@@ -78,25 +78,29 @@ export const NotesKind = defineThing("notes.notes", {
 ## 3. Serving it: the store and `thingServer`
 
 **The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:34-145`): it owns the tables, keys
-rows by thing id, reads through named queries, writes one transaction each, and checks no caller. Columns are plain
-`str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`: no bounds or patterns (argument schemas check them).
+rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time
+or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
+`NoteId` from `str<NoteId>()`, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`,
+`bool()`, `opt(…)` or `json(…)`. Columns carry no bounds or patterns (argument schemas check them).
 
 ```ts
+export type NoteId = Brand<string, "note">;             // the plugin's own id: its contract's
+export const NoteId = str<NoteId>();
 const Rows = defineTable("notes.rows", { version: 1,
-	columns: { notebook: str(), id: str(), text: str(), at: int(), author: json(Caller, { version: 1 }) },
-	key: ["notebook", "id"], indexes: { by_time: ["notebook", "at"] } });
+	columns: { notebook: NotebookId, note: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
+	key: ["notebook", "note"], indexes: { by_time: ["notebook", "at"] } });
 
 host.serve(NotesStore, (_params, self) => {
 	const rows = self.table(Rows);
 	return {
-		notes: self.queries(rows, { map, reads: ["id", "text", "at", "author"] }, {
+		notes: self.queries(rows, { map, reads: ["note", "text", "at", "author"] }, {
 			// Index `by_time`: the notebook fixed, then `at` either way.
 			of: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook))
 				.orderBy((n) => n.at, order === "newest" ? "desc" : "asc"),
 		}),
-		edit: ({ notebook, id, text, author }, ctx) => self.tx(async (tx) => {
-			if ((await tx.get(rows, { notebook, id })) === undefined) throw noNote(notebook, id);
-			tx.update(rows, { notebook, id }, { text, at: await nextAt(tx, notebook), author });
+		edit: ({ notebook, note, text, author }, ctx) => self.tx(async (tx) => {
+			if ((await tx.get(rows, { notebook, note })) === undefined) throw noNote(notebook, note);
+			tx.update(rows, { notebook, note }, { text, at: await nextAt(tx, notebook), author });
 			return null;
 		}, ctx),
 	};
@@ -104,7 +108,8 @@ host.serve(NotesStore, (_params, self) => {
 ```
 
 **`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts:31-63`). The things
-layer admits; `implement` only reads and writes.
+layer admits; `implement` only reads and writes. Its `thing` and the hooks' come typed as the kind's
+(`IdOf<typeof NotesKind>`, aliased `NotebookId` beside the kind), so one kind's id can't reach another's store.
 
 ```ts
 thingServer(host, NotesKind, {
@@ -273,7 +278,10 @@ no flag parameters, tagged unions, casts with their why). Also:
 - No runtime checks of typed values from our own modules.
 - No module-level state; caches: [testing.md](testing.md) rule 8.
 - No English in state (`""`; the view renders a message). No text keys built by hand (`` `person:${id}` ``): a key
-  comes from `callerKey`, `partyKey` or `sourceKey`; stored or compared, a tagged union or two columns. Import the owner's constant (`ThisDevice.name`), never a kind name written out.
+  comes from `callerKey`, `partyKey` or `sourceKey` and is typed as one (`CallerKey`, `PartyKey`, `SourceKey`), so a
+  text where a key belongs doesn't compile; stored or compared, a tagged union or two columns.
+- Ids come typed: params, rows and answers carry their brands through their schemas. A cast to a brand happens only
+  where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant (`ThisDevice.name`), never a kind name written out.
 - Use Chord's primitive (`keyedEntries`, `self.follow`, lists), never a hand-made one.
 
 ## 8. Latency and cost

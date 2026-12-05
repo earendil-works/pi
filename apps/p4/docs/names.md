@@ -79,6 +79,29 @@ Examples are from `apps/p4/plugins/notes/` unless named.
 | log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
 | test | `describe` the mechanism, `it` the rule; never a review round | `notes/test/server.test.ts` |
 
+## Ids, keys and fields
+
+Every id, key, kind name, time, path and view id is a brand (target §2, "Typed ids"): a type and a schema constant of
+one name from `/v1`, so a value of one where another belongs doesn't compile.
+
+| What | Type | Field |
+| --- | --- | --- |
+| a workspace, a session, a person, a group | `WorkspaceId`, `SessionId`, `PersonId`, `GroupId` | `workspace`, `session`, `person`, `group` |
+| any thing; a thing of one kind or interface | `ThingId`; `IdOf<typeof Kind>`, aliased `<KindNoun>Id` beside its kind | `thing`; `agentThing`, `machine`, `notebook` |
+| a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `LinkKey` | `partyKey`, `callerKey`, ... (`party` holds a `Party`) |
+| a kind's name | `KindName` | `kind` |
+| a time | `EpochMs` | `<event>At`: `touchedAt`, `expiresAt` |
+| a folder, a workspace's path text, a view's or an app's id | `FolderPath`, `WorkspacePath`, `ViewId` | `folder`, `path`, `view` |
+| a plugin's own id | `<Noun>Id` in its contract | `note` (a row's own id too) |
+
+- Never a bare `id`, never `of`: a field is named for what it holds. A TypeScript-only tag is `kind`, or the noun it
+  tags where `kind` is taken (`makes: "thing" | "workspace"`). A field that names a role keeps it (`parent`, `madeBy`,
+  `managedBy`, `redeemedBy`, `through`, `from`). Lists are plural.
+- One place makes each brand's values, with one cast and a comment saying why (the make, the people writes, a key
+  function, `defineThing`, the address parser, `epochNow()`); everything else reads them typed through its schema.
+  Tests make theirs with `ids` (`/v1/testing`, testing.md).
+- Tick names have no brand: Chord's `TickName<C>` where the kind is known.
+
 ## Exceptions
 
 - The coding tools keep Durable's tool names: `read`, `write`, `edit`, `bash`.

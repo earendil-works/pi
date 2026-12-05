@@ -50,6 +50,7 @@ removals).
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
 | `person(server, { name, in? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person put into `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
+| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts:46-87` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts:261-284` | a part's tools; a refusal's code and message key |
@@ -59,6 +60,11 @@ removals).
 | `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |
 
 A things module's test imports `@earendil-works/p4/v1` first.
+
+A test writes its ids through `ids`, never a bare literal where a brand belongs (the compiler refuses one: names.md
+"Ids, keys and fields"); a key comes from its key function (`partyKey({ kind: "person", person })`), a constant from its
+owner (`EVERYONE`, `NO_PARENT`). `/v1/testing` is not available to a plugin's facets, a test plugin's included: a test
+plugin makes its ids where they come in (the page's address, a command's text), with one cast and its why.
 
 ## The rules
 

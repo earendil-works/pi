@@ -69,7 +69,7 @@ nothing; it waits until the current choices are applied.
 `{ agent, ticks }`: the caller's ticks on the session's own agent thing, each with what it gives (Send alone is
 `["read", "send"]`). It reads only the World and the store, never the worker.
 
-- **The route** (`src/server.ts` `admitRoute`) lets a person reach `Session({ id })` only while the answer is not
+- **The route** (`src/server.ts` `admitRoute`) lets a person reach `Session({ session })` only while the answer is not
   `null`, followed live. The server's own holds pass; a worker never reaches another session's worker.
 - **`caller` never comes from input.** Trusted admission code fills it (`callerKey(principal)`); a person asks only
   about themselves (`mayAsk`).
@@ -221,7 +221,7 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 // wrong
 useThing(AgentKind, session, session);
 // right (transcript/session-composer.tsx): the session's own row, linked right here
-const listed = useThings(session, { of: AgentKind });
+const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 const agent = useLive(useHeld(AgentKind.contract,
 	nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined, { follow: ["settings"] }));

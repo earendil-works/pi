@@ -10,7 +10,7 @@ pages, clients    reach everything through the server (WebSocket /chord, a sign-
       │
    server         one per Pi, host Server(): its store, HTTP, every server facet, the route to session workers
       │           one IPC link per worker; relays clients' holds and calls
-session workers   one process per session, host Session({ id }): its own lock, store and worker facets
+session workers   one process per session, host Session({ session }): its own lock, store and worker facets
 ```
 
 Beside them: the **supervisor** (restarts a crashed background server, 1 s doubled per crash in a row, at most 30 s: `src/supervisor.ts:21`), the
@@ -23,13 +23,16 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `files.ts` | the data directory (`~/.pi/p4/<name>` or `--dir`), private modes, `openPrivateStore`, `writePrivate` |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
 | `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages) |
+| `api/v1/ids.ts`, `api/v1/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
 | `install.ts`, `codemode-worker.ts` | checkout or release layout, the worker's entry and V8 flags |
 | `api/v1/`, `web/` | the API (below); the page base ([page.md](page.md)): one slot, `PageRoot`, the chrome fills |
 
-**Principals are identity only:** `{ kind: "person", id, name, signIn? }`, `{ kind: "worker", session }`,
-`{ kind: "server" }`. Every host keys principals by `callerKey` (`person:<id>`), the one writer of that text: a
+**Principals are identity only:** `{ kind: "person", person, name, signIn? }` (a `PersonId`), `{ kind: "worker",
+session }` (a `SessionId`), `{ kind: "server" }`. A session worker's host address is `Session({ session })`. Every host
+keys principals by `callerKey` (`person:<id>`, a `CallerKey`), the one writer of that text with the things layer's
+`callerKeyOf`: a
 person's phone and laptop are one caller. What someone may do, being the owner included, is data admissions read.
 The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAccess`
 ([sessions.md](sessions.md)).
