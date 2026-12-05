@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { NO_KIND, type Party, type Source } from "../contract.ts";
 import type { HarnessPart, HarnessSession, HeldThing } from "../contract.worker.ts";
 import type { ThingKind } from "../kind.ts";
 import { NO_PARENT } from "../tables.ts";
@@ -84,7 +84,7 @@ export type KindServer<K extends ThingKind> = {
 	 */
 	giving<T>(
 		at: { readonly session: SessionId; readonly workspace: WorkspaceId },
-		things: readonly ThingId[],
+		things: readonly IdOf<K>[],
 		fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<K>[]) => Promise<T>,
 	): Promise<T>;
 	/** The kind's worker facet, built for session `session`'s worker as it builds it (once per session). */
@@ -179,7 +179,7 @@ export async function kindServer<K extends ThingKind>(
 							workspace,
 							depth: 0,
 							kind: Kind.name,
-							implements: Kind.info.interface?.name ?? "",
+							implements: Kind.info.interface?.name ?? NO_KIND,
 							ref,
 							granted,
 						});

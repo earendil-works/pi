@@ -10,11 +10,13 @@ import {
 	defineRegistry,
 	type FacetHost,
 	type FacetSelf,
+	type KindName,
 	type MessageData,
 	type P4Principal,
 	type PathRow,
 	type TableItem,
 	type ViewId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
@@ -28,7 +30,7 @@ import type { WorkspaceKind } from "./workspace.ts";
  * person or group), and its own piece of the address (after `-`), as views get theirs.
  */
 export type AppProps<R = undefined> = {
-	readonly root: string | null;
+	readonly root: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<R>;
@@ -54,7 +56,7 @@ export type RegisteredApp = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<unknown>>;
-	readonly root: string | undefined;
+	readonly root: KindName | undefined;
 	readonly route: RouteShape<unknown> | undefined;
 };
 
