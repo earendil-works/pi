@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { at, chromePage, pathTo, press } from "./chrome-page.ts";
 
 /** The chrome's thing fixtures: a card kind of two views implementing a shape, whose interface view is its outline. */
@@ -99,7 +99,7 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }, writes) => {
-				const card = await writes.thing("Card", { kind: "chrome-kinds.card" });
+				const card = await writes.thing("Card", { kind: ids.kind("chrome-kinds.card") });
 				await page.open(pathTo([pi, A], `/t/${card}?view=gone.view`));
 				await at(page, pathTo([pi, A], `/t/${card}?view=chrome-kinds.front`));
 				await page.browser.click("[data-view-menu]");

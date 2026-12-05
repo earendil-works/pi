@@ -56,7 +56,7 @@ export function PlacesSheet(props: {
 					<Entry
 						data={{
 							"data-switcher-app": entry.app.app,
-							...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
+							...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
 						}}
 						href={href(entry.path)}
 						key={entry.key}

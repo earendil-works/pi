@@ -17,7 +17,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	PHONE,
+	SHOTS,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
@@ -90,7 +98,8 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				// The popup animates out: the next open must not meet it.
 				await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
 				await page.server.host.root(
-					async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-home.launcher" }, ctx),
+					async (ctx) =>
+						(await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("test-home.launcher") }, ctx),
 					context,
 				);
 				await entries(page, `test-app.global@ test-app.app@${A} test-app.nested@${N}`);
@@ -106,7 +115,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A, C, N }) => {
 				await page.server.host.root(
-					async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-app.global" }, ctx),
+					async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("test-app.global") }, ctx),
 					context,
 				);
 				const kept = pathTo([pi, A, C], "?app=test-app.global");
@@ -132,7 +141,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, N }, writes) => {
-				const inner = await writes.workspace("Inner app", A, "test-app.app");
+				const inner = await writes.workspace("Inner app", A, ids.kind("test-app.app"));
 				await page.open(pathTo([pi, A, inner], "?app=test-app.app"));
 				await page.browser.wait(`document.querySelector("[data-app]")?.dataset.root === ${JSON.stringify(inner)}`);
 				await entries(
@@ -158,7 +167,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				// Kim is present in C, so in Inner app below it; A, the outer root, is inert for her: its own address is
 				// Not available, and C's path (her reader root's, with no other root of its kind below A) opens it rooted
 				// at A.
-				const inner = await writes.workspace("Inner app", C, "test-app.app");
+				const inner = await writes.workspace("Inner app", C, ids.kind("test-app.app"));
 				await page.open(pathTo([pi, A, C, inner], "?app=test-app.app"));
 				await entries(page, `test-app.app@${inner} test-app.app@${A} test-app.global@ test-home.launcher@`);
 				await page.browser.click(`[data-switcher-popup] [data-switcher-root="${A}"]`);
@@ -176,7 +185,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			"kim",
 			async (page, tree, writes) => {
 				const { pi, A, C } = tree;
-				const inner = await writes.workspace("Inner app", A, "test-app.app");
+				const inner = await writes.workspace("Inner app", A, ids.kind("test-app.app"));
 				const alpha = await writes.workspace("Alpha", inner);
 				await writes.putIn(personOf(tree, "kim"), alpha);
 				await page.open("/");
@@ -302,7 +311,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			const { pi, A } = tree;
 			// Kim's second root, Alpha (sorted before her C), lies below Outer, a second root of the app's kind below A:
 			// from Alpha's path A would open rooted at Outer, so A is reached from C's path, opening C.
-			const outer = await writes.workspace("Outer", A, "test-app.app");
+			const outer = await writes.workspace("Outer", A, ids.kind("test-app.app"));
 			const alpha = await writes.workspace("Alpha", outer);
 			await writes.putIn(personOf(tree, "kim"), alpha);
 			await page.open("/");
@@ -321,12 +330,16 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		await chromePage("anna", async (page, tree, writes) => {
 			// Anna's A and 59 workspaces of the app's root kind she is put into right below Pi, where she isn't.
 			for (let i = 1; i < 60; i++) {
-				const workspace = await writes.workspace(`W${String(i).padStart(2, "0")}`, tree.pi, "test-app.app");
+				const workspace = await writes.workspace(
+					`W${String(i).padStart(2, "0")}`,
+					tree.pi,
+					ids.kind("test-app.app"),
+				);
 				await writes.putIn({ kind: "person", person: tree.person.anna }, workspace);
 			}
 			// Deep below a new workspace she isn't in: Outer (inert for her) is no place; Inner, below it, is.
 			const outer = await writes.workspace("Outer", tree.pi);
-			const inner = await writes.workspace("Inner", outer, "test-app.app");
+			const inner = await writes.workspace("Inner", outer, ids.kind("test-app.app"));
 			await writes.putIn({ kind: "person", person: tree.person.anna }, inner);
 			await recordFrames(page);
 			await page.open("/");
@@ -412,7 +425,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					const groups = groupsIn(layout.scope);
 					await page.browser.wait(`${groups} === "group:apps=Apps:Launcher,App,Nested"`);
 					// Anna is put into a second root of the nested app, right below Pi, while the switcher is open.
-					const second = await writes.workspace("Second place", pi, "test-app.nested");
+					const second = await writes.workspace("Second place", pi, ids.kind("test-app.nested"));
 					await writes.putIn(personOf(tree, "anna"), second);
 					await page.browser.wait(
 						`${groups} === "group:apps=Apps:Launcher,App | group:test-app.nested=Nested:Nested place,Second place"`,
@@ -458,7 +471,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 						});
 				const focused = `document.activeElement?.getAttribute("data-switcher-root")`;
 				await page.browser.wait(`${focused} === ${JSON.stringify(A)}`);
-				const second = await writes.workspace("Second place", pi, "test-app.app");
+				const second = await writes.workspace("Second place", pi, ids.kind("test-app.app"));
 				await writes.putIn(personOf(tree, "anna"), second);
 				await page.browser.wait(
 					`document.querySelector('[data-switcher-group="group:test-app.app"] [data-switcher-root="${A}"]') !== null`,

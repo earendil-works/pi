@@ -34,7 +34,7 @@ function Tile({ entry }: { readonly entry: SwitcherEntry }) {
 	return (
 		<Card
 			data-app-tile={entry.app.app}
-			data-app-tile-root={entry.kind === "root" ? entry.root.id : undefined}
+			data-app-tile-root={entry.kind === "root" ? entry.root.workspace : undefined}
 			// biome-ignore lint/a11y/useAnchorContent: Elanor's Card renders its children (the icon, the title) inside it.
 			render={<a href={entry.path} onClick={(event: MouseEvent) => followLink(event, entry.path)} />}
 		>

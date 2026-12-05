@@ -125,7 +125,7 @@ function shownView(page: PageShown): string | undefined {
 function codeOf(page: PageShown): unknown {
 	if (page.kind === "app") return page.app;
 	if (page.kind !== "target") return undefined;
-	return page.content.of === "view" ? page.content.shown.entry : undefined;
+	return page.content.kind === "view" ? page.content.shown.entry : undefined;
 }
 
 /** A sentence the chrome says in the main area. */

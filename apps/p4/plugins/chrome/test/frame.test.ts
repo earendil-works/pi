@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -63,7 +63,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 				plugins: [],
 				// No app registered: the built-in global apps, Super Admin and Home, left out.
 				leaveOut: ["admin", "home"],
-				as: { kind: "person", person: "anna", name: "anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "anna" },
 				viewport: DESKTOP,
 			},
 			context,

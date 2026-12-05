@@ -52,7 +52,7 @@ export function MePage() {
 				</Heading>
 				<PageHeader.Description>{t("meHint")}</PageHeader.Description>
 			</PageHeader.Root>
-			{me?.kind === "person" ? <PersonDetails person={me.id} /> : null}
+			{me?.kind === "person" ? <PersonDetails person={me.person} /> : null}
 			<section className={styles.section} data-sign-ins="">
 				<PageHeader.Root>
 					<Heading level={2} size={5}>
@@ -66,9 +66,9 @@ export function MePage() {
 						<Table.Root data-sign-in-list="">
 							<Table.Body>
 								{list.rows.map((row) =>
-									row.id === own ? (
+									row.signIn === own ? (
 										<SignInItem
-											key={row.id}
+											key={row.signIn}
 											row={row}
 											mark={
 												<Chip.Root data-this-browser="" density="compact" variant="soft">
@@ -86,12 +86,12 @@ export function MePage() {
 											</Button>
 										</SignInItem>
 									) : (
-										<SignInItem key={row.id} row={row} mark={null}>
+										<SignInItem key={row.signIn} row={row} mark={null}>
 											<Button
-												data-sign-in-end={row.id}
+												data-sign-in-end={row.signIn}
 												disabled={action.pending}
 												hierarchy="secondary"
-												onClick={() => action.run((ctx) => mine.revoke({ id: row.id }, ctx))}
+												onClick={() => action.run((ctx) => mine.revoke({ signIn: row.signIn }, ctx))}
 											>
 												{t("end")}
 											</Button>
@@ -118,7 +118,7 @@ function SignInItem(props: { readonly row: MySignIn; readonly mark: ReactNode; r
 	const text = useMessageText();
 	const { row } = props;
 	return (
-		<Table.Row data-sign-in={row.id}>
+		<Table.Row data-sign-in={row.signIn}>
 			<Table.Cell>
 				<Table.CellPrimary>
 					<span className={styles.name}>
@@ -129,8 +129,8 @@ function SignInItem(props: { readonly row: MySignIn; readonly mark: ReactNode; r
 				<Table.CellSecondary className={styles.details}>
 					{[
 						...(row.via === undefined ? [] : [["via", text(row.via)] as const]),
-						["since", t("since", row.created)] as const,
-						["lastUsed", t("lastUsedAt", row.lastUsed)] as const,
+						["since", t("since", row.createdAt)] as const,
+						["lastUsed", t("lastUsedAt", row.lastUsedAt)] as const,
 					].map(([part, words]) => (
 						<span className={styles.part} data-detail={part} key={part}>
 							{words}
