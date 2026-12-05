@@ -160,7 +160,7 @@ export {
 	SelectionRow,
 	SelectionRowOrder,
 	SelectionSpec,
-	touchedSince,
+	touchedWithin,
 	unread,
 } from "../../../plugins/things/selection-spec.ts";
 export {

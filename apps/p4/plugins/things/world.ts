@@ -31,7 +31,6 @@ import {
 	ChordError,
 	type CommitChanges,
 	type Context,
-	type EpochMs,
 	type FollowAttachment,
 	type FollowObserver,
 	type GroupId,
@@ -60,6 +59,7 @@ import type { Caches, MemberLine, SwitchLine, ThingLine, WorkspaceLine } from ".
 import type { Asker } from "./callers.ts";
 import { type Caller, itemPartyKey, namesParty, partyItemKey, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
+import type { WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
@@ -87,7 +87,7 @@ import {
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
-import { NO_SINCE, type Selection, type ViewShape, type ViewSpec } from "./selection-spec.ts";
+import type { Selection, ViewShape, ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT } from "./tables.ts";
 import { whoMayHead } from "./who-may-lines.ts";
@@ -175,7 +175,7 @@ const NO_KEYS: ReadonlySet<PartyKey | PersonId> = new Set();
 
 /**
  * What a World reads besides its caches, now: the kinds, the Make catalog, the declared marks, each kind's summary in
- * use (the store's, `summaries.ts`), and the registered Selections (`Selections`).
+ * use (the store's, `summaries.ts`), the registered Selections (`Selections`), and its clock (time windows).
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
@@ -185,6 +185,8 @@ export type WorldSources = {
 	readonly selections: () => ReadonlyMap<string, TableItem<Selection>>;
 	/** Reads an archived fold in a transaction of the store's, calling `started` as its turn on the line comes. */
 	readonly archived: (source: ArchivedSource, started: () => void) => Promise<ArchivedRow[]>;
+	/** What the views' time windows are measured against, and their timer (`expiries.ts`). */
+	readonly clock: WorldClock;
 };
 
 /**
@@ -222,13 +224,15 @@ type ArchivedList = {
  */
 const CHILDREN: ViewShape = { rows: { kind: "lines" }, depth: "here", sort: [] };
 
-/** Which registered Selection one screen asks for, as whom, where, with its `since`. */
+/** Which registered Selection one screen asks for, as whom (a person, or the server), under which workspace. */
 export type ViewSource = {
 	readonly selection: string;
-	readonly person: PersonId;
-	readonly scope: WorkspaceId;
-	readonly since: EpochMs;
+	readonly viewer: SelectionViewer;
+	readonly workspace: WorkspaceId;
 };
+
+/** Whose eyes a registered Selection is seen with: its holder's, a person or the server. */
+export type SelectionViewer = { readonly kind: "person"; readonly person: PersonId } | { readonly kind: "server" };
 
 /** The World of one store object: `attach` for `Gives`, `attachGroup` for `GroupAccess`, `views` for lists. */
 export class World {
@@ -294,7 +298,11 @@ export class World {
 	#closed = false;
 
 	/** The World over caches `c`, reading what `sources` give, its own work under `context` (the store attempt's). */
-	constructor(c: Caches, { kinds, catalog, marks, summaries, selections, archived }: WorldSources, context: Context) {
+	constructor(
+		c: Caches,
+		{ kinds, catalog, marks, summaries, selections, archived, clock }: WorldSources,
+		context: Context,
+	) {
 		this.c = c;
 		this.#readArchived = archived;
 		this.#kinds = kinds;
@@ -318,6 +326,7 @@ export class World {
 				seesLine: (state, line) => this.#seesLine(state, line),
 				ownerSeesLink: (state, row, workspace) => this.#ownerSeesLink(state, row, workspace),
 				summaries,
+				clock,
 				// Only a registered leaf kind is a leaf: a workspace of a kind no plugin registers shows what is in it.
 				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === true,
 				kindsOf: (rows) => this.#kindsOf(rows),
@@ -396,15 +405,14 @@ export class World {
 	}
 
 	/**
-	 * Attaches one screen's `observer` to the Selection `source` names, as its person sees it under its scope (the
-	 * view of the same key shared, else opened: `Views.attach`); `undefined` once closed.
+	 * Attaches one screen's `observer` to the Selection `source` names, as its viewer sees it under its workspace (`""`:
+	 * Pi; the view of the same key shared, else opened: `Views.attach`); `undefined` once closed.
 	 */
 	async attachView(source: ViewSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
 		if (!this.open) return undefined;
-		const { selection, person, scope, since } = source;
-		const registered = this.#selections().get(selection)?.value.spec;
-		const frame = { viewer: { kind: "person", person } as const, under: scope, since };
-		return this.views.attach(selection, registered, frame, observer, this.#context);
+		const registered = this.#selections().get(source.selection)?.value.spec;
+		const frame = { viewer: source.viewer, under: this.#resolved(source.workspace) };
+		return this.views.attach(source.selection, registered, frame, observer, this.#context);
 	}
 
 	/**
@@ -414,7 +422,7 @@ export class World {
 	 */
 	async attachChildren(source: ChildrenSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
 		if (!this.open) return undefined;
-		const frame = { viewer: source.viewer, under: this.#resolved(source.workspace), since: NO_SINCE };
+		const frame = { viewer: source.viewer, under: this.#resolved(source.workspace) };
 		return this.views.attachBuilt("things.children", CHILDREN, frame, observer, this.#context);
 	}
 
@@ -429,7 +437,7 @@ export class World {
 	): Promise<ViewHold | undefined> {
 		if (!this.open) return undefined;
 		const { workspace, person, kinds } = source;
-		const frame = { viewer: { kind: "person", person } as const, under: workspace, since: NO_SINCE };
+		const frame = { viewer: { kind: "person", person } as const, under: workspace };
 		const shape: ViewShape = { rows: { kind: "kinds", kinds: [...kinds] }, depth: "below", sort: [] };
 		// Its name keys the view with its kinds (no kind's name holds a "/").
 		return this.views.attachBuilt(`things.descendants/${kinds.join("/")}`, shape, frame, observer, this.#context);
@@ -1293,12 +1301,14 @@ export class World {
 
 	/**
 	 * Whether owner `state` sees thing `row` at its link in `workspace` (a view's admission of a link): the line is
-	 * seen, and a tick of the kind for people is left after what is withheld from the owner's person there.
+	 * seen, and (an owner person) a tick of the kind for people is left after what is withheld from their person there;
+	 * the server sees every thing at a line it sees (its admission gets every tick).
 	 */
 	#ownerSeesLink(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean {
 		if (!state.owner) return false;
 		const line = this.c.workspaces.get({ workspace });
 		if (line === undefined || !this.#seesLine(state, line)) return false;
+		if (state.viewer.kind === "server") return true;
 		const kinds = this.#kinds();
 		// The owner's route at the link: the rows there withholding from their person (rule 5 for an owner).
 		const taken = new Set<string>();

@@ -1,16 +1,16 @@
 // A Selection's spec (target §14, "Selections"): what a screen asks the World for, as data. Whose eyes (`viewer`: a
-// person, or a group seen as a member who is in it alone; for the children lists the World builds itself also a
-// session's agent or the server), which rows (`rows`: kinds, the kinds implementing an interface,
-// or every kind), where (`under` a workspace, `depth`: right in it, anywhere below but inside sessions' leaves, or
-// everything), which of them (`where`, a small tagged expression over the row's facts, its summary's declared fields,
-// the viewer's marks and the screen's `since`), and in which order (`sort`, then `group`). Marks and summary fields are
-// named; the World refuses a spec naming a mark nobody declares or a summary field a selected kind doesn't declare. The
-// rows a view holds are the cached records themselves (`world-view.ts`); a page reads them through a list window.
+// person, the server, or a group seen as a member who is in it alone; for the children lists the World builds itself
+// also a session's agent), which rows (`rows`: kinds, the kinds implementing an interface, or every kind), where
+// (`under` a workspace, `depth`: right in it, anywhere below but inside sessions' leaves, or everything), which of them
+// (`where`, a small tagged expression over the row's facts, its summary's declared fields, the viewer's marks and time
+// windows that age out), and in which order (`sort`, then `group`). Marks and summary fields are named; the World
+// refuses a spec naming a mark nobody declares or a summary field a selected kind doesn't declare. The rows a view
+// holds are the cached records themselves (`world-view.ts`); a page reads them through a list window.
 //
 // A plugin registers what a screen shows as a Selection by name (`defineSelection`, served with `serveSelections`),
-// written with tokens and helpers (`kinds: [SessionWorkspace]`, `anyOf(touchedSince(), attention("working"))`) that
-// build its spec's data: without the viewer (the caller), the scope (the screen's workspace) and `since` (the screen's,
-// sent to its list object): a page names a registered Selection, never sends a spec. A row carries the order as
+// written with tokens and helpers (`kinds: [SessionWorkspace]`, `anyOf(touchedWithin(DAY), attention("working"))`) that
+// build its spec's data: without the viewer (the caller) and the scope (the workspace its list object names): a page
+// names a registered Selection, never sends a spec. A row carries the order as
 // fields of its own (`SelectionRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `row`, `SelectionRowOrder`),
 // so a list's kept end, which Chord keeps as those fields, is restored exactly after a restart.
 //
@@ -22,6 +22,7 @@ import {
 	checkValue,
 	EpochMs,
 	GroupId,
+	int,
 	KindName,
 	lit,
 	NO_TIME,
@@ -53,8 +54,11 @@ const MarkName = str({ max: 200 });
 
 /** One condition of a view's `where` (see the file's head). */
 const Condition = union([
-	/** The field is after the screen's `since` (a row without it: no). */
-	obj({ op: lit("since"), field: NumberField }),
+	/**
+	 * The field is within the last `ms` milliseconds: after `now - ms` (a row without it: no). The World takes a row out
+	 * when its field ages past the window (`expiries.ts`).
+	 */
+	obj({ op: lit("within"), field: NumberField, ms: int({ min: 1 }) }),
 	/** The row's attention is one of these. */
 	obj({ op: lit("attention"), values: arr(oneOf(...ATTENTION), { max: 4 }) }),
 	/** The viewer's mark on the row has this value (its fallback when none is stored). */
@@ -94,8 +98,9 @@ export const Sort = union([
 export type Sort = Static<typeof Sort>;
 
 /**
- * Whose eyes: a person, or a group (as one who is in it alone); for the lists the things layer builds itself (a
- * workspace's children) also a session's agent, or the server (present wherever a workspace exists).
+ * Whose eyes: a person, the server (present wherever a workspace exists, seeing every row, with no marks), or a group
+ * (as one who is in it alone); for the lists the things layer builds itself (a workspace's children) also a session's
+ * agent.
  */
 export const Viewer = union([
 	obj({ kind: lit("person"), person: PersonId }),
@@ -126,7 +131,7 @@ export type Rows = Static<typeof Rows>;
  */
 const ViewRows = union([...ROWS, obj({ kind: lit("lines") })]);
 
-/** What a registered Selection says (a `ViewSpec` without its viewer, scope and `since`). */
+/** What a registered Selection says (a `ViewSpec` without its viewer and scope). */
 const SELECTION = {
 	rows: Rows,
 	/** `here`: right in `under`; `below`: anywhere under it but inside leaves (sessions); `everything`: theirs too. */
@@ -145,16 +150,13 @@ export const SelectionSpec = obj(SELECTION);
 export type SelectionSpec = Static<typeof SelectionSpec>;
 
 /** A view (see the file's head). */
-export const ViewSpec = obj({ viewer: Viewer, under: WorkspaceId, ...SELECTION, rows: ViewRows, since: opt(EpochMs) });
+export const ViewSpec = obj({ viewer: Viewer, under: WorkspaceId, ...SELECTION, rows: ViewRows });
 
 /** A view (see `ViewSpec`). */
 export type ViewSpec = Static<typeof ViewSpec>;
 
-/** A view's `since` when its screen gives none: no time (its `touchedSince` conditions compare with none). */
-export const NO_SINCE = NO_TIME;
-
-/** What a view says besides its viewer, scope and `since`: a registered spec, or one the things layer builds. */
-export type ViewShape = Omit<ViewSpec, "viewer" | "under" | "since">;
+/** What a view says besides its viewer and scope: a registered spec, or one the things layer builds. */
+export type ViewShape = Omit<ViewSpec, "viewer" | "under">;
 
 /** A Selection as a plugin registers it and a page names it: its name (`<plugin>.<selection>`) and its spec. */
 export type Selection = { readonly name: string; readonly spec: SelectionSpec };
@@ -169,7 +171,7 @@ export type SelectionKinds =
 	| "all";
 
 /**
- * A Selection as its plugin writes it: kinds as tokens, `where` built by the helpers (`anyOf`, `touchedSince`, ...).
+ * A Selection as its plugin writes it: kinds as tokens, `where` built by the helpers (`anyOf`, `touchedWithin`, ...).
  */
 export type SelectionDefinition = Omit<SelectionSpec, "rows"> & { readonly kinds: SelectionKinds };
 
@@ -208,9 +210,12 @@ const ALL: Rows = { kind: "all" };
 /** A fact or a summary field a condition compares: `touchedAt`, `madeAt`, or a summary's field (`Summary.field`). */
 export type ConditionField = "touchedAt" | "madeAt" | SummaryFieldRef;
 
-/** The rows whose `field` (`touchedAt` when left out) is after the screen's `since`. */
-export function touchedSince(field: ConditionField = "touchedAt"): Condition {
-	return { op: "since", field: fieldName(field) };
+/**
+ * The rows whose `field` (`touchedAt` when left out) is within the last `ms` milliseconds; a row leaves when its field
+ * ages past the window.
+ */
+export function touchedWithin(ms: number, field: ConditionField = "touchedAt"): Condition {
+	return { op: "within", field: fieldName(field), ms };
 }
 
 /** The rows whose attention is one of `values`. */

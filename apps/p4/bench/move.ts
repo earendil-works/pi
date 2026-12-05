@@ -427,8 +427,7 @@ const held = unrelated.map(({ person: id, workspace }) =>
 			const list = await ctx.get(SelectionList, {
 				screen: "screen",
 				selection: Newest.name,
-				scope: workspace,
-				since: ids.epochMs(0),
+				workspace: workspace,
 			});
 			(await list.list.watch(ctx)).start(async () => {});
 			await until(list.list, (value) => value !== undefined, ctx);
@@ -451,8 +450,7 @@ await w.host.root(
 		const byPlace = await ctx.get(SelectionList, {
 			screen: "rail",
 			selection: ByPlace.name,
-			scope: org,
-			since: ids.epochMs(0),
+			workspace: org,
 		});
 		(await byPlace.list.watch(ctx)).start(async () => {});
 		await until(byPlace.list, (list) => list !== undefined && list.rows.length > 0, ctx);

@@ -10,6 +10,10 @@
 // sorted once. After a commit the World touches the candidates a change can concern, or marks the view stale (built
 // again at the end of that commit's `apply`).
 //
+// A time window in `where` (`within`) is measured against the view's moment, read from the World's clock once per
+// build or settle. Time only turns a window false, so each row it keeps through one gets a time to be evaluated again
+// (the World's timer queue, `expiries.ts`): the end of the earliest window it passes.
+//
 // Its observers are told each change as it is made (`ViewOp`, Chord's ops of an ordered source over the owner's values:
 // a source with `project` reads each call against the array as it is then): a row taken out, put in, or replaced in its
 // slot as one splice right after that splice, a build or a pass as the rows whole.
@@ -45,7 +49,7 @@ import type { ChildRow } from "./lists.ts";
 import { NOT_ASKED } from "./locate.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import type { PathsHold } from "./presence-paths.ts";
-import { type Condition, NO_SINCE, type SelectionRow, type Sort, type ViewSpec, type Where } from "./selection-spec.ts";
+import type { Condition, SelectionRow, Sort, ViewSpec, Where } from "./selection-spec.ts";
 import type { Summary } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import { NO_PARENT } from "./tables.ts";
@@ -97,6 +101,12 @@ export type WorldReads = {
 	summaryOf(row: WorkspaceLine | ThingLine): Summary | null;
 	/** Whether workspace kind `kind` is a leaf (it holds no workspaces: a session). */
 	isLeaf(kind: KindName): boolean;
+	/** Now, by the World's clock (`expiries.ts`): what a view's time windows are measured against. */
+	now(): EpochMs;
+	/** Sets when `view`'s row `candidate` is due to be evaluated again as its time window ends (`undefined`: never). */
+	expire(view: View, candidate: Candidate, at: EpochMs | undefined): void;
+	/** Drops every time `view` set (`expire`): it builds again or closes. */
+	dropExpiries(view: View): void;
 	/** Reports an observer that threw (the others are still told). */
 	report(error: unknown): void;
 };
@@ -196,6 +206,9 @@ type NumberKey =
 /** A text sort key. */
 type TextSort = Extract<Sort, { readonly by: "name" | "kind" | "where" }>;
 
+/** A time window condition. */
+type Window = Extract<Condition, { readonly op: "within" }>;
+
 /** One view, for one spec. */
 export class View {
 	/** Its key among the open views (its spec's, made once by its opener). */
@@ -221,7 +234,13 @@ export class View {
 	readonly #w: WorldReads;
 	#numbers: readonly NumberKey[] = [];
 	#text: TextSort | undefined;
-	readonly since: EpochMs;
+	/** The time windows its `where` holds: a row it keeps through one is evaluated again as the window ends. */
+	#windows: readonly Window[] = [];
+	/**
+	 * The moment its time windows are measured against: read once per build or settle (`WorldReads.now`), only while it
+	 * has windows.
+	 */
+	#now = 0 as EpochMs;
 	/** Its rows, in its order: the cached records themselves. */
 	rows: Ref[] = [];
 	/** Told each change as it is made (see the file's head). */
@@ -251,7 +270,6 @@ export class View {
 		this.state = state;
 		this.paths = paths;
 		this.#w = world;
-		this.since = spec.since ?? NO_SINCE;
 		this.#derive();
 	}
 
@@ -268,9 +286,10 @@ export class View {
 			return [];
 		});
 		this.#text = spec.sort.find(isText);
+		this.#windows = conditionsOf(spec.where).filter(isWindow);
 		const reads = new Set<string>(["name", "kind"]);
 		for (const condition of conditionsOf(spec.where)) {
-			if (condition.op === "since" || condition.op === "before") reads.add(condition.field);
+			if (condition.op === "within" || condition.op === "before") reads.add(condition.field);
 			if (condition.op === "attention") reads.add("attention");
 		}
 		for (const sort of spec.sort) {
@@ -282,7 +301,7 @@ export class View {
 	}
 
 	/**
-	 * Takes spec `spec` (its registration changed: the same viewer, scope and `since`) resolved as `resolved`
+	 * Takes spec `spec` (its registration changed: the same viewer and scope) resolved as `resolved`
 	 * (`undefined`: it no longer resolves, and holds nothing); built again by the World.
 	 */
 	respec(spec: ViewSpec, resolved: Resolved | undefined): void {
@@ -313,9 +332,12 @@ export class View {
 	/**
 	 * Builds its rows from scratch (on open, and when stale): its candidates evaluated, sorted once; its observers told
 	 * the rows whole (also the same records: what they show may have changed; a window reads them whole, O(its rows)).
+	 * The times its rows set before are dropped, and each row kept through a window sets its own anew.
 	 */
 	build(): void {
 		this.#clearTouches();
+		this.#w.dropExpiries(this);
+		this.#readNow();
 		const decorated: Decorated[] = [];
 		if (!this.#unresolved) {
 			for (const candidate of this.candidates()) {
@@ -352,10 +374,15 @@ export class View {
 		yield* this.#candidatesUnder(scope, scope);
 	}
 
+	/** Reads now as its time windows' moment, when it has any. */
+	#readNow(): void {
+		if (this.#windows.length > 0) this.#now = this.#w.now();
+	}
+
 	/**
-	 * The plan of a `here` view of lines whose `where` is an `or` of plannable conditions: `since` on `touchedAt` walks
-	 * the scope's lines newest first down to `since` (ordered index `recent`), `attention` reads index `attentive`, the
-	 * viewer's marks its own map; the ids, each once. `undefined`: no plan.
+	 * The plan of a `here` view of lines whose `where` is an `or` of plannable conditions: `within` on `touchedAt` walks
+	 * the scope's lines newest first down to the window's start (ordered index `recent`), `attention` reads index
+	 * `attentive`, the viewer's marks its own map; the ids, each once. `undefined`: no plan.
 	 */
 	#plan(scope: WorkspaceLine): Set<WorkspaceId> | undefined {
 		const where = this.spec.where;
@@ -386,10 +413,10 @@ export class View {
 			}
 		};
 		switch (condition.op) {
-			case "since": {
+			case "within": {
 				if (condition.field !== "touchedAt") return false;
 				for (const row of c.workspaces.ordered("recent").rows(under)) {
-					if (row.touchedAt <= this.since) break;
+					if (!inWindow(row.touchedAt, condition, this.#now)) break;
 					ids.add(row.workspace);
 				}
 				return true;
@@ -486,6 +513,7 @@ export class View {
 	settle(befores: Befores): void {
 		const k = this.#touched;
 		if (k === 0) return;
+		this.#readNow();
 		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
 		const n = this.rows.length + k;
 		if (k * Math.log2(n + 1) > n) this.#pass();
@@ -780,8 +808,33 @@ export class View {
 		return this.#w.c.things.get(this.#thingKey);
 	}
 
-	/** Its row for `candidate` now: the record, or `undefined` (gone, out of scope, not seen, filtered out). */
+	/**
+	 * Its row for `candidate` now: the record, or `undefined` (gone, out of scope, not seen, filtered out). With time
+	 * windows, the row's time to be evaluated again is set too: the end of the earliest window it passes when kept,
+	 * none otherwise (time only takes rows out: a row not kept needs none).
+	 */
 	#evaluate(candidate: Candidate): Ref | undefined {
+		const ref = this.#evaluated(candidate);
+		if (this.#windows.length > 0) {
+			this.#w.expire(this, candidate, ref === undefined ? undefined : this.#windowEnd(this.#rowOf(ref)!));
+		}
+		return ref;
+	}
+
+	/** The end of the earliest of its time windows `row` passes now, or none. */
+	#windowEnd(row: WorkspaceLine | ThingLine): EpochMs | undefined {
+		let end: number | undefined;
+		for (const window of this.#windows) {
+			const value = this.#field(window.field, row);
+			if (value === undefined || !inWindow(value, window, this.#now)) continue;
+			if (end === undefined || value + window.ms < end) end = value + window.ms;
+		}
+		// A field's time plus a window's length: a time.
+		return end as EpochMs | undefined;
+	}
+
+	/** `#evaluate` without the time windows' upkeep. */
+	#evaluated(candidate: Candidate): Ref | undefined {
 		this.counts.evaluated++;
 		const { c } = this.#w;
 		if (candidate.table === "line") {
@@ -829,9 +882,9 @@ export class View {
 
 	#test(condition: Condition, id: ThingOrWorkspaceId, row: WorkspaceLine | ThingLine): boolean {
 		switch (condition.op) {
-			case "since": {
+			case "within": {
 				const value = this.#field(condition.field, row);
-				return value !== undefined && value > this.since;
+				return value !== undefined && inWindow(value, condition, this.#now);
 			}
 			case "attention":
 				return condition.values.includes(row.attention as Attention);
@@ -1087,6 +1140,20 @@ function sameRow(a: Ref, b: Ref): boolean {
 
 function isText(sort: Sort): sort is TextSort {
 	return sort.by === "name" || sort.by === "kind" || sort.by === "where";
+}
+
+function isWindow(condition: Condition): condition is Window {
+	return condition.op === "within";
+}
+
+/** Whether a field's `value` is inside `window` at `now`: after `now - ms`. */
+function inWindow(value: number, window: Window, now: EpochMs): boolean {
+	return value + window.ms > now;
+}
+
+/** A candidate's key among a view's times (`WorldReads.expire`): a line's id, a link's `LinkKey`. */
+export function candidateKey(candidate: Candidate): string {
+	return candidate.table === "line" ? candidate.workspace : linkKey(candidate.thing, candidate.at);
 }
 
 /** The conditions of `where`. */

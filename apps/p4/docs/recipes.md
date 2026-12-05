@@ -1500,7 +1500,7 @@ import { messages } from "./messages.ts";
 
 export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
   const Mark = useComponent(SessionMark);
-  const rows = useSelection(TeamSessions, { under: workspace });
+  const rows = useSelection(TeamSessions, { workspace });
   const host = useViewHost();
   const action = useAction();
   const { t } = useMessages(messages);

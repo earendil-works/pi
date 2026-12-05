@@ -68,6 +68,7 @@ import {
 	type WorldFacts,
 } from "./contract.server.ts";
 import { type Attention, asThing, asWorkspace, managedByOf, WORKSPACE_KIND } from "./contract.ts";
+import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
@@ -298,6 +299,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 								started();
 								return archivedRows(tx, t, world!.listReads(), source);
 							}, ctx),
+						clock: SYSTEM_CLOCK,
 					},
 					ctx,
 				);

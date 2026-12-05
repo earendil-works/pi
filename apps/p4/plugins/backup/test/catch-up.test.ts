@@ -1,7 +1,8 @@
 // The backup's catch-up (`catch-up.ts`), plugin tier (a real worker uploading is in `e2e.test.ts`):
-// - which sessions are pending: every live one, page by page in id order, until its worker reports `synced` for the
-//   current target (through `SessionBackup`, the door); an archived one is skipped (no route starts its worker), and
-//   pending again once restored; none without a target; a new target makes them pending again;
+// - which sessions are pending: every live one, walked through the server's Selection of live sessions a page at a
+//   time in id order, each once (more than one page; sessions made during the walk too), until its worker reports
+//   `synced` for the current target (through `SessionBackup`, the door); an archived one is no row (no route starts
+//   its worker), and pending again once restored; none without a target; a new target makes them pending again;
 // - a session that fails waits 30 minutes, then twice as long each time, at most a day; failing for 7 days it is given
 //   up and its backup state is `stopped` (`catch_up_failed`); a `synced` catches it up again;
 // - the wait for a session's report ends on a settled state, not on `uploading`, and with its context;
@@ -19,7 +20,7 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { CatchUp, holdWorker, type WorkerHold } from "../catch-up.ts";
+import { CatchUp, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
 import { type BackupStatus, type BackupTargetId, SessionBackup } from "../contract.ts";
 import { BackupStore } from "../store.ts";
 import {
@@ -50,20 +51,23 @@ async function withSessions(
 	});
 }
 
-/** What the catch-up has pending over every page, the due and given-up sessions sorted. */
+/** What the catch-up has pending over every page of its walk, the due and given-up sessions sorted. */
 async function pending({ t }: BackupWorld) {
 	const catchUp = await t.host.get(CatchUp, {}, context);
 	const due: SessionId[] = [];
 	const givenUp: SessionId[] = [];
 	let waiting = 0;
-	let after: string | undefined;
-	do {
-		const page = await catchUp.pending(after === undefined ? {} : { after }, context);
-		due.push(...page.due);
-		givenUp.push(...page.givenUp);
-		waiting += page.waiting;
-		after = page.next ?? undefined;
-	} while (after !== undefined);
+	await walkLiveSessions(
+		t.host,
+		async (sessions) => {
+			const page = await catchUp.pending({ sessions }, context);
+			due.push(...page.due);
+			givenUp.push(...page.givenUp);
+			waiting += page.waiting;
+			return true;
+		},
+		context,
+	);
 	return { due: due.sort(), waiting, givenUp: givenUp.sort() };
 }
 
@@ -123,6 +127,64 @@ describe("the sessions pending", () => {
 			const store = await world.t.host.get(ThingsStore, {}, context);
 			await store.setArchived({ parent: world.pi, workspace: c, archived: false }, context);
 			assert.deepEqual((await pending(world)).due, sorted(a, b, c));
+		});
+	});
+
+	it("are walked a page at a time in id order, each once, also while sessions are made meanwhile", async () => {
+		await withSessions(async (world, { a, b }) => {
+			const more: SessionId[] = [];
+			for (let i = 0; i < 60; i++) more.push(await newSession(world, `s${i}`));
+			const pages: SessionId[][] = [];
+			await walkLiveSessions(
+				world.t.host,
+				async (sessions) => {
+					pages.push(sessions);
+					// A session made meanwhile: taken if its id sorts after the rows walked, else by a later run.
+					await newSession(world, `late${pages.length}`);
+					return true;
+				},
+				context,
+			);
+			const walked = pages.flat();
+			assert.ok(pages.length >= 2 && pages[0]!.length === 50, `pages of ${pages.map((page) => page.length)}`);
+			assert.deepEqual(walked, [...walked].sort(), "in id order");
+			assert.equal(new Set(walked).size, walked.length, "each once");
+			const before = sorted(a, b, ...more);
+			assert.deepEqual(
+				walked.filter((session) => before.includes(session)),
+				before,
+			);
+		});
+	});
+
+	it("are exactly the live sessions not caught up, over more than one page", async () => {
+		await withSessions(async (world, { a, b }, target) => {
+			const more: SessionId[] = [];
+			for (let i = 0; i < 60; i++) more.push(await newSession(world, `s${i}`));
+			const all = [a, b, ...more].sort();
+			// Every third caught up: some on each page.
+			const synced = all.filter((_, i) => i % 3 === 0);
+			for (const session of synced) await report(world, session, { kind: "synced" }, target);
+			assert.deepEqual(
+				(await pending(world)).due,
+				all.filter((session) => !synced.includes(session)),
+			);
+		});
+	});
+
+	it("are walked no further once a page says to stop", async () => {
+		await withSessions(async (world) => {
+			for (let i = 0; i < 60; i++) await newSession(world, `s${i}`);
+			let pages = 0;
+			await walkLiveSessions(
+				world.t.host,
+				async () => {
+					pages++;
+					return false;
+				},
+				context,
+			);
+			assert.equal(pages, 1);
 		});
 	});
 

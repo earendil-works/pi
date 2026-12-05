@@ -3,10 +3,10 @@
 // listing, people, the people and groups picker, the linkable list) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
 // things lists nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
-// `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`view`:
+// `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`screen`:
 // the screen's id, `useScreenId`), its rows a window a screen loads more of. The agents picker reads pages now
 // (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace`
-// hold's (`children`, `workspace.ts`). Filters are flat params: a kind's or interface's name (`of`, `""`: any), where
+// hold's (`children`, `workspace.ts`). Filters are flat params: a kind's or interface's name (`kind`, `""`: any), where
 // things come from (`from`). Admitted for the caller present in its workspace (`PickerList` and `AgentsPicker`: Manage
 // people or Manage ticks there; the archived fold: present or inert there). The server side (who sees what) is the
 // things layer's World; the page side is `lists-page.ts`.
@@ -308,14 +308,13 @@ export const ArchivedList = remote("things.archived-list", {
 
 /**
  * One screen's list of a registered Selection (`useSelection`; target §14, "Selections"): `selection` its registered
- * name, `scope` the workspace it is under, the viewer the caller (a person present in `scope`; a Selection of thing
- * kinds an owner's only; an unknown name denied), paged. `since` is the screen's (0: none), the time its `touchedSince`
- * conditions compare with: a param, so the hold's first answer carries the rows it selects (a new `since` is another
- * list object).
+ * name, `workspace` the workspace it runs under (`PI_WORKSPACE`: Pi), `screen` whose paging window it is (never whose
+ * eyes: the viewer is the caller), paged. The viewer is a person present in `workspace` (a Selection of thing kinds an
+ * owner's only), or the server (present everywhere, every row, no marks); an unknown name is denied.
  */
 export const SelectionList = remote("things.selection-list", {
-	version: 1,
-	params: { screen: str(), selection: str(), scope: WorkspaceId, since: int<EpochMs>({ min: 0 }) },
+	version: 2,
+	params: { screen: str(), selection: str(), workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(SelectionRow) },

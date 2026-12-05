@@ -304,20 +304,20 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("useSelection: a Selection's rows from its `since` on, a param its hold sends with its list, paged", async () => {
+	it("useSelection: rows under its workspace, its window from now, the rows in its hold, paged", async () => {
 		await probing(async (w) => {
+			const now = Date.now();
 			for (let i = 0; i < 60; i += 1) {
 				const id = await w.workspace(`W${String(i).padStart(2, "0")}`, w.team);
+				// The first 30 touched two hours ago, the last 30 within the hour.
+				const at = i < 30 ? now - 2 * 60 * 60 * 1000 : now - 60 * 1000;
 				await w.store((s, ctx) =>
-					s.setFacts(
-						{ row: ids.thing(id), kind: ids.kind("things.plain"), touchedAt: ids.epochMs(1000 + i) },
-						ctx,
-					),
+					s.setFacts({ row: ids.thing(id), kind: ids.kind("things.plain"), touchedAt: ids.epochMs(at) }, ctx),
 				);
 			}
-			// Since 1029: the 30 touched after it, in the first answer.
+			// Within the last hour: the 30 touched since, in the first answer.
 			await w.recordFrames();
-			await w.probe("selection", { since: "1029" });
+			await w.probe("selection");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 30 && a.moreAfter === false`);
 			assert.deepEqual(
 				(await answer(w.page)).rows!.map(({ name }) => name),
@@ -325,11 +325,14 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			const frames = await sentFrames(w.page);
 			const hold = frames.find((frame) => frame.kind === "hold" && frame.contract === "things.selection-list");
-			assert.ok(hold?.kind === "hold" && JSON.parse(hold.params).since === 1029);
+			assert.ok(hold?.kind === "hold");
+			const params = JSON.parse(hold.params);
+			assert.deepEqual(Object.keys(params).sort(), ["screen", "selection", "workspace"]);
+			assert.equal(params.workspace, w.team);
 			assert.ok(!frames.some((frame) => frame.kind === "follow" && frame.id === hold.id), "its list in its hold");
-			assert.ok(!frames.some((frame) => frame.kind === "call"), "no call: `since` came with the hold");
-			// Without `since` every one (a page of 50), the rest by `more`.
-			await w.probe("selection");
+			assert.ok(!frames.some((frame) => frame.kind === "call"), "no call: the rows came with the hold");
+			// Without a window every one (a page of 50), the rest by `more`.
+			await w.probe("selection", { all: "" });
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
 			await w.page.browser.click("[data-more]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);

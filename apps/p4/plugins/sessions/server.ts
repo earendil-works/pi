@@ -1,7 +1,7 @@
 // The sessions plugin on the server (target §9): the agent thing's store and kind, the session workspace kind,
-// `SessionAccess` (the base's route asks it), `SessionIndex` (the sessions there are, for other plugins' server code),
-// the session's worker's objects (`OwnAgent`, `AgentThings`), the facts' publisher, the read mark (`ReadAt`, served so
-// people may set it), the start pass with its sweep, and the stored choices a move's report counts (`references.ts`).
+// `SessionAccess` (the base's route asks it), the session's worker's objects (`OwnAgent`, `AgentThings`), the facts'
+// publisher, the read mark (`ReadAt`, served so people may set it), the start pass with its sweep, and the stored
+// choices a move's report counts (`references.ts`).
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { serveMarks } from "@earendil-works/p4/v1/server";
@@ -14,7 +14,6 @@ import { serveOwnAgent } from "./own-agent.ts";
 import { serveReferences } from "./references.ts";
 import { serveSessionWorkspace } from "./session.ts";
 import { serveSessionAccess } from "./session-access.ts";
-import { serveSessionIndex } from "./session-index.ts";
 import { serveStartPass } from "./start-pass.ts";
 import { serveStore } from "./store.ts";
 
@@ -24,7 +23,6 @@ export default defineFacet((host) => {
 	serveSessionWorkspace(host);
 	serveDefaults(host);
 	serveSessionAccess(host);
-	serveSessionIndex(host);
 	serveOwnAgent(host);
 	serveAgentThings(host);
 	serveFacts(host);

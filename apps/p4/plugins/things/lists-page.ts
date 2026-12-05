@@ -13,7 +13,6 @@
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
-	type EpochMs,
 	type GroupId,
 	type ParamsOf,
 	type PersonId,
@@ -46,7 +45,7 @@ import {
 	ThingsList,
 } from "./lists.ts";
 import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
-import { NO_SINCE, type Selection, type SelectionRow } from "./selection-spec.ts";
+import type { Selection, SelectionRow } from "./selection-spec.ts";
 import { type HoldAnswer, thingHoldOf, useThingHold } from "./thing-page.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -184,18 +183,18 @@ export function useArchived(workspace: WorkspaceId, options: ListScreen = {}): P
 }
 
 /**
- * A registered Selection's rows as the caller sees them under `under` (`SelectionList`, sending its name), paged, from
- * its screen's `since` (0 when left out: none) on; the hold names its list, so its first answer carries the rows. A new
- * `since` holds another list object. The page merges the rows it keeps open (its open sessions) with these itself.
+ * A registered Selection's rows as the caller sees them under `workspace` (`SelectionList`, sending its name), paged;
+ * the hold names its list, so its first answer carries the rows. The page merges the rows it keeps open (its open
+ * sessions) with these itself.
  */
 export function useSelection(
 	selection: Pick<Selection, "name">,
-	options: { readonly under: WorkspaceId; readonly since?: EpochMs } & ListScreen,
+	options: { readonly workspace: WorkspaceId } & ListScreen,
 ): PagedHold<SelectionRow> {
 	const screen = useView(options);
 	const hold = useThingHold<typeof SelectionList>(
 		SelectionList,
-		{ screen, selection: selection.name, scope: options.under, since: options.since ?? NO_SINCE },
+		{ screen, selection: selection.name, workspace: options.workspace },
 		LIST,
 	);
 	return usePagedHold<SelectionRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
@@ -233,7 +232,7 @@ export function useLocate(
 	return located ?? LOADING;
 }
 
-/** A paged list's `view`: the caller's `screen`, else the history entry's (`useScreenId`, asked either way: a hook). */
+/** A paged list's screen: the caller's `screen`, else the history entry's (`useScreenId`, asked either way: a hook). */
 export function useView({ screen }: ListScreen): string {
 	const entry = useScreenId();
 	return screen ?? entry;

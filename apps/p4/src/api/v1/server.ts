@@ -7,7 +7,7 @@
 // `SecretRecords`, `ThingSecrets`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
 // (`machineTick`, `machineAvailable`, `checkMachine`) and its machine kinds' hosts (`MachineHosts`, `reachMachine`),
-// and the sessions plugin's `SessionIndex` and `SessionStart`; later items add theirs.
+// and the sessions plugin's `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -94,9 +94,7 @@ export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/p
 // Whether a model provider list offers a model: the things layer's `model` requirement, the sessions plugin's choices.
 export { listOffers } from "../../../plugins/providers/list-offers.ts";
 export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
-// The sessions plugin's sessions as other plugins' server code reads them (the backup's catch-up and its reports), and
-// the session worker's object the server holds to start one.
-export { SessionIndex, SessionIndexRow } from "../../../plugins/sessions/contract.server.ts";
+// The session worker's object the server holds to start one.
 export { SessionStart } from "../../../plugins/sessions/contract.ts";
 export {
 	SignInFlow,

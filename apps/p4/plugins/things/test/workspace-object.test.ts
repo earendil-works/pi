@@ -1304,7 +1304,7 @@ describe("a workspace's children", () => {
 		]);
 		const { detach: archived } = (await engine.attachArchived({ workspace: team, person: ann.id }, observer))!;
 		const { detach: selection } = (await engine.attachView(
-			{ selection: "test.none", person: ann.id, scope: team, since: ids.epochMs(0) },
+			{ selection: "test.none", viewer: { kind: "person", person: ann.id }, workspace: team },
 			observer,
 		))!;
 		const detaches = [children, onPath, line, archived, selection, ...lists.map((list) => list!.detach)];

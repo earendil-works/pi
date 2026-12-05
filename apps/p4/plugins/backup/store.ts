@@ -26,13 +26,14 @@ import {
 	type P4Principal,
 	queries,
 	query,
+	type Reference,
 	SessionId,
 	str,
 	type TableItem,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { SessionIndex, Things } from "@earendil-works/p4/v1/server";
+import { Things } from "@earendil-works/p4/v1/server";
 import {
 	BackupState,
 	BackupStatus,
@@ -242,11 +243,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					}, ctx);
 				// A late report of a deleted session would make its row again: a session's first report checks it exists.
 				if (!(await store(false))) {
-					await mustExist(session, ctx);
+					await mustExist(session, things, ctx);
 					await store(true);
-					// The session removed meanwhile (its agent thing's row goes after its workspace, and its `workspaceGone`
-					// may have run between the check and the write): the row made is taken back. Read after the write: the
-					// removal's commit comes before its hook.
+					// The session removed meanwhile (its removal and its `workspaceGone` may have run between the check and
+					// the write): the row made is taken back. Read after the write: the removal's commit comes before its
+					// hook.
 					if ((await things.archivedOf({ workspaces: [session] }, ctx)).length === 0) await forget(session, ctx);
 				}
 				return null;
@@ -278,12 +279,12 @@ async function checkTarget(
 	await opened.target.close(ctx);
 }
 
-/** Refuses session `session` when the sessions plugin has none of that id. */
-async function mustExist(session: SessionId, ctx: Ctx<P4Principal>): Promise<void> {
-	// Held for this call only: the sessions plugin may be left out (a Pi without sessions has no reports to check).
-	const sessions = await ctx.get(SessionIndex, {});
-	const found = await sessions.sessions.one.page({ session }, 1, ctx);
-	if (found.items.length === 0) {
+/**
+ * Refuses session `session` when no workspace of that id exists, live or archived (the report comes from that session's
+ * own worker, so its kind needs no check).
+ */
+async function mustExist(session: SessionId, things: Reference<typeof Things>, ctx: Ctx<P4Principal>): Promise<void> {
+	if ((await things.archivedOf({ workspaces: [session] }, ctx)).length === 0) {
 		throw invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
 	}
 }

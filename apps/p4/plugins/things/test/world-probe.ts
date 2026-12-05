@@ -66,6 +66,7 @@ import {
 } from "../tables.ts";
 import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
+import { FakeClock } from "./fake-clock.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 
 /**
@@ -91,6 +92,7 @@ function sourcesOf(
 	summaries: Summaries,
 	caches: Caches,
 	archived: WorldSources["archived"],
+	clock: FakeClock,
 ): WorldSources {
 	const lookup = read.lookup((kind) => caches.forms.get({ kind })?.ticks);
 	return {
@@ -100,6 +102,7 @@ function sourcesOf(
 		summaries,
 		selections: () => read.selections,
 		archived,
+		clock,
 	};
 }
 
@@ -157,6 +160,9 @@ let probed:
 /** The kinds the next probe's World reads. */
 let kinds: ProbeKinds = probeKinds();
 
+/** The clock the next probe's World reads (its time windows). */
+let clock = new FakeClock(0);
+
 const probeFacet = defineFacet((host) => {
 	host.serve(Probe, (_params, self) => {
 		const t: Tables = {
@@ -177,6 +183,7 @@ const probeFacet = defineFacet((host) => {
 		};
 		const caches = openCaches(self, t);
 		const read = kinds;
+		const time = clock;
 		const summaries = new Summaries(caches.forms);
 		const forms = new FormRecorder(
 			caches.forms,
@@ -201,6 +208,7 @@ const probeFacet = defineFacet((host) => {
 						summaries,
 						caches,
 						readArchived(self, t, () => opened!),
+						time,
 					),
 					ctx,
 				);
@@ -216,9 +224,14 @@ const probeFacet = defineFacet((host) => {
 /** A row's facts as the tree writes a new one's (made at 0). */
 export const NO_FACTS = { touchedAt: ids.epochMs(0), attention: "none", summary: null, summaryVersion: 0 } as const;
 
-/** A probe host with its telemetry recorder: its World, a write helper, row writers, a fresh World's factory. */
-export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
+/**
+ * A probe host with its telemetry recorder: its World, a write helper, row writers, a fresh World's factory, and the
+ * clock its Worlds read (at `now` to start with; the test moves it).
+ */
+export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), now = 0) {
 	kinds = with_;
+	clock = new FakeClock(now);
+	const time = clock;
 	const dir = await mkdtemp(join(tmpdir(), "p4-world-probe-"));
 	const file = join(dir, "probe.sqlite");
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(file)), context);
@@ -333,6 +346,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				summaries,
 				caches,
 				readArchived(self, tables, () => made),
+				time,
 			),
 			context,
 		);
@@ -367,5 +381,6 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 		owner: PROBE_OWNER,
 		summaries,
 		forms,
+		clock: time,
 	};
 }

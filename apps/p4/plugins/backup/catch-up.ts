@@ -3,9 +3,12 @@
 // (the Pi's backup on: every live session) that is not caught up with the current target, as the sessions plugin's
 // start pass does: it holds the session's `SessionStart` until the worker reports a settled state, then lets go, two at
 // a time, so a Pi with thousands of sessions catches up in the background. Its first upload is one full copy. The
-// sessions come a page at a time from the sessions plugin's `SessionIndex`, in id order, nothing kept between pages;
-// archived ones are skipped (`Things.archivedOf`), as no route starts an archived session's worker (target §9): once
-// restored, a session is pending again.
+// sessions come from a Selection the backup registers (`LiveSessions`: every session line in Pi, in id order), held as
+// the server for the run and paged with `more`: an archived session is no row of the World, so it is never woken, as
+// no route starts an archived session's worker (target §9); once restored, a session is pending again. A session made
+// during a run is woken by it if its id sorts after the rows walked, else by a later run (as a cursor walk did). The
+// run's list keeps every row it paged through until the run ends (a Chord list keeps what `more` loaded): bounded by
+// the live sessions, about 0.5 KiB a row.
 //
 // A session is caught up once its worker reports `synced` for the current target (`backup.caught-up`, one row per
 // session: a new target means a new catch-up). Nothing is kept in memory only: a run cut off (the server's restart)
@@ -27,6 +30,7 @@ import {
 	type Context,
 	type Ctx,
 	contribute,
+	defineSelection,
 	defineTable,
 	type EpochMs,
 	epochNow,
@@ -39,29 +43,43 @@ import {
 	local,
 	method,
 	NO_TIME,
-	nul,
 	num,
 	obj,
 	opt,
 	type P4Principal,
+	PI_WORKSPACE,
 	query,
 	reportError,
+	SelectionList,
+	type SelectionRow,
+	type SelectionRowKey,
 	SessionId,
+	SessionWorkspace,
 	sessionOf,
 	sleep,
 	str,
-	union,
+	until,
 	untilAborted,
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, SessionIndex, SessionStart, Things } from "@earendil-works/p4/v1/server";
+import { ServerRuntime, SessionStart, serveSelections, Things } from "@earendil-works/p4/v1/server";
 import { BackupStatus, BackupTargetId, StateKind } from "./contract.ts";
 import { BackupStore } from "./store.ts";
 
+/**
+ * Every live session, in id order (no sort keys: the key's order, stable for paging): what the catch-up walks, held as
+ * the server under Pi.
+ */
+export const LiveSessions = defineSelection("backup.live-sessions", {
+	kinds: [SessionWorkspace],
+	depth: "everything",
+	sort: [],
+});
+
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
 export const CatchUp = local("backup.catch-up", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/**
@@ -70,14 +88,13 @@ export const CatchUp = local("backup.catch-up", {
 		 */
 		reported: method(obj({ session: SessionId, status: BackupStatus, target: opt(BackupTargetId) })),
 		/**
-		 * Of the page of sessions after `after` (in id order; the first page without it), the live ones not caught up
-		 * with the current target: `due` the ones to wake now, `waiting` how many wait for their next try after failing,
-		 * `givenUp` the ones given up; `next`, where the next page starts (`null` at the end). None while no target is
+		 * Of `sessions` (a page of live ones), those not caught up with the current target: `due` the ones to wake now,
+		 * `waiting` how many wait for their next try after failing, `givenUp` the ones given up. None while no target is
 		 * chosen.
 		 */
 		pending: method(
-			obj({ after: opt(str()) }),
-			obj({ due: arr(SessionId), waiting: int(), givenUp: arr(SessionId), next: union([str(), nul()]) }),
+			obj({ sessions: arr(SessionId) }),
+			obj({ due: arr(SessionId), waiting: int(), givenUp: arr(SessionId) }),
 		),
 		/**
 		 * Session `session` failed to catch up with the current target, with `error`: its next try waits longer each
@@ -116,11 +133,9 @@ const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
 /** A wait for a session's next settled report: the target it is for (none chosen: `undefined`), and its end. */
 type Wait = { readonly target: BackupTargetId | undefined; readonly done: (kind: StateKind) => void };
 
-/** How many sessions one page of `pending` reads: a batch, every session visited. */
-const PAGE = 100;
-
-/** Serves `CatchUp` and runs the catch-up on `host`. */
+/** Serves `CatchUp`, registers `LiveSessions` and runs the catch-up on `host`. */
 export function serveCatchUp(host: FacetHost<P4Principal>): void {
+	serveSelections(host, [LiveSessions]);
 	host.serve(CatchUp, (_params, self) => {
 		const rows = self.table(CaughtUp);
 		const store = self.get(BackupStore, {});
@@ -172,21 +187,9 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 				}
 				return null;
 			},
-			pending: async ({ after }, ctx) => {
+			pending: async ({ sessions: live }, ctx) => {
 				const target = store.target.value?.target;
-				if (target === undefined) return { due: [], waiting: 0, givenUp: [], next: null };
-				// Held for this call only: the sessions plugin may be left out (a Pi without sessions catches nothing up).
-				const sessions = await ctx.get(SessionIndex, {});
-				const page = await sessions.sessions.all.page({}, PAGE, ctx, { after });
-				const read = page.items.map(({ session }) => session);
-				// Archived sessions (and any gone meanwhile) are left out: no route starts their workers. `archivedOf`
-				// answers only the workspaces asked, here sessions.
-				const live =
-					read.length === 0
-						? []
-						: (await things.archivedOf({ workspaces: read }, ctx))
-								.filter(({ archived }) => !archived)
-								.map(({ workspace }) => sessionOf(workspace));
+				if (target === undefined) return { due: [], waiting: 0, givenUp: [] };
 				const now = epochNow();
 				const done = new Set<SessionId>();
 				const later = new Set<SessionId>();
@@ -206,7 +209,7 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 				}
 				const skipped = new Set(givenUp);
 				const due = live.filter((session) => !done.has(session) && !later.has(session) && !skipped.has(session));
-				return { due, waiting: later.size, givenUp, next: page.next ?? null };
+				return { due, waiting: later.size, givenUp };
 			},
 			failed: async ({ session, error }, ctx) => {
 				const target = store.target.value?.target;
@@ -310,14 +313,17 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 							return;
 					}
 				};
-				let after: string | undefined;
-				do {
-					const page = await catchUp.pending(after === undefined ? {} : { after }, runCtx);
-					if (page.waiting > 0) left = true;
-					await inTurns(retriedGivenUp ? page.due : [...page.due, ...page.givenUp], wake, runCtx);
-					after = page.next ?? undefined;
-					// The target unreachable: every other session would wait out its bound too.
-				} while (after !== undefined && !unreachable && runCtx.abortSignal?.aborted !== true);
+				await walkLiveSessions(
+					runtime.value.host,
+					async (sessions) => {
+						const page = await catchUp.pending({ sessions }, runCtx);
+						if (page.waiting > 0) left = true;
+						await inTurns(retriedGivenUp ? page.due : [...page.due, ...page.givenUp], wake, runCtx);
+						// The target unreachable: every other session would wait out its bound too.
+						return !unreachable;
+					},
+					runCtx,
+				);
 				if (runCtx.abortSignal?.aborted !== true) retriedGivenUp = true;
 				return left || unreachable ? "left" : "done";
 			};
@@ -385,6 +391,64 @@ export async function holdWorker(
 		const why = bounded.abortSignal?.aborted === true ? `no settled state in ${boundMs / 1000} s` : String(error);
 		return { kind: "failed", error: why };
 	}
+}
+
+/** The screen the catch-up's list of `LiveSessions` is: its own window, one per run. */
+const CATCH_UP_SCREEN = "backup.catch-up";
+
+/**
+ * Walks `LiveSessions` as the server, a page at a time: holds its list for the walk, hands `page` the sessions after
+ * the last page's (each once), asks `more` until nothing follows, `page` answers false or `context` aborts; lets go of
+ * the list at the end. A Pi without the sessions plugin lists none.
+ */
+export async function walkLiveSessions(
+	host: Pick<Host<P4Principal>, "root">,
+	page: (sessions: SessionId[]) => Promise<boolean>,
+	context: Context,
+): Promise<void> {
+	await host.root(async (root) => {
+		const walk = await root.get(SelectionList, {
+			screen: CATCH_UP_SCREEN,
+			selection: LiveSessions.name,
+			workspace: PI_WORKSPACE,
+		});
+		// A list has a window only while followed: the watch keeps it for the walk.
+		const followed = await walk.list.watch(context);
+		followed.start(async () => {});
+		await until(walk.list, (list) => list !== undefined, context);
+		try {
+			// The last row handed over: the rows after it (in key order) are the next page's.
+			let last: SelectionRowKey | undefined;
+			for (;;) {
+				const { rows, moreAfter } = walk.list.value;
+				const fresh = rows.slice(last === undefined ? 0 : firstAfter(rows, last));
+				if (fresh.length > 0) {
+					last = fresh.at(-1)!.row;
+					// A Selection of a workspace kind lists lines: each row's key is its workspace's id.
+					if (!(await page(fresh.map(({ row }) => sessionOf(row as WorkspaceId))))) return;
+				}
+				if (!moreAfter || context.abortSignal?.aborted === true) return;
+				await walk.more(context);
+			}
+		} finally {
+			await followed.stop();
+		}
+	}, context);
+}
+
+/**
+ * The place of the first of `rows` whose key sorts after `key` (a binary search: `LiveSessions` has no sort keys, so
+ * its rows come in the order of their keys, compared code unit by code unit as the list's end is).
+ */
+function firstAfter(rows: readonly SelectionRow[], key: SelectionRowKey): number {
+	let low = 0;
+	let high = rows.length;
+	while (low < high) {
+		const middle = (low + high) >>> 1;
+		if (rows[middle]!.row <= key) low = middle + 1;
+		else high = middle;
+	}
+	return low;
 }
 
 /** How long until the next run while sessions are left, and the first wait of a session that failed. */

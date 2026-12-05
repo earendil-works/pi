@@ -1,17 +1,16 @@
 // The things layer's page probe (`lists-page.test.ts`, `thing-part.test.ts`): the page's one slot showing what one hook
 // or part answers, chosen by the address's `?probe=` (`things`, `managed`, `linkable`, `children` (the workspace's
 // hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
-// probe's Selection, `since=`; `places`: the probe's Selection by place; `part`: `ThingPart` of thing `t=` with
-// `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace `w=`, with the filters the test
-// sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer as JSON (and a button for a
-// paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away, replace the address in place, and
-// go to a new entry showing the archived fold again (page-wide with `screen=p4.page`), each keeping `w=`. Test code:
-// plain elements.
+// probe's Selection of the last hour, or of all with `all=`; `places`: the probe's Selection by place; `part`:
+// `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
+// `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
+// as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
+// replace the address in place, and go to a new entry showing the archived fold again (page-wide with
+// `screen=p4.page`), each keeping `w=`. Test code: plain elements.
 
 import {
 	defineFacet,
 	defineThing,
-	type EpochMs,
 	type KindName,
 	NotesKind,
 	obj,
@@ -48,7 +47,7 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ByPlace, Recent } from "./views.ts";
+import { ByPlace, Here, Recent } from "./views.ts";
 
 /** A kind registered on the page only, for `KindMake`: its make step asks a title. */
 const Poster = defineThing("lists-probe.poster", {
@@ -223,12 +222,7 @@ function Agents({ query, w }: ProbeProps) {
 }
 
 function SelectionProbe({ query, w }: ProbeProps) {
-	const since = query.get("since");
-	return (
-		<ShownPaged
-			hold={useSelection(Recent, { under: w, since: since === null ? undefined : (Number(since) as EpochMs) })}
-		/>
-	);
+	return <ShownPaged hold={useSelection(query.has("all") ? Here : Recent, { workspace: w })} />;
 }
 
 /**
@@ -236,7 +230,7 @@ function SelectionProbe({ query, w }: ProbeProps) {
  * window told with no row while more follow: what the paged hook must never answer as ready.
  */
 function PlacesProbe({ w }: { readonly w: WorkspaceId }) {
-	const hold = useSelection(ByPlace, { under: w });
+	const hold = useSelection(ByPlace, { workspace: w });
 	if (hold.kind === "ready" && hold.rows.length === 0 && hold.moreAfter) document.body.dataset.sawEmpty = "";
 	return <ShownPaged hold={hold} />;
 }

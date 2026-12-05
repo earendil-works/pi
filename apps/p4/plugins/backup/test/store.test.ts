@@ -331,11 +331,11 @@ describe("where backups go", () => {
 				{ principal: { kind: "worker", session } },
 			);
 			const catchUp = await world.t.host.get(CatchUp, {}, context);
-			assert.equal((await catchUp.pending({}, context)).due.includes(session), false);
+			assert.equal((await catchUp.pending({ sessions: [session] }, context)).due.includes(session), false);
 			const fresh = join(world.folder, "fresh");
 			await mkdir(fresh);
 			await setTarget(world, folderChoice(world, fresh));
-			assert.equal((await catchUp.pending({}, context)).due.includes(session), true);
+			assert.equal((await catchUp.pending({ sessions: [session] }, context)).due.includes(session), true);
 		});
 	});
 

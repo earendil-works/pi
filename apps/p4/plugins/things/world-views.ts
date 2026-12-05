@@ -10,11 +10,13 @@
 //   cut forgets the names at and below it, and a leaf put back brings the things linked there back;
 // - a link or a thing: the thing's row at that link, in the views covering the workspace;
 // - a member or a people switch at W: in the views of the viewers it concerns (by party key; everyone's and the
-//   agents': every viewer), the rows at and under W checked again; a view at or below W, or W a container, is marked
-//   stale and built again at the end of the commit's `apply`;
+//   agents': every viewer but one who sees every line, an owner or the server), the rows at and under W checked again;
+//   a view at or below W, or W a container, is marked stale and built again at the end of the commit's `apply`;
 // - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
 // - a group membership, a group, a person: that viewer's parties read again, their views stale;
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark.
+// - a row's time window ended (no commit: the World's timer queue, `expiries.ts`): that row in its view, evaluated
+//   again and settled at once.
 //
 // The World hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's
 // rows, settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds
@@ -50,6 +52,7 @@ import type {
 	WorkspaceLine,
 } from "./caches.ts";
 import { itemPartyKey, namesParty, partyKey } from "./contract.ts";
+import { Expiries, type Expiry, type WorldClock } from "./expiries.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { ChildRow } from "./lists.ts";
 import type { Mark, MarkValue } from "./marks.ts";
@@ -60,6 +63,7 @@ import { NO_PARENT, pathOf } from "./tables.ts";
 import {
 	type Befores,
 	type Candidate,
+	candidateKey,
 	conditionsOf,
 	join,
 	type Ref,
@@ -72,7 +76,12 @@ import {
 } from "./world-view.ts";
 
 /** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
-export type ViewsWorld = Omit<WorldReads, "pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report"> & {
+export type ViewsWorld = Omit<
+	WorldReads,
+	"pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report" | "now" | "expire" | "dropExpiries"
+> & {
+	/** The World's clock: what time windows are measured against, and their timer. */
+	readonly clock: WorldClock;
 	/** The summaries in use, and rows' summaries read in their shape. */
 	readonly summaries: SummaryReads;
 	/** The workspace kinds and thing kinds `rows` selects now (every one, an interface's, or those named). */
@@ -128,6 +137,8 @@ export class Views implements WorldReads {
 	readonly #named = new Map<View, Named>();
 	/** The screens attached (`attach`): ended when the World closes. */
 	readonly #holds = new Set<ViewHold>();
+	/** The rows its views keep through a time window, due to be evaluated again as the window ends. */
+	readonly #expiries: Expiries<View, Candidate>;
 
 	/** The key its line reads take, reused (a cached table's `get` reads its key and keeps nothing). */
 	readonly #lineKey: { workspace: WorkspaceId } = { workspace: NO_PARENT };
@@ -136,6 +147,11 @@ export class Views implements WorldReads {
 		this.c = c;
 		this.#w = world;
 		this.#context = context;
+		this.#expiries = new Expiries(
+			world.clock,
+			(due) => this.#aged(due),
+			(error) => reportError("things: rows aging out of their views failed", error, context),
+		);
 	}
 
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean {
@@ -156,6 +172,33 @@ export class Views implements WorldReads {
 
 	isLeaf(kind: KindName): boolean {
 		return this.#w.isLeaf(kind);
+	}
+
+	now(): EpochMs {
+		return this.#w.clock.now();
+	}
+
+	expire(view: View, candidate: Candidate, at: EpochMs | undefined): void {
+		this.#expiries.set(view, candidateKey(candidate), candidate, at);
+	}
+
+	dropExpiries(view: View): void {
+		this.#expiries.dropOwner(view);
+	}
+
+	/**
+	 * Rows whose time window ended (`expiries.ts`): each touched in its view, still open, to be evaluated again, and
+	 * each such view settled once (nothing changed in the caches: each row is found where it is), its observers told.
+	 */
+	#aged(due: readonly Expiry<View, Candidate>[]): void {
+		const touched = new Set<View>();
+		for (const { owner: view, value: candidate } of due) {
+			if (!this.#views.has(view)) continue;
+			view.touch(candidate, false);
+			touched.add(view);
+		}
+		this.#context.telemetry.metrics?.counter("things.world.aged").add(due.length);
+		for (const view of touched) view.settle(NO_CHANGES);
 	}
 
 	/**
@@ -223,6 +266,7 @@ export class Views implements WorldReads {
 	/** Closes `view` (its last screen went): its viewer goes with its last view. */
 	close(view: View): void {
 		if (!this.#views.delete(view)) return;
+		this.#expiries.dropOwner(view);
 		view.paths?.release();
 		this.#byId.delete(view.id);
 		this.#named.delete(view);
@@ -244,6 +288,7 @@ export class Views implements WorldReads {
 		const holds = [...this.#holds];
 		this.#holds.clear();
 		for (const view of [...this.#views]) this.close(view);
+		this.#expiries.close();
 		for (const hold of holds) hold.observer.end({ kind: "failed", error });
 	}
 
@@ -293,7 +338,7 @@ export class Views implements WorldReads {
 
 	/**
 	 * The registrations changed (`registeredOf`: each name's spec now, `undefined`: none): each view of a name whose
-	 * spec is another resolved and built again with it (its viewer, scope and `since` kept, the marks it reads
+	 * spec is another resolved and built again with it (its viewer and scope kept, the marks it reads
 	 * copied and those its viewer's views no longer read dropped), its screens told its rows whole; one no longer
 	 * registered holds nothing, reported.
 	 */
@@ -305,7 +350,7 @@ export class Views implements WorldReads {
 			if (registered === named.registered) continue;
 			named.registered = registered;
 			this.#unfile(view);
-			const frame = { viewer: view.spec.viewer, under: view.spec.under, since: view.since };
+			const frame = { viewer: view.spec.viewer, under: view.spec.under };
 			const spec = specOf(registered, frame);
 			view.respec(spec, this.#resolveNamed(named.name, registered, spec));
 			// The marks the new spec reads, copied before it builds (as an opening does); those no view reads, dropped.
@@ -423,13 +468,17 @@ export class Views implements WorldReads {
 		}
 	}
 
-	/** How many views are open, and the viewers, their parties' files, marks and path names kept for them. */
+	/**
+	 * How many views are open, and the viewers, their parties' files, marks and path names kept for them, and the rows
+	 * queued to age out of their time windows.
+	 */
 	held(): {
 		readonly views: number;
 		readonly viewers: number;
 		readonly parties: number;
 		readonly marks: number;
 		readonly paths: number;
+		readonly expiring: number;
 	} {
 		let marks = 0;
 		for (const state of this.#viewers.values()) for (const rows of state.marks.values()) marks += rows.size;
@@ -441,6 +490,7 @@ export class Views implements WorldReads {
 			parties: this.#viewersOf.size,
 			marks,
 			paths,
+			expiring: this.#expiries.size,
 		};
 	}
 
@@ -459,13 +509,15 @@ export class Views implements WorldReads {
 		const sorted = sortRefusal(spec.sort);
 		if (sorted !== undefined) throw invalid("args", `things: ${sorted}`);
 		const { lines, things } = this.#w.kindsOf(spec.rows);
-		const owner = spec.viewer.kind === "person" && this.#w.isOwner(spec.viewer.person);
+		// The server sees every row, as an owner does.
+		const owner =
+			spec.viewer.kind === "server" || (spec.viewer.kind === "person" && this.#w.isOwner(spec.viewer.person));
 		if (things.size > 0 && !owner) {
 			throw invalid("args", "things: a view of things is an owner's (anyone else's things are a workspace's lists)");
 		}
 		const fields = [
 			...conditionsOf(spec.where).flatMap((condition) =>
-				condition.op === "since" || condition.op === "before" ? [condition.field] : [],
+				condition.op === "within" || condition.op === "before" ? [condition.field] : [],
 			),
 			...spec.sort.flatMap((sort) => (sort.by === "summary" ? [`summary.${sort.field}`] : [])),
 		];
@@ -781,6 +833,11 @@ export class Views implements WorldReads {
 		const everyone = partyKey === undefined || partyKey === "everyone" || partyKey === "agents";
 		const viewers = everyone ? this.#viewers.values() : (this.#viewersOf.get(partyKey) ?? []);
 		for (const state of viewers) {
+			// A member or switch row (`party` given) decides presence only, which a viewer seeing every line whatever
+			// presence says (an owner, the server: `seesLine`) doesn't read: its rows and place keys stay (an owner flag
+			// that turns is `#viewersChanged`'s, earlier in the same apply). A line made, cut or put back (`undefined`)
+			// also decides which lines below exist for every viewer.
+			if (state.owner && party !== undefined) continue;
 			// Whether it is present at and below `line` may have changed: its place keys there read anew (the views
 			// ordering by them are built again, `#overlap`).
 			this.#forgetFor(state, line.pathText);
@@ -898,6 +955,9 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	);
 }
 
+/** A settle's befores when no commit changed anything (rows aged out of a time window): every row is as it is. */
+const NO_CHANGES: Befores = { lines: new Map(), links: new Map(), things: new Map(), marks: new Map() };
+
 /** The rows and marks of commit `b` as they were before it. */
 function beforesOf(b: ViewsCommit): Befores {
 	const lines = new Map<WorkspaceId, WorkspaceLine | undefined>();
@@ -935,8 +995,8 @@ function nested<K, J, V>(maps: Map<K, Map<J, V>>, key: K): Map<J, V> {
 	return map;
 }
 
-/** What one screen sees a registered Selection as: its viewer (the caller), scope and `since`. */
-export type ViewFrame = { readonly viewer: ViewSpec["viewer"]; readonly under: WorkspaceId; readonly since: EpochMs };
+/** What one screen sees a registered Selection as: its viewer (the caller) and scope. */
+export type ViewFrame = { readonly viewer: ViewSpec["viewer"]; readonly under: WorkspaceId };
 
 /**
  * One screen's attachment to a Selection's view (`Views.attach`): its source's observer, told the view's changes as the
@@ -979,8 +1039,8 @@ export class ViewHold {
 }
 
 /** A view's key among the open views: its registered name and what its screen sees it as, built once. */
-function viewKey(name: string, { viewer, under, since }: ViewFrame): string {
-	return `${name}\n${under}\n${viewerKey(viewer)}\n${since}`;
+function viewKey(name: string, { viewer, under }: ViewFrame): string {
+	return `${name}\n${under}\n${viewerKey(viewer)}`;
 }
 
 /** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
@@ -989,14 +1049,14 @@ function viewerKey(viewer: ViewSpec["viewer"]): ViewerKey {
 }
 
 /** The view spec of registered Selection `registered` as `frame` sees it (none registered: one selecting nothing). */
-function specOf(registered: ViewShape | undefined, { viewer, under, since }: ViewFrame): ViewSpec {
-	return { ...(registered ?? NOTHING_REGISTERED), viewer, under, since };
+function specOf(registered: ViewShape | undefined, { viewer, under }: ViewFrame): ViewSpec {
+	return { ...(registered ?? NOTHING_REGISTERED), viewer, under };
 }
 
-/** What a view of a Selection no plugin registers is opened with: it selects nothing (and holds nothing). */
 /** What a forget of every workspace's place key matches: every path text starts with it. */
 const EVERY_PATH = "" as WorkspacePath;
 
+/** What a view of a Selection no plugin registers is opened with: it selects nothing (and holds nothing). */
 const NOTHING_REGISTERED: ViewShape = { rows: { kind: "kinds", kinds: [] }, depth: "here", sort: [] };
 
 /**

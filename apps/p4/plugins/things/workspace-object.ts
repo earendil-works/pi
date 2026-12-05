@@ -188,8 +188,11 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
  */
 const PiWorkspace = local("things.pi-workspace", { version: 1, params: {}, members: { pi: WorkspaceId } });
 
-/** The id `Workspace { workspace }` holds: itself, or Pi's for `PI_WORKSPACE` (`useWorkspace()`). */
-function heldIdOf(workspace: WorkspaceId, self: AdmitSelf): Watchable<WorkspaceId> {
+/**
+ * The id an object held for `workspace` (`Workspace`, `SelectionList`) is about: itself, or Pi's for `PI_WORKSPACE`
+ * (`useWorkspace()`).
+ */
+export function heldIdOf(workspace: WorkspaceId, self: AdmitSelf): Watchable<WorkspaceId> {
 	return workspace === PI_WORKSPACE ? self.get(PiWorkspace, {}).pi : constant(workspace);
 }
 

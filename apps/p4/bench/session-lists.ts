@@ -89,14 +89,12 @@ await s.n.host.root(
 		const active = await ctx.get(SelectionList, {
 			screen: "a",
 			selection: ActiveSessions.name,
-			scope: team,
-			since: ids.epochMs(0),
+			workspace: team,
 		});
 		const here = await ctx.get(SelectionList, {
 			screen: "b",
 			selection: ProjectSessions.name,
-			scope: project,
-			since: ids.epochMs(0),
+			workspace: project,
 		});
 		const levelRef = await ctx.get(Workspace, { workspace: project });
 		for (const list of [active.list, here.list]) (await list.watch(ctx)).start(async () => {});

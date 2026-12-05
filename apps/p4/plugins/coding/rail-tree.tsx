@@ -82,7 +82,7 @@ export function RailTreeProvider({
 		[],
 	);
 	// The app's own screen, not the history entry's: one list for the app's whole life, across its navigations.
-	const active = useSelection(ActiveSessions, { under: root, screen: APP_SCREEN });
+	const active = useSelection(ActiveSessions, { workspace: root, screen: APP_SCREEN });
 	const selected = focus?.kind === "workspace" ? focus.workspace : undefined;
 	const tree = useMemo<RailTree>(
 		() => ({ active, levels, root, rootPath: rootWorkspaces, expanded, toggle, selected }),

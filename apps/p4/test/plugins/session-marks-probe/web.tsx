@@ -48,7 +48,7 @@ function MarksProbe() {
 /** The Selection's rows under `w`. */
 function Sessions({ w }: { readonly w: WorkspaceId }) {
 	const Mark = useComponent(SessionMark);
-	const rows = useSelection(AllSessions, { under: w });
+	const rows = useSelection(AllSessions, { workspace: w });
 	if (rows.kind !== "ready") return <p data-state={rows.kind} />;
 	return (
 		<ul data-rows="selection">

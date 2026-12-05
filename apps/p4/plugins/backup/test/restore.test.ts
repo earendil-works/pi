@@ -34,7 +34,6 @@ import {
 	makeWorkspace,
 	NodeExecutionEnv,
 	ServerRuntime,
-	SessionIndex,
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
@@ -152,13 +151,13 @@ describe("a Pi restored", () => {
 			const done = await restorePi(restored, remote, new NodeExecutionEnv({ cwd: dir }), context);
 			assert.deepEqual([...done.sessions].sort(), [one, two].sort());
 			second = await testServer({ plugins: [PROBE], dataDir: restored, idleMs: 30_000 }, context);
-			const index = await second.host.get(SessionIndex, {}, context);
-			const all = (await index.sessions.all.page({}, 10, context)).items.map(({ session }) => session);
+			// The restored Pi has its sessions' workspaces (live), and not the removed one's.
+			const things = await second.host.get(Things, {}, context);
+			const found = await things.archivedOf({ workspaces: [one, two, gone] }, context);
 			assert.deepEqual(
-				[one, two].every((session) => all.includes(session)),
-				true,
+				found.map(({ workspace, archived }) => `${workspace} ${archived}`).sort(),
+				[`${one} false`, `${two} false`].sort(),
 			);
-			assert.equal(all.includes(gone), false);
 			// Each session's sync state where its uploads look: a new commit goes up after what it had, no copy made.
 			await write(second, one, 2);
 			await eventually(
