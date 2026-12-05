@@ -95,7 +95,7 @@ describe("testServer", () => {
 		);
 		assert.equal(dataDir, t.dataDir);
 		// A session worker's object, through a client signed in as the person the probe lets in.
-		await letIn(t.host, "s1", ANN, context);
+		await letIn(t.host, ids.session("s1"), ANN, context);
 		assert.equal(
 			(await (await t.client(ANN, context)).get(Probe, { session: ids.session("s1") }, context)).state.value.kind,
 			"live",
@@ -209,7 +209,7 @@ describe("testServer", () => {
 	// Astra S5, review round 4: the first handle's close after a restart removed the data directory under the new server.
 	it("hands the data directory over at a restart: the first handle's close leaves it to the new server", async () => {
 		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
-		await letIn(t.host, "s1", ANN, context);
+		await letIn(t.host, ids.session("s1"), ANN, context);
 		const next = await t.restart(context);
 		try {
 			await t.close(context);

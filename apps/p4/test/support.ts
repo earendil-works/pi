@@ -9,7 +9,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { type Context, type Host, type P4Principal, remote, Session, str } from "@earendil-works/p4/v1";
+import { type Context, type Host, type P4Principal, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
@@ -38,14 +38,14 @@ export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), nam
  */
 export function letIn(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	principal: P4Principal,
 	context: Context,
 	ticks: readonly string[] = ["read", "send"],
 ): Promise<null> {
 	return host.root(
 		async (ctx) =>
-			(await ctx.get(ProbeAgents, {})).letIn({ session, caller: callerKey(principal), ticks: [...ticks] }, ctx),
+			(await ctx.get(ProbeAgents, {})).letIn({ session, callerKey: callerKey(principal), ticks: [...ticks] }, ctx),
 		context,
 	);
 }
@@ -53,12 +53,12 @@ export function letIn(
 /** Takes `principal` out of session `session`'s agent thing again: the route cuts its holds on the worker off. */
 export function shut(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	principal: P4Principal,
 	context: Context,
 ): Promise<null> {
 	return host.root(
-		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, caller: callerKey(principal) }, ctx),
+		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, callerKey: callerKey(principal) }, ctx),
 		context,
 	);
 }
@@ -159,8 +159,8 @@ export async function childrenOf(pid: number): Promise<{ readonly pid: number; r
 export function constantContract(name: string) {
 	return remote(`${name}.${name}`, {
 		version: 1,
-		params: { session: str() },
-		hostAddress: ({ session }) => Session({ session: ids.session(session) }),
+		params: { session: SessionId },
+		hostAddress: ({ session }) => Session({ session }),
 		state: { value: str() },
 	});
 }
@@ -170,11 +170,11 @@ export function constantContract(name: string) {
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
-	return `import { constant, defineFacet, remote, Session, str } from "@earendil-works/p4/v1";
+	return `import { constant, defineFacet, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
 const Constant = remote(${JSON.stringify(`${name}.${name}`)}, {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ session: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { value: str() },
 });
 export default defineFacet((host) => {

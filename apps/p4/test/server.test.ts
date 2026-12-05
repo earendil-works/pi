@@ -225,7 +225,7 @@ const HELD = { "held.worker.ts": constantPlugin("held", "here") };
 /** Holds the worker of a new session of `running` (the server's own hold) until the hold's call returns: it starts. */
 async function startOne(running: RunningServer): Promise<string> {
 	const id = `s${++sessions}`;
-	await running.runtime.host.root(async (ctx) => void (await ctx.get(Held, { session: id })), context);
+	await running.runtime.host.root(async (ctx) => void (await ctx.get(Held, { session: ids.session(id) })), context);
 	return id;
 }
 
@@ -737,7 +737,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			})),
 		);
 		const { running } = await server(t, [{ name: "test.keeping", facet: keeping }], HELD);
-		const holder = running.runtime.host.hold(Held, { session: "kept" }, context);
+		const holder = running.runtime.host.hold(Held, { session: ids.session("kept") }, context);
 		t.after(() => holder.release());
 		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 		assert.ok(owner !== undefined && (await collected([owner])), "the live link keeps the refusal's resources");

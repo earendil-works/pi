@@ -19,6 +19,7 @@ import {
 	remote,
 	Server,
 	Session,
+	SessionId,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
@@ -29,8 +30,8 @@ import { collected, within } from "./until.ts";
 /** What the tests hold on a session's worker. */
 const Ping = remote("test.ping", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ session: ids.session(session) }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { pong: str() },
 });
 
@@ -107,7 +108,7 @@ function dead(ms: number): () => Promise<Start> {
 
 /** A hold of `Ping` on session `id` by `server`, released after the test. */
 function held(server: Host<P4Principal>, id: string) {
-	const hold = server.hold(Ping, { session: id }, context);
+	const hold = server.hold(Ping, { session: ids.session(id) }, context);
 	made.push({ close: async () => hold.release() });
 	return hold;
 }
@@ -265,9 +266,9 @@ describe("a settled address", () => {
 				return dead(5)();
 			},
 		]);
-		const first = server.hold(Ping, { session: "e" }, context);
+		const first = server.hold(Ping, { session: ids.session("e") }, context);
 		await until(first.state, (state) => state.kind === "live", within("live", context));
-		const second = server.hold(Ping, { session: "f" }, context);
+		const second = server.hold(Ping, { session: ids.session("f") }, context);
 		await until(second.state, (state) => state.kind === "failed", within("failed", context));
 		first.release();
 		second.release();

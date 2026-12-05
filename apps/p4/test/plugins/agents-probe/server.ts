@@ -9,10 +9,10 @@ import { SessionAccess } from "@earendil-works/p4/v1/server";
 import { ProbeAgents } from "../probe/contract.ts";
 
 export default defineFacet((host) => {
-	host.serve(SessionAccess, ({ session, callerKey: caller }, principal, self) => {
+	host.serve(SessionAccess, ({ session, callerKey }, principal, self) => {
 		// Asked by the route's admission (the server), as the sessions plugin's answer is.
 		if (principal.kind !== "server") throw forbidden("agents probe: the server asks");
-		const rows = self.liveQuery(self.get(ProbeAgents, {}).answers.one, { session, caller }, { first: 1 });
+		const rows = self.liveQuery(self.get(ProbeAgents, {}).answers.one, { session, callerKey }, { first: 1 });
 		return {
 			answer: self.derive([rows], ([{ rows: found }]) =>
 				found[0] === undefined

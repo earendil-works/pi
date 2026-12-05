@@ -60,7 +60,7 @@ describe("the route's admission", () => {
 
 	it("never lets a session's worker reach another session's worker, whatever the other's agent thing says", async () => {
 		const { t, id } = await withSession();
-		await letIn(t.server, "s2", { kind: "worker", session: ids.session(id) }, context);
+		await letIn(t.server, ids.session("s2"), { kind: "worker", session: ids.session(id) }, context);
 		const worker = await t.client({ kind: "worker", session: ids.session(id) });
 		await refused(worker.get(Probe, { session: ids.session("s2") }, context, { readyTimeout: 1000 }), "forbidden");
 		assert.equal(t.workers.has("s2"), false, "no worker started for a refused principal");

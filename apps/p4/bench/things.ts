@@ -62,7 +62,7 @@ import {
 	type SessionId,
 	sqliteBackend,
 	str,
-	type ThingId,
+	ThingId,
 	type ThingOrWorkspaceId,
 	until,
 	type WorkspaceId,
@@ -349,7 +349,7 @@ const Bare = defineThing("bench.bare", {
 });
 
 /** The baseline's shared object per thing. */
-const Shared = local("bench.shared", { version: 1, params: { thing: str() }, members: { title: str() } });
+const Shared = local("bench.shared", { version: 1, params: { thing: ThingId }, members: { title: str() } });
 
 /**
  * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default ticks; each side asserts
