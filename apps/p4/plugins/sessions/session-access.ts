@@ -12,11 +12,10 @@ import {
 	local,
 	type P4Principal,
 	SessionId,
-	str,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { Gives, ThingsStore } from "../things/contract.server.ts";
-import { AgentKind, type AgentThingId, SessionWorkspace } from "./contract.ts";
+import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
 import { AgentStore } from "./store.ts";
 
 /**
@@ -27,7 +26,7 @@ import { AgentStore } from "./store.ts";
 export const SessionOf = local("sessions.session-of", {
 	version: 1,
 	params: { session: SessionId },
-	members: { agentThing: str<AgentThingId>() },
+	members: { agentThing: AgentThingId },
 });
 
 /** No agent thing (`SessionOf`'s none): no thing has the empty id. */
