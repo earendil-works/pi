@@ -1,10 +1,11 @@
 // Admission (slice 14 §2): a factory is synchronous, so it cannot read data about its caller before it builds the
 // caller's object. A remote type's `admit` does: it runs first in every attempt, declares what it reads (references,
 // registries, derives, live queries) and returns a watchable of `allow(value)` or `deny(reason)`. The factory is
-// handed the value, whose `granted` names the ticks the caller gets with the members they give (D149). The attempt
-// follows the decision: an equal value changes nothing, another one rebuilds the object, a denial seals it (`failed { denied }`, running calls rejected
-// `forbidden/revoked`, its references keeping their last state). A route asks the same way before it starts anything: no worker starts for a
-// person who will be denied. The principal is identity only; what a person may do is data.
+// handed the value, whose `granted` names the ticks the caller gets with the members they give. The attempt follows
+// the decision: an equal value changes nothing, another one rebuilds the object, a denial seals it (`failed {
+// denied }`, running calls rejected `forbidden/revoked`, its references keeping their last state). A route asks the
+// same way before it starts anything: no worker starts for a person who will be denied. The principal is identity
+// only; what a person may do is data.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/69-admission.ts
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
