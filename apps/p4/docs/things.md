@@ -191,7 +191,7 @@ Models: `world.test.ts`, `list-objects.test.ts` ("a commit recomputes only the l
 ```ts
 // wrong
 const mayRead = answer.ticks.includes("read") || answer.ticks.includes("write");
-// right: one tick, read as is (environments/machines.ts:51)
+// right: one tick, read as is (environments/machines.ts:55)
 return answer?.ticks.includes("work") === true;
 ```
 
@@ -223,7 +223,7 @@ planned, below). A later `put` stays forever.
 ```ts
 // wrong: a routine
 await self.tx(async (tx) => tx.put(rows, { thing, ...change }), ctx);
-// right: update only what still exists (providers/model-provider-store.ts:169-173)
+// right: update only what still exists (providers/model-provider-store.ts:189-193)
 self.tx(async (tx) => {
 	if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
 	tx.update(rows, { thing }, { ...change, revision: nextRevision });

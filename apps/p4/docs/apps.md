@@ -146,7 +146,7 @@ function Rail({ root }: { readonly root: string }) {
 </RailTreeProvider>
 ```
 
-**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx:88-128` (not its nested
+**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx:89-129` (not its nested
 ternaries).
 
 ```tsx
@@ -178,17 +178,17 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 ## Reference code
 
 - Registration: `admin/web.tsx:11-20` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
-- `AppProps` dispatch: `coding/coding-app.tsx:36-80` (`root === null` empty state, one provider keyed by root, the
+- `AppProps` dispatch: `coding/coding-app.tsx:36-81` (`root === null` empty state, one provider keyed by root, the
   main area by focus and path row kind; the fallback for other targets follows at `:88-128`).
 - Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:20-103` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
-- The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:47-135` (each `publish` copies the map and
+- The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:47-138` (each `publish` copies the map and
   re-renders the rail: fine for a rail, not for a big tree).
-- Lists: `coding/rail-level.tsx:26-73`, `coding/rail-active.tsx:24-77`
+- Lists: `coding/rail-level.tsx:26-85`, `coding/rail-active.tsx:24-85`
   (paged Selection, `openTarget` where the path is unknown).
 - `coding/session-frame.tsx:28-52` (composer only with `send`); `coding/sheet-make.ts:22-44` (a late make moves
   nothing).
-- Settings screens: `coding/settings-screen.tsx:50-131` (only `LevelName` reads `info`), `coding/applies-here.tsx:34-132`,
+- Settings screens: `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`), `coding/applies-here.tsx:41-139`,
   `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:34-85`, `coding/test/starter.test.ts`.
 - Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark
@@ -198,13 +198,13 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 ## Don't copy
 
 - Internals imported by path, the `useDialog` copy, the hard-coded bar height:
-  [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:25`,
+  [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:26`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:367-381` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:577`: wraps each row to copy a field it has.
-- `coding/rail-row.tsx:25-31`: a bare `href={path}`, wrong under a framing host's link base; links take
+- `coding/rail-row.tsx:25-31`: a bare `href={address}`, wrong under a framing host's link base; links take
   `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:130-146`).
-- Not models: `admin/admin-tabs.tsx:92-195` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
+- Not models: `admin/admin-tabs.tsx:92-195` (a mutable ref the actions write through); `coding/coding-app.tsx:109-126`
   (nested ternaries).
 
 ## Planned
