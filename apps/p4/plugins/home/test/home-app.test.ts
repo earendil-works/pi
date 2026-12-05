@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type P4Principal, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -28,15 +28,15 @@ import { BY } from "../../things/test/kind-server.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 
 /** The page's person. */
-type Person = { readonly kind: "person"; readonly id: string; readonly name: string };
+type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** A fresh Pi's page signed in as its owner, or as Leo, a member present in Pi; with Pi's and its Coding's ids. */
 async function freshPi(
 	viewport: Viewport,
 	who: "owner" | "member",
-): Promise<{ readonly page: OpenedPage; readonly pi: string; readonly coding: string }> {
-	let pi = "";
-	let coding = "";
+): Promise<{ readonly page: OpenedPage; readonly pi: WorkspaceId; readonly coding: WorkspaceId }> {
+	let pi = PI_WORKSPACE;
+	let coding = PI_WORKSPACE;
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER],
@@ -44,7 +44,7 @@ async function freshPi(
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+					pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
 					coding = await starterCoding(store, pi, ctx);
 					if (who === "owner")
 						return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
@@ -59,7 +59,7 @@ async function freshPi(
 }
 
 /** The selector of the tile of the coding app at `coding`. */
-function codingTile(coding: string): string {
+function codingTile(coding: WorkspaceId): string {
 	return `[data-app-tile="coding.app"][data-app-tile-root="${coding}"]`;
 }
 

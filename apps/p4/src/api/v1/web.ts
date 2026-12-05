@@ -118,6 +118,8 @@ export {
 	type PaneDropAt,
 	type PaneEdge,
 	type PaneGroup,
+	type PaneGroupId,
+	type PaneId,
 	PaneLayout,
 	type PaneLayoutProps,
 	type PaneNode,

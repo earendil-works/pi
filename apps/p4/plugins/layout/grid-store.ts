@@ -7,7 +7,7 @@
 // quota failure. The store lives as long as the layout plugin's page facet (`GridStores`, no module state);
 // `useStoredGrid` is a host's hold on one record.
 
-import { defineRegistry, type JsonValue } from "@earendil-works/p4/v1";
+import { defineRegistry, type JsonValue, type PersonId } from "@earendil-works/p4/v1";
 import { useMe, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -33,20 +33,20 @@ export class GridStore {
 	}
 
 	/** `person`'s grid `key`, its use recorded; `undefined` when none is stored. */
-	read(person: string, key: string): JsonValue | undefined {
+	read(person: PersonId, key: string): JsonValue | undefined {
 		const grid = this.peek(person, key);
 		if (grid !== undefined) this.write(person, key, grid);
 		return grid;
 	}
 
 	/** `person`'s grid `key` without recording its use (a render reads it so); `undefined` when none is stored. */
-	peek(person: string, key: string): JsonValue | undefined {
+	peek(person: PersonId, key: string): JsonValue | undefined {
 		const name = recordName(person, key);
 		return (this.#pageOnly.get(name) ?? this.#stored(name))?.grid;
 	}
 
 	/** Writes `person`'s grid `key`, now its latest use (see the file's head for a full storage). */
-	write(person: string, key: string, grid: JsonValue): void {
+	write(person: PersonId, key: string, grid: JsonValue): void {
 		const name = recordName(person, key);
 		const text = JSON.stringify({ lastUse: this.#now(), grid } satisfies GridRecord);
 		if (this.#storage !== undefined && this.#fits(person, name, text)) this.#pageOnly.delete(name);
@@ -54,7 +54,7 @@ export class GridStore {
 	}
 
 	/** Drops `person`'s grid `key` (its target was denied when met: gone, no longer the person's). */
-	drop(person: string, key: string): void {
+	drop(person: PersonId, key: string): void {
 		const name = recordName(person, key);
 		this.#pageOnly.delete(name);
 		try {
@@ -68,7 +68,7 @@ export class GridStore {
 	 * Writes `text` as `name`; on a quota failure evicts `person`'s other records least recently used first, one at a
 	 * time, retrying, and writes the evicted back when it never fits. Whether storage took it.
 	 */
-	#fits(person: string, name: string, text: string): boolean {
+	#fits(person: PersonId, name: string, text: string): boolean {
 		const storage = this.#storage!;
 		const first = tryWrite(storage, name, text);
 		if (first !== "full") return first === "written";
@@ -85,7 +85,7 @@ export class GridStore {
 	}
 
 	/** `person`'s stored records but `except`, least recently used first (a scan: only on a quota failure). */
-	#leastRecent(person: string, except: string): readonly string[] {
+	#leastRecent(person: PersonId, except: string): readonly string[] {
 		const storage = this.#storage!;
 		const prefix = `${PREFIX}${person}.`;
 		const found: { readonly name: string; readonly lastUse: number }[] = [];
@@ -116,7 +116,7 @@ export class GridStore {
 const PREFIX = "p4.grid.";
 
 /** The storage name of `person`'s grid `key`. */
-function recordName(person: string, key: string): string {
+function recordName(person: PersonId, key: string): string {
 	return `${PREFIX}${person}.${key}`;
 }
 
@@ -149,7 +149,7 @@ export function useStoredGrid<G>(
 ): StoredGrid<G> {
 	const store = useRegistry(GridStores);
 	const me = useMe();
-	const person = me?.kind === "person" ? me.id : undefined;
+	const person = me?.kind === "person" ? me.person : undefined;
 	// The record is read once per store, person and key: a host's inline `parse` and `initial` don't read it again.
 	const latest = useRef(options);
 	latest.current = options;

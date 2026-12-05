@@ -41,6 +41,7 @@ import {
 	groupsOf,
 	movePane,
 	type PaneGroup,
+	type PaneId,
 	type PaneNode,
 	type PaneSplit,
 	resizeSplit,
@@ -51,11 +52,11 @@ import {
 type Shared = {
 	readonly props: PaneLayoutProps;
 	readonly latest: { readonly current: PaneLayoutProps };
-	readonly panes: ReadonlyMap<string, Pane>;
+	readonly panes: ReadonlyMap<PaneId, Pane>;
 	readonly target: DropTarget | undefined;
-	readonly startDrag: (pane: string, event: ReactPointerEvent) => void;
+	readonly startDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 	/** Each active pane's own element, which its group's body holds and its content is portalled into. */
-	readonly bodyOf: (pane: string) => HTMLElement;
+	readonly bodyOf: (pane: PaneId) => HTMLElement;
 };
 
 /** The split form of the layout, `root` being the layout's root element (its drops' scope). */
@@ -91,8 +92,8 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 			element.removeEventListener(DROP, dropped);
 		};
 	}, [root, accepts]);
-	const panes = new Map(props.panes.map((pane) => [pane.id, pane]));
-	const startDrag = (pane: string, event: ReactPointerEvent) => {
+	const panes = new Map(props.panes.map((pane) => [pane.pane, pane]));
+	const startDrag = (pane: PaneId, event: ReactPointerEvent) => {
 		if (event.button !== 0) return;
 		const title = panes.get(pane)?.title ?? pane;
 		const own = (x: number, y: number) => {
@@ -141,10 +142,10 @@ const NONE = { target: undefined, ghost: undefined } as const;
  * Each of the `active` panes' own element (a box-less `display: contents` one, so the body lays its view out as before),
  * made once per pane while it stays active anywhere in the tree, dropped once it isn't.
  */
-function usePaneBodies(active: readonly string[]): (pane: string) => HTMLElement {
-	const [bodies] = useState(() => new Map<string, HTMLElement>());
+function usePaneBodies(active: readonly PaneId[]): (pane: PaneId) => HTMLElement {
+	const [bodies] = useState(() => new Map<PaneId, HTMLElement>());
 	// One function for the layout's life: a group's body effect depends on it.
-	const [bodyOf] = useState(() => (pane: string) => {
+	const [bodyOf] = useState(() => (pane: PaneId) => {
 		let body = bodies.get(pane);
 		if (body === undefined) {
 			body = document.createElement("div");
@@ -164,15 +165,15 @@ function usePaneBodies(active: readonly string[]): (pane: string) => HTMLElement
  * Drops `pane` on `target`: moves it, or splits the target's group; the pane is its group's active tab. The focus stays
  * (target §21: a drag changes the arrangement, not the history).
  */
-function drop(props: PaneLayoutProps, pane: string, target: DropTarget): void {
+function drop(props: PaneLayoutProps, pane: PaneId, target: DropTarget): void {
 	const { tree } = props;
 	let next: PaneNode;
-	if (target.kind === "tabs") next = movePane(tree, pane, target.group, target.index);
-	else if (target.edge !== "center") next = splitPane(tree, pane, target.group, target.edge);
-	else if (groupOf(tree, pane)?.id === target.group) return;
+	if (target.kind === "tabs") next = movePane(tree, pane, target.paneGroup, target.index);
+	else if (target.edge !== "center") next = splitPane(tree, pane, target.paneGroup, target.edge);
+	else if (groupOf(tree, pane)?.paneGroup === target.paneGroup) return;
 	else {
-		const tabs = groupsOf(tree).find((group) => group.id === target.group)?.tabs.length ?? 0;
-		next = movePane(tree, pane, target.group, tabs);
+		const tabs = groupsOf(tree).find((group) => group.paneGroup === target.paneGroup)?.tabs.length ?? 0;
+		next = movePane(tree, pane, target.paneGroup, tabs);
 	}
 	props.onChange(next);
 }
@@ -194,7 +195,7 @@ function SplitView(props: { readonly split: PaneSplit; readonly path: readonly n
 		<div className={styles.split} data-direction={split.direction}>
 			{split.children.map((child, index) => (
 				// A child keeps its identity by its first group while the tree around it changes.
-				<Fragment key={groupsOf(child)[0]?.id ?? index}>
+				<Fragment key={groupsOf(child)[0]?.paneGroup ?? index}>
 					{index === 0 ? null : <Divider index={index - 1} path={path} shared={props.shared} split={split} />}
 					<div
 						className={styles.cell}
@@ -264,26 +265,26 @@ function Divider(props: {
 /** A group: its tab bar, its active pane's header and body, and the drop's preview while something is dragged over. */
 function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
 	const { group, shared } = props;
-	const target = shared.target?.group === group.id ? shared.target : undefined;
+	const target = shared.target?.paneGroup === group.paneGroup ? shared.target : undefined;
 	const active = group.active === null ? undefined : shared.panes.get(group.active);
 	const focused = shared.props.focused !== undefined && group.tabs.includes(shared.props.focused);
-	const show = (pane: string) => {
+	const show = (pane: PaneId) => {
 		const latest = shared.latest.current;
 		latest.onChange(activatePane(latest.tree, pane));
 		latest.onFocus(pane);
 	};
 	// The body holds its active pane's element (the pane's content is portalled into it from the layout's root).
 	const body = useRef<HTMLDivElement>(null);
-	const activeId = active?.id;
+	const activePane = active?.pane;
 	const { bodyOf } = shared;
 	useLayoutEffect(() => {
-		if (activeId === undefined) return;
-		const element = bodyOf(activeId);
+		if (activePane === undefined) return;
+		const element = bodyOf(activePane);
 		body.current!.prepend(element);
 		return () => element.remove();
-	}, [activeId, bodyOf]);
+	}, [activePane, bodyOf]);
 	return (
-		<section className={styles.group} data-focused={focused ? "" : undefined} data-pane-group={group.id}>
+		<section className={styles.group} data-focused={focused ? "" : undefined} data-pane-group={group.paneGroup}>
 			<TabBar
 				group={group}
 				insertAt={target?.kind === "tabs" ? target.index : undefined}
@@ -293,11 +294,11 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 				panes={shared.panes}
 			/>
 			{active?.header === undefined ? null : (
-				<div className={styles.header} data-pane-header={active.id}>
+				<div className={styles.header} data-pane-header={active.pane}>
 					{active.header}
 				</div>
 			)}
-			<div className={styles.body} data-pane={active?.id} data-pane-body="" ref={body}>
+			<div className={styles.body} data-pane={active?.pane} data-pane-body="" ref={body}>
 				{target?.kind === "body" ? <div className={styles.drop} data-drop={target.edge} /> : null}
 			</div>
 		</section>

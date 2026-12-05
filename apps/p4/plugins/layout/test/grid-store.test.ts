@@ -10,7 +10,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, owner } from "@earendil-works/p4/v1/testing";
 import { type GridStorage, GridStore } from "../grid-store.ts";
 
 /** A `Storage` holding at most `capacity` characters (names and values), full past it, as browsers are. */
@@ -55,48 +55,48 @@ describe("the grid store", () => {
 	it("keeps one record per grid with its last use, two grids apart", () => {
 		const storage = new FakeStorage(10_000);
 		const store = storeOn(storage);
-		store.write("anna", "home", { tree: 1 });
-		store.write("anna", "w.coding", { tree: 2 });
+		store.write(ids.person("anna"), "home", { tree: 1 });
+		store.write(ids.person("anna"), "w.coding", { tree: 2 });
 		assert.deepEqual(JSON.parse(storage.getItem("p4.grid.anna.home")!), { lastUse: 1, grid: { tree: 1 } });
-		assert.deepEqual(store.read("anna", "w.coding"), { tree: 2 });
+		assert.deepEqual(store.read(ids.person("anna"), "w.coding"), { tree: 2 });
 		assert.equal(JSON.parse(storage.getItem("p4.grid.anna.w.coding")!).lastUse, 3);
 	});
 
 	it("peeks a record as a render reads it, recording no use", () => {
 		const storage = new FakeStorage(10_000);
 		const store = storeOn(storage);
-		store.write("anna", "home", { tree: 1 });
-		assert.deepEqual(store.peek("anna", "home"), { tree: 1 });
+		store.write(ids.person("anna"), "home", { tree: 1 });
+		assert.deepEqual(store.peek(ids.person("anna"), "home"), { tree: 1 });
 		assert.equal(JSON.parse(storage.getItem("p4.grid.anna.home")!).lastUse, 1);
-		assert.equal(store.peek("anna", "none"), undefined);
+		assert.equal(store.peek(ids.person("anna"), "none"), undefined);
 	});
 
 	it("evicts this person's least recently used records first, until the write fits", () => {
 		const storage = new FakeStorage(200);
 		const store = storeOn(storage);
-		store.write("anna", "a", "x".repeat(20));
-		store.write("anna", "b", "x".repeat(20));
-		store.write("leo", "c", "x".repeat(10));
-		store.read("anna", "a");
-		store.write("anna", "d", "x".repeat(30));
+		store.write(ids.person("anna"), "a", "x".repeat(20));
+		store.write(ids.person("anna"), "b", "x".repeat(20));
+		store.write(ids.person("leo"), "c", "x".repeat(10));
+		store.read(ids.person("anna"), "a");
+		store.write(ids.person("anna"), "d", "x".repeat(30));
 		assert.deepEqual([...storage.items.keys()].sort(), ["p4.grid.anna.a", "p4.grid.anna.d", "p4.grid.leo.c"]);
 	});
 
 	it("writes the evicted back and keeps the grid in page state when it never fits", () => {
 		const storage = new FakeStorage(120);
 		const store = storeOn(storage);
-		store.write("anna", "a", "x".repeat(20));
-		store.write("anna", "big", "x".repeat(500));
+		store.write(ids.person("anna"), "a", "x".repeat(20));
+		store.write(ids.person("anna"), "big", "x".repeat(500));
 		assert.deepEqual([...storage.items.keys()], ["p4.grid.anna.a"]);
-		assert.deepEqual(store.read("anna", "big"), "x".repeat(500));
+		assert.deepEqual(store.read(ids.person("anna"), "big"), "x".repeat(500));
 	});
 
 	it("keeps every grid in page state with storage refused, and drops a record", () => {
 		const store = storeOn(undefined);
-		store.write("anna", "home", { tree: 1 });
-		assert.deepEqual(store.read("anna", "home"), { tree: 1 });
-		store.drop("anna", "home");
-		assert.equal(store.read("anna", "home"), undefined);
+		store.write(ids.person("anna"), "home", { tree: 1 });
+		assert.deepEqual(store.read(ids.person("anna"), "home"), { tree: 1 });
+		store.drop(ids.person("anna"), "home");
+		assert.equal(store.read(ids.person("anna"), "home"), undefined);
 	});
 
 	it("reads a mangled record as none", () => {
@@ -104,8 +104,8 @@ describe("the grid store", () => {
 		storage.setItem("p4.grid.anna.home", "{not json");
 		storage.setItem("p4.grid.anna.other", JSON.stringify({ grid: 1 }));
 		const store = storeOn(storage);
-		assert.equal(store.read("anna", "home"), undefined);
-		assert.equal(store.read("anna", "other"), undefined);
+		assert.equal(store.read(ids.person("anna"), "home"), undefined);
+		assert.equal(store.read(ids.person("anna"), "other"), undefined);
 	});
 });
 

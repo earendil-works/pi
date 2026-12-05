@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BackupKind, BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
 import { SessionBackup } from "../contract.ts";
@@ -24,7 +25,7 @@ import {
 } from "./backup-world.ts";
 
 /** A session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: "s1" };
+const WORKER: P4Principal = { kind: "worker", session: ids.session("s1") };
 
 /** Whether `SessionBackup.enabled` shows backup on, for session `s1`'s worker. */
 function workerSees({ t }: BackupWorld): Promise<boolean> {

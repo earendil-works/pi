@@ -44,7 +44,7 @@ export function FirstLogin() {
 			</Stack>
 			{adding ? (
 				<AddThing
-					of={ModelProviderV1}
+					kind={ModelProviderV1}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={pi}
