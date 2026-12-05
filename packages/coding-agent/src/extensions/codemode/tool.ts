@@ -406,7 +406,7 @@ function prepareCodemodeLoadout(loadout: ToolLoadout, options: CodemodeToolOptio
 }
 
 /** Script globals that list or look up tools and namespaces, which the script may then call by any name. */
-const DISCOVERY_GLOBALS = /\b(searchTools|describeNamespace|describeTool|ALL_TOOLS)\b/;
+const DISCOVERY_GLOBALS = /\b(api|searchTools|describeNamespace|describeTool|ALL_TOOLS)\b/;
 
 /**
  * The tools a script may call (`ToolDefinition.reachesTools`): every tool when it uses a discovery

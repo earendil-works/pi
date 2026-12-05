@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Codemode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript
+
+### Fixed
+
+- Fixed codemode's `searchTools(query, { namespace })` ranking by the namespace's own description and instructions, which every tool in it shares, so a word of the namespace matched all its tools
+
 ## [1.8.0] - 2026-12-03
 
 ### New Features

@@ -16,6 +16,11 @@
 			"types": "./dist/declarations.d.ts",
 			"import": "./dist/declarations.js"
 		},
+		"./discovery": {
+			"source": "./src/discovery.ts",
+			"types": "./dist/discovery.d.ts",
+			"import": "./dist/discovery.js"
+		},
 		"./source": {
 			"source": "./src/source.ts",
 			"types": "./dist/source.d.ts",

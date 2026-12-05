@@ -1,7 +1,10 @@
 /**
- * BM25 tool search for code mode's `searchTools()` and the `tool_search` tool, a copy of the coding agent's tool search
- * ranking: durable keeps its own copy of what it needs from the coding agent.
+ * The ranker behind tool discovery: Okapi BM25 over a tool's name, its description and parameters, and its
+ * namespace's text, with Unicode word segmentation. Internal to pi-codemode; hosts search through `searchCatalog()`.
  */
+
+import { resolveSchemaRef } from "./declarations.ts";
+import type { CodemodeTool } from "./types.ts";
 
 /** A tool as the ranker sees it: its name, its text, and the text of its namespace. */
 export type SearchDocument = {
@@ -24,6 +27,7 @@ export type SearchDocument = {
  * - A query that is exactly a tool's name, or its name after a `__`, ranks that tool first, before coverage.
  *
  * Only `text` is length-normalized, so a long name or long namespace instructions do not lower a tool's score.
+ * Leave `namespaceText` out when every document shares one namespace: its words would then match every document.
  */
 export function rankDocuments(query: string, documents: readonly SearchDocument[], limit: number): string[] {
 	const queryTerms = new Set(tokenize(query));
@@ -178,4 +182,46 @@ function normalizeName(name: string): string {
 function isExactNameQuery(query: string, name: string): boolean {
 	const normalized = normalizeName(name);
 	return normalized === query || normalized.endsWith(`__${query}`);
+}
+
+/**
+ * Search text of a tool: its description and its parameters' names and descriptions, following local `$ref`s. The
+ * ranker reads the name from the document's `name`.
+ */
+export function toolSearchText(tool: Pick<CodemodeTool, "description" | "inputSchema">): string {
+	const parts = [tool.description ?? ""];
+	schemaText(tool.inputSchema, tool.inputSchema, parts, new Set([tool.inputSchema]));
+	return parts.filter((part) => part.trim() !== "").join(" ");
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Schema descriptions and property names, recursively, following local `$ref`s into `root`. `seen` holds the
+ * subschemas already reached through a reference, so recursive and shared definitions are read once, and
+ * definitions no property references are not read.
+ */
+function schemaText(schema: unknown, root: unknown, parts: string[], seen: Set<unknown>): void {
+	if (!isObject(schema)) return;
+	if (typeof schema.$ref === "string") {
+		const target = resolveSchemaRef(schema.$ref, root);
+		if (isObject(target) && !seen.has(target)) {
+			seen.add(target);
+			schemaText(target, root, parts, seen);
+		}
+	}
+	if (typeof schema.description === "string") parts.push(schema.description);
+	if (isObject(schema.properties)) {
+		for (const [name, property] of Object.entries(schema.properties)) {
+			parts.push(name);
+			schemaText(property, root, parts, seen);
+		}
+	}
+	schemaText(schema.items, root, parts, seen);
+	for (const key of ["anyOf", "oneOf", "allOf"]) {
+		const variants = schema[key];
+		if (Array.isArray(variants)) for (const variant of variants) schemaText(variant, root, parts, seen);
+	}
 }

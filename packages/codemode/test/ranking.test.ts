@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankDocuments, type SearchDocument, tokenize } from "../src/search.ts";
+import { rankDocuments, type SearchDocument, tokenize, toolSearchText } from "../src/ranking.ts";
 
 function doc(name: string, text: string, namespaceText?: string): SearchDocument {
 	return namespaceText === undefined ? { name, text } : { name, text, namespaceText };
@@ -150,5 +150,58 @@ describe("rankDocuments", () => {
 		expect(rankDocuments("describe app", peekaboo, 1)).toEqual(["mcp__peekaboo__see"]);
 		// An exact name still ranks first.
 		expect(rankDocuments("window", peekaboo, 1)).toEqual(["mcp__peekaboo__window"]);
+	});
+});
+
+// #11803
+describe("schema references in the search text", () => {
+	const searchText = (inputSchema: Record<string, unknown>) =>
+		toolSearchText({ description: "Inspect records", inputSchema });
+
+	it("reads names and descriptions behind local references", () => {
+		const text = searchText({
+			type: "object",
+			properties: { options: { $ref: "#/$defs/options" } },
+			$defs: {
+				options: { type: "object", properties: { mode: { type: "string", description: "reconciliation" } } },
+			},
+		});
+		expect(text).toBe("Inspect records options mode reconciliation");
+	});
+
+	it("follows escaped pointer segments", () => {
+		const text = searchText({
+			type: "object",
+			properties: { range: { $ref: "#/$defs/date~1range" } },
+			$defs: { "date/range": { description: "fiscal period" } },
+		});
+		expect(text).toBe("Inspect records range fiscal period");
+	});
+
+	it("reads recursive and shared definitions once", () => {
+		const text = searchText({
+			type: "object",
+			properties: { root: { $ref: "#/$defs/node" }, other: { $ref: "#/$defs/node" }, self: { $ref: "#" } },
+			$defs: {
+				node: {
+					description: "tree node",
+					properties: { children: { type: "array", items: { $ref: "#/$defs/node" } } },
+				},
+			},
+		});
+		expect(text).toBe("Inspect records root tree node children other self");
+	});
+
+	it("leaves out unreferenced definitions and remote or missing references", () => {
+		const text = searchText({
+			type: "object",
+			properties: {
+				remote: { $ref: "https://example.com/schema.json#/$defs/x" },
+				missing: { $ref: "#/$defs/missing" },
+				malformed: { $ref: "#/$defs/%E0%A4%A" },
+			},
+			$defs: { unused: { description: "reconciliation" } },
+		});
+		expect(text).toBe("Inspect records remote missing malformed");
 	});
 });
