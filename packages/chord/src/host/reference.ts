@@ -918,7 +918,8 @@ export class Binding implements Holder, UnboundRequest {
 		const granted = this.#projection?.to;
 		if (kept !== undefined || granted === undefined || !state.grantable.has(member) || granted.has(member))
 			return kept;
-		return { kind: "failed", error: notGranted(state.label, member) };
+		// Its stack made text now: a kept error with unformatted frames would keep what made it (the host) alive.
+		return { kind: "failed", error: handedOut(notGranted(state.label, member)) };
 	}
 
 	/** The source of state member `member`, made by its first use, following what its target shows now. */

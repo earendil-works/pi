@@ -566,6 +566,57 @@ describe("a given member its last grant lacks, at its reference's end (ERNDL-153
 		}
 	});
 
+	// Astra, round 1 (recheck 2): the not-granted error made at the end kept the closed host through its stack's frames.
+	it("a released re-exposure of it keeps the not-granted failure but not the closed host (GC)", async () => {
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { n: int() },
+			ticks: { counter: { gives: ["n"] } },
+		});
+		const Reader = local("test.reader", { version: 1, params: {}, members: { plus: int() } });
+		const Prefs = local("test.prefs", { version: 1, params: {}, members: { on: bool(), off: method() } });
+		const { reader, closed } = await (async () => {
+			const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+			let dep!: Reference<typeof Leaf>;
+			const facet = defineFacet<TestPrincipal>((f) => {
+				f.serve(Prefs, (_, self) => {
+					const on = self.writable(true);
+					return {
+						on: self.derive([on], ([value]) => value),
+						off: async () => {
+							on.set(false);
+							return null;
+						},
+					};
+				});
+				f.serve(Leaf, () => ({ n: () => constant(7) }), {
+					admit: (_, __, self) =>
+						self.derive([self.get(Prefs, {}).on], ([on]) => (on ? allow({ granted: ["counter"] }) : allow({}))),
+				});
+				f.serve(Reader, (_, self) => {
+					dep = self.get(Leaf, {});
+					return { plus: dep.n! };
+				});
+			});
+			try {
+				await h.load([{ name: "@test/app", facet }], context);
+				const reader = await h.get(Reader, {}, context);
+				expect(reader.plus.value).toBe(7);
+				await (await h.get(Prefs, {}, context)).off(context);
+				await waitFor(() => expect(dep.state.value.kind === "live" && dep.n === undefined).toBe(true));
+				dep.release();
+				reader.release();
+				return { reader, closed: new WeakRef(h) };
+			} finally {
+				await h.close(context);
+			}
+		})();
+		await expectCollected(closed);
+		expect(() => reader.plus.value).toThrow('test.leaf has not granted "n"');
+	});
+
 	// Astra, round 1 (part C recheck): denied on its first admission, it never had a live grant that could lack a member.
 	it("a reference never live (denied first) has no last grant: a handle reads the end's error", async () => {
 		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
