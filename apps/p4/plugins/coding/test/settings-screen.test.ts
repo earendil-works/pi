@@ -160,7 +160,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 			await browser.wait(`${shown(`[data-coding-context="${note}"]`)} && ${drawn(w.deployFix)}`);
 			// Every sort of an array holding the note's row (the From above list), counted from here on.
 			await browser.evaluate(
-				`void (() => { window.sorts = 0; const sort = Array.prototype.sort; Array.prototype.sort = function (...args) { if (this.some((row) => row?.id === ${JSON.stringify(note)})) window.sorts++; return sort.apply(this, args); }; })()`,
+				`void (() => { window.sorts = 0; const sort = Array.prototype.sort; Array.prototype.sort = function (...args) { if (this.some((row) => row?.thing === ${JSON.stringify(note)})) window.sorts++; return sort.apply(this, args); }; })()`,
 			);
 			await w.page.server.host.root(
 				async (ctx) =>

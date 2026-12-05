@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
+	type MachineId,
 	SessionDefaultsKind,
 	type SessionId,
 	SessionWorkspace,
@@ -54,9 +55,10 @@ function make(
 }
 
 /** This device's machine. */
-async function device(): Promise<ThingId> {
+async function device(): Promise<MachineId> {
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
-	return until(one.thing, (id) => id !== "", within("This device", context));
+	// `OneThing` answers any kind's id: this one is This device's.
+	return ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
 }
 
 /** The things of project `project`'s own links: the Defaults' row and its values. */

@@ -14,7 +14,7 @@ import { beforeLoad, frames } from "../../transcript/test/page-tools.ts";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 
-/** Counts the renders of each rail row (by its row's id) per commit in `window.railRenders` (React's DevTools hook). */
+/** Counts the renders of each rail row (by its row's workspace) per commit in `window.railRenders` (React's DevTools hook). */
 const COUNT_ROW_RENDERS = `(() => {
 	window.railRenders = {};
 	const PERFORMED = 1;
@@ -32,7 +32,7 @@ const COUNT_ROW_RENDERS = `(() => {
 				for (let node = fiber; node !== null; node = node.sibling) {
 					seen.add(node);
 					const row = node.memoizedProps !== null && typeof node.memoizedProps === "object" ? node.memoizedProps.row : undefined;
-					const id = row !== undefined && row !== null && typeof row.id === "string" && row.presence !== undefined ? row.id : undefined;
+					const id = row !== undefined && row !== null && typeof row.workspace === "string" && row.presence !== undefined ? row.workspace : undefined;
 					if (id !== undefined && FUNCTIONS.has(node.tag) && !last.has(node) && (node.flags & PERFORMED) !== 0 && !counted.has(id)) {
 						counted.add(id);
 						window.railRenders[id] = (window.railRenders[id] ?? 0) + 1;
@@ -176,7 +176,7 @@ describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
 				window.alphaSorts = 0;
 				const sort = Array.prototype.sort;
 				Array.prototype.sort = function (...args) {
-					if (this.some((row) => row?.presence !== undefined && row.id === "${other}")) window.alphaSorts++;
+					if (this.some((row) => row?.presence !== undefined && row.workspace === "${other}")) window.alphaSorts++;
 					return sort.apply(this, args);
 				};
 			})()`);
