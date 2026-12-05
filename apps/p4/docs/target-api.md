@@ -2004,10 +2004,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   link's second subprotocol (`["p4", "p4.token.<token>"]`, the server answers the first), HTTP as a bearer token, and
   a navigation that carries no header (a download, a terminal attach) a single-use URL token
   (`urlToken({ signIn, path })`, valid 60 s, only for that path, asked by the server code serving that person); no
-  cookie is ever set. `issue({ person: { id, name }, provider, subject, label, kind })` makes one. The page keeps
+  cookie is ever set. `issue({ person, name, provider, subject, label, kind })` makes one. The page keeps
   its token in `localStorage` (origin-scoped) and shows itself signed out once `/_p4/signed-in` refuses it, forgetting
   the token only while it is still the one kept (another tab may have kept a new one). `rows.ofPersonByLastUse` lists
-  a person's sign-ins by their last use, the latest first, then by id (index `by_person_last_used`); `rows.ofIdentity`
+  a person's sign-ins by their last use, the latest first, then by sign-in (index `by_person_last_used`); `rows.ofIdentity`
   an identity's; `rows.all` every one. A sign-in unused for 400 days ends: at its next use, or by the
   plugin's idle routine, which follows the earliest sign-in (a live query of its index) and ends those due with their
   links closed, at once when the plugin starts (a reload keeps the base's links) and then while the server runs (one

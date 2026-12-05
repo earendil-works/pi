@@ -67,7 +67,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			onSlot={onSlot}
 			page={page}
 			slot={slot}
-			view={shownView(page)}
+			shown={shownView(page)}
 		/>
 	) : (
 		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} page={page} />

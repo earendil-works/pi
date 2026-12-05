@@ -222,9 +222,9 @@ export const CopyMeta = obj({ copyOf: str(), reason: oneOf("diverged"), from: st
 /** What the target keeps of a copy. */
 export type CopyMeta = Static<typeof CopyMeta>;
 
-/** The name at the target of session `session`'s store, or of its copy `copy`. */
-export function copyName(session: string, copy: CopyId | undefined): string {
-	return copy === undefined ? session : `${session}.${copy}`;
+/** The name at the target of the store named `name` (a session's id, or the server's), or of its copy `copy`. */
+export function copyName(name: string, copy: CopyId | undefined): string {
+	return copy === undefined ? name : `${name}.${copy}`;
 }
 
 /**

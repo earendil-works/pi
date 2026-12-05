@@ -91,7 +91,7 @@ linger 0.
 const [shown, guess] = useOptimistic(list.rows, (rows, row: Note) => [...rows, row]);
 const add = (text: string) =>
 	startTransition(async () => {
-		guess({ id: "pending", text, at: Date.now(), author });
+		guess({ note: PENDING, text, writtenAt: epochNow(), author }); // PENDING: a stand-in NoteId, made once
 		await action.run((ctx) => write.add({ text }, ctx));
 	});
 ```
@@ -214,7 +214,7 @@ const held = useThing(NotesKind, ws, id, { follow: ["list"] }); // right: the fi
 **A token per row** reads the registry once per row.
 
 ```tsx
-rows.map((row) => <SessionMark key={row.id} row={row.presence} />); // wrong
+rows.map((row) => <SessionMark key={row.workspace} row={row.presence} />); // wrong
 const Mark = useComponent(SessionMark); // right: once, then <Mark row={…} /> in each row
 ```
 
