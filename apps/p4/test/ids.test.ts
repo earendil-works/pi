@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	type Brand,
 	defineInterface,
 	defineThing,
 	type IdOf,
@@ -14,7 +15,9 @@ import {
 	type KindName,
 	method,
 	obj,
+	type PluginName,
 	type SessionId,
+	type Source,
 	type Static,
 	str,
 	type ThingId,
@@ -22,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { useThing } from "@earendil-works/p4/v1/web";
+import type { AgentMade } from "@earendil-works/p4/v1/worker";
 import type { EntryId } from "@earendil-works/pi-durable";
 
 const Gauge = defineInterface("test.gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
@@ -77,6 +81,25 @@ describe("typed ids", () => {
 			// @ts-expect-error the row may be a note's: not a meter's for sure
 			const meter: IdOf<typeof Meter> = either;
 			return [asUnion, meter];
+		};
+		assert.equal(typeof check, "function");
+	});
+
+	it("a plugin's name, a plugin's own brand and an agent's make keep their types (type checks; never run)", () => {
+		const check = (made: AgentMade<typeof Meter>, source: Extract<Source, { kind: "plugin" }>) => {
+			const workspace = ids.workspace("w");
+			// @ts-expect-error a workspace is no plugin's name
+			const wrong: Source = { kind: "plugin", plugin: workspace };
+			const plugin: PluginName = source.plugin;
+			// The make's id and its held thing's are the same new thing of `Meter`.
+			const meters: IdOf<typeof Meter>[] = [made.thing, made.held.thing];
+			// Two plugins' brands are told apart by their names (`<plugin>.<noun>`), so one's id is not the other's.
+			type BackupDevice = Brand<string, "backup.device">;
+			type OauthDevice = Brand<string, "providers.device">;
+			const device = "d" as OauthDevice;
+			// @ts-expect-error a providers device id where backup's belongs
+			const backup: BackupDevice = device;
+			return [wrong, plugin, meters, backup];
 		};
 		assert.equal(typeof check, "function");
 	});

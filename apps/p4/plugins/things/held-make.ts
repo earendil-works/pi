@@ -59,5 +59,6 @@ export async function makeAsAgent<K extends AnyKind>(
 		context,
 	);
 	// The held list gives a kind's things with its contract: this one was made of `Kind`.
-	return { thing, held: found as HeldThing<K> };
+	const made = found as HeldThing<K>;
+	return { thing: made.thing, held: made };
 }

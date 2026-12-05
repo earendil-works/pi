@@ -75,7 +75,7 @@ export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<Held
 };
 
 /** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */
-export type AgentMade<K extends AnyKind> = { readonly thing: ThingId; readonly held: HeldThing<K> };
+export type AgentMade<K extends AnyKind> = { readonly thing: IdOf<K>; readonly held: HeldThing<K> };
 
 /**
  * An agent's make, its input typed by the kind: the type of `HarnessSession.make`, which the holding (ERNDL-1250) adds
