@@ -261,7 +261,7 @@ export class ReferenceWindow {
 				return [];
 			case "crashed":
 				// The document is gone: Show anyway would show nothing.
-				if (this.#state === "fallback") this.#document = false;
+				if (this.#state === "fallback") this.#documentLost();
 				return [];
 			case "committed":
 				if (this.#state !== "fallback") return [];
@@ -287,7 +287,7 @@ export class ReferenceWindow {
 			case "browserGone":
 				// The person's Reload or Sign in makes the new web view; until then there is no document to show.
 				this.#learn(event.route);
-				if (this.#state === "fallback") this.#document = false;
+				if (this.#state === "fallback") this.#documentLost();
 				return this.#gone([]);
 			default:
 				return [];
@@ -399,7 +399,15 @@ export class ReferenceWindow {
 		this.#to("fallback");
 		this.#reason = reason;
 		this.#document = document;
+		// A fallback without a document keeps no signedOut: it belonged to a document that is gone.
+		if (!document) this.#signedOutMeanwhile = false;
 		return effects;
+	}
+
+	/** The fallback's document is gone: no Show anyway, and a `signedOut` kept for it goes with it. */
+	#documentLost(): void {
+		this.#document = false;
+		this.#signedOutMeanwhile = false;
 	}
 
 	#loading(): void {

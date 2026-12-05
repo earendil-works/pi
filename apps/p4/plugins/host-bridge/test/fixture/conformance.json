@@ -2500,6 +2500,195 @@
 			]
 		},
 		{
+			"name": "a crash under the fallback takes a kept signedOut with its document: the end keeps the fallback",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "showAnyway" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a crash into the fallback takes a kept signedOut with its document",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "fallback", "recovered": true, "reason": "crashed" },
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "crashed" },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a sign-in that fails into the fallback keeps no signedOut of the page before",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "shown", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "waitingForPi", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "wait" }]
+				},
+				{
+					"event": { "kind": "waited" },
+					"view": { "state": "connecting", "recovered": true },
+					"effects": [{ "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": true },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				}
+			]
+		},
+		{
 			"name": "a late signedOut of a crashed document counts for nothing: the reload's page is shown",
 			"apps": "both",
 			"steps": [
