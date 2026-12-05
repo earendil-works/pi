@@ -9,7 +9,13 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type PersonId,
+	partyKey,
+	type Reference,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import type { Party, Source } from "../../things/contract.ts";
@@ -69,7 +75,7 @@ const putIn = () =>
 	w
 		.rows("workspace-members")
 		.filter((row) => row.workspace === family)
-		.map((row) => String(row.partyKey));
+		.map((row) => row.partyKey);
 
 describe("the invite link's page", () => {
 	it("posts the fragment's token to the provider, with the browser's kept sign-in as a bearer token", async () => {
@@ -173,7 +179,7 @@ describe("the newcomer's name", () => {
 		);
 		const answer = await post(await link(), { signIn: kept.token });
 		assert.deepEqual(await answer.json(), { open: `/w/${pi}/${family}` });
-		assert.ok(putIn().includes(`person/${leo}`));
+		assert.ok(putIn().includes(partyKey({ kind: "person", person: leo })));
 	});
 
 	it("answers 400 to a name that is no text, blank, or over 200 characters: nothing written", async () => {
@@ -201,9 +207,8 @@ describe("redeeming through the provider", () => {
 		const body = (await answer.json()) as { token: string; open: string };
 		assert.equal(body.open, `/w/${pi}/${family}`);
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
-		assert.equal(principal?.kind, "person");
-		const person = principal?.kind === "person" ? principal.person : "";
-		assert.ok(putIn().includes(`person/${person}`));
+		assert.ok(principal?.kind === "person");
+		assert.ok(putIn().includes(partyKey({ kind: "person", person: principal.person })));
 		assert.equal(w.rows("invites").length, 0, "spent");
 		assert.equal((await post(token, { name: "Leo" })).status, 403, "used up");
 	});
@@ -219,7 +224,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("persons").filter((row) => row.name === "Someone").length, 0, "the name posted unused");
 		assert.equal(answer.status, 200);
 		assert.deepEqual(await answer.json(), { open: `/w/${pi}/${family}` });
-		assert.ok(putIn().includes(`person/${leo}`));
+		assert.ok(putIn().includes(partyKey({ kind: "person", person: leo })));
 		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person: leo }, 10, context)).items.length, 1);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1, "no second Leo");
 	});

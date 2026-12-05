@@ -91,7 +91,7 @@ linger 0.
 const [shown, guess] = useOptimistic(list.rows, (rows, row: Note) => [...rows, row]);
 const add = (text: string) =>
 	startTransition(async () => {
-		guess({ id: "pending", text, at: Date.now(), author });
+		guess({ note: PENDING, text, writtenAt: epochNow(), author }); // PENDING: a stand-in NoteId, made once
 		await action.run((ctx) => write.add({ text }, ctx));
 	});
 ```

@@ -87,11 +87,13 @@ note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (
 name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 
 ```ts
-export type NoteId = Brand<string, "notes.note">;       // the plugin's own id: its contract's
+export type NoteId = Brand<string, "notes.note">;       // the plugin's own id: its contract's, named <plugin>.<noun>
 export const NoteId = str<NoteId>();
-const Rows = defineTable("notes.rows", { version: 1,
-	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
-	key: ["notebook", "note"], indexes: { by_time: ["notebook", "writtenAt"] } });
+// Version 1 named the note `id` and its time `at`; version 2 renames them (an old store's rows read as version 2).
+export const RowsV1 = defineTable("notes.rows", { version: 1,
+	columns: { notebook: NotebookId, id: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
+	key: ["notebook", "id"], indexes: { by_time: ["notebook", "at"] } });
+const Rows = evolveTable(RowsV1, (t) => t.rename("id", "note").rename("at", "writtenAt"));
 
 host.serve(NotesStore, (_params, self) => {
 	const rows = self.table(Rows);
@@ -200,8 +202,8 @@ Contribute `messages.translations` to `Translations`. Prompts, tool descriptions
 **Refusals** are thrown inside the write's transaction: English text for logs and agents, a message for people.
 
 ```ts
-function noNote(notebook: string, id: string) {
-	return invalid("args", `notes: ${notebook} has no note ${id}`, { message: messages.message("noNote") });
+function noNote(notebook: NotebookId, note: NoteId) {
+	return invalid("args", `notes: ${notebook} has no note ${note}`, { message: messages.message("noNote") });
 }
 ```
 

@@ -14,6 +14,7 @@ import {
 	defineTable,
 	EpochMs,
 	epochNow,
+	epochPlus,
 	eq,
 	evolveTable,
 	type FacetHost,
@@ -317,8 +318,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const now = epochNow();
 				sweep(urlTokens, now);
 				const token = newToken();
-				// A time ahead of now: still ms since the epoch.
-				urlTokens.set(hashToken(token), { signIn, path, expiresAt: (now + URL_TOKEN_MS) as EpochMs });
+				urlTokens.set(hashToken(token), { signIn, path, expiresAt: epochPlus(now, URL_TOKEN_MS) });
 				return { url: `${path}?${URL_TOKEN_PARAM}=${token}` };
 			},
 		};

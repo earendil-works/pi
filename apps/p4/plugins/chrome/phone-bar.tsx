@@ -27,7 +27,8 @@ export function PhoneBar(
 	props: BarProps & {
 		readonly slot: boolean;
 		readonly onSlot: (element: HTMLElement | null) => void;
-		readonly view: string | undefined;
+		/** What the page shows, as one text to compare: a view's id, or `app:` and an app's id (not a view id itself). */
+		readonly shown: string | undefined;
 	},
 ) {
 	const { t } = useMessages(messages);
@@ -38,15 +39,15 @@ export function PhoneBar(
 	// The View sheet is the view's it was asked for on: another shown in its place (an app uninstalled) closes it,
 	// still opening (its entry pushed, the sheet not shown yet: `close` cancels that too) or open, so neither an empty
 	// sheet nor its entry stays. Asked for until its sheet ends; a navigation ends it anyway.
-	const askedOn = useRef<{ readonly view: string | undefined } | undefined>(undefined);
+	const askedOn = useRef<{ readonly shown: string | undefined } | undefined>(undefined);
 	const { close } = sheet;
 	// It closes too once it has nothing left to offer in place (the tab's last choice gone: its app uninstalled).
 	const offers = props.slot || menu !== undefined;
 	useEffect(() => {
-		if (askedOn.current !== undefined && (askedOn.current.view !== props.view || !offers)) close();
-	}, [props.view, offers, close]);
+		if (askedOn.current !== undefined && (askedOn.current.shown !== props.shown || !offers)) close();
+	}, [props.shown, offers, close]);
 	const openView = () => {
-		askedOn.current = { view: props.view };
+		askedOn.current = { shown: props.shown };
 		sheet.open("view", {
 			ended: () => {
 				askedOn.current = undefined;

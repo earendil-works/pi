@@ -8,6 +8,7 @@ import {
 	defineTable,
 	EpochMs,
 	epochNow,
+	epochPlus,
 	eq,
 	evolveTable,
 	type FacetHost,
@@ -15,6 +16,7 @@ import {
 	json,
 	local,
 	method,
+	NO_TIME,
 	obj,
 	type P4Principal,
 	queries,
@@ -89,8 +91,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				.where((row) => eq(row.notebook, notebook))
 				.orderBy((row) => row.writtenAt, "desc");
 			const [newest] = (await tx.page(rows, last, 1)).items;
-			// Arithmetic on a time answers a number: one past the newest note's is still a time in ms.
-			return Math.max(epochNow(), (newest?.writtenAt ?? 0) + 1) as EpochMs;
+			const after = epochPlus(newest?.writtenAt ?? NO_TIME, 1);
+			const now = epochNow();
+			return now > after ? now : after;
 		};
 		return {
 			notes: self.queries(

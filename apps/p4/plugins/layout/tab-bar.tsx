@@ -33,6 +33,7 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
 	const insert = <span className={styles.insert} data-pane-insert="" />;
 	return (
 		<div className={styles.bar}>
+			{/* Elanor's Tabs answers its value untyped: the values are this group's pane ids. */}
 			<Tabs.Root value={group.active} onValueChange={(value) => onShow(value as PaneId)}>
 				<div className={styles.scroller} ref={scroller}>
 					<Tabs.List className={styles.list} data-pane-tabs="">

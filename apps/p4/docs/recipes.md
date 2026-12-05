@@ -2335,6 +2335,7 @@ import { afterEach, beforeEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { callerKey, Things } from "@earendil-works/p4/v1/server";
 import {
+  ids,
   owner as machineOwner,
   type PagePerson,
   person,
@@ -2362,7 +2363,7 @@ beforeEach(async () => {
   ann = await person(t, { name: "Ann" }, context);
   ({ home, notebook } = await asServer(async (ctx) => setUpHome(await ctx.get(Things, {}), owner.person, ctx)));
   const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);
-  const model = { provider, model: "faux-1", thinking: "off" } as const;
+  const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
   session = await asServer(async (ctx) =>
     startSession(await ctx.get(Things, {}), { workspace: home, name: "Errands", owner: owner.person, model }, ctx),
   );
