@@ -198,15 +198,19 @@ held, and a refusal with message key `markBelow` is done (the transcript's `mark
 
 ```ts
 // wrong: throws until MyMarks is held, and the report is lost
-const onShown = (at: EpochMs) => void marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: at }, ctx);
+const onShown = (answeredAt: EpochMs) =>
+	void marks!.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
 // right: keep the newest report, write once held (session-view.tsx useMarkRead)
 const onShown = useCallback(
-	(at: EpochMs) => setShown((before) => (before?.session === session && before.at >= at ? before : { session, at })),
+	(answeredAt: EpochMs) =>
+		setShown((before) =>
+			before?.session === session && before.answeredAt >= answeredAt ? before : { session, answeredAt },
+		),
 	[session],
 );
 useEffect(() => {
 	if (marks === undefined || shown?.session !== session) return;
-	run.current((ctx) => markRead(marks, session, shown.at, ctx));
+	run.current((ctx) => markRead(marks, session, shown.answeredAt, ctx));
 }, [marks, shown, session]);
 ```
 
@@ -236,7 +240,7 @@ const agent = useLive(useHeld(AgentKind.contract,
 Paths under `apps/p4/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:156-259`; worker-server objects `:311-408`.
+- Kind, workspace, summary and mark: `sessions/contract.ts:158-255`; worker-server objects `:307-404`.
 - A private store and its tables: `sessions/store.ts:105-495`, `sessions/tables.ts:71-185`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
 - The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-42`;
@@ -245,16 +249,16 @@ Paths under `apps/p4/plugins/`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
   `sessions/start-pass.ts:50-118`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `AgentConversation` and one follow for many readers: `sessions/contract.ts:463-480`,
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts:460-477`,
   `sessions/agent-conversation.ts:36-113`.
-- The page model and rows: `transcript/conversation-model.ts:43-198`, `transcript/live-store.ts:70-150`,
+- The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
 - Extension points: `transcript/contract.web.ts:160-280`; the smallest card: `transcript/codemode-card.ts:8-12`.
-- Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:61-85`, `transcript/mark-read.ts:17-28`.
+- Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:61-87`, `transcript/mark-read.ts:17-28`.
 
 ## Don't copy
 
-- `sessions/reporter.ts:445-451`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
+- `sessions/reporter.ts:441-447`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:38-41`,
   `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
   (`transcript/conversation-model.ts:72-76`).

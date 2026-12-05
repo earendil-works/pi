@@ -119,13 +119,13 @@ function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { ki
 	return { kind: "person", person: principal.person, name: principal.name };
 }
 
-/** A page of `conversation`'s entries, newest last: the ones right before `maxEntryId` unless `ascending`. */
+/** A page of `conversation`'s entries, newest last: the ones right before `maxEntry` unless `ascending`. */
 async function entriesOf(conversation: Conversation, query: EntriesQuery, context: Context) {
 	const order = query.order ?? "descending";
 	const page = await conversation.entries(
 		{
-			...(query.minEntryId === undefined ? {} : { minEntryId: query.minEntryId }),
-			...(query.maxEntryId === undefined ? {} : { maxEntryId: query.maxEntryId }),
+			...(query.minEntry === undefined ? {} : { minEntryId: query.minEntry }),
+			...(query.maxEntry === undefined ? {} : { maxEntryId: query.maxEntry }),
 			order,
 		},
 		query.limit,

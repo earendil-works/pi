@@ -22,6 +22,7 @@ import {
 	conversationId,
 	type EpochMs,
 	epochNow,
+	epochPlus,
 	type FacetHost,
 	MAIN_CONVERSATION,
 	type ModelChoice,
@@ -451,14 +452,14 @@ function modelOf(view: ConversationView): ModelChoiceOrNull {
 
 /**
  * An entry's time: the newest of its model messages' timestamps (`undefined`: none has one), milliseconds since the
- * epoch as pi-ai stamps them: an `EpochMs` made where it leaves Durable.
+ * epoch as pi-ai stamps them.
  */
 function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined): EpochMs | undefined {
 	let at: number | undefined;
 	for (const message of messages ?? []) {
 		if (message.timestamp !== undefined) at = Math.max(at ?? 0, message.timestamp);
 	}
-	return at as EpochMs | undefined;
+	return at === undefined ? undefined : epochPlus(NO_TIME, at);
 }
 
 /** The later of two times. */

@@ -1615,7 +1615,7 @@ See: target [§9](target-api.md#9-sessions-and-the-agent-thing); [`sessions.md`]
 ### I want to read a session's transcript
 
 Read on the agent thing gives `AgentConversation`'s `view` (Durable's conversation view: a window over the newest
-entries, live, and the conversation's documents) and `entries({ minEntryId?, maxEntryId?, order?, limit })`, pages of at
+entries, live, and the conversation's documents) and `entries({ minEntry?, maxEntry?, order?, limit })`, pages of at
 most 100 entries before what a view holds. Entries are Durable's `EntryRecord`s: `kind` (`pi.user`, `pi.assistant`, a
 plugin's own), `model` (the messages they add to the model's context) and `data`; images come as references
 (`image(ref)` gives the bytes).

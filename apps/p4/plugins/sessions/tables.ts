@@ -8,6 +8,7 @@
 // run's start as `startedAt` (version 1 is each one's history base).
 
 import {
+	type ColumnsOf,
 	type ConversationKey,
 	defineTable,
 	EpochMs,
@@ -25,7 +26,6 @@ import {
 	SessionId,
 	type Static,
 	str,
-	type TableDefinition,
 	union,
 } from "@earendil-works/p4/v1";
 import { AgentThingId, CompactionOrNull, LocationOrNull, ModelChoiceOrNull, RunState, Step } from "./contract.ts";
@@ -112,9 +112,6 @@ export const Agents = evolveTable(AgentsV1, (t) =>
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;
-
-/** The columns of table definition `D`. */
-type ColumnsOf<D> = D extends TableDefinition<infer C, readonly string[]> ? C : never;
 
 /** A conversation's own choice as stored: never set, or set (to a value, `null` included: cleared). */
 function choice<T>(value: Schema<T>) {

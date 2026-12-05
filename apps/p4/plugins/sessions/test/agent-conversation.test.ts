@@ -276,7 +276,7 @@ describe("images as references", () => {
 			const bytes = await feed.image(reference.ref, ctx);
 			assert.equal(Buffer.from(bytes).toString("base64"), screenshot);
 			const page = (await feed.entries(
-				{ maxEntryId: ids.entry(view.entries[0]!.id - 1), limit: 10 },
+				{ maxEntry: ids.entry(view.entries[0]!.id - 1), limit: 10 },
 				ctx,
 			)) as EntriesPage;
 			assert.equal(page.items.length, 10);

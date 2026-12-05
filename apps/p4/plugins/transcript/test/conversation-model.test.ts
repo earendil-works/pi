@@ -46,7 +46,7 @@ function feed(total: number) {
 		},
 		entries: async (query) => {
 			state.queries.push(query);
-			const max = query.maxEntryId ?? total;
+			const max = query.maxEntry ?? total;
 			const min = Math.max(1, max - query.limit + 1);
 			const items = Array.from({ length: max - min + 1 }, (_, i) => entry(min + i));
 			return { items, more: min > 1 };
@@ -81,7 +81,7 @@ describe("the conversation's model", () => {
 		assert.equal(model.earlier(), "loading");
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(state.queries.length, 1, "one load at a time");
-		assert.deepEqual(state.queries[0], { maxEntryId: 110, order: "descending", limit: 100 });
+		assert.deepEqual(state.queries[0], { maxEntry: 110, order: "descending", limit: 100 });
 		model.loadEarlier();
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(model.earlier(), "start");

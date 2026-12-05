@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	type Brand,
 	ConversationKey,
 	conversationKey,
 	INPUT_ENTRY,
@@ -28,6 +29,14 @@ describe("conversation keys", () => {
 		assert.equal(conversationKey(42 as ConversationId), "42");
 		assert.equal(checkValue(ConversationKey, "42"), undefined);
 		assert.notEqual(checkValue(ConversationKey, "042"), undefined);
+	});
+
+	it("are the harness's own brand: another plugin's conversation id never passes for one", () => {
+		// A plugin's own brand is named `<plugin>.<noun>`: a same-noun brand of another plugin is another type.
+		const other = "1" as Brand<string, "conversation">;
+		// @ts-expect-error: another plugin's conversation id is no conversation key
+		const key: ConversationKey = other;
+		assert.equal(key, "1");
 	});
 });
 
