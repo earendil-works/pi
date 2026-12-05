@@ -224,19 +224,22 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 				);
 				await releaseFrames(w.page);
 				await w.page.browser.wait(
-					`document.querySelector("[data-things-take-out-guests-count]")?.getAttribute("data-things-take-out-guests-count") === "2"`,
+					`document.querySelector("[data-things-take-out-guests-count]")` +
+						`?.getAttribute("data-things-take-out-guests-count") === "2"`,
 				);
 				assert.equal(
 					await w.page.browser.evaluate(
 						`document.querySelector("[data-things-take-out-guests-count]").textContent`,
 					),
-					"It has 2 members. Anyone here only through it loses access, and guest links stop working until Guests is put back.",
+					"It has 2 members. " +
+						"Anyone here only through it loses access, and guest links stop working until Guests is put back.",
 					"the confirm names how many members go",
 				);
 				assert.ok(!(await w.gone(`[data-things-party="group/${group}"]`)), "nothing taken out before the confirm");
 				await w.page.browser.click("[data-things-take-out-guests-go]");
 				await w.page.browser.wait(
-					`document.querySelector('[data-things-party="group/${group}"]') === null && document.querySelector("[data-sheet-frame]") === null`,
+					`document.querySelector('[data-things-party="group/${group}"]') === null && ` +
+						`document.querySelector("[data-sheet-frame]") === null`,
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
@@ -257,7 +260,8 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 				await w.shows("[data-things-invite-guests-out]");
 				assert.equal(
 					await w.page.browser.evaluate(`document.querySelector("[data-things-invite-guests-out]").textContent`),
-					"Guests were taken out of here, so a guest link can't work. Putting Guests back restores access through the group for its current members.",
+					"Guests were taken out of here, so a guest link can't work. " +
+						"Putting Guests back restores access through the group for its current members.",
 					"the card promises only the group's current members",
 				);
 				const button = `document.querySelector("[data-things-invite-go]").textContent`;

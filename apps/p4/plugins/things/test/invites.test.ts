@@ -388,7 +388,7 @@ describe("the newcomer names themself", () => {
 		assert.equal(w.rows("groups").filter((row) => row.outside === 1).length, 0, "no Guests group made");
 	});
 
-	it("asking refuses what a redemption refuses: a wrong secret, the maker's Manage people gone, Guests taken out", async () => {
+	it("asking refuses what redeeming refuses: a wrong secret, the maker's Manage people gone, Guests out", async () => {
 		const { ws, anna } = await family();
 		const member = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "member" }, ctx));
 		const guest = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "guest" }, ctx));

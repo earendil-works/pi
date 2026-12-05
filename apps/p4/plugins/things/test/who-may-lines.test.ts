@@ -332,7 +332,7 @@ describe("who may hold a table", () => {
 });
 
 describe("a Guests group's line (its rows capped by Everyone here)", () => {
-	it("shows its defaults inherited, offers a ✓ only where Everyone here has the tick, a ✕ taking a default away", async () => {
+	it("shows its defaults inherited, a ✓ only where Everyone here has the tick, a ✕ taking a default away", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		await rows(team, team, ann.party, ["manageTicks"]);

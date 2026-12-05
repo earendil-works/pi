@@ -196,7 +196,8 @@ export function makesOf(
 		everyone !== undefined &&
 		covers(everyone, kind) &&
 		(everyoneWithheld === undefined || !covers(everyoneWithheld, kind));
-	// Per kind: a Guests group's route covers it (a default or its own row, not withheld on its row), capped by Everyone.
+	// Per kind: a Guests group's route covers it (a default or its own row, not withheld on its row), capped by
+	// Everyone.
 	const guestsMake = (kind: CatalogKind) =>
 		guestGroups.some((group) => {
 			const withheld = rows.withheld.get(group);

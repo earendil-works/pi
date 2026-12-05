@@ -1,10 +1,10 @@
-// The invite provider (`invite.ts`, target §10): its page posts the fragment's token with the browser's own sign-in as
-// a bearer token when it keeps one; an anonymous browser is asked its name first (the answer `ask` with the inviter's
-// note, nothing written), then posts it and gets a new person of that name (trimmed, 1 to 200 characters, else 400),
-// put in as the link says and signed in (a token the page keeps, no cookie), the link spent; a browser signed in as a person who exists is
-// put in as that person and keeps its sign-in (no token answered, no new sign-in); either opens the workspace at its
-// full path from Pi; a one-use link whose new person's sign-in was not issued yet signs that same person in on the next
-// post; a refused link answers 403 and writes nothing.
+// The invite provider (`invite.ts`, target §10): its page posts the fragment's token with the browser's own sign-in
+// as a bearer token when it keeps one; an anonymous browser is asked its name first (the answer `ask` with the
+// inviter's note, nothing written), then posts it and gets a new person of that name (trimmed, 1 to 200 characters,
+// else 400), put in as the link says and signed in (a token the page keeps, no cookie), the link spent; a browser
+// signed in as a person who exists is put in as that person and keeps its sign-in (no token answered, no new
+// sign-in); either opens the workspace at its full path from Pi; a one-use link whose new person's sign-in was not
+// issued yet signs that same person in on the next post; a refused link answers 403 and writes nothing.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";

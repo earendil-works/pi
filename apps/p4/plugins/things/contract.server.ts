@@ -87,8 +87,9 @@ import type { ViewHold } from "./world-views.ts";
 
 /**
  * Why a redemption was refused, as the link's page words it: no such link, a wrong secret, or one used up (`invalid`: a
- * spent link leaves no row); `expired`; its workspace removed (`gone`); its maker may no longer bring people in there
- * or into its group (`inviter`); the workspace's Guests group taken out (`guestsOut`); its group gone (`groupGone`).
+ * spent link leaves no row); `expired`; its workspace removed or archived (`gone`); its maker may no longer bring
+ * people in there or into its group (`inviter`); the workspace's Guests group taken out (`guestsOut`); its group gone
+ * (`groupGone`).
  */
 export const RefusalReason = oneOf("invalid", "expired", "gone", "inviter", "guestsOut", "groupGone");
 

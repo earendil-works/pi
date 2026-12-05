@@ -490,7 +490,7 @@ describe("the owners' rows", () => {
 		assert.deepEqual(await listed(ann.principal, team, places), ["Ann (here)", "Olga (Pi) owner"]);
 	});
 
-	it("reads no person beyond the present ones and the owners: the owners come by their index", async (t: TestContext) => {
+	it("reads no person beyond the present ones and the owners (by their index)", async (t: TestContext) => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		const others = new Set<string>();
@@ -570,7 +570,7 @@ describe("the owners' rows", () => {
 		assert.deepEqual([names(rows).sort(), members], [["Kim", "Olga"], 0], "a guest's list reads no member");
 	});
 
-	it("patches an owner made, turned or gone into every people list, by key, as a fresh World lists them", async (t: TestContext) => {
+	it("patches an owner made, turned or gone into every people list as a fresh World lists", async (t: TestContext) => {
 		const { world, fresh, write, tables, put, count } = await probe(t);
 		const by = { kind: "plugin", plugin: "test" } as const;
 		const olga = {

@@ -707,7 +707,7 @@ describe("the rules alone", () => {
 		]);
 	});
 
-	it("a Guests group counts as itself only, never Everyone; its ticks the kind's guests defaults Everyone has here", () => {
+	it("a Guests group counts as itself only, never Everyone; its ticks the guests defaults Everyone has here", () => {
 		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read", "draw"] };
 		const bo = {
 			owner: false,

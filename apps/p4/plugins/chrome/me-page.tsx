@@ -2,9 +2,9 @@
 // any width: the browser or device it was made on ("A browser" in the reader's language when it named neither), then
 // how it signed in (the provider's title), since when and when last used; in the server's order (the latest used
 // first). This browser's (the sign-in of the token the page started with, wherever it falls) is marked and has Sign
-// out; the others have End (that sign-in's links close). Only they see it. The heading marks an owner ("Owner"); between
-// it and the sign-ins, their details (`PersonDetails`, the things plugin's: their name with Rename, their groups);
-// preferences come with the preferences.
+// out; the others have End (that sign-in's links close). Only they see it. The heading marks an owner ("Owner");
+// between it and the sign-ins, their details (`PersonDetails`, the things plugin's: their name with Rename, their
+// groups); preferences come with the preferences.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type MySignIn, MySignIns } from "@earendil-works/p4/v1";

@@ -43,7 +43,8 @@ async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: W
 
 /** Whether the element `selector` matches is drawn: visible, not transparent. */
 const drawn = (selector: string) =>
-	`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
+	`document.querySelector(${JSON.stringify(selector)})` +
+	"?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true";
 
 describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 	for (const [form, viewport] of [

@@ -1870,9 +1870,9 @@ const rename = leoHeld && withTicks(leoHeld, "rename");             // Leo's own
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ note?, role, uses?, expires?, group? })`** answers `{ url }`, the invite provider's path with the
-  link's secret after `#` (kept only hashed; the page adds its origin); `note` is the inviter's own ("for Kim", 1 to 200
-  characters): the newcomer picks their name on the link's page, which offers the note; `role` is `"member"` or
+- **`Workspace.invite({ note?, role, uses?, expires?, group? })`** answers `{ url }`, the invite provider's path with
+  the link's secret after `#` (kept only hashed; the page adds its origin); `note` is the inviter's own ("for Kim", 1 to
+  200 characters): the newcomer picks their name on the link's page, which offers the note; `role` is `"member"` or
   `"guest"`, `uses` `"one"` (the default) or `"several"`, `expires` in ms (7 days when left out; between a minute and 90
   days, the wire's bound). Making a group is `Workspace.makeGroup({ name })` (Manage people), managed by that workspace.
 - **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ id, name, source }` in the one row
@@ -1969,23 +1969,23 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   a signed-in person lured to a link is put in as themself: a link always comes from someone with Manage people here);
   an anonymous one is asked its name first: posted without one, the link is checked as a redemption would be and the
   answer asks, offering the inviter's note, nothing written; the page shows "Your name" and posts again with what was
-  typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made and put in in one
-  commit, then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`), then a one-use link is spent. Until then the link stays marked with its new person,
-  so a failed sign-in spends nothing and the next post signs the same person in; of two completions racing, only the one
-  that spends the link keeps its sign-in (the other's is revoked, as is one whose spend fails). A several-use link marks
-  no one: a redemption whose sign-in failed leaves its person without a sign-in, and a retry is a new redemption, a new
-  person (several uses make distinct people by design). A several-use link can't be revoked before it expires (at most
-  90 days). A person sees and ends their own sign-ins on `/me` through `MySignIns` (`/v1`, the page's object beside the
-  server's `SignIns`: `list`, all their sign-ins, the latest used first (`rows.ofPersonByLastUse`, paged by `more`),
-  each with its label, its provider and that provider's title as people read it (`via`, from the providers there now);
-  and `revoke({ id })`, which ends one of theirs and closes its links). It is one object per person, held by all their
-  devices, so it says nothing of one device's: a page knows its own sign-in by the token it started with
-  (`pageSignIn()`, `/v1/web`, beside `signOut`: the id of the token `<id>.<secret>` this tab keeps, read with the
-  server's own parse). A browser's sign-in is labelled at the sign-in by its browser and system, read from the request's
-  `User-Agent` as product names ("Chrome · Android"; empty when it names neither, and `/me` says "A browser" in the
-  reader's language). `/me` lists them one item each, in the server's order; the page's own is marked "This browser"
-  with Sign out wherever it falls (nearly always first: the device in use is the one used last), the others have End.
-  **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
+  typed (trimmed, 1 to 200 characters, else 400). Then it gets a new person of that name, made and put in in one commit,
+  then signed in (`SignInFlow.identify` and `complete` with `makes: "none"`), then a one-use link is spent. Until then
+  the link stays marked with its new person, so a failed sign-in spends nothing and the next post signs the same person
+  in; of two completions racing, only the one that spends the link keeps its sign-in (the other's is revoked, as is one
+  whose spend fails). A several-use link marks no one: a redemption whose sign-in failed leaves its person without a
+  sign-in, and a retry is a new redemption, a new person (several uses make distinct people by design). A several-use
+  link can't be revoked before it expires (at most 90 days). A person sees and ends their own sign-ins on `/me` through
+  `MySignIns` (`/v1`, the page's object beside the server's `SignIns`: `list`, all their sign-ins, the latest used first
+  (`rows.ofPersonByLastUse`, paged by `more`), each with its label, its provider and that provider's title as people
+  read it (`via`, from the providers there now); and `revoke({ signIn })`, which ends one of theirs and closes its links).
+  It is one object per person, held by all their devices, so it says nothing of one device's: a page knows its own
+  sign-in by the token it started with (`pageSignIn()`, `/v1/web`, beside `signOut`: the id of the token `<id>.<secret>`
+  this tab keeps, read with the server's own parse). A browser's sign-in is labelled at the sign-in by its browser and
+  system, read from the request's `User-Agent` as product names ("Chrome · Android"; empty when it names neither, and
+  `/me` says "A browser" in the reader's language). `/me` lists them one item each, in the server's order; the page's
+  own is marked "This browser" with Sign out wherever it falls (nearly always first: the device in use is the one used
+  last), the others have End. **Signing out** is `signOut(ctx)` (`/v1/web`): a `POST` to `SIGN_OUT_PATH`
   (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one), ends the sign-in
   it is authenticated as and answers 204 (also when a request just before ended it); then the page forgets its token,
   only while it is still the one stored, and loads again: signed out, or, when another tab stored another sign-in
@@ -2375,9 +2375,9 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   name; a view the World builds, shared by equal params, admitted for a caller present at `workspace`, live. The app
   switcher reads an anchored app's roots from it, per place of the reader's. It is a list object, not a Selection
   registered by name, because which kinds root an app is page data (`appView`'s `root`).
-- **People here:** `usePeople(workspace)` answers the whole list of `PartyRow { id, party, name, unnamed, from, hidden,
-  owner, guests }` (`id` its `partyKey`; `from` `null` for a party put in here, else the workspace above it was put in;
-  `guests` whether it is the workspace's own Guests group, the one its guest links use) for persons, groups and agent parties put
+- **People here:** `usePeople(workspace)` answers the whole list of `PartyRow { partyKey, party, name, unnamed, from,
+  hidden, owner, guests }` (`from` `null` for a party put in here, else the workspace above it was put in; `guests`
+  whether it is the workspace's own Guests group, the one its guest links use) for persons, groups and agent parties put
   in here or coming down, under section 10's rules (a guest sees no other members, only their own row and the owners';
   hidden rows only for Manage people holders), names under the hidden-names rule: an agent the reader may not name has
   `name: ""` and `unnamed: true`, worded by the page. **The owners are listed for every reader** (Mario's call: members
@@ -2758,7 +2758,7 @@ section 2's table.
 | `KindMake { workspace, kind, onReady }` *(reference)* | a kind's or workspace kind's make step (its `Make`, given `MakeProps<Input>`), `kind` by name; nothing for a kind without one |
 | `AddThing { workspace, kind?, part?, onAdded, onClose }` (`kind`: a kind or an interface, as list filters take it; `part`: `"make"` or `"link"`, the one it opens on, Make by default) | make (what `makes` offers) or link (what `useLinkable` offers); done, `onAdded(added)` gets what was added: `{ kind: "thing", thing }` (made or linked) or `{ kind: "workspace", workspace }` (made right below) |
 | `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Link and Manage ticks holders, a bare row opening its Share dialog for a Manage ticks holder; a fixed thing's row with a lock (section 8, "Things a workspace is made with"); a row's name opens it through the view host; Add (the add dialog) with Make or Link, its Link list never offering a fixed thing; whole, by name, no counts |
-| `WhoIsHere { workspace }` | people here and from above (`usePeople`), a person's or group's name opening their page through the view host (an agent's stays text), each owner marked Owner, from Pi, with no control; with switches, Take out (never a session's own agent there; on the workspace's Guests row, marked as such, after a confirm naming how many guests go) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`, one pick at a time) |
+| `WhoIsHere { workspace }` | people here and from above (`usePeople`), a person's or group's name opening their page through the view host (an agent's stays text), each owner marked Owner, from Pi, with no control; with switches, Take out (never a session's own agent there; on the workspace's Guests row, marked as such, after a confirm naming how many members the group has and that anyone here only through it loses access) and the workspace default "Show people from above" (`setShowsPeople`) for Manage people holders; Invite, Make group, and Add (someone already on this Pi, through the picker, then `putIn`, one pick at a time) |
 | `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`things.person`) and `/me` show it |
 | `Invite { workspace, onClose }` | the invite dialog: member or guest, one use or several, how long it is valid, an optional group (`usePicker`'s `inviteGroup`); the link to copy (`Workspace.invite`) |
 | `ShareAndTicks { workspace, thing, layout?, ticks?, parties? }` | the Who may table (section 11): a line per party, a column per tick, each cell's look with its reason as a tooltip, a click writing its first `next` value; on a workspace one Make column reading All, Some or None, its grants (`@make:*`, each interface with its kinds, the other kinds) in a popover or a phone sheet; a party added through the picker; `table` or `cards` by the viewport unless `layout` names one |

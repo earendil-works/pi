@@ -1391,7 +1391,7 @@ describe("the meaning rules, live (Astra's round 1)", () => {
 		assert.deepEqual(g.calls, [["read"], [], ["read"], [], ["read"]]);
 	});
 
-	it("a Guests row's ticks follow it and Everyone's row live, capped by Everyone's, telling only what changed", async (t) => {
+	it("a Guests row's ticks follow it and Everyone's row live, capped by Everyone's, telling what changed", async (t) => {
 		const { store, team, row, kim, party, hold, reference, by } = await guests(t);
 		const g = await hold(callerKeyOf({ kind: "person", person: kim }));
 		const check = async (expected: string[], why: string) => {

@@ -1292,9 +1292,10 @@ const GUESTS_ROWS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: an expired link stays and keeps saying so",
 		file: `${T}/invites.ts`,
-		find: "if (row.expires <= Date.now()) return REFUSED.expired;",
+		find: "if (row.expiresAt <= epochNow()) return REFUSED.expired;",
 		replace:
-			"if (row.expires <= Date.now()) {\n\t\t\ttx.delete(this.#t.invites, { invite: row.invite });\n\t\t\treturn REFUSED.expired;\n\t\t}",
+			"if (row.expiresAt <= epochNow()) {\n\t\t\ttx.delete(this.#t.invites, { invite: row.invite });" +
+			"\n\t\t\treturn REFUSED.expired;\n\t\t}",
 		tests: [`${T}/test/invites.test.ts`],
 		fails: "still expired",
 	},
@@ -1897,7 +1898,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1247: a Guests group's ticks are live: its kind's guests defaults Everyone has here",
 		file: `${T}/rules.ts`,
-		find: "\tfor (const group of guestGroups) for (const tick of guestRoute(given, group, guests, everyone)) add(tick);\n",
+		find:
+			"\tfor (const group of guestGroups) for (const tick of guestRoute(given, group, guests, everyone)) " +
+			"add(tick);\n",
 		replace: "",
 		tests: [`${T}/test/rules.test.ts`, `${T}/test/world.test.ts`],
 	},

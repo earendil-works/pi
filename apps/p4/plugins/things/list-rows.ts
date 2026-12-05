@@ -286,7 +286,10 @@ function shows(r: ListReads, here: Here, filter: ThingsFilter, kind: KindName, a
 	return selects(r.kinds(), kind, filter.kind) && (from === "" || (from === "here") === (at === here.workspace));
 }
 
-/** Whether a thing of `kind` is `wanted`: any (`NO_KIND`), the kind itself, or a kind implementing interface `wanted` now. */
+/**
+ * Whether a thing of `kind` is `wanted`: any (`NO_KIND`), the kind itself, or a kind implementing interface `wanted`
+ * now.
+ */
 function selects(kinds: Kinds, kind: KindName, wanted: KindName): boolean {
 	return wanted === NO_KIND || kind === wanted || kinds.interfaceOf(kind) === wanted;
 }
@@ -304,7 +307,8 @@ function thingRow(r: ListReads, here: Here, { row, at, hidden }: ThingAt, letIn:
 		name: row.name,
 		view: row.view === "" ? null : row.view,
 		from: fromOf(here, at),
-		// Its depth on the path (`at` is at or above the caller's workspace): their workspace's own less how far above it.
+		// Its depth on the path (`at` is at or above the caller's workspace): their workspace's own less how far above
+		// it.
 		level: here.depths.size - 1 - here.depths.get(at)!,
 		hidden,
 		available: kinds.versionOf(row.kind) > 0,
@@ -473,8 +477,8 @@ type Placed = {
 };
 
 /**
- * Party `party` (key `key`)'s row as seen from the caller's workspace, labelled `label` (`undefined`: the party is gone,
- * no row) and placed as `placed` says.
+ * Party `party` (key `key`)'s row as seen from the caller's workspace, labelled `label` (`undefined`: the party is
+ * gone, no row) and placed as `placed` says.
  */
 function partyRow(
 	here: Here,

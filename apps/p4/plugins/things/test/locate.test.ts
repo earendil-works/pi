@@ -313,7 +313,7 @@ describe("Locate, served by the World", () => {
 
 	// Opus and Astra, ERNDL-1524 round 1: a held Locate follows the owner flag (a person's change patches the Locates
 	// showing them by key, as a rename does).
-	it("follows an owner flag live: made, gone, made again, the person gone; a stranger and an inert under stay denied", async (t: TestContext) => {
+	it("follows an owner flag live: made, gone, made again, the person gone; others denied", async (t: TestContext) => {
 		const { world: probed, tables, put, write } = await probe(t);
 		const by = { kind: "plugin", plugin: "test" } as const;
 		const row = (id: string, owner: number) => ({

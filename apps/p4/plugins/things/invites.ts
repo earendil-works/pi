@@ -227,8 +227,8 @@ export class InviteWrites {
 	}
 
 	/**
-	 * Puts `workspace`'s own Guests group back in, as `source` (`Workspace.putGuestsBack`: the dialog's answer to a guest
-	 * link refused `guestsOut`): nothing while it is in, or before its first guest made it.
+	 * Puts `workspace`'s own Guests group back in, as `source` (`Workspace.putGuestsBack`: the dialog's answer to a
+	 * guest link refused `guestsOut`): nothing while it is in, or before its first guest made it.
 	 */
 	putGuestsBack(tx: Tx, workspace: WorkspaceId, source: Source): null {
 		this.#tree.mustBeWorkspace(workspace);
