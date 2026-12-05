@@ -48,7 +48,9 @@ public sealed partial class PiWindow : Window
 	/// </summary>
 	Task<CoreWebView2Environment> environment = CreateEnvironment();
 	PageHost? page;
-	/// <summary>A button pressed on the cover while no web view takes presses: the next one's that started.</summary>
+	/// <summary>
+	/// A button pressed on the cover while no web view takes presses: the next one's, once its start is over.
+	/// </summary>
 	readonly PressHold<PageHost> presses = new();
 	/// <summary>The XAML root whose changes the window follows, once loaded.</summary>
 	XamlRoot? root;
@@ -160,8 +162,8 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// Puts a new web view under the cover and starts it from <paramref name="start"/>; one that is done makes the next,
-	/// starting where the window's table left it.
+	/// Puts a new web view under the cover and starts it from <paramref name="start"/>; one that is done makes the next
+	/// when the window's table needs one, starting where the table left it.
 	/// </summary>
 	async Task StartPageAsync(WindowStart start)
 	{
@@ -181,8 +183,8 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// <paramref name="gone"/>'s browser ended: a new web view in a new environment, starting from
-	/// <paramref name="next"/> (the window's table: a sign-in, the route's load, or the fallback waiting for Reload).
+	/// <paramref name="gone"/>'s browser ended and the window's table needs a new web view: one in a new environment,
+	/// starting from <paramref name="next"/> (a sign-in, or the route's load).
 	/// </summary>
 	void ReplacePage(PageHost gone, WindowStart next)
 	{
@@ -285,7 +287,7 @@ public sealed partial class PiWindow : Window
 	void OnShowAnyway(object sender, RoutedEventArgs args) => Press(host => host.ShowAnyway());
 
 	/// <summary>
-	/// Takes the person's <paramref name="press"/> to the web view, or holds it for the next one that started
+	/// Takes the person's <paramref name="press"/> to the web view, or holds it for the next one once its start is over
 	/// (PressHold).
 	/// </summary>
 	void Press(Func<PageHost, bool> press) => presses.Press(page, press);

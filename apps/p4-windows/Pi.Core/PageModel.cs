@@ -1,9 +1,11 @@
 // The window's model of its page in one web view: what that web view hears, without WebView2 (`Pi/PageHost.cs` is the
 // web view and tells this model every event), taken through the window's state machine (WindowState.cs), and what the
 // web view does next (`IPageView`). It lives and dies with its web view: once closed (the window closed, or WebView2's
-// browser process ended) it changes nothing more, its late events are dropped and its unfinished work ends quietly. The
-// window's table outlives it: a web view whose browser ended hands the table and the effects still to run to the
-// next one (`WindowStart`, the table's `Recreate`), which starts from them.
+// browser process ended and the table made a new web view) it changes nothing more, its late events are dropped and its
+// unfinished work ends quietly. The window's table outlives it: a web view whose browser ended hands the table and the
+// effects still to run to the next one (`WindowStart`, the table's `Recreate`), which starts from them. Where the table
+// makes no new web view at once (the web view noted gone: the fallback, signed out, measuring), the model stays, deaf
+// to its dead web view, and takes the window's own events (a press, the measurement) until one needs a new web view.
 //
 // Everything that changes what the window shows is an event of the state machine, and everything the machine asks for
 // is an effect this model runs (`Run`): asking the channel (`IPiChannel`) for the Pi's origin, the wait for a Pi, the
@@ -30,8 +32,8 @@
 // - WebView2 refusing a load at once is `LoadRefused`, the refused load as one that failed as if the Pi were gone.
 // - `ProcessFailed` for the page's process is `Crashed`; for the browser's, the environment's `BrowserProcessExited`,
 //   and a commit, a navigation's end, a page's message, the page's process's end, the first measurement, a call or a
-//   script that failed, ran or was refused while the browser is gone (read from its process) are `BrowserGone`, once;
-//   a press then is not taken.
+//   script that failed, ran or was refused while the browser is gone (read from its process) are `BrowserGone`, once,
+//   as are the person's press and the measurement then, taken after it.
 // - The sign-in's document still loading 5 s after its load began is stopped (the macOS app's request timeout; WebView2
 //   has none per navigation): its cancelled end is `NavigationEnded`.
 // - The bridge's scripts: the latest `hello`'s that ran is `Delivered`, as is one still on its way as the bridge falls
@@ -40,9 +42,10 @@
 //   bridge's falling silent counts.
 // - `Slow` comes 8 s after the window entered `Loading` (or after a new web view started in it, unless it was slow
 //   already), while it stays there.
-// - The person's Reload and Sign in are `SignInStarted`, Show anyway is `ShowAnyway`, taken once the model started (the
-//   window holds one pressed while a new web view starts); Show anyway pressed between a new document's
-//   `SourceChanged` and its commit shows nothing (the document it was offered for is going).
+// - The person's Reload and Sign in are `SignInStarted`, Show anyway is `ShowAnyway`, taken once the model started, or
+//   whenever the table noted its web view gone (Reload or Sign in then makes the new one), and not while a browser's
+//   end retires the model (the window holds a press then for the next web view: PressHold); Show anyway pressed between
+//   a new document's `SourceChanged` and its commit shows nothing (the document it was offered for is going).
 // - A `Route` (in `Lost`, `BrowserGone` and `SignInStarted`) is the path, query and fragment of the document the web
 //   view shows (`IPageView.Address`), as written, when it is on the state's Pi and not under `/_p4/`.
 namespace Pi.Core;
@@ -109,8 +112,8 @@ public interface IPageView
 	Task<string> EvaluateAsync(string script);
 
 	/// <summary>
-	/// This web view is done (its browser process ended): the window makes another, which starts from
-	/// <paramref name="next"/>.
+	/// This web view is done (its browser process ended, and the table needs a new one): the window makes another, which
+	/// starts from <paramref name="next"/>.
 	/// </summary>
 	void Gone(WindowStart next);
 
@@ -152,8 +155,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	readonly RendererCalls calls = new();
 
 	/// <summary>
-	/// Whether the model started: the measurement and the person's presses are taken only from then on; before it only
-	/// the browser's end reaches the table (one that ended while the web view started).
+	/// Whether the model started: the measurement and the person's presses are taken only from then on, but in a model
+	/// whose web view the table noted gone, which takes them started or not; before it only the browser's end reaches
+	/// the table (one that ended while the web view started).
 	/// </summary>
 	bool started;
 
@@ -208,16 +212,26 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	public bool Closed => closed.IsCancellationRequested;
 
 	/// <summary>
-	/// Whether the model hears nothing more: closed, or its browser's end taken, whose transition retires it (an event
-	/// raised inside that transition's own calls into the view must not change what it hands over).
+	/// Whether the model hears nothing more of its web view: closed, or its browser's end taken, whose row either
+	/// retires it or notes the web view gone (an event raised inside that row's own calls into the view must not
+	/// change what it decides). The window's own events still reach a model whose web view is noted gone
+	/// (<see cref="TakesWindowEvents"/>).
 	/// </summary>
 	bool Quiet => Closed || browserEnded;
 
 	/// <summary>
-	/// Whether the model takes the person's presses: started, not closed, and its browser not found gone (a press then
-	/// is the next web view's: the window holds it, PressHold).
+	/// Whether the window's own events (the person's presses, the measurement) reach the table now: the model started
+	/// and not closed. A browser found gone is taken first: its row either retires the model (a press then is the next
+	/// web view's: the window holds it, PressHold) or notes the web view gone, and the table then takes them, started
+	/// or not (its browser may end while it starts), to make the next one when it needs it
+	/// (<see cref="WindowMachine.WebViewGone"/>).
 	/// </summary>
-	bool TakesPresses => started && !Quiet && !view.BrowserGone;
+	bool TakesWindowEvents()
+	{
+		if (Closed) return false;
+		Done();
+		return !Closed && (browserEnded ? Machine.WebViewGone : started);
+	}
 
 	/// <summary>
 	/// The web view is ready: the bridge trusts what the state names, the effects the window starts with run (a window
@@ -225,30 +239,36 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	/// </summary>
 	public void Start()
 	{
-		if (Closed || started) return;
+		// Its browser's end taken while it started: the end's row decided; nothing of the start runs in the dead web
+		// view.
+		if (Quiet || started) return;
 		started = true;
 		Tell();
+		if (Quiet) return;
 		// Started in loading (a web view replaced), the 8 s count anew: the timer of the web view gone went with it.
 		if (State is WindowState.Loading { Slow: false }) Watch(SlowAsync(loadings));
-		RunAll(start.Effects);
-		// The browser found gone meanwhile: its end, while measuring, as for a measurement heard after the start.
-		if (measured && !Done()) Handle(new WindowEvent.Measured());
+		RunAll(start.Effects, endedBefore: false);
+		if (measured && TakesWindowEvents()) Handle(new WindowEvent.Measured());
 	}
 
 	/// <summary>The window has its safe areas (the first time loads the route if the window waited for them).</summary>
 	public void Measured()
 	{
-		if (Quiet || measured) return;
+		if (Closed || measured) return;
 		measured = true;
-		// The browser found gone first: its end, while measuring (the next web view takes the measurement then).
-		if (started && !Done()) Handle(new WindowEvent.Measured());
+		if (TakesWindowEvents()) Handle(new WindowEvent.Measured());
 	}
 
 	/// <summary>
 	/// The person pressed Reload (on the fallback or a slow cover) or Sign in (signed out): the window signs in with the
-	/// kept sign-in and loads the page's route: whether it took the press (<see cref="TakesPresses"/>).
+	/// kept sign-in and loads the page's route: whether it took the press (<see cref="TakesWindowEvents"/>).
 	/// </summary>
-	public bool SignIn() => Take(() => new WindowEvent.SignInStarted(AddressRoute));
+	public bool SignIn()
+	{
+		if (!TakesWindowEvents()) return false;
+		Handle(new WindowEvent.SignInStarted(AddressRoute));
+		return true;
+	}
 
 	/// <summary>
 	/// The person pressed Show anyway: the page there, without the bridge until its next <c>hello</c>; whether it took
@@ -257,8 +277,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	/// </summary>
 	public bool ShowAnyway()
 	{
-		if (TakesPresses && replacing) return true;
-		return Take(() => new WindowEvent.ShowAnyway());
+		if (!TakesWindowEvents()) return false;
+		if (!replacing) Handle(new WindowEvent.ShowAnyway());
+		return true;
 	}
 
 	/// <summary>
@@ -268,14 +289,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	public void SourceChanged(bool newDocument)
 	{
 		if (!Quiet && newDocument) replacing = true;
-	}
-
-	/// <summary>Takes the person's press as the event <paramref name="pressed"/> makes, if it takes presses.</summary>
-	bool Take(Func<WindowEvent> pressed)
-	{
-		if (!TakesPresses) return false;
-		Handle(pressed());
-		return true;
 	}
 
 	/// <summary>
@@ -385,9 +398,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 				if (State.SpeaksBridge) view.Answered(answer);
 				break;
 			case PageReading.Take { Message: PageMessage.SignedOut }:
-				// The document there being replaced (the next one's commit not heard yet), its signedOut is that
-				// document's: the next one is asked at its commit.
-				if (!replacing) Handle(new WindowEvent.SignedOut());
+				// During a navigation away (the document there being replaced among it) the table keeps it until the
+				// navigation ends: a commit drops it, an end without one applies it.
+				Handle(new WindowEvent.SignedOut());
 				break;
 			case PageReading.Foreign:
 				Handle(new WindowEvent.ForeignHello());
@@ -414,13 +427,17 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 		Handle(new WindowEvent.Crashed());
 	}
 
-	/// <summary>WebView2's browser process ended: the table makes a new web view, once (<c>Recreate</c>).</summary>
+	/// <summary>
+	/// WebView2's browser process ended: the table makes a new web view at once (<c>Recreate</c>) or notes it gone for
+	/// the next need; taken once.
+	/// </summary>
 	public void BrowserExited()
 	{
 		if (Quiet) return;
+		var route = AddressRoute;
 		// Taken before its transition: an event about the same end heard inside it (the view's calls) is no second.
 		browserEnded = true;
-		Handle(new WindowEvent.BrowserGone(AddressRoute));
+		Handle(new WindowEvent.BrowserGone(route));
 	}
 
 	/// <summary>
@@ -450,9 +467,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	/// <summary>
 	/// The route of the document the web view shows (not the table's last known one): its path, query and fragment, if
 	/// it is on the state's Pi and the window may load it again (<see cref="WindowMachine.Known"/>: none under
-	/// <c>/_p4/</c>, a page of p4's own steps, which a recovery never loads again).
+	/// <c>/_p4/</c>, a page of p4's own steps, which a recovery never loads again); none once the browser ended (the end
+	/// learned its route, and a late address of the dead web view is none).
 	/// </summary>
-	string? AddressRoute => view.Address is { } address && PiOrigin.Contains(address, State.Pi)
+	string? AddressRoute => !browserEnded && view.Address is { } address && PiOrigin.Contains(address, State.Pi)
 		? WindowMachine.Known(PiOrigin.Route(address))
 		: null;
 
@@ -477,6 +495,7 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	/// </summary>
 	void Handle(WindowEvent @event)
 	{
+		bool endedBefore = browserEnded;
 		var before = State;
 		var (next, effects) = Machine.Take(@event);
 		// A sign-in starts: the results of the effects of the one before count no more, nor do its scripts' outcomes.
@@ -501,18 +520,22 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 			if (State is WindowState.Loading) Watch(SlowAsync(loadings));
 		}
 		Tell();
-		RunAll(effects);
+		RunAll(effects, endedBefore);
 	}
 
 	/// <summary>
 	/// Runs <paramref name="effects"/> in order: those after a <c>Recreate</c> in the next web view. A load refused at
-	/// once (or the browser found gone) ends the row: the rest were for what it was to load.
+	/// once (or the browser found gone) ends the row: the rest were for what it was to load. Whether the browser's end
+	/// was taken already when the row began: <paramref name="endedBefore"/>.
 	/// </summary>
-	void RunAll(IReadOnlyList<WindowEffect> effects)
+	void RunAll(IReadOnlyList<WindowEffect> effects, bool endedBefore)
 	{
+		// A row begun before the browser's end (<paramref name="endedBefore"/>: taken when the row began), which a call
+		// of its own heard (telling the window, an effect): the end's row decided, and the rest of this one would run in
+		// the dead web view. A row begun after it (the end's own, a press's) runs.
 		for (int index = 0; index < effects.Count; index++)
 		{
-			if (Closed) return;
+			if (Closed || (browserEnded && !endedBefore)) return;
 			if (effects[index] is WindowEffect.Recreate)
 			{
 				Retire([.. effects.Skip(index + 1)]);
@@ -528,9 +551,11 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 	/// </summary>
 	void Tell()
 	{
-		if (State.TrustedOrigin != trusted)
+		// The browser gone, the bridge trusts no Pi: nothing goes into the dead web view (a resize's values).
+		var trust = browserEnded ? null : State.TrustedOrigin;
+		if (trust != trusted)
 		{
-			trusted = State.TrustedOrigin;
+			trusted = trust;
 			view.Trust(trusted);
 		}
 		if (State.SpeaksBridge != speaks)
@@ -605,7 +630,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 				return Load(
 					AddressRoute is null ? () => view.Navigate(Address(reload.Origin, reload.Route)) : view.Reload);
 			case WindowEffect.Hello:
-				if (view.SendHello() is { } number)
+				var said = view.SendHello();
+				// The browser's end heard inside the call: the end's row decided (it may have retired this model).
+				if (Quiet) return false;
+				if (said is { } number)
 				{
 					// A hello sent inside this one's call (an event heard in it) is the latest: this one counts no more.
 					if (number < lastHello) return true;

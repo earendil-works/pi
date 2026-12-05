@@ -308,20 +308,46 @@ public sealed class WindowStateTests
 			new WindowEvent.Delivered(), new WindowEvent.Slow(), new WindowEvent.ShowAnyway(),
 		];
 		foreach (var @event in events) AssertNext(SignedOut, @event, SignedOut, Nothing);
-		// The person's Sign in needs a web view to sign in with.
-		AssertNext(SignedOut, new WindowEvent.BrowserGone("/w/pi"), SignedOut, [new WindowEffect.Recreate()]);
+		// The browser's end only notes the web view gone: the person's Sign in makes the new one.
+		AssertNext(SignedOut, new WindowEvent.BrowserGone("/w/pi"), SignedOut, Nothing);
 	}
 
 	[TestMethod]
 	public void APageThatSaysSignedOutFromADocumentOfThePiThereIsSignedOut()
 	{
 		var signedOut = new WindowEvent.SignedOut();
-		WindowState[] there =
-		[
-			Loading(4), Loading(null), Loading(3, navigating: true, readyMeanwhile: true), Loading(2, cutOff: true),
-			Shown(), Shown(navigating: true),
-		];
+		WindowState[] there = [Loading(4), Loading(null), Loading(2, cutOff: true), Shown()];
 		foreach (var state in there) AssertNext(state, signedOut, SignedOut, Nothing);
+		// During a navigation away it waits for its end, as a ready meanwhile does: an end without a commit applies it,
+		// a commit drops it (the next document speaks for itself; the macOS session, against round 11's dropping).
+		WindowState[] navigating = [Loading(3, navigating: true, readyMeanwhile: true), Shown(navigating: true)];
+		foreach (var state in navigating)
+		{
+			var kept = After(state, signedOut);
+			Assert.IsTrue(kept is WindowState.Loading { SignedOutMeanwhile: true } or WindowState.Shown
+			{
+				SignedOutMeanwhile: true,
+			}, $"{state}");
+			Assert.AreEqual(kept, After(kept, new WindowEvent.NavigationEnded(Settled: false)), "not settled: kept");
+			AssertNext(kept, Ended, SignedOut, Nothing);
+			AssertNext(kept, DocumentSettled, Loading(null), Hello);
+		}
+		// It stays with its document: covered again by the page's hello, a bye or one in another version, and shown
+		// anyway (Opus, the follow-up's review: this app's own rows, no shared trace has them).
+		var shownKept = After(Shown(navigating: true), signedOut);
+		foreach (var cover in new WindowEvent[]
+		{
+			new WindowEvent.Hello(), new WindowEvent.Bye(), new WindowEvent.ForeignHello(),
+		})
+		{
+			var covered = After(shownKept, cover);
+			Assert.IsTrue(covered is WindowState.Loading { SignedOutMeanwhile: true }, $"{cover}");
+			Assert.AreEqual(SignedOut, After(covered, Ended), $"{cover}");
+		}
+		var slowKept = After(Loading(3, navigating: true) with { Slow = true }, signedOut);
+		var shownAnyway = After(slowKept, new WindowEvent.ShowAnyway());
+		Assert.IsTrue(shownAnyway is WindowState.Shown { Asked: null, SignedOutMeanwhile: true });
+		Assert.AreEqual(SignedOut, After(shownAnyway, Ended));
 		// No document of the Pi there (nothing committed since the load, an error page): one the window no longer loads.
 		foreach (var state in new[] { Loads, Loading(4, document: false) }) AssertNext(state, signedOut, state, Nothing);
 		// While signing in, measuring or signed out already: nothing.
@@ -593,7 +619,7 @@ public sealed class WindowStateTests
 				new WindowEffect[] { new WindowEffect.GiveAgain(), recreate, new WindowEffect.Load(Pi, "/w/pi/s/1") },
 				effects.ToArray());
 			AssertNext(state, gone, Fallback(FallbackReason.Crashed) with { Navigating = state == Loads },
-				[new WindowEffect.GiveAgain(), recreate], recovered: true);
+				[new WindowEffect.GiveAgain()], recovered: true);
 		}
 		// The page's route is learned wherever a page may be there, never while measuring (the web view holds none of it
 		// then) nor under /_p4/ (Opus, the recovery's review round 1: no row pinned it).
@@ -607,17 +633,63 @@ public sealed class WindowStateTests
 		foreach (var state in SigningIn)
 		{
 			AssertNext(state, gone, Connecting, [recreate, new WindowEffect.Ask()], recovers: true);
-			AssertNext(state, gone, new WindowState.Fallback(state.Pi, FallbackReason.Crashed, false), [recreate],
+			AssertNext(state, gone, new WindowState.Fallback(state.Pi, FallbackReason.Crashed, false), Nothing,
 				recovered: true);
 		}
-		// Nothing loaded yet, or the person's to leave: a new web view, nothing more; under the fallback, no document.
+		// Anywhere else (and the recovered fallback above) the web view is only noted gone; under the fallback, no
+		// document. A browser that ends at each start waits for the person (the shared rows since round 15).
 		foreach (var state in new[] { Measuring, Owed, SignedOut })
 		{
-			AssertNext(state, gone, state, [recreate]);
-			AssertNext(state, gone, state, [recreate], recovered: true);
+			AssertNext(state, gone, state, Nothing);
+			AssertNext(state, gone, state, Nothing, recovered: true);
 		}
-		AssertNext(Fallback(FallbackReason.NotReady, document: true), gone, Fallback(FallbackReason.NotReady),
-			[recreate]);
+		AssertNext(Fallback(FallbackReason.NotReady, document: true), gone, Fallback(FallbackReason.NotReady), Nothing);
+		foreach (var state in new WindowState[] { Measuring, SignedOut, Fallback(FallbackReason.NotReady), Shown() })
+		{
+			bool page = state is WindowState.Shown;
+			Assert.AreEqual(!page, new WindowMachine(state, false, null).Take(gone).Next.WebViewGone, $"{state}");
+		}
+		// The recovered rows, of a sign-in step and of a page, note it gone too.
+		foreach (var state in new[] { Connecting, Loads })
+			Assert.IsTrue(new WindowMachine(state, true, null).Take(gone).Next.WebViewGone, $"{state}");
+	}
+
+	[TestMethod]
+	public void AKeptSignedOutGoesWithTheDocumentACrashOrTheBrowsersEndEnded()
+	{
+		// The shared rows drop it at a crash's reload, a new web view's load, a sign-in and a fallback with no document,
+		// which the fallback a crash or the browser's end reaches is, and when the fallback's document goes. A lost
+		// Pi's fallback over the page keeps it: the page goes on.
+		var kept = Shown(navigating: true) with { SignedOutMeanwhile = true };
+		var (crashed, _) = new WindowMachine(kept, true, null).Take(new WindowEvent.Crashed());
+		Assert.IsTrue(crashed.State is WindowState.Fallback { SignedOutMeanwhile: false });
+		var (gone, _) = new WindowMachine(kept, true, null).Take(new WindowEvent.BrowserGone(null));
+		Assert.IsTrue(gone.State is WindowState.Fallback { SignedOutMeanwhile: false });
+		var (lost, _) = new WindowMachine(kept, true, null).Take(new WindowEvent.Lost(null));
+		Assert.IsTrue(lost.State is WindowState.Fallback { SignedOutMeanwhile: true }, "the page goes on");
+		var (crashedLater, _) = lost.Take(new WindowEvent.Crashed());
+		Assert.IsTrue(crashedLater.State is WindowState.Fallback { SignedOutMeanwhile: false });
+		Assert.AreEqual(new WindowState.SignedOut(Pi), lost.Take(Ended).Next.State);
+	}
+
+	[TestMethod]
+	public void TheNextNeedMakesTheNewWebView()
+	{
+		// The person's Sign in or Reload, and the load once measured; the web view no longer gone after.
+		var gone = new WindowMachine(SignedOut, false, "/w/pi") { WebViewGone = true };
+		var (signedIn, effects) = gone.Take(new WindowEvent.SignInStarted(null));
+		CollectionAssert.AreEqual(
+			new WindowEffect[] { new WindowEffect.GiveAgain(), new WindowEffect.Recreate(), new WindowEffect.Ask() },
+			effects.ToArray());
+		Assert.IsFalse(signedIn.WebViewGone);
+		var (measured, loads) = (gone with { State = Owed }).Take(new WindowEvent.Measured());
+		WindowEffect[] load = [new WindowEffect.Recreate(), new WindowEffect.Load(Pi, "/w/pi"), new WindowEffect.Hello()];
+		CollectionAssert.AreEqual(load, loads.ToArray());
+		Assert.IsFalse(measured.WebViewGone);
+		// Not gone: no new one.
+		CollectionAssert.AreEqual(
+			new WindowEffect[] { new WindowEffect.GiveAgain(), new WindowEffect.Ask() },
+			new WindowMachine(SignedOut, false, null).Take(new WindowEvent.SignInStarted(null)).Effects.ToArray());
 	}
 
 	[TestMethod]

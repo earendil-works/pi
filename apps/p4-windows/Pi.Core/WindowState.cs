@@ -1,5 +1,5 @@
 // What the window shows, as one explicit state machine (owner, 2026-11-30 and 2026-12-04): a pure function from the
-// window as it is (`WindowMachine`: its state and the two fields recovery reads) and an event to the next and its
+// window as it is (`WindowMachine`: its state and the three fields recovery reads) and an event to the next and its
 // effects. The table is ERNDL-1474's "The window's states (macOS and Windows apps)" with ERNDL-1185's "Recovery" rows,
 // shared with the macOS app: the same states, events, effects and debug strings. Both run as
 // `apps/p4/plugins/host-bridge/test/fixture/reference-window.ts`, whose traces (`conformance.json`, `windowTraces`)
@@ -28,16 +28,18 @@
 // sign-in at a time: a `SignInStarted` while one is under way changes nothing. The app has one window, so no other
 // window of the Pi redeems a link meanwhile (the macOS app's windows take turns).
 //
-// Recovery (ERNDL-1185, owner 2026-12-04) beside the state, in two fields: `Recovered`, set by an automatic recovery
+// Recovery (ERNDL-1185, owner 2026-12-04) beside the state, in three fields: `Recovered`, set by an automatic recovery
 // and cleared when a page is shown or the person reloads or signs in, so a failure that finds it set goes to the
-// fallback (one recovery between two pages shown); and `Route`, the last known route. The page's process ended reloads
-// it in place (never a sign-in); WebView2's browser process gone makes a new web view (`Recreate`), which loads the
-// route from a page, signs in again from a sign-in step, and loads nothing where nothing was loaded; the Pi lost waits
-// a second and signs in with the kept sign-in, as does a sign-in step that could not reach the Pi; a sign-in refused
-// twice, a second failure and a covered page whose fresh `hello` failed too go to the fallback; under it the page goes
-// on (its navigation, retry and document follow its events as in `Loading`), for Show anyway. Waiting for the Pi's
-// channel is no recovery: it spends nothing. No timer decides an outcome: the 8 s one (`Slow`) only offers Reload and
-// Show anyway over a page that has not said `ready`. The app never ends for a page's failure.
+// fallback (one recovery between two pages shown); `Route`, the last known route; and `WebViewGone` (this app's). The
+// page's process ended reloads it in place (never a sign-in); WebView2's browser process gone makes a new web view
+// (`Recreate`) at once when it recovers a page (which loads the route) or a sign-in under way (which signs in again),
+// and anywhere else only when the window needs one: the person's Reload or Sign in, the load once measured
+// (`WebViewGone`); the Pi lost waits a second and signs in with the kept sign-in, as does a sign-in step that could not
+// reach the Pi; a sign-in refused twice, a second failure and a covered page whose fresh `hello` failed too go to the
+// fallback; under it the page goes on (its navigation, retry and document follow its events as in `Loading`), for Show
+// anyway. Waiting for the Pi's channel is no recovery: it spends nothing. No timer decides an outcome: the 8 s one
+// (`Slow`) only offers Reload and Show anyway over a page that has not said `ready`. The app never ends for a page's
+// failure.
 //
 // The cover follows the bridge's rules (ERNDL-1474, section 4, "The host"; the shared traces in `conformance.json` run
 // against this machine and the bridge's numbers):
@@ -68,13 +70,17 @@
 //   `hello` or a commit (`SpeaksBridge`), also once it is covered again; the latest `hello` still on its way then can
 //   no longer fail (PageModel).
 // - A page with no sign-in says so (the bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6) after each
-//   `hello` the app sends, before its `ready`: shown, or loading a document of the Pi that is there, the window goes
-//   to `SignedOut`, which nothing but a sign-in leaves (the `ready` that follows keeps the cover). Until a document of
-//   the Pi committed, one counts for nothing (a crashed or replaced document's, or the new one's before its commit):
-//   the commit sends another `hello`, which a page with no sign-in answers with `signedOut` again. The limits: until
-//   p4's base reloads a page whose sign-in the server refuses, such a page shows itself signed out in place and says
-//   nothing, and the window stays shown on it; and a `signedOut` carries no number, so one of the document before
-//   that WebView2 hands over after the next document's commit signs that document out too.
+//   `hello` the app sends, before its `ready`: shown, or loading a document of the Pi that is there, the window goes to
+//   `SignedOut`, which nothing but a sign-in leaves (the `ready` that follows keeps the cover). Until a document of the
+//   Pi committed, one counts for nothing (a crashed or replaced document's, or the new one's before its commit): the
+//   commit sends another `hello`, which a page with no sign-in answers with `signedOut` again. One heard during a
+//   navigation away belongs to the document that said it and waits for the navigation's end, as a `ready` meanwhile
+//   does (`SignedOutMeanwhile`): a commit drops it, a settled end without one applies it, also under a fallback with a
+//   document of the Pi there (Sign in, not Show anyway); Show anyway keeps it, and a crash, the browser's end, a
+//   sign-in, a refused load of the app's or a fallback with no document drop it. The limits: until p4's base reloads a
+//   page whose sign-in the server refuses, such a page shows itself signed out in place and says nothing, and the
+//   window stays shown on it; and a `signedOut` carries no number, so one of the document before that WebView2 hands
+//   over after the next document's commit signs that document out too.
 //
 // Trust. A document of the Pi is one on its origin, no error page and no `about:` page (`Document`); in `Loading` one
 // committed since the load, whichever navigation committed it: answering the latest `hello`, it is shown, or kept while
@@ -98,6 +104,13 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	/// </summary>
 	public static WindowMachine Opened(string? route = null) => new(new WindowState.Connecting(), false, Known(route));
 
+	/// <summary>
+	/// WebView2's browser process ended and no new web view was made yet: one is made when the window needs one (the
+	/// person's Sign in or Reload, the load once measured), never at once, so a browser that ends at each start waits
+	/// for the person instead of being made anew without end.
+	/// </summary>
+	public bool WebViewGone { get; init; }
+
 	/// <summary>The window after <paramref name="event"/>, and what the window's model does for it.</summary>
 	public (WindowMachine Next, IReadOnlyList<WindowEffect> Effects) Take(WindowEvent @event)
 	{
@@ -115,25 +128,21 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 		WindowEvent.SignInStarted started => State.SigningIn ? Unchanged : SignIn(started.Route),
 		WindowEvent.Connected or WindowEvent.NoPi or WindowEvent.Waited or WindowEvent.Checked
 			or WindowEvent.Redeemed => SigningIn(@event),
-		// Only while a document of the Pi is there: one a crash ended, or whose replacement has not committed yet,
-		// counts for nothing, and the new document's commit asks again.
-		WindowEvent.SignedOut => State is WindowState.Shown or WindowState.Loading { Document: true }
-			? To(new WindowState.SignedOut(State.Pi!))
-			: Unchanged,
+		WindowEvent.SignedOut => SignedOut(),
 		WindowEvent.Measured => State is WindowState.Measuring measuring
-			? Load(measuring.Origin, measuring.HelloOwed ? [new WindowEffect.Hello()] : [])
+			? MeasuredAt(measuring)
 			: Unchanged,
 		WindowEvent.LoadRefused => LoadRefused(),
 		WindowEvent.NavigationStarted => To(State.NavigationStarted()),
 		WindowEvent.Committed committed => Committed(committed.Document, committed.Settled),
-		WindowEvent.NavigationEnded ended => NavigationEnded(ended.Settled),
+		WindowEvent.NavigationEnded ended => SignedOutAtEnd(NavigationEnded(ended.Settled), ended.Settled),
 		// Shown, it said ready: a failure of its navigation cuts nothing off (NavigationIds.DocumentShown). Also with no
 		// document of the Pi (unlike the macOS app's row, which takes it only with one): an error page whose own
 		// navigation failed after a newer one started is lost once that one ends without a document.
 		WindowEvent.CutOff => State is WindowState.Loading loading ? To(loading with { CutOff = true }) : Unchanged,
 		// The fallback's document is gone: no Show anyway over it.
 		WindowEvent.Crashed => State is WindowState.Fallback fallback
-			? To(fallback with { Document = false })
+			? To(fallback with { Document = false, SignedOutMeanwhile = false })
 			: Crashed(),
 		// Measuring, as the shared row: the route the load after `Measured` uses stays the one known.
 		WindowEvent.BrowserGone gone => (State is WindowState.Measuring ? this : this with
@@ -172,9 +181,33 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	(WindowMachine, IReadOnlyList<WindowEffect>) To(WindowState state) => (this with { State = state }, []);
 
 	/// <summary>The person's Reload or Sign in: a sign-in with the kept sign-in first, then the route.</summary>
-	(WindowMachine, IReadOnlyList<WindowEffect>) SignIn(string? route) => (
-		this with { State = new WindowState.Connecting(), Recovered = false, Route = Learned(route) },
-		[new WindowEffect.GiveAgain(), new WindowEffect.Ask()]);
+	(WindowMachine, IReadOnlyList<WindowEffect>) SignIn(string? route)
+	{
+		var (next, webView) = (this with
+		{
+			State = new WindowState.Connecting(),
+			Recovered = false,
+			Route = Learned(route),
+		}).WithWebView();
+		return (next, [new WindowEffect.GiveAgain(), .. webView, new WindowEffect.Ask()]);
+	}
+
+	/// <summary>
+	/// Measured at last: the route loads, in a new web view first if the last one's browser ended, and the hello owed
+	/// is said.
+	/// </summary>
+	(WindowMachine, IReadOnlyList<WindowEffect>) MeasuredAt(WindowState.Measuring measuring)
+	{
+		var (next, webView) = WithWebView();
+		var (loading, effects) = next.Load(measuring.Origin, measuring.HelloOwed ? [new WindowEffect.Hello()] : []);
+		return (loading, [.. webView, .. effects]);
+	}
+
+	/// <summary>
+	/// A new web view first when the last one's browser ended (<see cref="WebViewGone"/>): its effect.
+	/// </summary>
+	(WindowMachine, IReadOnlyList<WindowEffect>) WithWebView() =>
+		WebViewGone ? (this with { WebViewGone = false }, [new WindowEffect.Recreate()]) : (this, []);
 
 	/// <summary>The sign-in's steps: each result moves only the state that asked for it.</summary>
 	(WindowMachine, IReadOnlyList<WindowEffect>) SigningIn(WindowEvent @event) => (State, @event) switch
@@ -233,7 +266,9 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	(WindowMachine, IReadOnlyList<WindowEffect>) LoadRefused() => State switch
 	{
 		WindowState.Opening => Unreachable([]),
-		WindowState.Loading loading => To(loading with { Navigation = new NavigationState.None() }),
+		// The app's own load (none of the page's navigations): no signedOut is kept across it.
+		WindowState.Loading loading => To(
+			loading with { Navigation = new NavigationState.None(), SignedOutMeanwhile = false }),
 		_ => Unchanged,
 	};
 
@@ -260,7 +295,9 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	}
 
 	/// <summary>
-	/// WebView2's browser process ended: a new web view (<c>Recreate</c>), once, with what this state needs of it.
+	/// WebView2's browser process ended: recovering a page or a sign-in under way, a new web view at once
+	/// (<c>Recreate</c>), once, with what it needs; anywhere else the web view is noted gone, and the next need makes
+	/// one (<see cref="WebViewGone"/>).
 	/// </summary>
 	(WindowMachine, IReadOnlyList<WindowEffect>) BrowserGone()
 	{
@@ -269,25 +306,30 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 		switch (State)
 		{
 			case { SigningIn: true }:
-				if (Recovered) return Fallback(FallbackReason.Crashed, document: false, [recreate]);
+				if (Recovered) return Gone(Fallback(FallbackReason.Crashed, document: false, []));
 				return (this with { State = new WindowState.Connecting(), Recovered = true },
 					[recreate, new WindowEffect.Ask()]);
 			case WindowState.Loading or WindowState.Shown:
 				if (Recovered)
-					return Fallback(FallbackReason.Crashed, document: false, [new WindowEffect.GiveAgain(), recreate]);
+					return Gone(Fallback(FallbackReason.Crashed, document: false, [new WindowEffect.GiveAgain()]));
 				var origin = State.Pi!;
 				return (this with { State = Reloading(origin), Recovered = true },
 					[new WindowEffect.GiveAgain(), recreate, new WindowEffect.Load(origin, Route ?? "/")]);
-			// The new web view holds no document: no Show anyway (its navigation and retry, kept as the shared row has
-			// them, matter no more: nothing loads before Reload).
+			// No document is there any more: no Show anyway (its navigation and retry, kept as the shared row has them,
+			// matter no more: nothing loads before Reload).
 			case WindowState.Fallback fallback:
-				return (this with { State = fallback with { Document = false } }, [recreate]);
-			// Measuring, nothing is loaded yet (the load after `Measured` goes into the new web view); signed out, the
-			// person's Sign in needs a web view to sign in with.
+				return Gone((this with { State = fallback with { Document = false, SignedOutMeanwhile = false } }, []));
+			// Measuring, nothing is loaded yet (the load once measured makes the new web view); signed out, the
+			// person's Sign in does.
 			default:
-				return (this, [recreate]);
+				return Gone((this, []));
 		}
 	}
+
+	/// <summary><paramref name="taken"/>, the web view noted gone (<see cref="WebViewGone"/>).</summary>
+	static (WindowMachine, IReadOnlyList<WindowEffect>) Gone(
+		(WindowMachine Machine, IReadOnlyList<WindowEffect> Effects) taken) =>
+		(taken.Machine with { WebViewGone = true }, taken.Effects);
 
 	/// <summary>
 	/// The fallback for <paramref name="reason"/> after <paramref name="effects"/>, <paramref name="document"/>: a
@@ -298,17 +340,21 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 		FallbackReason reason, bool document, IReadOnlyList<WindowEffect> effects)
 	{
 		var fallback = new WindowState.Fallback(State.Pi, reason, document);
+		// A signedOut said meanwhile stays only with its document: none there (a crash or the browser's end ended it),
+		// and it goes.
 		fallback = State switch
 		{
 			WindowState.Loading loading => fallback with
 			{
 				Navigating = loading.Navigation is NavigationState.UnderWay,
 				Retry = loading.Retry,
+				SignedOutMeanwhile = loading.SignedOutMeanwhile && document,
 			},
 			WindowState.Shown shown => fallback with
 			{
 				Navigating = shown.Navigating,
 				Retry = shown.Retry,
+				SignedOutMeanwhile = shown.SignedOutMeanwhile && document,
 			},
 			_ => fallback,
 		};
@@ -331,6 +377,7 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 			Document = document,
 			Navigating = fallback.Navigating && !settled,
 			Retry = Retry.Clear,
+			SignedOutMeanwhile = false,
 		}),
 		// The document before the sign-in, or one of a sign-in given up: it counts for nothing.
 		_ => Unchanged,
@@ -379,6 +426,31 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 		}
 	}
 
+	/// <summary>
+	/// The page's <c>signedOut</c>, only while a document of the Pi is there (one a crash or the app's own load
+	/// replaced, nothing committed since, counts for nothing, and the new document's commit asks again); during a
+	/// navigation away it waits for its end (<see cref="WindowState.Loading.SignedOutMeanwhile"/>).
+	/// </summary>
+	(WindowMachine, IReadOnlyList<WindowEffect>) SignedOut() => State switch
+	{
+		WindowState.Shown { Navigating: true } shown => To(shown with { SignedOutMeanwhile = true }),
+		WindowState.Loading { Document: true, Navigation: NavigationState.UnderWay } loading =>
+			To(loading with { SignedOutMeanwhile = true }),
+		WindowState.Shown or WindowState.Loading { Document: true } => To(new WindowState.SignedOut(State.Pi!)),
+		_ => Unchanged,
+	};
+
+	/// <summary>
+	/// After a navigation's end (<paramref name="ended"/>): a <c>signedOut</c> kept meanwhile applies once it settled
+	/// with no commit since (a commit drops it), on the page or under the fallback, the end's own effects kept.
+	/// </summary>
+	(WindowMachine, IReadOnlyList<WindowEffect>) SignedOutAtEnd(
+		(WindowMachine Machine, IReadOnlyList<WindowEffect> Effects) ended, bool settled) =>
+		settled && State is WindowState.Loading { SignedOutMeanwhile: true }
+			or WindowState.Shown { SignedOutMeanwhile: true } or WindowState.Fallback { SignedOutMeanwhile: true }
+			? (ended.Machine with { State = new WindowState.SignedOut(State.Pi!) }, ended.Effects)
+			: ended;
+
 	/// <summary>A failed script's <c>hello</c> owed until no navigation is under way: asked now.</summary>
 	(WindowMachine, IReadOnlyList<WindowEffect>) OwedHello() => State.PageRetry == Retry.Owed
 		? (this with { State = State.WithRetry(Retry.Owed, Retry.Asking) }, [new WindowEffect.Hello()])
@@ -416,9 +488,15 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 			{
 				Navigating = loading.Navigation is NavigationState.UnderWay,
 				Retry = loading.Retry,
+				SignedOutMeanwhile = loading.SignedOutMeanwhile,
 			}),
 		WindowState.Fallback { Document: true, Origin: { } origin } fallback => To(
-			new WindowState.Shown(origin, null) { Navigating = fallback.Navigating, Retry = fallback.Retry }),
+			new WindowState.Shown(origin, null)
+			{
+				Navigating = fallback.Navigating,
+				Retry = fallback.Retry,
+				SignedOutMeanwhile = fallback.SignedOutMeanwhile,
+			}),
 		_ => Unchanged,
 	};
 
@@ -451,6 +529,7 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 				{
 					Retry = shown.Retry,
 					Silent = shown.Asked is null && !asking,
+					SignedOutMeanwhile = shown.SignedOutMeanwhile,
 				};
 				break;
 			default:
@@ -559,6 +638,12 @@ public abstract record WindowState
 		/// the page's next <c>hello</c> or a commit.
 		/// </summary>
 		public bool Silent { get; init; }
+
+		/// <summary>
+		/// The document said <c>signedOut</c> while a navigation away was under way: kept until it ends, as a
+		/// <c>ready</c> meanwhile is (a commit drops it, an end without one applies it).
+		/// </summary>
+		public bool SignedOutMeanwhile { get; init; }
 	}
 
 	/// <summary>
@@ -573,6 +658,9 @@ public abstract record WindowState
 
 		/// <summary>A failed script's fresh <c>hello</c>.</summary>
 		public Retry Retry { get; init; }
+
+		/// <inheritdoc cref="Loading.SignedOutMeanwhile"/>
+		public bool SignedOutMeanwhile { get; init; }
 	}
 
 	/// <summary>
@@ -587,6 +675,12 @@ public abstract record WindowState
 
 		/// <summary>The page's retry, followed under the cover, for Show anyway.</summary>
 		public Retry Retry { get; init; }
+
+		/// <summary>
+		/// A <c>signedOut</c> the page there said during its navigation away, kept under the fallback as on the page
+		/// (<see cref="Loading.SignedOutMeanwhile"/>): an end without a commit offers Sign in, not Show anyway.
+		/// </summary>
+		public bool SignedOutMeanwhile { get; init; }
 	}
 
 	/// <summary>

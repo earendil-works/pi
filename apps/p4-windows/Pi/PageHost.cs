@@ -4,8 +4,9 @@
 // message and process events, each told to the window's model of the page (PageModel in Pi.Core), which signs in, says
 // what the window shows and decides what to do. This is the model's view: it does what the model asks with WebView2.
 // The window (PiWindow.xaml.cs) measures, follows the cursor, draws the cover and marks the caption; it makes a new
-// PageHost when this one is done (WebView2's browser process ended), which starts where the window's table left this
-// one (`WindowStart`). A host that is closed changes nothing more: its late events are dropped and its unfinished work
+// PageHost when the window's table needs one after this one's browser ended (at once to recover a page or a sign-in,
+// else at the person's Reload or Sign in, or the load once measured), which starts where the table left this one
+// (`WindowStart`). A host that is closed changes nothing more: its late events are dropped and its unfinished work
 // ends quietly.
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
@@ -29,7 +30,8 @@ namespace Pi;
 /// <param name="Drag">The point the window may drag from (none: nowhere), as the page answered it.</param>
 /// <param name="Follow">The page's light or dark preference, which the window follows.</param>
 /// <param name="Gone">
-/// This web view's browser ended: it is closed and shows nothing more; the next one starts from the start given.
+/// The window's table needs a new web view after this one's browser ended: this one is closed and shows nothing more;
+/// the next one starts from the start given.
 /// </param>
 sealed record PageEvents(
 	Action<WindowState> State, Action<CssPoint?> Drag, Action<Appearance> Follow, Action<PageHost, WindowStart> Gone);
@@ -80,7 +82,7 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// Starts the web view in <paramref name="started"/>, then the model from where the window's table is
-	/// (<see cref="WindowStart"/>: a sign-in, the route's load, or the fallback waiting for Reload).
+	/// (<see cref="WindowStart"/>: a sign-in, or the route's load).
 	/// </summary>
 	public async Task StartAsync(Task<CoreWebView2Environment> started)
 	{
@@ -243,9 +245,15 @@ sealed class PageHost : IPageView
 	/// <summary>Every process of the environment's browser ended (also at a close: then the model is closed).</summary>
 	void OnBrowserProcessExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs args)
 	{
+		Ended();
+		model.BrowserExited();
+	}
+
+	/// <summary>The browser process is known ended: its handle let go.</summary>
+	void Ended()
+	{
 		if (browser is BrowserProcess.Held held) held.Process.Dispose();
 		browser = new BrowserProcess.Ended();
-		model.BrowserExited();
 	}
 
 	/// <inheritdoc/>
@@ -253,7 +261,9 @@ sealed class PageHost : IPageView
 	{
 		// The page's pointer leaves as the cover rises, before the window hears of it.
 		link?.Show(state);
-		events.State(state);
+		// What the table says now: a browser's end heard inside the pointer's leave (its script into the dead web view)
+		// moved it, and the window drew that already. Retired, the next web view draws its own.
+		if (!model.Closed) events.State(model.State);
 	}
 
 	// The link's calls below reach a host not set up yet only when its browser ended while it started: they go nowhere.
@@ -373,6 +383,9 @@ sealed class PageHost : IPageView
 				model.RendererExited();
 				break;
 			case CoreWebView2ProcessFailedKind.BrowserProcessExited:
+				// Known ended from now on, also for a start still setting the web view up (its next call's failure is the
+				// browser's, not the app's).
+				Ended();
 				model.BrowserExited();
 				break;
 		}

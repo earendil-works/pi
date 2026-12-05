@@ -1089,19 +1089,28 @@ public sealed class PageModelTests
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 		Assert.IsFalse(model.Machine.Recovered, "a page shown");
 		// Shown since: the browser ending again makes another web view; again before a page was shown, the fallback,
-		// with no document for Show anyway.
+		// with no document for Show anyway and no new web view until the person's Reload (the shared rows: a browser
+		// that ends at each start waits for the person).
 		model.BrowserExited();
 		Replace();
 		model.Start();
 		CollectionAssert.AreEqual(new[] { RoutePage }, view.Navigated);
 		model.BrowserExited();
-		var fallback = view.Replaced.Single().Machine.State;
-		Assert.IsTrue(fallback is WindowState.Fallback { Reason: FallbackReason.Crashed, Document: false });
-		Assert.AreEqual(0, view.Replaced.Single().Effects.Count);
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed, Document: false });
+		Assert.IsTrue(model.Machine.WebViewGone);
+		Assert.AreEqual(0, view.Replaced.Count, "none made yet");
+		Assert.IsFalse(model.Closed, "the window's events still go to its table");
+		// The fallback names the Pi, yet the bridge trusts none in the dead web view, and its late address is no route
+		// (Opus, Astra, the follow-up's review round 2).
+		Assert.IsNull(view.Trusted);
+		view.Address = Pi + "w/other";
+		Assert.IsTrue(model.SignIn(), "Reload");
+		var next = view.Replaced.Single();
+		Assert.AreEqual(new WindowMachine(new WindowState.Connecting(), false, Route), next.Machine);
+		CollectionAssert.AreEqual(new WindowEffect[] { new WindowEffect.Ask() }, next.Effects.ToArray());
 		Replace();
 		model.Start();
-		Assert.AreEqual(0, view.Navigated.Count);
-		Assert.AreEqual(1, channel.Asked);
+		Assert.AreEqual(2, channel.Asked);
 		Assert.AreEqual(0, view.Ended.Count, "the app goes on");
 	}
 
@@ -1117,13 +1126,17 @@ public sealed class PageModelTests
 		model.Start();
 		Assert.AreEqual(2, channel.Asked);
 		CollectionAssert.AreEqual(new[] { SignInDocument }, view.Navigated);
-		// Measuring: nothing loaded yet; the new web view's measurement, made before it started, loads the route then.
+		// Measuring: nothing loaded yet; the web view is noted gone, and the measurement makes the new one, which loads
+		// the route.
 		Open(100);
 		Assert.AreEqual(new WindowState.Measuring(Pi, false), model.State);
 		model.BrowserExited();
+		Assert.AreEqual(0, view.Replaced.Count, "none made yet");
+		model.Measured();
+		CollectionAssert.AreEqual(
+			new WindowEffect[] { new WindowEffect.Load(Pi, "/") }, view.Replaced.Single().Effects.ToArray());
 		Replace();
 		model.Measured();
-		Assert.AreEqual(0, view.Navigated.Count, "nothing before the start");
 		model.Start();
 		CollectionAssert.AreEqual(new[] { Root }, view.Navigated);
 		Assert.AreEqual(Loading(null, navigating: true, document: false), model.State);
@@ -1176,7 +1189,8 @@ public sealed class PageModelTests
 	{
 		// Astra, the recovery's review round 17: the measurement, heard before WebView2 said the browser ended, began the
 		// route's load in the dead browser, whose refusal found it gone while loading: the fallback, with a recovery
-		// spent before. Measuring, the next web view takes the measurement and loads the route.
+		// spent before. Measuring, the browser's end notes the web view gone, and the measurement makes the next one,
+		// which loads the route.
 		model.Start();
 		model.BrowserExited();
 		Replace();
@@ -1186,15 +1200,9 @@ public sealed class PageModelTests
 		view.BrowserGone = true;
 		model.Measured();
 		Assert.AreEqual(0, view.Navigated.Count(address => address == Root), "nothing loaded in the dead browser");
-		Assert.AreEqual(new WindowState.Measuring(Pi, false), view.Replaced.Single().Machine.State);
-		Replace();
-		// Measured before its start, and its browser found gone as it starts (Astra, round 18): the same.
-		model.Measured();
-		view.Showing = () => view.BrowserGone = true;
-		model.Start();
-		Assert.AreEqual(0, view.Navigated.Count);
-		Assert.AreEqual(
-			new WindowMachine(new WindowState.Measuring(Pi, false), true, null), view.Replaced.Single().Machine);
+		var start = view.Replaced.Single();
+		Assert.AreEqual(new WindowMachine(Loading(null, navigating: true, document: false), true, null), start.Machine);
+		CollectionAssert.AreEqual(new WindowEffect[] { new WindowEffect.Load(Pi, "/") }, start.Effects.ToArray());
 		Replace();
 		model.Measured();
 		model.Start();
@@ -1205,21 +1213,29 @@ public sealed class PageModelTests
 	public void ARecoveryInOneWebViewCountsInTheNext()
 	{
 		// Opus, Astra, review round 2: the limits lived in two layers. The page's process ended, then the browser.
+		// The page's process ended, then the browser before a page was shown, also across a web view: the fallback.
+		SignInAndLoad();
+		model.BrowserExited();
+		Replace();
+		model.Start();
+		model.RendererExited();
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed }, "the recovery spent");
+		Assert.AreEqual(0, view.Reloaded);
+		model.BrowserExited();
+		Assert.IsTrue(model.Machine.WebViewGone);
+		Assert.AreEqual(0, view.Replaced.Count, "the person's Reload makes the next web view");
+		Make();
 		SignInAndLoad();
 		model.RendererExited();
 		model.BrowserExited();
-		Assert.IsTrue(view.Replaced.Single().Machine.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
-		Replace();
-		model.Start();
-		Assert.AreEqual(0, view.Navigated.Count);
-		Assert.IsInstanceOfType<WindowState.Fallback>(model.State);
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
 		// The Pi lost, then the browser while the window waits for it (the wait on the test's clock, never over).
 		Make();
 		SignInRefused(new InvalidOperationException("refused"));
 		Assert.IsTrue(Waiting);
 		model.BrowserExited();
-		Assert.AreEqual(
-			new WindowState.Fallback(null, FallbackReason.Crashed, false), view.Replaced.Single().Machine.State);
+		Assert.AreEqual(new WindowState.Fallback(null, FallbackReason.Crashed, false), model.State);
+		Assert.IsTrue(model.Machine.WebViewGone);
 	}
 
 	[TestMethod]
@@ -1397,16 +1413,14 @@ public sealed class PageModelTests
 	{
 		// Astra, the recovery's review round 12: a start allowed inside the browser's end's first effect moved the table,
 		// and the new web view was never made.
-		SignInAndLoad();
-		model.RendererExited();
-		Commit(2, Root);
-		model.NavigationCompleted(2, unreachable: false);
+		SignInAndShow();
 		view.BrowserGone = true;
 		Navigation? decided = null;
 		view.GivingAgain = () => decided = model.NavigationStarting(3, PiPage, ByPage);
 		model.BrowserExited();
 		Assert.AreEqual(new Navigation.Cancel(), decided);
-		Assert.IsTrue(view.Replaced.Single().Machine.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
+		CollectionAssert.AreEqual(
+			new WindowEffect[] { new WindowEffect.Load(Pi, "/") }, view.Replaced.Single().Effects.ToArray());
 	}
 
 	[TestMethod]
@@ -1481,11 +1495,12 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void ASignedOutHeardWhileTheDocumentIsBeingReplacedIsTheOldOnes()
+	public void ASignedOutHeardDuringANavigationAwayWaitsForItsEnd()
 	{
 		// Astra, the recovery's review round 11: the old document's signedOut, heard after the next one's address and
-		// before its commit, signed the window out, and the next document could not undo it. The next one is asked at
-		// its commit: signed in, it is shown; signed out, it says so itself.
+		// before its commit, signed the window out, and the next document could not undo it. The shared rule (ERNDL-1474,
+		// from the macOS app): kept until the navigation ends; the commit drops it, and the next one is asked at its
+		// commit: signed in, it is shown; signed out, it says so itself. An end without a commit applies it.
 		foreach (bool nextSignedOut in new[] { false, true })
 		{
 			Make();
@@ -1494,7 +1509,7 @@ public sealed class PageModelTests
 			view.Address = PiPage;
 			model.SourceChanged(newDocument: true);
 			model.Message(Pi.ToString(), Message("signedOut"));
-			Assert.IsInstanceOfType<WindowState.Shown>(model.State, "the old document's");
+			Assert.IsTrue(model.State is WindowState.Shown { SignedOutMeanwhile: true }, "kept until the end");
 			model.ContentLoading(2, errorPage: false, PiPage);
 			model.NavigationCompleted(2, unreachable: false);
 			if (nextSignedOut) model.Message(Pi.ToString(), Message("signedOut"));
@@ -1503,6 +1518,104 @@ public sealed class PageModelTests
 				nextSignedOut, model.State is WindowState.SignedOut, $"the next signed out: {nextSignedOut}");
 			Assert.AreEqual(!nextSignedOut, model.State is WindowState.Shown, $"the next signed out: {nextSignedOut}");
 		}
+		Make();
+		SignInAndShow();
+		model.NavigationStarting(2, PiPage, ByPage);
+		model.Message(Pi.ToString(), Message("signedOut"));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State, "kept");
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State, "no commit: applied");
+	}
+
+	[TestMethod]
+	public void AModelWhoseWebViewIsNotedGoneIsDeafToItButTakesTheWindowsEvents() => TestThread.Run(thread =>
+	{
+		// Opus, the follow-up's review: the model stays open now; only its deafness keeps the dead web view out.
+		SignInRefused(new InvalidOperationException("refused"));
+		model.BrowserExited();
+		Assert.AreEqual(new WindowState.Fallback(null, FallbackReason.Crashed, false), model.State);
+		Assert.IsNull(view.Trusted, "the bridge sends nothing into the dead web view");
+		var state = model.State;
+		clock.Fire(PageTimes.App.AskAgain);
+		thread.Drain();
+		model.Message(Pi.ToString(), Ready(9));
+		model.Message(Pi.ToString(), Message("signedOut"));
+		model.ContentLoading(7, errorPage: false, PiPage);
+		model.NavigationCompleted(7, unreachable: true);
+		model.RendererExited();
+		Fail(99);
+		Assert.AreSame(state, model.State);
+		Assert.AreEqual(0, view.Replaced.Count);
+		Assert.AreEqual(1, channel.Asked);
+		// A late address of the dead web view is no route (Astra, the same review): the one the end learned stands.
+		view.Address = RoutePage;
+		Assert.IsTrue(model.SignIn());
+		var next = view.Replaced.Single();
+		Assert.AreEqual(new WindowMachine(new WindowState.Connecting(), false, null), next.Machine);
+		CollectionAssert.AreEqual(new WindowEffect[] { new WindowEffect.Ask() }, next.Effects.ToArray());
+	});
+
+	[TestMethod]
+	public void TheBrowsersEndHeardInsideARowStopsTheRestOfIt()
+	{
+		// Astra, the follow-up's review: the end, heard inside a start's or a crash's own calls, noted the web view
+		// gone, and the row went on into the dead web view (its load, its reload).
+		SignInAndLoad();
+		model.BrowserExited();
+		Replace();
+		view.Showing = () =>
+		{
+			view.Showing = null;
+			model.BrowserExited();
+		};
+		model.Start();
+		Assert.AreEqual(0, view.Navigated.Count, "no load in the dead web view");
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
+		Make();
+		SignInAndShow(RoutePage);
+		int before = view.Navigated.Count;
+		view.GivingAgain = () =>
+		{
+			view.GivingAgain = null;
+			view.BrowserGone = true;
+			model.BrowserExited();
+		};
+		model.RendererExited();
+		Assert.AreEqual(0, view.Reloaded, "no reload in the dead web view");
+		Assert.AreEqual(before, view.Navigated.Count, "nor a load");
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed }, "a second recovery");
+		Assert.IsTrue(model.Machine.WebViewGone);
+		// Heard while the crash's row tells the window (Astra, round 2: the row went on into a load, no reload).
+		Make();
+		SignInAndShow(RoutePage);
+		int navigated = view.Navigated.Count;
+		view.Showing = () =>
+		{
+			view.Showing = null;
+			view.BrowserGone = true;
+			model.BrowserExited();
+		};
+		model.RendererExited();
+		Assert.AreEqual(0, view.Reloaded);
+		Assert.AreEqual(navigated, view.Navigated.Count, "nothing loaded in the dead web view");
+	}
+
+	[TestMethod]
+	public void TheBrowsersEndHeardInsideAHellosCallLeavesTheHandOverAsItWas()
+	{
+		// Astra, the follow-up's review round 3: the hello's number came back from a web view whose end had retired the
+		// model, and the closed model took it (its table, the window's cover).
+		SignInAndLoad();
+		view.Sending = () =>
+		{
+			view.Sending = null;
+			view.BrowserGone = true;
+			model.BrowserExited();
+		};
+		Commit(1, PiPage);
+		var start = view.Replaced.Single();
+		Assert.AreSame(start.Machine, model.Machine, "nothing taken after the hand-over");
+		Assert.IsTrue(model.State is WindowState.Loading { Asked: null });
 	}
 
 	[TestMethod]
@@ -1530,15 +1643,14 @@ public sealed class PageModelTests
 		// The cover shows the table's buttons while a new web view starts; the window holds a press until its model
 		// started (PiWindow.Press).
 		SignInAndLoad();
-		model.RendererExited();
 		model.BrowserExited();
 		Replace();
-		model.SignIn();
-		model.ShowAnyway();
+		Assert.IsFalse(model.SignIn());
+		Assert.IsFalse(model.ShowAnyway());
 		model.Start();
-		Assert.IsInstanceOfType<WindowState.Fallback>(model.State);
+		Assert.AreEqual(Loading(null, navigating: true, document: false), model.State);
 		Assert.AreEqual(1, channel.Asked);
-		model.SignIn();
+		Assert.IsTrue(model.SignIn());
 		Assert.AreEqual(new WindowState.Opening(Pi, false), model.State);
 	}
 
@@ -1546,17 +1658,25 @@ public sealed class PageModelTests
 	public void AReloadPressedWhileNoWebViewTakesItGoesToTheNextThatStarted()
 	{
 		// Opus, Astra, the recovery's review round 3: the press went to a web view that ended before it started.
+		// Since the shared rows wait for the person once the browser ended twice, that web view, never started, takes
+		// the press held for it and makes the next one.
 		var presses = new PressHold<PageModel>();
 		SignInAndLoad();
-		model.RendererExited();
 		model.BrowserExited();
 		Replace();
 		presses.Press(model, pressed => pressed.SignIn());
-		// That web view's browser ends before it started; the next one starts.
+		Assert.AreEqual(1, channel.Asked, "held");
+		// That web view's browser ends before it started: the fallback, with the web view noted gone. The window
+		// offers it the press held once its start is over.
 		model.BrowserExited();
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
+		model.Start();
+		Assert.AreEqual(0, view.Navigated.Count, "nothing of its start in the dead web view");
+		presses.Started(model);
+		CollectionAssert.AreEqual(
+			new WindowEffect[] { new WindowEffect.Ask() }, view.Replaced.Single().Effects.ToArray());
 		Replace();
 		model.Start();
-		presses.Started(model);
 		Assert.AreEqual(new WindowState.Opening(Pi, false), model.State);
 		Assert.AreEqual(2, channel.Asked, "one sign-in");
 	}
@@ -1571,8 +1691,13 @@ public sealed class PageModelTests
 		model.Message(Pi.ToString(), Message("signedOut"));
 		view.BrowserGone = true;
 		presses.Press(model, pressed => pressed.SignIn());
-		Assert.AreEqual(1, channel.Asked, "held");
+		// The press found the browser gone: its end first (signed out: the web view noted gone), then the sign-in,
+		// which makes the new web view, before WebView2 said a word.
+		var next = view.Replaced.Single();
+		CollectionAssert.AreEqual(new WindowEffect[] { new WindowEffect.Ask() }, next.Effects.ToArray());
+		Assert.AreEqual(1, channel.Asked, "asked in the next web view");
 		model.BrowserExited();
+		Assert.AreEqual(1, view.Replaced.Count, "WebView2's word after it: nothing more");
 		Replace();
 		model.Start();
 		presses.Started(model);
@@ -1644,7 +1769,7 @@ public sealed class PageModelTests
 		view.BrowserGone = true;
 		model.Message(Pi.ToString(), Ready(view.Sequence));
 		model.BrowserExited();
-		Assert.IsTrue(view.Replaced.Single().Machine.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
+		Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
 		Make();
 		SignInAndLoad();
 		model.NavigationStarting(2, PiPage, ByPage);
@@ -1657,7 +1782,7 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void ShowAnywayAfterTheBrowserEndedIsNotTakenAndASignedOutIsItsEnd() => TestThread.Run(thread =>
+	public void ShowAnywayOrASignedOutAfterTheBrowserEndedIsItsEnd() => TestThread.Run(thread =>
 	{
 		// Astra, the recovery's review round 4: Show anyway showed a page gone with its browser and gave the recovery
 		// back; a signedOut of it signed the window out.
@@ -1674,21 +1799,14 @@ public sealed class PageModelTests
 			thread.Drain();
 			Assert.IsTrue(model.State.OffersShowAnyway);
 			view.BrowserGone = true;
-			if (showAnyway)
-			{
-				Assert.IsFalse(model.ShowAnyway(), "not taken");
-				Assert.AreEqual(0, view.Replaced.Count);
-			}
-			else
-			{
-				model.Message(Pi.ToString(), Message("signedOut"));
-			}
+			if (showAnyway) Assert.IsTrue(model.ShowAnyway(), "taken after the end, showing nothing");
+			else model.Message(Pi.ToString(), Message("signedOut"));
+			Assert.IsTrue(model.Machine.WebViewGone, "the end taken before WebView2's word");
 			model.BrowserExited();
-			var start = view.Replaced.Single();
 			Assert.IsTrue(
-				start.Machine.State is WindowState.Fallback { Reason: FallbackReason.Crashed, Document: false },
+				model.State is WindowState.Fallback { Reason: FallbackReason.Crashed, Document: false },
 				$"show anyway: {showAnyway}");
-			Assert.AreEqual(0, start.Effects.Count, $"show anyway: {showAnyway}");
+			Assert.IsTrue(model.Machine.WebViewGone, $"show anyway: {showAnyway}");
 		}
 	});
 
@@ -1773,16 +1891,11 @@ public sealed class PageModelTests
 			Assert.AreEqual(0, view.Reloaded, $"browser gone: {browserGone}");
 			Assert.AreEqual(1, channel.Asked, "no sign-in");
 			Assert.AreEqual(0, view.Ended.Count);
-			if (browserGone)
+			Assert.IsTrue(model.State is WindowState.Fallback
 			{
-				var start = view.Replaced.Single();
-				Assert.IsTrue(start.Machine.State is WindowState.Fallback { Reason: FallbackReason.Crashed });
-				Assert.AreEqual(0, start.Effects.Count);
-			}
-			else
-			{
-				Assert.IsTrue(model.State is WindowState.Fallback { Reason: FallbackReason.Unreachable });
-			}
+				Reason: var reason,
+			} && reason == (browserGone ? FallbackReason.Crashed : FallbackReason.Unreachable), $"{browserGone}");
+			Assert.AreEqual(browserGone, model.Machine.WebViewGone);
 		}
 	}
 
