@@ -2210,7 +2210,46 @@
 			]
 		},
 		{
-			"name": "WebView2's browser process gone under the fallback: a new, empty web view, so no Show anyway",
+			"name": "WebView2's browser process gone while measuring: the load once measured makes the new web view",
+			"apps": "windows",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": false },
+					"view": { "state": "measuring", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "browserGone" }, "view": { "state": "measuring", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "browserGone" }, "view": { "state": "measuring", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "measured" },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "recreate" }, { "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
+			]
+		},
+		{
+			"name": "WebView2's browser process gone under the fallback: no Show anyway, and no new web view until the person's Reload",
 			"apps": "windows",
 			"steps": [
 				{
@@ -2251,12 +2290,22 @@
 				{
 					"event": { "kind": "browserGone" },
 					"view": { "state": "fallback", "recovered": false, "reason": "notReady" },
-					"effects": [{ "kind": "recreate" }]
+					"effects": []
 				},
 				{
 					"event": { "kind": "showAnyway" },
 					"view": { "state": "fallback", "recovered": false, "reason": "notReady" },
 					"effects": []
+				},
+				{
+					"event": { "kind": "browserGone" },
+					"view": { "state": "fallback", "recovered": false, "reason": "notReady" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "signInStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "recreate" }, { "kind": "ask" }]
 				}
 			]
 		},
@@ -2304,7 +2353,7 @@
 			]
 		},
 		{
-			"name": "WebView2's browser process gone twice before a page is shown: the fallback, over a new web view",
+			"name": "WebView2's browser process gone twice before a page is shown: the fallback; the person's Reload makes the new web view",
 			"apps": "windows",
 			"steps": [
 				{
@@ -2341,7 +2390,32 @@
 				{
 					"event": { "kind": "browserGone" },
 					"view": { "state": "fallback", "recovered": true, "reason": "crashed" },
-					"effects": [{ "kind": "giveAgain" }, { "kind": "recreate" }]
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{
+					"event": { "kind": "signInStarted", "route": "/w/pi" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "recreate" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/w/pi" }]
 				}
 			]
 		}

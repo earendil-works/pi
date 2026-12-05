@@ -812,15 +812,30 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
-		name: "WebView2's browser process gone under the fallback: a new, empty web view, so no Show anyway",
+		name: "WebView2's browser process gone while measuring: the load once measured makes the new web view",
+		apps: "windows",
+		steps: [
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "valid", measured: false }, state("measuring")),
+			at({ kind: "browserGone" }, state("measuring")),
+			at({ kind: "browserGone" }, state("measuring")),
+			at({ kind: "measured" }, state("loading"), { kind: "recreate" }, load("/")),
+			...show(),
+		],
+	},
+	{
+		name: "WebView2's browser process gone under the fallback: no Show anyway, and no new web view until the person's Reload",
 		apps: "windows",
 		steps: [
 			...signIn("/"),
 			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
 			at({ kind: "scriptFailed" }, state("loading"), sayHello),
 			at({ kind: "scriptFailed" }, { state: "fallback", recovered: false, reason: "notReady" }),
-			at({ kind: "browserGone" }, { state: "fallback", recovered: false, reason: "notReady" }, { kind: "recreate" }),
+			at({ kind: "browserGone" }, { state: "fallback", recovered: false, reason: "notReady" }),
 			at({ kind: "showAnyway" }, { state: "fallback", recovered: false, reason: "notReady" }),
+			// A browser that ends at each start: nothing is made again until the person asks.
+			at({ kind: "browserGone" }, { state: "fallback", recovered: false, reason: "notReady" }),
+			at({ kind: "signInStarted" }, state("connecting"), giveAgain, { kind: "recreate" }, ask),
 		],
 	},
 	{
@@ -840,7 +855,7 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
-		name: "WebView2's browser process gone twice before a page is shown: the fallback, over a new web view",
+		name: "WebView2's browser process gone twice before a page is shown: the fallback; the person's Reload makes the new web view",
 		apps: "windows",
 		steps: [
 			...signIn("/"),
@@ -852,9 +867,9 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 				{ kind: "recreate" },
 				load("/w/pi"),
 			),
-			at({ kind: "browserGone" }, { state: "fallback", recovered: true, reason: "crashed" }, giveAgain, {
-				kind: "recreate",
-			}),
+			at({ kind: "browserGone" }, { state: "fallback", recovered: true, reason: "crashed" }, giveAgain),
+			at({ kind: "signInStarted", route: "/w/pi" }, state("connecting"), giveAgain, { kind: "recreate" }, ask),
+			...signIn("/w/pi"),
 		],
 	},
 ];

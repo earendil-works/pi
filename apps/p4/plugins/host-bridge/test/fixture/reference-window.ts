@@ -77,6 +77,12 @@ export class ReferenceWindow {
 	#retry: "clear" | "owed" | "asking" = "clear";
 	#slow = false;
 	#reason: FallbackReason | undefined;
+	/**
+	 * WebView2's browser process ended and no new web view was made yet (Windows): one is made when the window needs
+	 * one (its Sign in or Reload, its load after `measured`), never eagerly, so a browser that ends at each start
+	 * waits for the person instead of looping.
+	 */
+	#webViewGone = false;
 
 	constructor(route?: string) {
 		this.#route = known(route);
@@ -149,7 +155,7 @@ export class ReferenceWindow {
 				return this.#fallback("signInRefused", false, []);
 			case "browserGone":
 				this.#learn(event.route);
-				if (this.#recovered) return this.#fallback("crashed", false, [{ kind: "recreate" }]);
+				if (this.#recovered) return this.#gone(this.#fallback("crashed", false, []));
 				this.#recovered = true;
 				this.#to("connecting");
 				return [{ kind: "recreate" }, { kind: "ask" }];
@@ -163,15 +169,15 @@ export class ReferenceWindow {
 		switch (event.kind) {
 			case "measured": {
 				const owed = this.#helloOwed;
-				const effects = this.#load();
+				const effects = [...this.#needWebView(), ...this.#load()];
 				return owed ? [...effects, { kind: "hello" }] : effects;
 			}
 			case "committed":
 				if (event.document) this.#helloOwed = true;
 				return [];
 			case "browserGone":
-				// Nothing is loaded yet: the load after `measured` goes into the new web view.
-				return [{ kind: "recreate" }];
+				// Nothing is loaded yet: the load after `measured` makes the new web view.
+				return this.#gone([]);
 			case "signInStarted":
 				return this.#signIn(event.route);
 			default:
@@ -208,7 +214,7 @@ export class ReferenceWindow {
 				return [{ kind: "giveAgain" }, { kind: "reload" }];
 			case "browserGone":
 				this.#learn(event.route);
-				if (this.#recovered) return this.#fallback("crashed", false, [{ kind: "giveAgain" }, { kind: "recreate" }]);
+				if (this.#recovered) return this.#gone(this.#fallback("crashed", false, [{ kind: "giveAgain" }]));
 				this.#recovered = true;
 				this.#loading();
 				return [{ kind: "giveAgain" }, { kind: "recreate" }, { kind: "load", route: this.#route ?? "/" }];
@@ -253,10 +259,10 @@ export class ReferenceWindow {
 			case "scriptFailed":
 				return this.#state === "fallback" ? this.#scriptFailed() : [];
 			case "browserGone":
-				// The person's Reload or Sign in needs a web view to sign in with; the new one holds no document.
+				// The person's Reload or Sign in makes the new web view; until then there is no document to show.
 				this.#learn(event.route);
 				if (this.#state === "fallback") this.#document = false;
-				return [{ kind: "recreate" }];
+				return this.#gone([]);
 			default:
 				return [];
 		}
@@ -341,7 +347,20 @@ export class ReferenceWindow {
 		this.#learn(route);
 		this.#recovered = false;
 		this.#to("connecting");
-		return [{ kind: "giveAgain" }, { kind: "ask" }];
+		return [{ kind: "giveAgain" }, ...this.#needWebView(), { kind: "ask" }];
+	}
+
+	/** The web view is gone (`#webViewGone`): `effects` stand, and the next need makes a new one. */
+	#gone(effects: WindowEffect[]): WindowEffect[] {
+		this.#webViewGone = true;
+		return effects;
+	}
+
+	/** A new web view when the last one's browser ended (Windows), before the window uses one again. */
+	#needWebView(): WindowEffect[] {
+		if (!this.#webViewGone) return [];
+		this.#webViewGone = false;
+		return [{ kind: "recreate" }];
 	}
 
 	#fallback(reason: FallbackReason, document: boolean, effects: WindowEffect[]): WindowEffect[] {
