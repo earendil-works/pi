@@ -13,7 +13,6 @@ import {
 	type SessionId,
 	SessionWorkspace,
 	sessionOf,
-	type ThingId,
 	ThisDevice,
 	until,
 	type WorkspaceId,
