@@ -1,31 +1,31 @@
 // The window's states and their transitions (WindowState.swift), row by row of ERNDL-1474's "The window's states" and
-// ERNDL-1185's "Recovery", beyond the shared traces (ConformanceTests.swift). Signing in: a run starts connecting from
-// any state, with the page's route; a sign-in starts from a page, a signed-out cover or the fallback, and one under way
-// goes on; the channel's origin opens `/_p4/signed-in`, whose commit and settled end check the kept sign-in, a valid
-// one signs in, none or a refused one redeems an owner link, a refused link is tried once more, then the fallback;
-// signed in, the last known route loads once measured, the root when there is none, never one under `/_p4/`. A page
-// that says `signedOut` signs the window out (a crashed or replaced document's counts for nothing; one during a
-// navigation away at its end without a commit), which takes nothing but a sign-in, its `ready` after it neither.
-// Recovery: a page's process ended reloads it in place once; the Pi lost, or a sign-in step that could not reach it,
-// waits once (no Pi answering is no recovery); a second failure before a page is shown is the fallback, which takes a
-// sign-in and Show anyway over the document there (a crash takes it away, a commit sets it), and follows the page's
-// navigation and retry for Show anyway (a settled end asks a retry owed, whose run ends it); shown anyway, the bridge
-// is silent until the page's next `hello` or a commit, and signed out; a page shown, a sign-in and a run give the
-// recovery back. A failed script: owed while a navigation is under way and asked at its end, else one fresh `hello`,
-// whose run ends it and whose failure leaves a shown page shown, asking no more, and gives a covered one the fallback;
-// a commit drops it. The 8 s in `loading` offer Show anyway over a document and last while the window stays there. The
-// cover: a page `hello` or a commit of a document of the Pi heard while measuring is answered once measured; a commit
-// covers, has the app say `hello`, whose number the state waits for, the pointer given again; a fresh `hello` on a
-// shown page moves the number its pointer answers need; `ready` with that number or a later one shows the document, an
-// older one nothing; a page `hello` in the app's version covers and is answered, one in another version and a `bye`
-// cover and drop what is awaited, each dropping a kept `ready` and giving the pointer again; a `ready` during a
-// navigation away from the document is kept and shows it when the latest navigation ends without a commit, also when
-// another one replaced the first, and a navigation ended unsettled has one under way also when its start went unseen;
-// nothing of the page counts while no page of the signed-in Pi is there, nor a `ready` before a document of the Pi
-// committed since the sign-in; the page's answers about the pointer count only with the latest `hello`'s number; the
-// window lost the Pi when a document cut off mid-load is covered with no navigation under way, also after its bridge
-// said `bye`. Each state's debug line, loading indicator, what the cover says and offers, trusted origin and the
-// navigations it allows.
+// ERNDL-1185's "Recovery", beyond the shared traces (ConformanceTests.swift). Signing in: a run started again starts a
+// sign-in step over and leaves any other state as it is; a sign-in starts from a page, a signed-out cover or the
+// fallback, and one under way goes on; the channel's origin opens `/_p4/signed-in`, whose commit and settled end check
+// the kept sign-in, a valid one signs in, none or a refused one redeems an owner link, a refused link is tried once
+// more, then the fallback; signed in, the last known route loads once measured, the root when there is none, never one
+// under `/_p4/`. A page that says `signedOut` signs the window out (a crashed or replaced document's counts for
+// nothing; one during a navigation away at its end without a commit), which takes nothing but a sign-in, its `ready`
+// after it neither. Recovery: a page's process ended reloads it in place once; the Pi lost, or a sign-in step that
+// could not reach it, waits once (no Pi answering is no recovery); a second failure before a page is shown is the
+// fallback, which takes a sign-in and Show anyway over the document there (a crash takes it away, a commit sets it),
+// and follows the page's navigation and retry for Show anyway (a settled end asks a retry owed, whose run ends it);
+// shown anyway, the bridge is silent until the page's next `hello` or a commit, and signed out; a page shown and a
+// sign-in give the recovery back, a run started again keeps it. A failed script: owed while a navigation is under way
+// and asked at its end, else one fresh `hello`, whose run ends it and whose failure leaves a shown page shown, asking
+// no more, and gives a covered one the fallback; a commit drops it. The 8 s in `loading` offer Show anyway over a
+// document and last while the window stays there. The cover: a page `hello` or a commit of a document of the Pi heard
+// while measuring is answered once measured; a commit covers, has the app say `hello`, whose number the state waits
+// for, the pointer given again; a fresh `hello` on a shown page moves the number its pointer answers need; `ready` with
+// that number or a later one shows the document, an older one nothing; a page `hello` in the app's version covers and
+// is answered, one in another version and a `bye` cover and drop what is awaited, each dropping a kept `ready` and
+// giving the pointer again; a `ready` during a navigation away from the document is kept and shows it when the latest
+// navigation ends without a commit, also when another one replaced the first, and a navigation ended unsettled has one
+// under way also when its start went unseen; nothing of the page counts while no page of the signed-in Pi is there, nor
+// a `ready` before a document of the Pi committed since the sign-in; the page's answers about the pointer count only
+// with the latest `hello`'s number; the window lost the Pi when a document cut off mid-load is covered with no
+// navigation under way, also after its bridge said `bye`. Each state's debug line, loading indicator, what the cover
+// says and offers, trusted origin and the navigations it allows.
 import Foundation
 import Testing
 @testable import PiKit
@@ -135,12 +135,20 @@ import Testing
 		(loading(document: false, asked: nil, navigating: true), [.load(origin: origin, route: "/")])
 	}
 
-	@Test func aRunStartsConnectingFromAnyStateGivingTheRecoveryBack() {
+	@Test func aRunStartedAgainStartsASignInStepOverAndLeavesAnyOtherStateAsItIs() {
+		// Owner, 2026-12-05: the window picks up where it is; a sign-in step's effect went with the run before.
 		for state in every {
 			for recovered in [false, true] {
-				let (machine, effects) = state.taking(.runStarted(route: "/w/pi#end"), recovered: recovered)
-				#expect(machine == WindowMachine(.connecting, recovered: false, route: "/w/pi#end"), "\(state)")
-				#expect(effects == [.giveAgain, .ask], "\(state)")
+				let (machine, effects) = state.taking(.runStarted, recovered: recovered, route: "/w/pi")
+				// The sign-in steps by the test's own list, not the production predicate (Astra, review round 52).
+				if signingIn.contains(state) {
+					#expect(machine == WindowMachine(.connecting, recovered: recovered, route: "/w/pi"), "\(state)")
+					#expect(effects == [.giveAgain, .ask], "\(state)")
+				} else {
+					// (A shown page has given the recovery back already: `take` keeps it so.)
+					let kept = WindowMachine(state, recovered: recovered && !state.isShown, route: "/w/pi")
+					#expect(machine == kept && effects.isEmpty, "\(state)")
+				}
 			}
 		}
 	}

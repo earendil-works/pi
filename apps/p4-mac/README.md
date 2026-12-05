@@ -112,8 +112,6 @@ manifest's sha256 and checks it there. A Debug build carries no payload and show
   next document's commit would sign that document out too. Both documents' messages and the commit come from one web
   content process, and the end-to-end runs against p4 did not observe it; nothing orders the bridge's messages against
   WebKit's navigation events.
-- A window whose task SwiftUI starts again while its owner link's post is under way loads a new sign-in document over
-  the one that would keep the answer: that sign-in stays unused on `/me`, and the window redeems another link.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
   `app-region` in Chromium; p4's top bar marks its own) and only once the page answered that there is no control there
   (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,
