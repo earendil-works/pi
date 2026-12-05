@@ -6,35 +6,43 @@
 
 import {
 	arr,
+	type Brand,
 	defineThing,
-	int,
+	EpochMs,
+	type IdOf,
 	listOf,
 	lit,
 	method,
 	obj,
 	oneOf,
 	opt,
+	PersonId,
+	SessionId,
 	type Static,
 	str,
 	union,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
+/** A note's id in its notebook: made by the store's `add`. */
+export type NoteId = Brand<string, "note">;
+export const NoteId = str<NoteId>();
+
 /** A note's text: 1 to 10,000 characters. */
 export const NoteText = str({ min: 1, max: 10_000 });
 
 /** Who wrote a note last, as readers see them: a person with their name now, a session's agent, or the server. */
 export const Author = union([
-	obj({ kind: lit("person"), person: str(), name: str() }),
-	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId, name: str() }),
+	obj({ kind: lit("agent"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
 /** Who wrote a note last (see `Author`). */
 export type Author = Static<typeof Author>;
 
-/** A note as readers see it: its id, its text, when it was written last (ms, unique in its notebook), by whom. */
-export const Note = obj({ id: str(), text: str(), at: int(), author: Author });
+/** A note as readers see it: its id, its text, when it was written last (unique in its notebook), by whom. */
+export const Note = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Author });
 
 /** A note as readers see it (see `Note`). */
 export type Note = Static<typeof Note>;
@@ -78,11 +86,11 @@ export const NotesKind = defineThing("notes.notes", {
 		 */
 		page: method(obj({ after: opt(str()) }), NotesPage),
 		/** Adds a note, written now by the caller; answers its id. */
-		add: method(obj({ text: NoteText }), str()),
+		add: method(obj({ text: NoteText }), NoteId),
 		/** Replaces a note's text: it is written now, by the caller. */
-		edit: method(obj({ id: str(), text: NoteText })),
+		edit: method(obj({ note: NoteId, text: NoteText })),
 		/** Removes a note. */
-		remove: method(obj({ id: str() })),
+		remove: method(obj({ note: NoteId })),
 		/** Sets the notebook's order. */
 		setOrder: method(obj({ order: NotesOrder })),
 	},
@@ -95,3 +103,7 @@ export const NotesKind = defineThing("notes.notes", {
 	/** An optional first note. */
 	input: obj({ text: opt(NoteText) }),
 });
+
+/** A notebook's id: a thing of `NotesKind`. */
+export type NotebookId = IdOf<typeof NotesKind>;
+export const NotebookId = str<NotebookId>();

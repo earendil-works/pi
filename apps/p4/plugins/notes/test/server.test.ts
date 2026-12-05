@@ -11,14 +11,21 @@
 // its order (`newest` while none was set; `setOrder` restarts every open list; it goes with the notebook), the counted
 // cost of a note, and a released notebook collected.
 
+import { ids } from "@earendil-works/p4/v1/testing";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type P4Principal, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	type PersonId,
+	type Reference,
+	until,
+} from "@earendil-works/p4/v1";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { KindHooks, ThingKinds } from "../../things/contract.server.ts";
 import { BY, type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
-import { NotesKind } from "../contract.ts";
+import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
 import { NotesStore } from "../store.ts";
 
@@ -29,7 +36,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const NOTES = "@earendil-works/p4-notes";
 
 /** The session's agent of workspace `s1`. */
-const AGENT: P4Principal = { kind: "worker", session: "s1" };
+const AGENT: P4Principal = { kind: "worker", session: ids.session("s1") };
 
 /** What Read grants: the tick and the members it gives. */
 const READ = ["list", "more", "order", "page", "read"];
@@ -52,14 +59,14 @@ const texts = (notes: Reference<typeof NotesKind.contract>) => notes.list!.value
 const newestFirst = (count: number) => Array.from({ length: count }, (_, i) => `n${count - 1 - i}`);
 
 /** Adds `count` notes `n0`, `n1`, … to `thing` in Pi as `who`. */
-async function fill(who: Person, thing: string, count: number): Promise<void> {
+async function fill(who: Person, thing: NotebookId, count: number): Promise<void> {
 	await n.holding(who, n.pi, thing, async (notes, ctx) => {
 		for (let i = 0; i < count; i++) await notes.add!({ text: `n${i}` }, ctx);
 	});
 }
 
 /** Notebook `notebook`'s stored notes, newest first, read from the store. */
-async function stored(notebook: string) {
+async function stored(notebook: NotebookId) {
 	const store = await n.host.get(NotesStore, {}, context);
 	return (await store.notes.of.page({ notebook, order: "newest" }, 100, context)).items;
 }
@@ -126,13 +133,13 @@ describe("the kind", () => {
 
 describe("who gets what in a notebook", () => {
 	it("gives a person put in and the session's agent Read and Write; nobody outside is let in", async () => {
-		const s1 = await n.workspace("s1");
+		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		const notebook = await n.thingIn(s1);
 		const both = [...READ, ...WRITE].sort();
 		assert.deepEqual(await n.granted(ann, s1, notebook), both);
 		assert.deepEqual(await n.granted(AGENT, s1, notebook), both);
-		await refused(n.granted({ kind: "worker", session: "s2" }, s1, notebook));
+		await refused(n.granted({ kind: "worker", session: ids.session("s2") }, s1, notebook));
 		const dana = await n.things.createPerson({ name: "Dana", madeBy: BY }, context);
 		await refused(n.granted({ kind: "person", person: dana, name: "Dana" }, s1, notebook));
 	});
@@ -212,7 +219,7 @@ describe("who gets what in a notebook", () => {
 	});
 
 	it("denies a notebook hidden in a workspace there, live, and still lets it in where it is shown", async () => {
-		const s1 = await n.workspace("s1");
+		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		await n.things.putParty({ workspace: n.pi, party: { kind: "person", person: ann.person }, source: BY }, context);
 		const notebook = await n.thingIn(n.pi, "Plan");
@@ -231,24 +238,24 @@ describe("who gets what in a notebook", () => {
 
 describe("a notebook's notes", () => {
 	it("are the notebook's: the same in every workspace it is linked in; who may write each link's", async () => {
-		const [s1, s2] = [await n.workspace("s1"), await n.workspace("s2")];
+		const [s1, s2] = [await n.workspace(ids.session("s1")), await n.workspace(ids.session("s2"))];
 		const ann = await n.person("Ann", s1);
 		await n.things.putParty({ workspace: s2, party: { kind: "person", person: ann.person }, source: BY }, context);
 		const shared = await n.thingIn(s1, "Plan");
 		await n.things.link({ workspace: s2, thing: shared }, context);
 		await n.tick(s2, shared, { kind: "person", person: ann.person }, "write", false);
-		const id = await n.holding(ann, s1, shared, (notes, ctx) => notes.add!({ text: "linked twice" }, ctx));
+		const note = await n.holding(ann, s1, shared, (notes, ctx) => notes.add!({ text: "linked twice" }, ctx));
 		await n.holding(ann, s2, shared, async (notes) => {
 			assert.equal(notes.add, undefined);
 			assert.deepEqual(
-				notes.list!.value.rows.map((note) => [note.id, note.text]),
-				[[id, "linked twice"]],
+				notes.list!.value.rows.map((row) => [row.note, row.text]),
+				[[note, "linked twice"]],
 			);
 		});
 	});
 
 	it("show who wrote them last as the admission says, persons by their names, the last written first", async () => {
-		const s1 = await n.workspace("s1");
+		const s1 = await n.workspace(ids.session("s1"));
 		const [ann, ben] = [await n.person("Ann", s1), await n.person("Ben", s1)];
 		const notebook = await n.thingIn(s1);
 		await n.holding(ben, s1, notebook, async (watching, outer) => {
@@ -263,11 +270,11 @@ describe("a notebook's notes", () => {
 				],
 			);
 			// Ben edits Ann's note: it is his now, and the last written.
-			await watching.edit!({ id: first, text: "Ben's edit" }, outer);
+			await watching.edit!({ note: first, text: "Ben's edit" }, outer);
 			await until(watching.list!, (list) => list.rows[0]?.text === "Ben's edit", within("the edit first", outer));
 			const [edited] = watching.list!.value.rows;
-			assert.deepEqual([edited?.id, edited?.author], [first, { kind: "person", person: ben.person, name: "Ben" }]);
-			await watching.remove!({ id: first }, outer);
+			assert.deepEqual([edited?.note, edited?.author], [first, { kind: "person", person: ben.person, name: "Ben" }]);
+			await watching.remove!({ note: first }, outer);
 			await until(watching.list!, (list) => list.rows.length === 1, within("one removed", outer));
 		});
 	});
@@ -276,10 +283,10 @@ describe("a notebook's notes", () => {
 		const notebook = await n.thingIn(n.pi, "Team journal");
 		const viewer = await n.person("Viewer");
 		const store = await n.host.get(NotesStore, {}, context);
-		const ids: string[] = [];
+		const authors: PersonId[] = [];
 		for (let i = 0; i < 1001; i++) {
 			const person = await n.things.createPerson({ name: `Author ${i}`, madeBy: BY }, context);
-			ids.push(person);
+			authors.push(person);
 			await store.add({ notebook, text: `entry ${i}`, author: { kind: "person", person } }, context);
 		}
 		await n.holding(viewer, n.pi, notebook, async (notes, ctx) => {
@@ -287,7 +294,7 @@ describe("a notebook's notes", () => {
 			const rows = notes.list!.value.rows;
 			assert.equal(rows.length, 1001);
 			// The names read are those of the first 1,000 authors by id; the last one by id shows its id.
-			const last = ids.toSorted().at(-1)!;
+			const last = authors.toSorted().at(-1)!;
 			const byId = rows.filter(({ author }) => author.kind === "person" && author.name === author.person);
 			assert.deepEqual(
 				byId.map(({ author }) => author.kind === "person" && author.person),
@@ -302,11 +309,11 @@ describe("a notebook's notes", () => {
 		await fill(ann, notebook, 120);
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
 			while (notes.list!.value.moreAfter) await notes.more!(ctx);
-			const before = new Map(notes.list!.value.rows.map((note) => [note.id, note]));
+			const before = new Map(notes.list!.value.rows.map((row) => [row.note, row]));
 			assert.equal(before.size, 120);
 			await notes.add!({ text: "new" }, ctx);
 			await until(notes.list!, (list) => list.rows[0]?.text === "new", within("the new note", ctx));
-			const rebuilt = notes.list!.value.rows.filter((note) => before.get(note.id) !== note);
+			const rebuilt = notes.list!.value.rows.filter((row) => before.get(row.note) !== row);
 			assert.deepEqual(
 				rebuilt.map(({ text }) => text),
 				["new"],
@@ -319,11 +326,11 @@ describe("a notebook's notes", () => {
 		const [notebook, other] = [await n.thingIn(n.pi), await n.thingIn(n.pi)];
 		const elsewhere = await n.holding(ann, n.pi, other, (notes, ctx) => notes.add!({ text: "other" }, ctx));
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
-			await refused(notes.edit!({ id: elsewhere, text: "taken" }, ctx), "invalid", "noNote");
-			await refused(notes.remove!({ id: elsewhere }, ctx), "invalid", "noNote");
-			const id = await notes.add!({ text: "mine" }, ctx);
-			await notes.remove!({ id }, ctx);
-			await refused(notes.remove!({ id }, ctx), "invalid", "noNote");
+			await refused(notes.edit!({ note: elsewhere, text: "taken" }, ctx), "invalid", "noNote");
+			await refused(notes.remove!({ note: elsewhere }, ctx), "invalid", "noNote");
+			const note = await notes.add!({ text: "mine" }, ctx);
+			await notes.remove!({ note }, ctx);
+			await refused(notes.remove!({ note }, ctx), "invalid", "noNote");
 			await refused(notes.add!({ text: "" }, ctx), "invalid");
 			await refused(notes.add!({ text: "x".repeat(10_001) }, ctx), "invalid");
 		});
@@ -353,7 +360,7 @@ describe("a notebook's pages", () => {
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 120);
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
-			for (const { id } of notes.list!.value.rows) await notes.remove!({ id }, ctx);
+			for (const { note } of notes.list!.value.rows) await notes.remove!({ note }, ctx);
 			await until(notes.list!, (list) => list.rows.length === 0, within("all shown removed", ctx));
 			assert.equal(notes.list!.value.moreAfter, true);
 			await notes.more!(ctx);
@@ -371,17 +378,17 @@ describe("a notebook's pages", () => {
 			await notes.more!(ctx);
 			const before = notes.list!.value.rows;
 			for (const text of ["a", "b", "c"]) await notes.add!({ text }, ctx);
-			await notes.edit!({ id: before.at(-1)!.id, text: "moved" }, ctx);
+			await notes.edit!({ note: before.at(-1)!.note, text: "moved" }, ctx);
 			await until(notes.list!, (list) => list.rows[0]?.text === "moved", within("the edit on top", ctx));
 			const rows = notes.list!.value.rows;
 			assert.deepEqual(
 				rows.slice(0, 4).map(({ text }) => text),
 				["moved", "c", "b", "a"],
 			);
-			assert.equal(new Set(rows.map(({ id }) => id)).size, rows.length);
+			assert.equal(new Set(rows.map(({ note }) => note)).size, rows.length);
 			assert.deepEqual(
-				rows.slice(4).map(({ id }) => id),
-				before.slice(0, -1).map(({ id }) => id),
+				rows.slice(4).map(({ note }) => note),
+				before.slice(0, -1).map(({ note }) => note),
 			);
 		});
 	});
