@@ -334,9 +334,15 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   only, no host); examples 01, 05, 69, 77.
 - **Brands** (built 2026-12-05, no slice of its own; ERNDL-1537): `Brand<B, N>` and the type parameter of `str<T>()`,
   `int<T>()`, `num<T>()` (`StringSchema<T>`, `IntegerSchema<T>`, `NumberSchema<T>` in `contracts/schema.ts`, exported by
-  `contracts/index.ts`): types only, the schema and its fingerprint the plain helper's; names stack (a sub-brand). Tests
-  in `test/contracts/schema.test.ts` (the describe "brands": equal JSON, contract and table fingerprints and records;
-  typed params, rows and conditions refusing a swapped id; the declaration emit naming `Brand` through the entry point);
+  `contracts/index.ts`): types only, the schema and its fingerprint the plain helper's; names stack (a sub-brand); the
+  type parameter takes any `string` or `number` subtype (another library's brand, a literal union); each branded helper
+  takes a `default` too. The store keeps them: a table's key (`KeyOf` in `store/table.ts`, through `ValueOf`) keeps each
+  key column's own type; `eq`, `ne`, `lt`, `lte`, `gt`, `gte` and `inArray` (`store/expression.ts`) infer from the
+  column alone (`NoInfer`), so a parent-branded, other-branded or plain value is refused and a sub-brand passes;
+  `replacePrefix<T>` keeps a branded column's type. Tests in `test/contracts/schema.test.ts` (the describe "brands":
+  equal JSON, contract and table fingerprints and records; typed params, rows and conditions refusing a swapped id; a
+  foreign brand and a literal union; the declaration emit naming `Brand` through the entry point),
+  `test/store/table.test.ts` (keys by brand) and `test/store/expression.test.ts` (comparisons by the column's type);
   example 101.
 
 ## The slices
@@ -501,7 +507,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 7, 22 | a reference's followed member (no value nor last value while unfollowed, no hydration wait unless declared: the row below), the consumer's follow counts per wire hold, `hold.follows` and the `follow` message with numbered follow sets, a `state` entry's `fresh` and a `bound` entry's `follows` echoing them (the fence), relays keeping the latest follows, `PROTOCOL_VERSION` 3 | ERNDL-1242 |
 | 7, 11, 22 | a hold's declared follow set (`HoldOptions<C>` `{ follow }`, `FollowedName<C>`, `"all"`): a lease for the reference's life named in its `hold` and counted by its object; in §7's common case the reference hydrated and the provider's `bound` sent only once each member has its first outcome (`FirstOutcomes`, ended at the instance's detach), over a link never live without them; `followMembers` adding names later; example 100 | ERNDL-1476 (drain, rollback, mapping: ERNDL-1490) |
 | 6, 7, 22 | a reference that goes away keeps its last state: sync reads of a denied or ended reference answer its last values (every state member of its last grant, read or not) and last grant; a member never valued throws the end's error, one failed on its own (also not granted, for a grant seen live) its failure; acquiring calls (`watch`, `on`, `followMembers`, calls, a member's source) reject on an ended one; a consumer keeps its replicas on a denial; a live derive over an ended dependency computes on its last value | ERNDL-1536 |
-| 27 | brands: `Brand<B, N>` and `str<T>()`, `int<T>()`, `num<T>()`, types only (the plain schema, JSON and fingerprint), names stacking into sub-brands; example 101 | ERNDL-1537 |
+| 10, 27 | brands: `Brand<B, N>` and `str<T>()`, `int<T>()`, `num<T>()` over any string or number subtype, with a `default`, types only (the plain schema, JSON and fingerprint), names stacking into sub-brands; a table key keeps each key column's type, comparisons infer from the column alone (a parent, other or plain value refused, a sub-brand passes), `replacePrefix<T>`; example 101 | ERNDL-1537 |
 | 27 | a member becoming followed or plain is an evolve edit (a plain version keeps it subscribed and demanded; its holders hydrate once it has a first outcome; a declared follow set is the same promise only in §7's common case) | ERNDL-1242, ERNDL-1476 |
 | 29 | telemetry spans, events, metrics, carriers | 9 (cost counters: every slice) |
 | 30 | cost guards per hop | every slice |

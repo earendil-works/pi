@@ -284,7 +284,8 @@ no flag parameters, tagged unions, casts with their why). Also:
   comes from `callerKey`, `partyKey` or `sourceKey` and is typed as one (`CallerKey`, `PartyKey`, `SourceKey`), so a
   text where a key belongs doesn't compile; stored or compared, a tagged union or two columns.
 - Ids come typed: params, rows and answers carry their brands through their schemas. A cast to a brand happens only
-  where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant (`ThisDevice.name`), never a kind name written out.
+  where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant
+  (`ThisDevice.name`), never a kind name written out.
 - Use Chord's primitive (`keyedEntries`, `self.follow`, lists), never a hand-made one.
 
 ## 8. Latency and cost

@@ -81,9 +81,9 @@ contribute(host, "control.stop", (self) => {
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
   `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts:27`).
-- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:151`; 300 ms under `testServer`) with no
-  references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the `atEnd` steps, then
-  closes; an ending worker takes no reload.
+- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:151`; 300 ms under
+  `testServer`) with no references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the
+  `atEnd` steps, then closes; an ending worker takes no reload.
 - **The exit counts** once its link closed and the commits its calls queued settled. Runners report each worker's
   plugins through `ServerRuntime.workerReported`.
 
@@ -230,8 +230,8 @@ Under `apps/p4/`:
   list in plugin order, keyed by name.
 - `src/server.ts:587-624` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
   keeps no request.
-- `src/server.ts:633-640` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live admission over
-  `SessionAccess`.
+- `src/server.ts:633-640` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live
+  admission over `SessionAccess`.
 - `src/server.ts:444-470` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
   `:484-494` `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts:185-213` `workerEnding` (latch, `allSettled`, then `close`); `:228-233` `workerCoreFacet`.

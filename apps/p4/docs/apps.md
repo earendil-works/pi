@@ -188,11 +188,11 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   (paged Selection, `openTarget` where the path is unknown).
 - `coding/session-frame.tsx:28-52` (composer only with `send`); `coding/sheet-make.ts:22-44` (a late make moves
   nothing).
-- Settings screens: `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`), `coding/applies-here.tsx:41-139`,
-  `coding/context-list.tsx:15-63`.
+- Settings screens: `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`),
+  `coding/applies-here.tsx:41-139`, `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:34-85`, `coding/test/starter.test.ts`.
-- Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark
-  changed); `admin/admin-tree.tsx:67-111`, `:206-302`, `:472-505` (holds per open node); `admin/admin-actions.tsx:267-363`,
+- Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark changed);
+  `admin/admin-tree.tsx:67-111`, `:206-302`, `:472-505` (holds per open node); `admin/admin-actions.tsx:267-363`,
   `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:81-133`; `admin/not-available.tsx`.
 
 ## Don't copy
