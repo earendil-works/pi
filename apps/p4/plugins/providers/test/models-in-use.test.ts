@@ -206,7 +206,8 @@ describe("the models in use", () => {
 				},
 				context,
 			);
-			await until(held.ref.state, () => held.ref.authorize === undefined, within("Use taken back", context));
+			// Use was the agents' only tick here: no longer let in (its last grant kept, `authorize` rejects).
+			await until(held.ref.state, (state) => state.kind === "failed", within("Use taken back", context));
 			assert.equal((await ask()).stopReason, "error");
 			assert.equal(code.seen.length, 1, "the refused request was never sent");
 			cancel();

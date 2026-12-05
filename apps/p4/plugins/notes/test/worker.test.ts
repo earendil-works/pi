@@ -164,8 +164,9 @@ describe("the notes kind's harness part", () => {
 		await n.tick(s1, log, AGENT_PARTY, "write", false);
 		await giving([log], async (part, ctx, [held]) => {
 			await n.tick(s1, log, AGENT_PARTY, "read", false);
-			await until(held!.ref.state, () => held!.ref.page === undefined, within("Read taken back", ctx));
-			await assert.rejects(reader(part, log)(), /may not read/);
+			// No tick left: no longer let in. Its last grant still has Read; the read through it is refused.
+			await until(held!.ref.state, (state) => state.kind === "failed", within("Read taken back", ctx));
+			await assert.rejects(reader(part, log)(), { code: "forbidden" });
 		});
 	});
 

@@ -133,12 +133,15 @@ describe("the coding tools' harness part", () => {
 		});
 	});
 
-	it("refuses every call once the agent is no longer let in on the thing", async () => {
+	it("refuses every call once the agent is no longer let in on the thing, whose last grant it keeps", async () => {
 		const tools = await n.thingIn(n.pi);
 		await giving([tools], async (part, ctx, [held]) => {
+			// Write is taken back last: the grant the denied reference keeps (its last state) still has it.
 			for (const tick of ALL) await n.tick(n.pi, tools, AGENT_PARTY, tick, false);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
-			await assert.rejects(run(part, "read", { path: "x" }), /read is no longer given here/);
+			assert.ok(held!.ref.granted.has("write"));
+			await assert.rejects(run(part, "write", { path: "a.txt", content: "x" }), /write is no longer given here/);
+			await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
 		});
 	});
 
@@ -147,6 +150,7 @@ describe("the coding tools' harness part", () => {
 		// `giving` releases its references when `fn` returns: the part's tools outlive them, as a call the model emitted
 		// before the holding let the thing go does. Astra's reproduction, review round 1.
 		const part = await giving([tools], async (given) => given);
-		await assert.rejects(run(part, "read", { path: "x" }), /read is no longer given here/);
+		await assert.rejects(run(part, "write", { path: "a.txt", content: "x" }), /write is no longer given here/);
+		await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
 	});
 });

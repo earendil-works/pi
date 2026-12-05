@@ -55,7 +55,7 @@ export const NotesKind = defineThing("notes.notes", {
 | Field | Rule |
 | --- | --- |
 | name | `<plugin>.<kind>`; kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
-| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:14-25`) |
+| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:14-25`); its grant is a last state too (§7, "References go away"): an action it gates that is no call on the reference checks `ref.state` is live (or loading after live) first (`tools/worker.ts`) |
 | `defaultTicks` | what a new link starts with for `everyone`, `agents`, `guests`; decide `guests` on purpose |
 | `makers` | always stated: `"anyone"`, `"people"` (credentials, money, code), `"plugin"` (default: server code only) |
 | `workspaces`, `stacking` | only when not `"many"`, `"all"`; `stacking: "nearest"`: one per workspace, the nearest wins |
@@ -253,18 +253,19 @@ new one, as Chord compares by identity. Change things through methods; the accep
 may show a guess while a call runs ([page.md](page.md), "A thing that goes away, optimistic UI"). What Chord calls
 back alone is a property (an arrow function), never a method.
 
-**References go away** (ERNDL-1536, planned). A thing can go away between any two steps: deleted, unlinked, access
-withdrawn, released, its host closed. Nothing prevents it, so:
+**References go away.** A thing can go away between any two steps: deleted, unlinked, access withdrawn, released, its
+host closed. Nothing prevents it, so:
 - **sync reads keep the last state**: `ref.member.value`, `ref.granted`, `withTicks(ref, …)`, `at(key).value` answer
-  what arrived last and never throw (every value is a network hop old anyway; a dead one just stops changing);
+  what arrived last; a member that never had a value, or failed on its own, throws its error (every value is a
+  network hop old anyway; a dead one just stops changing);
 - **calls reject**: the outcome for that one thing, never a failure of the whole render, loop or request;
 - **events stop**, with no end marker;
 - **`ref.state` says why** (`failed { denied }`, `ended`); a link down is `loading`: reads work, calls wait.
 
 Your code decides when to let go of the reference: a page through `useLive` (`undefined` once it isn't live;
-`useRefState` says why), the harness by rerunning its parts without the thing, server code where it holds one. Until
-ERNDL-1536 lands, a sync read of a denied or ended reference throws: read through `withTicks` and keep one thing's
-failure from ending the rest.
+`useRefState` says why), the harness by rerunning its parts without the thing, server code where it holds one. A
+grant is a last state too: a flag tick (§2) gates work that is no call on the reference, which nothing rejects, so
+that work checks `ref.state` is live (or loading after live) before it trusts `granted`.
 
 **Code:** the root `AGENTS.md`'s Chord v2 style holds for plugins (one concept per file, a header line, doc comments,
 no flag parameters, tagged unions, casts with their why). Also:

@@ -53,10 +53,12 @@ function codingTools(held: Held, images: ImageProcessor): readonly HarnessTool[]
 			...tool,
 			direct: true,
 			execute: (args, api, context) => {
-				// The grant alone decides a live or loading reference: a denied one grants nothing, and one loading again
-				// (a link to the server down a moment) keeps its last grant, so the call runs on it rather than failing.
-				// An ended one (the holding let the thing go) has no grant to read: it throws on `granted`.
-				if (live.state.value.kind === "ended" || !live.granted.has(tool.name)) {
+				// A tool acts on the environment, never through the thing: nothing would reject it, so the reference's state
+				// decides first. Denied (access taken back) or ended (the holding let the thing go), its `granted` is only its
+				// last state. Live, the grant decides; loading again (a link to the server down a moment; the harness offered
+				// the tool only once it was live) it keeps its last grant, so the call runs on it rather than failing.
+				const { kind } = live.state.value;
+				if ((kind !== "live" && kind !== "loading") || !live.granted.has(tool.name)) {
 					throw forbidden(`tools: ${tool.name} is no longer given here (its tick was taken back)`);
 				}
 				return tool.execute(args, api, context);

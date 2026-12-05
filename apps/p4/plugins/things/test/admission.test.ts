@@ -543,7 +543,12 @@ describe("a kind implementing an interface", () => {
 			await w.reload(REMOTE.name, context, REMOTE.facet);
 			await until(gives.answers, (answers) => (answers[box]?.version ?? 0) > 0, within("the reinstall", ctx));
 			gives.release();
-			await until(remote.state, () => remote.doUse !== undefined, within("the rebind", ctx));
+			// Live again: a denied reference keeps its last grant, so `doUse` alone says nothing.
+			await until(
+				remote.state,
+				(state) => state.kind === "live" && remote.doUse !== undefined,
+				within("the rebind", ctx),
+			);
 			assert.equal(await remote.doUse!(ctx), `remote box ${box}`);
 			// The local device's holder was never rebuilt.
 			assert.deepEqual(

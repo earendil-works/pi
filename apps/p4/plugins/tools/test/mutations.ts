@@ -81,12 +81,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "write is no longer given here",
 	},
 	{
-		rule: "a call on an ended reference is refused, not failed by Chord",
+		rule: "a call on a denied or ended reference is refused: its grant is only its last state",
 		file: `${T}/worker.ts`,
-		find: 'live.state.value.kind === "ended" || ',
+		find: '(kind !== "live" && kind !== "loading") || ',
 		replace: "",
 		tests: WORKER,
-		fails: "tools.coding: released",
+		fails: "write is no longer given here",
 	},
 	{
 		rule: "read fits images with the worker's image processor",
