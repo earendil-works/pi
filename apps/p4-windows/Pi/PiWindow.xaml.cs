@@ -226,7 +226,7 @@ public sealed partial class PiWindow : Window
 	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after
 	/// its first contentful paint, which Chromium reports when the frame was presented, and one more frame); else the
 	/// cover, with the state's debug string and, while it is on its way to the page, a progress ring, or, signed out,
-	/// Sign in.
+	/// that it is signed out of Pi above Sign in.
 	/// </summary>
 	void Show(WindowState state)
 	{
@@ -245,6 +245,7 @@ public sealed partial class PiWindow : Window
 		// cover holds the keyboard, to give it to the page once shown.
 		if (!signedOut && SignInButton.FocusState != FocusState.Unfocused)
 			keyboardHeld = CoverFocus.Focus(FocusState.Programmatic);
+		SignedOutText.Visibility = signedOut ? Visibility.Visible : Visibility.Collapsed;
 		SignInButton.Visibility = signedOut ? Visibility.Visible : Visibility.Collapsed;
 		// Signed out with the keyboard held: on the cover's one action, so Enter or Space signs in.
 		if (signedOut && keyboardHeld) SignInButton.Focus(FocusState.Programmatic);

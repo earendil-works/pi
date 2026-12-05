@@ -5,30 +5,30 @@
 // more with a fresh one (its own token posted), then the window waits; a failed check or redemption, a sign-in's
 // document that brings no document of the Pi or whose load is refused waits for the Pi and spends no recovery; a
 // document of the Pi committed or a hello while measuring is owed the app's hello; while the sign-in's document opens
-// nothing else loads, and later nothing goes back to it; a document that holds no sign-in is signed out, its messages
-// ignored, and Sign in signs in anew; a check of the page that fails brings no event, and one another commit followed
-// counts for nothing; each load forgets the navigations before it; an effect's result after the window closed or a
-// sign-in started since counts for nothing; a channel that answers after the window closed, or whose own timeout ends a
-// try, changes nothing more, or asks again (a close while it waits ends the asking). The page: each commit and each
-// page hello in the app's version is answered with the app's hello, and the page shown on a ready to the latest; a bye
-// and a hello in another version cover and ask nothing; the page's appearance is followed, its answers about the
-// pointer handed on and the pointer given again after each hello, a message that does not fit reported, a route
-// dropped; a document a replaced navigation committed stays when the latest navigation ended without a document of its
-// own (a download), in either order of that end and the commit, and is shown on its answer to the hello it was asked,
-// also once the latest failed, or when it answered before; once the page ended the handshake (a bye), nothing asks it
-// again, not a navigation's end, a script missed nor a failure; one an earlier navigation commits is shown too, an
-// error page or an `about:` page never; a document cut off before it said ready signs in once no navigation is under
-// way, in either order of its failure and the end of a navigation away from it, and a Pi gone again before a page was
-// shown is asked for after the wait for a Pi; the page's messages are taken from the Pi's origin only, once signed in;
-// only a person opens another app; a failed script is dropped for a closed model, a document a commit or a sign-in
-// replaced, or one a later hello superseded, retires the model once when the browser process ended (before or after
-// WebView2 said so), and otherwise is given again with a fresh hello through the retries' state machine
-// (RetryStateTests: each transition), in the orders WebView2 raises the events, and never signs in; a refused load of
-// the root signs in again, unless a document of the Pi loaded meanwhile; after the page's process ended the window
-// signs in again and loads at once (while a sign-in is under way, that goes on, nothing spent); each recovery that
-// signs in or replaces the web view is made once until a page is shown, across web views, then the app ends; a redirect
-// is no new navigation. The work the model goes on with later runs on the test's own thread (TestThread), when the test
-// drains it.
+// nothing else loads, and later nothing goes back to it; a page's `signedOut` counts only from a document of the Pi
+// there (from the Pi's origin, in the app's version; with a field more reported), its messages are ignored after it,
+// its `ready` keeps the cover, and Sign in signs in anew; each load forgets the navigations before it; an effect's
+// result after the window closed or a sign-in started since counts for nothing; a channel that answers after the window
+// closed, or whose own timeout ends a try, changes nothing more, or asks again (a close while it waits ends the
+// asking). The page: each commit and each page hello in the app's version is answered with the app's hello, and the
+// page shown on a ready to the latest; a bye and a hello in another version cover and ask nothing; the page's
+// appearance is followed, its answers about the pointer handed on and the pointer given again after each hello, a
+// message that does not fit reported, a route dropped; a document a replaced navigation committed stays when the latest
+// navigation ended without a document of its own (a download), in either order of that end and the commit, and is shown
+// on its answer to the hello it was asked, also once the latest failed, or when it answered before; once the page ended
+// the handshake (a bye), nothing asks it again, not a navigation's end, a script missed nor a failure; one an earlier
+// navigation commits is shown too, an error page or an `about:` page never; a document cut off before it said ready
+// signs in once no navigation is under way, in either order of its failure and the end of a navigation away from it,
+// and a Pi gone again before a page was shown is asked for after the wait for a Pi; the page's messages are taken from
+// the Pi's origin only, once signed in; only a person opens another app; a failed script is dropped for a closed model,
+// a document a commit or a sign-in replaced, or one a later hello superseded, retires the model once when the browser
+// process ended (before or after WebView2 said so), and otherwise is given again with a fresh hello through the
+// retries' state machine (RetryStateTests: each transition), in the orders WebView2 raises the events, and never signs
+// in; a refused load of the root signs in again, unless a document of the Pi loaded meanwhile; after the page's process
+// ended the window signs in again and loads at once (while a sign-in is under way, that goes on, nothing spent); each
+// recovery that signs in or replaces the web view is made once until a page is shown, across web views, then the app
+// ends; a redirect is no new navigation. The work the model goes on with later runs on the test's own thread
+// (TestThread), when the test drains it.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -63,7 +63,6 @@ public sealed class PageModelTests
 
 		/// <summary>How many times the web view was done (its browser ended).</summary>
 		public int Gone { get; private set; }
-		public List<WindowState> Shown { get; } = [];
 		/// <summary>The addresses loaded, as the web view got them.</summary>
 		public List<string> Navigated { get; } = [];
 		public Uri? Trusted { get; private set; }
@@ -85,16 +84,17 @@ public sealed class PageModelTests
 		public List<string> Scripts { get; } = [];
 
 		/// <summary>
-		/// How the page answers each script: by default as a page whose kept sign-in is valid and that holds it.
+		/// How the page answers each script: by default as a page whose kept sign-in is valid.
 		/// </summary>
 		public Func<string, Task<string>> Answer { get; set; } = script => Task.FromResult(script switch
 		{
 			_ when script == PageSignIn.Check(Pi) => "valid",
-			_ when script == PageSignIn.SignedInPage(Pi) => "signed in",
 			_ => "kept",
 		});
 
-		public void Show(WindowState state) => Shown.Add(state);
+		public void Show(WindowState state)
+		{
+		}
 
 		public void Trust(Uri? origin) => Trusted = origin;
 
@@ -292,7 +292,8 @@ public sealed class PageModelTests
 		model.ContentLoading(1, errorPage: false, Root);
 		Assert.AreEqual(Loading(1), model.State);
 		CollectionAssert.AreEqual(new long[] { 1 }, view.Hellos, "asked with the app's hello");
-		Assert.AreEqual(PageSignIn.SignedInPage(Pi), view.Scripts[^1], "asked whether it holds a sign-in");
+		CollectionAssert.AreEqual(
+			new[] { PageSignIn.Check(Pi) }, view.Scripts, "only the sign-in's check: none in the page");
 		model.Message(Pi.ToString(), Ready(1));
 		Assert.AreEqual(Shown(1), model.State);
 	}
@@ -337,22 +338,31 @@ public sealed class PageModelTests
 	});
 
 	[TestMethod]
-	public void APagesCheckCountsOnlyForItsOwnDocument()
+	public void ASignedOutCountsOnlyFromADocumentOfThePiThatIsThere()
 	{
-		// Astra, sign-in review round 1: document A's late "signed out" (read before another window kept a sign-in) put
-		// document B, committed since, in signed out, which nothing of B lifted.
+		// The root's load under way, nothing committed: a late signedOut is the document before's.
 		SignInAndLoad();
-		var first = new TaskCompletionSource<string>();
-		view.Answer = script => script == PageSignIn.SignedInPage(Pi) ? first.Task : Task.FromResult("valid");
-		model.ContentLoading(1, errorPage: false, Root);
-		view.Answer = _ => Task.FromResult("signed in");
+		model.Message(Pi.ToString(), Message("signedOut"));
+		Assert.AreEqual(Loading(null, navigating: true, document: false), model.State);
+		// An error page there: none either.
+		model.ContentLoading(1, errorPage: true, Root);
+		model.Message(Pi.ToString(), Message("signedOut"));
+		Assert.AreEqual(Loading(view.Sequence, navigating: false, document: false), model.State);
+		// The document of the Pi loading, asked: signed out, before its ready.
 		model.NavigationStarting(2, Root, ByPage);
 		model.ContentLoading(2, errorPage: false, Root);
-		model.NavigationCompleted(2, unreachable: false);
-		first.SetResult("signed out");
-		Assert.AreEqual(Loading(view.Sequence), model.State);
-		model.Message(Pi.ToString(), Ready(view.Sequence));
-		Assert.AreEqual(Shown(view.Sequence), model.State);
+		model.Message(Pi.ToString(), Message("signedOut"));
+		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
+		// From another origin, or in another version: nothing.
+		Make();
+		SignInAndShow();
+		model.Message("https://elsewhere.example/", Message("signedOut"));
+		model.Message(Pi.ToString(), """{"kind":"signedOut","version":2}""");
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		// With a field more: reported, nothing more.
+		model.Message(Pi.ToString(), Message("signedOut", ",\"why\":\"x\""));
+		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
+		Assert.AreEqual(1, view.Reports.Count);
 	}
 
 	[TestMethod]
@@ -533,20 +543,38 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void ADocumentThatHoldsNoSignInIsSignedOutAndSignInSignsInAnew()
+	public void AShownPageSaysSignedOutAlsoAfterItsByeOrAForeignHello()
+	{
+		// Astra, signed-out review round 4: a bye or a foreign hello drops what the window asked, not the document there,
+		// and a guard on the handshake in the model would have passed the table's tests.
+		foreach (string? before in new[] { null, Message("bye"), "{\"kind\":\"hello\",\"version\":2}" })
+		{
+			Make();
+			SignInAndShow();
+			if (before is not null) model.Message(Pi.ToString(), before);
+			model.Message(Pi.ToString(), Message("signedOut"));
+			Assert.AreEqual(new WindowState.SignedOut(Pi), model.State, before ?? "shown");
+		}
+	}
+
+	[TestMethod]
+	public void APageThatSaysSignedOutIsCoveredAndSignInSignsInAnew()
 	{
 		SignInAndShow();
-		// The page forgot its sign-in (p4 refused it), and the person reloads.
-		view.Answer = script => Task.FromResult(script == PageSignIn.SignedInPage(Pi) ? "signed out"
-			: script == PageSignIn.Check(Pi) ? "none" : "kept");
+		// Signed out (p4's Sign out reloads the page with no sign-in): its hello, the app's, then signedOut and ready.
+		view.Answer = script => Task.FromResult(script == PageSignIn.Check(Pi) ? "none" : "kept");
 		model.NavigationStarting(2, Root, ByPage);
 		model.ContentLoading(2, errorPage: false, Root);
-		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
-		Assert.IsNull(view.Trusted, "the bridge speaks with no signed-out page");
 		model.NavigationCompleted(2, unreachable: false);
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
-		model.Message(Pi.ToString(), Ready(view.LatestNumber + 1));
-		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State, "nothing of the page moves it");
+		int scripts = view.Scripts.Count;
+		model.Message(Pi.ToString(), Message("signedOut"));
+		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
+		Assert.AreEqual(scripts, view.Scripts.Count, "no script for it");
+		Assert.IsNull(view.Trusted, "the bridge speaks with no signed-out page");
+		model.Message(Pi.ToString(), Ready(view.Sequence));
+		Assert.AreEqual(
+			new WindowState.SignedOut(Pi), model.State, "its ready, untrusted while signed out, keeps the cover");
 		Assert.AreEqual(1, channel.Asked);
 		// Sign in: a sign-in at once, which redeems an owner link (none kept).
 		model.SignIn();
@@ -557,23 +585,7 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void ACheckOfThePageThatFailsBringsNoEvent()
-	{
-		// No event at all, not one the table leaves unchanged (Astra, sign-in review round 4).
-		SignInAndLoad();
-		var check = new TaskCompletionSource<string>();
-		view.Answer = _ => check.Task;
-		model.ContentLoading(1, errorPage: false, Root);
-		int shown = view.Shown.Count;
-		check.SetException(new InvalidOperationException("the document went away"));
-		Assert.AreEqual(shown, view.Shown.Count);
-		Assert.AreEqual(Loading(1, navigating: false), model.State);
-		model.Message(Pi.ToString(), Ready(1));
-		Assert.AreEqual(Shown(1), model.State);
-	}
-
-	[TestMethod]
-	public void AnEffectsResultAfterTheWindowClosedOrASignInStartedSinceCountsForNothing()
+	public void AnEffectsResultAfterTheWindowClosedCountsForNothing()
 	{
 		// The check held while the window closes.
 		var check = new TaskCompletionSource<string>();
@@ -607,33 +619,6 @@ public sealed class PageModelTests
 		kept.SetResult("kept");
 		Assert.AreEqual(new WindowState.Redeeming(Pi, false), model.State);
 		CollectionAssert.AreEqual(new[] { SignInDocument }, view.Navigated);
-		// A page's check held while the window closes (its web view replaced: the window shows the next one's states):
-		// its "signed out" shows nothing (Opus, sign-in review round 3).
-		Make();
-		SignInAndLoad();
-		var holds = new TaskCompletionSource<string>();
-		view.Answer = script => script == PageSignIn.SignedInPage(Pi) ? holds.Task : Task.FromResult("valid");
-		model.ContentLoading(1, errorPage: false, Root);
-		model.Close();
-		int shown = view.Shown.Count;
-		holds.SetResult("signed out");
-		Assert.AreEqual(Loading(view.Sequence), model.State);
-		Assert.AreEqual(shown, view.Shown.Count);
-		// A page's check held while its document is cut off and the window signs in again (the page's process still
-		// there): its late answer is the document before's. Before any document commits since, so the sign-in alone tells
-		// it apart (Astra, sign-in review rounds 5 and 10): no event.
-		Make();
-		SignInAndLoad();
-		var page = new TaskCompletionSource<string>();
-		view.Answer = script => script == PageSignIn.SignedInPage(Pi) ? page.Task : Task.FromResult("valid");
-		model.ContentLoading(1, errorPage: false, Root);
-		model.NavigationCompleted(1, unreachable: true);
-		Assert.AreEqual(new WindowState.Opening(Pi, false), model.State, "signed in again");
-		int told = view.Shown.Count;
-		page.SetResult("signed out");
-		Assert.AreEqual(told, view.Shown.Count);
-		Open(200);
-		Assert.AreEqual(Loading(null, navigating: true, document: false), model.State);
 	}
 
 	[TestMethod]

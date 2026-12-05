@@ -219,6 +219,9 @@ sealed partial class PiApp : IDisposable
 	/// </summary>
 	public string? CoverSays => Look("window-state", element => element.Name);
 
+	/// <summary>What the cover says to a person signed out (naming Pi); none in any other state.</summary>
+	public string? SignedOutSays => Look("signed-out", element => element.Name);
+
 	/// <summary>
 	/// Presses Sign in on the cover (the window signed out), once it is there, through UI Automation: once, never again
 	/// (a press that timed out may have signed in all the same; the caller waits for what it brings).

@@ -3,15 +3,15 @@
 // macOS app has, as ERNDL-1474 writes them ("The window's states (macOS and Windows apps)"); what this app derives from
 // WebView2 (its navigation ids: NavigationIds.cs) stays beside the table, in PageModel. The window covers the page in
 // every state but `Shown`, and while covered shows the state's debug string, with a progress indicator while it is on
-// its way to the page (`Describe`, `Loads`), and in `SignedOut` a Sign in button. The fallback for a Pi that cannot be
-// reached is ERNDL-1185 (on ERNDL-1474's section 5: ERNDL-1214).
+// its way to the page (`Describe`, `Loads`), and in `SignedOut` that it is signed out of Pi, with Sign in. The fallback
+// for a Pi that cannot be reached is ERNDL-1185 (on ERNDL-1474's section 5: ERNDL-1214).
 //
 //   Connecting     the channel is asked for the Pi's origin
 //   WaitingForPi   no Pi answered, or the sign-in failed: asked again after a second
 //   Opening        the Pi's `/_p4/signed-in` loads, a document of the Pi's origin the sign-in's scripts run in
 //   Checking       a script there checks the sign-in the web view keeps (`localStorage["p4.sign-in"]`)
 //   Redeeming      none kept, or refused: a script there redeems an owner link the channel gave, and keeps the sign-in
-//   SignedOut      the page showed itself signed out: covered, with Sign in
+//   SignedOut      the page said it holds no sign-in (`signedOut`): covered, with Sign in
 //   Measuring      signed in, waiting for the window's first safe areas before the Pi's root loads
 //   Loading        a document of the Pi loads or is there, covered; a navigation away from it may be under way
 //   Shown          the page is on screen; a navigation away from it may be under way
@@ -41,11 +41,14 @@
 //   still commit (`Settled`: a replaced one may too). A commit, a page `hello` (any version) and a `bye` drop it.
 // - The page is given the pointer again after each `hello` the app sends, at each `bye`, at a `hello` in another
 //   version and at a sign-in's start (`WindowEffect.GiveAgain`), its answers before forgotten.
-// - Each commit of a document of the Pi has the app ask whether the page holds a sign-in
-//   (`WindowEffect.CheckSignedIn`): one that holds none shows itself signed out, and the window goes to `SignedOut`.
-//   The limit: a page whose sign-in p4 refuses while it runs forgets it and shows itself signed out in the same
-//   document, with no commit, and the window stays shown on it; at a reload the check runs at the commit, racing the
-//   page's own, and finds it only once gone.
+// - A page with no sign-in says so (the bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6) after each
+//   `hello` the app sends, before its `ready`: shown, or loading a document of the Pi that is there, the window goes
+//   to `SignedOut`, which nothing but a sign-in leaves (the `ready` that follows keeps the cover). Until a document of
+//   the Pi committed, one counts for nothing (a crashed or replaced document's, or the new one's before its commit):
+//   the commit sends another `hello`, which a page with no sign-in answers with `signedOut` again. The limits: until
+//   p4's base reloads a page whose sign-in the server refuses, such a page shows itself signed out in place and says
+//   nothing, and the window stays shown on it; and a `signedOut` carries no number, so one of the document before
+//   that WebView2 hands over after the next document's commit signs that document out too.
 //
 // Trust. A document of the Pi is one on its origin, no error page and no `about:` page (`Document`); in `Loading` one
 // committed since the load, whichever navigation committed it: answering the latest `hello`, it is shown, or kept while
@@ -86,7 +89,7 @@ public abstract record WindowState
 	public sealed record Redeeming(Uri Origin, bool RefusedOnce) : WindowState;
 
 	/// <summary>
-	/// The page of the Pi at <paramref name="Origin"/> showed itself signed out: covered, with Sign in.
+	/// The page of the Pi at <paramref name="Origin"/> said it holds no sign-in: covered, with Sign in.
 	/// </summary>
 	public sealed record SignedOut(Uri Origin) : WindowState;
 
@@ -285,10 +288,8 @@ public abstract record WindowEvent
 	/// </summary>
 	public sealed record Said(long Number) : WindowEvent;
 
-	/// <summary>
-	/// The document committed holds a sign-in (<paramref name="SignedIn"/>) or none, and so shows itself signed out.
-	/// </summary>
-	public sealed record SignedInPage(bool SignedIn) : WindowEvent;
+	/// <summary>The page's bridge said <c>signedOut</c>: the page holds no sign-in.</summary>
+	public sealed record SignedOut : WindowEvent;
 }
 
 /// <summary>What the window does after a transition; each async one's result comes back as an event.</summary>
@@ -316,12 +317,6 @@ public abstract record WindowEffect
 
 	/// <summary>Load <paramref name="Origin"/>'s root: navigation events.</summary>
 	public sealed record Load(Uri Origin) : WindowEffect;
-
-	/// <summary>
-	/// Ask the document committed whether it holds a sign-in of the Pi at <paramref name="Origin"/>:
-	/// <c>SignedInPage</c>, none when the script fails (the document gone).
-	/// </summary>
-	public sealed record CheckSignedIn(Uri Origin) : WindowEffect;
 
 	/// <summary>
 	/// Send the app's <c>hello</c> with the current values and a new number, and tell it (<c>Said</c>).
@@ -464,8 +459,8 @@ public static class WindowStates
 		};
 
 	/// <summary>
-	/// The page of the Pi at <paramref name="origin"/> loading or shown: the host bridge's rules, and the sign-in its
-	/// documents hold.
+	/// The page of the Pi at <paramref name="origin"/> loading or shown: the host bridge's rules, and a page with no
+	/// sign-in.
 	/// </summary>
 	static (WindowState, IReadOnlyList<WindowEffect>) Page(WindowState state, Uri origin, WindowEvent @event) =>
 		@event switch
@@ -506,14 +501,15 @@ public static class WindowStates
 				// Asked again after a failed script: still shown (no rule covers a page for the app's own `hello`).
 				_ => (state, [new WindowEffect.GiveAgain()]),
 			},
-			WindowEvent.SignedInPage { SignedIn: false } => NoEffects(new WindowState.SignedOut(origin)),
+			// Only while a document of the Pi is there: loading with none, it counts for nothing.
+			WindowEvent.SignedOut when state is WindowState.Shown or WindowState.Loading { Document: true } => NoEffects(
+				new WindowState.SignedOut(origin)),
 			_ => NoEffects(state),
 		};
 
 	/// <summary>
-	/// A commit (<paramref name="committed"/>): a new document, covered, asked with the app's <c>hello</c>, and a
-	/// document of the Pi asked whether it holds a sign-in; the wait for the navigations ends once none may still
-	/// commit.
+	/// A commit (<paramref name="committed"/>): a new document, covered and asked with the app's <c>hello</c>; the wait
+	/// for the navigations ends once none may still commit.
 	/// </summary>
 	static (WindowState, IReadOnlyList<WindowEffect>) Commit(
 		WindowState state, Uri origin, WindowEvent.Committed committed)
@@ -524,9 +520,7 @@ public static class WindowStates
 		// replaced one after the latest's): its commit or end decides.
 		var loading = new WindowState.Loading(origin, committed.Document, false, null,
 			navigating && !committed.Settled ? new NavigationState.UnderWay(false) : new NavigationState.None());
-		return committed.Document
-			? (loading, [new WindowEffect.Hello(), new WindowEffect.CheckSignedIn(origin)])
-			: (loading, [new WindowEffect.Hello()]);
+		return (loading, [new WindowEffect.Hello()]);
 	}
 
 	/// <summary>

@@ -159,7 +159,7 @@ public sealed class HostBridgeTests
 	}
 
 	[TestMethod]
-	public void TheHelloGoesWithItsNumberValuesAndCapabilityToADocumentOnThePisOriginOnly()
+	public void TheHelloGoesWithItsNumberValuesAndCapabilitiesToADocumentOnThePisOriginOnly()
 	{
 		var areas = SafeAreas.Measure(1100, new CaptionBar(48, 0, 138));
 		var (guard, detail) = Scripts.Split(HostBridge.Hello(areas, 12, Pi));
@@ -171,8 +171,8 @@ public sealed class HostBridgeTests
 		Assert.AreEqual(1, root.GetProperty("version").GetInt32());
 		Assert.AreEqual(12, root.GetProperty("sequence").GetInt64());
 		Assert.AreEqual(Json(areas), root.GetProperty("values").GetRawText());
-		CollectionAssert.AreEqual(
-			new[] { "pointer" }, root.GetProperty("capabilities").EnumerateArray().Select(c => c.GetString()).ToArray());
+		CollectionAssert.AreEqual(new[] { "pointer", "signIn" },
+			root.GetProperty("capabilities").EnumerateArray().Select(c => c.GetString()).ToArray());
 		// location.origin leaves out a default port.
 		Assert.AreEqual(
 			"""if (location.origin === "https://pi-stand-in.example")""",

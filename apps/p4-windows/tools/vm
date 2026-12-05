@@ -226,7 +226,7 @@ exit \$code"
 	"${SSH[@]}" "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(encode "$bootstrap"); exit \$LASTEXITCODE"
 }
 
-# The app's folder, without build output, and the fixture's files the projects take (Pi.csproj's stand-in,
+# The app's folder, without build output, and the fixture's files the projects take (Pi.csproj's stand-ins,
 # Pi.Core.Tests.csproj's conformance.json: a file one of them takes is named here too; overwritten, nothing else of
 # that folder touched); what is no longer on the Mac goes in the VM too (the build compiles every file it finds), the build
 # output stays.
@@ -237,7 +237,8 @@ sync() {
 Get-ChildItem '$REMOTE' -Recurse -File | Where-Object { \$_.FullName -notmatch '\\\\(bin|obj|TestResults)\\\\' } | Remove-Item -Force"
 	COPYFILE_DISABLE=1 tar -czf - -C "$APP" --exclude bin --exclude obj --exclude .vs --exclude TestResults . |
 		"${SSH[@]}" "tar -xzf - -C ${REMOTE//\\//}"
-	COPYFILE_DISABLE=1 tar -czf - -C "$FIXTURE" stand-in.html stand-in.js conformance.json |
+	COPYFILE_DISABLE=1 tar -czf - -C "$FIXTURE" stand-in.html stand-in.js stand-in-signed-out.html stand-in-signed-out.js \
+		conformance.json |
 		"${SSH[@]}" "tar -xzf - -C ${REMOTE_FIXTURE//\\//}"
 }
 

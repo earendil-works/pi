@@ -1,9 +1,9 @@
 // The sign-in's scripts (PageSignIn.cs): the document they run in is the Pi's `/_p4/signed-in` on its origin only; each
-// script's answer is read as the table's result, anything else a failure (or, for the page's check, nothing); an owner
-// link's token is its fragment as written, escapes kept, and none for a link on another origin or without one; it goes
-// into the script as a JavaScript string whatever it holds; each script checks the document it runs in; their requests
-// follow no redirect, fail after 5 s and take only a 200, and a refused sign-in is forgotten only while it is the one
-// read. The scripts' behaviour in a page is the UI tests' (WindowTests).
+// script's answer is read as the table's result, anything else a failure; an owner link's token is its fragment as
+// written, escapes kept, and none for a link on another origin or without one; it goes into the script as a JavaScript
+// string whatever it holds; each script checks the document it runs in; their requests follow no redirect, fail after 5
+// s and take only a 200, and a refused sign-in is forgotten only while it is the one read. The scripts' behaviour in a
+// page is the UI tests' (WindowTests).
 using System.Text.Json;
 using Pi.Core;
 
@@ -37,9 +37,6 @@ public sealed class PageSignInTests
 		Assert.AreEqual(Redemption.Refused, PageSignIn.Redeemed("refused"));
 		Assert.AreEqual(Redemption.Failed, PageSignIn.Redeemed("failed"));
 		Assert.AreEqual(Redemption.Failed, PageSignIn.Redeemed(""));
-		Assert.AreEqual(true, PageSignIn.SignedIn("signed in"));
-		Assert.AreEqual(false, PageSignIn.SignedIn("signed out"));
-		Assert.IsNull(PageSignIn.SignedIn("true"));
 	}
 
 	[TestMethod]
@@ -81,9 +78,6 @@ public sealed class PageSignInTests
 			"return \"failed\";";
 		StringAssert.Contains(PageSignIn.Check(Pi), guard);
 		StringAssert.Contains(PageSignIn.Redeem(Pi, "t"), guard);
-		StringAssert.Contains(
-			PageSignIn.SignedInPage(Pi), "if (location.origin !== \"http://127.0.0.1:8789\") return \"failed\";");
-		Assert.IsNull(PageSignIn.SignedIn("failed"), "a page's check that failed is none");
 	}
 
 	[TestMethod]

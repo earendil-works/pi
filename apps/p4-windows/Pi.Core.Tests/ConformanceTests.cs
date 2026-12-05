@@ -10,9 +10,9 @@
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
 // model gets there as the app does: measured, it opens the sign-in's document, finds a valid sign-in kept there and
-// loads the Pi's root, whose document commits (each document asked whether it holds a sign-in: it does); the bridge
-// trusts the Pi only from the trace's start, so that commit asks nothing yet. A trace's commit is a navigation
-// of the page's that starts, commits and ends, as WebView2 tells it; a change of the values is the bridge's `Update`.
+// loads the Pi's root, whose document commits; the bridge trusts the Pi only from the trace's start, so that commit
+// asks nothing yet. A trace's commit is a navigation of the page's that starts, commits and ends, as WebView2 tells it;
+// a change of the values is the bridge's `Update`.
 using System.Text.Json;
 using Pi.Core;
 
@@ -143,7 +143,11 @@ public sealed class ConformanceTests
 			switch (@event.GetProperty("kind").GetString())
 			{
 				case "page":
-					model.Message(Pi.ToString(), @event.GetProperty("message").GetRawText());
+					string message = @event.GetProperty("message").GetRawText();
+					// The host's core takes `signedOut` and does nothing with it (`reference-host.ts`); the window's table
+					// does (the window traces), as the macOS app's runner has it.
+					if (PageReading.Parse(message) is PageReading.Take { Message: PageMessage.SignedOut }) break;
+					model.Message(Pi.ToString(), message);
 					break;
 				case "commit":
 					navigation++;
@@ -204,10 +208,14 @@ public sealed class ConformanceTests
 			Task.FromException<Uri>(new InvalidOperationException("no owner link here"));
 
 		/// <summary>
-		/// The sign-in's scripts as a page that keeps a valid sign-in answers them: valid, and every document signed in.
+		/// The sign-in's check as a page that keeps a valid sign-in answers it; any other script a failure the test reads
+		/// (thrown here, the model would take it as a failed script and go on).
 		/// </summary>
-		public Task<string> EvaluateAsync(string script) =>
-			Task.FromResult(script == PageSignIn.Check(Pi) ? "valid" : "signed in");
+		public Task<string> EvaluateAsync(string script)
+		{
+			if (script != PageSignIn.Check(Pi)) Failures.Add("a script in the page other than the check");
+			return Task.FromResult("valid");
+		}
 
 		public void Show(WindowState state)
 		{

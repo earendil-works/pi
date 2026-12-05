@@ -9,14 +9,13 @@
 //   it is still the one read (another window may have kept a new one meanwhile), as p4's page forgets it.
 // - `Redeem`: posts an owner link's token (its fragment, which a browser never sends; only a link on the Pi's origin)
 //   to `/_p4/sign-in/owner/`, as p4's link page does, and keeps the sign-in it answers.
-// - `SignedInPage`: whether the document committed holds a sign-in; one that holds none shows itself signed out.
 //
-// `Check` and `Redeem` run only in that document: anywhere else (another navigation replaced it) they fail. Their
-// requests follow no redirect (a sign-in or a token goes to the Pi's origin only) and fail after 5 s. The scripts are
-// async (fetch): PageHost runs them through DevTools' `Runtime.evaluate`, which awaits their promise (PageScript), and
-// each answers a word the model reads here; a script that throws, or a document gone, is a failure. The window loads
-// `/_p4/signed-in` for a sign-in only: a navigation back to it in the page's history (Alt+Left) is cancelled
-// (PageNavigation), since it never says ready and the window would stay covered.
+// Both run only in that document: anywhere else (another navigation replaced it) they fail. Their requests follow no
+// redirect (a sign-in or a token goes to the Pi's origin only) and fail after 5 s. The scripts are async (fetch):
+// PageHost runs them through DevTools' `Runtime.evaluate`, which awaits their promise (PageScript), and each answers a
+// word the model reads here; a script that throws, or a document gone, is a failure. The window loads `/_p4/signed-in`
+// for a sign-in only: a navigation back to it in the page's history (Alt+Left) is cancelled (PageNavigation), since it
+// never says ready and the window would stay covered.
 using System.Text.Json;
 
 namespace Pi.Core;
@@ -113,29 +112,6 @@ public static class PageSignIn
 		"kept" => Redemption.Kept,
 		"refused" => Redemption.Refused,
 		_ => Redemption.Failed,
-	};
-
-	/// <summary>
-	/// The script that tells whether the document there, of the Pi at <paramref name="origin"/>, holds a sign-in: it
-	/// answers <c>signed in</c> or <c>signed out</c> (<see cref="SignedIn"/>), and <c>failed</c> in a document of
-	/// another origin.
-	/// </summary>
-	public static string SignedInPage(Uri origin) => $$"""
-		(() => {
-			if (location.origin !== {{Quoted(PiOrigin.Text(origin))}}) return "failed";
-			return localStorage.getItem({{Storage}}) === null ? "signed out" : "signed in";
-		})()
-		""";
-
-	/// <summary>
-	/// What the <see cref="SignedInPage"/> script's <paramref name="answer"/> says: whether the document holds a
-	/// sign-in; none for another answer.
-	/// </summary>
-	public static bool? SignedIn(string answer) => answer switch
-	{
-		"signed in" => true,
-		"signed out" => false,
-		_ => null,
 	};
 
 	/// <summary>

@@ -3,26 +3,26 @@
 // the channel asked at once or after the wait, and changes nothing while one is under way; the channel's answer opens
 // the sign-in's document, no Pi waits; the document's commit and the end of its navigation once none may still commit
 // check the sign-in kept, or wait for a Pi without a document of the Pi; a valid sign-in, or one redeemed, loads the
-// root once measured, else measures first; none kept, or refused, redeems an owner link, a refused link once more,
-// then waits; any failure waits; a refused load of the sign-in's document waits. Measuring: measured loads the root,
-// and says the hello a document of the Pi committing or saying hello meanwhile is owed, which a bye or a hello in
-// another version drops; a commit while signing in counts for nothing. Signed out: nothing but a sign-in moves it. The
-// page: a commit covers the new document and has the app say hello, a document of the Pi also asked whether it holds a
-// sign-in (one that holds none is signed out), and ends the wait once no navigation may still commit (a commit while
-// one may leaves it under way, and a ready kept is dropped); whether a document of the Pi is there (committed since the
-// load on its origin, by whichever navigation; no error page, no `about:` page); the hello's number is what a ready
-// must reach, and the pointer is given again; a ready with that number or a later one shows the document of the Pi
-// there, an older one, one with nothing asked or one with no document of the Pi there shows nothing; a ready during a
-// navigation away is kept and shows the document once no navigation may still commit, also when another replaced the
-// first; a page hello covers and has the app say hello again, a hello in another version and a bye cover and ask
-// nothing (both drop what was asked and a ready kept); a refused load of the root leaves no navigation under way; the
-// document cut off; the window lost its Pi, and signs in again, once no navigation may still commit, when the latest
-// navigation failed as if the Pi were gone and left no document of the Pi, or when the document there was cut off
-// before it was shown; a download does not itself sign in; each state's debug string and progress indicator, in the
-// macOS app's words; and what is known of the navigations (NavigationIds.cs): which of those since the load may still
-// commit and when they settled, none from before it, whether the latest failed, and whether a failure cut off the
-// document there before it was shown. The shared traces: ConformanceTests; the events in the order WebView2 raises
-// them, through the production glue: PageModelTests.
+// root once measured, else measures first; none kept, or refused, redeems an owner link, a refused link once more, then
+// waits; any failure waits; a refused load of the sign-in's document waits. Measuring: measured loads the root, and
+// says the hello a document of the Pi committing or saying hello meanwhile is owed, which a bye or a hello in another
+// version drops; a commit while signing in counts for nothing. Signed out: nothing but a sign-in moves it; a page says
+// it from a document of the Pi there, loading or shown, else it counts for nothing. The page: a commit covers the new
+// document and has the app say hello, and ends the wait once no navigation may still commit (a commit while one may
+// leaves it under way, and a ready kept is dropped); whether a document of the Pi is there (committed since the load on
+// its origin, by whichever navigation; no error page, no `about:` page); the hello's number is what a ready must reach,
+// and the pointer is given again; a ready with that number or a later one shows the document of the Pi there, an older
+// one, one with nothing asked or one with no document of the Pi there shows nothing; a ready during a navigation away
+// is kept and shows the document once no navigation may still commit, also when another replaced the first; a page
+// hello covers and has the app say hello again, a hello in another version and a bye cover and ask nothing (both drop
+// what was asked and a ready kept); a refused load of the root leaves no navigation under way; the document cut off;
+// the window lost its Pi, and signs in again, once no navigation may still commit, when the latest navigation failed as
+// if the Pi were gone and left no document of the Pi, or when the document there was cut off before it was shown; a
+// download does not itself sign in; each state's debug string and progress indicator, in the macOS app's words; and
+// what is known of the navigations (NavigationIds.cs): which of those since the load may still commit and when they
+// settled, none from before it, whether the latest failed, and whether a failure cut off the document there before it
+// was shown. The shared traces: ConformanceTests; the events in the order WebView2 raises them, through the production
+// glue: PageModelTests.
 using Pi.Core;
 
 namespace Pi.Core.Tests;
@@ -36,8 +36,6 @@ public sealed class WindowStateTests
 	static readonly WindowEffect[] Nothing = [];
 	static readonly WindowEffect[] Wait = [new WindowEffect.Wait()];
 	static readonly WindowEffect[] Redeem = [new WindowEffect.Redeem(Pi)];
-	/// <summary>The effects of a commit of a document of the Pi: the hello, and whether it holds a sign-in.</summary>
-	static readonly WindowEffect[] HelloAndCheck = [new WindowEffect.Hello(), new WindowEffect.CheckSignedIn(Pi)];
 
 	/// <summary>A loading state: a document of the Pi there unless not <paramref name="document"/>.</summary>
 	static WindowState Loading(
@@ -199,8 +197,7 @@ public sealed class WindowStateTests
 		WindowEvent[] others =
 		[
 			Started, new WindowEvent.Hello(), new WindowEvent.Bye(), new WindowEvent.ForeignHello(), Ready(9),
-			new WindowEvent.Said(3), new WindowEvent.Measured(), new WindowEvent.CutOff(),
-			new WindowEvent.SignedInPage(false),
+			new WindowEvent.Said(3), new WindowEvent.Measured(), new WindowEvent.CutOff(), new WindowEvent.SignedOut(),
 		];
 		foreach (var @event in others) AssertNext(opened, @event, opened, Nothing);
 	}
@@ -246,7 +243,7 @@ public sealed class WindowStateTests
 		AssertNext(Owed, new WindowEvent.Bye(), Measuring, Nothing);
 		AssertNext(Owed, new WindowEvent.ForeignHello(), Measuring, Nothing);
 		AssertNext(Owed, Ready(9), Owed, Nothing);
-		AssertNext(Owed, new WindowEvent.SignedInPage(false), Owed, Nothing);
+		AssertNext(Owed, new WindowEvent.SignedOut(), Owed, Nothing);
 		// A measurement anywhere else loads nothing.
 		foreach (var (state, _, _) in Table.Where(row => row.State is not WindowState.Measuring))
 			AssertNext(state, new WindowEvent.Measured(), state, Nothing);
@@ -260,20 +257,25 @@ public sealed class WindowStateTests
 			new WindowEvent.Connected(Pi), new WindowEvent.NoPi(), new WindowEvent.Waited(), Checked(SignInCheck.Valid),
 			Redeemed(Redemption.Kept), new WindowEvent.Measured(), new WindowEvent.LoadRefused(), Started,
 			DocumentSettled, Ended, new WindowEvent.CutOff(), new WindowEvent.Hello(), new WindowEvent.ForeignHello(),
-			new WindowEvent.Bye(), Ready(9), new WindowEvent.Said(3), new WindowEvent.SignedInPage(true),
-			new WindowEvent.SignedInPage(false),
+			new WindowEvent.Bye(), Ready(9), new WindowEvent.Said(3), new WindowEvent.SignedOut(),
 		];
 		foreach (var @event in events) AssertNext(SignedOut, @event, SignedOut, Nothing);
 	}
 
 	[TestMethod]
-	public void ADocumentOfThePiThatHoldsNoSignInIsSignedOut()
+	public void APageThatSaysSignedOutFromADocumentOfThePiThereIsSignedOut()
 	{
-		foreach (var state in new[] { Loading(4), Loading(null, document: false), Shown(), Shown(navigating: true) })
-		{
-			AssertNext(state, new WindowEvent.SignedInPage(false), SignedOut, Nothing);
-			AssertNext(state, new WindowEvent.SignedInPage(true), state, Nothing);
-		}
+		var signedOut = new WindowEvent.SignedOut();
+		WindowState[] there =
+		[
+			Loading(4), Loading(null), Loading(3, navigating: true, readyMeanwhile: true), Loading(2, cutOff: true),
+			Shown(), Shown(navigating: true),
+		];
+		foreach (var state in there) AssertNext(state, signedOut, SignedOut, Nothing);
+		// No document of the Pi there (nothing committed since the load, an error page): one the window no longer loads.
+		foreach (var state in new[] { Loads, Loading(4, document: false) }) AssertNext(state, signedOut, state, Nothing);
+		// While signing in, measuring or signed out already: nothing.
+		foreach (var state in BeforeADocument) AssertNext(state, signedOut, state, Nothing);
 	}
 
 	[TestMethod]
@@ -295,7 +297,7 @@ public sealed class WindowStateTests
 			Loads, Loading(3, navigating: true, readyMeanwhile: true), Shown(), Shown(navigating: true), Loading(2),
 			Loading(2, cutOff: true),
 		];
-		foreach (var state in states) AssertNext(state, DocumentSettled, Loading(null), HelloAndCheck);
+		foreach (var state in states) AssertNext(state, DocumentSettled, Loading(null), Hello);
 		// The document of a sign-in given up, or an `about:` page before the sign-in: nothing is asked.
 		foreach (var state in BeforeADocument.Where(state => state is not WindowState.Measuring and not
 			WindowState.Opening))
@@ -309,13 +311,12 @@ public sealed class WindowStateTests
 		// dropped. Asked all the same: a document of the Pi that stays answers it.
 		foreach (var (commit, document) in new[] { (DocumentUnsettled, true), (ErrorPage, false) })
 		{
-			var effects = document ? HelloAndCheck : Hello;
 			AssertNext(Loading(3, navigating: true, readyMeanwhile: true), commit,
-				Loading(null, navigating: true, document: document), effects);
-			AssertNext(Shown(navigating: true), commit, Loading(null, navigating: true, document: document), effects);
-			AssertNext(Shown(), commit, Loading(null, document: document), effects);
-			AssertNext(Loading(4), commit, Loading(null, document: document), effects);
-			AssertNext(Loads, commit, Loading(null, navigating: true, document: document), effects);
+				Loading(null, navigating: true, document: document), Hello);
+			AssertNext(Shown(navigating: true), commit, Loading(null, navigating: true, document: document), Hello);
+			AssertNext(Shown(), commit, Loading(null, document: document), Hello);
+			AssertNext(Loading(4), commit, Loading(null, document: document), Hello);
+			AssertNext(Loads, commit, Loading(null, navigating: true, document: document), Hello);
 		}
 		// An `about:` page with no navigation that may still commit: no document of the Pi, and the wait is over.
 		AssertNext(Loading(null, navigating: true), new WindowEvent.Committed(Document: false, Settled: true),

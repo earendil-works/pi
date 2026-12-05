@@ -1,7 +1,7 @@
 <!-- The window: the web view fills it (made in code, PiWindow.xaml.cs, and put after the cover, which Canvas.ZIndex
      keeps on top), under the cover in every state but shown; the cover says the state (WindowState in Pi.Core), with a
-     progress ring while it is on its way to the page and Sign in while signed out, and holds the keyboard while it is
-     up (CoverFocus: a panel cannot take focus), so a covered page gets no key. -->
+     progress ring while it is on its way to the page, and while signed out says so, naming Pi, above Sign in; it holds
+     the keyboard while it is up (CoverFocus: a panel cannot take focus), so a covered page gets no key. -->
 <Window
     x:Class="Pi.PiWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -14,10 +14,12 @@
                             HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel Spacing="12">
                     <ProgressRing x:Name="Progress" Width="24" Height="24" IsActive="True" />
-                    <TextBlock x:Name="StateText" AutomationProperties.AutomationId="window-state" Opacity="0.6"
-                               HorizontalAlignment="Center" Text="connecting" />
+                    <TextBlock x:Name="SignedOutText" AutomationProperties.AutomationId="signed-out"
+                               HorizontalAlignment="Center" Text="Signed out of Pi" Visibility="Collapsed" />
                     <Button x:Name="SignInButton" AutomationProperties.AutomationId="sign-in" Content="Sign in"
                             HorizontalAlignment="Center" Visibility="Collapsed" Click="OnSignIn" />
+                    <TextBlock x:Name="StateText" AutomationProperties.AutomationId="window-state" Opacity="0.6"
+                               HorizontalAlignment="Center" Text="connecting" />
                 </StackPanel>
             </ContentControl>
         </local:PageCoverView>

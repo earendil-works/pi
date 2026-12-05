@@ -1,16 +1,21 @@
 // The stand-in for the channel to a Pi until the channel to a remote Pi takes its place (ERNDL-1227; the owner's
-// decisions on ERNDL-1085): it answers the stand-in page the app carries (`StandIn/`: the host bridge's shared
-// stand-in, `stand-in.html` with `stand-in.js`, ERNDL-1474, section 8) as the Pi, served from the app's folder through
-// WebView2 under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), as a Pi
-// serves its page: its script by that name, and the page for any other path (a route of the page's own, such as the
-// stand-in's `/stand-in/next`, which a reload loads; a folder mapping serves files only, and there the window signed in
-// again and lost the route, measured). And it signs in as p4 does (PageSignIn): a one-time owner link at each ask, in
-// p4's form (`/_p4/sign-in/owner/#<token>`, a fresh one making the one before unusable), whose token posted to
+// decisions on ERNDL-1085): it answers the stand-in pages the app carries (`StandIn/`: the host bridge's shared
+// stand-ins, ERNDL-1474, section 8: `stand-in.html` with `stand-in.js`, and the page with no sign-in,
+// `stand-in-signed-out.html` with `stand-in-signed-out.js`) as the Pi, served from the app's folder through WebView2
+// under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), as a Pi serves its
+// page: its scripts by their names, and the page for any other path (a route of the page's own, such as the stand-in's
+// `/stand-in/next`, which a reload loads; a folder mapping serves files only, and there the window signed in again and
+// lost the route, measured). And it signs in as p4 does (PageSignIn): a one-time owner link at each ask, in p4's form
+// (`/_p4/sign-in/owner/#<token>`, a fresh one making the one before unusable), whose token posted to
 // `/_p4/sign-in/owner/` gives a sign-in (`stand-in-<run>-<n>`, which the UI tests read from the page's storage), and
-// `/_p4/signed-in` accepts the sign-ins it gave (200 with `null`) and answers anything else 401 with a text (GET only;
-// any other method 404). Its sign-ins live in memory: one an earlier run kept is refused, and the window redeems a
-// fresh link. Its key is the folder's real path in upper case, as a Pi on this PC's would be its data directory's. It
-// is not a test mode: it is the only Pi the skeleton has.
+// `/_p4/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers anything else 401 with a
+// text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept is refused, and the
+// window redeems a fresh link. Sign out is its own route, `POST /stand-in/sign-out` (p4's goes through its API), which
+// ends the sign-in its request names as `Bearer`. Whenever no sign-in it gave is on (before the first, which the window
+// redeems before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the
+// page's place, as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page, by the
+// token kept; the stand-in by whether any sign-in it gave is still on). Its key is the folder's real path in upper
+// case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is the only Pi the skeleton has.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -20,7 +25,7 @@ using Pi.Core;
 
 namespace Pi;
 
-/// <summary>The stand-in Pi: the page in the app's <c>StandIn</c> folder.</summary>
+/// <summary>The stand-in Pi: the pages in the app's <c>StandIn</c> folder.</summary>
 sealed partial class StandInChannel : IPiChannel
 {
 	/// <summary>The stand-in's origin: a name under <c>.example</c>, which no real site has.</summary>
@@ -41,20 +46,22 @@ sealed partial class StandInChannel : IPiChannel
 	/// <summary>The token of the owner link given last, until it is used.</summary>
 	string? ownerToken;
 
-	/// <summary>The sign-ins it gave in this run.</summary>
+	/// <summary>The sign-ins it gave in this run that did not end.</summary>
 	readonly HashSet<string> signIns = [];
+
+	/// <summary>How many sign-ins it gave in this run: each one's name is new, also after a sign out.</summary>
+	int given;
 
 	/// <inheritdoc/>
 	public string Key => ProfileKey;
 
 	/// <summary>
-	/// Serves the stand-in's page to <paramref name="core"/>, from the app's folder: its two small files read now, for
+	/// Serves the stand-in's pages to <paramref name="core"/>, from the app's folder: its four small files read now, for
 	/// this web view, and answered from memory (no file opened in WebView2's handler, no stream left to the collector).
 	/// </summary>
 	public void Prepare(CoreWebView2 core)
 	{
-		byte[] page = File.ReadAllBytes(Path.Combine(Folder, Page));
-		byte[] script = File.ReadAllBytes(Path.Combine(Folder, Script));
+		var files = Files.ToDictionary(name => name, name => File.ReadAllBytes(Path.Combine(Folder, name)));
 		core.AddWebResourceRequestedFilter(
 			$"{Origin.GetLeftPart(UriPartial.Authority)}/*", CoreWebView2WebResourceContext.All);
 		core.WebResourceRequested += (_, args) =>
@@ -64,47 +71,76 @@ sealed partial class StandInChannel : IPiChannel
 			string path = address.AbsolutePath;
 			if (request.Method == "POST" && path == PageSignIn.OwnerPath)
 				Unawaited.Run(RedeemAsync(core, args), App.End);
+			else if (request.Method == "POST" && path == SignOutPath)
+				args.Response = SignOut(core.Environment, Authorization(request));
 			else if (path == PageSignIn.Path && request.Method != "GET")
 				// p4 routes GET there (and HEAD as GET); the stand-in answers GET alone, and never the page, whose 200 a
 				// check would take for a valid sign-in.
 				args.Response = Answer(core.Environment, 404, "Not Found", "text/plain", "Not Found"u8.ToArray());
 			else if (path == PageSignIn.Path)
-				// GetHeader throws for a header the request lacks.
-				args.Response = SignedIn(core.Environment,
-					request.Headers.Contains("Authorization") ? request.Headers.GetHeader("Authorization") : null);
+				args.Response = SignedIn(core.Environment, Authorization(request));
 			else
-				args.Response = Serve(core.Environment, address, page, script);
+				args.Response = Serve(core.Environment, address, files);
 		};
 	}
 
 	/// <summary>The stand-in's page.</summary>
 	const string Page = "stand-in.html";
 
-	/// <summary>The stand-in's script, which its page loads relative to where it is.</summary>
-	const string Script = "stand-in.js";
+	/// <summary>The stand-in's page with no sign-in.</summary>
+	const string SignedOutPage = "stand-in-signed-out.html";
+
+	/// <summary>The scripts the pages load relative to where they are.</summary>
+	static readonly string[] Scripts = ["stand-in.js", "stand-in-signed-out.js"];
+
+	/// <summary>The files it serves, read for each web view.</summary>
+	static readonly string[] Files = [Page, SignedOutPage, .. Scripts];
 
 	/// <summary>
-	/// The stand-in's answer to <paramref name="request"/>: its <paramref name="script"/> for a last segment
-	/// <c>stand-in.js</c> (also relative to a route), its <paramref name="page"/> for anything else. Nothing of the
-	/// request reaches a path (a segment such as <c>C:x</c> is a rooted path on Windows).
+	/// The stand-in's answer to <paramref name="request"/>, from <paramref name="files"/>: a script for a last segment
+	/// that names one (also relative to a route), else its page, or while no sign-in it gave is on its page with no
+	/// sign-in.
+	/// Nothing of the request reaches a path (a segment such as <c>C:x</c> is a rooted path on Windows).
 	/// </summary>
-	static CoreWebView2WebResourceResponse Serve(
-		CoreWebView2Environment environment, Uri request, byte[] page, byte[] script)
+	CoreWebView2WebResourceResponse Serve(
+		CoreWebView2Environment environment, Uri request, Dictionary<string, byte[]> files)
 	{
-		bool isScript = request.Segments[^1] == Script;
-		return Answer(environment, 200, "OK", isScript ? "text/javascript" : "text/html", isScript ? script : page);
+		string last = request.Segments[^1];
+		if (Scripts.Contains(last)) return Answer(environment, 200, "OK", "text/javascript", files[last]);
+		return Answer(environment, 200, "OK", "text/html", files[signIns.Count == 0 ? SignedOutPage : Page]);
 	}
+
+	/// <summary>The stand-in's own sign out (p4's goes through its API).</summary>
+	const string SignOutPath = "/stand-in/sign-out";
+
+	/// <summary>
+	/// Sign out with <paramref name="authorization"/>: the sign-in it names as <c>Bearer</c> ends (204), anything else
+	/// 401 (only a request that names a live sign-in, which only the Pi's origin can read, signs the page out).
+	/// </summary>
+	CoreWebView2WebResourceResponse SignOut(CoreWebView2Environment environment, string? authorization) =>
+		SignInOf(authorization) is { } signIn && signIns.Remove(signIn)
+			? Answer(environment, 204, "No Content", "text/plain", [])
+			: Answer(environment, 401, "Unauthorized", "text/plain", "Unauthorized"u8.ToArray());
+
+	/// <summary>The request's <c>Authorization</c> header; none without one (GetHeader throws then).</summary>
+	static string? Authorization(CoreWebView2WebResourceRequest request) =>
+		request.Headers.Contains("Authorization") ? request.Headers.GetHeader("Authorization") : null;
 
 	/// <summary>
 	/// p4's <c>/_p4/signed-in</c> for a request with <paramref name="authorization"/>: 200 with <c>null</c> for a
-	/// sign-in the stand-in gave as <c>Bearer</c> (read as p4 reads it: the scheme in any case), else 401 with a text,
-	/// as p4 answers it.
+	/// sign-in the stand-in gave that did not end, as <c>Bearer</c> (read as p4 reads it: the scheme in any case), else
+	/// 401 with a text, as p4 answers it.
 	/// </summary>
 	CoreWebView2WebResourceResponse SignedIn(CoreWebView2Environment environment, string? authorization) =>
-		authorization is { } header && Bearer().Match(header) is { Success: true } bearer &&
-		signIns.Contains(bearer.Groups[1].Value)
+		SignInOf(authorization) is { } signIn && signIns.Contains(signIn)
 			? Answer(environment, 200, "OK", "application/json", "null"u8.ToArray())
 			: Answer(environment, 401, "Unauthorized", "text/plain", "Unauthorized"u8.ToArray());
+
+	/// <summary>
+	/// The sign-in <paramref name="authorization"/> names as <c>Bearer</c>, as p4 reads it; none for anything else.
+	/// </summary>
+	static string? SignInOf(string? authorization) =>
+		authorization is { } header && Bearer().Match(header) is { Success: true } bearer ? bearer.Groups[1].Value : null;
 
 	/// <summary>A bearer token as p4 reads one (<c>sign-ins.ts</c>, <c>requestToken</c>).</summary>
 	[GeneratedRegex(@"^Bearer\s+(\S+)$", RegexOptions.IgnoreCase)]
@@ -141,7 +177,7 @@ sealed partial class StandInChannel : IPiChannel
 	CoreWebView2WebResourceResponse NewSignIn(CoreWebView2Environment environment)
 	{
 		ownerToken = null;
-		string signIn = $"stand-in-{Run}-{signIns.Count + 1}";
+		string signIn = $"stand-in-{Run}-{++given}";
 		signIns.Add(signIn);
 		return Answer(environment, 200, "OK", "application/json",
 			Encoding.UTF8.GetBytes($$"""{"token":"{{signIn}}","open":"/"}"""));

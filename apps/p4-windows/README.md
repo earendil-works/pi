@@ -5,19 +5,22 @@ page and the page told where they are (its safe areas). The plan and the decisio
 skeleton"); it parallels the macOS app (`apps/p4-mac`, ERNDL-1084). C# with WinUI 3 (Windows App SDK 2.7) and
 WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release builds with Native AOT.
 
-**For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in page (`stand-in.html` with
-`stand-in.js` from `apps/p4/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn`
-folder by the build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page: a top bar
-marked for dragging with a control in it, and the values it applied. Remote Pis come first (owner, 2026-12-01): the
-channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088, its Windows part ERNDL-1227;
-`IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p4's command channel to be safe on
-Windows (ERNDL-1059).
+**For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in pages (`stand-in.html` with
+`stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
+`apps/p4/plugins/host-bridge/test/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
+build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page (the page with no sign-in:
+p4's signed-out script): a top bar marked for dragging with a control in it, and the values it applied. Remote Pis come
+first (owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088,
+its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p4's command
+channel to be safe on Windows (ERNDL-1059).
 
 **Signing in** is p4's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with the
 macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
 window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link from the
-channel only when none is kept or the Pi refused it, then loads the Pi's root; each document of the Pi that commits is
-asked whether it holds a sign-in, and one that holds none covers the window, signed out, with Sign in.
+channel only when none is kept or the Pi refused it, then loads the Pi's root. A page with no sign-in says so (the host
+bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6): the window covers it, signed out, with Sign in,
+which signs in as above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once its own
+sign out (`POST /stand-in/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
 
 ## Build, run and test from a Mac
 
@@ -77,7 +80,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 - Tests read what the page shows through its DevTools (opened by WebView2's own variable, never by the app) and the
   window, its cover and its buttons through UI Automation; input is real (`SendInput`), and where the window drags comes
   from Windows' own hit test (`WM_NCHITTEST`).
-- A stand-in Pi acts as a Pi from outside: it answers the channel and serves the host bridge's shared stand-in page
+- A stand-in Pi acts as a Pi from outside: it answers the channel and serves the host bridge's shared stand-in pages
   (`Pi/StandInChannel.cs`). The channel to a remote Pi takes its place (ERNDL-1088, ERNDL-1227).
 - The flash test reads the window from the screen from the moment it appears, light and dark, every 25 to 40 ms; it
   catches more under QEMU than with a GPU.
@@ -95,11 +98,11 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's
   recoveries, the crash log's line, the sign-in's scripts and how DevTools runs them (`PageSignIn.cs`, `PageScript.cs`),
   and the model of the page driven with WebView2's events in their orders (the sign-in: its channel, the sign-in kept
-  checked and reused, an owner link redeemed when none is kept or it is refused, a page signed out; the page's messages,
-  a document a replaced navigation left, a Pi gone, a failed script (a fresh `hello`, never a sign-in; only the latest
-  `hello`'s or change's failure counts; a navigation's abort spends no retry), a refused load, the browser gone before
-  or after a failure, each recovery once until a page is shown, across web views). The model's later work runs on the
-  test's own thread (`TestThread.cs`), never waited for with a sleep.
+  checked and reused, an owner link redeemed when none is kept or it is refused, a page's `signedOut` from a document
+  of the Pi there; the page's messages, a document a replaced navigation left, a Pi gone, a failed script (a fresh
+  `hello`, never a sign-in; only the latest `hello`'s or change's failure counts; a navigation's abort spends no
+  retry), a refused load, the browser gone before or after a failure, each recovery once until a page is shown, across
+  web views). The model's later work runs on the test's own thread (`TestThread.cs`), never waited for with a sleep.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
   - the page loads and shows the values the app measured; its top bar stays clear of the caption buttons;
   - Windows answers caption only at the pixel the pointer rests on in the page's drag region, once the page answered it
@@ -117,8 +120,9 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
     ended, the window signs in again and shows a new document (after the page's, through the sign-in's document, the
     sign-in kept reused and its numbers going on);
   - a launch redeems an owner link and keeps the sign-in; Back from the root to the sign-in's document is cancelled;
-    a sign-in the Pi refuses is forgotten and a fresh one redeemed; a page that holds no sign-in is covered, signed
-    out, with Sign in, which signs in anew and shows the page again;
+    a sign-in the Pi refuses is forgotten and a fresh one redeemed; a page with no sign-in (the stand-in's) is covered,
+    signed out of Pi, before it renders and after its `ready`, with Sign in, which signs in anew and shows the page
+    again;
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
@@ -160,11 +164,13 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   is 5 s): a Pi that accepts the connection and never answers leaves the window opening the sign-in, until the
   cover's fallback (ERNDL-1185). The sign-in's scripts' requests fail after 5 s. A Pi that refuses every owner link is
   asked for two fresh ones about every second, as the table has it, until the recovery table's fallback (ERNDL-1185).
-- A page whose sign-in p4 refuses while it runs shows itself signed out in the same document, with no commit, and the
-  window stays shown on it; at a reload the window's check of the page races the page's own, and covers it, signed
-  out, only once the page forgot its sign-in (ERNDL-1474, the window's states, "Known limits"). A page's check counts
-  only for its own document: its answer is dropped once another document committed, but one that comes while the next
-  navigation is under way, before it commits, still counts (signed out, the window then waits for Sign in).
+- A page with no sign-in says `signedOut` only once p4's base runs the signed-out script in it (a proposal; the
+  stand-in runs it already): until then, after p4's Sign out the window stays covered and loading, with no Sign in
+  (and no fallback until ERNDL-1185). And until p4's base reloads a page whose sign-in the server refuses, such a page
+  shows itself signed out in the same document and says nothing: the window stays shown on it (ERNDL-1474, the
+  window's states, "Known limits").
+- A `signedOut` carries no number: one of the document before that WebView2 hands over after the next document's
+  commit (the two come in no order) signs that document out too, and the window waits for Sign in.
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
   XAML keyboard accelerator never sees F11 once the page has the keyboard (`Pi/FullScreenKey.cs`).
 - The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
@@ -204,10 +210,10 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   `PageCoverView.cs` the cover UI Automation sees, `App.xaml.cs` ends the app with one line logged (`App.End`, also for
   work nobody awaits: `Unawaited` in Pi.Core, and work queued on the dispatcher: `Queued.cs`), `PiDataDirectory.cs` a
   Pi's data directory by its real path (the key of a Pi on this PC's profile, the stand-in's for now),
-  `StandInChannel.cs` the stand-in Pi (its page: the shared stand-in, linked into `StandIn/` by `Pi.csproj`),
-  `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data folder. A message of the page's
-  that does not fit the bridge is reported to the debug output (`Trace`: a debugger or DebugView reads it), a fixed line
-  naming its kind, never the page's text.
+  `StandInChannel.cs` the stand-in Pi (its pages: the shared stand-ins, the page and the page with no sign-in, linked
+  into `StandIn/` by `Pi.csproj`), `Assets/Pi.ico` the icon. A crash leaves one line in `crash.log` in the app's data
+  folder. A message of the page's that does not fit the bridge is reported to the debug output (`Trace`: a debugger or
+  DebugView reads it), a fixed line naming its kind, never the page's text.
 - The icon is p4-mac's logo:
   `magick -background none -density 300 ../p4-mac/App/AppIcon.icon/Assets/pi-logo-on-light.svg -resize 232x232
   -gravity center -extent 256x256 -define icon:auto-resize=256,64,48,40,32,24,20,16 Pi/Assets/Pi.ico`.

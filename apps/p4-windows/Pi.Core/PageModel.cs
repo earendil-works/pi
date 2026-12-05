@@ -11,22 +11,23 @@
 // end whether no navigation may still commit, and the cut-off of the document there. The model speaks the host bridge
 // (ERNDL-1474) through the view, trusting the Pi the state names (`WindowState.TrustedOrigin`): after each commit and
 // to each page `hello` in the app's version it sends its own `hello` with a new number, and the window shows the
-// document once it said `ready` with that number or a later one; it follows the page's appearance, hands its answers
-// about the pointer to the web view and reports a message that does not fit. It decides where the page may go
-// (PageNavigation) and carries out nothing itself: the web view does what it returns.
+// document once it said `ready` with that number or a later one; it takes a page's `signedOut` (the window offers Sign
+// in), follows the page's appearance, hands its answers about the pointer to the web view and reports a message that
+// does not fit. It decides where the page may go (PageNavigation) and carries out nothing itself: the web view does
+// what it returns.
 //
 // A bridge script that fails is decided by state, never by time, and heard on a later turn than the call that sent it
 // (a refused load is heard at once; the sign-in again for it waits for the next turn): a closed model drops it; one
 // whose browser process ended is retired (the window makes a new web view: WebView2 may report the failure before or
 // after `ProcessFailed`, and either order retires it once). Any other failure of the bridge's scripts goes to the
 // retries' state machine (RetryState.cs), which gives the page again what it missed with a fresh `hello` and never
-// signs in; a sign-in's script that fails is the table's result (a check or a redemption failed: the Pi is waited for;
-// a page's check: nothing). A load of the Pi's root WebView2 refuses signs in again, unless a document of the Pi loaded
-// meanwhile; a refused load of the sign-in's document waits for the Pi (the table). When the page's process ends or the
-// Pi goes away it signs in again (a sign-in under way goes on: the process's end fails its step, RendererCalls); a Pi
-// gone again before a page was shown is asked for after a second, as one that does not answer. Each recovery that signs
-// in or replaces the web view is made once until a page is on screen again, in this web view and the ones that replace
-// it (RecoveryBudget); needed again, the app ends (`IPageView.EndApp`): no loop of sign-ins or web views.
+// signs in; a sign-in's script that fails is the table's result (a check or a redemption failed: the Pi is waited for).
+// A load of the Pi's root WebView2 refuses signs in again, unless a document of the Pi loaded meanwhile; a refused load
+// of the sign-in's document waits for the Pi (the table). When the page's process ends or the Pi goes away it signs in
+// again (a sign-in under way goes on: the process's end fails its step, RendererCalls); a Pi gone again before a page
+// was shown is asked for after a second, as one that does not answer. Each recovery that signs in or replaces the web
+// view is made once until a page is on screen again, in this web view and the ones that replace it (RecoveryBudget);
+// needed again, the app ends (`IPageView.EndApp`): no loop of sign-ins or web views.
 namespace Pi.Core;
 
 /// <summary>What the window's model asks of its web view (WebView2 in the app, a stand-in in the tests).</summary>
@@ -110,9 +111,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 
 	/// <summary>How many navigations of the top-level document started in this web view.</summary>
 	int navigationsStarted;
-
-	/// <summary>How many documents committed in this web view: a page's check counts only for its own.</summary>
-	int commits;
 
 	/// <summary>The number of the latest <c>hello</c> the model sent (0: none yet).</summary>
 	long lastHello;
@@ -225,7 +223,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 		bool document = !errorPage && PiOrigin.Contains(uri, State.Pi);
 		navigations.Committed(id);
 		calls.DocumentCommitted(id);
-		commits++;
 		Handle(new WindowEvent.Committed(document, navigations.Settled));
 		// The last navigation that could still commit did, with no document of the Pi (an `about:` page) after the latest
 		// had failed: the recoveries decide now, not at its end, which may come late.
@@ -292,6 +289,9 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 				break;
 			case PageReading.Take { Message: PageMessage.Pointer answer }:
 				view.Answered(answer);
+				break;
+			case PageReading.Take { Message: PageMessage.SignedOut }:
+				Handle(new WindowEvent.SignedOut());
 				break;
 			case PageReading.Foreign:
 				Handle(new WindowEvent.ForeignHello());
@@ -497,9 +497,6 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			case WindowEffect.Load load:
 				if (Navigate(new Uri(load.Origin, "/").AbsoluteUri) is { } error && !BrowserEnded()) RootLoadRefused(error);
 				break;
-			case WindowEffect.CheckSignedIn check:
-				Watch(CheckSignedInAsync(check.Origin, signIns, commits));
-				break;
 			case WindowEffect.Hello:
 				SendHello();
 				break;
@@ -639,24 +636,5 @@ public sealed class PageModel(IPiChannel channel, IPageView view, RecoveryBudget
 			result = Redemption.Failed;
 		}
 		if (Counts(signIn)) Handle(new WindowEvent.Redeemed(result, measured));
-	}
-
-	/// <summary>
-	/// Asks the document committed (the <paramref name="commit"/>-th) whether it holds a sign-in: <c>SignedInPage</c>;
-	/// nothing when the script failed (the document gone: the state stays) or another document committed since (the
-	/// answer is the document before's, and the one there asks for itself).
-	/// </summary>
-	async Task CheckSignedInAsync(Uri origin, int signIn, int commit)
-	{
-		bool? signedIn;
-		try
-		{
-			signedIn = PageSignIn.SignedIn(await Evaluate(PageSignIn.SignedInPage(origin)));
-		}
-		catch (Exception)
-		{
-			signedIn = null;
-		}
-		if (signedIn is { } holds && Counts(signIn) && commit == commits) Handle(new WindowEvent.SignedInPage(holds));
 	}
 }

@@ -44,10 +44,11 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\Pi.ico" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The stand-in Pi's page: the host bridge's shared stand-in (ERNDL-1474, section 8), taken from the page side's
-         fixture as it is (tools/vm sync copies it into the VM beside the app's folder: a new file is named there too,
-         as is Pi.Core.Tests' conformance.json), into the app's StandIn folder. -->
-    <Content Include="..\..\p4\plugins\host-bridge\test\fixture\stand-in.html;..\..\p4\plugins\host-bridge\test\fixture\stand-in.js"
+    <!-- The stand-in Pi's pages: the host bridge's shared stand-ins (ERNDL-1474, section 8), its page and its page
+         with no sign-in, taken from the page side's fixture as they are (tools/vm sync copies them into the VM beside
+         the app's folder: a new file is named there too, as is Pi.Core.Tests' conformance.json), into the app's
+         StandIn folder. -->
+    <Content Include="..\..\p4\plugins\host-bridge\test\fixture\stand-in.html;..\..\p4\plugins\host-bridge\test\fixture\stand-in.js;..\..\p4\plugins\host-bridge\test\fixture\stand-in-signed-out.html;..\..\p4\plugins\host-bridge\test\fixture\stand-in-signed-out.js"
              Link="StandIn\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
