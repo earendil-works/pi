@@ -28,6 +28,7 @@ import {
 	type SessionSyncStore,
 	type SyncFileSystem,
 } from "@earendil-works/p4/v1/server";
+import type { BackupTargetId } from "./contract.ts";
 import { bookmarksOf } from "./uploader.ts";
 
 /**
@@ -196,12 +197,13 @@ async function pull(
  * Read in SQL by Chord's naming of a plugin's tables (`<object type>:<table>`), on the closed file, before any host
  * opens it.
  */
-function targetIdIn(serverStore: string): string | undefined {
+function targetIdIn(serverStore: string): BackupTargetId | undefined {
 	const database = new DatabaseSync(serverStore, { readOnly: true });
 	try {
-		const row = database.prepare(`SELECT target FROM "backup.store:backup.target" WHERE id = 'pi'`).get();
-		// A cell this plugin wrote as `str()` (a trust boundary all the same: a file read back).
-		return typeof row?.target === "string" ? row.target : undefined;
+		// The table's one row, whichever version wrote it (its key column is `id` at version 1, `slot` since).
+		const row = database.prepare(`SELECT target FROM "backup.store:backup.target" LIMIT 1`).get();
+		// A cell this plugin wrote as a target's id (a trust boundary all the same: a file read back), read back as one.
+		return typeof row?.target === "string" ? (row.target as BackupTargetId) : undefined;
 	} catch (error) {
 		// No such table: a server store the backup plugin never wrote (not one this Pi's backup made); any other failure
 		// is the file's and passes on.

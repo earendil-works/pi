@@ -10,17 +10,18 @@
 // duplicates"). How devices get their ids (ERNDL-731) decides whether this file stays.
 
 import { randomUUID } from "node:crypto";
-import { type Context, type FacetHost, local, type P4Principal, str } from "@earendil-works/p4/v1";
+import { type Context, type FacetHost, local, type P4Principal } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { DeviceId } from "./contract.ts";
 
 /** This Pi server's device id: read or made when the object starts, before it goes live. */
-export const BackupDevice = local("backup.device", { version: 1, params: {}, members: { device: str() } });
+export const BackupDevice = local("backup.device", { version: 1, params: {}, members: { device: DeviceId } });
 
 /** Serves `BackupDevice` on `host`: a failure to read the id fails the object, and the next hold tries again. */
 export function serveDevice(host: FacetHost<P4Principal>): void {
 	host.serve(BackupDevice, (_params, self) => {
 		const { dataDir } = self.registry(ServerRuntime).value;
-		const device = self.writable("");
+		const device = self.writable(NO_DEVICE);
 		self.open(
 			async (ctx) => device.set(await deviceId(dataDir, ctx)),
 			() => {},
@@ -28,6 +29,9 @@ export function serveDevice(host: FacetHost<P4Principal>): void {
 		return { device: self.derive([device], ([value]) => value) };
 	});
 }
+
+/** The device id before it was read (the object is not live yet): none, made here. */
+const NO_DEVICE = "" as DeviceId;
 
 /** The file in the data directory that keeps the id. */
 const FILE = "backup-device.json";
@@ -38,13 +42,14 @@ const FILE = "backup-device.json";
  * gets a new id: the slots made under the old one stay as they are. Any other failure to read it fails: a passing one
  * (out of file handles) must not replace a good id.
  */
-export async function deviceId(dataDir: string, context: Context): Promise<string> {
+export async function deviceId(dataDir: string, context: Context): Promise<DeviceId> {
 	const env: ExecutionEnv = new NodeExecutionEnv({ cwd: dataDir });
 	const read = await env.readTextFile(FILE, context);
 	if (!read.ok && read.error.code !== "not_found") throw read.error;
 	const known = read.ok ? deviceOf(read.value) : undefined;
 	if (known !== undefined) return known;
-	const id = randomUUID();
+	// A device's id is made here.
+	const id = randomUUID() as DeviceId;
 	const temporary = `${FILE}.tmp`;
 	for (const step of [
 		() => env.writeFile(temporary, JSON.stringify({ device: id }), context),
@@ -59,12 +64,13 @@ export async function deviceId(dataDir: string, context: Context): Promise<strin
 }
 
 /** The id a file holds, or `undefined` for one this code did not write (a trust boundary: a file on disk). */
-function deviceOf(text: string): string | undefined {
+function deviceOf(text: string): DeviceId | undefined {
 	try {
 		const stored: unknown = JSON.parse(text);
 		if (typeof stored !== "object" || stored === null) return undefined;
 		const { device } = stored as { readonly device?: unknown };
-		return typeof device === "string" && device.length > 0 ? device : undefined;
+		// The id this code wrote, read back as one.
+		return typeof device === "string" && device.length > 0 ? (device as DeviceId) : undefined;
 	} catch {
 		return undefined;
 	}

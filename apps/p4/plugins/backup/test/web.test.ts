@@ -10,9 +10,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BackupKind, BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
+import {
+	BackupKind,
+	BACKGROUND_CONTEXT as context,
+	epochNow,
+	type KindName,
+	sessionOf,
+	type ThingId,
+	ThisDevice,
+	until,
+} from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -33,7 +42,7 @@ function setValue(selector: string, value: string): string {
 }
 
 /** The one thing of `kind` in `w`'s Pi, once made. */
-async function one(w: PageWorld, kind: string): Promise<string> {
+async function one(w: PageWorld, kind: KindName): Promise<ThingId> {
 	const ref = await w.page.server.host.get(OneThing, { kind }, context);
 	return until(ref.thing, (id) => id !== "", within(`the one ${kind}`, context));
 }
@@ -72,15 +81,17 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				const session = await w.page.server.host.root(async (ctx) => {
 					const things = await ctx.get(ThingsStore, {});
 					const input = { model: null, location: null };
-					return things.makeWorkspace(
-						{ kind: "sessions.session", workspace: w.pi, name: "Tax notes", input, by: BY },
-						ctx,
+					return sessionOf(
+						await things.makeWorkspace(
+							{ kind: ids.kind("sessions.session"), workspace: w.pi, name: "Tax notes", input, by: BY },
+							ctx,
+						),
 					);
 				}, context);
 				await w.page.server.host.root(
 					async (ctx) =>
 						(await ctx.get(SessionBackup, {})).report(
-							{ status: { state: { kind: "synced" }, at: Date.now() }, target: chosen!.id },
+							{ status: { state: { kind: "synced" }, reportedAt: epochNow() }, target: chosen!.target },
 							ctx,
 						),
 					context,

@@ -38,7 +38,7 @@ import {
 	NodeExecutionEnv,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
-import type { BackupStatus } from "../plugins/backup/contract.ts";
+import type { BackupStatus, DeviceId } from "../plugins/backup/contract.ts";
 import { StreamedUpload } from "../plugins/backup/streamed-upload.ts";
 import { BackupUploader } from "../plugins/backup/uploader.ts";
 import { benchResults } from "./support/result.ts";
@@ -165,7 +165,8 @@ async function upload(dir: string): Promise<void> {
 			sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 			store: session.store,
 			session: "s1",
-			device: "bench",
+			// The bench's device: made here, as a Pi makes its own once.
+			device: "bench" as DeviceId,
 			remote: new FileSystemSyncRemote(files, target),
 			bookmarks: join(dir, "backup", "t1"),
 			files,

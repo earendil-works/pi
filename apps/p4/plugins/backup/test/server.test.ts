@@ -113,7 +113,7 @@ describe("who may use what", () => {
 			assert.equal((await seen()).target, null);
 			await setTarget(world, folderChoice(world));
 			const { target, device } = await seen();
-			assert.equal(target, (await targetOf(world))?.id);
+			assert.equal(target, (await targetOf(world))?.target);
 			assert.deepEqual(JSON.parse(await readFile(join(world.dataDir, "backup-device.json"), "utf8")), { device });
 		});
 	});

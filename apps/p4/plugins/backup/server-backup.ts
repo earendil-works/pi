@@ -75,7 +75,7 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 			dir: dataDir,
 			files,
 			on: () => backup.enabled.value,
-			target: () => backup.target.value?.id,
+			target: () => backup.target.value?.target,
 			uploader: (bookmarks, report) => {
 				const name = `server-${device.device.value}`;
 				return new BackupUploader({
@@ -88,7 +88,7 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 					files,
 					report,
 					describe: async (copy, at, context) => {
-						await slots.describe({ session: name, copy, at }, context);
+						await slots.describe({ name, copy, at }, context);
 					},
 				});
 			},
