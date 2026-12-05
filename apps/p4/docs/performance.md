@@ -21,7 +21,7 @@ idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's 
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
 `providers`, `route`, `backup`, `transcript` and `admin` (both in a browser).
 
-On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:168-174`,
+On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:179-185`,
 `src/worker.ts:147-154`), so Chord's NOOP adapter records nothing there. Counters are read only where a test or a bench
 installs the in-memory adapter.
 
@@ -131,11 +131,11 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `things.world.archived`, `things.picker.reads` | archived folds read; the picker's reads |
 
 ```ts
-// plugins/things/test/admission.test.ts:272-283
+// plugins/things/test/admission.test.ts:280-291
 	it("40 things held in one workspace by one caller: one attach, no live query", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
-		const things: string[] = [];
+		await put(pi, { kind: "person", person: ada.person });
+		const things: ThingId[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
 		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
@@ -244,7 +244,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 
 - Benches: `bench/skeleton.ts` (phases in a Pi's order, both layouts, settled memory), `bench/support/result.ts`,
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
-- Counted work: `plugins/things/test/admission.test.ts:271-299`, `plugins/notes/test/server.test.ts:489-519`.
+- Counted work: `plugins/things/test/admission.test.ts:279-332`, `plugins/notes/test/server.test.ts:499-530`.
 - Plans: `plugins/sessions/test/plans.test.ts`, `plugins/things/test/plans.ts`.
 - The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:729-751` with
   `page-tools.ts:14-48`.

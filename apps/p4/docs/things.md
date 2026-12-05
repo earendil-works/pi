@@ -73,7 +73,7 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Caches | `caches.ts` | Chord cached tables of every table the rules read, live rows only, with the rules' and lists' indexes |
 | Rules | `rules.ts` (pure), `entries.ts`, `access-rules.ts` | A workspace's access (rules 1–3), whom a caller counts as (4), their answer (5). Two readers: the World over adopted caches with its memos; a write's check over the step's reads |
 | Memos | `world.ts` (`#accessOf`, `#keeps`) | A workspace's access is memoized only where asked again: it has children, or something watches it. Memory follows containers and watchers, never leaves |
-| Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, caller }`; every kind's admission reads its caller's answer there |
+| Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, callerKey }`; every kind's admission reads its caller's answer there |
 | Group views | `world.ts` `attachGroup` | `GroupAccess` (`change`, `see`, `none`) for `Group`'s admission |
 | Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `who-may-lines.ts` | Whole lists (things, managed, linkable, people, picker, Who may) and keyed values (`Locate`, Who may's head). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
 | Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts` | Selections, `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit |
@@ -135,7 +135,7 @@ the rest are [testing.md](testing.md)'s.
   meanwhile.
 - **No existence oracle.** A refused caller gets the same refusal whether the target exists or not; `Locate`,
   admissions and lists give one identical `denied` for missing, hidden and not let in.
-- **Answers are complete:** an answer's `ticks` hold every tick the given ticks give (`rules.ts:519-532`). They are
+- **Answers are complete:** an answer's `ticks` hold every tick the given ticks give (`rules.ts:537-550`). They are
   ticks only; a reference's `granted` also holds the members those ticks give (`thing-server.ts:33-40`).
 - **A write's frames are published before its answer.** When a write resolves, every hold and list it changed has
   been told on this server; another client receives the frames over its own link, later.
@@ -150,7 +150,9 @@ the rest are [testing.md](testing.md)'s.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
   `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`,
   `linkKey`) and its constants (`EVERYONE`, `AGENTS`, `AGENTS_CALLER`; `NO_PARENT`, the parent of Pi's line; `NO_KIND`,
-  any kind in a list filter; `NO_VIEW`, `NOT_ARCHIVED`, `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`, `NO_SINCE`). A grant
+  any kind in a list filter; `NO_VIEW`, `NOT_ARCHIVED`, `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`, `NO_SINCE`; the two
+  times name `/v1`'s `NO_TIME`, and a time ahead is `epochPlus`'s). A plugin's name is a `PluginName`, read from Chord's
+  registry rows by `pluginOf`; `givesTo` takes `AGENTS_CALLER` for the Agents party. A grant
   row's `thing`, a list row, a mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name
   the workspace); a Selection row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its
   registries of kinds are keyed by `KindName`. `idOf(Kind, row)` narrows a row's thing to the kind's `IdOf`.
@@ -249,9 +251,9 @@ code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:704-744` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:749-790` |
 | Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
-| Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:183-274` |
+| Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:232-348` |
 
 To understand how the layer works (read, don't copy into plugins):
 
@@ -260,12 +262,12 @@ To understand how the layer works (read, don't copy into plugins):
 | The write path | `store.ts:325-378`; guarded methods `484-504`, `586-609` |
 | Named queries, each stating its index | `store.ts:841-1079` |
 | Checks at the commit; O(depth) permissions | `checks.ts:46-91`, `160-220`; refusals `tree.ts:771-910` |
-| One rule set, two readers | `access-rules.ts:1-8`, `143-536`, `542-585` |
+| One rule set, two readers | `access-rules.ts:1-8`, `153-555`, `557-604` |
 | Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
 | How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
 | A view's settle by cost | `world-view.ts:1-28`, `468-563` |
 | Splices and patch by key | `world-rows.ts:95-318` |
-| The admission and `Gives` | `admission.ts:45-141`; `contract.server.ts:751-876` |
+| The admission and `Gives` | `admission.ts:47-143`; `contract.server.ts:797-922` |
 
 ## Don't copy
 

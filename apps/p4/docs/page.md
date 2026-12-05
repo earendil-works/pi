@@ -214,7 +214,7 @@ const held = useThing(NotesKind, ws, id, { follow: ["list"] }); // right: the fi
 **A token per row** reads the registry once per row.
 
 ```tsx
-rows.map((row) => <SessionMark key={row.id} row={row.presence} />); // wrong
+rows.map((row) => <SessionMark key={row.workspace} row={row.presence} />); // wrong
 const Mark = useComponent(SessionMark); // right: once, then <Mark row={…} /> in each row
 ```
 

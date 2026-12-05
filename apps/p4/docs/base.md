@@ -23,7 +23,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | `files.ts` | the data directory (`~/.pi/p4/<name>` or `--dir`), private modes, `openPrivateStore`, `writePrivate` |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
 | `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages) |
-| `api/v1/ids.ts`, `api/v1/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
+| `api/v1/ids.ts`, `api/v1/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `applying.ts`, `apply-records.ts`, `base-code.ts`, `observed-plugins.ts`, `plugin-failures.ts` | the apply path, its record, base-change detection, the plugins view |
 | `links.ts`, `route-recovery.ts`, `closing-link.ts`, `current-workers.ts` | open links per sign-in; restarts held against an unsettled start; each session's current worker |
 | `install.ts`, `codemode-worker.ts` | checkout or release layout, the worker's entry and V8 flags |
@@ -81,7 +81,7 @@ contribute(host, "control.stop", (self) => {
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
   `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts:27`).
-- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:140`; 300 ms under `testServer`) with no
+- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:151`; 300 ms under `testServer`) with no
   references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the `atEnd` steps, then
   closes; an ending worker takes no reload.
 - **The exit counts** once its link closed and the commits its calls queued settled. Runners report each worker's
@@ -226,21 +226,21 @@ refused a hard link. A process says its state over IPC or a marker file; a priva
 
 Under `apps/p4/`:
 
-- `src/server.ts:549-573` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
+- `src/server.ts:561-585` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
   list in plugin order, keyed by name.
-- `src/server.ts:575-610` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
+- `src/server.ts:587-624` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
   keeps no request.
-- `src/server.ts:619-626` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live admission over
+- `src/server.ts:633-640` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live admission over
   `SessionAccess`.
-- `src/server.ts:432-458` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
+- `src/server.ts:444-470` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
   `:484-494` `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts:185-213` `workerEnding` (latch, `allSettled`, then `close`); `:228-233` `workerCoreFacet`.
 - `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
-- `src/api/v1/index.ts:201-210` `contribute`, `:218-239` `until`.
+- `src/api/v1/index.ts:232-241` `contribute`, `:249-270` `until`.
 - Contracts to cite per field: `src/api/v1/server.ts:153-223` (`ServerRuntime`), `:285-373` (runner, wraps),
   `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
   `chord-scope.ts`.
-- The server's start: `src/server.ts:276-300` (the route), `:324-348` (`ServerRuntime`), `:349-360` (core facets).
+- The server's start: `src/server.ts:288-312` (the route), `:336-360` (`ServerRuntime`), `:361-372` (core facets).
 - Tests: `test/until.ts`; `src/api/v1/testing.ts:88-140` (`testPlugin`), `:259-446` (`testServer`).
 
 ## Don't copy

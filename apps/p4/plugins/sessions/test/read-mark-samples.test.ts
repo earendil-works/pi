@@ -107,7 +107,7 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	{
 		name: "target §20's useMarkRead",
 		code: () =>
-			cut("target-api.md", "function useMarkRead(session: string)", "  }")
+			cut("target-api.md", "function useMarkRead(session: SessionId)", "  }")
 				.split("\n")
 				.map((line) => line.slice(2))
 				.join("\n"),

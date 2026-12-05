@@ -285,7 +285,7 @@ Paths under `apps/p4/plugins/`.
 - A part reading a registry from an object: `tools/worker.ts:30-40`.
 - `env` and a prompt section: `environments/worker.ts:58-96`.
 - Testing a part over real references: `notes/test/worker.test.ts:28-120`.
-- The part's types: `things/contract.worker.ts:106-164`.
+- The part's types: `things/contract.worker.ts:118-176`.
 - Frozen harness code that shows a pattern to copy: `harness/again-when.ts:12-37`, `harness/waits.ts:14-43` (a shared wait callers can
   leave), `harness/installed-tool.ts:22-41`, `harness/compose.ts:12-65` (registry compose with `report`),
   `harness/worker.ts:16-24`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable

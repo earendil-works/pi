@@ -77,17 +77,17 @@ export const NotesKind = defineThing("notes.notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:36-154`): it owns the tables, keys
-rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time
-or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
-`NoteId` from `str<NoteId>()`, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`,
-`bool()`, `opt(…)` or `json(…)`. Columns carry no bounds or patterns (argument schemas check them). Keys and
-conditions are checked by brand: `tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook,
-workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
-`inArray<ThingId>(r.machine, things)`).
+**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:36-154`): it owns the tables, keys rows
+by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time or a
+kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
+`NoteId` from `str<NoteId>()`, its brand named `<plugin>.<noun>` so no other plugin's id passes for it, names.md "Ids,
+keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`. Columns carry no
+bounds or patterns (argument schemas check them). Keys and conditions are checked by brand: `tx.get(rows, { notebook,
+note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (a condition takes its column's type;
+name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 
 ```ts
-export type NoteId = Brand<string, "note">;             // the plugin's own id: its contract's
+export type NoteId = Brand<string, "notes.note">;       // the plugin's own id: its contract's
 export const NoteId = str<NoteId>();
 const Rows = defineTable("notes.rows", { version: 1,
 	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
@@ -299,9 +299,9 @@ away"; [harness.md](harness.md#footguns) shows a part).
 
 ```ts
 // A capped plain list: runs for every holder, hides row 1,001
-items: self.liveQuery(store.items.of, { thing }, { first: 1000 })
+items: self.liveQuery(store.items.ofThing, { thing }, { first: 1000 })
 // right: state `items: listOf(Item)`, built in its builder (only for callers granted it)
-items: () => self.list("items", [[store.items.of, { thing }]], { first: 50 }).value
+items: () => self.list("items", [[store.items.ofThing, { thing }]], { first: 50 }).value
 
 // An access check of your own
 add: (args, ctx) => { if (!granted.has("write")) throw forbidden("…"); … }
@@ -311,7 +311,7 @@ add: (args, ctx) => store.add({ thing, ...args, author: caller }, ctx)
 // A touch as a put: wakes every reader
 tx.put(rows, { ...row, seenAt: now })
 // right
-tx.update(rows, { thing, id }, { seenAt: now })
+tx.update(rows, { thing, item }, { seenAt: now })
 
 // A value changed after Chord got it: nothing updates
 state.rows.push(row); return state;

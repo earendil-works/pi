@@ -88,17 +88,23 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 | --- | --- | --- |
 | a workspace, a session, a person, a group | `WorkspaceId`, `SessionId`, `PersonId`, `GroupId` | `workspace`, `session`, `person`, `group` |
 | any thing; a thing of one kind or interface | `ThingId`; `IdOf<typeof Kind>`, aliased `<KindNoun>Id` beside its kind | `thing`; `agentThing`, `machine`, `notebook` |
-| a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `LinkKey` | `partyKey`, `callerKey`, ... (`party` holds a `Party`) |
+| a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `LinkKey`, `ConversationKey` | `partyKey`, `callerKey`, ...; `conversation` (below) |
 | a kind's name | `KindName` | `kind` |
 | a time | `EpochMs` | `<event>At`: `touchedAt`, `expiresAt` |
 | a folder, a workspace's path text, a view's or an app's id | `FolderPath`, `WorkspacePath`, `ViewId` | `folder`, `path`, `view` |
-| a plugin's own id | `<Noun>Id` in its contract | `note` (a row's own id too) |
+| a plugin's own id | `<Noun>Id` in its contract, `Brand<string, "<plugin>.<noun>">` | `note` (a row's own id too) |
 
+- A field holding a key is `<noun>Key` where a `<noun>` field would hold the object itself (`partyKey`: `party`
+  holds a `Party`); a key that is its noun's only identifier is named after the noun (`conversation:
+  ConversationKey`: p4 holds no conversation object). Internal code names its variables the same way.
+- A plugin's own brand is named `<plugin>.<noun>` (`Brand<string, "notes.note">`), as kinds are: brands are told
+  apart by name only, so two plugins' `"device"` ids would pass for each other.
 - Never a bare `id`, never `of`: a field is named for what it holds. A TypeScript-only tag is `kind`, or the noun it
   tags where `kind` is taken (`makes: "thing" | "workspace"`). A field that names a role keeps it (`parent`, `madeBy`,
   `managedBy`, `redeemedBy`, `through`, `from`). Lists are plural.
 - One place makes each brand's values, with one cast and a comment saying why (the make, the people writes, a key
-  function, `defineThing`, the address parser, `epochNow()`); everything else reads them typed through its schema.
+  function, `defineThing`, the address parser); everything else reads them typed through its schema. Times come
+  from `epochNow()` (the clock), `epochPlus(at, ms)` (a time and a span) and `NO_TIME` (no time), all in `/v1`.
   Tests make theirs with `ids` (`/v1/testing`, testing.md).
 - Tick names have no brand: Chord's `TickName<C>` where the kind is known.
 
@@ -109,3 +115,4 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 - A value that is an external library's own object, used as it is (Elanor's chip, also in stored drafts; Durable's
   inbox item; pi-ai's tool call), keeps its field names (`id`); a type p4 declares follows the rule, also for a value
   from Durable or pi-ai (a transcript's `ToolCall.toolCall`, a queued row's `item`).
+- The host bridge's region `id` is a wire format the native hosts share, kept as it is.

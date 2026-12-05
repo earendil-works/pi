@@ -23,8 +23,8 @@ appView(self, { app: CODING_APP, title: messages.message("app"), Icon: CodeIcon,
 
 // apps.ts: what the app gets
 type AppProps<R = undefined> = {
-  readonly root: string | null;       // nearest workspace of its root kind on the path; null: global, or none there
-  readonly path: readonly PathRow[];  // Pi down to the address's workspace: { id, kind, name, present }
+  readonly root: WorkspaceId | null;  // nearest workspace of its root kind on the path; null: global, or none there
+  readonly path: readonly PathRow[];  // Pi down to the address's workspace: { workspace, kind, name, present }
   readonly focus: Target | null;      // what the address names; null at home and at the app's start (its root)
   readonly route: ViewRoute<R>;       // its own piece of the address, after "-"
 };
@@ -137,7 +137,7 @@ and waits.
 
 ```tsx
 // wrong: the drawer's rail holds its own levels
-function Rail({ root }: { readonly root: string }) {
+function Rail({ root }: { readonly root: WorkspaceId }) {
   const held = useWorkspace(root, { follow: ["children"] });
   ...
 // right: the frame holds them for the app's life; the rail reads useRailTree()
