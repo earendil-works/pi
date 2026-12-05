@@ -19,6 +19,15 @@ const HOLDING = [`${S}/test/holding.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	// Moved here from the providers plugin's mutations (the order is the holding's, from `AgentThings`, since the
+	// harness takes each slot's list as the holding gives it).
+	{
+		rule: "an interface part's things farthest first",
+		file: `${S}/agent-things.ts`,
+		find: "return b.depth - a.depth ||",
+		replace: "return a.depth - b.depth ||",
+		tests: [`${S}/test/agent-things.test.ts`],
+	},
 	{
 		rule: "the fence: decided again in the commit's step against the base's current worker",
 		file: `${S}/store.ts`,
@@ -263,7 +272,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the nearest defaults leave out a thing hidden where the session is made",
-		file: `${S}/session.ts`,
+		file: `${S}/defaults.ts`,
 		find: "findLast((row) => !row.hidden)",
 		replace: "findLast(() => true)",
 		tests: SESSION,

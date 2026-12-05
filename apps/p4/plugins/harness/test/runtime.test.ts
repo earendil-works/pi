@@ -207,7 +207,7 @@ describe("a worker's first input", () => {
 			await settledFor(0);
 			world.settle({
 				...SETTINGS,
-				conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: "m2" } }]]),
+				conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
 			});
 			assert.equal(await settled(harness, await submitting), "done");
 			assert.deepEqual(seen, ["m2"]);
@@ -274,6 +274,72 @@ describe("a worker's first input", () => {
 		}
 	});
 
+	it("waits for a model provider given while it waited for the settings, the settings unchanged: its ready", async () => {
+		// The parts changed during the settings wait, nothing else did: readiness goes round for the parts alone.
+		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const late = fauxProvider({ provider: LATE, models: [{ id: "m1" }] });
+		const given = Promise.withResolvers<void>();
+		const loaded = Promise.withResolvers<void>();
+		let offered = false;
+		let refresh: (() => void) | undefined;
+		let readies = 0;
+		world = await harnessWorld(context, {
+			holding: holdingOf({}),
+			settings: { ...SETTINGS, model: { ...CHOICE, provider: LATE } },
+			facets: [
+				partFacet("test.late", Late, (things) => {
+					if (things.length === 0) return {};
+					given.resolve();
+					return {
+						providers: offered ? [late.provider] : [],
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+						ready: () => {
+							readies++;
+							return loaded.promise;
+						},
+					};
+				}),
+			],
+		});
+		try {
+			const harness = await world.harness(context);
+			// The submit is held in the settings wait while the holding changes; the settings stay the same object.
+			const waiting = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+			const applied = ConversationSettings.prototype.applied;
+			mock.method(
+				ConversationSettings.prototype,
+				"applied",
+				async function (this: ConversationSettings, ctx: Context) {
+					waiting.resolve();
+					await gate.promise;
+					return applied.call(this, ctx);
+				},
+			);
+			const submitting = harness.submit(undefined, { text: "first", requestId: "r-parts", author: SENDER }, context);
+			await waiting.promise;
+			world.hold(holdingOf({ [Late.name]: [PROVIDER] }));
+			await given.promise;
+			gate.resolve();
+			mock.restoreAll();
+			late.setResponses([fauxAssistantMessage("from late")]);
+			await settledFor(40);
+			offered = true;
+			refresh!();
+			loaded.resolve();
+			assert.equal(await settled(harness, await submitting), "done");
+			// Asked for the give made during the settings wait, and for the one its refresh made.
+			assert.equal(readies, 2);
+		} finally {
+			mock.restoreAll();
+			gate.resolve();
+			loaded.resolve();
+		}
+	});
+
 	it("runs on the session's model after a sessions contributor joins a started worker", async () => {
 		// Opus's probe I (review round 5), with the model provider's part the reloaded facet must keep.
 		world = await harnessWorld(context, { standIn: false });
@@ -318,7 +384,9 @@ describe("a worker's first input", () => {
 			holding: held,
 			settings: {
 				...SETTINGS,
-				conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: "m2" }, compaction: null }]]),
+				conversations: new Map([
+					[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") }, compaction: null }],
+				]),
 			},
 		});
 		try {
@@ -2170,7 +2238,9 @@ describe("the models", () => {
 			await paused.promise;
 			world.settle({
 				...SETTINGS,
-				conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: "m9" } }]]),
+				conversations: new Map([
+					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("m9") } }],
+				]),
 			});
 			await settledFor(20);
 			// The models don't have it yet: the conversation keeps its model.
@@ -2232,7 +2302,7 @@ describe("the models", () => {
 			});
 			try {
 				const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
-				const b = { ...CHOICE, provider: LATE, model: "b" };
+				const b = { ...CHOICE, provider: LATE, model: ids.model("b") };
 				world.settle({
 					...SETTINGS,
 					conversations: new Map([
@@ -2282,7 +2352,7 @@ describe("the models", () => {
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		assert.equal((await root.agent(context)).model, undefined);
-		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m2" } });
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: ids.model("m2") } });
 		await settledFor(0);
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		const asked: string[] = [];
@@ -2356,7 +2426,7 @@ describe("the models", () => {
 				...SETTINGS,
 				conversations: new Map([
 					...entries,
-					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: "b" } }],
+					[MAIN_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("b") } }],
 				]),
 			});
 			await staging.promise;
@@ -2394,7 +2464,7 @@ describe("the models", () => {
 			() => root.agent(context),
 			(agent) => agent.model?.modelId === "m1",
 		);
-		const m2 = { ...CHOICE, model: "m2" };
+		const m2 = { ...CHOICE, model: ids.model("m2") };
 		const entries: [ConversationKey, { model: typeof m2 }][] = [];
 		for (let i = 0; i < 32; i++)
 			entries.push([
@@ -2454,7 +2524,7 @@ describe("the models", () => {
 			(agent) => agent.model?.modelId === "m1",
 		);
 		// New conversations wait for a model the other provider doesn't have.
-		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: LATE, model: "b" } });
+		world.settle({ ...SETTINGS, model: { ...CHOICE, provider: LATE, model: ids.model("b") } });
 		FAUX.setResponses(Array.from({ length: 5 }, () => fauxAssistantMessage("ok")));
 		const run = async (i: number) =>
 			assert.equal(
@@ -2509,7 +2579,7 @@ describe("the models", () => {
 		await entered.promise;
 		world.settle({
 			...SETTINGS,
-			conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: "m2" } }]]),
+			conversations: new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
 		});
 		await eventually(
 			() => root.agent(context),
@@ -2518,7 +2588,7 @@ describe("the models", () => {
 		gate.resolve();
 		await settled(harness, id);
 		// A changed session model is for new top-level conversations: the root keeps its agent, also at a submit.
-		world.settle({ ...SETTINGS, model: { ...CHOICE, model: "m3" }, conversations: new Map() });
+		world.settle({ ...SETTINGS, model: { ...CHOICE, model: ids.model("m3") }, conversations: new Map() });
 		FAUX.setResponses([fauxAssistantMessage("second")]);
 		await settled(
 			harness,
