@@ -20,6 +20,14 @@ const SENDERS = [`${H}/test/senders.test.ts`];
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "a conversation key is the harness's own brand",
+		file: `${H}/contract.ts`,
+		find: 'export type ConversationKey = Brand<string, "harness.conversation">;',
+		replace: 'export type ConversationKey = Brand<string, "conversation">;',
+		tests: [`${H}/test/contract.test.ts`],
+		types: true,
+	},
+	{
 		rule: "§2: only a kind whose held things or part changed is called again",
 		file: `${H}/agent-parts.ts`,
 		find: "const same = old !== undefined && old.things === things && old.part === part && stale.get(kind) !== old;",

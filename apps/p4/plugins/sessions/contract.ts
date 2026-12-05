@@ -6,7 +6,43 @@
 // (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on the session's
 // worker (the transcript plugin draws it). Data only; every facet imports it.
 
-import { arr, bool, bytes, ConversationKey, defineMark, defineSummary, defineThing, defineWorkspace, type EpochMs, type IdOf, int, KindName, Location, listOf, lit, MAKE_ANY, type MachineId, ModelChoice, map, method, nul, obj, oneOf, opt, remote, Server, Session, SessionId, type Static, str, ThingId, union, unknown, ViewId, NO_TIME } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	bytes,
+	ConversationKey,
+	defineMark,
+	defineSummary,
+	defineThing,
+	defineWorkspace,
+	type EpochMs,
+	type IdOf,
+	int,
+	KindName,
+	Location,
+	listOf,
+	lit,
+	MAKE_ANY,
+	type MachineId,
+	ModelChoice,
+	map,
+	method,
+	NO_TIME,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	remote,
+	Server,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	ThingId,
+	union,
+	unknown,
+	ViewId,
+} from "@earendil-works/p4/v1";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 
@@ -395,12 +431,13 @@ export const EntriesPage = obj({ items: arr(unknown()), more: bool() });
 export type EntriesPage = Static<typeof EntriesPage>;
 
 /**
- * What `entries` takes: Durable's entry query (bounds inclusive, ids from the entries a view holds) and how many: 100
- * at most, one page as p2 measured it (about 1 MB with long tool outputs, images aside).
+ * What `entries` takes: Durable's entry query (`minEntry` and `maxEntry` its `minEntryId` and `maxEntryId`: bounds
+ * inclusive, ids from the entries a view holds) and how many: 100 at most, one page as p2 measured it (about 1 MB with
+ * long tool outputs, images aside).
  */
 export const EntriesQuery = obj({
-	minEntryId: opt(int<EntryId>({ min: 1 })),
-	maxEntryId: opt(int<EntryId>({ min: 1 })),
+	minEntry: opt(int<EntryId>({ min: 1 })),
+	maxEntry: opt(int<EntryId>({ min: 1 })),
 	order: opt(oneOf("ascending", "descending")),
 	limit: int({ min: 1, max: 100 }),
 });

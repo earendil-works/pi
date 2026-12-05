@@ -14,7 +14,27 @@
 // armed: the harness counts it busy); `stale` can't come from the worker the base records and is reported; `gone` (the
 // agent thing went) ends it.
 
-import { BACKGROUND_CONTEXT, type Context, type ConversationKey, contribute, conversationId, type EpochMs, epochNow, type FacetHost, MAIN_CONVERSATION, type ModelChoice, type ModelId, type P4Principal, type ProviderId, type Reference, type RegistryValue, reportError, untilAborted, NO_TIME } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type ConversationKey,
+	contribute,
+	conversationId,
+	type EpochMs,
+	epochNow,
+	epochPlus,
+	type FacetHost,
+	MAIN_CONVERSATION,
+	type ModelChoice,
+	type ModelId,
+	NO_TIME,
+	type P4Principal,
+	type ProviderId,
+	type Reference,
+	type RegistryValue,
+	reportError,
+	untilAborted,
+} from "@earendil-works/p4/v1";
 import {
 	type ConversationView,
 	LiveDoc,
@@ -24,13 +44,7 @@ import {
 	SessionSettings,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import {
-	type ConversationInfo,
-	type ModelChoiceOrNull,
-	OwnAgent,
-	type Report,
-	type RunState,
-} from "./contract.ts";
+import { type ConversationInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
 import { Subagents, type SubagentsMap } from "./contract.worker.ts";
 
 /** Serves the reporter on `host`. */
@@ -438,14 +452,14 @@ function modelOf(view: ConversationView): ModelChoiceOrNull {
 
 /**
  * An entry's time: the newest of its model messages' timestamps (`undefined`: none has one), milliseconds since the
- * epoch as pi-ai stamps them: an `EpochMs` made where it leaves Durable.
+ * epoch as pi-ai stamps them.
  */
 function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined): EpochMs | undefined {
 	let at: number | undefined;
 	for (const message of messages ?? []) {
 		if (message.timestamp !== undefined) at = Math.max(at ?? 0, message.timestamp);
 	}
-	return at as EpochMs | undefined;
+	return at === undefined ? undefined : epochPlus(NO_TIME, at);
 }
 
 /** The later of two times. */

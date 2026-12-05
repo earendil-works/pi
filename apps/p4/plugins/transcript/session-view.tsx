@@ -65,10 +65,12 @@ function useMarkRead(session: SessionId): {
 	const marks = useHeld(MyMarks, {});
 	const action = useAction();
 	// The newest answer reported, with the session it was reported for (the view may show another one since).
-	const [shown, setShown] = useState<{ readonly session: SessionId; readonly at: EpochMs }>();
+	const [shown, setShown] = useState<{ readonly session: SessionId; readonly answeredAt: EpochMs }>();
 	const onShown = useCallback(
-		(at: EpochMs) =>
-			setShown((before) => (before?.session === session && before.at >= at ? before : { session, at })),
+		(answeredAt: EpochMs) =>
+			setShown((before) =>
+				before?.session === session && before.answeredAt >= answeredAt ? before : { session, answeredAt },
+			),
 		[session],
 	);
 	// `run` may be a new function each render (the error text's); read through a ref, so only a new report or the
@@ -79,7 +81,7 @@ function useMarkRead(session: SessionId): {
 	});
 	useEffect(() => {
 		if (marks === undefined || shown?.session !== session) return;
-		run.current((ctx) => markRead(marks, session, shown.at, ctx));
+		run.current((ctx) => markRead(marks, session, shown.answeredAt, ctx));
 	}, [marks, shown, session]);
 	return { onShown, error: action.error };
 }

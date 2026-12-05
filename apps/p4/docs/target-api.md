@@ -2858,11 +2858,11 @@ type CardArgs = { kind: "object"; value: JsonObject } | { kind: "cut"; text: str
 /** What describe, running and failure get, for a call and for a script's nested call alike. */
 type CardCall = {
   name: string; args: CardArgs; status: CallStatus;
-  session: string;                      // the session workspace's id: `useThing(Kind, call.session, id)` in a card
+  session: SessionId;                   // the session's id: `useThing(Kind, call.session, thing)` in a card
 };                                      // no conversation: a card renders inside that conversation's transcript
 
 type ToolCall = CardCall & {
-  id: string;
+  toolCall: string;                     // the model's tool call id (pi-ai's)
   parked?: true;                        // its slot sleeps: a hook's `sleep`, a durable wait
   output: string;                       // running output, then the result's text
   details?: JsonValue;                  // live details(), then the result's
@@ -2871,7 +2871,7 @@ type ToolCall = CardCall & {
   calls?: readonly NestedCall[];        // a script's nested calls
   durationMs?: number;
 };
-type NestedCall = CardCall & { id: string; depth: number; output?: string; error?: string; durationMs?: number };
+type NestedCall = CardCall & { toolCall: string; depth: number; output?: string; error?: string; durationMs?: number };
 
 type Label = { kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool"; verb: MessageData; object?: string };
 
@@ -3243,7 +3243,7 @@ Nothing in a mark is interactive, so a row may be one button or link with the ma
 const Mark = useComponent(SessionMark);                            // once for the list: one read of the registry
 const children = useWatch(level.kind === "ready" ? level.ref.children : undefined);
 children?.rows.map(
-  (child) => child.presence.kind === "present" && Mark && <Mark key={child.id} row={child.presence} />,
+  (child) => child.presence.kind === "present" && Mark && <Mark key={child.workspace} row={child.presence} />,
 );
 ```
 
@@ -3322,7 +3322,7 @@ const agents = useThings(session, { kind: AgentKind });             // the sessi
 const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
 // the hold names the followed members read below (section 5): `model` is a plain member, it always comes
 const agent = useLive(useHeld(AgentKind.contract,
-  nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined,
+  nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined,
   { follow: ["settings", "conversations"] }));
 const settings = useWatch(withTicks(agent, "read")?.settings);   // what was chosen (desired), a whole list
 const sessionModel = useWatch(withTicks(agent, "read")?.model);
