@@ -45,6 +45,9 @@ describe("the tally part", () => {
 
 	it("refuses tally_add once Count is taken back after the offer", async () => {
 		const tally = await k.thingIn(s1, "Laps");
+		// Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
+		// (the reference denied), not a reader whose call is refused.
+		await k.tick(s1, tally, AGENT, "read", true);
 		await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
 			await k.tick(s1, tally, AGENT, "write", false);
 			// The part still offers tally_add; wait until the held reference lost Count, then call it.

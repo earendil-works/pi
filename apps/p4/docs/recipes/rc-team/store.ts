@@ -30,6 +30,9 @@ export const TeamStore = local("team.store", {
 });
 
 const Texts = defineTable("team.texts", { version: 1, columns: { motd: MotdId, text: str() }, key: ["motd"] });
+// The key column was `id` until the typed-ids pass renamed it here in place: a recipe is never installed, so no store
+// holds the old name. A real plugin renames a column with a new version (`evolveTable`) and a test that opens a store
+// the old version wrote (data.md, "The test every change needs").
 const Settings = defineTable("team.settings", {
 	version: 1,
 	columns: { slot: str(), quietByDefault: bool() },
