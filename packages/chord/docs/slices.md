@@ -316,6 +316,22 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `test/host/member-demand.test.ts`, `test/remote/hold.test.ts` ("fresh starts and the window"),
   `test/contracts/declare.test.ts`; example 100. Outside the common case (a drain, a rollback, a mapping) the hold binds
   as without a follow set: carry-over below ("Later: follows", ERNDL-1490).
+- **A reference that goes away keeps its last state** (built 2026-12-05, no slice of its own; decision "A reference that
+  goes away keeps its last state", ERNDL-1536): a denied or ended reference (released, its object ended, revoked,
+  `gone`, its host closed) answers sync reads with its last state: each state member of its last grant, read or not,
+  taken once before it lets go (`Binding.read`, `#lastOf`, `#lastState` in `host/reference.ts`), its last grant
+  (`#granted`, a denial no longer emptying it), an `at(key)` its key's (`KeyedMemberAt`); a member never valued throws
+  the end's error, one failed on its own its failure, a given member a grant seen live lacks its not-granted failure
+  (`notGranted` in `host/members.ts`, its stack made text); `watch`, `on`, `followMembers`, calls and a member's source
+  reject on an ended one. The reference's sources and held keys keep the values taken then for the derives still reading
+  them (`ReferenceSource.end(error, kept)` in `host/reference-source.ts`, `ReferenceKeys.lastValues` in
+  `host/reference-keys.ts`; held keys end before their `at(key)` pins go). A denial is the failed path: `followed()`
+  answers it as `failed` with the last member (`host/object.ts`, `remote/remote-object.ts`), a consumer keeps its
+  replicas; an object over a link ends its references before it drops its replicas (`RemoteObject.lost`). Tests in
+  `test/host/reference.test.ts`, `reference-source.test.ts`, `admission.test.ts`, `route-admission.test.ts`,
+  `adapted.test.ts`, `ref-state.test.ts`, `ctx.test.ts`, `host.test.ts`, the grantable model,
+  `test/remote/remote-object.test.ts`, `relay.test.ts`, `test/surfaces/live.test.ts` (with the GC cases: plain values
+  only, no host); examples 01, 05, 69, 77.
 
 ## The slices
 
@@ -478,6 +494,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
 | 7, 22 | a reference's followed member (no value nor last value while unfollowed, no hydration wait unless declared: the row below), the consumer's follow counts per wire hold, `hold.follows` and the `follow` message with numbered follow sets, a `state` entry's `fresh` and a `bound` entry's `follows` echoing them (the fence), relays keeping the latest follows, `PROTOCOL_VERSION` 3 | ERNDL-1242 |
 | 7, 11, 22 | a hold's declared follow set (`HoldOptions<C>` `{ follow }`, `FollowedName<C>`, `"all"`): a lease for the reference's life named in its `hold` and counted by its object; in §7's common case the reference hydrated and the provider's `bound` sent only once each member has its first outcome (`FirstOutcomes`, ended at the instance's detach), over a link never live without them; `followMembers` adding names later; example 100 | ERNDL-1476 (drain, rollback, mapping: ERNDL-1490) |
+| 6, 7, 22 | a reference that goes away keeps its last state: sync reads of a denied or ended reference answer its last values (every state member of its last grant, read or not) and last grant; a member never valued throws the end's error, one failed on its own (also not granted, for a grant seen live) its failure; acquiring calls (`watch`, `on`, `followMembers`, calls, a member's source) reject on an ended one; a consumer keeps its replicas on a denial; a live derive over an ended dependency computes on its last value | ERNDL-1536 |
 | 27 | a member becoming followed or plain is an evolve edit (a plain version keeps it subscribed and demanded; its holders hydrate once it has a first outcome; a declared follow set is the same promise only in §7's common case) | ERNDL-1242, ERNDL-1476 |
 | 29 | telemetry spans, events, metrics, carriers | 9 (cost counters: every slice) |
 | 30 | cost guards per hop | every slice |
