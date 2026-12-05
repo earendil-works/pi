@@ -22,6 +22,9 @@ public sealed class PageSignInTests
 		Assert.IsTrue(PageSignIn.Is("http://127.0.0.1:8789/_p4/signed-in?x#y", Pi), "its query and fragment aside");
 		Assert.IsFalse(PageSignIn.Is("http://127.0.0.1:8790/_p4/signed-in", Pi), "another port");
 		Assert.IsFalse(PageSignIn.Is("http://127.0.0.1:8789/_p4/signed-in/", Pi), "another path");
+		// Its path as written: an escaped spelling is another (Astra, the recovery's review round 6: a page's own route
+		// so spelled, kept for a new web view, was cancelled as the sign-in's document).
+		Assert.IsFalse(PageSignIn.Is("http://127.0.0.1:8789/%5Fp4/signed-in", Pi), "an escaped spelling");
 		Assert.IsFalse(PageSignIn.Is("http://127.0.0.1:8789/", Pi));
 	}
 

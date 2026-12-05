@@ -9,14 +9,19 @@
 //
 // Nothing flashes: the window's own surface, XAML's background, the cover and WebView2's own background are the page's
 // background colour, the window is cloaked until XAML drew its first frame (FirstFrame.cs), and the cover stays over
-// the page until the page said it is ready (a frame of it on screen), again for each new document. Under the cover the
-// window says what it waits for: the state of the window's state machine (WindowState in Pi.Core) as a debug string.
-// While the cover is up it holds the keyboard, so a key never reaches a page the person cannot see.
+// the page until the page said it is ready (a frame of it on screen), again for each new document: the only way the
+// cover goes by itself (Show anyway is the person's choice). Under the cover the window says what it waits for: the
+// state of the window's state machine (WindowState in Pi.Core) as a debug string; signed out, Sign in; in the fallback
+// and over a page slow to say it is ready, what happened, with Reload and Show anyway (ERNDL-1185). While the cover is
+// up it holds the keyboard, so a key never reaches a page the person cannot see. Known limit: a screen reader's scan
+// mode still reaches the page under the cover; WebView2 puts the page's UI Automation tree under the window's own, past
+// any XAML means of hiding it (measured; README.md, "Known limits").
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Pi.Core;
@@ -43,14 +48,14 @@ public sealed partial class PiWindow : Window
 	/// </summary>
 	Task<CoreWebView2Environment> environment = CreateEnvironment();
 	PageHost? page;
+	/// <summary>A button pressed on the cover while no web view takes presses: the next one's that started.</summary>
+	readonly PressHold<PageHost> presses = new();
 	/// <summary>The XAML root whose changes the window follows, once loaded.</summary>
 	XamlRoot? root;
 	/// <summary>Whether the window closed: nothing it hears or queued changes anything after that.</summary>
 	bool closed;
 	/// <summary>Whether the cover holds the keyboard it took from the page.</summary>
 	bool keyboardHeld;
-	/// <summary>The recoveries the window's web views made since a page was last on screen.</summary>
-	readonly RecoveryBudget budget = new();
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
@@ -92,7 +97,7 @@ public sealed partial class PiWindow : Window
 		Root.Loaded -= OnLoaded;
 		root = Root.XamlRoot;
 		root.Changed += OnRootChanged;
-		Unawaited.Run(StartPageAsync(), App.End);
+		Unawaited.Run(StartPageAsync(WindowStart.Opened()), App.End);
 	}
 
 	void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Measure();
@@ -155,30 +160,31 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// Puts a new web view under the cover and starts it, with the recoveries the ones before it made (RecoveryBudget);
-	/// one that is done makes the next.
+	/// Puts a new web view under the cover and starts it from <paramref name="start"/>; one that is done makes the next,
+	/// starting where the window's table left it.
 	/// </summary>
-	async Task StartPageAsync()
+	async Task StartPageAsync(WindowStart start)
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
-			Show, layout.Drag, Follow, gone => Queued.Run(DispatcherQueue, () => ReplacePage(gone)));
-		var started = new PageHost(Background(), channel, channel.Prepare, events, budget);
+			Show, layout.Drag, Follow, (gone, next) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, next)));
+		var started = new PageHost(Background(), channel, channel.Prepare, events, start);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).
 		Root.Children.Add(started.View);
-		// What the new web view's model starts in (connecting), before it tells anything.
+		// What the new web view's model starts in, before it tells anything.
 		Show(started.State);
 		if (layout.Areas is { } areas) started.Update(areas);
 		await started.StartAsync(environment);
+		if (page == started) presses.Started(started);
 	}
 
 	/// <summary>
-	/// <paramref name="gone"/>'s browser ended: a new web view in a new environment, signed in again. A browser that
-	/// ended again before a page was shown since ended the app instead (PageModel, RecoveryBudget).
+	/// <paramref name="gone"/>'s browser ended: a new web view in a new environment, starting from
+	/// <paramref name="next"/> (the window's table: a sign-in, the route's load, or the fallback waiting for Reload).
 	/// </summary>
-	void ReplacePage(PageHost gone)
+	void ReplacePage(PageHost gone, WindowStart next)
 	{
 		if (closed || page != gone) return;
 		// Its browser ended, so nothing of it is shared with the next: closed first; the next one's cover rises in this
@@ -188,7 +194,7 @@ public sealed partial class PiWindow : Window
 		environment = CreateEnvironment();
 		// The page's answers were the web view's that is gone.
 		layout.Drag(null);
-		Unawaited.Run(StartPageAsync(), App.End);
+		Unawaited.Run(StartPageAsync(next), App.End);
 	}
 
 	/// <summary>
@@ -225,8 +231,9 @@ public sealed partial class PiWindow : Window
 	/// <summary>
 	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after
 	/// its first contentful paint, which Chromium reports when the frame was presented, and one more frame); else the
-	/// cover, with the state's debug string and, while it is on its way to the page, a progress ring, or, signed out,
-	/// that it is signed out of Pi above Sign in.
+	/// cover, with the state's debug string and, while it is on its way to the page, a progress ring; signed out, that
+	/// it is signed out of Pi above Sign in; in trouble (the fallback, a page slow to say it is ready), what happened
+	/// above Reload, and Show anyway where a page of the Pi is there.
 	/// </summary>
 	void Show(WindowState state)
 	{
@@ -241,18 +248,47 @@ public sealed partial class PiWindow : Window
 		StateText.Text = state.Describe();
 		Progress.Visibility = state.Loads ? Visibility.Visible : Visibility.Collapsed;
 		bool signedOut = state is WindowState.SignedOut;
-		// Sign in going away focused (pressed by any means, also reached with Tab while the page had no keyboard): the
+		var trouble = state.Trouble;
+		// An action going away focused (pressed by any means, also reached with Tab while the page had no keyboard): the
 		// cover holds the keyboard, to give it to the page once shown.
-		if (!signedOut && SignInButton.FocusState != FocusState.Unfocused)
+		if ((!signedOut && Focused(SignInButton)) || (trouble is null && Focused(ReloadButton)) ||
+			(!state.OffersShowAnyway && Focused(ShowAnywayButton)))
 			keyboardHeld = CoverFocus.Focus(FocusState.Programmatic);
 		SignedOutText.Visibility = signedOut ? Visibility.Visible : Visibility.Collapsed;
 		SignInButton.Visibility = signedOut ? Visibility.Visible : Visibility.Collapsed;
-		// Signed out with the keyboard held: on the cover's one action, so Enter or Space signs in.
-		if (signedOut && keyboardHeld) SignInButton.Focus(FocusState.Programmatic);
+		TroubleText.Text = trouble switch
+		{
+			FallbackReason.Crashed => "The page stopped working.",
+			FallbackReason.Unreachable => "Pi isn't reachable.",
+			FallbackReason.SignInRefused => "Couldn't sign in.",
+			FallbackReason.NotReady => "The page isn't responding.",
+			_ => "",
+		};
+		TroubleText.Visibility = trouble is null ? Visibility.Collapsed : Visibility.Visible;
+		TroubleActions.Visibility = trouble is null ? Visibility.Collapsed : Visibility.Visible;
+		ShowAnywayButton.Visibility = state.OffersShowAnyway ? Visibility.Visible : Visibility.Collapsed;
+		// With the keyboard held and no action focused: on the cover's first action, so Enter or Space takes it.
+		var first = signedOut ? SignInButton : trouble is null ? null : ReloadButton;
+		if (keyboardHeld && first is not null && !Focused(SignInButton) && !Focused(ReloadButton) &&
+			!Focused(ShowAnywayButton))
+			first.Focus(FocusState.Programmatic);
 	}
 
-	/// <summary>The person pressed Sign in on the cover (signed out): the web view there signs in.</summary>
-	void OnSignIn(object sender, RoutedEventArgs args) => page?.SignIn();
+	static bool Focused(Control control) => control.FocusState != FocusState.Unfocused;
+
+	/// <summary>
+	/// The person pressed Sign in (signed out) or Reload (in trouble) on the cover: the window signs in.
+	/// </summary>
+	void OnSignIn(object sender, RoutedEventArgs args) => Press(host => host.SignIn());
+
+	/// <summary>The person pressed Show anyway on the cover: the page there is shown as it is.</summary>
+	void OnShowAnyway(object sender, RoutedEventArgs args) => Press(host => host.ShowAnyway());
+
+	/// <summary>
+	/// Takes the person's <paramref name="press"/> to the web view, or holds it for the next one that started
+	/// (PressHold).
+	/// </summary>
+	void Press(Func<PageHost, bool> press) => presses.Press(page, press);
 
 	/// <summary>
 	/// The cover, up, takes the keyboard from the web view and the web view leaves the tab order: a key pressed on a
@@ -267,17 +303,18 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The page, shown, is in the tab order again and gets the keyboard back if the cover took it from the page; else
-	/// the focus stays where it is (a page shown for the first time is not focused, as before the cover held keys).
+	/// The page, shown, is in the tab order again and gets the keyboard if the cover has it (taken from the page, or on
+	/// a button of the cover's, Show anyway pressed with the keyboard); else the focus stays where it is (a page shown
+	/// for the first time is not focused, as before the cover held keys).
 	/// </summary>
 	void GiveKeyboardToPage()
 	{
 		if (page is null) return;
 		page.View.IsTabStop = true;
-		if (!keyboardHeld) return;
 		keyboardHeld = false;
 		// Before the cover goes: a collapsed cover has given its focus away already.
-		if (CoverFocus.FocusState != FocusState.Unfocused) page.View.Focus(FocusState.Programmatic);
+		if (Focused(CoverFocus) || Focused(SignInButton) || Focused(ReloadButton) || Focused(ShowAnywayButton))
+			page.View.Focus(FocusState.Programmatic);
 	}
 
 	/// <summary>

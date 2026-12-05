@@ -222,14 +222,23 @@ sealed partial class PiApp : IDisposable
 	/// <summary>What the cover says to a person signed out (naming Pi); none in any other state.</summary>
 	public string? SignedOutSays => Look("signed-out", element => element.Name);
 
+	/// <summary>Presses Sign in on the cover (the window signed out), as <see cref="PressOnCover"/>.</summary>
+	public void SignIn() => PressOnCover("sign-in");
+
 	/// <summary>
-	/// Presses Sign in on the cover (the window signed out), once it is there, through UI Automation: once, never again
-	/// (a press that timed out may have signed in all the same; the caller waits for what it brings).
+	/// Presses Reload on the cover (the fallback, or a page slow to say ready), as <see cref="PressOnCover"/>.
 	/// </summary>
-	public void SignIn()
+	public void Reload() => PressOnCover("reload");
+
+	/// <summary>
+	/// Presses the cover's button with the automation id <paramref name="id"/>, once it is there, through UI
+	/// Automation: once, never again (a press that timed out may have taken effect all the same; the caller waits for
+	/// what it brings).
+	/// </summary>
+	void PressOnCover(string id)
 	{
 		AutomationElement? button = null;
-		Until(() => "Sign in on the cover", () => (button = Look("sign-in", element => element)) is not null);
+		Until(() => $"{id} on the cover", () => (button = Look(id, element => element)) is not null);
 		try
 		{
 			button!.AsButton().Invoke();
@@ -240,8 +249,33 @@ sealed partial class PiApp : IDisposable
 		}
 	}
 
+	/// <summary>What the cover says happened (the fallback, a page slow to say ready); none otherwise.</summary>
+	public string? TroubleSays => Look("trouble", element => element.Name);
+
+	/// <summary>Whether the cover offers Reload, enabled (false also when UI Automation gave up on the look).</summary>
+	public bool OffersReload => Look("reload", element => element.IsEnabled);
+
+	/// <summary>Whether the cover offers Show anyway; none when UI Automation gave up on the look.</summary>
+	public bool? OffersShowAnyway
+	{
+		get
+		{
+			try
+			{
+				return Window.FindFirstDescendant(cf => cf.ByAutomationId("show-anyway")) is not null;
+			}
+			catch (Exception error) when (error is COMException or TimeoutException)
+			{
+				return null;
+			}
+		}
+	}
+
 	/// <summary>Whether Sign in on the cover has the keyboard.</summary>
-	public bool SignInHasKeyboard => Look("sign-in", element => element.Properties.HasKeyboardFocus.ValueOrDefault);
+	public bool SignInHasKeyboard => HasKeyboard("sign-in");
+
+	/// <summary>Whether the cover's element with the automation id <paramref name="id"/> has the keyboard.</summary>
+	public bool HasKeyboard(string id) => Look(id, element => element.Properties.HasKeyboardFocus.ValueOrDefault);
 
 	/// <summary>
 	/// What <paramref name="read"/> reads of the window's element with the automation id <paramref name="id"/>, in one

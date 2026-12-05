@@ -4,8 +4,9 @@
 // message and process events, each told to the window's model of the page (PageModel in Pi.Core), which signs in, says
 // what the window shows and decides what to do. This is the model's view: it does what the model asks with WebView2.
 // The window (PiWindow.xaml.cs) measures, follows the cursor, draws the cover and marks the caption; it makes a new
-// PageHost when this one is done (WebView2's browser process ended). A host that is closed changes nothing more: its
-// late events are dropped and its unfinished work ends quietly.
+// PageHost when this one is done (WebView2's browser process ended), which starts where the window's table left this
+// one (`WindowStart`). A host that is closed changes nothing more: its late events are dropped and its unfinished work
+// ends quietly.
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
 // never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser
@@ -27,9 +28,11 @@ namespace Pi;
 /// <param name="State">What the window shows now (the cover in every state but shown).</param>
 /// <param name="Drag">The point the window may drag from (none: nowhere), as the page answered it.</param>
 /// <param name="Follow">The page's light or dark preference, which the window follows.</param>
-/// <param name="Gone">This web view's browser ended: it is closed and shows nothing more.</param>
+/// <param name="Gone">
+/// This web view's browser ended: it is closed and shows nothing more; the next one starts from the start given.
+/// </param>
 sealed record PageEvents(
-	Action<WindowState> State, Action<CssPoint?> Drag, Action<Appearance> Follow, Action<PageHost> Gone);
+	Action<WindowState> State, Action<CssPoint?> Drag, Action<Appearance> Follow, Action<PageHost, WindowStart> Gone);
 
 /// <summary>One web view showing the Pi's page.</summary>
 sealed class PageHost : IPageView
@@ -40,8 +43,9 @@ sealed class PageHost : IPageView
 	readonly Action<CoreWebView2> prepare;
 	/// <summary>The Pi's profile key (PiProfile), from its channel.</summary>
 	readonly string key;
-	// Set in SetUp, before the model starts: the model calls into the view only once started (`IPageView`'s calls below
-	// use them unchecked), but for `Show`, which a measure before the start reaches (it skips the link until then).
+	// Set in StartAsync just before SetUp, before the model starts: the model loads, reloads and runs scripts only once
+	// started (those calls below use it unchecked); the link's calls go nowhere before (a host whose browser ended while
+	// it started).
 	CoreWebView2? core;
 	/// <summary>The app's link to the page; a pointer or a cover before it is set up goes nowhere.</summary>
 	PageLink? link;
@@ -50,6 +54,8 @@ sealed class PageHost : IPageView
 	CoreWebView2Environment? environment;
 	/// <summary>WebView2's browser process as known last: unknown, held by its handle, or found ended.</summary>
 	BrowserProcess browser = new BrowserProcess.Unknown();
+	/// <summary>The address of the document there as WebView2 said it last (kept once the browser ended).</summary>
+	string? address;
 
 	/// <summary>The web view, in the page's background colour until the page draws.</summary>
 	public WebView2 View { get; }
@@ -59,20 +65,23 @@ sealed class PageHost : IPageView
 
 	/// <summary>
 	/// A web view not started yet (<see cref="StartAsync"/>), painted <paramref name="background"/>, for the Pi at the
-	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view, recovering
-	/// within the window's <paramref name="budget"/> (PageModel).
+	/// other end of <paramref name="channel"/>, which <paramref name="prepare"/> makes ready in the web view, starting
+	/// from <paramref name="start"/> (PageModel).
 	/// </summary>
 	public PageHost(
-		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events, RecoveryBudget budget)
+		Color background, IPiChannel channel, Action<CoreWebView2> prepare, PageEvents events, WindowStart start)
 	{
 		View = new WebView2 { DefaultBackgroundColor = background };
 		this.events = events;
 		this.prepare = prepare;
 		key = channel.Key;
-		model = new PageModel(channel, this, budget, TimeSpan.FromSeconds(1));
+		model = new PageModel(channel, this, start, PageTimes.App);
 	}
 
-	/// <summary>Starts the web view in <paramref name="started"/>, then signs in.</summary>
+	/// <summary>
+	/// Starts the web view in <paramref name="started"/>, then the model from where the window's table is
+	/// (<see cref="WindowStart"/>: a sign-in, the route's load, or the fallback waiting for Reload).
+	/// </summary>
 	public async Task StartAsync(Task<CoreWebView2Environment> started)
 	{
 		// From the environment's start to the web view set up, a browser that ends is caught here, wherever it ended, and
@@ -123,7 +132,8 @@ sealed class PageHost : IPageView
 		started.Settings.IsSwipeNavigationEnabled = false;
 		started.Settings.IsStatusBarEnabled = false;
 		link = new PageLink(
-			source => started.ExecuteScriptAsync(source).AsTask(), model.Stamp, model.ScriptFailed, events.Drag, App.End);
+			source => started.ExecuteScriptAsync(source).AsTask(), model.ScriptFailed, model.Delivered, events.Drag,
+			App.End);
 		if (areas is not null) link.Update(areas);
 		prepare(started);
 		started.NavigationStarting += OnNavigationStarting;
@@ -131,6 +141,7 @@ sealed class PageHost : IPageView
 		// A frame's link to another app's scheme never reaches NavigationStarting: WebView2 asks here, and the window
 		// opens another app only from its own decisions (PageNavigation).
 		started.LaunchingExternalUriScheme += (_, args) => args.Cancel = true;
+		started.SourceChanged += OnSourceChanged;
 		started.ContentLoading += OnContentLoading;
 		started.NavigationCompleted += OnNavigationCompleted;
 		started.WebMessageReceived += OnWebMessage;
@@ -164,7 +175,7 @@ sealed class PageHost : IPageView
 		if (!model.Closed) link?.PointerAt(at);
 	}
 
-	/// <summary>The window's safe areas changed: to the page, and the Pi's root loaded if it waited for them.</summary>
+	/// <summary>The window's safe areas changed: to the page, and the route loaded if it waited for them.</summary>
 	public void Update(SafeAreas measured)
 	{
 		if (model.Closed) return;
@@ -173,8 +184,11 @@ sealed class PageHost : IPageView
 		model.Measured();
 	}
 
-	/// <summary>The person pressed Sign in on the cover: the window signs in.</summary>
-	public void SignIn() => model.SignIn();
+	/// <summary>The person pressed Sign in or Reload on the cover: the window signs in; whether it was taken.</summary>
+	public bool SignIn() => model.SignIn();
+
+	/// <summary>The person pressed Show anyway on the cover: the page there is shown; whether it was taken.</summary>
+	public bool ShowAnyway() => model.ShowAnyway();
 
 	/// <summary>Ends this web view: nothing it still does or hears changes the window from now on.</summary>
 	public void Close()
@@ -242,20 +256,22 @@ sealed class PageHost : IPageView
 		events.State(state);
 	}
 
-	/// <inheritdoc/>
-	public void Trust(Uri? origin) => link!.Trust(origin);
+	// The link's calls below reach a host not set up yet only when its browser ended while it started: they go nowhere.
 
 	/// <inheritdoc/>
-	public long LatestNumber => link!.LatestNumber;
+	public void Trust(Uri? origin) => link?.Trust(origin);
 
 	/// <inheritdoc/>
-	public long? SendHello() => link!.SendHello();
+	public void Speak(bool speaks) => link?.Speak(speaks);
 
 	/// <inheritdoc/>
-	public void GiveAgain() => link!.GiveAgain();
+	public long? SendHello() => link?.SendHello();
 
 	/// <inheritdoc/>
-	public void Answered(PageMessage.Pointer answer) => link!.Answered(answer);
+	public void GiveAgain() => link?.GiveAgain();
+
+	/// <inheritdoc/>
+	public void Answered(PageMessage.Pointer answer) => link?.Answered(answer);
 
 	/// <inheritdoc/>
 	public void Follow(Appearance preference) => events.Follow(preference);
@@ -264,18 +280,27 @@ sealed class PageHost : IPageView
 	public void Report(string why) => Trace.WriteLine($"Pi: the host bridge: {why}");
 
 	/// <inheritdoc/>
+	public string? Address => address;
+
+	/// <inheritdoc/>
 	public void Navigate(string address) => core!.Navigate(address);
+
+	/// <inheritdoc/>
+	public void Reload() => core!.Reload();
+
+	/// <inheritdoc/>
+	public void Stop() => core!.Stop();
 
 	/// <inheritdoc/>
 	public async Task<string> EvaluateAsync(string script) =>
 		PageScript.Value(await core!.CallDevToolsProtocolMethodAsync(PageScript.Method, PageScript.Parameters(script)));
 
 	/// <inheritdoc/>
-	public void Gone()
+	public void Gone(WindowStart next)
 	{
 		// Nothing waiting in the bridge runs in a web view that is done.
 		link?.Trust(null);
-		events.Gone(this);
+		events.Gone(this, next);
 	}
 
 	/// <inheritdoc/>
@@ -305,6 +330,13 @@ sealed class PageHost : IPageView
 		if (decision is Navigation.OpenOutside open) _ = Launcher.LaunchUriAsync(open.Address);
 	}
 
+	/// <summary>The address of the document there changed: a new document's, or a move inside it.</summary>
+	void OnSourceChanged(CoreWebView2 sender, CoreWebView2SourceChangedEventArgs args)
+	{
+		address = sender.Source;
+		model.SourceChanged(args.IsNewDocument);
+	}
+
 	void OnContentLoading(CoreWebView2 sender, CoreWebView2ContentLoadingEventArgs args) =>
 		// The new document's address: WebView2 raises SourceChanged before ContentLoading. With two commits queued back
 		// to back, the first may be told the second's address: only a document replaced already is mislabelled, and the
@@ -330,7 +362,8 @@ sealed class PageHost : IPageView
 		model.Message(args.Source, args.WebMessageAsJson);
 
 	/// <summary>
-	/// The page's process ended: the model decides (PageModel.RendererExited). The browser's ended: this view is gone.
+	/// The page's process ended: the model decides (PageModel.RendererExited). The browser's ended: the model's table
+	/// makes a new web view.
 	/// </summary>
 	void OnProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
 	{

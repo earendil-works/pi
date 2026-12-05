@@ -17,10 +17,25 @@ channel to be safe on Windows (ERNDL-1059).
 **Signing in** is p4's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with the
 macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
 window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link from the
-channel only when none is kept or the Pi refused it, then loads the Pi's root. A page with no sign-in says so (the host
-bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6): the window covers it, signed out, with Sign in,
-which signs in as above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once its own
-sign out (`POST /stand-in/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
+channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at first). A
+page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6): the window
+covers it, signed out, with Sign in, which signs in as above. The stand-in serves its page with no sign-in whenever no
+sign-in it gave is on: once its own sign out (`POST /stand-in/sign-out`, which ends the sign-in it names as `Bearer`)
+ended the last.
+
+**Recovery** is ERNDL-1185's, in the same table as the macOS app's: the app never ends for a failure of the page or the
+Pi. The page's process ended reloads the page in place (never a sign-in); WebView2's browser process ended makes a new
+web view, which goes on where the window's table left it (`WindowStart`): it loads the page's last route from a page,
+signs in again from a sign-in step, and loads nothing where nothing was loaded; the Pi lost (a load that could not reach
+it, a document cut off) waits a second and signs in with the kept sign-in, then loads that route. One recovery between
+two pages shown: a second failure, a sign-in refused twice, or a covered page whose fresh `hello` after a failed script
+failed too shows the fallback, which says what happened ("The page stopped working.", "Pi isn't reachable.", "Couldn't
+sign in.", "The page isn't responding.") with Reload (a sign-in with the kept sign-in, then the route) and, where a
+document of the Pi is there, Show anyway. A page that has not said `ready` 8 s after the window began loading (or after
+a new web view started in it, unless it was slow already) offers Reload over the cover, and Show anyway where a document
+of the Pi is there. Show anyway shows the page as it is, the bridge silent until the page's next `hello` or a new
+document (ERNDL-1474, section 5). The app has one window, so no other window shares its sign-in (the macOS app's windows
+take turns redeeming a link). A screen reader's scan mode still reaches the page under the cover (Known limits).
 
 ## Build, run and test from a Mac
 
@@ -95,14 +110,18 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   scripts and from which origin a message is taken, its calls into a web view (`WebViewBridgeTests.cs`: the scripts in
   order, a failure holding up nothing after it, the pointer's latest, the numbers), the Pi's origin, the pointer the
   page hears of and where the window may drag, the window's caption and what a resize makes anew, when the page is shown
-  (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's
-  recoveries, the crash log's line, the sign-in's scripts and how DevTools runs them (`PageSignIn.cs`, `PageScript.cs`),
-  and the model of the page driven with WebView2's events in their orders (the sign-in: its channel, the sign-in kept
-  checked and reused, an owner link redeemed when none is kept or it is refused, a page's `signedOut` from a document
-  of the Pi there; the page's messages, a document a replaced navigation left, a Pi gone, a failed script (a fresh
-  `hello`, never a sign-in; only the latest `hello`'s or change's failure counts; a navigation's abort spends no
-  retry), a refused load, the browser gone before or after a failure, each recovery once until a page is shown, across
-  web views). The model's later work runs on the test's own thread (`TestThread.cs`), never waited for with a sleep.
+  (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's table
+  with its recovery rows (`WindowStateTests.cs`, every row as the shared traces have it), the crash log's line, the
+  sign-in's scripts and how DevTools runs them (`PageSignIn.cs`, `PageScript.cs`), and the model of the page driven with
+  WebView2's events in their orders (the sign-in: its channel, the sign-in kept checked and reused, an owner link
+  redeemed when none is kept or it is refused, a page's `signedOut` from a document of the Pi there; the page's
+  messages, a document a replaced navigation left, a Pi lost and waited for once, a failed script (a fresh `hello`,
+  never a sign-in; only a script sent since the latest `hello` counts, and only that `hello` delivered ends its retry),
+  a refused load as a lost Pi, the page's process ended (reloaded in place, the route loaded while the sign-in's
+  document is still there), the browser gone before or after a failure (the table handed to the next web view), each
+  recovery once until a page is shown, across web views, then the fallback; the 8 s and Show anyway, the bridge silent).
+  The model's later work runs on the test's own thread (`TestThread.cs`), and its waits (1 s, 5 s, 8 s) on the test's
+  clock (`TestClock.cs`), never waited for with a sleep.
 - **`Pi.UITests`** (MSTest with FlaUI and Windows' hit test, on the app `PI_APP` names):
   - the page loads and shows the values the app measured; its top bar stays clear of the caption buttons;
   - Windows answers caption only at the pixel the pointer rests on in the page's drag region, once the page answered it
@@ -116,13 +135,15 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   - a reloaded document stays covered until it said ready to its own `hello` (its answers held back and given through
     DevTools, also with the number before and 0); a reload on a route of the page's own shows the page there again (the
     stand-in serves its page for any path, as a Pi does); a covered page gets no key, and gets the keyboard back once
-    shown; the window and its cover follow the page's appearance; after the page's or WebView2's browser process
-    ended, the window signs in again and shows a new document (after the page's, through the sign-in's document, the
-    sign-in kept reused and its numbers going on);
-  - a launch redeems an owner link and keeps the sign-in; Back from the root to the sign-in's document is cancelled;
-    a sign-in the Pi refuses is forgotten and a fresh one redeemed; a page with no sign-in (the stand-in's) is covered,
-    signed out of Pi, before it renders and after its `ready`, with Sign in, which signs in anew and shows the page
-    again;
+    shown; the window and its cover follow the page's appearance; after the page's process ended the window reloads the
+    page in place on its route (no sign-in, its numbers going on); after WebView2's browser process ended a new web
+    view loads the route (no sign-in); a page whose process ends again before it was shown is the fallback ("The page
+    stopped working.", no Show anyway), whose Reload signs in and loads the route; a page that does not say ready
+    offers Show anyway after 8 s, which shows it with the bridge silent until its next `hello`;
+  - a launch redeems an owner link and keeps the sign-in; Back from the root to the sign-in's document is cancelled; a
+    sign-in the Pi refuses is forgotten at the person's next sign-in and a fresh one redeemed; a page with no sign-in
+    (the stand-in's) is covered, signed out of Pi, before it renders and after its `ready`, with Sign in, which signs in
+    anew and shows the page again;
   - each Pi has its own WebView2 profile: two stand-in Pis on 127.0.0.1 on two ports never get each other's cookies,
     either way, and a key finds its cookie again in a later run; the key is the data directory's real path in upper
     case (a junction, another case, a directory made later, a `..` taken by its spelling); the app opens the
@@ -144,9 +165,14 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 
 - The cover stays until the page answers the app's latest `hello` (sent after its commit and to its own `hello`) with
   `ready` and that number (or a later one), so the window shows no page when that never comes (a page without the host
-  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since, a `hello` whose
-  script failed and whose one retry failed too). The fallback screen is ERNDL-1185 (on ERNDL-1474's section 5:
-  ERNDL-1214).
+  bridge or with one of another version, an error page, a bridge that said `bye` and no `hello` since): after 8 s the
+  cover offers Reload, and Show anyway over a document of the Pi (ERNDL-1185).
+- A screen reader's scan mode still reaches the page under the cover (ERNDL-1185's D3 holds on macOS only): WinUI 3's
+  WebView2 puts Chrome's UI Automation tree under the window's own HWND, where no XAML means reaches it
+  (`AccessibilityView.Raw` on the web view, or a panel whose automation peer has no children, leave the page's
+  elements found), and hiding Chrome's windows makes the page hidden (no animation frames, timers throttled), so it
+  would never say `ready` under the cover (measured). The cover holds the keyboard focus, so a screen reader's focus
+  stays on the cover. A host message that tells the page it is covered is an open point (ERNDL-1185).
 - The window learns where the pointer is by asking Windows (every frame while the cursor is in a shown page's
   titlebar area, every 100 ms otherwise): WebView2 gives it no mouse message over the page (measured). With the
   cursor resting over the page that costs the app 0.26 % of a core (measured in the VM; every frame over the whole
@@ -160,15 +186,30 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
 - Alt+Left and the mouse's back button go back in the page's history (WebView2's browser keys are on), but never to
   the sign-in's document before the Pi's root (the window cancels it, `PageNavigation.Decide`). Swipe navigation is
   off.
-- The load of the sign-in's document has no time limit of its own (WebView2 sets none per navigation; the macOS app's
-  is 5 s): a Pi that accepts the connection and never answers leaves the window opening the sign-in, until the
-  cover's fallback (ERNDL-1185). The sign-in's scripts' requests fail after 5 s. A Pi that refuses every owner link is
-  asked for two fresh ones about every second, as the table has it, until the recovery table's fallback (ERNDL-1185).
-- A page with no sign-in says `signedOut` only once p4's base runs the signed-out script in it (a proposal; the
-  stand-in runs it already): until then, after p4's Sign out the window stays covered and loading, with no Sign in
-  (and no fallback until ERNDL-1185). And until p4's base reloads a page whose sign-in the server refuses, such a page
-  shows itself signed out in the same document and says nothing: the window stays shown on it (ERNDL-1474, the
-  window's states, "Known limits").
+- WebView2 sets no time limit per navigation: the app stops the sign-in's document's load after 5 s (the macOS app's
+  request timeout); ended so without a document of the Pi, the Pi is unreachable. The sign-in's scripts' requests fail
+  after 5 s.
+- A WebView2 whose browser process ends again at every start is made anew each time, also under the fallback and signed
+  out, where the shared reference's row is `recreate` for the person's Reload or Sign in (ERNDL-1185). A web view that
+  cannot start at all (no WebView2 runtime, an environment that fails) ends the app, as at launch.
+- WebView2's browser writes the page's storage to disk on a delay: when it ends, a sign-in kept in the seconds before
+  may be lost with it (measured: 1 run of 2 right after launch). A Pi's page that checks its own sign-in then holds none
+  and says so (`signedOut`), and the person's Sign in redeems a new owner link (the stand-in, which serves its page by
+  the sign-ins it gave, shows its page all the same).
+- Not measured: whether WebView2 can fail the page's scripts, or end a navigation under way, before it says the page's
+  process ended. If it can, a covered page whose fresh `hello` had failed shows "The page isn't responding." with
+  Reload instead of reloading in place, and a page whose `ready` was kept during a navigation is shown at that
+  navigation's end (the recovery given back), so the process's end reloads it again instead of the fallback: neither
+  a script's failure nor a navigation's end tells a page's process gone.
+- Shown anyway the bridge is silent, so the page answers nothing about the pointer: the window cannot be dragged from
+  the page's top bar until the page's next `hello` (the caption buttons work). Nor is the page laid out as one without
+  safe areas (ERNDL-1474, section 5): it keeps the values of its last `hello`, and a resize meanwhile reaches it at its
+  next `hello` (as in the macOS app).
+- A page with no sign-in says `signedOut` only once p4's base runs the signed-out script in it (a proposal; the stand-in
+  runs it already): until then, after p4's Sign out the window stays covered and loading, with no Sign in, and offers
+  Reload and Show anyway after 8 s. And until p4's base reloads a page whose sign-in the server refuses, such a page
+  shows itself signed out in the same document and says nothing: the window stays shown on it (ERNDL-1474, the window's
+  states, "Known limits").
 - A `signedOut` carries no number: one of the document before that WebView2 hands over after the next document's
   commit (the two come in no order) signs that document out too, and the window waits for Sign in.
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
@@ -192,15 +233,16 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), both wired as the model of the
   page needs them (`PageLink.cs`, which the app's web view and the conformance tests share), the window's titlebar as
   measured and its caption (`TitlebarLayout.cs`), what the window shows, as one state machine (`WindowState.cs`, with
-  `NavigationIds.cs`), what the page is given again after a failed script, as a second state machine (`RetryState.cs`),
-  the model of the page that drives both with the web view's events and runs the machine's effects, the sign-in and the
-  failures of calls into the web view (`PageModel.cs`), the sign-in's scripts in a document of the Pi (`PageSignIn.cs`)
-  and how they run through DevTools' `Runtime.evaluate` (`PageScript.cs`), the window's recoveries before a page is
-  shown again (`RecoveryBudget.cs`), a script's failure heard on a later turn (`ScriptFailure.cs`), a script's stamps
-  when it was run and when it failed (`ScriptStamp.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the
-  app's own reason in words, never another error's message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`),
-  the channel to the Pi (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the
-  page's background colour (`PageBackground.cs`).
+  `NavigationIds.cs`; the sign-in, the page's handshake, a failed script's fresh `hello` and the recovery all in its
+  table), the model of the page that drives it with the web view's events and runs its effects, the sign-in and the
+  failures of calls into the web view, and hands the table to the next web view when the browser ended (`PageModel.cs`;
+  where a model starts: `WindowStart.cs`), the sign-in's scripts in a document of the Pi (`PageSignIn.cs`) and how they
+  run through DevTools' `Runtime.evaluate` (`PageScript.cs`), the sign-in's calls into the page's process, failed by its
+  end (`RendererCalls.cs`), a press on the cover held while no web view takes it (`PressHold.cs`), a script's end heard
+  on a later turn (`ScriptEnd.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the error's type, HRESULT
+  and place, never its message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
+  (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background
+  colour (`PageBackground.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and the
   keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is.
   `PageHost.cs` is one web view: it tells the model of the page WebView2's events and does what the model asks, and runs

@@ -1,14 +1,14 @@
 // What the window's state machine (WindowState.cs) and its recoveries need to know of WebView2's navigations since the
-// window's latest load (the sign-in's document, or the Pi's root): the events PageModel derives from them for the
+// window's latest load (the sign-in's document, the route, a reload): the events PageModel derives from them for the
 // table. Which may still commit (`Pending`: started, neither committed nor ended): the window waits until none may
-// (`Settled`), before it checks the sign-in, before it shows a document said ready meanwhile and before it signs in
-// again, since a replaced navigation may still bring a document of the Pi after the latest ended (WebView2 ends every
+// (`Settled`), before it checks the sign-in, before it shows a document said ready meanwhile and before it finds the Pi
+// lost, since a replaced navigation may still bring a document of the Pi after the latest ended (WebView2 ends every
 // navigation it started, also a replaced one; one that committed brings no other document). Whether the latest failed
-// as if the Pi were gone. And the navigation that committed the document there now: when that one fails as if the Pi
-// were gone before the document was shown, the document is cut off (`Failed`: the state machine's `CutOff`; it may
-// never say ready), also when a newer navigation had started by then, so the window signs in again once none may still
-// commit and the document is still covered (`WindowStates.LostThePi`). Each load forgets them all, so a navigation from
-// before it can neither end its wait nor cut off a document it did not commit since.
+// as if the Pi were gone (or the load was refused). And the navigation that committed the document there now: when that
+// one fails as if the Pi were gone before the document was shown, the document is cut off (`Failed`: the state
+// machine's `CutOff`; it may never say ready), also when a newer navigation had started by then, so the window has lost
+// the Pi once none may still commit and the document is still covered (`WindowMachine.LostThePi`). Each load forgets
+// them all, so a navigation from before it can neither end its wait nor cut off a document it did not commit since.
 namespace Pi.Core;
 
 /// <summary>
@@ -55,6 +55,11 @@ public sealed class NavigationIds
 		uncommitted.Add(id);
 	}
 
+	/// <summary>
+	/// WebView2 refused the load at once: no navigation started for it, and it failed as if the Pi were gone.
+	/// </summary>
+	public void Refused() => LatestUnreachable = true;
+
 	/// <summary>The navigation <paramref name="id"/> ended (one from before the load changes nothing here).</summary>
 	public void Ended(ulong id) => uncommitted.Remove(id);
 
@@ -67,8 +72,8 @@ public sealed class NavigationIds
 
 	/// <summary>
 	/// The navigation <paramref name="id"/> failed as if the Pi were gone: whether that cuts off the document there now
-	/// (<paramref name="id"/> committed it, and it was not shown since; WebView2's error page counts too: the failure
-	/// the window signs in for anyway).
+	/// (<paramref name="id"/> committed it, and it was not shown since; WebView2's error page counts too: the Pi is
+	/// lost with it anyway).
 	/// </summary>
 	public bool Failed(ulong id)
 	{

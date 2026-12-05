@@ -19,6 +19,27 @@ public static class PiOrigin
 		address.Port == origin.Port;
 
 	/// <summary>
+	/// The path, query and fragment of <paramref name="address"/> (an absolute address, which WebView2 always writes
+	/// with a path) as written: never put through <see cref="Uri"/>, which decodes escapes in its own way, so a route
+	/// the window keeps or compares is the one the page and the browser have.
+	/// </summary>
+	public static string Route(string address)
+	{
+		int end = address.IndexOfAny(['/', '?', '#'], address.IndexOf("://", StringComparison.Ordinal) + 3);
+		return end < 0 ? "/" : address[end] == '/' ? address[end..] : "/" + address[end..];
+	}
+
+	/// <summary>
+	/// The path of <paramref name="address"/> as written (<see cref="Route"/> without its query and fragment).
+	/// </summary>
+	public static string Path(string address)
+	{
+		string route = Route(address);
+		int end = route.IndexOfAny(['?', '#']);
+		return end < 0 ? route : route[..end];
+	}
+
+	/// <summary>
 	/// <paramref name="origin"/> as <c>location.origin</c> writes it: scheme, host (its ASCII form), and the port unless
 	/// it is the default.
 	/// </summary>

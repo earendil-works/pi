@@ -29,10 +29,11 @@ public static class PageSignIn
 	/// <summary>The address of <see cref="Path"/> on the Pi at <paramref name="origin"/>.</summary>
 	public static string Address(Uri origin) => new Uri(origin, Path).AbsoluteUri;
 
-	/// <summary>Whether <paramref name="uri"/> is the Pi at <paramref name="origin"/>'s <see cref="Path"/>.</summary>
-	public static bool Is(string uri, Uri origin) =>
-		PiOrigin.Contains(uri, origin) && Uri.TryCreate(uri, UriKind.Absolute, out var address) &&
-		address.AbsolutePath == Path;
+	/// <summary>
+	/// Whether <paramref name="uri"/> is the Pi at <paramref name="origin"/>'s <see cref="Path"/>, as written (an
+	/// escaped spelling of it is another path, as for the page's own routes: PiOrigin.Route).
+	/// </summary>
+	public static bool Is(string uri, Uri origin) => PiOrigin.Contains(uri, origin) && PiOrigin.Path(uri) == Path;
 
 	/// <summary>Where the page keeps its sign-in (p4's <c>SIGN_IN_STORAGE</c>), as script text.</summary>
 	static readonly string Storage = Quoted("p4.sign-in");

@@ -67,8 +67,9 @@ public sealed class PagePointer(Action<long, CssPoint?> send, Action<CssPoint?> 
 	/// <summary>
 	/// The pointer given last never reached the page (its script failed, a newer one not given since): the next look at
 	/// the cursor gives it again, also the same point, once; lost again, the point is left the page's (no drag there)
-	/// until the pointer moves or is given again, so a resting cursor makes no failing call each frame. Neither the
-	/// page nor the window is asked for more: a pointer missed is repaired by the next.
+	/// until the pointer moves or is given again, so a resting cursor makes no failing call each frame. The pointer
+	/// asks nothing more of the page: a pointer missed is repaired by the next (the window's model takes the failure
+	/// as any script's, PageLink, and asks the page with a fresh <c>hello</c> by its own rule).
 	/// </summary>
 	public void Lost()
 	{

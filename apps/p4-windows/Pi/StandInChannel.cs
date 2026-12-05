@@ -67,8 +67,8 @@ sealed partial class StandInChannel : IPiChannel
 		core.WebResourceRequested += (_, args) =>
 		{
 			var request = args.Request;
-			var address = new Uri(request.Uri);
-			string path = address.AbsolutePath;
+			// As written, as the app tells the sign-in's document (PageSignIn.Is): an escaped spelling is a page's route.
+			string path = PiOrigin.Path(request.Uri);
 			if (request.Method == "POST" && path == PageSignIn.OwnerPath)
 				Unawaited.Run(RedeemAsync(core, args), App.End);
 			else if (request.Method == "POST" && path == SignOutPath)
@@ -80,7 +80,7 @@ sealed partial class StandInChannel : IPiChannel
 			else if (path == PageSignIn.Path)
 				args.Response = SignedIn(core.Environment, Authorization(request));
 			else
-				args.Response = Serve(core.Environment, address, files);
+				args.Response = Serve(core.Environment, path, files);
 		};
 	}
 
@@ -97,15 +97,15 @@ sealed partial class StandInChannel : IPiChannel
 	static readonly string[] Files = [Page, SignedOutPage, .. Scripts];
 
 	/// <summary>
-	/// The stand-in's answer to <paramref name="request"/>, from <paramref name="files"/>: a script for a last segment
-	/// that names one (also relative to a route), else its page, or while no sign-in it gave is on its page with no
-	/// sign-in.
+	/// The stand-in's answer to a request for <paramref name="path"/> (as written), from <paramref name="files"/>: a
+	/// script for a last segment that names one (also relative to a route), else its page, or while no sign-in it gave
+	/// is on its page with no sign-in.
 	/// Nothing of the request reaches a path (a segment such as <c>C:x</c> is a rooted path on Windows).
 	/// </summary>
 	CoreWebView2WebResourceResponse Serve(
-		CoreWebView2Environment environment, Uri request, Dictionary<string, byte[]> files)
+		CoreWebView2Environment environment, string path, Dictionary<string, byte[]> files)
 	{
-		string last = request.Segments[^1];
+		string last = path[(path.LastIndexOf('/') + 1)..];
 		if (Scripts.Contains(last)) return Answer(environment, 200, "OK", "text/javascript", files[last]);
 		return Answer(environment, 200, "OK", "text/html", files[signIns.Count == 0 ? SignedOutPage : Page]);
 	}

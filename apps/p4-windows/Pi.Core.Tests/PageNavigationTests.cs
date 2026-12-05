@@ -19,7 +19,7 @@ public sealed class PageNavigationTests
 	static readonly NavigationCause Redirect = new(UserInitiated: true, Redirected: true);
 
 	/// <summary>The window showing the Pi's page.</summary>
-	static readonly WindowState Shown = new WindowState.Shown(Pi, 3, false);
+	static readonly WindowState Shown = new WindowState.Shown(Pi, 3);
 
 	static Navigation Outside(string uri) => new Navigation.OpenOutside(new Uri(uri));
 
@@ -81,7 +81,9 @@ public sealed class PageNavigationTests
 		WindowState[] others =
 		[
 			new WindowState.SignedOut(Pi), new WindowState.Measuring(Pi, false),
-			new WindowState.Loading(Pi, true, false, 3, new NavigationState.None()), Shown,
+			new WindowState.Loading(Pi, true, new NavigationState.None()) { Asked = 3 }, Shown,
+			// The page goes on under the fallback, for Show anyway (Opus, the recovery's review round 6: unpinned).
+			new WindowState.Fallback(Pi, FallbackReason.NotReady, true),
 		];
 		foreach (var state in others)
 		{
@@ -90,6 +92,15 @@ public sealed class PageNavigationTests
 			Assert.AreEqual(Outside("https://earendil.com/"),
 				PageNavigation.Decide(state, "https://earendil.com/", Click), state.ToString());
 		}
+		// A fallback no Pi was signed in to (the browser gone while connecting): nothing loads, nothing opens outside, as
+		// while signing in (Opus, the recovery's review round 9: a person's link opened outside, unlike the macOS app).
+		var none = new WindowState.Fallback(null, FallbackReason.Crashed, false);
+		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.Decide(none, root, Click));
+		Assert.AreEqual(new Navigation.Cancel(), PageNavigation.Decide(none, "https://earendil.com/", Click));
+		Assert.AreEqual(
+			new Navigation.Cancel(), PageNavigation.DecideNewWindow(none, "https://earendil.com/", userInitiated: true));
+		Assert.AreEqual(Outside("https://earendil.com/"), PageNavigation.DecideNewWindow(
+			new WindowState.Fallback(Pi, FallbackReason.Crashed, false), "https://earendil.com/", userInitiated: true));
 		// In the sign-in's other steps nothing loads, and nothing opens outside, not even as a person's (the person's
 		// browser opened at the sign-in's document while no Pi answered, measured; Opus, sign-in review rounds 5 and 8:
 		// checking and redeeming let the Pi's pages, then `about:`, replace the sign-in's document, and opened outside).

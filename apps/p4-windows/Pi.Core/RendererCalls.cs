@@ -4,8 +4,9 @@
 // for good: a call waiting when the process ends fails then, and one asked for while the process is gone fails at once,
 // without being made, until a document commits that a navigation started since the end brought (a new process). A
 // late commit of a navigation from before the end, which WebView2 may tell after the end, opens nothing, nor does a
-// redirect, which WebView2 tells as a start with the navigation's own id (the model tells only new navigations).
-// PageModel holds one per web view and tells it the navigations it takes.
+// redirect, which WebView2 tells as a start with the navigation's own id (the model tells only new navigations). The
+// model also asks it whether the page has a process (`Live`): a document such a late commit brought is none of the
+// Pi's. PageModel holds one per web view and tells it the navigations it takes.
 namespace Pi.Core;
 
 /// <summary>The sign-in's calls into the page's process, failed by its end.</summary>
@@ -19,6 +20,11 @@ public sealed class RendererCalls
 
 	/// <summary>The navigations started since the process ended: one of their commits brings a new process.</summary>
 	readonly HashSet<ulong> since = [];
+
+	/// <summary>
+	/// Whether the page has a process: none from its end until a document of a navigation since commits.
+	/// </summary>
+	public bool Live => !ended.Task.IsCompleted;
 
 	/// <summary>
 	/// What <paramref name="call"/> answers; throws when the page's process is gone (the call never made) or ends
