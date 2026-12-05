@@ -62,6 +62,13 @@ export const SelectionRowKey = str<SelectionRowKey>();
 export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
+/**
+ * A plugin's name (its package's: `@earendil-works/p4-notes`), a registry name as a kind's is. Made where Chord's
+ * plugins component hands the base its plugins: the discovery's rows, a report's failures, the marks.
+ */
+export type PluginName = Brand<string, "plugin">;
+export const PluginName = str<PluginName>();
+
 /** A time: milliseconds since the epoch. Made by `epochNow()`. */
 export type EpochMs = Brand<number, "epochMs">;
 export const EpochMs = int<EpochMs>();

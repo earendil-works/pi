@@ -22,11 +22,13 @@ import type {
 } from "@earendil-works/chord/plugins";
 import {
 	BACKGROUND_CONTEXT,
+	type FailedPlugin,
 	type FollowAttach,
 	type Host,
 	type LoadReport,
 	type PluginFacet,
 	type PluginMarks,
+	type PluginName,
 	type PluginRow,
 	type Principal,
 	type ProblemRow,
@@ -63,7 +65,8 @@ export class ObservedPlugins implements Plugins {
 
 	/** The marks as `control.plugins` follows them: Chord's `state` through a watch, each call as it comes. */
 	readonly marks: FollowAttach<PluginMarks> = async (observer, context) => {
-		// Chord's marks are `PluginMarks`' JSON: its readonly arrays are values never changed once given.
+		// Chord's marks are `PluginMarks`' JSON (its plugin names the discovery's, entering p4 here): its readonly arrays
+		// are values never changed once given.
 		const watch = await (this.#inner.state as Watchable<PluginMarks>).watch(context);
 		watch.start(async (call) => observer.advance(call, BACKGROUND_CONTEXT));
 		return { value: watch.value, detach: () => void watch.stop() };
@@ -157,7 +160,8 @@ const WEB_KIND = "web";
 function rowsOf(discovery: Discovery): DiscoveryRows {
 	return {
 		plugins: discovery.plugins.map(({ name, root, facets }) => ({
-			plugin: name,
+			// The discovery names the plugins it found: a plugin's name enters p4 here.
+			plugin: name as PluginName,
 			root,
 			facets: Object.keys(facets).sort(),
 		})),
@@ -186,8 +190,9 @@ function sameProblem(a: ProblemRow, b: ProblemRow): boolean {
 }
 
 /** The plugins of `scripts` whose build failed, with its errors as the web step reports them. */
-function failedBuilds(scripts: readonly PluginScript[]) {
+function failedBuilds(scripts: readonly PluginScript[]): FailedPlugin[] {
 	return scripts.flatMap(({ plugin, built }) =>
-		built.kind === "failed" ? [{ plugin: plugin.name, lines: [...built.errors] }] : [],
+		// A script names the plugin it was built of: a plugin's name enters p4 here.
+		built.kind === "failed" ? [{ plugin: plugin.name as PluginName, lines: [...built.errors] }] : [],
 	);
 }

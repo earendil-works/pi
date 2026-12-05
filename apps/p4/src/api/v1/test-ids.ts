@@ -9,6 +9,7 @@ import type {
 	GroupId,
 	KindName,
 	PersonId,
+	PluginName,
 	SessionId,
 	SignInId,
 	ThingId,
@@ -45,6 +46,8 @@ export const ids = {
 	folder: (path: string) => path as FolderPath,
 	/** A view's or an app's id. */
 	view: (id: string) => id as ViewId,
+	/** A plugin's name (a test plugin's, a fixture's). */
+	plugin: (name: string) => name as PluginName,
 	/** A sign-in's id (another authenticator's, a fixture's). */
 	signIn: (id: string) => id as SignInId,
 } as const;

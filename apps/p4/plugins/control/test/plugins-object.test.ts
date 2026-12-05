@@ -18,7 +18,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { type ApplyResult, type DiscoveryRows, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, person } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, person } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../src/followed-value.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { type World, world } from "../../things/test/world.ts";
@@ -27,7 +27,7 @@ import controlServer from "../server.ts";
 /** A clean record numbered `seq`. */
 const recordOf = (seq: number): ApplyRecord => ({
 	seq,
-	at: seq,
+	appliedAt: ids.epochMs(seq),
 	steps: [],
 	stopped: null,
 	restartNeeded: [],
@@ -39,7 +39,7 @@ function base() {
 	const values = {
 		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }),
 		discovery: new FollowedValue<DiscoveryRows>({
-			plugins: [{ plugin: "a", root: "/r", facets: ["web"] }],
+			plugins: [{ plugin: ids.plugin("a"), root: "/r", facets: ["web"] }],
 			problems: [],
 		}),
 		failures: new FollowedValue<HostFailures[]>([{ host: { kind: "server" }, failed: [] }]),
@@ -99,7 +99,7 @@ describe("control.plugins", () => {
 			);
 		};
 		await refused(leo);
-		await refused({ kind: "worker", session: "s1" });
+		await refused({ kind: "worker", session: ids.session("s1") });
 		await refused({ kind: "server" });
 		await w.host.root(
 			async (ctx) => {
@@ -119,10 +119,12 @@ describe("control.plugins", () => {
 				assert.equal(b.asked.recordBases, 1);
 				(await ref.plugins.watch(ctx)).start(async () => {});
 				assert.deepEqual(ref.plugins.value, [{ plugin: "a", root: "/r", facets: ["web"] }]);
-				b.values.marks.set({ dirty: ["a"], install: [], set: false, base: ["/p4/src/app.ts"] });
-				await until(ref.marks, (marks) => marks.dirty.includes("a"), within("the marks", ctx));
+				b.values.marks.set({ dirty: [ids.plugin("a")], install: [], set: false, base: ["/p4/src/app.ts"] });
+				await until(ref.marks, (marks) => marks.dirty.includes(ids.plugin("a")), within("the marks", ctx));
 				assert.deepEqual(ref.marks.value.base, ["/p4/src/app.ts"]);
-				b.values.failures.set([{ host: { kind: "server" }, failed: [{ plugin: "a", lines: ["a: broken"] }] }]);
+				b.values.failures.set([
+					{ host: { kind: "server" }, failed: [{ plugin: ids.plugin("a"), lines: ["a: broken"] }] },
+				]);
 				await until(ref.failures, (hosts) => hosts[0]?.failed.length === 1, within("the failures", ctx));
 				ref.release();
 			},

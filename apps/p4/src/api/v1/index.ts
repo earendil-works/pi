@@ -192,6 +192,7 @@ export {
 	PartyKey,
 	PersonId,
 	PI_WORKSPACE,
+	PluginName,
 	SelectionRowKey,
 	SessionId,
 	SignInId,

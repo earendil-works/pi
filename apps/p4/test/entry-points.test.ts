@@ -138,6 +138,7 @@ describe("the entry points", () => {
 			"PickerRowOrder",
 			"Plain",
 			"PluginMarks",
+			"PluginName",
 			"PluginRow",
 			"ProblemRow",
 			"ProviderRows",
