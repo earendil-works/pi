@@ -17,15 +17,18 @@ import {
 	method,
 	obj,
 	type P4Principal,
+	type PluginName,
 	queries,
 	query,
+	type Source,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { Coding } from "./contract.ts";
 
 /** The coding plugin, as the maker of a fresh Pi's Coding. */
-const PLUGIN = { kind: "plugin", plugin: "@earendil-works/p4-coding" } as const;
+// Its own package name: the name the base discovers it by.
+const PLUGIN: Source = { kind: "plugin", plugin: "@earendil-works/p4-coding" as PluginName };
 
 /** The starter Coding's name: stored data, so one language (people rename it). */
 const NAME = "Coding";

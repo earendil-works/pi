@@ -20,7 +20,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { attributeValues, LOOKS, onEveryPage, type PageWorld, pageWorld, recordAttribute } from "./page-world.ts";
 import { paging } from "./test-app-page.ts";
 
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** The components probe the page tests load (`pageWorld`'s default). */
 const THINGS_PROBE = ["test/plugins/things-probe"];

@@ -20,7 +20,7 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-world.ts";
 import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(

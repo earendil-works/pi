@@ -66,7 +66,7 @@ import { own } from "./own-ids.ts";
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who sets things up in the tests. */
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** The test's `SessionAccess` answers: who is let in on a session's agent thing, with which ticks. */
 const TestAgents = local("providers-test.agents", {

@@ -19,7 +19,7 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
 
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 const WRITER = "writer";
 
 const TEST_SECRETS: PluginFacet<P4Principal> = {

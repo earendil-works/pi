@@ -18,6 +18,7 @@ import {
 	WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { callerOfKey } from "../callers.ts";
 import { Answer, abortWhen, abortWhenLost, givesTo, ThingsStore } from "../contract.server.ts";
@@ -26,7 +27,7 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** A test object of a kind's own: what `givesTo` answers for its params. */
 const Given = local("test.given", {

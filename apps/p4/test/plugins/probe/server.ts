@@ -16,9 +16,11 @@ import {
 	defineTable,
 	eq,
 	json,
+	type PluginName,
 	query,
 	type Reference,
 	SessionWorkspace,
+	type Source,
 	sessionOf,
 	str,
 	until,
@@ -34,7 +36,8 @@ const Answers = defineTable("probe.answers", {
 });
 
 /** Who makes the probe's sessions: the probe, as plugin server code. */
-const PROBE_SOURCE = { kind: "plugin", plugin: "p4-test-probe" } as const;
+// Its own plugin name: the name the test server loads it by.
+const PROBE_SOURCE: Source = { kind: "plugin", plugin: "p4-test-probe" as PluginName };
 
 export default defineFacet((host) => {
 	host.serve(ProbeAgents, (_params, self) => {

@@ -33,7 +33,7 @@ import type { World as TheWorld } from "../world.ts";
 import { Board, FIXED_FACET, Fixture, resetFixed, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const Pinned = defineMark("test.pinned", bool(), false);
 const MARKS = { name: "p4-test-marks", facet: defineFacet((host) => serveMarks(host, [Pinned])) };
 /** A workspace kind that holds workspaces and has a session's agents (a coordinator's). */

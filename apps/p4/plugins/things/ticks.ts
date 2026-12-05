@@ -29,7 +29,16 @@ import {
 import type { Reads } from "./caches.ts";
 import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
-import { asThing, type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
+import {
+	asThing,
+	type Party,
+	partyKey,
+	pluginOf,
+	type Source,
+	sourceKey,
+	type TickFor,
+	WORKSPACE_KIND,
+} from "./contract.ts";
 import type { DefaultTicks } from "./declaration.ts";
 import { covers } from "./declaration.ts";
 import { type KindInfo, type Makers, tickFor } from "./kind.ts";
@@ -219,7 +228,7 @@ export class TickWrites {
 			without: Without | undefined;
 		},
 	): void {
-		const source: Source = { kind: "plugin", plugin: item.plugin };
+		const source: Source = { kind: "plugin", plugin: pluginOf(item) };
 		const parties = [
 			[{ kind: "everyone" }, granted.everyone, without?.everyone],
 			[{ kind: "agents" }, granted.agents, without?.agents],

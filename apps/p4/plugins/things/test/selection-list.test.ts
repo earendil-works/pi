@@ -42,8 +42,8 @@ import type { Ref } from "../world-view.ts";
 import { TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
-const VIEWS_PLUGIN = "p4-test-world-views";
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const VIEWS_PLUGIN = ids.plugin("p4-test-world-views");
 const Pinned = defineMark("test.pinned", bool(), false);
 
 /** The sessions right in a workspace, newest first. */

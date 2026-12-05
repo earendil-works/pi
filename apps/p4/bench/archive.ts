@@ -35,7 +35,7 @@ import { benchResults } from "./support/result.ts";
 const results = benchResults("archive");
 const SESSIONS = results.runs(10_188, 300);
 const ROUNDS = results.runs(5, 2);
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 
 // The fold's heap is read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");

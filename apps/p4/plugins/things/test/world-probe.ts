@@ -240,7 +240,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	await (await host.get(Probe, {}, context)).ready(context);
 	const { self, t: tables, caches, world, summaries, forms } = probed!;
 	const write = (fn: (tx: Tx) => void) => self.tx(async (tx) => fn(tx), context);
-	const by = { kind: "plugin", plugin: "test" } as const;
+	const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
 	const paths = new Map<WorkspaceId, readonly WorkspaceId[]>();
 	const put = {
 		line: (
@@ -261,7 +261,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				sort: foldName(workspace),
 				view: ids.view(""),
 				madeBy: by,
-				madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 				madeAt: ids.epochMs(0),
 				parent,
 				showsThings: true,
@@ -278,7 +278,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				partyKey: partyKey(party),
 				party,
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 			}),
 		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => {
 			tx.put(tables.things, {
@@ -287,7 +287,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				name: thing,
 				view: ids.view(""),
 				madeBy: by,
-				madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 				madeAt: ids.epochMs(0),
 				linkCount: 1,
 				fixed: false,
@@ -304,7 +304,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				gives: true,
 				version: Board.contract.version,
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 			});
 		},
 		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */

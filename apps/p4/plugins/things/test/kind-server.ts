@@ -25,7 +25,7 @@ import {
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { NO_KIND, type Party, type Source } from "../contract.ts";
 import type { HarnessPart, HarnessSession, HeldThing } from "../contract.worker.ts";
@@ -38,7 +38,7 @@ import { type Recording, type World, world } from "./world.ts";
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who sets things up in a kind's tests. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The kind's plugin: its name, its root (for its worker facet), and its server facet. */
 export type KindPlugin = { readonly name: string; readonly root: string; readonly server: Facet<P4Principal> };

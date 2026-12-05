@@ -44,7 +44,7 @@ describe("the plans of the things store's queries", () => {
 		try {
 			await host.load([THINGS, RUNTIME, BOARD, { name: "@earendil-works/p4-notes", facet: notesServer }], context);
 			const things = await host.get(ThingsStore, {}, context);
-			const by: Source = { kind: "plugin", plugin: "test" };
+			const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const plain = (name: string, parent: WorkspaceId) =>
 				things.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context);

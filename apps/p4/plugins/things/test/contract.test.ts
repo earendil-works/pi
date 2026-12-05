@@ -53,7 +53,7 @@ describe("the shared keys", () => {
 		const sources: Extract<Source, { kind: "thing" | "provider" | "plugin" }>[] = [
 			{ kind: "thing", thing: ids.thing("share") },
 			{ kind: "provider", name: "radius" },
-			{ kind: "plugin", plugin: "p4-ssh" },
+			{ kind: "plugin", plugin: ids.plugin("p4-ssh") },
 		];
 		for (const source of sources) assert.equal(managedByKey(source), sourceKey(source));
 		assert.deepEqual(

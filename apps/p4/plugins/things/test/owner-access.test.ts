@@ -23,7 +23,7 @@ import type { Source } from "../contract.ts";
 import { admitOwner } from "../owner-access.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** An owner-only object, as `control.plugins` is one. */
 const OwnersOnly = remote("test.owners-only", {

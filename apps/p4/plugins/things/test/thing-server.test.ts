@@ -37,7 +37,7 @@ import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /**

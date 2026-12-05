@@ -42,7 +42,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
-import { itemKey, type Party, partyKey } from "./contract.ts";
+import { partyKey, sessionOf } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	type Changes,
@@ -195,7 +195,7 @@ export class ArchiveWrites {
 	#take(tx: Tx, workspaces: readonly WorkspaceId[], value: EpochMs): void {
 		const t = this.#t;
 		const set = { archivedAt: value };
-		const agents = agentsOf(workspaces);
+		const agents = agentKeysOf(workspaces);
 		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, NOT_ARCHIVED)), {
 			...set,
 			archived: true,
@@ -210,8 +210,7 @@ export class ArchiveWrites {
 		);
 		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.ticks, (g) => and(inArray(g.partyKey, agents), eq(g.archivedAt, NOT_ARCHIVED)), set);
-		const items = agentItemsOf(workspaces);
-		tx.updateWhere(t.switches, (s) => and(inArray(s.itemKey, items), eq(s.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.switches, (s) => and(inArray(s.itemKey, agents), eq(s.archivedAt, NOT_ARCHIVED)), set);
 	}
 
 	/**
@@ -247,12 +246,13 @@ export class ArchiveWrites {
 		for await (const link of tx.rows(t.links, links)) things.add(link.thing);
 
 		const stays: Stay[] = [];
+		const agents = agentKeysOf(coming);
 		for (const rows of partyRows(t)) {
 			for await (const { workspace, key } of rows.agentsIn(tx, values, coming)) {
-				const session = sessionOf(key);
+				const session = sessionOfAgent(key);
 				if (!liveAfter(session)) stays.push({ rows: rows.name, workspace, key, holder: session });
 			}
-			for await (const { workspace, key } of rows.naming(tx, values, coming)) {
+			for await (const { workspace, key } of rows.naming(tx, values, agents)) {
 				if (back.has(workspace)) continue;
 				stays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? NO_HOLDER : workspace });
 			}
@@ -411,19 +411,16 @@ export function restoreRefusal(c: Reads, { parent, workspace }: ArchiveArgs, fou
 	}
 }
 
-/** The party keys of the agents of sessions `workspaces` (what rows naming them carry). */
-function agentsOf(workspaces: readonly WorkspaceId[]): PartyKey[] {
-	return workspaces.map((workspace) => partyKey(agentOf(workspace)));
-}
+/** An agent's key, valid as a party key and as an item key. */
+type AgentKey = PartyKey & ItemKey;
 
-/** The item keys of the agents of sessions `workspaces` (what switches about them carry). */
-function agentItemsOf(workspaces: readonly WorkspaceId[]): ItemKey[] {
-	return workspaces.map((workspace) => itemKey({ kind: "party", party: agentOf(workspace) }));
-}
-
-/** The agent party workspace `workspace` has if it is a session (a session's id is its workspace's). */
-function agentOf(workspace: WorkspaceId): Party {
-	return { kind: "agent", session: workspace as SessionId };
+/**
+ * The keys of the agents of sessions `workspaces` (what rows naming them carry: members' and ticks' party keys,
+ * switches' item keys), built once per archive or restore and read by every table.
+ */
+function agentKeysOf(workspaces: readonly WorkspaceId[]): readonly AgentKey[] {
+	// A party's item key is its party key (`partyItemKey`): one text, valid in either column.
+	return workspaces.map((workspace) => partyKey({ kind: "agent", session: sessionOf(workspace) }) as AgentKey);
 }
 
 /** Whether `thing` has a live link outside the workspaces `inside` (the links cache's index by thing). */
@@ -455,7 +452,7 @@ type PartyRows = {
 	/** Its rows in `workspaces` of the archives `values` naming an agent (index `live`). */
 	agentsIn(tx: Tx, values: readonly EpochMs[], workspaces: readonly WorkspaceId[]): AsyncIterable<PartyRow>;
 	/** Its rows of the archives `values` naming one of `agents` (index `archived_party`, a switch's `archived_item`). */
-	naming(tx: Tx, values: readonly EpochMs[], workspaces: readonly WorkspaceId[]): AsyncIterable<PartyRow>;
+	naming(tx: Tx, values: readonly EpochMs[], agents: readonly AgentKey[]): AsyncIterable<PartyRow>;
 	/** Moves the rows `which` picks to stamp `to`. */
 	move(tx: Tx, which: PartyMove, to: EpochMs): void;
 };
@@ -475,12 +472,12 @@ function partyRows(t: Tables): readonly PartyRows[] {
 					),
 					(row) => row.partyKey,
 				),
-			naming: (tx, values, workspaces) =>
+			naming: (tx, values, agents) =>
 				keyed(
 					tx.rows(
 						t.workspaceMembers,
 						query(WorkspaceMembers)
-							.where((m) => and(inArray(m.partyKey, agentsOf(workspaces)), inArray(m.archivedAt, values)))
+							.where((m) => and(inArray(m.partyKey, agents), inArray(m.archivedAt, values)))
 							.orderBy((m) => m.partyKey, "asc")
 							.orderBy((m) => m.archivedAt, "asc"),
 					),
@@ -503,12 +500,12 @@ function partyRows(t: Tables): readonly PartyRows[] {
 					),
 					(row) => row.partyKey,
 				),
-			naming: (tx, values, workspaces) =>
+			naming: (tx, values, agents) =>
 				keyed(
 					tx.rows(
 						t.ticks,
 						query(TickRows)
-							.where((g) => and(inArray(g.partyKey, agentsOf(workspaces)), inArray(g.archivedAt, values)))
+							.where((g) => and(inArray(g.partyKey, agents), inArray(g.archivedAt, values)))
 							.orderBy((g) => g.partyKey, "asc")
 							.orderBy((g) => g.archivedAt, "asc"),
 					),
@@ -529,12 +526,12 @@ function partyRows(t: Tables): readonly PartyRows[] {
 					),
 					(row) => row.itemKey,
 				),
-			naming: (tx, values, workspaces) =>
+			naming: (tx, values, agents) =>
 				keyed(
 					tx.rows(
 						t.switches,
 						query(Switches)
-							.where((s) => and(inArray(s.itemKey, agentItemsOf(workspaces)), inArray(s.archivedAt, values)))
+							.where((s) => and(inArray(s.itemKey, agents), inArray(s.archivedAt, values)))
 							.orderBy((s) => s.itemKey, "asc")
 							.orderBy((s) => s.archivedAt, "asc"),
 					),
@@ -550,7 +547,7 @@ function partyRows(t: Tables): readonly PartyRows[] {
 const AGENT = "agent/";
 
 /** The session an agent's party key names. */
-function sessionOf(key: PartyKey | ItemKey): SessionId {
+function sessionOfAgent(key: PartyKey | ItemKey): SessionId {
 	// The id `partyKey` wrote after `agent/`.
 	return key.slice(AGENT.length) as SessionId;
 }

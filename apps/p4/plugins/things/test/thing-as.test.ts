@@ -52,7 +52,7 @@ import { thingServer } from "../thing-server.ts";
 import { Workspace } from "../workspace.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** The interface: a status (Use), `ping` (Work, for agents), and Watch (for people, giving nothing, not by default). */
@@ -407,7 +407,7 @@ describe("the page's binding (pure)", () => {
 		kinds: new Map(
 			kinds.map((info) => [
 				info.name,
-				kindView({ ...info, served: servedOf(kindAccepts(info).bindable) }, "test-box", new Map()),
+				kindView({ ...info, served: servedOf(kindAccepts(info).bindable) }, ids.plugin("test-box"), new Map()),
 			]),
 		),
 		interfaces: { "test.probe": { plugin: "test-probe", versions: [Probe1.identity, Probe2.identity] } },

@@ -38,7 +38,7 @@ import {
 } from "./page-world.ts";
 
 /** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** One of the page's long timers as the test's scheduler keeps it: its delay, and whether armed, cleared or fired. */
 export type LongTimer = { readonly id: number; readonly ms: number; readonly state: "armed" | "cleared" | "fired" };

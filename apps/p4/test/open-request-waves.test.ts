@@ -40,7 +40,7 @@ import { NO_PARENT } from "../plugins/things/tables.ts";
 const DELAY = 80;
 
 /** Who writes the fixture's rows. */
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** The ticks Anna gets in each team: she sees Who may and the management listing. */
 const TICKS = ["link", "hide", "rename", "managePeople", "manageTicks"];

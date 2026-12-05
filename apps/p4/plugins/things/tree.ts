@@ -14,10 +14,10 @@ import {
 	invalid,
 	type KindName,
 	type PartyKey,
+	type PluginName,
 	prefix,
 	query,
 	replacePrefix,
-	type SessionId,
 	type SourceKey,
 	type TableItem,
 	type ThingId,
@@ -37,6 +37,7 @@ import {
 	type Party,
 	partyKey,
 	type Source,
+	sessionOf,
 	sourceKey,
 	THINGS_PLUGIN,
 	WORKSPACE_KIND,
@@ -98,7 +99,7 @@ export type Made<I extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
 	 */
 	readonly fixed: boolean;
 	/** The plugin of its kind: the source of what the make puts in. */
-	readonly plugin: string;
+	readonly plugin: PluginName;
 };
 
 /** A workspace's line as the tree's writes read it: its id, kind and path text (the root first, itself last). */
@@ -214,7 +215,7 @@ export class TreeWrites {
 		if (data.agent === true) {
 			const plugin: Source = { kind: "plugin", plugin: made.plugin };
 			// An agent workspace is a session: its id is its session's.
-			this.#member(tx, workspace, { kind: "agent", session: workspace as SessionId }, plugin);
+			this.#member(tx, workspace, { kind: "agent", session: sessionOf(workspace) }, plugin);
 		}
 		const granted = data.defaultTicks ?? {};
 		this.#grants.defaults(tx, { workspace, thing: workspace, item, granted, without: made.without });
@@ -278,7 +279,7 @@ export class TreeWrites {
 		// Its invite links: nobody can be brought into it any more (index `by_workspace`).
 		tx.deleteWhere(t.invites, (i) => eq(i.workspace, workspace));
 		// A session's id is its workspace's: the agent party this workspace has if it is one.
-		const party: Party = { kind: "agent", session: workspace as SessionId };
+		const party: Party = { kind: "agent", session: sessionOf(workspace) };
 		const agent = partyKey(party);
 		// Its agent put in elsewhere goes too: who is present there changed.
 		tx.deleteWhere(t.workspaceMembers, (m) => eq(m.partyKey, agent));

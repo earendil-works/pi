@@ -160,8 +160,8 @@ async function setUp(t: TestContext, kinds = KINDS) {
 				person,
 				name: person,
 				owner: person === "owner" ? 1 : 0,
-				madeBy: { kind: "plugin", plugin: "test" },
-				madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				madeBy: { kind: "plugin", plugin: ids.plugin("test") },
+				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 			});
 		}
 		tx.put(tables.groups, {
@@ -296,7 +296,7 @@ describe("the views against a fresh build and the reference", () => {
 							{ workspace: chance(0.7) && sessions.length > 0 ? pick(sessions) : pick(containers) },
 							{
 								view: ids.view(`v${Math.floor(random() * 5)}`),
-								madeByKey: sourceKey({ kind: "plugin", plugin: pick(["a", "b"]) }),
+								madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin(pick(["a", "b"])) }),
 							},
 						),
 					),
@@ -1730,13 +1730,13 @@ describe("views and what a commit removes or redeclares", () => {
 
 describe("a children list's level and its rows (Astra, round 1)", () => {
 	const asker = { kind: "person", person: ids.person("ann") } as const;
-	const by = { kind: "plugin", plugin: "test" } as const;
+	const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
 	const ann = {
 		person: ids.person("ann"),
 		name: "Ann",
 		owner: 1,
 		madeBy: by,
-		madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+		madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 	} as const;
 	const quiet = { advance() {}, end() {} };
 

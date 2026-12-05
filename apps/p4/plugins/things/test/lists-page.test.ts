@@ -38,7 +38,7 @@ import {
 const PLUGINS = ["test/plugins/lists-probe", "test/plugins/chrome-kinds"];
 
 /** Who writes the cases' rows. */
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** A page test on the lists probe as Anna, a member of Team; closed however `fn` ends. */
 async function probing(fn: (w: PageWorld) => Promise<void>) {

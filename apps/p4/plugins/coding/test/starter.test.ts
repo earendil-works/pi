@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Facet, type P4Principal, Plain } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -25,7 +25,7 @@ import { StarterStore } from "../starter.ts";
 import { codingsIn, starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's name. */
-const NAME = "@earendil-works/p4-coding";
+const NAME = ids.plugin("@earendil-works/p4-coding");
 
 /** The tools plugin: Coding's fixed coding tools are its kind. */
 const TOOLS = { name: "@earendil-works/p4-tools", facet: toolsServer };

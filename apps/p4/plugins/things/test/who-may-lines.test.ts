@@ -50,7 +50,7 @@ import type { World as Engine } from "../world.ts";
 import { BOARD_PLUGIN, Board, CHAINED_FACET, Chained } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let engine: Engine;

@@ -29,7 +29,10 @@ beforeEach(async () => {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const { person, name } = await store.machineOwner({}, context);
 	owner = { kind: "person", person: person, name };
-	const id = await store.createPerson({ name: "Leo", madeBy: { kind: "plugin", plugin: "test" } }, context);
+	const id = await store.createPerson(
+		{ name: "Leo", madeBy: { kind: "plugin", plugin: ids.plugin("test") } },
+		context,
+	);
 	leo = { kind: "person", person: id, name: "Leo" };
 });
 

@@ -36,7 +36,7 @@ const results = benchResults("lists");
 const LEVEL = results.runs(10_000, 300);
 const ROUNDS = results.runs(5, 2);
 const WATCHERS = 30;
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 
 // The heap is read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");

@@ -86,7 +86,10 @@ describe("a completion", () => {
 
 	it("refuses an unknown subject with `makes: none`; `identify` maps one to a known person", async () => {
 		assert.deepEqual(await complete("leo@idp", { makes: "none" }), { kind: "refused", reason: "unknown" });
-		const leo = await store.createPerson({ name: "Leo", madeBy: { kind: "plugin", plugin: "test" } }, context);
+		const leo = await store.createPerson(
+			{ name: "Leo", madeBy: { kind: "plugin", plugin: ids.plugin("test") } },
+			context,
+		);
 		await flow.identify({ provider: "idp", subject: "leo@idp", person: leo }, context);
 		assert.equal(signedIn(await complete("leo@idp", { makes: "none" })).person, leo);
 	});
@@ -120,7 +123,7 @@ describe("a completion", () => {
 
 describe("a completion racing a removal (Astra's rule, main's link.test)", () => {
 	it("leaves no sign-in of a removed person, whatever the order", async () => {
-		const source = { kind: "plugin", plugin: "guests" } as const;
+		const source = { kind: "plugin", plugin: ids.plugin("guests") } as const;
 		for (let turns = 0; turns < 6; turns++) {
 			const person = await store.createPerson({ name: `P${turns}`, madeBy: source }, context);
 			await flow.identify({ provider: "idp", subject: `p${turns}`, person }, context);
@@ -183,7 +186,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		try {
 			const things = await journaled.host.get(ThingsStore, {}, context);
 			const journalFlow = await journaled.host.get(SignInFlow, {}, context);
-			const source = { kind: "plugin", plugin: "journal" } as const;
+			const source = { kind: "plugin", plugin: ids.plugin("journal") } as const;
 			const person = await things.createPerson({ name: "Jo", madeBy: source }, context);
 			await journalFlow.identify({ provider: "journal", subject: "jo", person }, context);
 			const done = journalFlow.complete(

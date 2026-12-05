@@ -16,7 +16,7 @@ import type { Party, Source } from "../../things/contract.ts";
 import { SignIns } from "../contract.server.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: SignInWorld;
 let store: Reference<typeof ThingsStore>;
@@ -125,7 +125,7 @@ describe("a refused link names its reason", () => {
 		assert.deepEqual(await refusal(member), { status: 403, body: { refused: "inviter" } }, "the inviter");
 		// Expired: said so, and still said so after.
 		const short = await store.createInvite(
-			{ workspace: family, role: "member", expires: 60_000, by: { kind: "plugin", plugin: "test" } },
+			{ workspace: family, role: "member", expires: 60_000, by: { kind: "plugin", plugin: ids.plugin("test") } },
 			context,
 		);
 		const later = Date.now() + 60_001;

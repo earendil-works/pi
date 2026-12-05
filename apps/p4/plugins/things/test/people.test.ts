@@ -30,7 +30,7 @@ import { type Source, sourceKey } from "../contract.ts";
 import { type InviteId, InvitesV1 } from "../people.ts";
 import { THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -156,7 +156,7 @@ describe("an old store's invite links", () => {
 									several: false,
 									group: ids.group(""),
 									by: BY,
-									byKey: sourceKey({ kind: "plugin", plugin: "test" }),
+									byKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 									redeemedBy: ids.person(""),
 								});
 								return null;

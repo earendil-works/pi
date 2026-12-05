@@ -23,7 +23,7 @@ import { NO_PARENT } from "../../things/tables.ts";
 import { type StoreWrites, storeWrites } from "../../things/test/page-world.ts";
 
 /** Who writes the tree. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** Who a page is signed in as: the owner Anna, the member Leo, or Kim, a guest of Deploy fix. */
 export type Who = "anna" | "leo" | "kim";

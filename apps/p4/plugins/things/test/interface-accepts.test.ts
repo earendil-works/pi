@@ -35,7 +35,7 @@ import { type ThingAccepts, thingServer } from "../thing-server.ts";
 import { type World, world } from "./world.ts";
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 const Args1 = obj({ command: str() });
 const Args2 = obj({ command: str(), folder: str() });

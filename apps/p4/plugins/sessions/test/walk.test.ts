@@ -25,7 +25,7 @@ import { AgentStore } from "../store.ts";
 const WALK = fileURLToPath(new URL("../../../test/plugins/walk/", import.meta.url));
 
 /** Who makes the walk's things: the walk plugin. */
-const BY = { kind: "plugin", plugin: "p4-test-walk" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("p4-test-walk") } as const;
 
 let t: TestServer;
 

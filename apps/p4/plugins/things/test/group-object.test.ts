@@ -26,7 +26,7 @@ import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -146,14 +146,18 @@ describe("a group removed", () => {
 	it("while held fails nothing: its holders' info is what they were admitted with (Opus)", async () => {
 		const kim = await person("Kim");
 		const kids = await store.makeGroup(
-			{ name: "Kids", managedBy: { kind: "plugin", plugin: "kids" }, outside: false },
+			{ name: "Kids", managedBy: { kind: "plugin", plugin: ids.plugin("kids") }, outside: false },
 			context,
 		);
 		await store.addToGroup({ group: kids, person: kim.person, source: BY }, context);
 		await holding(kim, kids, async (ref, ctx) => {
 			(await ref.info.watch(ctx)).start(async () => {});
-			assert.deepEqual(ref.info.value, { group: kids, name: "Kids", managedBy: { kind: "plugin", plugin: "kids" } });
-			await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "kids" } }, context);
+			assert.deepEqual(ref.info.value, {
+				group: kids,
+				name: "Kids",
+				managedBy: { kind: "plugin", plugin: ids.plugin("kids") },
+			});
+			await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("kids") } }, context);
 			assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items.length, 0, "the group is gone");
 			await until(
 				ref.state,

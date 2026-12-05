@@ -32,7 +32,7 @@ import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
 import { THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;

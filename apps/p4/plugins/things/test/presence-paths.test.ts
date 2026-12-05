@@ -11,13 +11,13 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { managedByKey, partyItemKey, partyKey, sourceKey } from "../contract.ts";
 import { probe } from "./world-probe.ts";
 
-const by = { kind: "plugin", plugin: "test" } as const;
+const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
 const ann = {
 	person: ids.person("ann"),
 	name: "Ann",
 	owner: 0,
 	madeBy: by,
-	madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+	madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 } as const;
 const asker = { kind: "person", person: ids.person("ann") } as const;
 
@@ -103,7 +103,7 @@ describe("an asker's paths to presence", () => {
 				group: ids.group("crew"),
 				person: ids.person("ann"),
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 			});
 			put.member(tx, ids.workspace("c"), { kind: "group", group: ids.group("crew") });
 			tx.put(tables.switches, {
@@ -144,7 +144,7 @@ describe("an asker's paths to presence", () => {
 						group: group,
 						person: ids.person("ann"),
 						source: by,
-						sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
+						sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 					});
 					put.member(tx, workspace, { kind: "group", group: group });
 				}

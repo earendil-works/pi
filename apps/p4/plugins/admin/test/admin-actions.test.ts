@@ -333,7 +333,7 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 						workspace: w.family,
 						name: "New folder",
 						input: { defaults },
-						by: { kind: "plugin", plugin: "test" },
+						by: { kind: "plugin", plugin: ids.plugin("test") },
 					},
 					ctx,
 				),

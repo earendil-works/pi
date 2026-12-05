@@ -36,7 +36,7 @@ import { DEVICE_HOOKS, DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from 
 import { BOARD_PLUGIN, Board, boardFacet, HOOKS } from "./kinds.ts";
 import { storedRows, THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 

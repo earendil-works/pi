@@ -37,7 +37,7 @@ import { thingServer } from "../thing-server.ts";
 import { BOARD_PLUGIN } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** A tick label (no catalog needed here). */
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -75,7 +75,7 @@ const facet = () =>
 		}),
 	);
 
-const PLUGIN = "fragile";
+const PLUGIN = ids.plugin("fragile");
 
 /** The sign-in plugin's place: its `SignOut` does as `behaviour` says, recording each call's persons. */
 const SIGN_OUTS: PluginFacet<P4Principal> = {

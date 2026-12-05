@@ -40,7 +40,7 @@ import { DEVICE_BUILDS, DEVICES, Local, NO_REMOTE, REMOTE, Remote } from "./devi
 import { BOARD, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;

@@ -21,7 +21,7 @@ import { NO_PARENT } from "../tables.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
 
 /** Who writes the tree. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The test app's workspaces (see the file's head). */
 export type Tree = {

@@ -56,6 +56,7 @@ import {
 	type ParamsOf,
 	type PersonId,
 	PickerList,
+	type PluginName,
 	type Reference,
 	Server,
 	type SessionId,
@@ -99,7 +100,7 @@ type BenchSide = {
 	readonly name: string;
 	readonly host: Host<P4Principal>;
 	readonly contract: Contract;
-	readonly boardPlugin: string;
+	readonly boardPlugin: PluginName;
 	readonly pi: WorkspaceId;
 	space(name: string, parent: WorkspaceId, by: Source): Promise<WorkspaceId>;
 	board(workspace: WorkspaceId, by: Source): Promise<ThingId>;
@@ -143,7 +144,7 @@ type Samples = Record<string, number | readonly number[]>;
 const SIDES = ["p4", "p4-baseline"] as const;
 type SideName = (typeof SIDES)[number];
 
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 
 /** How a run's key is recorded: its metric's name, what it counts, and from which run it comes. */
 type MetricOf = {

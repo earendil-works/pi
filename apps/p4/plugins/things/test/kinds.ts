@@ -69,7 +69,7 @@ export const Board = defineThing("test.board", {
 });
 
 /** The board's plugin name: the source of its default ticks. */
-export const BOARD_PLUGIN = "p4-test-board";
+export const BOARD_PLUGIN = ids.plugin("p4-test-board");
 
 /** The board's plugin: `Board` served, its members answering their names. */
 export const boardFacet = defineFacet((host) => {

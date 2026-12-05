@@ -29,7 +29,7 @@ import { NO_PARENT } from "../tables.ts";
 import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;

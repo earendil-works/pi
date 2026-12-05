@@ -25,7 +25,7 @@ import { TreeWrites } from "../tree.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** A tick label (no catalog needed here). */
 const label = (key: string) => ({ namespace: "test", key, params: [] });

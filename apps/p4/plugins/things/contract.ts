@@ -24,6 +24,7 @@ import {
 	oneOf,
 	type PartyKey,
 	PersonId,
+	PluginName,
 	type Schema,
 	SessionId,
 	type SourceKey,
@@ -52,7 +53,15 @@ export const TickFor = oneOf("agents", "people", "all");
 export type TickFor = Static<typeof TickFor>;
 
 /** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
-export const THINGS_PLUGIN = "@earendil-works/p4-things";
+export const THINGS_PLUGIN = "@earendil-works/p4-things" as PluginName;
+
+/**
+ * The plugin that contributed registry row `item`: Chord's registry rows name it as text (a package name), so this is
+ * where the things layer reads one as a `PluginName`.
+ */
+export function pluginOf(item: { readonly plugin: string }): PluginName {
+	return item.plugin as PluginName;
+}
 
 /**
  * What wrote a row a cleanup may take back: a thing (a share, a bot: what it wrote goes with it), a sign-in provider,
@@ -60,7 +69,7 @@ export const THINGS_PLUGIN = "@earendil-works/p4-things";
  */
 const THING_SOURCE = obj({ kind: lit("thing"), thing: ThingId });
 const PROVIDER_SOURCE = obj({ kind: lit("provider"), name: str() });
-const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: str() });
+const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: PluginName });
 export const CleanupSource = union([THING_SOURCE, PROVIDER_SOURCE, PLUGIN_SOURCE]);
 
 /** What a cleanup takes back the rows of (see `CleanupSource`). */
@@ -121,7 +130,7 @@ export const ManagedBy = union([
 	obj({ kind: lit("workspace"), workspace: WorkspaceId }),
 	obj({ kind: lit("thing"), thing: ThingId }),
 	obj({ kind: lit("provider"), name: str() }),
-	obj({ kind: lit("plugin"), plugin: str() }),
+	obj({ kind: lit("plugin"), plugin: PluginName }),
 ]);
 
 /** Who changes a group's members (see `ManagedBy`). */
@@ -334,6 +343,6 @@ export function managedByOf(key: ManagedByKey): ManagedBy {
 		case "provider":
 			return { kind: "provider", name: id };
 		default:
-			return { kind: "plugin", plugin: id };
+			return { kind: "plugin", plugin: id as PluginName };
 	}
 }

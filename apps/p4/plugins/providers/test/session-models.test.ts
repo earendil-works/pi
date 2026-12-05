@@ -81,7 +81,7 @@ describe("SessionModels", () => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
 			await s.things.setTicks(
 				{
-					source: { kind: "plugin", plugin: "test" },
+					source: { kind: "plugin", plugin: ids.plugin("test") },
 					ticks: [
 						{ workspace: s1, thing: near, party: { kind: "agent", session: s1 }, tick: "use", gives: false },
 					],

@@ -16,7 +16,7 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { signOutsStub, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
 
 let w: World;
@@ -161,7 +161,10 @@ describe("the cleanup of a source", () => {
 
 	it("never takes the machine owner's person", async () => {
 		const owner = await store.machineOwner({}, context);
-		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "@earendil-works/p4-things" } }, context);
+		await store.deleteEverythingFrom(
+			{ source: { kind: "plugin", plugin: ids.plugin("@earendil-works/p4-things") } },
+			context,
+		);
 		assert.deepEqual(await store.machineOwner({}, context), owner);
 	});
 });

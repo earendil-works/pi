@@ -203,7 +203,7 @@ describe("the models in use", () => {
 			assert.equal((await ask()).stopReason, "stop");
 			await s.things.setTicks(
 				{
-					source: { kind: "plugin", plugin: "test" },
+					source: { kind: "plugin", plugin: ids.plugin("test") },
 					ticks: [
 						{
 							workspace: session,

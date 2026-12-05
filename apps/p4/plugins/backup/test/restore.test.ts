@@ -37,7 +37,7 @@ import {
 	SessionIndex,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -50,7 +50,7 @@ import { storeWithWriter } from "./store-with-writer.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
 /** Who makes the tests' sessions. */
-const BY = { kind: "plugin", plugin: "p4-test-backup-probe" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
 
 /** A finished slot's names in the folder's store `name`. */
 async function slotsOf(folder: string, name: string): Promise<string[]> {

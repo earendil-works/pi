@@ -42,7 +42,7 @@ import type { World as TheWorld } from "../world.ts";
 import { Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A note's summary at first: when it was last answered, its title. */
@@ -79,7 +79,7 @@ const Chat = defineWorkspace("test.chat", {
 	summary: defineSummary({ version: 1, schema: obj({ turns: int() }), fields: ["turns"] }),
 });
 
-const PLUGIN = "p4-test-noted";
+const PLUGIN = ids.plugin("p4-test-noted");
 
 /** The noted plugin serving `kind` (the first version or the next). */
 const notedFacet = (kind: typeof Noted | ReturnType<typeof Noted.evolve>) =>

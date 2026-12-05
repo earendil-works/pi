@@ -200,7 +200,7 @@ class Run {
 		const [pi] = (await this.store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items;
 		this.workspaces.push(pi!.workspace);
 		this.depth.set(pi!.workspace, 0);
-		const plugin: Source = { kind: "plugin", plugin: "test" };
+		const plugin: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		for (let i = 0; i < 7; i++)
 			this.persons.push(await this.store.createPerson({ name: `p${i}`, madeBy: plugin }, context));
 		// The machine's owner, the one person with the owner flag.
@@ -243,7 +243,7 @@ class Run {
 	 */
 	async vetoCase(pi: WorkspaceId): Promise<void> {
 		const by: Source = { kind: "thing", thing: ids.thing("veto-case") };
-		const plugin: Source = { kind: "plugin", plugin: "test" };
+		const plugin: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const v = await this.store.makeWorkspace(
 			{ kind: ids.kind("things.plain"), workspace: pi, name: "V", input: {}, by: plugin },
 			context,
@@ -311,7 +311,7 @@ class Run {
 		const roll = this.below(100);
 		if (roll < 8) {
 			const parent = this.pick(this.workspaces.filter((w) => (this.depth.get(w) ?? 0) < MAX_DEPTH));
-			const by: Source = { kind: "plugin", plugin: "test" };
+			const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 			// Some are leaves (sessions): a workspace under one is refused; some have an app (made in a plain one only).
 			const kind = this.chance(0.25) ? TestLeaf.name : this.chance(0.15) ? TestArea.name : Plain.name;
 			const id = await s.makeWorkspace({ kind, workspace: parent, name: "w", input: {}, by }, context);
@@ -618,7 +618,7 @@ describe("answers read as data against a reference's granted ticks", () => {
 		t.after(() => w.close(context));
 		const store = await w.host.get(ThingsStore, {}, context);
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-		const by: Source = { kind: "plugin", plugin: "test" };
+		const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const bob = await store.createPerson({ name: "Bob", madeBy: by }, context);
 		await store.putParty({ workspace: pi, party: { kind: "person", person: bob }, source: by }, context);
 		const board = await store.make({ kind: Board.name, name: "B", workspace: pi, input: {}, by }, context);
@@ -758,7 +758,7 @@ describe("an uninstalled kind's things against the reference", () => {
 });
 
 describe("what a change asks", () => {
-	const BY: Source = { kind: "plugin", plugin: "test" };
+	const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 	/** A world with Ada present in Team and Club (each a plain workspace under Pi), a board in each. */
 	async function teamAndClub(w: World) {
@@ -966,7 +966,7 @@ describe("the World's own mechanics, on its caches", () => {
 	it("answers a kind no plugin registers once its recorded ticks land, at version 0", async (t) => {
 		const { world: w, write, put, tables } = await probe(t);
 		const GONE = ids.kind("test.gone");
-		const by = { kind: "plugin", plugin: "test" } as const;
+		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
 			put.member(tx, ids.workspace("pi"), ADA);
@@ -976,7 +976,7 @@ describe("the World's own mechanics, on its caches", () => {
 				name: "relic",
 				view: ids.view(""),
 				madeBy: by,
-				madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 				madeAt: ids.epochMs(0),
 				linkCount: 1,
 				fixed: false,
@@ -993,7 +993,7 @@ describe("the World's own mechanics, on its caches", () => {
 				gives: true,
 				version: 3,
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 			});
 		});
 		const heard: Answers[] = [];
@@ -1186,7 +1186,7 @@ async function counted(t: TestContext) {
 	t.after(() => w.close(context));
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-	const by: Source = { kind: "plugin", plugin: "test" };
+	const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 	const plain = (parent: WorkspaceId, name: string) =>
 		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context);
 	const board = (workspace: WorkspaceId, name: string) =>
@@ -1330,7 +1330,7 @@ describe("the meaning rules, live (Astra's round 1)", () => {
 		const w = await world(context);
 		t.after(() => w.close(context));
 		const store = await w.host.get(ThingsStore, {}, context);
-		const by: Source = { kind: "plugin", plugin: "test" };
+		const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const plain = (workspace: WorkspaceId, name: string) =>
 			store.makeWorkspace({ kind: ids.kind("things.plain"), workspace, name, input: {}, by }, context);
@@ -1452,7 +1452,7 @@ describe("the Agents party (1247 §9)", () => {
 		const w = await world(context);
 		t.after(() => w.close(context));
 		const store = await w.host.get(ThingsStore, {}, context);
-		const by: Source = { kind: "plugin", plugin: "test" };
+		const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await store.makeWorkspace(
 			{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by },

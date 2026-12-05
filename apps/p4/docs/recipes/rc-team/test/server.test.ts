@@ -13,7 +13,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner, person } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person } from "@earendil-works/p4/v1/testing";
 import notesServer from "../../../../plugins/notes/server.ts";
 import { type World, world } from "../../../../plugins/things/test/world.ts";
 import { within } from "../../../../test/until.ts";
@@ -22,7 +22,7 @@ import { fileNotebook } from "../filing.ts";
 import teamServer from "../server.ts";
 import { TeamSettings } from "../team-settings.ts";
 
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 let w: World;
 let pi: WorkspaceId;

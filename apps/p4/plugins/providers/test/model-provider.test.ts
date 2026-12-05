@@ -147,7 +147,13 @@ describe("making a model provider", () => {
 		);
 		const workspace = await s.workspace("Refused");
 		const making = s.things.make(
-			{ kind: RefusedProvider.name, name: "Refused", workspace, input: {}, by: { kind: "plugin", plugin: "test" } },
+			{
+				kind: RefusedProvider.name,
+				name: "Refused",
+				workspace,
+				input: {},
+				by: { kind: "plugin", plugin: ids.plugin("test") },
+			},
 			context,
 		);
 		const thing = ids.thing(await entered.promise, ModelProviderV1);
@@ -180,7 +186,7 @@ describe("ticks", () => {
 		await holding(ann, ws, thing, async (ref) => assert.equal(ref.authorize, undefined));
 		await s.things.setTicks(
 			{
-				source: { kind: "plugin", plugin: "test" },
+				source: { kind: "plugin", plugin: ids.plugin("test") },
 				ticks: [{ workspace: ws, thing, party: { kind: "agent", session: ws }, tick: "use", gives: false }],
 			},
 			context,

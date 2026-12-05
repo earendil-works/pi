@@ -74,7 +74,7 @@ const ELSEWHERE_CHOICES = results.runs(20_000, 600);
 const NOISE_CHOICES = results.runs(50_000, 1_500);
 const HELD = results.runs(1_000, 100);
 const GROUP_SESSIONS = Math.min(100, SESSIONS);
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 
 /** Every session under a workspace grouped by where it is, by name: a sidebar's view across projects. */
 const ByPlace = defineSelection("bench.by-place", {

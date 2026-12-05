@@ -18,6 +18,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
 import { type Topology, topology } from "../../../test/topology.ts";
 import { within } from "../../../test/until.ts";
@@ -26,7 +27,7 @@ import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
 /** Who makes what a case sets up. */
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 let t: Topology | undefined;
 

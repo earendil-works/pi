@@ -20,7 +20,7 @@ import type { World as TheWorld } from "../world.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;

@@ -49,7 +49,7 @@ const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", i
 type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who makes the sessions: the test. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" }[] = [
 	{ name: "phone", viewport: PHONE, scheme: "light" },

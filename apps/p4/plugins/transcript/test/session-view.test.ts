@@ -37,7 +37,7 @@ const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-sec
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
 
 /** Who makes the sessions: the test. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [PHONE, DESKTOP]) {

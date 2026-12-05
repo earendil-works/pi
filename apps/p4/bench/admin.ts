@@ -11,7 +11,7 @@
 
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
 import { Plain } from "../plugins/things/workspace.ts";
@@ -23,7 +23,7 @@ if (process.env.CHROMIUM_BIN === undefined)
 
 const results = benchResults("admin");
 const ROUNDS = results.runs(5, 2);
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 const GRID = fileURLToPath(new URL("./plugins/admin-grid/", import.meta.url));
 
 /** The bench's tree, as its server made it. */

@@ -54,7 +54,7 @@ const accessOf = (above: WorkspaceAccess, own: WorkspaceEntries, kinds: KindsLoo
 
 const MARIO: Source = { kind: "person", person: ids.person("mario") };
 const KIND_PLUGIN: Source = { kind: "plugin", plugin: BOARD_PLUGIN };
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const everyone: Party = { kind: "everyone" };
 const tickLabel = (key: string) => ({ namespace: "test", key, params: [] });
 const agents: Party = { kind: "agents" };
@@ -178,14 +178,14 @@ describe("what the parties get", () => {
 
 	it("two sources' grants for one party add up; removing one leaves the other", async () => {
 		await grant(c.team, c.sketch, person(c.ada), ["moderate"]);
-		await grant(c.team, c.sketch, person(c.ada), ["write"], { kind: "plugin", plugin: "review" });
+		await grant(c.team, c.sketch, person(c.ada), ["write"], { kind: "plugin", plugin: ids.plugin("review") });
 		assert.deepEqual(await ticks(c.team, c.sketch, callerKeyOf({ kind: "person", person: c.ada })), [
 			"draw",
 			"moderate",
 			"read",
 			"write",
 		]);
-		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "review" } }, context);
+		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("review") } }, context);
 		assert.deepEqual(await ticks(c.team, c.sketch, callerKeyOf({ kind: "person", person: c.ada })), [
 			"draw",
 			"moderate",
@@ -511,7 +511,7 @@ describe("the rules alone", () => {
 		thing: ids.thing("sketch"),
 		partyKey: EVERYONE,
 		who: { kind: "everyone" } as const,
-		source: { kind: "plugin", plugin: "test" } as const,
+		source: { kind: "plugin", plugin: ids.plugin("test") } as const,
 		audience: "people",
 		tick: "read",
 		gives: true,

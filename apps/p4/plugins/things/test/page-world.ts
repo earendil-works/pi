@@ -38,7 +38,7 @@ import { NO_PARENT } from "../tables.ts";
 import type { Without } from "../workspace.ts";
 
 /** Who writes the world's rows. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The probe a component test loads unless it names others. */
 const PROBE = ["test/plugins/things-probe"];

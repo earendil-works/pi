@@ -42,7 +42,7 @@ import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 const managed = {
 	thing: ids.thing("t"),
@@ -315,13 +315,13 @@ describe("Locate, served by the World", () => {
 	// showing them by key, as a rename does).
 	it("follows an owner flag live: made, gone, made again, the person gone; others denied", async (t: TestContext) => {
 		const { world: probed, tables, put, write } = await probe(t);
-		const by = { kind: "plugin", plugin: "test" } as const;
+		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
 		const row = (id: string, owner: number) => ({
 			person: ids.person(id),
 			name: id,
 			owner,
 			madeBy: by,
-			madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
 		});
 		const asker = (person: PersonId): Asker => ({ kind: "person", person });
 		await write((tx) => {

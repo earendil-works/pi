@@ -31,7 +31,7 @@ import { Pi, Plain } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Login, TestSession, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
@@ -185,7 +185,7 @@ describe("a cell (`setTick`, target §11)", () => {
 		const thing = await board(pi);
 		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await write(pi, thing, ada, ["draw"], true);
-		await write(pi, thing, ada, ["draw"], true, { kind: "plugin", plugin: "other" });
+		await write(pi, thing, ada, ["draw"], true, { kind: "plugin", plugin: ids.plugin("other") });
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false }, context);
 		assert.deepEqual(rowsOf(thing, ada), ["!draw/1", "draw/1", "draw/1"]);
 		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["manual", "plugin/other", "plugin/test"]);

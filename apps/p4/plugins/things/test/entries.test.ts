@@ -35,9 +35,9 @@ import { NO_PARENT } from "../tables.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 /** Another source: Everyone's row beside the test's own (a source's `setTicks` replaces all its rows). */
-const KIND: Source = { kind: "plugin", plugin: "test-defaults" };
+const KIND: Source = { kind: "plugin", plugin: ids.plugin("test-defaults") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;

@@ -25,7 +25,7 @@ import { starterCoding } from "./starter-coding.ts";
 const NOT_MADE = ids.session("");
 
 /** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The world's ids, its page, and how to reach its screens. */
 export type CodingWorld = {

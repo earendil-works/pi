@@ -32,11 +32,11 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const Pinned = defineMark("test.pinned", bool(), false);
 const ReadAt = defineMark("test.read-at", int(), 0);
 const Seen = defineMark("test.seen", int({ min: 0 }), 0, { rises: true });
-const MARKS_PLUGIN = "p4-test-marks";
+const MARKS_PLUGIN = ids.plugin("p4-test-marks");
 const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen]));
 
 let w: World;

@@ -19,7 +19,7 @@ import {
 	ThingMarks,
 	WorkspaceKinds,
 } from "./contract.server.ts";
-import { THINGS_PLUGIN } from "./contract.ts";
+import { pluginOf, THINGS_PLUGIN } from "./contract.ts";
 import { serveDefaultApp } from "./default-app-object.ts";
 import { serveGroup } from "./group-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
@@ -66,19 +66,19 @@ export default defineFacet((host) => {
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
 		kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
-			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, kindView(value, plugin, owners)])),
+			Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, pluginOf(item), owners)])),
 		),
 		interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
 			Object.fromEntries(
 				// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
-				[...owners].map(([name, { value, plugin }]) => [
+				[...owners].map(([name, item]) => [
 					name,
-					{ plugin, versions: value.versions as InterfaceIdentity[] },
+					{ plugin: pluginOf(item), versions: item.value.versions as InterfaceIdentity[] },
 				]),
 			),
 		),
 		workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
-			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, workspaceKindView(value, plugin)])),
+			Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value, pluginOf(item))])),
 		),
 	}));
 	// The things plugin's own workspace kinds.

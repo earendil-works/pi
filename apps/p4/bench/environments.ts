@@ -42,7 +42,7 @@ const ROUNDS = results.runs(20, 3);
 const PICKERS = results.runs(100, 10);
 const ENV_CALLS = results.runs(10_000, 1_000);
 const BOARDS = 200;
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 const AGENTS: Party = { kind: "agents" };
 const ENVIRONMENTS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-environments", facet: environmentsServer };
 

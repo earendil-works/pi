@@ -29,7 +29,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { FileSystemSyncRemote, makeWorkspace, NodeExecutionEnv, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually, within } from "../../../test/until.ts";
 import { BackupsList, type TargetChoice } from "../contract.ts";
@@ -45,7 +45,7 @@ const BUILDS = { timeout: 600_000 };
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
 /** Who makes the tests' sessions. */
-const BY = { kind: "plugin", plugin: "p4-test-backup-probe" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
 
 describe("whether the Pi is backed up", () => {
 	it("is kept across a restart", async () => {

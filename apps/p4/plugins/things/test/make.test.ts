@@ -67,11 +67,11 @@ import {
 } from "./kinds.ts";
 import { type World as TestWorld, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** A workspace kind another plugin installs (nothing else), and that plugin. */
 const Other = defineWorkspace("test.other", { leaf: true, makers: "plugin", input: obj({}) });
-const OTHER_PLUGIN = "p4-test-other";
+const OTHER_PLUGIN = ids.plugin("p4-test-other");
 
 /** The registries the probe plugin follows: the kinds' hooks and the server's workspace kinds. */
 let hooks: NativeWatchable<ReadonlyMap<KindName, TableItem<KindHook>>> | undefined;

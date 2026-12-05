@@ -29,6 +29,7 @@ import {
 	invalid,
 	type KindName,
 	type P4Principal,
+	type PluginName,
 	type Schema,
 	type TableItem,
 	type ThingId,
@@ -43,6 +44,7 @@ import type { Reads } from "./caches.ts";
 import type { Checked, Permission } from "./checks.ts";
 import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
+import { pluginOf } from "./contract.ts";
 import type { Making, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import { type Makes, mayMake } from "./makes.ts";
@@ -89,8 +91,8 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 
 /** The kind a make is of, as the make path resolves it: a thing kind's data or a workspace kind's, and its plugin. */
 export type MakeTarget =
-	| { readonly kind: "thing"; readonly info: KindInfo; readonly plugin: string }
-	| { readonly kind: "workspace"; readonly info: WorkspaceKindInfo; readonly plugin: string };
+	| { readonly kind: "thing"; readonly info: KindInfo; readonly plugin: PluginName }
+	| { readonly kind: "workspace"; readonly info: WorkspaceKindInfo; readonly plugin: PluginName };
 
 /**
  * How a make is written: `commit` writes it and answers the id that stands; `structure` throws why it may not, in the
@@ -302,7 +304,7 @@ async function prepareThings(
 			without,
 			view: NO_VIEW,
 			fixed,
-			plugin: registered.plugin,
+			plugin: pluginOf(registered),
 		};
 		return { part, made, input };
 	});
@@ -404,9 +406,9 @@ function targetOf(store: MakeStore, request: MakeRequest): MakeTarget {
 	if (request.makes === "thing") {
 		const registered = store.kinds().get(request.kind);
 		if (registered === undefined) throw invalid("args", `things: no kind ${request.kind}`);
-		return { kind: "thing", info: registered.value, plugin: registered.plugin };
+		return { kind: "thing", info: registered.value, plugin: pluginOf(registered) };
 	}
 	const registered = store.workspaceKinds().get(request.kind);
 	if (registered === undefined) throw invalid("args", `things: no workspace kind ${request.kind}`);
-	return { kind: "workspace", info: registered.value, plugin: registered.plugin };
+	return { kind: "workspace", info: registered.value, plugin: pluginOf(registered) };
 }

@@ -32,6 +32,7 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { loadProvider } from "@earendil-works/p4/v1/worker";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
@@ -173,7 +174,7 @@ async function changeRow(
 		const started = performance.now();
 		await s.things.setTicks(
 			{
-				source: { kind: "plugin", plugin: "bench" },
+				source: { kind: "plugin", plugin: ids.plugin("bench") },
 				ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives }],
 			},
 			context,
@@ -189,7 +190,7 @@ async function changeRow(
 	// Given again outside the timed runs, whichever way the last run left it: the rows after this one read it.
 	await s.things.setTicks(
 		{
-			source: { kind: "plugin", plugin: "bench" },
+			source: { kind: "plugin", plugin: ids.plugin("bench") },
 			ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives: true }],
 		},
 		context,
