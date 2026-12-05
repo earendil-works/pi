@@ -6,7 +6,7 @@
 // available" in place, the address kept.
 
 import { Skeleton } from "@earendil-works/elanor-react";
-import { AgentConversation, MAIN_CONVERSATION, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, MAIN_CONVERSATION, type SessionId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type ComposerHandle,
 	useHeld,
@@ -25,7 +25,7 @@ import { SessionHeader } from "./session-header.tsx";
 import { frameParts } from "./session-parts.ts";
 
 /** Session `session`'s frame. */
-export function SessionFrame({ session }: { readonly session: string }) {
+export function SessionFrame({ session }: { readonly session: SessionId }) {
 	const { t } = useMessages(messages);
 	const held = useWorkspace(session);
 	const entries = useRegistry(CodingSessionParts);

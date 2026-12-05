@@ -12,12 +12,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type CodingToolsId,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
 	until,
+	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createCodingTools,
 	type HarnessPart,
@@ -34,14 +37,17 @@ import toolsServer from "../server.ts";
 /** The tools plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
+/** Session s1. */
+const S1 = ids.session("s1");
+
 /** Session s1's agent as a party. */
-const AGENT_PARTY = { kind: "agent", session: "s1" } as const;
+const AGENT_PARTY = { kind: "agent", session: S1 } as const;
 
 /** The four tools, sorted: what the part gives by default. */
 const ALL = ["bash", "edit", "read", "write"];
 
 let n: KindServer<typeof CodingToolsKind>;
-let s1: string;
+let s1: WorkspaceId;
 let folder: string;
 
 beforeEach(async () => {
@@ -50,7 +56,7 @@ beforeEach(async () => {
 		CodingToolsKind,
 		context,
 	);
-	s1 = await n.workspace("s1");
+	s1 = await n.workspace(S1);
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-tools-")));
 });
 
@@ -61,9 +67,9 @@ afterEach(async () => {
 
 /** Runs `fn` with s1's agent holding coding tools `things` there: the part given for them, and the held things. */
 const giving = <T>(
-	things: readonly string[],
+	things: readonly CodingToolsId[],
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof CodingToolsKind>[]) => Promise<T>,
-) => n.giving({ session: "s1", workspace: s1 }, things, fn);
+) => n.giving({ session: S1, workspace: s1 }, things, fn);
 
 /** `part`'s tool `name`. */
 function toolOf(part: HarnessPart, name: string): HarnessTool {
@@ -82,7 +88,7 @@ async function run(part: HarnessPart, name: string, args: object) {
 
 describe("the coding tools' harness part", () => {
 	it("is the worker facet's one part, for the coding tools, and gives nothing while none is held", async () => {
-		const contributed = (await n.worker("s1")).contributions(ThingHarnessParts);
+		const contributed = (await n.worker(S1)).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
 			[CodingToolsKind.name],
@@ -110,7 +116,7 @@ describe("the coding tools' harness part", () => {
 
 	it("gives exactly the tool of each tick given alone", async () => {
 		for (const tick of ALL) {
-			const session = `s-${tick}`;
+			const session = ids.session(`s-${tick}`);
 			const where = await n.workspace(session);
 			const tools = await n.thingIn(where);
 			for (const other of ALL) {

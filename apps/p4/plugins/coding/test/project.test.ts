@@ -7,14 +7,19 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	type KindName,
 	SessionDefaultsKind,
+	type SessionId,
 	SessionWorkspace,
+	sessionOf,
+	type ThingId,
 	ThisDevice,
 	until,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
@@ -39,8 +44,8 @@ afterEach(() => s.close());
 
 /** Makes workspace `name` of `kind` below `parent` with `input`, by `by` (the test by default); its id. */
 function make(
-	kind: string,
-	parent: string,
+	kind: KindName,
+	parent: WorkspaceId,
 	name: string,
 	input: object,
 	by: Parameters<typeof s.n.things.makeWorkspace>[0]["by"] = BY,
@@ -49,16 +54,16 @@ function make(
 }
 
 /** This device's machine. */
-async function device(): Promise<string> {
+async function device(): Promise<ThingId> {
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	return until(one.thing, (id) => id !== "", within("This device", context));
 }
 
 /** The things of project `project`'s own links: the Defaults' row and its values. */
-async function defaultsOf(project: string) {
+async function defaultsOf(project: WorkspaceId) {
 	const links = s.n.world.rows("links").filter((row) => row.workspace === project);
 	assert.equal(links.length, 1);
-	const thing = String(links[0]!.thing);
+	const thing = ids.thing(String(links[0]!.thing));
 	const [row] = s.n.world.rows("things").filter((r) => r.thing === thing);
 	const store = await s.n.host.get(DefaultsStore, {}, context);
 	const values = (await store.defaults.of.page({ thing }, 1, context)).items[0];
@@ -66,7 +71,7 @@ async function defaultsOf(project: string) {
 }
 
 /** Session `session`'s agent thing's start location. */
-async function locationOf(session: string) {
+async function locationOf(session: SessionId) {
 	return (await s.store.agents.ofSession.page({ session }, 1, context)).items[0]?.location;
 }
 
@@ -108,7 +113,7 @@ describe("the project kind", () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
 		const machine = await device();
-		assert.deepEqual(await locationOf(await make(SessionWorkspace.name, p3, "First", {})), {
+		assert.deepEqual(await locationOf(sessionOf(await make(SessionWorkspace.name, p3, "First", {}))), {
 			machine,
 			folder: "/p3",
 		});
@@ -120,12 +125,12 @@ describe("the project kind", () => {
 				const ref = await ctx.get(SessionDefaultsKind.contract, { workspace: p3, thing }, { readyTimeout: 500 });
 				const edit = withTicks(ref, "edit");
 				assert.ok(edit);
-				await edit.set({ defaults: { ...values!, location: { machine, folder: "/p3/next" } } }, ctx);
+				await edit.set({ defaults: { ...values!, location: { machine, folder: ids.folder("/p3/next") } } }, ctx);
 			},
 			context,
 			{ principal: anna },
 		);
-		assert.deepEqual(await locationOf(await make(SessionWorkspace.name, p3, "Second", {})), {
+		assert.deepEqual(await locationOf(sessionOf(await make(SessionWorkspace.name, p3, "Second", {}))), {
 			machine,
 			folder: "/p3/next",
 		});

@@ -8,11 +8,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Facet, type P4Principal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type Facet, type P4Principal, Plain } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { NO_PARENT } from "../../things/tables.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { TreeWrites } from "../../things/tree.ts";
 import toolsServer from "../../tools/server.ts";
@@ -48,7 +49,7 @@ async function serverWith(facet: Facet<P4Principal>): Promise<SessionsServer> {
 /** Whether Pi's record is written. */
 async function decided(server: SessionsServer): Promise<boolean> {
 	const store = await server.n.host.get(StarterStore, {}, context);
-	return (await store.decided.of.page({ pi: server.n.pi }, 1, context)).items.length > 0;
+	return (await store.decided.one.page({ pi: server.n.pi }, 1, context)).items.length > 0;
 }
 
 /** Starts the real facet in place of what runs (a start of the plugin), then waits for its pass's record. */
@@ -104,7 +105,7 @@ describe("a fresh Pi's Coding", () => {
 	it("is made in a Pi with only other workspaces", async () => {
 		const server = await serverWith(KINDS_ONLY);
 		await server.n.things.makeWorkspace(
-			{ kind: "things.plain", workspace: server.n.pi, name: "Family", input: {}, by: BY },
+			{ kind: Plain.name, workspace: server.n.pi, name: "Family", input: {}, by: BY },
 			context,
 		);
 		await startCoding(server);
@@ -117,7 +118,7 @@ describe("a fresh Pi's Coding and the Codings already there", () => {
 	it("is made when the only Coding is below a removed workspace whose sweep hasn't run", async (t) => {
 		const server = await serverWith(KINDS_ONLY);
 		const outer = await server.n.things.makeWorkspace(
-			{ kind: "things.plain", workspace: server.n.pi, name: "Outer", input: {}, by: BY },
+			{ kind: Plain.name, workspace: server.n.pi, name: "Outer", input: {}, by: BY },
 			context,
 		);
 		await server.n.things.makeWorkspace(
@@ -136,7 +137,7 @@ describe("a fresh Pi's Coding and the Codings already there", () => {
 	it("isn't made where a Coding stands below another workspace, nor after it is archived", async () => {
 		const server = await serverWith(KINDS_ONLY);
 		const outer = await server.n.things.makeWorkspace(
-			{ kind: "things.plain", workspace: server.n.pi, name: "Outer", input: {}, by: BY },
+			{ kind: Plain.name, workspace: server.n.pi, name: "Outer", input: {}, by: BY },
 			context,
 		);
 		const inner = await server.n.things.makeWorkspace(
@@ -193,7 +194,8 @@ describe("a fresh Pi's Coding on the page", { skip: BROWSER_SKIP }, () => {
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {
 							const store = await rctx.get(ThingsStore, {});
-							const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+							const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!
+								.workspace;
 							coding = await starterCoding(store, pi, ctx);
 							return {
 								kind: "person",

@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type IdOf,
 	local,
+	type MachineId,
 	MachineV1,
 	makeTick,
 	method,
@@ -24,8 +26,10 @@ import {
 	ThisDevice,
 	until,
 	Workspace,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
 import { world } from "../../things/test/world.ts";
@@ -45,7 +49,7 @@ const PLUGIN = { name: ENVIRONMENTS, facet: environmentsServer };
 const AsMachine = local("test.as-machine", {
 	version: 1,
 	params: {},
-	members: { status: method(obj({ workspace: str(), thing: str() }), str()) },
+	members: { status: method(obj({ workspace: WorkspaceId, thing: str<MachineId>() }), str()) },
 });
 
 /** The probe's plugin: `AsMachine` over `thingAs`. */
@@ -80,11 +84,12 @@ beforeEach(async () => {
 afterEach(() => n.close());
 
 /** This device's thing on `host`, once the things layer made it. */
-async function thisDevice(host: KindServer<typeof ThisDevice>["host"], except = ""): Promise<string> {
+async function thisDevice(host: KindServer<typeof ThisDevice>["host"]): Promise<IdOf<typeof ThisDevice>> {
 	const one = await host.get(OneThing, { kind: ThisDevice.name }, context);
-	const found = await until(one.thing, (thing) => thing !== "" && thing !== except, within("This device", context));
+	const found = await until(one.thing, (thing) => thing !== "", within("This device", context));
 	one.release();
-	return found;
+	// `OneThing` answers any kind's id: this one is This device's.
+	return ids.thing(found, ThisDevice);
 }
 
 describe("This device", () => {
@@ -140,8 +145,8 @@ describe("who gets what", () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
 		const owner = await n.things.machineOwner({}, context);
-		const deployFix = await n.workspace("s1");
-		const agent: P4Principal = { kind: "worker", session: "s1" };
+		const deployFix = await n.workspace(ids.session("s1"));
+		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
 		assert.deepEqual(await n.granted(leo, n.pi, device), ["use"]);
 		assert.deepEqual(await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, device), [
 			"use",
@@ -168,15 +173,15 @@ describe("who gets what", () => {
 		);
 		const redeemed = await n.things.redeemInvite({ link: url.slice(url.indexOf("#") + 1), name: "Kim" }, context);
 		assert.equal(redeemed.kind, "made");
-		const kim = redeemed.kind === "made" ? redeemed.person : "";
+		const kim = redeemed.kind === "made" ? redeemed.person : ids.person("");
 		const things = await n.host.get(Things, {}, context);
-		const caller = callerKey({ kind: "person", person: kim, name: "Kim" });
+		const kimKey = callerKey({ kind: "person", person: kim, name: "Kim" });
 		assert.equal(
-			await things.answerOf({ workspace: n.pi, thing: device, caller }, context),
+			await things.answerOf({ workspace: n.pi, thing: device, callerKey: kimKey }, context),
 			null,
 			"no answer for a guest",
 		);
-		assert.notEqual(await things.answerOf({ workspace: n.pi, thing: n.pi, caller }, context), null);
+		assert.notEqual(await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: kimKey }, context), null);
 	});
 });
 
@@ -199,7 +204,7 @@ describe("making machines", () => {
 			context,
 		);
 		const things = await n.host.get(Things, {}, context);
-		const answer = await things.answerOf({ workspace: n.pi, thing: n.pi, caller: callerKey(leo) }, context);
+		const answer = await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: callerKey(leo) }, context);
 		assert.deepEqual(answer?.makes, [TestBox.name], "offered: the box kind alone");
 	});
 });

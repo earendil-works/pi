@@ -14,6 +14,7 @@ import {
 	ThingKindsView,
 	type ThingListRow,
 	type Workspace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	useHeld,
@@ -39,7 +40,7 @@ import { ModelProviders } from "./model-providers.tsx";
  * data, what the reader may make there, and the level's reference (`undefined` while loading).
  */
 export type LevelThings = {
-	readonly level: string;
+	readonly level: WorkspaceId;
 	readonly rows: readonly ThingListRow[] | undefined;
 	readonly kinds: Readonly<Record<string, KindView>> | undefined;
 	readonly makes: Makes | undefined;
@@ -47,7 +48,7 @@ export type LevelThings = {
 };
 
 /** The settings screen of workspace `level`. */
-export function SettingsScreen({ level }: { readonly level: string }) {
+export function SettingsScreen({ level }: { readonly level: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const host = useViewHost();
 	const held = useWorkspace(level);

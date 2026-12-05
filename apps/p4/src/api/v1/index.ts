@@ -335,6 +335,7 @@ export {
 	ServerBase,
 } from "../../../plugins/control/contract.ts";
 export {
+	type MachineId,
 	MachineRow,
 	MachineStatus,
 	Machines,
@@ -352,6 +353,7 @@ export {
 	ModelProviderModels,
 	ModelProviderV1,
 	NewSessionModels,
+	type ProviderId,
 	ProviderRows,
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
@@ -377,4 +379,4 @@ export {
 	SessionWorkspace,
 	StartLocation,
 } from "../../../plugins/sessions/contract.ts";
-export { CodingToolsKind } from "../../../plugins/tools/contract.ts";
+export { type CodingToolsId, CodingToolsKind } from "../../../plugins/tools/contract.ts";

@@ -22,17 +22,17 @@ describe("the session frame's parts", () => {
 
 	it("takes the first transcript and composer in plugin order, and the next once the first goes", () => {
 		const entries: CodingSessionPart[] = [
-			{ slot: "transcript", id: "a.transcript", Transcript: first },
-			{ slot: "header", id: "a.chip", Item: item },
-			{ slot: "composer", id: "b.composer", Composer: second },
-			{ slot: "transcript", id: "b.transcript", Transcript: second },
-			{ slot: "header", id: "b.chip", Item: item },
+			{ slot: "transcript", part: "a.transcript", Transcript: first },
+			{ slot: "header", part: "a.chip", Item: item },
+			{ slot: "composer", part: "b.composer", Composer: second },
+			{ slot: "transcript", part: "b.transcript", Transcript: second },
+			{ slot: "header", part: "b.chip", Item: item },
 		];
 		const parts = frameParts(entries);
 		assert.equal(parts.Transcript, first);
 		assert.equal(parts.Composer, second);
 		assert.deepEqual(
-			parts.header.map((entry) => entry.id),
+			parts.header.map((entry) => entry.part),
 			["a.chip", "b.chip"],
 		);
 		assert.equal(frameParts(entries.slice(1)).Transcript, second);

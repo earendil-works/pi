@@ -10,6 +10,7 @@ import {
 	forbidden,
 	type P4Principal,
 	SessionDefaultsKind,
+	type ThingId,
 	ThisDevice,
 } from "@earendil-works/p4/v1";
 import {
@@ -59,7 +60,7 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 }
 
 /** This device's machine (Pi's `environments.this-device`), refused when there is none to start a project on. */
-async function thisDevice(ctx: Ctx<P4Principal>): Promise<string> {
+async function thisDevice(ctx: Ctx<P4Principal>): Promise<ThingId> {
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	if (device === "") throw forbidden("coding: no machine for the project", { message: messages.message("noMachine") });
 	return device;

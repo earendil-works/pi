@@ -5,7 +5,7 @@
 // fields before it (the name) and its own submit (Make, held while its make is out).
 
 import { Button, Dropdown, Field, Input, Stack } from "@earendil-works/elanor-react";
-import type { ModelChoice } from "@earendil-works/p4/v1";
+import type { FolderPath, ModelChoice, WorkspaceId } from "@earendil-works/p4/v1";
 import { type MakeProps, ModelPicker, useMachines, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
@@ -32,7 +32,7 @@ export function ProjectForm({
 	blocked = false,
 	onSubmit,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly before?: ReactNode;
 	readonly submit: string;
 	readonly blocked?: boolean;
@@ -47,7 +47,7 @@ export function ProjectForm({
 	const [machine, setMachine] = useState(THIS_DEVICE);
 	const items = [
 		{ value: THIS_DEVICE, label: t("thisDevice") },
-		...(machines ?? []).filter((row) => row.usable).map((row) => ({ value: row.id, label: row.name })),
+		...(machines ?? []).filter((row) => row.usable).map((row) => ({ value: row.machine, label: row.name })),
 	];
 	const ready = folder.startsWith("/") && !blocked;
 	return (
@@ -56,10 +56,13 @@ export function ProjectForm({
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (!ready) return;
+				// The picked item's machine (this device's item is none of them: left out).
+				const picked = machines?.find((row) => row.machine === machine)?.machine;
 				onSubmit({
-					folder,
+					// The person's text, a full path: `ProjectInput`'s schema checks it again at the make.
+					folder: folder as FolderPath,
 					...(model === undefined ? {} : { model }),
-					...(machine === THIS_DEVICE ? {} : { machine }),
+					...(picked === undefined ? {} : { machine: picked }),
 				});
 			}}
 		>

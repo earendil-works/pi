@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, NotesKind, SessionWorkspace } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { DEFAULTS, drawn, held, settingsAt, shown } from "./settings-world.ts";
 import { BY, codingWorld } from "./world.ts";
@@ -169,7 +169,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 						SessionWorkspace,
 						{
 							row: w.deployFix,
-							touchedAt: 123,
+							touchedAt: ids.epochMs(123),
 							attention: "failed",
 							summary: { run: "failed", busy: 0, answeredAt: 0 },
 						},

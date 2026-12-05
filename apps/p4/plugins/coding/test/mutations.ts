@@ -66,8 +66,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session focus draws the session frame",
 		file: `${C}/coding-app.tsx`,
-		find: "if (kind === SessionWorkspace.name) return",
-		replace: "if (false) return",
+		find: "if (kind === SessionWorkspace.name)\n",
+		replace: "if (false)\n",
 		tests: APP,
 	},
 	{
@@ -115,8 +115,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "leaving the path folds nothing",
 		file: `${C}/rail-tree.tsx`,
-		find: "opened.get(id) === true",
-		replace: "opened.get(id) === true && path.some((row) => row.id === id)",
+		find: "opened.get(workspace) === true",
+		replace: "opened.get(workspace) === true && path.some((row) => row.workspace === workspace)",
 		tests: [`${C}/test/rail-tree.test.ts`],
 	},
 	{
@@ -199,8 +199,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row's address keeps the app",
 		file: `${C}/rail-row.tsx`,
-		find: '{ kind: "workspace", workspace: row.id }, APP);',
-		replace: '{ kind: "workspace", workspace: row.id });',
+		find: '{ kind: "workspace", workspace: row.workspace }, APP);',
+		replace: '{ kind: "workspace", workspace: row.workspace });',
 		tests: RAIL,
 	},
 	{

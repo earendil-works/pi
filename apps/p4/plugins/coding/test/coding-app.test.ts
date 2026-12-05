@@ -12,9 +12,6 @@ import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, testModelProvider } from "@earendi
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { BY, codingWorld } from "./world.ts";
 
-/** The page's person, as a model provider's maker. */
-type Person = { readonly kind: "person"; readonly id: string; readonly name: string };
-
 describe("the coding app", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
@@ -145,7 +142,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.coding]));
 			await browser.wait(`document.querySelector("[data-coding-empty='first-login']") !== null`);
-			await testModelProvider(w.page.server, { workspace: w.coding, by: w.page.as as Person }, context);
+			await testModelProvider(w.page.server, { workspace: w.coding, by: w.page.as }, context);
 			await browser.wait(`document.querySelector("[data-coding-empty='first-login']") === null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);

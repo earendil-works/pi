@@ -6,11 +6,15 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Caller } from "@earendil-works/p4/v1";
 import { checkMachine, machineAvailable, machineTick } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { refused } from "../../things/test/kind-server.ts";
 
-const LEO: Caller = { kind: "person", person: "leo" };
-const AGENT: Caller = { kind: "agent", session: "s1" };
+const LEO: Caller = { kind: "person", person: ids.person("leo") };
+const AGENT: Caller = { kind: "agent", session: ids.session("s1") };
 const SERVER: Caller = { kind: "server" };
+
+/** A machine's id. */
+const M1 = ids.thing("m1");
 
 /** Asserts `fn` refuses as `forbidden` with message `key`. */
 const refuses = (fn: () => void, key: string) => refused(Promise.resolve().then(fn), "forbidden", key);
@@ -42,11 +46,11 @@ describe("whether a caller may use a machine", () => {
 
 describe("refusing a machine", () => {
 	it("passes a caller who may, and refuses with why: not here, no Use, no Work", async () => {
-		checkMachine("m1", LEO, { ticks: ["use"] });
-		checkMachine("m1", SERVER, undefined);
-		await refuses(() => checkMachine("m1", LEO, undefined), "notHere");
-		await refuses(() => checkMachine("m1", LEO, { ticks: ["edit"] }), "noUse");
-		await refuses(() => checkMachine("m1", AGENT, { ticks: ["use"] }), "noWork");
-		await refuses(() => checkMachine("m1", AGENT, undefined), "notHere");
+		checkMachine(M1, LEO, { ticks: ["use"] });
+		checkMachine(M1, SERVER, undefined);
+		await refuses(() => checkMachine(M1, LEO, undefined), "notHere");
+		await refuses(() => checkMachine(M1, LEO, { ticks: ["edit"] }), "noUse");
+		await refuses(() => checkMachine(M1, AGENT, { ticks: ["use"] }), "noWork");
+		await refuses(() => checkMachine(M1, AGENT, undefined), "notHere");
 	});
 });

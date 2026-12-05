@@ -3,15 +3,15 @@
 // coding app's rule over it is `session-parts.ts`'s; what renders inside any transcript (entry renderers, tool cards)
 // is the transcript plugin's own extension points, never this registry's.
 
-import { defineRegistry } from "@earendil-works/p4/v1";
+import { defineRegistry, type SessionId } from "@earendil-works/p4/v1";
 import type { SessionComposerProps, TranscriptProps } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 
 /** One contributed part of a coding session's frame, by slot: its transcript, its composer, or a header item. */
 export type CodingSessionPart =
-	| { readonly slot: "transcript"; readonly id: string; readonly Transcript: ComponentType<TranscriptProps> }
-	| { readonly slot: "composer"; readonly id: string; readonly Composer: ComponentType<SessionComposerProps> }
-	| { readonly slot: "header"; readonly id: string; readonly Item: ComponentType<{ readonly session: string }> };
+	| { readonly slot: "transcript"; readonly part: string; readonly Transcript: ComponentType<TranscriptProps> }
+	| { readonly slot: "composer"; readonly part: string; readonly Composer: ComponentType<SessionComposerProps> }
+	| { readonly slot: "header"; readonly part: string; readonly Item: ComponentType<{ readonly session: SessionId }> };
 
 /** Every plugin's session parts, in Chord's table order (by plugin name). */
 export const CodingSessionParts = defineRegistry<readonly CodingSessionPart[], readonly CodingSessionPart[]>(

@@ -6,9 +6,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { recordFrames, sentFrames, sentHolds } from "../../things/test/page-world.ts";
 import { beforeLoad, frames } from "../../transcript/test/page-tools.ts";
 import { Project } from "../contract.ts";
@@ -52,7 +52,7 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			const sessions = await w.store(async (store, ctx) => {
-				const made: string[] = [];
+				const made: WorkspaceId[] = [];
 				for (let i = 0; i < 20; i++)
 					made.push(
 						await store.makeWorkspace(
@@ -82,7 +82,7 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 					SessionWorkspace,
 					{
 						row: moved,
-						touchedAt: Date.now() + 60_000,
+						touchedAt: ids.epochMs(Date.now() + 60_000),
 						attention: "working",
 						summary: { run: "busy", busy: 1, answeredAt: 0 },
 					},
@@ -182,7 +182,7 @@ describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
 			})()`);
 			await w.page.server.host.root(async (ctx) => {
 				const facts = {
-					touchedAt: 123,
+					touchedAt: ids.epochMs(123),
 					attention: "failed",
 					summary: { run: "failed", busy: 0, answeredAt: 0 },
 				} as const;

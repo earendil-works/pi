@@ -18,6 +18,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
+	type ThingId,
 	ThisDevice,
 	until,
 	type WorkspaceId,
@@ -62,7 +63,7 @@ async function heap(): Promise<number> {
 type Seeded = {
 	readonly w: World;
 	readonly team: WorkspaceId;
-	readonly device: string;
+	readonly device: ThingId;
 	readonly persons: P4Principal[];
 };
 
@@ -131,12 +132,16 @@ for (let round = 0; round < ROUNDS; round++) {
 		await agentsWork(timed, false);
 		await until(
 			picker.machines,
-			(rows) => rows.some(({ id, agentsWork }) => id === timed.device && !agentsWork),
+			(rows) => rows.some(({ machine, agentsWork }) => machine === timed.device && !agentsWork),
 			ctx,
 		);
 		changes.push(performance.now() - changed);
 		await agentsWork(timed, undefined);
-		await until(picker.machines, (rows) => rows.some(({ id, agentsWork }) => id === timed.device && agentsWork), ctx);
+		await until(
+			picker.machines,
+			(rows) => rows.some(({ machine, agentsWork }) => machine === timed.device && agentsWork),
+			ctx,
+		);
 		picker.release();
 	});
 }
@@ -181,7 +186,11 @@ const counted = await seeded("recorded", 1);
 const runs = await picking(counted, counted.persons[0]!, async (picker, ctx) => {
 	const runsBefore = counted.w.count("chord.query.runs");
 	await agentsWork(counted, false);
-	await until(picker.machines, (rows) => rows.some(({ id, agentsWork }) => id === counted.device && !agentsWork), ctx);
+	await until(
+		picker.machines,
+		(rows) => rows.some(({ machine, agentsWork }) => machine === counted.device && !agentsWork),
+		ctx,
+	);
 	picker.release();
 	return counted.w.count("chord.query.runs") - runsBefore;
 });
@@ -221,7 +230,7 @@ const session: HarnessSession = {
 	location: async () => undefined,
 };
 const env = machinePart([held1], session).env!;
-const location = { machine: "device", folder: "/tmp" };
+const location = { machine: ids.thing("device"), folder: ids.folder("/tmp") };
 const viaPart: number[] = [];
 const direct: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {

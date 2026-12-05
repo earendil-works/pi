@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 
@@ -39,14 +39,14 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 			// Sessions newest first: Loose ends touched later than a new one goes above it.
 			const later = await w.store((store, ctx) =>
 				store.makeWorkspace(
-					{ kind: "sessions.session", workspace: w.coding, name: "Later", input: {}, by: BY },
+					{ kind: SessionWorkspace.name, workspace: w.coding, name: "Later", input: {}, by: BY },
 					ctx,
 				),
 			);
 			await browser.wait(`document.querySelector("[data-coding-session-row='${later}']") !== null`);
 			await w.page.server.host.root(async (ctx) => {
 				const facts = {
-					touchedAt: Date.now() + 60_000,
+					touchedAt: ids.epochMs(Date.now() + 60_000),
 					attention: "none",
 					summary: { run: "idle", busy: 0, answeredAt: 0 },
 				} as const;

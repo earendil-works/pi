@@ -20,14 +20,17 @@ import {
 	MachineV1,
 	type P4Principal,
 	type PluginFacet,
+	type ThingId,
 	ThisDevice,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
 	type ExecutionEnv,
+	type HarnessLocation,
 	type HarnessPart,
 	type HarnessSession,
 	type InterfaceHeld,
@@ -47,19 +50,22 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 /** The things plugin's worker facet: it serves the harness parts' registries, which the worker facet contributes to. */
 const THINGS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-things", facet: thingsWorker };
 
+/** The session. */
+const S1 = ids.session("s1");
+
 /** The session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: "s1" };
+const WORKER: P4Principal = { kind: "worker", session: S1 };
 
 /** A held machine as a test names it: its thing, its kind, and the grant as published (the reference's by default). */
 type Holding = {
-	readonly thing: string;
+	readonly thing: ThingId;
 	readonly Kind: typeof ThisDevice | typeof TestBox;
 	readonly granted?: string[];
 };
 
 let n: KindServer<typeof ThisDevice>;
-let s1: string;
-let device: string;
+let s1: WorkspaceId;
+let device: ThingId;
 const workers: TestedPlugin<P4Principal>[] = [];
 
 beforeEach(async () => {
@@ -69,7 +75,7 @@ beforeEach(async () => {
 		context,
 		[BOXES],
 	);
-	s1 = await n.workspace("s1");
+	s1 = await n.workspace(S1);
 	device = await oneThing();
 });
 
@@ -79,7 +85,7 @@ afterEach(async () => {
 });
 
 /** This device's thing now, other than `except`. */
-async function oneThing(except = ""): Promise<string> {
+async function oneThing(except = ""): Promise<ThingId> {
 	const one = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	const found = await until(one.thing, (thing) => thing !== "" && thing !== except, within("This device", context));
 	one.release();
@@ -88,7 +94,7 @@ async function oneThing(except = ""): Promise<string> {
 
 /** The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's. */
 async function worker(stubs: readonly PluginFacet<P4Principal>[] = []): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: "s1", stubs: [THINGS, ...stubs] }, context);
+	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
@@ -112,7 +118,7 @@ async function machinePartOf(built: TestedPlugin<P4Principal>) {
 async function giving<T>(
 	built: TestedPlugin<P4Principal>,
 	holdings: readonly Holding[],
-	locations: ReadonlyMap<number, { machine: string; folder: string }>,
+	locations: ReadonlyMap<number, HarnessLocation>,
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
 ): Promise<T> {
 	const part = await machinePartOf(built);
@@ -122,7 +128,8 @@ async function giving<T>(
 			for (const { thing, Kind, granted } of holdings) {
 				const ref = await ctx.get(Kind.contract, { workspace: s1, thing }, { readyTimeout: 500 });
 				held.push({
-					thing,
+					// Held as the machine interface: one of its things.
+					thing: ids.thing(thing, MachineV1),
 					workspace: s1,
 					depth: 1,
 					kind: Kind.name,
@@ -133,7 +140,7 @@ async function giving<T>(
 				});
 			}
 			const session: HarnessSession = {
-				session: "s1",
+				session: S1,
 				workspace: s1,
 				things: () => [],
 				hold: () => {
@@ -158,9 +165,9 @@ function rendered(part: HarnessPart, conversation: number, env: ExecutionEnv | u
 }
 
 /** At `folder` on `machine`. */
-const at = (machine: string, folder: string) => ({ machine, folder });
+const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
 
-const NOWHERE = new Map<number, { machine: string; folder: string }>();
+const NOWHERE = new Map<number, HarnessLocation>();
 
 describe("the worker facet", () => {
 	it("registers This device, its environment, and one part for the machine interface", async () => {
@@ -224,7 +231,7 @@ describe("the environment", () => {
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice, granted: [] }], NOWHERE, async (part, ctx) => {
 			assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined);
-			assert.equal(await part.env!(at("elsewhere", "/tmp"), ctx), undefined);
+			assert.equal(await part.env!(at(ids.thing("elsewhere"), "/tmp"), ctx), undefined);
 		});
 	});
 
@@ -242,7 +249,7 @@ describe("the environment", () => {
 			NOWHERE,
 			async (part, ctx, held) => {
 				assert.equal((await part.env!(at(device, "/tmp"), ctx))?.cwd, "/tmp");
-				await n.tick(s1, device, { kind: "agent", session: "s1" }, "work", false);
+				await n.tick(s1, device, { kind: "agent", session: S1 }, "work", false);
 				await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
 				assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined, "no environment once Work is taken back");
 			},
@@ -255,8 +262,8 @@ describe("the environment", () => {
 		let checks = 0;
 		const work = new Set(["work"]);
 		const allowed = {
-			thing: "box",
-			workspace: "s1",
+			thing: ids.thing("box", MachineV1),
+			workspace: ids.workspace("s1"),
 			depth: 0,
 			kind: TestBox.name,
 			implements: MachineV1.name,
@@ -272,8 +279,8 @@ describe("the environment", () => {
 			},
 		};
 		const session: HarnessSession = {
-			session: "s1",
-			workspace: "s1",
+			session: S1,
+			workspace: S1,
 			things: () => [],
 			hold: () => {
 				throw new Error("unused");
@@ -282,7 +289,7 @@ describe("the environment", () => {
 		};
 		const given = part([allowed] as unknown as Parameters<typeof part>[0], session);
 		checks = 0;
-		assert.equal((await given.env!(at("box", "/allowed"), context))?.cwd, "/allowed");
+		assert.equal((await given.env!(at(ids.thing("box"), "/allowed"), context))?.cwd, "/allowed");
 		assert.ok(checks > 0, "the reference's current Work read at the call");
 	});
 });
