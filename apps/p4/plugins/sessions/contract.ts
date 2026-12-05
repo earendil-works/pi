@@ -6,7 +6,43 @@
 // (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on the session's
 // worker (the transcript plugin draws it). Data only; every facet imports it.
 
-import { arr, bool, bytes, ConversationKey, defineMark, defineSummary, defineThing, defineWorkspace, type EpochMs, type IdOf, int, KindName, Location, listOf, lit, MAKE_ANY, type MachineId, ModelChoice, map, method, nul, obj, oneOf, opt, remote, Server, Session, SessionId, type Static, str, ThingId, union, unknown, ViewId, NO_TIME } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	bytes,
+	ConversationKey,
+	defineMark,
+	defineSummary,
+	defineThing,
+	defineWorkspace,
+	type EpochMs,
+	type IdOf,
+	int,
+	KindName,
+	Location,
+	listOf,
+	lit,
+	MAKE_ANY,
+	type MachineId,
+	ModelChoice,
+	map,
+	method,
+	NO_TIME,
+	nul,
+	obj,
+	oneOf,
+	opt,
+	remote,
+	Server,
+	Session,
+	SessionId,
+	type Static,
+	str,
+	ThingId,
+	union,
+	unknown,
+	ViewId,
+} from "@earendil-works/p4/v1";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 

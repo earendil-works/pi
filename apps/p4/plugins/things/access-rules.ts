@@ -76,7 +76,7 @@ export type Asks = {
 	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): boolean;
 	offering(who: Who): Offering;
 	offers(offering: Offering, key: PartyKey): boolean;
-	meetings(keys: readonly PartyKey[], party: PartyKey): ReadonlySet<WorkspaceId>;
+	meetings(keys: readonly PartyKey[], partyKey: PartyKey): ReadonlySet<WorkspaceId>;
 	/**
 	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
 	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
@@ -114,7 +114,7 @@ export type Who = {
 export function partyKeysOf(who: Who): readonly PartyKey[] {
 	switch (who.asker.kind) {
 		case "person":
-			return [who.personKey!, ...who.entries!.groups.map(({ party }) => party)];
+			return [who.personKey!, ...who.entries!.groups.map(({ partyKey }) => partyKey)];
 		case "agent":
 			return [partyKey(who.asker)];
 		default:
@@ -182,7 +182,7 @@ export class AccessRules implements Asks {
 		const access = this.accessOf(workspace);
 		const who = this.who(asker);
 		const counted = who.everything ? NOBODY : this.counted(access, who);
-		if (access.own?.id === thing) return this.ownAnswer(workspace, access, who, counted);
+		if (access.own?.workspace === thing) return this.ownAnswer(workspace, access, who, counted);
 		// Not the workspace's own: a thing's id.
 		const given = access.things.get(thing as ThingId);
 		if (given === undefined) return undefined;
@@ -206,7 +206,7 @@ export class AccessRules implements Asks {
 			case "person":
 				return this.#countsAt(workspace, true, [
 					who.personKey!,
-					...entries!.groups.filter(({ outside }) => !outside).map(({ party }) => party),
+					...entries!.groups.filter(({ outside }) => !outside).map(({ partyKey }) => partyKey),
 				]);
 			case "agent":
 				return this.#countsAt(workspace, false, [partyKey(asker)]);
@@ -224,14 +224,14 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * Whether `who`, whose party `party` has a member row at `workspace` (the caller knows it: it read that row), is
+	 * Whether `who`, whose party `partyKey` has a member row at `workspace` (the caller knows it: it read that row), is
 	 * present there: rule 4 (`#countsAt`) over that party alone and, for a person, their own key first. O(1) keyed
 	 * reads, never a search of the other parties: what the paths to presence read per member row.
 	 */
-	presentThroughMember(workspace: WorkspaceId, who: Who, party: PartyKey): boolean {
+	presentThroughMember(workspace: WorkspaceId, who: Who, partyKey: PartyKey): boolean {
 		if (who.everything) return true;
 		const person = who.asker.kind === "person";
-		return this.#countsAt(workspace, person, person ? [who.personKey!, party] : [party]);
+		return this.#countsAt(workspace, person, person ? [who.personKey!, partyKey] : [partyKey]);
 	}
 
 	/**
@@ -304,14 +304,14 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * Where the party with key `party` can be present for a caller whose parties have keys `keys`: for each workspace a
+	 * Where the party with key `partyKey` can be present for a caller whose parties have keys `keys`: for each workspace a
 	 * party of the caller's is put in and each the party is put in, on one line, the deeper of the two. A party is
 	 * present below where it is put in only where it is present all the way down, and so is the caller; so if they meet
 	 * anywhere below that workspace, they meet there too. Keyed reads of their member rows and lines.
 	 */
-	meetings(keys: readonly PartyKey[], party: PartyKey): ReadonlySet<WorkspaceId> {
+	meetings(keys: readonly PartyKey[], partyKey: PartyKey): ReadonlySet<WorkspaceId> {
 		const roots = [...this.#linesOf(keys)];
-		const entries = [...this.#linesOf([party])];
+		const entries = [...this.#linesOf([partyKey])];
 		const meets = new Set<WorkspaceId>();
 		for (const root of roots) {
 			for (const entry of entries) {
@@ -373,7 +373,7 @@ export class AccessRules implements Asks {
 		if (entries === undefined) return "none";
 		if (meeting.kind === "met") return "see";
 		const target = partyKey({ kind: "group", group });
-		if (entries.owner || entries.groups.some(({ party }) => party === target)) return "see";
+		if (entries.owner || entries.groups.some(({ partyKey }) => partyKey === target)) return "see";
 		for (const at of meeting.meetings) {
 			const access = this.accessOf(at);
 			if (access.present.has(target) && seesPeople(this.counted(access, who))) {

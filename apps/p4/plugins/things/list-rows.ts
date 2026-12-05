@@ -445,16 +445,16 @@ export function memberThrough(
 	let best:
 		| { readonly group: GroupId; readonly key: PartyKey; readonly depth: number; readonly from: WorkspaceId | null }
 		| undefined;
-	for (const { party } of r.rules.who({ kind: "person", person }).entries?.groups ?? []) {
-		const group = partyOf(party);
-		const row = group.kind === "group" ? people.rowOf(party) : undefined;
+	for (const { partyKey } of r.rules.who({ kind: "person", person }).entries?.groups ?? []) {
+		const group = partyOf(partyKey);
+		const row = group.kind === "group" ? people.rowOf(partyKey) : undefined;
 		if (group.kind !== "group" || row === undefined || row.hidden) continue;
 		const depth = row.from === null ? 0 : here.depths.get(row.from)!;
 		// Code-point order, as the World orders keys.
-		if (best !== undefined && (depth > best.depth || (depth === best.depth && party > best.key))) continue;
+		if (best !== undefined && (depth > best.depth || (depth === best.depth && partyKey > best.key))) continue;
 		// Met here: the group's row is the caller's to see here, so they see people here (counted here once: `Here`).
 		if (r.rules.groupAccess(group.group, here.who, met) === "none") continue;
-		best = { group: group.group, key: party, depth, from: row.from };
+		best = { group: group.group, key: partyKey, depth, from: row.from };
 	}
 	if (best === undefined) return undefined;
 	// Not an owner: `people.rowOf` answered none for this person (an owner's row is everyone's).

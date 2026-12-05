@@ -156,12 +156,12 @@ export class Cleanup {
 		return left;
 	}
 
-	/** Deletes every workspace entry, grant and switch naming the party with key `party`, whoever wrote it. */
-	async #unname(tx: Tx, party: PartyKey): Promise<void> {
+	/** Deletes every workspace entry, grant and switch naming the party with key `partyKey`, whoever wrote it. */
+	async #unname(tx: Tx, partyKey: PartyKey): Promise<void> {
 		const t = this.#t;
-		tx.deleteWhere(t.workspaceMembers, (r) => eq(r.partyKey, party));
-		tx.deleteWhere(t.ticks, (r) => eq(r.partyKey, party));
-		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, partyItemKey(party)));
+		tx.deleteWhere(t.workspaceMembers, (r) => eq(r.partyKey, partyKey));
+		tx.deleteWhere(t.ticks, (r) => eq(r.partyKey, partyKey));
+		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, partyItemKey(partyKey)));
 	}
 
 	/**

@@ -56,7 +56,7 @@ export function audienceOf(kind: Party["kind"]): Audience {
  */
 export type TickEntry<T extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
 	readonly thing: T;
-	readonly party: PartyKey;
+	readonly partyKey: PartyKey;
 	/** Its party and source as written (what the Who may table shows of a row). */
 	readonly who: Party;
 	readonly source: Source;
@@ -68,8 +68,8 @@ export type TickEntry<T extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
 
 /** What is written about one workspace (read from disk when first needed). */
 export type WorkspaceEntries = {
-	/** Its id: the id of its own thing, whose grants are written here (item 88). */
-	readonly id: WorkspaceId;
+	/** The workspace: also the id of its own thing, whose grants are written here (item 88). */
+	readonly workspace: WorkspaceId;
 	/** Its workspace kind (its line's). */
 	readonly kind: KindName;
 	/** Its name (its line's). */
@@ -114,7 +114,7 @@ export type ThingHere = {
  * What the workspace's own thing gives here (item 88: its own grants, written at itself, count here only and never come
  * down): as a thing linked here, and its Make ticks given and withheld per party (`makes.ts`).
  */
-export type OwnHere = ThingHere & { readonly id: WorkspaceId; readonly make: MakeRows };
+export type OwnHere = ThingHere & { readonly workspace: WorkspaceId; readonly make: MakeRows };
 
 /**
  * What a workspace ends up with: the things available, the parties present, the persons hidden by every route, and its
@@ -153,7 +153,7 @@ export type KindsLookup = {
  */
 export type PersonEntries = {
 	readonly owner: boolean;
-	readonly groups: readonly { readonly party: PartyKey; readonly outside: boolean; readonly guests: boolean }[];
+	readonly groups: readonly { readonly partyKey: PartyKey; readonly outside: boolean; readonly guests: boolean }[];
 };
 
 /**
@@ -251,7 +251,8 @@ function thingsHere(
 		if (list === undefined) giving.set(thing, [grant]);
 		else list.push(grant);
 	}
-	for (const [thing, kind] of own.links) here.set(thing, linkedHere(kind, own.id, giving.get(thing) ?? [], kinds));
+	for (const [thing, kind] of own.links)
+		here.set(thing, linkedHere(kind, own.workspace, giving.get(thing) ?? [], kinds));
 	dropFarther(here, own, kinds);
 	// The withheld rows of each thing applied at once: one copy per thing, however many rows (a wide workspace).
 	const withholding = new Map<ThingId, TickEntry<ThingId>[]>();
@@ -281,12 +282,12 @@ function dropFarther(here: Map<ThingId, ThingHere>, own: WorkspaceEntries, kinds
  * the index passes when it keeps earlier rows equal to these (what a view's `makes` are reused by).
  */
 export function ownHere(own: WorkspaceEntries, kinds: KindsLookup, make: MakeRows = makeRowsOf(own.ownTicks)): OwnHere {
-	return ownHereOf(own.id, own.ownTicks, kinds, make);
+	return ownHereOf(own.workspace, own.ownTicks, kinds, make);
 }
 
-/** Workspace `id`'s own thing from its own tick rows `ownTicks` (see `ownHere`). */
+/** The own thing of workspace `workspace`, from its own tick rows `ownTicks` (see `ownHere`). */
 export function ownHereOf(
-	id: WorkspaceId,
+	workspace: WorkspaceId,
 	ownTicks: readonly TickEntry[],
 	kinds: KindsLookup,
 	make: MakeRows = makeRowsOf(ownTicks),
@@ -294,13 +295,13 @@ export function ownHereOf(
 	const rows = ownTicks.filter((row) => !isMakeTick(row.tick));
 	const given = linkedHere(
 		WORKSPACE_KIND,
-		id,
+		workspace,
 		rows.filter((row) => row.gives),
 		kinds,
 	);
 	const withholding = rows.filter((row) => !row.gives);
 	const thing = withholding.length === 0 ? given : withheld(given, withholding);
-	return { ...thing, id, make };
+	return { ...thing, workspace, make };
 }
 
 /**
@@ -332,10 +333,10 @@ export function thingHereOf(
 export function makeRowsOf(rows: readonly TickEntry[]): MakeRows {
 	const given = new Map<PartyKey, Set<string>>();
 	const withheld = new Map<PartyKey, Set<string>>();
-	for (const { party, tick, gives } of rows) {
+	for (const { partyKey, tick, gives } of rows) {
 		if (!isMakeTick(tick)) continue;
 		const into = gives ? given : withheld;
-		into.set(party, (into.get(party) ?? new Set<string>()).add(tick));
+		into.set(partyKey, (into.get(partyKey) ?? new Set<string>()).add(tick));
 	}
 	return { given, withheld };
 }
@@ -348,8 +349,8 @@ function linkedHere(kind: KindName, at: WorkspaceId, grants: readonly TickEntry[
 	const ticks = new Map<PartyKey, Set<string>>();
 	for (const grant of grants) {
 		if (!isFor(kinds.tickFor(kind, grant.tick), grant.audience)) continue;
-		const own = ticks.get(grant.party) ?? new Set<string>();
-		ticks.set(grant.party, own.add(grant.tick));
+		const own = ticks.get(grant.partyKey) ?? new Set<string>();
+		ticks.set(grant.partyKey, own.add(grant.tick));
 	}
 	return {
 		kind,
@@ -377,30 +378,30 @@ function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 	let named: Map<PartyKey, ReadonlySet<string>> | undefined;
 	let groups: Map<PartyKey, ReadonlySet<string>> | undefined;
 	let vetoed: Set<string> | undefined;
-	for (const { party, tick } of rows) {
-		if (party.startsWith("group/")) {
-			const taken = (groups ?? given.groupsWithheld).get(party);
+	for (const { partyKey, tick } of rows) {
+		if (partyKey.startsWith("group/")) {
+			const taken = (groups ?? given.groupsWithheld).get(partyKey);
 			if (taken?.has(tick) !== true) {
 				groups ??= new Map(given.groupsWithheld);
-				groups.set(party, new Set([...(taken ?? []), tick]));
+				groups.set(partyKey, new Set([...(taken ?? []), tick]));
 			}
 		}
-		if (party === AGENTS && !(vetoed ?? given.vetoed).has(tick)) {
+		if (partyKey === AGENTS && !(vetoed ?? given.vetoed).has(tick)) {
 			vetoed ??= new Set(given.vetoed);
 			vetoed.add(tick);
 		}
-		const before = (ticks ?? given.ticks).get(party);
+		const before = (ticks ?? given.ticks).get(partyKey);
 		if (before?.has(tick) === true) {
 			ticks ??= new Map(given.ticks);
 			const left = new Set([...before].filter((each) => each !== tick));
-			if (left.size === 0) ticks.delete(party);
-			else ticks.set(party, left);
+			if (left.size === 0) ticks.delete(partyKey);
+			else ticks.set(partyKey, left);
 		}
-		if (withheldFromNamed(party)) {
-			const taken = (named ?? given.takenFromNamed).get(party);
+		if (withheldFromNamed(partyKey)) {
+			const taken = (named ?? given.takenFromNamed).get(partyKey);
 			if (taken?.has(tick) === true) continue;
 			named ??= new Map(given.takenFromNamed);
-			named.set(party, new Set([...(taken ?? []), tick]));
+			named.set(partyKey, new Set([...(taken ?? []), tick]));
 		}
 	}
 	if (ticks === undefined && named === undefined && groups === undefined && vetoed === undefined) return given;
@@ -414,12 +415,12 @@ function withheld(given: ThingHere, rows: readonly TickEntry[]): ThingHere {
 }
 
 /**
- * Item 106: whether a tick withheld from `party` is withheld from it by every route: a person (their own entry, their
+ * Item 106: whether a tick withheld from `partyKey` is withheld from it by every route: a person (their own entry, their
  * groups', everyone's), whether or not they are put in by name, and one session's agent (its own entry, the agents').
  * Answering false would withhold it from their own entry only.
  */
-function withheldFromNamed(party: PartyKey): boolean {
-	return party.startsWith("person/") || party.startsWith("agent/");
+function withheldFromNamed(partyKey: PartyKey): boolean {
+	return partyKey.startsWith("person/") || partyKey.startsWith("agent/");
 }
 
 /**
@@ -429,7 +430,7 @@ function withheldFromNamed(party: PartyKey): boolean {
 function partiesHere(above: ReadonlySet<PartyKey>, own: WorkspaceEntries): ReadonlySet<PartyKey> {
 	if (own.showsPeople && own.members.size === 0 && own.switches.size === 0) return above;
 	const here = new Set(own.members);
-	for (const party of above) if (own.switches.get(partyItemKey(party)) ?? own.showsPeople) here.add(party);
+	for (const partyKey of above) if (own.switches.get(partyItemKey(partyKey)) ?? own.showsPeople) here.add(partyKey);
 	return here;
 }
 
@@ -465,15 +466,15 @@ export function personCounts(access: WorkspaceAccess, person: PartyKey, entries:
 	let partOfEveryone = self;
 	let guests: PartyKey[] | undefined;
 	for (const group of entries.groups) {
-		if (!access.present.has(group.party)) continue;
-		parties.push(group.party);
+		if (!access.present.has(group.partyKey)) continue;
+		parties.push(group.partyKey);
 		if (!group.outside) partOfEveryone = true;
 		if (!group.guests) {
-			plain.push(group.party);
+			plain.push(group.partyKey);
 			continue;
 		}
 		guests ??= [];
-		guests.push(group.party);
+		guests.push(group.partyKey);
 	}
 	// A guest's own rows count on their own (a Draw given by name), as anyone's do; only Everyone's never reach them.
 	if (guests !== undefined && !self) {
@@ -501,15 +502,17 @@ export function countsAt(
 	showsPeople: boolean,
 	parties: readonly PartyKey[],
 	person: boolean,
-	member: (party: PartyKey) => boolean,
-	shown: (party: PartyKey) => boolean | undefined,
+	member: (partyKey: PartyKey) => boolean,
+	shown: (partyKey: PartyKey) => boolean | undefined,
 ): boolean {
 	if (above === GONE) return false;
 	if (person) {
 		const self = parties[0]!;
 		if (!member(self) && (above.hidden.has(self) || shown(self) === false)) return false;
 	}
-	return parties.some((party) => member(party) || (above.present.has(party) && (shown(party) ?? showsPeople)));
+	return parties.some(
+		(partyKey) => member(partyKey) || (above.present.has(partyKey) && (shown(partyKey) ?? showsPeople)),
+	);
 }
 
 /**

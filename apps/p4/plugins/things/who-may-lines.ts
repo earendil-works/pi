@@ -187,7 +187,7 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 	const rows = r.rules.ticksAt(workspace, thing);
 	const named = new Map<PartyKey, Party>();
 	const name = (entries: readonly TickEntry[]) => {
-		for (const { party, who } of entries) named.set(party, who);
+		for (const { partyKey, who } of entries) named.set(partyKey, who);
 	};
 	name(rows);
 	// The rows on the thing from where it is linked down to here: each names a party a route of its cells passes.
@@ -225,8 +225,8 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 function byParty(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, readonly TickEntry[]> {
 	const by = new Map<PartyKey, TickEntry[]>();
 	for (const row of rows) {
-		const of = by.get(row.party);
-		if (of === undefined) by.set(row.party, [row]);
+		const of = by.get(row.partyKey);
+		if (of === undefined) by.set(row.partyKey, [row]);
 		else of.push(row);
 	}
 	return by;
@@ -236,8 +236,8 @@ function byParty(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, readonly Tic
 function byPartyAndTick(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, ReadonlyMap<string, readonly TickEntry[]>> {
 	const by = new Map<PartyKey, Map<string, TickEntry[]>>();
 	for (const row of rows) {
-		const of = by.get(row.party) ?? new Map<string, TickEntry[]>();
-		by.set(row.party, of);
+		const of = by.get(row.partyKey) ?? new Map<string, TickEntry[]>();
+		by.set(row.partyKey, of);
 		const at = of.get(row.tick);
 		if (at === undefined) of.set(row.tick, [row]);
 		else at.push(row);
@@ -250,8 +250,8 @@ function manualOf(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, ReadonlyMap
 	const by = new Map<PartyKey, Map<string, TickEntry>>();
 	for (const row of rows) {
 		if (row.source.kind !== "manual") continue;
-		const of = by.get(row.party) ?? new Map<string, TickEntry>();
-		by.set(row.party, of.set(row.tick, row));
+		const of = by.get(row.partyKey) ?? new Map<string, TickEntry>();
+		by.set(row.partyKey, of.set(row.tick, row));
 	}
 	return by;
 }
@@ -559,7 +559,7 @@ function manualRow(table: Table, line: LineParty, tick: string, gives: boolean):
 	const { thing } = table.source;
 	return {
 		thing,
-		party: line.key,
+		partyKey: line.key,
 		who: line.party,
 		source: MANUAL,
 		audience: audienceOf(line.party.kind),

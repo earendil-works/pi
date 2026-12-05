@@ -23,31 +23,31 @@ import { isMakeTick } from "./makes.ts";
 import { isGuestsGroup } from "./placement.ts";
 import { audienceOf, type PersonEntries, type TickEntry, type WorkspaceEntries } from "./rules.ts";
 
-/** Workspace `id`'s entries from the caches now (`undefined`: it does not exist). */
+/** The entries of workspace `workspace` from the caches now (`undefined`: it does not exist). */
 export function entriesOf(
 	c: Reads,
-	id: WorkspaceId,
+	workspace: WorkspaceId,
 	kinds: Kinds,
 	reported: Set<string>,
 	context: Context,
 ): WorkspaceEntries | undefined {
-	const line = c.workspaces.get({ workspace: id });
+	const line = c.workspaces.get({ workspace });
 	if (line === undefined) return undefined;
 	const links = new Map<ThingId, KindName>();
-	for (const link of c.links.index("here").get(id).values()) links.set(link.thing, link.kind);
+	for (const link of c.links.index("here").get(workspace).values()) links.set(link.thing, link.kind);
 	const members = new Set<PartyKey>();
-	for (const member of c.members.index("here").get(id).values()) members.add(member.partyKey);
+	for (const member of c.members.index("here").get(workspace).values()) members.add(member.partyKey);
 	const switches = new Map<ItemKey, boolean>();
-	for (const row of c.switches.index("here").get(id).values()) switches.set(row.itemKey, row.shown);
+	for (const row of c.switches.index("here").get(workspace).values()) switches.set(row.itemKey, row.shown);
 	const ticks: TickEntry<ThingId>[] = [];
 	const ownTicks: TickEntry<WorkspaceId>[] = [];
-	for (const row of c.ticks.index("here").get(id).values()) {
+	for (const row of c.ticks.index("here").get(workspace).values()) {
 		// A row whose target is the workspace itself is its own (item 88); any other's target is a thing.
-		const into: TickEntry[] = row.thing === id ? ownTicks : ticks;
+		const into: TickEntry[] = row.thing === workspace ? ownTicks : ticks;
 		tickEntries(row, kinds, reported, into, context);
 	}
 	return {
-		id,
+		workspace,
 		kind: line.kind,
 		name: line.name,
 		parent: line.parent,
@@ -70,8 +70,8 @@ export function personOf(c: Reads, person: PersonId): PersonEntries {
 	for (const { group } of c.groupMembers.index("byPerson").get(person).values()) {
 		const row = c.groups.get({ group });
 		if (row === undefined) continue;
-		const party = partyKey({ kind: "group", group });
-		groups.set(party, { party, outside: row.outside, guests: isGuestsGroup(row) });
+		const key = partyKey({ kind: "group", group });
+		groups.set(key, { partyKey: key, outside: row.outside, guests: isGuestsGroup(row) });
 	}
 	return { owner: c.persons.get({ person })?.owner === 1, groups: [...groups.values()] };
 }
@@ -127,7 +127,7 @@ function entryOf(row: TickLine, tick: string): TickEntry {
 	const who = row.party;
 	return {
 		thing: row.thing,
-		party: row.partyKey,
+		partyKey: row.partyKey,
 		who,
 		source: row.source,
 		audience: audienceOf(who.kind),

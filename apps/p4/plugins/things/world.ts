@@ -327,7 +327,7 @@ export class World {
 				holdPaths: (viewer) => this.#paths.hold(viewer),
 				partiesOf: (person) => [
 					partyKey({ kind: "person", person }),
-					...personOf(this.c, person).groups.map(({ party }) => party),
+					...personOf(this.c, person).groups.map(({ partyKey }) => partyKey),
 				],
 			},
 			context,
@@ -1165,10 +1165,10 @@ export class World {
 		const keys = new Set<PartyKey | PersonId>([target]);
 		if (caller.kind !== "server") keys.add(partyKey(caller));
 		if (caller.kind === "person") keys.add(caller.person);
-		for (const { party } of entries?.groups ?? []) keys.add(party);
+		for (const { partyKey } of entries?.groups ?? []) keys.add(partyKey);
 		view.keys = keys;
 		const parties =
-			caller.kind === "person" ? [partyKey(caller), ...(entries?.groups ?? []).map(({ party }) => party)] : [];
+			caller.kind === "person" ? [partyKey(caller), ...(entries?.groups ?? []).map(({ partyKey }) => partyKey)] : [];
 		view.meetings = parties.length === 0 ? NO_WORKSPACES : this.rules.meetings(parties, target);
 		this.#judgeGroup(view, who);
 	}
@@ -1213,7 +1213,8 @@ export class World {
 		};
 		for (const [thing, given] of access.things)
 			put(thing, rules.thingAnswer(thing, given, depths, who, counted, kinds));
-		if (access.own !== undefined) put(access.own.id, rules.ownAnswer(view.workspace, access, who, counted, view));
+		if (access.own !== undefined)
+			put(access.own.workspace, rules.ownAnswer(view.workspace, access, who, counted, view));
 		return same && size === Object.keys(last).length ? last : answers;
 	}
 

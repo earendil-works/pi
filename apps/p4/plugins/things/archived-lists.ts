@@ -74,13 +74,13 @@ type ArchivedLine = {
 class RowsAt<V> {
 	readonly #at = new Map<string, Map<string, V>>();
 
-	set(workspace: WorkspaceId, party: PartyKey, value: V): void {
+	set(workspace: WorkspaceId, partyKey: PartyKey, value: V): void {
 		const here = this.#at.get(workspace) ?? new Map<string, V>();
-		this.#at.set(workspace, here.set(party, value));
+		this.#at.set(workspace, here.set(partyKey, value));
 	}
 
-	get(workspace: WorkspaceId, party: PartyKey): V | undefined {
-		return this.#at.get(workspace)?.get(party);
+	get(workspace: WorkspaceId, partyKey: PartyKey): V | undefined {
+		return this.#at.get(workspace)?.get(partyKey);
 	}
 }
 

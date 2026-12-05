@@ -766,20 +766,20 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * A change at workspace `workspace` concerning `party` (`undefined`: every viewer): in the views of the viewers it
+	 * A change at workspace `workspace` concerning `partyKey` (`undefined`: every viewer): in the views of the viewers it
 	 * concerns, what of them it can reach (`#overlap`). `line`: a line gone, as it was.
 	 */
 	#at(
 		workspace: WorkspaceId,
-		party: PartyKey | undefined,
+		partyKey: PartyKey | undefined,
 		touch: (view: View, candidate: Candidate) => void,
 		rebuild: (view: View) => void,
 		line = this.c.workspaces.get({ workspace }),
 	): void {
 		if (line === undefined) return;
 		// Everyone's and the agents' presence (and a line's own: `undefined`) concern every viewer; a party's, its own.
-		const everyone = party === undefined || party === "everyone" || party === "agents";
-		const viewers = everyone ? this.#viewers.values() : (this.#viewersOf.get(party) ?? []);
+		const everyone = partyKey === undefined || partyKey === "everyone" || partyKey === "agents";
+		const viewers = everyone ? this.#viewers.values() : (this.#viewersOf.get(partyKey) ?? []);
 		for (const state of viewers) {
 			// Whether it is present at and below `line` may have changed: its place keys there read anew (the views
 			// ordering by them are built again, `#overlap`).

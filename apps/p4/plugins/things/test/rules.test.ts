@@ -483,7 +483,7 @@ const SKETCH = { name: "Sketch" };
 describe("the rules alone", () => {
 	/** A workspace's entries: nothing, then `own`. */
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
-		id: ids.workspace("w"),
+		workspace: ids.workspace("w"),
 		kind: ids.kind("things.plain"),
 		name: "w",
 		ownTicks: [],
@@ -509,7 +509,7 @@ describe("the rules alone", () => {
 	const lookup = kindsOf(() => "all", ["draw", "read"]);
 	const grantOf = (own: Partial<TickEntry<ThingId>>): TickEntry<ThingId> => ({
 		thing: ids.thing("sketch"),
-		party: EVERYONE,
+		partyKey: EVERYONE,
 		who: { kind: "everyone" } as const,
 		source: { kind: "plugin", plugin: "test" } as const,
 		audience: "people",
@@ -576,10 +576,12 @@ describe("the rules alone", () => {
 			return answerOf(here.things.get(ids.thing("sketch"))!, ada, onlyRead, 0, SKETCH)?.ticks;
 		};
 		assert.equal(
-			answer(grantOf({ party: partyKey({ kind: "person", person: ids.person("ada") }), tick: "fly" })),
+			answer(grantOf({ partyKey: partyKey({ kind: "person", person: ids.person("ada") }), tick: "fly" })),
 			undefined,
 		);
-		assert.deepEqual(answer(grantOf({ party: partyKey({ kind: "person", person: ids.person("ada") }) })), ["read"]);
+		assert.deepEqual(answer(grantOf({ partyKey: partyKey({ kind: "person", person: ids.person("ada") }) })), [
+			"read",
+		]);
 		assert.equal(answer(grantOf({}), grantOf({ gives: false })), undefined);
 	});
 
@@ -600,18 +602,18 @@ describe("the rules alone", () => {
 			kinds,
 		);
 	const agent = (here: WorkspaceAccess) => agentCounts(here, partyKey({ kind: "agent", session: ids.session("s") }));
-	const who = (party: PartyKey): Party => partyOf(party);
+	const who = (partyKey: PartyKey): Party => partyOf(partyKey);
 
 	it("a ✕ on the Agents row vetoes the tick for every agent route: a named agent's row counts for nothing under it", () => {
 		const here = shared([
 			grantOf({
-				party: partyKey({ kind: "agent", session: ids.session("s") }),
+				partyKey: partyKey({ kind: "agent", session: ids.session("s") }),
 				who: who(partyKey({ kind: "agent", session: ids.session("s") })),
 				audience: "agents",
 				tick: "draw",
 			}),
-			grantOf({ party: AGENTS, who: who(AGENTS), audience: "agents", tick: "read" }),
-			grantOf({ party: AGENTS, who: who(AGENTS), audience: "agents", tick: "draw", gives: false }),
+			grantOf({ partyKey: AGENTS, who: who(AGENTS), audience: "agents", tick: "read" }),
+			grantOf({ partyKey: AGENTS, who: who(AGENTS), audience: "agents", tick: "draw", gives: false }),
 		]);
 		const given = here.things.get(ids.thing("sketch"))!;
 		assert.deepEqual([...given.vetoed], ["draw"]);
@@ -625,11 +627,11 @@ describe("the rules alone", () => {
 			answerOf(
 				shared([
 					grantOf({
-						party: partyKey({ kind: "person", person: ids.person("ada") }),
+						partyKey: partyKey({ kind: "person", person: ids.person("ada") }),
 						who: who(partyKey({ kind: "person", person: ids.person("ada") })),
 						tick: "draw",
 					}),
-					grantOf({ party: AGENTS, who: who(AGENTS), audience: "agents", tick: "draw", gives: false }),
+					grantOf({ partyKey: AGENTS, who: who(AGENTS), audience: "agents", tick: "draw", gives: false }),
 				]).things.get(ids.thing("sketch"))!,
 				ada,
 				lookup,
@@ -642,10 +644,10 @@ describe("the rules alone", () => {
 		const below = accessOf(
 			here,
 			entries({
-				id: ids.workspace("b"),
+				workspace: ids.workspace("b"),
 				parent: ids.workspace("w"),
 				members: new Set([partyKey({ kind: "agent", session: ids.session("t") })]),
-				ticks: [grantOf({ party: AGENTS, who: who(AGENTS), audience: "agents", tick: "read", gives: false })],
+				ticks: [grantOf({ partyKey: AGENTS, who: who(AGENTS), audience: "agents", tick: "read", gives: false })],
 			}),
 			lookup,
 		);
@@ -664,7 +666,7 @@ describe("the rules alone", () => {
 	it("the owner's route can be withheld like anyone's; on a workspace never their Manage ticks", () => {
 		const here = shared([
 			grantOf({
-				party: partyKey({ kind: "person", person: ids.person("ann") }),
+				partyKey: partyKey({ kind: "person", person: ids.person("ann") }),
 				who: who(partyKey({ kind: "person", person: ids.person("ann") })),
 				tick: "draw",
 				gives: false,
@@ -676,13 +678,13 @@ describe("the rules alone", () => {
 		assert.deepEqual(ownerAnswer(ids.kind("k"), lookup, 0, SKETCH, taken)?.ticks, ["read"]);
 		const all = shared([
 			grantOf({
-				party: partyKey({ kind: "person", person: ids.person("ann") }),
+				partyKey: partyKey({ kind: "person", person: ids.person("ann") }),
 				who: who(partyKey({ kind: "person", person: ids.person("ann") })),
 				tick: "draw",
 				gives: false,
 			}),
 			grantOf({
-				party: partyKey({ kind: "person", person: ids.person("ann") }),
+				partyKey: partyKey({ kind: "person", person: ids.person("ann") }),
 				who: who(partyKey({ kind: "person", person: ids.person("ann") })),
 				tick: "read",
 				gives: false,
@@ -711,7 +713,7 @@ describe("the rules alone", () => {
 		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read", "draw"] };
 		const bo = {
 			owner: false,
-			groups: [{ party: partyKey({ kind: "group", group: ids.group("guests") }), outside: true, guests: true }],
+			groups: [{ partyKey: partyKey({ kind: "group", group: ids.group("guests") }), outside: true, guests: true }],
 		};
 		const withRead = shared([grantOf({})], guestsKinds);
 		const counted = personCounts(withRead, partyKey({ kind: "person", person: ids.person("bo") }), bo);
@@ -747,7 +749,7 @@ describe("the rules alone", () => {
 				]),
 				ticks: [
 					grantOf({
-						party: partyKey({ kind: "person", person: ids.person("bo") }),
+						partyKey: partyKey({ kind: "person", person: ids.person("bo") }),
 						who: who(partyKey({ kind: "person", person: ids.person("bo") })),
 						tick: "draw",
 					}),
@@ -763,11 +765,11 @@ describe("the rules alone", () => {
 		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read"] };
 		const bo = {
 			owner: false,
-			groups: [{ party: partyKey({ kind: "group", group: ids.group("guests") }), outside: true, guests: true }],
+			groups: [{ partyKey: partyKey({ kind: "group", group: ids.group("guests") }), outside: true, guests: true }],
 		};
 		const guestsRow = (own: Partial<TickEntry<ThingId>>) =>
 			grantOf({
-				party: partyKey({ kind: "group", group: ids.group("guests") }),
+				partyKey: partyKey({ kind: "group", group: ids.group("guests") }),
 				who: who(partyKey({ kind: "group", group: ids.group("guests") })),
 				...own,
 			});
@@ -797,7 +799,7 @@ describe("the rules alone", () => {
 		const top = shared(everyoneDraws, guestsKinds);
 		const below = accessOf(
 			top,
-			entries({ id: ids.workspace("b"), parent: ids.workspace("w"), ticks: [guestsRow({ gives: false })] }),
+			entries({ workspace: ids.workspace("b"), parent: ids.workspace("w"), ticks: [guestsRow({ gives: false })] }),
 			guestsKinds,
 		);
 		assert.equal(ticksOf(below), undefined, "withheld below the link");
@@ -823,8 +825,8 @@ describe("the rules alone", () => {
 		const two = {
 			owner: false,
 			groups: [
-				{ party: partyKey({ kind: "group", group: ids.group("guests") }), outside: true, guests: true },
-				{ party: partyKey({ kind: "group", group: ids.group("more") }), outside: true, guests: true },
+				{ partyKey: partyKey({ kind: "group", group: ids.group("guests") }), outside: true, guests: true },
+				{ partyKey: partyKey({ kind: "group", group: ids.group("more") }), outside: true, guests: true },
 			],
 		};
 		const here = accessOf(
@@ -856,17 +858,17 @@ describe("the rules alone", () => {
 		const reads = (plain: number) => {
 			const groups = [
 				...Array.from({ length: 4 }, (_, i) => ({
-					party: partyKey({ kind: "group", group: ids.group(`guests${i}`) }),
+					partyKey: partyKey({ kind: "group", group: ids.group(`guests${i}`) }),
 					outside: true,
 					guests: true,
 				})),
 				...Array.from({ length: plain }, (_, i) => ({
-					party: partyKey({ kind: "group", group: ids.group(`plain${i}`) }),
+					partyKey: partyKey({ kind: "group", group: ids.group(`plain${i}`) }),
 					outside: false,
 					guests: false,
 				})),
 			];
-			const here = { ...ABOVE_THE_ROOT, present: new Set(groups.map(({ party }) => party)) };
+			const here = { ...ABOVE_THE_ROOT, present: new Set(groups.map(({ partyKey }) => partyKey)) };
 			const counted = personCounts(here, partyKey({ kind: "person", person: ids.person("bo") }), {
 				owner: false,
 				groups,
@@ -891,17 +893,17 @@ describe("the rules alone", () => {
 		const comparisons = (plain: number) => {
 			const groups = [
 				...Array.from({ length: 4 }, (_, i) => ({
-					party: partyKey({ kind: "group", group: ids.group(`guests${i}`) }),
+					partyKey: partyKey({ kind: "group", group: ids.group(`guests${i}`) }),
 					outside: true,
 					guests: true,
 				})),
 				...Array.from({ length: plain }, (_, i) => ({
-					party: partyKey({ kind: "group", group: ids.group(`plain${i}`) }),
+					partyKey: partyKey({ kind: "group", group: ids.group(`plain${i}`) }),
 					outside: false,
 					guests: false,
 				})),
 			];
-			const here = { ...ABOVE_THE_ROOT, present: new Set(groups.map(({ party }) => party)) };
+			const here = { ...ABOVE_THE_ROOT, present: new Set(groups.map(({ partyKey }) => partyKey)) };
 			let read = 0;
 			Array.prototype.includes = function (this: unknown[], value: unknown, from?: number) {
 				if (this.length === 4 && this[0] === partyKey({ kind: "group", group: ids.group("guests0") }))
@@ -956,7 +958,7 @@ describe("the rules alone", () => {
 				return id;
 			},
 		}));
-		accessOf(top, entries({ id: ids.workspace("b"), parent: ids.workspace("w"), ticks: withheld }), lookup);
+		accessOf(top, entries({ workspace: ids.workspace("b"), parent: ids.workspace("w"), ticks: withheld }), lookup);
 		assert.ok(visits <= 3 * n, `${visits} reads of a withheld row's thing for ${n} rows`);
 	});
 });
