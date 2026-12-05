@@ -34,7 +34,7 @@ import type {
 	ProblemRow,
 } from "../../../plugins/control/contract.ts";
 import type { P4Principal } from "../../app.ts";
-import type { SessionId } from "./ids.ts";
+import type { SessionId, SignInId } from "./ids.ts";
 import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
@@ -220,7 +220,7 @@ export type ServerRuntime = {
 	 * Closes every open link of sign-in `signIn` (the base records each signed-in person's link under its
 	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.
 	 */
-	closeLinks(signIn: string): void;
+	closeLinks(signIn: SignInId): void;
 };
 
 /**

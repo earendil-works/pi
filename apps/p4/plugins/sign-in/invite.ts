@@ -15,8 +15,11 @@ import {
 	contribute,
 	type FacetHost,
 	type P4Principal,
+	type PersonId,
 	type Reference,
 	reportError,
+	type SignInId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { HttpResponse } from "@earendil-works/p4/v1/server";
 import { INVITE_PATH, type RefusalReason, type Spent, ThingsStore } from "../things/contract.server.ts";
@@ -70,7 +73,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 					);
 					// The person gone meanwhile, or another completion of the link won: as used up.
 					if (done.kind !== "signed-in") return refused("invalid");
-					if (!made.several && !(await spent(store, link, made.person, done.issued.id, ctx))) {
+					if (!made.several && !(await spent(store, link, made.person, done.issued.signIn, ctx))) {
 						return refused("invalid");
 					}
 					return linkAnswer(open(made.path), done.issued.token);
@@ -112,11 +115,11 @@ function postedName(
 async function spent(
 	store: Reference<typeof ThingsStore>,
 	link: string,
-	person: string,
-	signIn: string,
+	person: PersonId,
+	signIn: SignInId,
 	ctx: Ctx,
 ): Promise<boolean> {
-	const revoke = async () => (await ctx.get(SignIns, {})).revoke({ person, id: signIn }, ctx);
+	const revoke = async () => (await ctx.get(SignIns, {})).revoke({ person, signIn }, ctx);
 	let answer: Spent;
 	try {
 		answer = await store.spendInvite({ link, person }, ctx);
@@ -134,7 +137,7 @@ async function spent(
  * Where a redeemed link opens: the workspace's address, its full path of ids from Pi (`path`), naming no app or view:
  * the page host resolves what draws it.
  */
-function open(path: readonly string[]): string {
+function open(path: readonly WorkspaceId[]): string {
 	return `/w/${path.map(encodeURIComponent).join("/")}`;
 }
 
@@ -142,7 +145,7 @@ function open(path: readonly string[]): string {
  * The person the request is signed in as, if it is a person's sign-in and the person still exists (a browser signed in
  * as a removed person redeems as an anonymous one).
  */
-async function personOf(ctx: Ctx, store: Reference<typeof ThingsStore>): Promise<string | undefined> {
+async function personOf(ctx: Ctx, store: Reference<typeof ThingsStore>): Promise<PersonId | undefined> {
 	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as P4Principal | undefined;
 	if (me?.kind !== "person") return undefined;

@@ -162,6 +162,7 @@ describe("the entry points", () => {
 			"SessionModels",
 			"SessionSummary",
 			"SessionWorkspace",
+			"SignInId",
 			"Source",
 			"SourceKey",
 			"StartLocation",

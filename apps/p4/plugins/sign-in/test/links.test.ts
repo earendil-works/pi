@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, createHost, type P4Principal, webSocketLink } from "@earendil-works/p4/v1";
-import { person, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, person, testServer } from "@earendil-works/p4/v1/testing";
 import { kindE2E } from "../../things/test/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 
@@ -41,10 +41,7 @@ describe("a sign-in's links", () => {
 			const [laptop, phone] = await server.host.root(async (ctx) => {
 				const signIns = await ctx.get(SignIns, {});
 				const issue = (label: string) =>
-					signIns.issue(
-						{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label, kind: "browser" },
-						ctx,
-					);
+					signIns.issue({ person: ada, name: "Ada", provider: "test", subject: ada, label, kind: "browser" }, ctx);
 				return [await issue("laptop"), await issue("phone")] as const;
 			}, context);
 			const refused = await linkAt(server.port, ["p4"]);
@@ -54,7 +51,7 @@ describe("a sign-in's links", () => {
 			assert.equal(first.readyState, WebSocket.OPEN);
 			assert.equal(first.protocol, "p4", "the token is never echoed");
 			await server.host.root(
-				async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada, id: laptop.id }, ctx),
+				async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada, signIn: laptop.signIn }, ctx),
 				context,
 			);
 			await closedOf(first);
@@ -75,7 +72,8 @@ describe("a sign-in's links", () => {
 					async (ctx) =>
 						(await ctx.get(SignIns, {})).issue(
 							{
-								person: { id: ada.person, name: ada.name },
+								person: ada.person,
+								name: ada.name,
 								provider: "test",
 								subject: ada.person,
 								label: "laptop",
@@ -104,7 +102,7 @@ describe("a sign-in's links", () => {
 				);
 				assert.equal(link.readyState, WebSocket.OPEN, "a reload of the plugin keeps the link");
 				await e.t.host.root(
-					async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada.person, id: issued.id }, ctx),
+					async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada.person, signIn: issued.signIn }, ctx),
 					context,
 				);
 				await closedOf(link);
@@ -122,11 +120,15 @@ describe("a sign-in's links", () => {
 			assert.equal(page.status, 200);
 			assert.match(await page.text(), /<script/);
 			const cookieOnly = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
-				headers: { cookie: `p3.sign-in=${server.token({ kind: "person", person: "ada", name: "Ada" })}` },
+				headers: {
+					cookie: `p3.sign-in=${server.token({ kind: "person", person: ids.person("ada"), name: "Ada" })}`,
+				},
 			});
 			assert.equal(cookieOnly.status, 401);
 			const bearer = await fetch(`http://127.0.0.1:${server.port}/_p4/signed-in`, {
-				headers: { authorization: `Bearer ${server.token({ kind: "person", person: "ada", name: "Ada" })}` },
+				headers: {
+					authorization: `Bearer ${server.token({ kind: "person", person: ids.person("ada"), name: "Ada" })}`,
+				},
 			});
 			assert.equal(bearer.status, 200);
 		} finally {

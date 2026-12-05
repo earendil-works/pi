@@ -7,6 +7,7 @@
 
 import { signInOf } from "../../../plugins/sign-in/contract.ts";
 import { PAGE_SIGN_IN_STORAGE } from "../../app.ts";
+import type { SignInId } from "./ids.ts";
 import { type Context, forbidden, SIGN_IN_STORAGE, SIGN_OUT_PATH } from "./index.ts";
 
 /**
@@ -34,7 +35,7 @@ export async function signOut(context: Context): Promise<void> {
  * The id of the sign-in this page started with (its token kept in this tab's `PAGE_SIGN_IN_STORAGE`), `undefined`
  * signed out: how the page tells its own among a person's sign-ins (`/me`).
  */
-export function pageSignIn(): string | undefined {
+export function pageSignIn(): SignInId | undefined {
 	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
 	return token === null ? undefined : signInOf(token);
 }

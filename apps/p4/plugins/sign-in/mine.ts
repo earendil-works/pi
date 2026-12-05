@@ -22,7 +22,7 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 				moreAfter,
 			})),
 			more: (ctx) => list.more(ctx),
-			revoke: ({ id }, ctx) => signIns.revoke({ person, id }, ctx),
+			revoke: ({ signIn }, ctx) => signIns.revoke({ person, signIn }, ctx),
 		};
 	});
 }
@@ -35,7 +35,7 @@ const PAGE = 50;
  * providers there now (`byName`, live).
  */
 function shown(row: Omit<MySignIn, "via">, byName: ReadonlyMap<string, SignInProvider>): MySignIn {
-	const { id, provider, label, kind, created, lastUsed } = row;
+	const { signIn, provider, label, kind, createdAt, lastUsedAt } = row;
 	const via = byName.get(provider)?.title;
-	return { id, provider, ...(via === undefined ? {} : { via }), label, kind, created, lastUsed };
+	return { signIn, provider, ...(via === undefined ? {} : { via }), label, kind, createdAt, lastUsedAt };
 }

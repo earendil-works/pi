@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import type { Party, Source } from "../../things/contract.ts";
 import { SignIns } from "../contract.server.ts";
@@ -19,16 +20,16 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 
 let w: SignInWorld;
 let store: Reference<typeof ThingsStore>;
-let family: string;
-let pi: string;
-let anna: string;
+let family: WorkspaceId;
+let pi: WorkspaceId;
+let anna: PersonId;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	family = await store.makeWorkspace(
-		{ kind: "things.plain", workspace: pi, name: "Family", input: {}, by: BY },
+		{ kind: ids.kind("things.plain"), workspace: pi, name: "Family", input: {}, by: BY },
 		context,
 	);
 	anna = await store.createPerson({ name: "Anna", madeBy: BY }, context);
@@ -107,7 +108,7 @@ describe("a refused link names its reason", () => {
 		const first = await guest();
 		const second = await guest();
 		assert.equal((await post(first, { name: "Kim" })).status, 200);
-		const group = String(w.rows("groups").find((row) => row.outside === 1)!.group);
+		const group = ids.group(String(w.rows("groups").find((row) => row.outside === 1)!.group));
 		await store.removeParty({ workspace: family, party: { kind: "group", group } }, context);
 		assert.deepEqual(await refusal(second), { status: 403, body: { refused: "guestsOut" } }, "Guests out");
 		// Anna's Manage people withheld: her links say she may no longer invite.
@@ -167,7 +168,7 @@ describe("the newcomer's name", () => {
 	it("never asks a browser signed in as a person: it joins as themself", async () => {
 		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 		const kept = await (await w.host.get(SignIns, {}, context)).issue(
-			{ person: { id: leo, name: "Leo" }, provider: "test", subject: leo, label: "t", kind: "browser" },
+			{ person: leo, name: "Leo", provider: "test", subject: leo, label: "t", kind: "browser" },
 			context,
 		);
 		const answer = await post(await link(), { signIn: kept.token });
@@ -211,7 +212,7 @@ describe("redeeming through the provider", () => {
 		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 		const signIns = await w.host.get(SignIns, {}, context);
 		const kept = await signIns.issue(
-			{ person: { id: leo, name: "Leo" }, provider: "test", subject: leo, label: "t", kind: "browser" },
+			{ person: leo, name: "Leo", provider: "test", subject: leo, label: "t", kind: "browser" },
 			context,
 		);
 		const answer = await post(await link(), { name: "Someone", signIn: kept.token });
@@ -242,7 +243,7 @@ describe("redeeming through the provider", () => {
 		const token = await link();
 		const answers = await Promise.all([post(token, { name: "Leo" }), post(token, { name: "Leo" })]);
 		assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 403]);
-		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
+		const person = ids.person(String(w.rows("persons").find((row) => row.name === "Leo")!.person));
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 		const signIns = await w.host.get(SignIns, {}, context);
 		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 1);
@@ -295,7 +296,7 @@ describe("redeeming through the provider", () => {
 			database.close();
 		}
 		assert.equal(w.rows("invites").length, 1, "still marked: a retry signs the same person in");
-		const person = String(w.rows("persons").find((row) => row.name === "Leo")!.person);
+		const person = ids.person(String(w.rows("persons").find((row) => row.name === "Leo")!.person));
 		const signIns = await w.host.get(SignIns, {}, context);
 		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 0);
 	});

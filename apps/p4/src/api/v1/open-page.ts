@@ -52,7 +52,8 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 			async (ctx) =>
 				(await ctx.get(SignIns, {})).issue(
 					{
-						person: { id: person, name },
+						person,
+						name,
 						provider: "test",
 						subject: person,
 						label: "browser test",

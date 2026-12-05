@@ -9,16 +9,18 @@ import {
 	arr,
 	bool,
 	defineRegistry,
+	EpochMs,
 	local,
 	type MessageData,
 	method,
 	nul,
-	num,
 	obj,
 	oneOf,
 	opt,
 	P4Principal,
+	PersonId,
 	queries,
+	SignInId,
 	str,
 	union,
 } from "@earendil-works/p4/v1";
@@ -28,19 +30,19 @@ import type { HttpRequest, HttpResponse } from "@earendil-works/p4/v1/server";
 export const SIGN_IN_PREFIX = "/_p4/sign-in/";
 
 /** A person's id, as `SignIns` selects by it: never empty. */
-const PersonId = str({ min: 1 });
+const SignedInPerson = str<PersonId>({ min: 1 });
 
 /** A sign-in as `SignIns` shows it: never its token or hash. */
 const SignInRow = obj({
-	id: str(),
+	signIn: SignInId,
 	/** The identity it signed in as: the provider (`owner`, a plugin's) and the subject that proved it. */
 	provider: str(),
 	subject: str(),
 	label: str(),
 	kind: oneOf("browser", "device"),
 	principal: P4Principal,
-	created: num(),
-	lastUsed: num(),
+	createdAt: EpochMs,
+	lastUsedAt: EpochMs,
 });
 
 /**
@@ -56,39 +58,40 @@ export const SignIns = local("sign-in.sign-ins", {
 		 * `by_person_last_used`); `ofIdentity`, one identity's (index `by_identity`); `all`, every one, by id.
 		 */
 		rows: queries(SignInRow, {
-			ofPersonByLastUse: obj({ person: PersonId }),
+			ofPersonByLastUse: obj({ person: SignedInPerson }),
 			ofIdentity: obj({ provider: str(), subject: str() }),
 			all: obj({}),
 		}),
 		/**
-		 * A new sign-in for person `person` (its id and name now) as identity (`provider`, `subject`): its id and its
-		 * token (shown once, kept only hashed). The principal it authenticates as is that person's, with the sign-in's
-		 * id (`signIn`).
+		 * A new sign-in for person `person` (named `name` now) as identity (`provider`, `subject`): its id and its token
+		 * (shown once, kept only hashed). The principal it authenticates as is that person's, with the sign-in's id
+		 * (`signIn`).
 		 */
 		issue: method(
 			obj({
-				person: obj({ id: PersonId, name: str() }),
+				person: SignedInPerson,
+				name: str(),
 				provider: str(),
 				subject: str(),
 				label: str(),
 				kind: oneOf("browser", "device"),
 			}),
-			obj({ id: str(), token: str() }),
+			obj({ signIn: SignInId, token: str() }),
 		),
 		/** The principal `token` authenticates as, or `null` (unknown, revoked, expired, malformed). */
 		verify: method(str(), union([P4Principal, nul()])),
 		/**
-		 * Ends sign-in `id` of person `person` at once: its token authenticates nothing more, and its open links close.
-		 * Whether it ended one: `false` when `person` has no sign-in `id` (another's is never ended).
+		 * Ends sign-in `signIn` of person `person` at once: its token authenticates nothing more, and its open links
+		 * close. Whether it ended one: `false` when `person` has no sign-in `signIn` (another's is never ended).
 		 */
-		revoke: method(obj({ person: PersonId, id: str() }), bool()),
+		revoke: method(obj({ person: SignedInPerson, signIn: SignInId }), bool()),
 		/** Ends every sign-in of the persons `persons` (a cleanup's sign-outs), in one write. */
-		revokeOf: method(obj({ persons: arr(PersonId) })),
+		revokeOf: method(obj({ persons: arr(SignedInPerson) })),
 		/**
 		 * A single-use URL for `path` that authenticates as sign-in `signIn` (the person calling, passed by the object
 		 * that asks): valid 60 s (a link is followed at once), used up by its first request.
 		 */
-		urlToken: method(obj({ signIn: str(), path: str({ min: 1 }) }), obj({ url: str() })),
+		urlToken: method(obj({ signIn: SignInId, path: str({ min: 1 }) }), obj({ url: str() })),
 	},
 });
 
@@ -96,8 +99,8 @@ export const SignIns = local("sign-in.sign-ins", {
 const Completed = union([
 	obj({
 		kind: oneOf("signed-in"),
-		person: str(),
-		issued: obj({ id: str(), token: str() }),
+		person: PersonId,
+		issued: obj({ signIn: SignInId, token: str() }),
 	}),
 	obj({ kind: oneOf("refused"), reason: oneOf("unknown", "removed") }),
 ]);
@@ -125,7 +128,7 @@ export const SignInFlow = local("sign-in.flow", {
 			}),
 			Completed,
 		),
-		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: PersonId })),
+		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: SignedInPerson })),
 		revokeIdentity: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) })),
 	},
 });

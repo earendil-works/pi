@@ -12,6 +12,7 @@ import {
 	createHost,
 	openStore,
 	type P4Principal,
+	type PersonId,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
@@ -71,10 +72,11 @@ describe("the plans of the sign-in plugin's reads", () => {
 			}
 			const ann = (await person({ host }, { name: "Ann" }, context)).person;
 			const ben = (await person({ host }, { name: "Ben" }, context)).person;
-			const issue = (person: string, name: string) =>
+			const issue = (person: PersonId, name: string) =>
 				signIns.issue(
 					{
-						person: { id: person, name },
+						person: person,
+						name,
 						provider: "test",
 						subject: person,
 						label: "a browser",
@@ -122,7 +124,7 @@ describe("the plans of the sign-in plugin's reads", () => {
 			// The writes that look rows up (a completion reads its identity by key).
 			await flow.identify({ provider: "test", subject: "ben", person: ben }, context);
 			for (const write of [
-				() => signIns.revoke({ person: ann, id: first.id }, context),
+				() => signIns.revoke({ person: ann, signIn: first.signIn }, context),
 				() => signIns.revokeOf({ persons: [ann] }, context),
 				() =>
 					flow.complete(

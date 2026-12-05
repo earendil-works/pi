@@ -194,6 +194,7 @@ export {
 	PI_WORKSPACE,
 	SelectionRowKey,
 	SessionId,
+	SignInId,
 	SourceKey,
 	ThingId,
 	ThingOrWorkspaceId,

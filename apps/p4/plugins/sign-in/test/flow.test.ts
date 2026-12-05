@@ -8,7 +8,15 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, query, type Reference } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type PersonId,
+	query,
+	type Reference,
+	type SignInId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
 import { world } from "../../things/test/world.ts";
@@ -59,7 +67,7 @@ describe("a completion", () => {
 		assert.equal(row?.name, "Ada");
 		const second = signedIn(await complete("ada@idp"));
 		assert.equal(second.person, first.person);
-		assert.notEqual(second.issued.id, first.issued.id);
+		assert.notEqual(second.issued.signIn, first.issued.signIn);
 		const rows = (await signIns.rows.ofPersonByLastUse.page({ person: first.person }, 10, context)).items;
 		assert.deepEqual(
 			rows.map(({ provider, subject }) => [provider, subject]),
@@ -136,11 +144,12 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		const issueStarted = Promise.withResolvers<void>();
 		const allowIssue = Promise.withResolvers<void>();
 		const signOutsFinished = Promise.withResolvers<void>();
-		const recorded = new Map<string, string>();
+		const recorded = new Map<SignInId, PersonId>();
+		const ISSUED = ids.signIn("issued");
 		const journal = defineFacet((host, self) => {
 			serveFlow(host);
 			self.contribute(SignOuts, async (persons) => {
-				for (const [id, person] of recorded) if (persons.includes(person)) recorded.delete(id);
+				for (const [signIn, person] of recorded) if (persons.includes(person)) recorded.delete(signIn);
 				signOutsFinished.resolve();
 			});
 			host.serve(SignIns, (_params, object) => {
@@ -152,16 +161,16 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 						{
 							all: (_args: Record<never, never>) => query(SignInsTable),
 							ofIdentity: (_args: { provider: string; subject: string }) => query(SignInsTable),
-							ofPersonByLastUse: (_args: { person: string }) => query(SignInsTable),
+							ofPersonByLastUse: (_args: { person: PersonId }) => query(SignInsTable),
 						},
 					),
 					issue: async ({ person }) => {
 						issueStarted.resolve();
 						await allowIssue.promise;
-						recorded.set("issued", person.id);
-						return { id: "issued", token: "journal" };
+						recorded.set(ISSUED, person);
+						return { signIn: ISSUED, token: "journal" };
 					},
-					revoke: async ({ person, id }) => recorded.get(id) === person && recorded.delete(id),
+					revoke: async ({ person, signIn }) => recorded.get(signIn) === person && recorded.delete(signIn),
 					verify: async () => null,
 					revokeOf: async () => null,
 					urlToken: async () => {
@@ -211,6 +220,6 @@ describe("an identity's revoke", () => {
 			[await status(first.issued.token), await status(second.issued.token), await status(kept.issued.token)],
 			[401, 401, 200],
 		);
-		assert.deepEqual(w.closed.toSorted(), [first.issued.id, second.issued.id].toSorted());
+		assert.deepEqual(w.closed.toSorted(), [first.issued.signIn, second.issued.signIn].toSorted());
 	});
 });

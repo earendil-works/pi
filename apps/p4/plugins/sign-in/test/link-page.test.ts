@@ -5,8 +5,8 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, Browser, DESKTOP, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 
 let server: TestServer;
@@ -26,14 +26,14 @@ afterEach(async () => {
 });
 
 /** Family under Pi and a one-use member link into it made by the owner, noted "for Leo". */
-async function invited(): Promise<{ readonly pi: string; readonly family: string; readonly link: string }> {
+async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: WorkspaceId; readonly link: string }> {
 	return server.host.root(async (ctx) => {
 		const store = await ctx.get(ThingsStore, {});
-		const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+		const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!.workspace;
 		const owner = (await store.machineOwner({}, ctx)).person;
 		const by = { kind: "person", person: owner } as const;
 		const family = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Family", input: {}, by },
+			{ kind: ids.kind("things.plain"), workspace: pi, name: "Family", input: {}, by },
 			ctx,
 		);
 		const link = await store.createInvite({ workspace: family, note: "for Leo", role: "member", by }, ctx);
@@ -130,9 +130,10 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			const gone = await server.host.root(async (ctx) => {
 				const store = await ctx.get(ThingsStore, {});
 				const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
-				const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+				const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!
+					.workspace;
 				const club = await store.makeWorkspace(
-					{ kind: "things.plain", workspace: pi, name: "Club", input: {}, by },
+					{ kind: ids.kind("things.plain"), workspace: pi, name: "Club", input: {}, by },
 					ctx,
 				);
 				const link = await store.createInvite({ workspace: club, role: "member", by }, ctx);

@@ -75,6 +75,10 @@ export function epochNow(): EpochMs {
 export type FolderPath = Brand<string, "folder">;
 export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: "^/" });
 
+/** A sign-in's id: made only by the sign-in plugin's `issue`, read off a token by its parse (`signInOf`). */
+export type SignInId = Brand<string, "signIn">;
+export const SignInId = str<SignInId>();
+
 /** A workspace's path as text: each workspace id from Pi down, each followed by a `/`. Made by the things layer. */
 export type WorkspacePath = Brand<string, "workspacePath">;
 export const WorkspacePath = str<WorkspacePath>();
