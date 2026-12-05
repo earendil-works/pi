@@ -73,7 +73,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the page host: an address names its target's real path, id by id",
 		file: `${T}/path-rows.ts`,
-		find: "rows.every(({ id }, at) => id === path[at])",
+		find: "rows.every(({ workspace }, at) => workspace === path[at])",
 		replace: "rows.every(() => true)",
 		tests: [`${T}/test/page-view.test.ts`],
 		fails: "[data-things-not-available]",
@@ -97,7 +97,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 pickApp: with no choice, the path's anchored app draws",
 		file: `${T}/app-order.ts`,
-		find: 'if (anchored !== undefined) return { kind: "app", app: anchored, root: row.id };',
+		find: 'if (anchored !== undefined) return { kind: "app", app: anchored, root: row.workspace };',
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'coding.app@coding'",
@@ -121,7 +121,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 pickApp: an anchored `?app=` takes the nearest row of its root kind as its root",
 		file: `${T}/app-order.ts`,
-		find: "for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.id;",
+		find: "for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.workspace;",
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'other.coding@coding'",
@@ -203,8 +203,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the view host keeps the app inside an app (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: 'return app !== undefined && keepsApp(app, path) ? { kind: "app", app: app.app } : NONE;',
-		replace: "return NONE;",
+		find: 'return app !== undefined && keepsApp(app, path) ? { kind: "app", app: app.app } : face;',
+		replace: "return face;",
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "location.pathname + location.search ===",
 	},
@@ -260,7 +260,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 a refusal shows as Not available in place of any page (in a browser)",
 		file: `${T}/page-view.ts`,
-		find: "return refused ? DENIED : shownOf(decided);",
+		find: "return refused ? REFUSED : shownOf(decided);",
 		replace: "return shownOf(decided);",
 		tests: ["plugins/chrome/test/frame.test.ts", `${T}/test/view-host.test.ts`],
 		fails: "[data-things-not-available]",
@@ -277,8 +277,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 useOpenWorkspace names no choice (in a browser)",
 		file: `${T}/view-host.ts`,
-		find: 'this.#open({ kind: "workspace", workspace }, "leave");',
-		replace: 'this.#open({ kind: "workspace", workspace }, "view");',
+		find: 'this.#open({ kind: "workspace", workspace }, LEAVE);',
+		replace: 'this.#open({ kind: "workspace", workspace }, { kind: "face", face: SETTINGS });',
 		tests: [`${T}/test/view-host.test.ts`],
 		fails: "location.pathname + location.search ===",
 	},
@@ -368,9 +368,9 @@ const APPS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1409 DefaultApp: setApp takes an app id's characters only",
-		file: `${T}/default-app.ts`,
-		find: "str({ pattern: VIEW_ID_PATTERN })",
-		replace: "str()",
+		file: "src/api/v1/ids.ts",
+		find: "export const ViewId = str<ViewId>({ pattern: VIEW_ID_PATTERN });",
+		replace: "export const ViewId = str<ViewId>();",
 		tests: [`${T}/test/default-app-object.test.ts`],
 	},
 	{
@@ -433,23 +433,23 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 Locate answers from `under` only when it is on the path",
 		file: `${T}/located.ts`,
-		find: 'if (under !== "" && !rows.some(({ id, present }) => id === under && present)) return undefined;',
+		find: 'if (under !== "" && !rows.some(({ workspace, present }) => workspace === under && present)) return undefined;',
 		replace: "",
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
 		rule: "ERNDL-1409 Locate answers from `under` only when the caller is present there",
 		file: `${T}/located.ts`,
-		find: "id === under && present",
-		replace: "id === under",
+		find: "workspace === under && present",
+		replace: "workspace === under",
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
 		rule: "ERNDL-1409 DescendantsList reads whole",
 		file: `${T}/list-objects.ts`,
-		find: 'self.list("rows", self.get(DescendantRows, { workspace, caller: callerKey(principal), kinds }).rows)',
+		find: 'self.list("rows", self.get(DescendantRows, { workspace, callerKey: callerKey(principal), kinds }).rows)',
 		replace:
-			'self.list("rows", self.get(DescendantRows, { workspace, caller: callerKey(principal), kinds }).rows, { first: PAGE })',
+			'self.list("rows", self.get(DescendantRows, { workspace, callerKey: callerKey(principal), kinds }).rows, { first: PAGE })',
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 	{
@@ -480,9 +480,9 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view draws nothing while its thing loads",
 		file: `${T}/thing-page.ts`,
-		find: 'case "loading":\n\t\t\t\treturn null;\n\t\t\tcase "denied":\n\t\t\tcase "refused":',
+		find: 'case "loading":\n\t\t\treturn null;\n\t\tcase "denied":\n\t\tcase "refused":',
 		replace:
-			'case "loading":\n\t\t\t\treturn createElement("p", { role: "status" });\n\t\t\tcase "denied":\n\t\t\tcase "refused":',
+			'case "loading":\n\t\t\treturn createElement("p", { role: "status" });\n\t\tcase "denied":\n\t\tcase "refused":',
 		tests: [HOOKS.page],
 		fails: "nothing drawn while the thing loads",
 	},
@@ -497,9 +497,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a kind's view gets the live reference when ready",
 		file: `${T}/thing-page.ts`,
-		find: "return createElement(View, { workspace, thing, ref: held.ref, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
-		replace:
-			"return createElement(View, { workspace, thing, ref: undefined as never, route });\n\t\t}\n\t};\n}\n\n/** A kind's Settings part",
+		find: "return draw(held.ref);",
+		replace: "return draw(undefined as never);",
 		tests: [HOOKS.page],
 		fails: '[data-bell][data-rings=\\"0\\"]',
 	},
@@ -715,8 +714,9 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: the page draws in its one React root",
 		file: "src/web/page.tsx",
-		find: "\troot.render(<SignedOut />);",
-		replace: '\tcreateRoot(document.getElementById("root")!).render(<SignedOut />);',
+		find: "\troot.render(<CSPProvider disableStyleElements>{page}</CSPProvider>);",
+		replace:
+			'\tcreateRoot(document.getElementById("root")!).render(<CSPProvider disableStyleElements>{page}</CSPProvider>);',
 		tests: [HOOKS.signedOut],
 		fails: "one root: the page, then its signed-out view",
 	},
@@ -897,7 +897,7 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273: a page holds Person only for the person themself or an owner (in a browser)",
 		file: `${T}/person-details.tsx`,
-		find: 'const admitted = me?.kind === "person" && (me.id === person || me.owner);',
+		find: 'const admitted = me?.kind === "person" && (me.person === person || me.owner);',
 		replace: "const admitted = true;",
 		tests: [`${T}/test/person-view.test.ts`],
 	},
@@ -925,8 +925,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r1: a group page reads the plugins' titles once, not per member (in a browser)",
 		file: `${T}/group-view.tsx`,
-		find: "\tconst host = useViewHost();\n\tconst person = joined.row.id;",
-		replace: "\tusePeopleTexts();\n\tconst host = useViewHost();\n\tconst person = joined.row.id;",
+		find: "\tconst host = useViewHost();\n\tconst person = joined.row.person;",
+		replace: "\tusePeopleTexts();\n\tconst host = useViewHost();\n\tconst person = joined.row.person;",
 		tests: [`${T}/test/group-view.test.ts`],
 	},
 	{
@@ -967,8 +967,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r1 (M1): a member through a group comes from where the group was put in",
 		file: `${T}/list-rows.ts`,
-		find: "const row = partyRow(r, here, key, false, best.from ?? here.workspace);",
-		replace: "const row = partyRow(r, here, key, false);",
+		find: "const placed = { at: best.from ?? here.workspace, hidden: false, owner: false, guests: false };",
+		replace: "const placed = { at: here.workspace, hidden: false, owner: false, guests: false };",
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
@@ -981,8 +981,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r2: through a group, the nearest put-in wins, then the key",
 		file: `${T}/list-rows.ts`,
-		find: "if (best !== undefined && (depth > best.depth || (depth === best.depth && party > best.key))) continue;",
-		replace: "if (best !== undefined && party > best.key) continue;",
+		find: "if (best !== undefined && (depth > best.depth || (depth === best.depth && partyKey > best.key))) continue;",
+		replace: "if (best !== undefined && partyKey > best.key) continue;",
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
@@ -1043,7 +1043,7 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: a child the viewer doesn't see is inert, with no facts",
 		file: `${T}/world-view.ts`,
-		find: "if (!this.#w.seesLine(this.state, line)) return { id, kind, name, presence: INERT };",
+		find: "if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, presence: INERT };",
 		replace: "",
 		tests: [WORKSPACE_OBJECT],
 	},
@@ -1057,7 +1057,7 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: a presence change below a children view's scope touches the child on its path",
 		file: `${T}/world-views.ts`,
-		find: 'else if (view.paths !== undefined) touch(view, { table: "line", id: childOnPath(line, scope) });',
+		find: 'else if (view.paths !== undefined) touch(view, { table: "line", workspace: childOnPath(line, scope) });',
 		replace: "",
 		tests: [WORKSPACE_OBJECT],
 	},
@@ -1099,15 +1099,15 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: a level keeps a workspace of a kind no plugin registers",
 		file: `${T}/world-views.ts`,
-		find: 'lineKinds: spec.of.kind === "lines" ? "every" : lines,',
+		find: 'lineKinds: spec.rows.kind === "lines" ? "every" : lines,',
 		replace: "lineKinds: lines,",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
 		rule: "target §8: a member row is its own seed: a hidden person's own key there doesn't count",
 		file: `${T}/access-rules.ts`,
-		find: "return this.#countsAt(workspace, person, person ? [who.personKey!, party] : [party]);",
-		replace: "return this.#countsAt(workspace, false, [party]);",
+		find: "return this.#countsAt(workspace, person, person ? [who.personKey!, partyKey] : [partyKey]);",
+		replace: "return this.#countsAt(workspace, false, [partyKey]);",
 		tests: [`${T}/test/presence-paths.test.ts`, WORKSPACE_OBJECT],
 	},
 	{
@@ -1150,15 +1150,15 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "the things lists nearest last: ordered by level, the farthest above first, here last",
 		file: `${T}/lists.ts`,
-		find: 'export const ThingRowOrder = ordered(ThingListRow, { key: ["id"], order: ["level", "id"] });',
-		replace: 'export const ThingRowOrder = ordered(ThingListRow, { key: ["id"] });',
+		find: 'export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["level", "thing"] });',
+		replace: 'export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"] });',
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
 		rule: "the management listing nearest last too",
 		file: `${T}/lists.ts`,
-		find: 'export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"], order: ["level", "id"] });',
-		replace: 'export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"] });',
+		find: 'export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["level", "thing"] });',
+		replace: 'export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"] });',
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -1185,14 +1185,14 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "a mark on a thing touches only the views selecting its link's kind",
 		file: `${T}/world-views.ts`,
-		find: 'if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.of))',
+		find: 'if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.kind))',
 		replace: "if (view.state === state && view.readsMark(row.mark))",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
 		rule: "the page's name order breaks ties by id",
 		file: `${T}/fold.ts`,
-		find: "return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;",
+		find: "return p < q ? -1 : p > q ? 1 : 0;",
 		replace: "return 0;",
 		tests: [`${T}/test/fold.test.ts`],
 	},
@@ -1228,7 +1228,7 @@ const GUESTS_ROWS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: what a group's row withholds is kept for its Guests route",
 		file: `${T}/rules.ts`,
-		find: 'if (party.startsWith("group/")) {',
+		find: 'if (partyKey.startsWith("group/")) {',
 		replace: "if (false) {",
 		tests: [`${T}/test/rules.test.ts`],
 		fails: "a ✕ on the Guests row takes the default away",
@@ -1523,7 +1523,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a presence change right in a here view's scope re-checks the row only",
 		file: `${T}/world-views.ts`,
-		find: '\t\t\tif (line.parent === scope.workspace) touch(view, { table: "line", id: line.workspace });\n',
+		find: '\t\t\tif (line.parent === scope.workspace) touch(view, { table: "line", workspace: line.workspace });\n',
 		replace: "\t\t\tif (line.parent === scope.workspace) rebuild(view);\n",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -1572,7 +1572,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a touched row is found by its order before the commit",
 		file: `${T}/world-view.ts`,
-		find: "return befores.lines.has(candidate.id) ? befores.lines.get(candidate.id) : this.#refOf(candidate);",
+		find: "return befores.lines.has(candidate.workspace)\n\t\t\t\t? befores.lines.get(candidate.workspace)\n\t\t\t\t: this.#refOf(candidate);",
 		replace: "return this.#refOf(candidate);",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -1608,7 +1608,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a renamed workspace's linked things are checked again",
 		file: `${T}/world-views.ts`,
-		find: '\t\t\tfor (const link of this.c.links.index("here").get(workspace).values()) linkAt(link.thing, workspace, link.of);\n',
+		find: '\t\t\tfor (const link of this.c.links.index("here").get(workspace).values())\n\t\t\t\tlinkAt(link.thing, workspace, link.kind);\n',
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -1722,7 +1722,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1247: a tick given by name reaches a guest",
 		file: `${T}/rules.ts`,
-		find: "\tif (guests !== undefined && !self) parties.push(person);\n",
+		find: "\tif (guests !== undefined && !self) {\n\t\tparties.push(person);\n\t\tplain.push(person);\n\t}\n",
 		replace: "",
 		tests: [`${T}/test/world.test.ts`, `${T}/test/rules.test.ts`],
 	},
@@ -1877,7 +1877,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1247: the Agents row's ✕ is gathered where it is written, here and below the link",
 		file: `${T}/rules.ts`,
-		find: "if (party === AGENTS && !(vetoed ?? given.vetoed).has(tick)) {",
+		find: "if (partyKey === AGENTS && !(vetoed ?? given.vetoed).has(tick)) {",
 		replace: "if (false) {",
 		tests: [`${T}/test/rules.test.ts`, `${T}/test/world.test.ts`],
 	},
@@ -2077,16 +2077,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: a workspace kind's making gets the new workspace and its parent",
 		file: `${T}/make.ts`,
-		find: "{ thing, workspace: thing, parent: request.workspace, input: request.input, by: request.by }",
-		replace:
-			"{ thing, workspace: request.workspace, parent: request.workspace, input: request.input, by: request.by }",
+		find: "\t\t\t\t\t\tworkspace: thing as WorkspaceId,\n\t\t\t\t\t\tparent: request.workspace,",
+		replace: "\t\t\t\t\t\tworkspace: request.workspace,\n\t\t\t\t\t\tparent: request.workspace,",
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{
 		rule: "target \u00a74: making's { view } is the thing's Opens with",
 		file: `${T}/make.ts`,
-		find: 'const view = answer?.view ?? "";\n\tif (target.of',
-		replace: 'const view = "";\n\tif (target.of',
+		find: "const view = answer?.view ?? NO_VIEW;\n\tif (target.kind",
+		replace: "const view = NO_VIEW;\n\tif (target.kind",
 		tests: [`${T}/test/thing-server.test.ts`, `${T}/test/make.test.ts`],
 	},
 	{
@@ -2230,14 +2229,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an ended sign-in has the base close its open links",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "runtime.value.closeLinks(id);",
-		replace: "",
+		find: "for (const signIn of signIns) runtime.value.closeLinks(signIn);",
+		replace: "for (const signIn of signIns) void signIn;",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
 		rule: "a revoke refuses another person's sign-in",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "if ((await tx.get(table, { id }))?.person !== person) return false;",
+		find: "if ((await tx.get(table, { signIn }))?.person !== person) return false;",
 		replace: "",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
@@ -2265,15 +2264,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a sign-in issued while a removal took its person is revoked",
 		file: "plugins/sign-in/flow.ts",
-		find: "await signIns.revoke({ person: person.id, id: issued.id }, ctx);",
+		find: "await signIns.revoke({ person: person.person, signIn: issued.signIn }, ctx);",
 		replace: "",
 		tests: ["plugins/sign-in/test/flow.test.ts"],
 	},
 	{
 		rule: "an owner link is used up at its first use",
 		file: "plugins/sign-in/owner.ts",
-		find: "		this.#hash = undefined;\n		return Date.now() < this.#expires;",
-		replace: "		return Date.now() < this.#expires;",
+		find: "\t\tthis.#hash = undefined;\n\t\treturn this.#expiresAt",
+		replace: "\t\treturn this.#expiresAt",
 		tests: ["plugins/sign-in/test/owner.test.ts"],
 	},
 	{
@@ -2328,8 +2327,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Guests group doesn't make its member see people",
 		file: `${T}/access-rules.ts`,
-		find: "...entries!.groups.filter(({ outside }) => !outside).map(({ party }) => party),",
-		replace: "...entries!.groups.map(({ party }) => party),",
+		find: "...entries!.groups.filter(({ outside }) => !outside).map(({ partyKey }) => partyKey),",
+		replace: "...entries!.groups.map(({ partyKey }) => partyKey),",
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
@@ -2349,9 +2348,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a guest sees no group's members where they count only as a guest",
-		file: `${T}/world.ts`,
-		find: "if (access.present.has(target) && seesPeople(this.rules.counted(access, who))) {",
-		replace: "if (access.present.has(target) && this.rules.counted(access, who) !== NOBODY) {",
+		file: `${T}/access-rules.ts`,
+		find: "if (access.present.has(target) && seesPeople(this.counted(access, who))) {",
+		replace: "if (access.present.has(target) && this.counted(access, who) !== NOBODY) {",
 		tests: [`${T}/test/group-object.test.ts`],
 	},
 	{
@@ -2392,8 +2391,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a caller who sees no people there gets their own people row only",
 		file: `${T}/list-rows.ts`,
-		find: "if (!isNamedParty(key) || (!sees && key !== own)) return undefined;",
-		replace: "if (!isNamedParty(key)) return undefined;",
+		find: "\t\tif (!sees && key !== own) return undefined;\n",
+		replace: "",
 		tests: [`${T}/test/locate.test.ts`, `${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -2654,7 +2653,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §6, §7: the host helpers take a kind implementing an interface, its held things' parts typed by its merged contract",
 		file: `${T}/kind.ts`,
-		find: 'export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input" | "~views">;',
+		find: 'export type AnyKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input" | "~views">;',
 		replace: "export type AnyKind = ThingKind;",
 		tests: [`${T}/test/thing-harness.test.ts`, `${T}/test/thing-page.test.ts`],
 		types: true,
@@ -2679,8 +2678,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a source's person stays only for what others gave them: rows they wrote about themselves keep no one",
 		file: `${T}/cleanup.ts`,
-		find: "if (row.sourceKey !== row.partyKey && !gone(row)) left.add(personOf.get(row.partyKey)!);",
-		replace: "if (!gone(row)) left.add(personOf.get(row.partyKey)!);",
+		find: "if (row.sourceKey !== ownSource(person) && !gone(row)) left.add(person);",
+		replace: "if (!gone(row)) left.add(person);",
 		tests: [`${T}/test/cleanup.test.ts`],
 	},
 	{
@@ -2771,22 +2770,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a sign-in's check and the last use it makes due in one transaction (one write for concurrent uses)",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: 'if (use.kind === "signed-in" && use.touch) tx.update(table, { id }, { lastUsed: now });',
+		find: 'if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });',
 		replace:
-			'if (use.kind === "signed-in" && use.touch) void self.tx(async (apart) => { apart.update(table, { id }, { lastUsed: now }); return null; }, context);',
+			'if (use.kind === "signed-in" && use.touch) void self.tx(async (apart) => { apart.update(table, { signIn }, { lastUsedAt: now }); return null; }, context);',
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
 		rule: "a sign-in's last use is written at most once a minute",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "touch: now - row.lastUsed > TOUCH_MS };",
+		find: "touch: now - row.lastUsedAt > TOUCH_MS };",
 		replace: "touch: true };",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
 	{
 		rule: "a sign-in unused for 400 days ends at its next use",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: 'if (use.kind === "idle") tx.delete(table, { id });',
+		find: 'if (use.kind === "idle") tx.delete(table, { signIn });',
 		replace: "",
 		tests: ["plugins/sign-in/test/sign-ins.test.ts"],
 	},
@@ -2801,9 +2800,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a request's token is one search of the key (the plans test)",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "const use = useOf(token, id, await tx.get(table, { id }), now);",
+		find: "const use = useOf(token, signIn, await tx.get(table, { signIn }), now);",
 		replace:
-			"const use = useOf(token, id, await (async () => { for await (const _ of tx.rows(table, query(SignInsTable))); return tx.get(table, { id }); })(), now);",
+			"const use = useOf(token, signIn, await (async () => { for await (const _ of tx.rows(table, query(SignInsTable))); return tx.get(table, { signIn }); })(), now);",
 		tests: ["plugins/sign-in/test/plans.test.ts"],
 	},
 	// ERNDL-1244, T1 polish round 3.
@@ -2824,8 +2823,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a request's token is one physical read (the plans test)",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "const use = useOf(token, id, await tx.get(table, { id }), now);",
-		replace: "await tx.get(table, { id });\n\t\t\t\tconst use = useOf(token, id, await tx.get(table, { id }), now);",
+		find: "const use = useOf(token, signIn, await tx.get(table, { signIn }), now);",
+		replace:
+			"await tx.get(table, { signIn });\n\t\t\t\tconst use = useOf(token, signIn, await tx.get(table, { signIn }), now);",
 		tests: ["plugins/sign-in/test/plans.test.ts"],
 	},
 	{
@@ -2943,7 +2943,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "decision 183: a crash during `making` runs the kind's `deleted`",
 		file: `${T}/make.ts`,
-		find: "\tawait store.pending.begin(part.make, ctx);\n\tunchanged",
+		find: '\tawait store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);\n\tunchanged',
 		replace: "\tunchanged",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
@@ -3019,8 +3019,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "target §8: `removeWorkspace` removes only a workspace right below",
-		file: `${T}/workspace-object.ts`,
-		find: "if (!(await isChild(store, workspace, below, ctx))) throw notWorkspaceBelow(below, workspace);",
+		file: `${T}/tree.ts`,
+		find: "if (parent !== undefined && line?.parent !== parent) throw notWorkspaceBelow(workspace, parent);",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
@@ -3076,22 +3076,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents' cursor newest first carries no folded name (round 8)",
 		file: `${T}/picker.ts`,
-		find: 'byName ? { workspace, sort, touchedAt: ids.epochMs(0) } : { workspace, sort: "", touchedAt };',
-		replace: "byName ? { workspace, sort, touchedAt: ids.epochMs(0) } : { workspace, sort, touchedAt };",
+		find: 'byName ? { workspace, sort, touchedAt: NO_TIME } : { workspace, sort: "", touchedAt };',
+		replace: "byName ? { workspace, sort, touchedAt: NO_TIME } : { workspace, sort, touchedAt };",
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
 		rule: "a restore gives a row staying out the stamp of a workspace it names that stays archived",
 		file: `${T}/archive.ts`,
-		find: '\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });\n',
-		replace: '\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: "" });\n',
+		find: "\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? NO_HOLDER : workspace });\n",
+		replace: "\t\t\t\tstays.push({ rows: rows.name, workspace, key, holder: NO_HOLDER });\n",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
 		rule: "a restore leaves out a row in a workspace coming back naming the agent of a session staying archived",
 		file: `${T}/archive.ts`,
-		find: "\t\t\trows.move(tx, { workspaces: coming, values, without: held }, 0);\n",
-		replace: "\t\t\trows.move(tx, { workspaces: coming, values }, 0);\n",
+		find: "\t\t\trows.move(tx, { workspaces: coming, values, without: held }, NOT_ARCHIVED);\n",
+		replace: "\t\t\trows.move(tx, { workspaces: coming, values }, NOT_ARCHIVED);\n",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
@@ -3113,7 +3113,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a thing archived by its last live link takes its marks with it (round 8)",
 		file: `${T}/tree.ts`,
-		find: "\t\ttx.updateWhere(this.#t.marks, (m) => and(eq(m.row, thing), eq(m.archivedAt, 0)), { archivedAt: value });\n",
+		find: "\t\ttx.updateWhere(this.#t.marks, (m) => and(eq(m.row, thing), eq(m.archivedAt, NOT_ARCHIVED)), {\n\t\t\tarchivedAt: value,\n\t\t});\n",
 		replace: "",
 		tests: [`${T}/test/archive.test.ts`],
 	},
@@ -3191,7 +3191,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the removal of an archived workspace asks its parent's archived folds (round 8)",
 		file: `${T}/tree.ts`,
-		find: "\t\tif (line.archivedAt !== 0) changes.archivedUnder.add(line.parent);\n",
+		find: "\t\tif (line.archivedAt !== NOT_ARCHIVED) changes.archivedUnder.add(line.parent);\n",
 		replace: "",
 		tests: [`${T}/test/archived-lists.test.ts`],
 	},
@@ -3235,7 +3235,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: an archive takes the rows naming its sessions' agents elsewhere",
 		file: `${T}/archive.ts`,
-		find: "tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, 0)), set);",
+		find: "tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, NOT_ARCHIVED)), set);",
 		replace: "",
 		tests: [`${T}/test/archive.test.ts`],
 	},
@@ -3249,7 +3249,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: an archive takes the marks on what it takes",
 		file: `${T}/archive.ts`,
-		find: "tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), eq(m.archivedAt, 0)), set);",
+		find: "tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), eq(m.archivedAt, NOT_ARCHIVED)), set);",
 		replace: "",
 		tests: [`${T}/test/archive.test.ts`],
 	},
@@ -3284,8 +3284,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: each archive has a value of its own, also when the clock went back",
 		file: `${T}/archive.ts`,
-		find: "const value = Math.max(Date.now(), last + 1);",
-		replace: "const value = Date.now();",
+		find: "\t\tconst value = now > last ? now : epochPlus(last, 1);",
+		replace: "\t\tconst value = now;",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
@@ -3334,7 +3334,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §14: a children list is built again when a registered workspace kind's summary changes",
 		file: `${T}/world.ts`,
-		find: '(of.kind === "lines" && catalog.workspaceKind(kind) !== undefined) ||',
+		find: '(rows.kind === "lines" && catalog.workspaceKind(kind) !== undefined) ||',
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -3437,8 +3437,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: `Things.archivedOf` answers whether an archive took the line",
 		file: `${T}/store.ts`,
-		find: ".map(({ workspace, archivedAt }) => ({ workspace, archived: archivedAt !== 0 }));",
-		replace: ".map(({ workspace }) => ({ workspace, archived: false }));",
+		find: "archived: archivedAt !== NOT_ARCHIVED,",
+		replace: "archived: false,",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
 
@@ -3497,7 +3497,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §4: a removal aborts its thing's pending `made`",
 		file: `${T}/store.ts`,
-		find: "pendingRun.removed(new Set(retired.map((row) => row.thing)), live);",
+		find: "pendingRun.removed(new Set(retired.map((row) => row.thing as ThingId)), live);",
 		replace: "",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
@@ -3532,9 +3532,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: `made` reads the thing again after any wait",
 		file: `${T}/pending-makes.ts`,
-		find: '\t\tfor (;;) {\n\t\t\t// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),\n\t\t\t// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.\n\t\t\tif (make.made.of === "workspace" ? !this.#store.live(make.thing) : !(await this.#exists(make.thing, ctx)))\n\t\t\t\treturn;\n',
+		find: '\t\tfor (;;) {\n\t\t\t// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),\n\t\t\t// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.\n\t\t\tif (\n\t\t\t\tmake.made.of === "workspace" ? !this.#store.live(workspaceOf(make)) : !(await this.#exists(make.thing, ctx))\n\t\t\t)\n\t\t\t\treturn;\n',
 		replace:
-			'\t\t// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),\n\t\t// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.\n\t\tif (make.made.of === "workspace" ? !this.#store.live(make.thing) : !(await this.#exists(make.thing, ctx)))\n\t\t\treturn;\n\t\tfor (;;) {\n',
+			'\t\t// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),\n\t\t// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.\n\t\tif (make.made.of === "workspace" ? !this.#store.live(workspaceOf(make)) : !(await this.#exists(make.thing, ctx)))\n\t\t\treturn;\n\t\tfor (;;) {\n',
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -3547,8 +3547,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: a make starts its `making` job only with a `making` hook",
 		file: `${T}/make.ts`,
-		find: "if (making === undefined) return undefined;\n\tawait store.pending.begin(part.make, ctx);",
-		replace: "await store.pending.begin(part.make, ctx);\n\tif (making === undefined) return undefined;",
+		find: 'if (making === undefined) return undefined;\n\t// Both sorts share `things.making`; only an ordinary Thing (no `parent` argument) may acquire secrets before commit.\n\tawait store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);',
+		replace:
+			'await store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);\n\tif (making === undefined) return undefined;',
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -3561,8 +3562,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: a removal aborts its things' `made` in one pass",
 		file: `${T}/store.ts`,
-		find: "pendingRun.removed(new Set(retired.map((row) => row.thing)), live);",
-		replace: "for (const row of retired) pendingRun.removed(new Set([row.thing]), live);",
+		find: "pendingRun.removed(new Set(retired.map((row) => row.thing as ThingId)), live);",
+		replace: "for (const row of retired) pendingRun.removed(new Set([row.thing as ThingId]), live);",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -3709,7 +3710,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: a workspace's own tick rows are its own answer's, not its things'",
 		file: `${T}/entries.ts`,
-		find: "row.thing === id ? ownTicks : ticks",
+		find: "row.thing === workspace ? ownTicks : ticks",
 		replace: "ownTicks",
 		tests: [`${T}/test/world.test.ts`, `${T}/test/workspace-object.test.ts`],
 	},
@@ -4392,8 +4393,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a list let go of while an ask told it is filed no more",
 		file: `${T}/world.ts`,
-		find: "if (shown === undefined || !this.#lists.has(list)) return;\n\t\tconst keys = new Set(shown);",
-		replace: "if (shown === undefined) return;\n\t\tconst keys = new Set(shown);",
+		find: "if (shown === undefined || !this.#lists.has(list)) return;\n\t\tconst keys = new Set<RowKey>(shown);",
+		replace: "if (shown === undefined) return;\n\t\tconst keys = new Set<RowKey>(shown);",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -4427,9 +4428,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Who may line is patched over the table its list's last computation prepared",
 		file: `${T}/who-may-lines.ts`,
-		find: "\t\t\tconst party = partyIn(table, key);\n\t\t\treturn party === undefined ? undefined : lineOf(table, key, party);",
+		find: "\t\t\tconst party = partyIn(table, key as PartyKey);\n\t\t\treturn party === undefined ? undefined : lineOf(table, key as PartyKey, party);",
 		replace:
-			"\t\t\tconst again = tableOf(r, source)!;\n\t\t\tconst party = partyIn(again, key);\n\t\t\treturn party === undefined ? undefined : lineOf(again, key, party);",
+			"\t\t\tconst again = tableOf(r, source)!;\n\t\t\tconst party = partyIn(again, key as PartyKey);\n\t\t\treturn party === undefined ? undefined : lineOf(again, key as PartyKey, party);",
 		tests: [`${T}/test/who-may-lines.test.ts`],
 	},
 	{
@@ -4529,22 +4530,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a thing linked here already is not offered to link here",
 		file: `${T}/list-rows.ts`,
-		find: "if (given === undefined || given.at === here.workspace || !selects(r.kinds(), given.kind, of)) return undefined;",
-		replace: "if (given === undefined || !selects(r.kinds(), given.kind, of)) return undefined;",
+		find: "if (given === undefined || given.at === here.workspace || !selects(r.kinds(), given.kind, kind)) return undefined;",
+		replace: "if (given === undefined || !selects(r.kinds(), given.kind, kind)) return undefined;",
 		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/locate.test.ts`],
 	},
 	{
 		rule: "a things list filtered by from shows only things from there",
 		file: `${T}/list-rows.ts`,
-		find: 'return selects(r.kinds(), kind, of) && (from === "" || (from === "here") === (at === here.workspace));',
-		replace: "return selects(r.kinds(), kind, of);",
+		find: 'return selects(r.kinds(), kind, filter.kind) && (from === "" || (from === "here") === (at === here.workspace));',
+		replace: "return selects(r.kinds(), kind, filter.kind);",
 		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/locate.test.ts`],
 	},
 	{
 		rule: "hidden parties only for a Manage people holder",
 		file: `${T}/list-rows.ts`,
-		find: 'sees && here.own.ticks.includes("managePeople") && line.parent !== ""',
-		replace: 'sees && line.parent !== ""',
+		find: 'sees && here.own.ticks.includes("managePeople") && line.parent !== NO_PARENT',
+		replace: "sees && line.parent !== NO_PARENT",
 		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/locate.test.ts`],
 	},
 	{
@@ -4781,8 +4782,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a Selection's `since` is its list's param (in a browser)",
 		file: `${T}/lists-page.ts`,
-		find: "since: options.since ?? 0 },",
-		replace: "since: 0 },",
+		find: "since: options.since ?? NO_SINCE },",
+		replace: "since: NO_SINCE },",
 		tests: [`${T}/test/lists-page.test.ts`],
 		fails: "a.rows.length === 30 && a.moreAfter === false",
 	},
@@ -4975,8 +4976,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1408: a starter thing is made unfixed, an ordinary thing",
 		file: `${T}/make.ts`,
-		find: '\t\t\tview: "",\n\t\t\tfixed,\n',
-		replace: '\t\t\tview: "",\n\t\t\tfixed: true,\n',
+		find: "\t\t\tview: NO_VIEW,\n\t\t\tfixed,\n",
+		replace: "\t\t\tview: NO_VIEW,\n\t\t\tfixed: true,\n",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -4989,7 +4990,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1408: a workspace kind's `made` gets the new workspace and its parent",
 		file: `${T}/pending-makes.ts`,
-		find: "\t\t\treturn { thing, workspace: thing, parent: workspace, by };",
+		find: "\t\t\treturn { thing, workspace: thing as WorkspaceId, parent: workspace, by };",
 		replace: "\t\t\treturn { thing, workspace, parent: workspace, by };",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
@@ -5003,7 +5004,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1408: an archive waits for a workspace's `made`, which runs in the new workspace",
 		file: `${T}/pending-makes.ts`,
-		find: '\treturn make.made.of === "workspace" ? make.thing : make.workspace;',
+		find: '\treturn make.made.of === "workspace" ? (make.thing as WorkspaceId) : make.workspace;',
 		replace: "\treturn make.workspace;",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
@@ -5017,15 +5018,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1408 r1: a workspace's `made` runs only while the workspace is on a live path",
 		file: `${T}/pending-makes.ts`,
-		find: 'make.made.of === "workspace" ? !this.#store.live(make.thing) : ',
+		find: 'make.made.of === "workspace" ? !this.#store.live(workspaceOf(make)) : ',
 		replace: 'make.made.of === "workspace" ? false : ',
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
 		rule: "ERNDL-1408 r1: a workspace kind's `made` gets exactly the new workspace, its parent and its maker",
 		file: `${T}/pending-makes.ts`,
-		find: "\t\t\treturn { thing, workspace: thing, parent: workspace, by };",
-		replace: "\t\t\treturn { thing: workspace, workspace: thing, parent: workspace, input: { leaked: true }, by };",
+		find: "\t\t\treturn { thing, workspace: thing as WorkspaceId, parent: workspace, by };",
+		replace:
+			"\t\t\treturn { thing: workspace, workspace: thing as WorkspaceId, parent: workspace, input: { leaked: true }, by };",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{

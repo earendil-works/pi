@@ -34,9 +34,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1523: owner answers the machine's owner",
 		file: "src/api/v1/test-people.ts",
-		find: "const { person: id, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);",
+		find: "const { person, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);",
 		replace:
-			'const name = "Owner"; const id = await (await ctx.get(ThingsStore, {})).createPerson({ name, madeBy: MANUAL }, ctx);',
+			'const name = "Owner"; const person = await (await ctx.get(ThingsStore, {})).createPerson({ name, madeBy: MANUAL }, ctx);',
 		tests: ["test/test-people.test.ts"],
 		fails: "owner answers the machine's owner",
 	},
