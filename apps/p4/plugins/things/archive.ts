@@ -25,6 +25,7 @@ import {
 	type Condition,
 	type EpochMs,
 	epochNow,
+	epochPlus,
 	eq,
 	gt,
 	type ItemKey,
@@ -362,8 +363,8 @@ export class ArchiveWrites {
 	 */
 	async #nextValue(tx: Tx): Promise<EpochMs> {
 		const last = (await tx.get(this.#t.archiveClock, CLOCK))?.archivedAt ?? NOT_ARCHIVED;
-		// The clock's time, or one past the last value: still a time, the one an archive takes.
-		const value = Math.max(epochNow(), last + 1) as EpochMs;
+		const now = epochNow();
+		const value = now > last ? now : epochPlus(last, 1);
 		tx.put(this.#t.archiveClock, { ...CLOCK, archivedAt: value });
 		return value;
 	}

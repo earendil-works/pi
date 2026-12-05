@@ -56,8 +56,7 @@ import {
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Asker } from "./callers.ts";
 import {
-	type AGENTS,
-	AGENTS_CALLER,
+	type AGENTS_CALLER,
 	ATTENTION,
 	Caller,
 	CleanupSource,

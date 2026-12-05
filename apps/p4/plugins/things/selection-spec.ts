@@ -24,6 +24,7 @@ import {
 	GroupId,
 	KindName,
 	lit,
+	NO_TIME,
 	num,
 	obj,
 	oneOf,
@@ -150,7 +151,7 @@ export const ViewSpec = obj({ viewer: Viewer, under: WorkspaceId, ...SELECTION, 
 export type ViewSpec = Static<typeof ViewSpec>;
 
 /** A view's `since` when its screen gives none: no time (its `touchedSince` conditions compare with none). */
-export const NO_SINCE = 0 as EpochMs;
+export const NO_SINCE = NO_TIME;
 
 /** What a view says besides its viewer, scope and `since`: a registered spec, or one the things layer builds. */
 export type ViewShape = Omit<ViewSpec, "viewer" | "under" | "since">;

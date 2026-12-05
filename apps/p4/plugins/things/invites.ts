@@ -18,6 +18,7 @@
 import {
 	type EpochMs,
 	epochNow,
+	epochPlus,
 	type GroupId,
 	invalid,
 	lte,
@@ -143,8 +144,7 @@ export class InviteWrites {
 			workspace,
 			role: args.role,
 			note: args.note ?? "",
-			// Its expiry: now and the link's lifetime, a time again.
-			expiresAt: (now + (args.expires ?? DEFAULT_EXPIRES)) as EpochMs,
+			expiresAt: epochPlus(now, args.expires ?? DEFAULT_EXPIRES),
 			several: args.uses === "several",
 			group: group ?? NO_GROUP,
 			by: args.by,

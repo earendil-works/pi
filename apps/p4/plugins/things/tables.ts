@@ -21,6 +21,7 @@ import {
 	int,
 	json,
 	KindName,
+	NO_TIME,
 	nul,
 	obj,
 	oneOf,
@@ -60,7 +61,7 @@ export const ThingColumns = defineColumns("things.thing-columns", {
 export const NO_VIEW = "" as ViewId;
 
 /** A live row's `archivedAt`: no archive took it. */
-export const NOT_ARCHIVED = 0 as EpochMs;
+export const NOT_ARCHIVED = NO_TIME;
 
 /** 0 while a row is live, else the value of the archive that took it (see the file's head). */
 const ARCHIVED_AT = { archivedAt: int<EpochMs>({ default: NOT_ARCHIVED }) };

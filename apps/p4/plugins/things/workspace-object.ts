@@ -22,10 +22,10 @@ import {
 	ChildRowOrder,
 	type Ctx,
 	constant,
-	type EpochMs,
 	type FacetHost,
 	invalid,
 	local,
+	NO_TIME,
 	nul,
 	type OrderedValueObserver,
 	type P4Principal,
@@ -222,7 +222,7 @@ function admitWorkspace(
 }
 
 /** A line's `touchedAt` when there is no line to show. */
-const NEVER_TOUCHED = 0 as EpochMs;
+const NEVER_TOUCHED = NO_TIME;
 
 /** No line to show (a workspace gone meanwhile: its holders are denied in the same commit). */
 const NO_LINE = { name: "", kind: NO_KIND, parent: null } as const;
