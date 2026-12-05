@@ -243,7 +243,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await press(page, "[data-admin-plugins-node]");
 			await shows(page, "[data-admin-plugins]");
 			await page.browser.evaluate(PAINTED);
-			assert.equal(await page.browser.evaluate("window.treeSorts"), 0);
+			assert.equal(await page.browser.evaluate("window.treeSorts"), 0, "a tree list sorted again on the tab switch");
 		});
 	});
 

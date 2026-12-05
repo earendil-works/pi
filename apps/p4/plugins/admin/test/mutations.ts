@@ -287,7 +287,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// The things' list sorted again whenever the focus moves (a tab switch), its rows unchanged.
 		replace: "\t}, [rows, useAdminMark((marks) => marks.focused)]);\n\tconst focusedAbove",
 		tests: [`${A}/test/admin-tree.test.ts`],
-		fails: "treeSorts",
+		fails: "a tree list sorted again on the tab switch",
 	},
 ];
 
