@@ -15,7 +15,7 @@ const ENTRY = {
 	provider: ids.thing("p", ModelProviderV1),
 	providerName: "Provider",
 	model: {
-		id: "b",
+		model: ids.model("b"),
 		name: "B",
 		reasoning: true,
 		contextWindow: 1000,
@@ -41,7 +41,7 @@ describe("the pick shown", () => {
 describe("what a pick sets", () => {
 	it("a model keeps the thinking level, medium without a choice", () => {
 		assert.deepEqual(pickedChoice({ ...A, thinking: "high" }, { kind: "model", entry: ENTRY }), {
-			provider: "p",
+			provider: ids.thing("p", ModelProviderV1),
 			model: ids.model("b"),
 			thinking: "high",
 		});

@@ -45,10 +45,9 @@ export function modelFacts(models: readonly ProviderRows[] | undefined, chosen: 
 	const listed: ListedModel[] = [];
 	for (const row of models ?? []) {
 		for (const model of row.models) {
-			const value = `${row.id}${SEP}${model.id}`;
-			byValue.set(value, { provider: row.id as ProviderId, providerName: row.providerName, model });
-			// The model's id at its provider (pi-ai's `Model.id`, as `ModelInfo` lists it).
-			listed.push({ value, provider: row.providerName, name: model.name, model: model.id as ModelId });
+			const value = `${row.provider}${SEP}${model.model}`;
+			byValue.set(value, { provider: row.provider, providerName: row.providerName, model });
+			listed.push({ value, provider: row.providerName, name: model.name, model: model.model });
 		}
 	}
 	const entry = chosen === null ? undefined : byValue.get(`${chosen.provider}${SEP}${chosen.model}`);

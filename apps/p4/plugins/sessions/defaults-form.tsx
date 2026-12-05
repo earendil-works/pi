@@ -144,8 +144,11 @@ function DefaultsForm({
 	const shared = edits.shared?.value ?? value.shared;
 	const readOnly = done === undefined;
 	// The machines the person may use here (the one chosen kept, so a saved choice still shows).
-	const usable = (machines ?? []).filter(({ id, usable }) => usable || id === machine);
-	const items = [{ value: OWN, label: t("ownFolder") }, ...usable.map(({ id, name }) => ({ value: id, label: name }))];
+	const usable = (machines ?? []).filter((row) => row.usable || row.machine === machine);
+	const items = [
+		{ value: OWN, label: t("ownFolder") },
+		...usable.map(({ machine, name }) => ({ value: machine, label: name })),
+	];
 	const complete = machine === OWN || folder.startsWith("/");
 	return (
 		<form

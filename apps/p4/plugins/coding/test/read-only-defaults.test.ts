@@ -33,7 +33,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				);
 				await store.link({ workspace: w.loose, thing: id }, ctx);
-				return id;
+				return ids.thing(id, SessionDefaultsKind);
 			});
 			await w.page.open(settingsAt([w.pi, w.coding, w.loose]));
 			const shared = `${DEFAULTS} [data-sessions-shared]`;
@@ -62,7 +62,10 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3]));
 			const shared = `${DEFAULTS} [data-sessions-shared]`;
 			await browser.wait(shown(`${shared}[data-disabled][data-checked]`));
-			const thing = ids.thing((await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!);
+			const thing = ids.thing(
+				(await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!,
+				SessionDefaultsKind,
+			);
 			const edit = (gives: boolean) =>
 				w.store((store, ctx) =>
 					store.setTicks(
@@ -102,10 +105,14 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			const provider = await testModelProvider(w.page.server, { workspace: w.coding, by: anna(w) }, context);
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(drawn(w.deployFix));
-			const thing = ids.thing((await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!);
-			const model = { provider, model: "faux-1", thinking: "off" } as const;
+			const thing = ids.thing(
+				(await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!,
+				SessionDefaultsKind,
+			);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 			await w.page.server.host.root(
-				async (ctx) => (await ctx.get(DefaultsStore, {})).set({ thing, defaults: { ...EMPTY, model } }, ctx),
+				async (ctx) =>
+					(await ctx.get(DefaultsStore, {})).set({ sessionDefaults: thing, defaults: { ...EMPTY, model } }, ctx),
 				context,
 			);
 			await browser.wait(
@@ -137,10 +144,17 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(drawn(w.p3));
 				if (chosen) {
 					// A choice made: losing its provider leaves it shown, read-only, with nothing to pick from.
-					const thing = ids.thing((await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!);
-					const model = { provider, model: "faux-1", thinking: "off" } as const;
+					const thing = ids.thing(
+						(await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!,
+						SessionDefaultsKind,
+					);
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 					await w.page.server.host.root(
-						async (ctx) => (await ctx.get(DefaultsStore, {})).set({ thing, defaults: { ...EMPTY, model } }, ctx),
+						async (ctx) =>
+							(await ctx.get(DefaultsStore, {})).set(
+								{ sessionDefaults: thing, defaults: { ...EMPTY, model } },
+								ctx,
+							),
 						context,
 					);
 					await browser.wait(

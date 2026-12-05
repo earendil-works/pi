@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
+	ModelProviderV1,
 	type PersonId,
 	type Reference,
 	type ThingId,
@@ -185,7 +186,13 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 		const { p, ada, space, room } = await models();
 		try {
 			const require = (provider: string, model: string) => {
-				FIXED.requires = [{ kind: "model", workspace: space, model: { provider, model, thinking: "off" } }];
+				FIXED.requires = [
+					{
+						kind: "model",
+						workspace: space,
+						model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model(model), thinking: "off" },
+					},
+				];
 			};
 			require("no-provider", "faux-1");
 			assert.equal(await outcome(room()), "forbidden modelNotOffered", "no models here");
@@ -206,7 +213,11 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 				resetFixed();
 				const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
 				FIXED.requires = [
-					{ kind: "model", workspace: space, model: { provider: thing, model: "faux-1", thinking: "off" } },
+					{
+						kind: "model",
+						workspace: space,
+						model: { provider: thing, model: ids.model("faux-1"), thinking: "off" },
+					},
 				];
 				const gate = Promise.withResolvers<void>();
 				FIXED.gate = gate.promise;

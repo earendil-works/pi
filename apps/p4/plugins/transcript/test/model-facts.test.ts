@@ -13,11 +13,11 @@ const PROVIDER = ids.thing("provider-1", ModelProviderV1);
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const MODELS: readonly ProviderRows[] = [
 	{
-		id: PROVIDER,
+		provider: PROVIDER,
 		providerName: "Anthropic",
 		models: [
-			{ id: "opus", name: "Claude Opus", reasoning: true, contextWindow: 200_000, cost: COST },
-			{ id: "haiku", name: "Claude Haiku", reasoning: false, contextWindow: 100_000, cost: COST },
+			{ model: ids.model("opus"), name: "Claude Opus", reasoning: true, contextWindow: 200_000, cost: COST },
+			{ model: ids.model("haiku"), name: "Claude Haiku", reasoning: false, contextWindow: 100_000, cost: COST },
 		],
 	},
 ];

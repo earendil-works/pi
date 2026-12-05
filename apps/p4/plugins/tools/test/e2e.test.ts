@@ -45,7 +45,7 @@ import { CodingToolsKind } from "../contract.ts";
 import toolsWorker from "../worker.ts";
 
 /** This device's thing in the fixture. */
-const DEVICE = ids.thing("this-device-1");
+const DEVICE = ids.thing("this-device-1", ThisDevice);
 
 /** This device as the holding gives it, held with Work. */
 const DEVICE_HELD = {

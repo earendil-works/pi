@@ -64,10 +64,10 @@ async function device(): Promise<MachineId> {
 async function defaultsOf(project: WorkspaceId) {
 	const links = s.n.world.rows("links").filter((row) => row.workspace === project);
 	assert.equal(links.length, 1);
-	const thing = ids.thing(String(links[0]!.thing));
+	const thing = ids.thing(String(links[0]!.thing), SessionDefaultsKind);
 	const [row] = s.n.world.rows("things").filter((r) => r.thing === thing);
 	const store = await s.n.host.get(DefaultsStore, {}, context);
-	const values = (await store.defaults.of.page({ thing }, 1, context)).items[0];
+	const values = (await store.defaults.ofSessionDefaults.page({ sessionDefaults: thing }, 1, context)).items[0];
 	return { thing, row, values };
 }
 
@@ -86,7 +86,7 @@ describe("the project kind", () => {
 	it("comes with one fixed Defaults: its folder, this device, the model; the rest from the nearest defaults", async () => {
 		const ann = await s.n.person("Ann");
 		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
-		const model = { provider, model: "faux-1", thinking: "medium" } as const;
+		const model = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
@@ -104,8 +104,8 @@ describe("the project kind", () => {
 			within("Pi's defaults", context),
 		);
 		const store = await s.n.host.get(DefaultsStore, {}, context);
-		const above = { model, location: null, shared: false, opensWith: "transcript.session" };
-		await store.set({ thing: pi, defaults: above }, context);
+		const above = { model, location: null, shared: false, opensWith: ids.view("transcript.session") };
+		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
 		const plain = await defaultsOf(await make(Project.name, coding, "plain", { folder: "/plain" }));
 		assert.deepEqual(plain.values, { ...above, location: { machine: await device(), folder: "/plain" } });
 	});

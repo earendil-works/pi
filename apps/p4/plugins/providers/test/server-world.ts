@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+	AgentKind,
 	type AuthPrompt,
 	and,
 	arr,
@@ -311,7 +312,9 @@ function testFacet(providers: readonly TestProvider[]) {
 			const rows = object.liveQuery(object.get(TestAgents, {}).answers.one, { session, callerKey }, { first: 1 });
 			return {
 				answer: object.derive([rows], ([{ rows: found }]) =>
-					found[0] === undefined ? null : { agentThing: ids.thing(`agent-of-${session}`), ticks: found[0].ticks },
+					found[0] === undefined
+						? null
+						: { agentThing: ids.thing(`agent-of-${session}`, AgentKind), ticks: found[0].ticks },
 				),
 			};
 		});

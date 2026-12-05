@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Api, BACKGROUND_CONTEXT as context, type Model, until, withCancel } from "@earendil-works/p4/v1";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { createModels, type HarnessSession, type InterfaceHeld } from "@earendil-works/p4/v1/worker";
 import { FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
@@ -59,7 +59,7 @@ describe("testModelProvider", () => {
 				};
 				const inUse = new ModelsInUse(
 					() => ({
-						model: { provider: thing, model: "faux-1", thinking: "off" },
+						model: { provider: thing, model: ids.model("faux-1"), thinking: "off" },
 						location: null,
 						conversations: new Map(),
 						ended: false,

@@ -24,6 +24,7 @@ import {
 	type PersonId,
 	type ProviderId,
 	str,
+	type ThingId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -55,6 +56,8 @@ function text(bytes: number): string {
 /** The bench's one model-provider thing: its provider is registered under its id (a model choice names it). */
 // A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
 const PROVIDER = "provider-1" as ProviderId;
+/** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
+const PROVIDER_THING: ThingId = PROVIDER;
 
 /** The request code's file (`bench/harness.ts` bundles pi-ai's Anthropic provider into it). */
 const REQUEST_CODE = "request-code.cjs";
@@ -119,7 +122,7 @@ export default defineFacet((host, facet) => {
 			),
 	};
 	thingHarness(facet, ModelProvider, (things) => ({
-		providers: things.some(({ thing }) => thing === PROVIDER) ? [provider] : [],
+		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [provider] : [],
 	}));
 	const tools = [
 		defineTool({

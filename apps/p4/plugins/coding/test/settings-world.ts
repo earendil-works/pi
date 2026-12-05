@@ -4,11 +4,11 @@
 import {
 	BACKGROUND_CONTEXT as context,
 	SessionDefaultsKind,
-	type ThingId,
 	ThingsList,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Browser } from "@earendil-works/p4/v1/testing";
+import type { SessionDefaultsId } from "../../sessions/contract.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import type { CodingWorld } from "./world.ts";
@@ -45,9 +45,11 @@ export function attribute(browser: Browser, selector: string, name: string): Pro
 }
 
 /** Thing `thing`'s stored session defaults, as the server. */
-export function storedDefaults(w: CodingWorld, thing: ThingId) {
+export function storedDefaults(w: CodingWorld, thing: SessionDefaultsId) {
 	return w.page.server.host.root(
-		async (ctx) => (await (await ctx.get(DefaultsStore, {})).defaults.of.page({ thing }, 1, ctx)).items[0],
+		async (ctx) =>
+			(await (await ctx.get(DefaultsStore, {})).defaults.ofSessionDefaults.page({ sessionDefaults: thing }, 1, ctx))
+				.items[0],
 		context,
 	);
 }

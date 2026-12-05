@@ -37,7 +37,7 @@ import {
 import environmentsWorker from "../worker.ts";
 
 /** This device's thing in the fixture. */
-const DEVICE = ids.thing("this-device-1");
+const DEVICE = ids.thing("this-device-1", ThisDevice);
 
 /** A kind giving the coding tools' `bash`, direct, to whoever holds it (the coding tools kind comes with its item). */
 const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });

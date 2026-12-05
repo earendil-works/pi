@@ -17,6 +17,7 @@ import {
 	obj,
 	type ProviderId,
 	str,
+	type ThingId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -42,6 +43,8 @@ import { scriptGave, textOf } from "./result.ts";
 const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
 // A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
 const PROVIDER = "provider-1" as ProviderId;
+/** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
+const PROVIDER_THING: ThingId = PROVIDER;
 
 /** The bench provider's one model (a fixture id). */
 const MODEL = "m1" as ModelId;
@@ -96,7 +99,7 @@ export default defineFacet((host, facet) => {
 		},
 	});
 	thingHarness(facet, ModelProvider, (things) => ({
-		providers: things.some(({ thing }) => thing === PROVIDER) ? [faux.provider] : [],
+		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [faux.provider] : [],
 	}));
 	const hold = defineTool({
 		name: "cmbench_hold",

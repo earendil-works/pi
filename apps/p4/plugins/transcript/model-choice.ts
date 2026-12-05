@@ -118,8 +118,7 @@ export function shownPick(pending: Pending | undefined, saved: ModelChoice | nul
 export function pickedChoice(current: ModelChoice | null, choice: Choice): ModelChoice | undefined {
 	if (choice.kind === "model") {
 		const { provider, model } = choice.entry;
-		// The model list's model id (pi-ai's `Model.id`, a model provider's `ModelInfo`).
-		return { provider, model: model.id as ModelId, thinking: current?.thinking ?? "medium" };
+		return { provider, model: model.model, thinking: current?.thinking ?? "medium" };
 	}
 	return current === null ? undefined : { ...current, thinking: choice.level };
 }

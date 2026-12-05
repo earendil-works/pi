@@ -66,7 +66,7 @@ export const followFolder: MoveOption = {
 			host,
 			Machines,
 			{ workspace: to },
-			(ref) => ref.machines.value.find(({ id }) => id === location.machine),
+			(ref) => ref.machines.value.find(({ machine }) => machine === location.machine),
 			context,
 		);
 		if (machine === undefined || !machine.usable || !machine.agentsWork) return undefined;
