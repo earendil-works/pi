@@ -52,7 +52,15 @@ async function probing(fn: (w: PageWorld) => Promise<void>) {
 }
 
 /** A row the probe shows, as far as finding one goes. */
-type Shown = { readonly id?: string; readonly name?: string };
+type Shown = {
+	readonly thing?: string;
+	readonly workspace?: string;
+	readonly partyKey?: string;
+	readonly name?: string;
+};
+
+/** A shown row's key: its thing, workspace or party key, whichever its list's rows carry. */
+const keyOf = (row: Shown) => row.thing ?? row.workspace ?? row.partyKey;
 
 /** What the probe shows as its hook's answer. */
 async function answer(page: OpenedPage): Promise<{
@@ -77,8 +85,8 @@ async function shows(page: OpenedPage, done: string): Promise<void> {
 }
 
 /** A notes row of the things lists, as a reader let in on it sees it, from a workspace at `level` (Pi 0). */
-const noteRow = (id: string, name: string, level: number, from: string | null = null) => ({
-	id,
+const noteRow = (thing: string, name: string, level: number, from: string | null = null) => ({
+	thing,
 	kind: NotesKind.name,
 	implements: "",
 	name,
@@ -231,7 +239,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				const rows = (await answer(w.page)).rows!;
 				if (alone) assert.equal(rows.length, 1, probe);
 				assert.deepEqual(
-					rows.find((shown) => shown.id === row.id),
+					rows.find((shown) => keyOf(shown) === keyOf(row)),
 					row,
 					probe,
 				);
@@ -241,11 +249,11 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await shows(w.page, `a.kind === "ready" && a.children?.length === 1`);
 			const held = await answer(w.page);
 			assert.deepEqual(
-				[held.info?.present, held.info?.id, held.info?.parent, held.makes],
+				[held.info?.present, held.info?.workspace, held.info?.parent, held.makes],
 				[true, team, w.pi, "given"],
 			);
 			assert.deepEqual(
-				held.children!.map(({ id, name }) => [id, name]),
+				held.children!.map(({ workspace, name }) => [workspace, name]),
 				[[sub, "Sub"]],
 			);
 		});
@@ -292,7 +300,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				located.path!.map(({ workspace }) => workspace),
 				[w.pi, w.team],
 			);
-			assert.equal(located.row!.id, ledger);
+			assert.equal(located.row!.thing, ledger);
 		});
 	});
 
