@@ -41,7 +41,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a pending sign-in blocks refresh",
 		file: `${P}/model-provider-store.ts`,
-		find: 'if ((await tx.get(pendingCredentials, { provider })) !== undefined) return { kind: "pending" } as const;',
+		find: 'if ((await tx.get(pendingCredentials, { provider })) !== undefined)\n\t\t\t\t\t\t\treturn { kind: "pending" } as const;',
 		replace: "",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "refreshed while sign-in owned the pending row",

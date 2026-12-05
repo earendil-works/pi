@@ -5,7 +5,7 @@ import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, NO_TIME, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { OneThing, ThingSecrets } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
@@ -39,7 +39,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 			kind: "signIn" as const,
 			provider: thing,
 			expectedRevision: before.revision,
-			change: { method: "api_key" as const, models: null, failedAt: ids.epochMs(0), holder: "" },
+			change: { method: "api_key" as const, models: null, failedAt: NO_TIME, holder: "" },
 		};
 		const previous = await server.host.get(ModelProviderStore, {}, context);
 		assert.deepEqual(await previous.prepareCredential(preparation, context), { kind: "prepared" });
