@@ -15,7 +15,7 @@ import { afterEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import { createPlugins, type Plugins } from "@earendil-works/chord/plugins";
 import { nodeBaseInputs, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
-import { type ServerBase, until } from "@earendil-works/p4/v1";
+import { type EpochMs, epochNow, type ServerBase, until } from "@earendil-works/p4/v1";
 import { BaseRecords, type BaseRecordsOptions, INSTALLED_BASES } from "../src/base-code.ts";
 import { eventually, within } from "./until.ts";
 
@@ -51,7 +51,7 @@ function records(
 	dir: string,
 	plugins: BaseRecordsOptions["plugins"],
 	own: Context,
-	more: { readonly page?: () => Promise<SurfaceBuilt>; readonly since?: number } = {},
+	more: { readonly page?: () => Promise<SurfaceBuilt>; readonly loadedAt?: EpochMs } = {},
 ) {
 	const reported: { base: ServerBase; error: unknown }[] = [];
 	let builds = 0;
@@ -73,7 +73,7 @@ function records(
 		bootstrap: join(dir, "server", "entry.ts"),
 		worker: { entry: join(dir, "worker", "entry.ts"), execArgv: [] },
 		// Loaded once its files were written: only the edits a case makes after count as made since.
-		since: more.since ?? Date.now(),
+		loadedAt: more.loadedAt ?? epochNow(),
 		report: (base, error) => void reported.push({ base, error }),
 	};
 	return { records: new BaseRecords(options, own), reported, builds: () => builds };
@@ -121,10 +121,10 @@ describe("the bases' records", () => {
 
 	it("counts a file edited after the code was loaded, before the scan", async () => {
 		const { dir, plugins } = await bases();
-		const since = Date.now();
+		const loadedAt = epochNow();
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		await writeFile(join(dir, "worker", "part.ts"), "export const part = 2;\n");
-		const { records: based } = records(dir, plugins, server().context, { since });
+		const { records: based } = records(dir, plugins, server().context, { loadedAt });
 		assert.deepEqual(await based.compared(context), { kind: "compared" });
 		assert.deepEqual(await plugins.changedBase(context), [join(dir, "worker", "part.ts")]);
 	});

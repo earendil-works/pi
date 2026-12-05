@@ -323,7 +323,7 @@ export class ArchiveWrites {
 		const workspaces: WorkspaceId[] = [];
 		for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);
 		const inside = new Set(workspaces);
-		const seen = new Set<string>();
+		const seen = new Set<ThingId>();
 		const things: ThingId[] = [];
 		for (const at of workspaces) {
 			for (const { thing } of c.links.index("here").get(at).values()) {

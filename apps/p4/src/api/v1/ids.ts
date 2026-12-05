@@ -69,7 +69,7 @@ export const KindName = str<KindName>();
 export type PluginName = Brand<string, "plugin">;
 export const PluginName = str<PluginName>();
 
-/** A time: milliseconds since the epoch. Made by `epochNow()` (the clock), `epochPlus` (a time and a span), `NO_TIME`. */
+/** A time: milliseconds since the epoch. Made by `epochNow()` (the clock), `epochPlus` (time + span), `NO_TIME`. */
 export type EpochMs = Brand<number, "epochMs">;
 export const EpochMs = int<EpochMs>();
 

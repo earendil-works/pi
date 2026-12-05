@@ -72,10 +72,10 @@ type ArchivedLine = {
 
 /** Values by workspace and party (rows read for a few workspaces: nested maps, no joined key). */
 class RowsAt<V> {
-	readonly #at = new Map<string, Map<string, V>>();
+	readonly #at = new Map<WorkspaceId, Map<PartyKey, V>>();
 
 	set(workspace: WorkspaceId, partyKey: PartyKey, value: V): void {
-		const here = this.#at.get(workspace) ?? new Map<string, V>();
+		const here = this.#at.get(workspace) ?? new Map<PartyKey, V>();
 		this.#at.set(workspace, here.set(partyKey, value));
 	}
 

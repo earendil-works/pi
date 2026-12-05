@@ -13,10 +13,10 @@ import { Workspace } from "./workspace.ts";
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
 	/**
-	 * "Managed by Family" (`workspace`: the managing workspace's name, `undefined` off the reader's paths), the owners,
-	 * a share's, a provider's, a plugin's.
+	 * "Managed by Family" (`workspaceName`: the managing workspace's name, `undefined` off the reader's paths), the
+	 * owners, a share's, a provider's, a plugin's.
 	 */
-	manager(managedBy: ManagedBy, workspace: string | undefined): string;
+	manager(managedBy: ManagedBy, workspaceName: string | undefined): string;
 	/** One text per kind of source among `sources`, in their order. */
 	sources(sources: readonly Source[]): string;
 };
@@ -31,12 +31,12 @@ export function usePeopleTexts(): PeopleTexts {
 		return title === undefined ? plugin : text(title);
 	};
 	return {
-		manager: (managedBy, workspace) => {
+		manager: (managedBy, workspaceName) => {
 			switch (managedBy.kind) {
 				case "people":
 					return t("managedByOwners");
 				case "workspace":
-					return workspace === undefined ? t("managedElsewhere") : t("managedByNamed", workspace);
+					return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
 				case "thing":
 					return t("managedByShare");
 				case "provider":

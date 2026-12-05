@@ -11,7 +11,7 @@ import { ClosingLink } from "./closing-link.ts";
 
 /** The current worker of each session with a greeted link: its incarnation, by session id. */
 export class CurrentWorkers {
-	readonly #current = new Map<string, string>();
+	readonly #current = new Map<SessionId, string>();
 
 	/** The incarnation of session `session`'s current worker (`undefined`: none, its link closed or never greeted). */
 	of(session: SessionId): string | undefined {

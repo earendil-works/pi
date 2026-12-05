@@ -32,7 +32,7 @@ export type PathsHold = { has(workspace: WorkspaceId): boolean; release(): void 
 /** One asker's paths while held: the set, its holders, its admissions' observers, its watch's removal. */
 type Entry = {
 	readonly asker: PathAsker;
-	set: ReadonlySet<string>;
+	set: ReadonlySet<WorkspaceId>;
 	holds: number;
 	readonly observers: Set<OnPathObserver>;
 	unwatch: () => void;
@@ -41,7 +41,7 @@ type Entry = {
 /** An admission's source following whether `workspace` is on its asker's paths: what it told last. */
 type OnPathObserver = { readonly workspace: WorkspaceId; readonly observer: FollowObserver<unknown>; last: boolean };
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: ReadonlySet<WorkspaceId> = new Set();
 
 /** The paths of the askers held, built over the access rules and the caches, asked again through `watches`. */
 export class PresencePaths {
@@ -147,11 +147,11 @@ export class PresencePaths {
 	 * present (presence comes down from there, so these are every path's lowest starts). An owner is present wherever a
 	 * workspace exists: no path is inert for them, nothing is built.
 	 */
-	#build(asker: PathAsker): ReadonlySet<string> {
+	#build(asker: PathAsker): ReadonlySet<WorkspaceId> {
 		this.#context.telemetry.metrics?.counter("things.world.paths").add(1);
 		const who = this.#rules.who(asker);
 		if (who.everything) return NONE;
-		const set = new Set<string>();
+		const set = new Set<WorkspaceId>();
 		const c = this.#c;
 		for (const party of partyKeysOf(who)) {
 			for (const { workspace } of c.members.index("byParty").get(party).values()) {

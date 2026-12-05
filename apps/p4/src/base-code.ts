@@ -18,7 +18,7 @@ import { resolve } from "node:path";
 import { awaitWithContext, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { Plugins } from "@earendil-works/chord/plugins";
 import { editedSince, nodeBaseInputs, processConditions, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
-import type { BaseComparison, ServerBase } from "@earendil-works/p4/v1";
+import type { BaseComparison, EpochMs, ServerBase } from "@earendil-works/p4/v1";
 
 /** What p4 records of its bases. */
 export type BaseRecordsOptions = {
@@ -30,8 +30,8 @@ export type BaseRecordsOptions = {
 	readonly bootstrap: string;
 	/** How a session's worker starts: its entry and Node flags (the conditions its imports resolve with). */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
-	/** When this process loaded its code (milliseconds since the epoch): a base file edited after it counts as changed. */
-	readonly since: number;
+	/** When this process loaded its code: a base file edited after it counts as changed. */
+	readonly loadedAt: EpochMs;
 	/** Reports a base that did not build or scan, once per failed attempt. */
 	readonly report: (base: ServerBase, error: unknown) => void;
 };
@@ -116,7 +116,7 @@ export class BaseRecords implements Bases {
 
 	/** Scans the Node base `base` once `page` is recorded, and adds its record; a failure is kept until the next try. */
 	#scan(base: "server" | "worker", page: Promise<void>): void {
-		const { plugins, bootstrap, worker, since, report } = this.#options;
+		const { plugins, bootstrap, worker, loadedAt, report } = this.#options;
 		const [entry, execArgv] = base === "server" ? [bootstrap, process.execArgv] : [worker.entry, worker.execArgv];
 		const conditions = processConditions(execArgv, process.env.NODE_OPTIONS);
 		const done = (async () => {
@@ -124,7 +124,7 @@ export class BaseRecords implements Bases {
 			try {
 				const inputs = await nodeBaseInputs(entry, conditions, this.#own);
 				this.#scans.set(base, { kind: "recorded" });
-				await plugins.watchBase(editedSince(inputs, since));
+				await plugins.watchBase(editedSince(inputs, loadedAt));
 			} catch (error) {
 				// The server's close ended the scan: nothing to report or keep.
 				if (this.#own.abortSignal?.aborted === true) return;

@@ -48,7 +48,18 @@ import {
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
-import { type PluginName, reportError, Server, type ServerBase, Session, until } from "@earendil-works/p4/v1";
+import {
+	type EpochMs,
+	epochNow,
+	epochPlus,
+	NO_TIME,
+	type PluginName,
+	reportError,
+	Server,
+	type ServerBase,
+	Session,
+	until,
+} from "@earendil-works/p4/v1";
 import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
@@ -265,7 +276,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 							page: { entry: WEB_ENTRY, build: () => web.build() },
 							bootstrap: options.bases.bootstrap,
 							worker: options.worker,
-							since: performance.timeOrigin,
+							// The process clock's origin: when this process started, as ms since the epoch.
+							loadedAt: epochPlus(NO_TIME, performance.timeOrigin),
 							report: (base, error) => options.onError({ kind: "base", base, error }),
 						},
 						own.context,
@@ -366,7 +378,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.runner = used;
 		listening = await Promise.race([http.listening(context), unheard.promise]);
 		starting = false;
-		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: Date.now() };
+		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: epochNow() };
 		answering.host = host;
 		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
 	} catch (error) {
@@ -501,7 +513,7 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 type Answering = {
 	status:
 		| { readonly kind: "starting" }
-		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: number };
+		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: EpochMs };
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 };
