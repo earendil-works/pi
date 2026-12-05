@@ -4052,8 +4052,7 @@ validation, no clone of snapshots or ops.
   does; a `follow`'s indexes, at the hold and later, are read off that one version (a bound hold's own), and it sends
   for a member that instance's `memberAt(member, version)`, its mapping for an older version also while it drains. A
   failure the hold told while pending is not told again (its object tells its holders at the seal and again when it
-  stopped changing). The consumer's reference is live only once each has one (a joiner of a bound hold: its replica's; a
-  denial dropping the binding ends that wait). `bound` carries a followed member only when followed and valued then; one
+  stopped changing). The consumer's reference is live only once each has one (a joiner of a bound hold: its replica's). `bound` carries a followed member only when followed and valued then; one
   followed with no value yet (a paused list runs now), and one followed after the binding, starts *fresh*: its first
   entry (a `[["r", value]]` when it has a value, else its first frame or failure) lists it in `fresh`, encoded by a new
   encoder. An unfollow unsubscribes it and drops its queued ops, failure, retirement and encoder (a state with nothing

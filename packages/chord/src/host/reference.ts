@@ -303,6 +303,9 @@ type BindingState =
 	  }
 	| { readonly kind: "released"; readonly state: Ended; readonly last: ReadonlyMap<string, Kept> };
 
+/** A binding's state before its end. */
+type Unended = Exclude<BindingState, { readonly kind: "released" }>;
+
 /** What a wait for a state decides at each change. */
 type Decision =
 	| { readonly kind: "wait" }
@@ -341,8 +344,8 @@ type AnyReference = { readonly state: NativeWatchable<RefState>; readonly releas
  * `follow`: the hold names them and, in design §7's common case, the reference is live only with them); a member
  * added so to a live reference arrives by its own fresh start, the reference staying live. The names are untyped here
  * (`C` cannot be inferred from `Reference<C>`, a conditional type): `FollowedName<C>` types them where the contract is
- * known, and a name that is no followed member of its contract throws `invalid/member`; a released reference throws
- * `released`.
+ * known, and a name that is no followed member of its contract throws `invalid/member`; an ended reference throws its
+ * end.
  */
 export function followMembers(ref: AnyReference, members: readonly string[] | "all"): () => void {
 	// Every reference is made by its binding's constructor, which sets the key.
@@ -368,7 +371,7 @@ function leaseEnd(sources: readonly ReferenceSource[]): () => void {
 const NO_WEAK: readonly WeakRef<ReferenceSource>[] = [];
 
 /** No member kept: an ended reference that never had values. */
-const NOTHING_KEPT: ReadonlyMap<string, Kept> = new Map();
+const NO_LAST: ReadonlyMap<string, Kept> = new Map();
 
 /**
  * A reference's binding to its object: counted by the object as one of its references while bound, and told of each
@@ -435,7 +438,10 @@ export class Binding implements Holder, UnboundRequest {
 	 * followed for its life), so a state read there checks no member again.
 	 */
 	#hydratedIn: unknown;
-	/** Its grant at its version (`to`), by its target's it was read from: made when seen live, dropped by a denial. */
+	/**
+	 * Its grant at its version (`to`), by its target's it was read from: made when seen live; kept through a denial and
+	 * the end (its last state).
+	 */
 	#projection: { readonly from: ReadonlySet<string>; readonly to: ReadonlySet<string> } | undefined;
 	/** Who reads its object's named queries: each told what they read changed (`followQueries`). */
 	#queryFollowers: SmallSet<QueryFollower> | undefined;
@@ -1197,19 +1203,21 @@ export class Binding implements Holder, UnboundRequest {
 		if (state.kind === "released") return;
 		state.batch.assertOutside("release");
 		// Taken before it lets go: a local object may end at once, a remote one drop its replicas.
-		const last = this.#lastValues();
+		const last = this.#lastValues(state);
 		// First: an object over a link rejects the calls itself and sends no cancel for them.
 		if (state.kind === "bound") state.target.unhold(this);
-		this.#end(this.#released(), last);
+		this.#end(state, this.#released(), last);
 	}
 
 	/**
-	 * Ends the reference without releasing it from its object (it ended, which tells it before it lets go of its
-	 * instance): it keeps its last state (`#lastValues`), watches end, calls (running and parked) reject with `error`,
-	 * `ref.state` is `ended` with it; the object whose attempt declared it checks again.
+	 * Ends the reference (once) without releasing it from its object (it ended, which tells it before it lets go of
+	 * its instance): it keeps its last state (`#lastValues`), watches end, calls (running and parked) reject with
+	 * `error`, `ref.state` is `ended` with it; the object whose attempt declared it checks again.
 	 */
 	end(error: ChordError): void {
-		this.#end(error, this.#lastValues());
+		const state = this.#state;
+		if (state.kind === "released") return;
+		this.#end(state, error, this.#lastValues(state));
 	}
 
 	/**
@@ -1219,12 +1227,10 @@ export class Binding implements Holder, UnboundRequest {
 	 * source of its own, none (nothing follows it through this reference). Each value as its member has it (a pointer,
 	 * no copy; a derive computes only when dirty). Nothing for a reference that never attached and made no source.
 	 */
-	#lastValues(): ReadonlyMap<string, Kept> {
-		const state = this.#state;
-		if (state.kind === "released") return state.last;
+	#lastValues(state: Unended): ReadonlyMap<string, Kept> {
 		const sources = this.#sources;
 		const attached = this.#attached;
-		if (sources === undefined && attached === undefined) return NOTHING_KEPT;
+		if (sources === undefined && attached === undefined) return NO_LAST;
 		const contract = this.contract;
 		const version = currentVersion(contract);
 		const target = state.kind === "bound" ? state.target : undefined;
@@ -1240,15 +1246,14 @@ export class Binding implements Holder, UnboundRequest {
 			last ??= new Map();
 			last.set(member, kept);
 		}
-		return last ?? NOTHING_KEPT;
+		return last ?? NO_LAST;
 	}
 
-	/** Ends it with `error`, keeping `last` (see `end`). */
-	#end(error: ChordError, last: ReadonlyMap<string, Kept>): void {
+	/** Ends it from `previous`, its state until now, with `error`, keeping `last` (see `end`). */
+	#end(previous: Unended, error: ChordError, last: ReadonlyMap<string, Kept>): void {
 		// Kept by `ref.state`: its stack is made text now, so the error holds none of the frames' objects.
 		void error.stack;
 		const ended: Ended = { kind: "ended", error };
-		const previous = this.#state;
 		this.#state = { kind: "released", state: ended, last };
 		this.#contract = undefined;
 		if (previous.kind === "waiting") previous.leave();
@@ -1265,7 +1270,7 @@ export class Binding implements Holder, UnboundRequest {
 		this.#attached = undefined;
 		this.#unseen = undefined;
 		this.#hydratedIn = undefined;
-		if (previous.kind !== "released" && (sources !== undefined || keys !== undefined)) {
+		if (sources !== undefined || keys !== undefined) {
 			const end = (): void => {
 				for (const source of sources?.values() ?? []) source.end(error);
 				keys?.end(error);
@@ -1284,7 +1289,7 @@ export class Binding implements Holder, UnboundRequest {
 		// Each removes itself; promise reactions run later.
 		if (this.#waiters !== undefined) for (const waiter of this.#waiters) waiter.end(error);
 		// An ended dependency breaks a parked dependent (it cannot come back).
-		if (previous.kind !== "released") previous.dependent?.dependencyMoved();
+		previous.dependent?.dependencyMoved();
 	}
 
 	#call(method: string, args: unknown, context: Context): Promise<unknown> {
@@ -1586,8 +1591,12 @@ class KeyedMemberAt {
 	/** Keeps what a read gives now, then releases the pin and drops the source (once). */
 	release(): void {
 		const state = this.#state;
-		this.#state = state.kind === "pinned" ? { kind: "released", kept: keptOf(state.source) } : AT_RELEASED;
-		if (state.kind === "pinned") state.release();
+		if (state.kind !== "pinned") {
+			this.#state = AT_RELEASED;
+			return;
+		}
+		this.#state = { kind: "released", kept: keptOf(state.source) };
+		state.release();
 	}
 }
 

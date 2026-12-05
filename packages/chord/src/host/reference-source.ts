@@ -187,7 +187,9 @@ export class ReferenceSource extends Source implements Dependent {
 
 	get value(): JsonValue {
 		const state = this.#state;
-		if (this.#asleep && state.kind !== "ended") throw this.#notFollowed();
+		// Ended: what a read gave then, followed or not.
+		if (state.kind === "ended") return readKept(state.kept, state.error);
+		if (this.#asleep) throw this.#notFollowed();
 		switch (state.kind) {
 			case "bound":
 				return state.source.value;
@@ -196,12 +198,8 @@ export class ReferenceSource extends Source implements Dependent {
 				return state.value;
 			case "unbound":
 				throw this.#owner.none();
-			case "failed":
-				throw state.error;
-			default:
-				// Ended: what a read gave then.
-				return readKept(state.kept, state.error);
 		}
+		throw state.error;
 	}
 
 	/**
@@ -211,18 +209,9 @@ export class ReferenceSource extends Source implements Dependent {
 	get kept(): Kept | undefined {
 		const state = this.#state;
 		if (state.kind === "ended") return state.kept;
-		if (this.#asleep) return undefined;
-		switch (state.kind) {
-			case "bound":
-				return keptOf(state.source);
-			case "held":
-				return { kind: "value", value: state.value };
-			case "failed":
-				return { kind: "failed", error: state.error };
-			default:
-				// Unbound: it never had a value.
-				return undefined;
-		}
+		if (state.kind === "unbound" || this.#asleep) return undefined;
+		if (state.kind === "bound") return keptOf(state.source);
+		return state.kind === "held" ? { kind: "value", value: state.value } : { kind: "failed", error: state.error };
 	}
 
 	/**

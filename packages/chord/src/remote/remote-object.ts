@@ -560,8 +560,6 @@ export class RemoteObject implements Target {
 		side?.release(this.#holdId, cause.kind === "denied" ? revoked(this.label, error) : error);
 		this.#lastFailure = error;
 		this.#held("failed", error);
-		// Denied, unbound at its provider: no reference waits for a first outcome of its replicas any more.
-		if (cause.kind === "denied") this.#firsts?.end();
 		if (this.#state.kind !== "ended") this.#move({ kind: "failed", cause, retryAt: undefined });
 	}
 
@@ -949,8 +947,6 @@ export class RemoteObject implements Target {
 		const error = asChordError(errorFromWire(message.cause.error), this.label);
 		this.#lastFailure = error;
 		this.#held("failed", error);
-		// Unbound at its provider: no reference waits for a first outcome of its replicas any more.
-		if (message.cause.kind === "denied") this.#firsts?.end();
 		const retryAt = message.retryIn === undefined ? undefined : Date.now() + message.retryIn;
 		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error }, retryAt });
 	}
@@ -1083,19 +1079,19 @@ export class RemoteObject implements Target {
 		const bindings = this.#bindings.list();
 		this.#unpublish();
 		this.#side?.forget(this.#holdId, error);
-		this.#ended(error);
+		this.#markEnded(error);
 		for (const binding of bindings) binding.end(error);
 		this.#dropBinding(error);
 	}
 
 	/** Ends the object: out of the table, detached from its path, replicas ended; keeps none of its references. */
 	#end(error: ChordError): void {
-		this.#ended(error);
+		this.#markEnded(error);
 		this.#dropBinding(error);
 	}
 
 	/** Marks it ended, out of the table and detached from its path, keeping none of its references (its binding stays). */
-	#ended(error: ChordError): void {
+	#markEnded(error: ChordError): void {
 		this.#unpublish();
 		this.#held("ended");
 		this.#state = { kind: "ended", error };

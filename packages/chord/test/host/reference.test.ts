@@ -1772,7 +1772,7 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 	});
 
 	// Astra, round 3, should 3: a denial dropped the binding and kept the replica a joiner had waited for.
-	it("a denial ends the wait on the replica a joiner waited for: no dependent left on it; collected with its last holder (GC)", async () => {
+	it("a denial keeps the replica a joiner waited for as a last value: collected once its last holder goes (GC)", async () => {
 		const { client, peer } = await rawProvider();
 		const Rows = remote("test.denied-wait", {
 			version: 1,
@@ -1801,8 +1801,7 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 			joiner.release();
 			await transported();
 			expect(waited).toBeDefined();
-			// The denied binding keeps its replicas as last values; the wait for a first outcome is over.
-			expect(waited!.deref()!.dependents.size).toBe(0);
+			// The denied binding keeps its replicas as last values, as any failed one: they go with its last holder.
 			plain.release();
 			await expectCollected(waited!);
 		} finally {

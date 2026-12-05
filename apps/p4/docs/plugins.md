@@ -55,7 +55,7 @@ export const NotesKind = defineThing("notes.notes", {
 | Field | Rule |
 | --- | --- |
 | name | `<plugin>.<kind>`; kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
-| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:14-25`); its grant is a last state too (§7, "References go away"): an action it gates that is no call on the reference checks `ref.state` is live (or loading after live) first (`tools/worker.ts`) |
+| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:14-25`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
 | `defaultTicks` | what a new link starts with for `everyone`, `agents`, `guests`; decide `guests` on purpose |
 | `makers` | always stated: `"anyone"`, `"people"` (credentials, money, code), `"plugin"` (default: server code only) |
 | `workspaces`, `stacking` | only when not `"many"`, `"all"`; `stacking: "nearest"`: one per workspace, the nearest wins |
@@ -264,8 +264,8 @@ host closed. Nothing prevents it, so:
 
 Your code decides when to let go of the reference: a page through `useLive` (`undefined` once it isn't live;
 `useRefState` says why), the harness by rerunning its parts without the thing, server code where it holds one. A
-grant is a last state too: a flag tick (§2) gates work that is no call on the reference, which nothing rejects, so
-that work checks `ref.state` is live (or loading after live) before it trusts `granted`.
+grant is a last state too: a flag tick (§2) gates work that is no call on the reference, which nothing rejects, so an
+action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick.
 
 **Code:** the root `AGENTS.md`'s Chord v2 style holds for plugins (one concept per file, a header line, doc comments,
 no flag parameters, tagged unions, casts with their why). Also:

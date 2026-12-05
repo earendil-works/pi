@@ -2,7 +2,8 @@
 // coding tools an agent holds (real references, held as the session's worker on a server with the things plugin,
 // `kindServer`): nothing held gives nothing; each tick gives exactly Durable's tool of its name, all four by default,
 // each `direct`, with Durable's fields unchanged and no `scope`; a tick withheld drops only its tool; a tick taken
-// back after the offer refuses the call at `execute`, and so does a reference denied or ended since.
+// back after the offer refuses the call at `execute`, and so does a reference denied or ended since; a call on a
+// reference loading again waits until it settles and runs only if it is live and granted then.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
@@ -142,6 +143,34 @@ describe("the coding tools' harness part", () => {
 			assert.ok(held!.ref.granted.has("write"));
 			await assert.rejects(run(part, "write", { path: "a.txt", content: "x" }), /write is no longer given here/);
 			await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
+		});
+	});
+
+	it("waits out a reload of a denied thing (loading) and refuses the call: its last grant never runs a tool", async () => {
+		const tools = await n.thingIn(n.pi);
+		await giving([tools], async (part, ctx, [held]) => {
+			for (const tick of ALL) await n.tick(n.pi, tools, AGENT_PARTY, tick, false);
+			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
+			const loading = until(held!.ref.state, (state) => state.kind === "loading", within("the reload", ctx));
+			const reloaded = n.reload();
+			await loading;
+			const writing = run(part, "write", { path: "a.txt", content: "x" });
+			await assert.rejects(writing, /write is no longer given here/);
+			await reloaded;
+			await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
+		});
+	});
+
+	it("waits out a reload of a live thing (loading) and runs the call once it is live again", async () => {
+		const tools = await n.thingIn(n.pi);
+		await giving([tools], async (part, ctx, [held]) => {
+			const loading = until(held!.ref.state, (state) => state.kind === "loading", within("the reload", ctx));
+			const reloaded = n.reload();
+			await loading;
+			await run(part, "write", { path: "a.txt", content: "x" });
+			assert.equal(held!.ref.state.value.kind, "live");
+			assert.equal(await readFile(join(folder, "a.txt"), "utf8"), "x");
+			await reloaded;
 		});
 	});
 
