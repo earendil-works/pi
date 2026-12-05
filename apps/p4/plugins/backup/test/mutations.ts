@@ -51,8 +51,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1541: a report of a session that never existed is refused",
 		file: `${B}/store.ts`,
-		find: "if (!(await exists(session, ctx))) throw noSession(session);",
-		replace: "",
+		find: "if (!(await exists(session, ctx))) {",
+		replace: "if (false) {",
 		tests: [`${B}/test/store.test.ts`],
 		fails: "refused: noSession",
 	},

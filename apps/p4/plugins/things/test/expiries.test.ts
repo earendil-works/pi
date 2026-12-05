@@ -1,8 +1,7 @@
 // The World's timer queue (`expiries.ts`): entries handed back once due, earliest first, each once; an entry set again
 // moves (never twice), one set to none or an owner's drop takes it out; one timer, armed for the top, again only for an
 // earlier one, once for a batch of changes; a failure while handing back is reported and the next due still fires;
-// `close` disarms. The system
-// clock waits out a delay past `setTimeout`'s limit in steps (node's mocked timers).
+// `close` disarms. The system clock waits out a delay past `setTimeout`'s limit in steps (node's mocked timers).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

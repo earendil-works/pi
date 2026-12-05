@@ -248,7 +248,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					}, ctx);
 				// A late report of a deleted session would make its row again: a session's first report checks it exists.
 				if (!(await store(false))) {
-					if (!(await exists(session, ctx))) throw noSession(session);
+					if (!(await exists(session, ctx))) {
+						throw invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
+					}
 					await store(true);
 					// The session removed meanwhile (its removal and its `workspaceGone` may have run between the check and
 					// the write): the row made is taken back. Read after the write: the removal's commit comes before its
@@ -282,11 +284,6 @@ async function checkTarget(
 		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
 	}
 	await opened.target.close(ctx);
-}
-
-/** The refusal of a report of session `session`, of which no workspace exists. */
-function noSession(session: SessionId) {
-	return invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
 }
 
 /** Whether `a` and `b` are the same state: the same kind, reason and error. */
