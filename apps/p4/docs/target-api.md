@@ -241,9 +241,9 @@ export const NotesKind = defineThing("notes.notes", {
   methods: {
     more: method(),
     page: method(obj({ after: opt(str()) }), NotesPage),
-    add: method(obj({ text: NoteText }), str()),
-    edit: method(obj({ id: str(), text: NoteText })),
-    remove: method(obj({ id: str() })),
+    add: method(obj({ text: NoteText }), NoteId),
+    edit: method(obj({ note: NoteId, text: NoteText })),
+    remove: method(obj({ note: NoteId })),
     setOrder: method(obj({ order: NotesOrder })),
   },
   ticks: {
@@ -363,13 +363,13 @@ export const NotesStore = local("notes.store", {
   version: 1,
   params: {},
   members: {
-    notes: queries(StoredNote, { of: obj({ notebook: str(), order: NotesOrder }) }),
-    orders: queries(obj({ order: NotesOrder }), { of: obj({ notebook: str() }) }),
-    add: method(obj({ notebook: str(), text: NoteText, author: Caller }), str()),
-    edit: method(obj({ notebook: str(), id: str(), text: NoteText, author: Caller })),
-    remove: method(obj({ notebook: str(), id: str() })),
-    setOrder: method(obj({ notebook: str(), order: NotesOrder })),
-    clear: method(obj({ notebook: str() })),
+    notes: queries(StoredNote, { ofNotebook: obj({ notebook: NotebookId, order: NotesOrder }) }),
+    orders: queries(obj({ order: NotesOrder }), { ofNotebook: obj({ notebook: NotebookId }) }),
+    add: method(obj({ notebook: NotebookId, text: NoteText, author: Caller }), NoteId),
+    edit: method(obj({ notebook: NotebookId, note: NoteId, text: NoteText, author: Caller })),
+    remove: method(obj({ notebook: NotebookId, note: NoteId })),
+    setOrder: method(obj({ notebook: NotebookId, order: NotesOrder })),
+    clear: method(obj({ notebook: NotebookId })),
   },
 });
 
@@ -4185,7 +4185,7 @@ row is marked in `things.things.fixed`, written in its workspace's make commit.
 Sections 3 to 6 show the kind, the store's members, the facets and the shape of `implement`. This section adds what
 they don't: the store's tables and a named query, `implement` with the authors' names, and one tool.
 
-The kind's types (`contract.ts`): `NoteText`, 1 to 10,000 characters; `Note { id, text, at, author }`, where `at` is
+The kind's types (`contract.ts`): `NoteText`, 1 to 10,000 characters; `Note { note, text, writtenAt, author }`, where `writtenAt` is
 when it was written last (ms, unique in its notebook) and `Author` is a person with their name now, a session's agent,
 or the server; `NotesOrder`, `"newest" | "oldest"`; `NotesPage { order, rows, next? }`, whose `next` goes into `after`.
 
@@ -4193,21 +4193,23 @@ or the server; `NotesOrder`, `"newest" | "oldest"`; `NotesPage { order, rows, ne
 
 ```ts
 /** A note as stored: the author as their admission said (a person's id, not their name). */
-export const StoredNote = obj({ id: str(), text: str(), at: int(), author: Caller });
+export const StoredNote = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Caller });
 
-const Rows = defineTable("notes.rows", {
+/** Version 1: the note's id was `id`, its time `at`; version 2 renames them (an old store's rows read as version 2). */
+export const RowsV1 = defineTable("notes.rows", {
   version: 1,
-  columns: { notebook: str(), id: str(), text: str(), at: int(), author: json(Caller, { version: 1 }) },
+  columns: { notebook: NotebookId, id: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
   key: ["notebook", "id"],
   indexes: { by_time: ["notebook", "at"] },
 });
+const Rows = evolveTable(RowsV1, (t) => t.rename("id", "note").rename("at", "writtenAt"));
 // Orders ("notes.orders"): { notebook, order }, keyed by notebook.
 
 host.serve(NotesStore, (_params, self) => {
   const rows = self.table(Rows);
   return {
-    notes: self.queries(rows, { map: ({ id, text, at, author }) => ({ id, text, at, author }), reads: ["id", "text", "at", "author"] }, {
-      of: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook)).orderBy((n) => n.at, order === "newest" ? "desc" : "asc"),
+    notes: self.queries(rows, { map: ({ note, text, writtenAt, author }) => ({ note, text, writtenAt, author }), reads: ["note", "text", "writtenAt", "author"] }, {
+      ofNotebook: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook)).orderBy((n) => n.writtenAt, order === "newest" ? "desc" : "asc"),
     }),
     clear: ({ notebook }, ctx) => self.tx(async (tx) => {          // `deleted` calls it; safe to repeat (section 22)
       tx.deleteWhere(rows, (n) => eq(n.notebook, notebook));
@@ -4219,8 +4221,8 @@ host.serve(NotesStore, (_params, self) => {
 });
 ```
 
-- `add` and `edit` give the note an `at` of now, or just after the
-  notebook's newest note, so `at` stays unique in a notebook (one row read through `by_time`). `edit` and `remove`
+- `add` and `edit` give the note a `writtenAt` of now, or just after the
+  notebook's newest note, so `writtenAt` stays unique in a notebook (one row read through `by_time`). `edit` and `remove`
   refuse a note the notebook doesn't have (removed meanwhile, or another notebook's).
 - `making` adds the first note when the make step gave `text`, with the author `callerOf(by)`: a person or an agent
   as itself; a thing, a sign-in provider or a plugin as the server. `deleted` calls `clear`.
@@ -4233,9 +4235,9 @@ const AUTHORS = 1_000;    // distinct authors of the loaded notes that get their
 
 // in implement: `list: () => (loaded = notesList(self, store, people, thing)).value`, people = self.get(People, {})
 /** A `listOf` member: it and every read declared here are followed only while the caller watches `list`. */
-function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: string): NotesList {
+function notesList(self: Self, store: Reference<typeof NotesStore>, people: Reference<typeof People>, notebook: NotebookId): NotesList {
   const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));   // a new order restarts at page one
-  const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
+  const list = self.list("notes", [[store.notes.ofNotebook, args]], { first: PAGE });
   const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));   // each once, sorted
   const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
   let naming = { names: [] as readonly PersonName[], map: namedBy([]) };          // a join: mapped again when the names change
@@ -4264,8 +4266,8 @@ function notesList(self: Self, store: Reference<typeof NotesStore>, people: Refe
 ```ts
 const Change = union([
   obj({ kind: lit("add"), text: NoteText }),
-  obj({ kind: lit("edit"), id: str(), text: NoteText }),
-  obj({ kind: lit("remove"), id: str() }),
+  obj({ kind: lit("edit"), note: NoteId, text: NoteText }),
+  obj({ kind: lit("remove"), note: NoteId }),
   obj({ kind: lit("order"), order: NotesOrder }),
 ]);
 
@@ -4274,15 +4276,15 @@ function notesWrite(things: readonly Notebook[]) {
   return defineTool({
     name: "notes_write",
     description: "Changes a notebook you may write (`notebook` from notes_list): `change` adds, edits or removes a note, or sets the order.",
-    parameters: obj({ notebook: str(), change: Change }),
-    structuredOutputSchema: obj({ id: opt(str()) }),
+    parameters: obj({ notebook: NotebookId, change: Change }),
+    structuredOutputSchema: obj({ note: opt(NoteId) }),
     execute: async ({ notebook, change }, _api, context) => {
       const write = withTicks(find(things, notebook, "write").ref, "write");   // read at the call
       if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
       const result =
-        change.kind === "add" ? { id: await write.add({ text: change.text }, context) }
-        : change.kind === "edit" ? (await write.edit({ id: change.id, text: change.text }, context), {})
-        : change.kind === "remove" ? (await write.remove({ id: change.id }, context), {})
+        change.kind === "add" ? { note: await write.add({ text: change.text }, context) }
+        : change.kind === "edit" ? (await write.edit({ note: change.note, text: change.text }, context), {})
+        : change.kind === "remove" ? (await write.remove({ note: change.note }, context), {})
         : (await write.setOrder({ order: change.order }, context), {});
       return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
     },

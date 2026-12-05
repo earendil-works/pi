@@ -69,7 +69,7 @@ async function fill(who: Person, thing: NotebookId, count: number): Promise<void
 /** Notebook `notebook`'s stored notes, newest first, read from the store. */
 async function stored(notebook: NotebookId) {
 	const store = await n.host.get(NotesStore, {}, context);
-	return (await store.notes.of.page({ notebook, order: "newest" }, 100, context)).items;
+	return (await store.notes.ofNotebook.page({ notebook, order: "newest" }, 100, context)).items;
 }
 
 describe("the kind", () => {
@@ -121,7 +121,7 @@ describe("the kind", () => {
 		);
 		const store = await n.host.get(NotesStore, {}, context);
 		await eventually(
-			async () => (await store.orders.of.page({ notebook }, 1, context)).items,
+			async () => (await store.orders.ofNotebook.page({ notebook }, 1, context)).items,
 			(rows) => rows.length === 0,
 		);
 		// The things layer runs `deleted` again after a failure or a restart: a second run finds nothing and succeeds.
@@ -488,7 +488,7 @@ describe("a notebook's order", () => {
 		await n.things.unlink({ workspace: n.pi, thing: notebook }, context);
 		const store = await n.host.get(NotesStore, {}, context);
 		await eventually(
-			async () => (await store.orders.of.page({ notebook }, 1, context)).items,
+			async () => (await store.orders.ofNotebook.page({ notebook }, 1, context)).items,
 			(rows) => rows.length === 0,
 		);
 		const other = await n.thingIn(n.pi);

@@ -38,9 +38,9 @@ export const NotesStore = local("notes.store", {
 	params: {},
 	members: {
 		/** Notebook `notebook`'s notes in `order`. */
-		notes: queries(StoredNote, { of: obj({ notebook: NotebookId, order: NotesOrder }) }),
+		notes: queries(StoredNote, { ofNotebook: obj({ notebook: NotebookId, order: NotesOrder }) }),
 		/** Notebook `notebook`'s order; none while none was set (`newest`). */
-		orders: queries(obj({ order: NotesOrder }), { of: obj({ notebook: NotebookId }) }),
+		orders: queries(obj({ order: NotesOrder }), { ofNotebook: obj({ notebook: NotebookId }) }),
 		/** Adds a note to `notebook`, written now by `author`; answers its id. */
 		add: method(obj({ notebook: NotebookId, text: NoteText, author: Caller }), NoteId),
 		/** Replaces note `note`'s text: written now, by `author`. Refused for a note the notebook doesn't have. */
@@ -101,7 +101,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				},
 				{
 					// Index `by_time`: the notebook fixed, then `writtenAt` either way.
-					of: ({ notebook, order }: { notebook: NotebookId; order: NotesOrder }) =>
+					ofNotebook: ({ notebook, order }: { notebook: NotebookId; order: NotesOrder }) =>
 						query(Rows)
 							.where((row) => eq(row.notebook, notebook))
 							.orderBy((row) => row.writtenAt, order === "newest" ? "desc" : "asc"),
@@ -112,7 +112,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				{ map: ({ order }) => ({ order }), reads: ["order"] },
 				{
 					// The key.
-					of: ({ notebook }: { notebook: NotebookId }) => query(Orders).where((row) => eq(row.notebook, notebook)),
+					ofNotebook: ({ notebook }: { notebook: NotebookId }) =>
+						query(Orders).where((row) => eq(row.notebook, notebook)),
 				},
 			),
 			add: async ({ notebook, text, author }, ctx) => {

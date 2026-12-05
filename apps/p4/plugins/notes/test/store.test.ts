@@ -55,7 +55,7 @@ describe("the notes store", () => {
 				context,
 			);
 			await store.add({ notebook: B, text: "other", author: ANN }, context);
-			const { items } = await store.notes.of.page({ notebook: A, order: "newest" }, 10, context);
+			const { items } = await store.notes.ofNotebook.page({ notebook: A, order: "newest" }, 10, context);
 			assert.deepEqual(
 				items.map(({ text, writtenAt }) => [text, writtenAt - now]),
 				[
@@ -67,12 +67,17 @@ describe("the notes store", () => {
 			assert.deepEqual(items[0]?.author, { kind: "agent", session: "s1" });
 			await store.setOrder({ notebook: A, order: "oldest" }, context);
 			await store.setOrder({ notebook: A, order: "newest" }, context);
-			assert.deepEqual((await store.orders.of.page({ notebook: A }, 10, context)).items, [{ order: "newest" }]);
+			assert.deepEqual((await store.orders.ofNotebook.page({ notebook: A }, 10, context)).items, [
+				{ order: "newest" },
+			]);
 			await store.clear({ notebook: A }, context);
 			await store.clear({ notebook: A }, context);
-			assert.deepEqual((await store.notes.of.page({ notebook: A, order: "newest" }, 10, context)).items, []);
-			assert.deepEqual((await store.orders.of.page({ notebook: A }, 1, context)).items, []);
-			assert.equal((await store.notes.of.page({ notebook: B, order: "newest" }, 10, context)).items.length, 1);
+			assert.deepEqual((await store.notes.ofNotebook.page({ notebook: A, order: "newest" }, 10, context)).items, []);
+			assert.deepEqual((await store.orders.ofNotebook.page({ notebook: A }, 1, context)).items, []);
+			assert.equal(
+				(await store.notes.ofNotebook.page({ notebook: B, order: "newest" }, 10, context)).items.length,
+				1,
+			);
 		} finally {
 			await n.close();
 		}
@@ -114,7 +119,7 @@ describe("an old store's notes", () => {
 				defineFacet((host) => serveStore(host)),
 				async (host) => {
 					const store = await host.get(NotesStore, {}, context);
-					const page = await store.notes.of.page({ notebook: A, order: "newest" }, 10, context);
+					const page = await store.notes.ofNotebook.page({ notebook: A, order: "newest" }, 10, context);
 					assert.deepEqual(page.items, [{ note: OLD_NOTE.id, text: "hi", writtenAt: OLD_NOTE.at, author: ANN }]);
 				},
 			);

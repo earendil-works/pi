@@ -94,7 +94,7 @@ describe("the end-to-end walk", () => {
 			);
 			assert.match(tool, /Tool notes_write is not available/);
 			assert.match(tool, /notes_write \(ok\), walk_wait \(ok\), notes_write \(error\)/);
-			const notes = await (await ctx.get(NotesStore, {})).notes.of.page(
+			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
 				{ notebook: groceries, order: "newest" },
 				10,
 				ctx,

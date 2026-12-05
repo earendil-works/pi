@@ -75,7 +75,7 @@ function orderOf(
 	store: Reference<typeof NotesStore>,
 	notebook: NotebookId,
 ): Watchable<NotesOrder> {
-	const set = self.liveQuery(store.orders.of, { notebook }, { first: 1 });
+	const set = self.liveQuery(store.orders.ofNotebook, { notebook }, { first: 1 });
 	return self.derive([set], ([{ rows }]) => rows[0]?.order ?? "newest");
 }
 
@@ -92,7 +92,7 @@ function notesList(
 	notebook: NotebookId,
 ): NotesList {
 	const args = self.derive([orderOf(self, store, notebook)], ([order]) => ({ notebook, order }));
-	const list = self.list("notes", [[store.notes.of, args]], { first: PAGE });
+	const list = self.list("notes", [[store.notes.ofNotebook, args]], { first: PAGE });
 	// The same authors are an equal value: the names query keeps its arguments.
 	const ids = self.derive([list.value], ([{ rows }]) => ({ persons: personsOf(rows).slice(0, AUTHORS) }));
 	const persons = self.liveQuery(people.persons.ofIds, ids, { first: AUTHORS });
@@ -118,7 +118,7 @@ async function pageOf(
 	{ notebook, after }: { readonly notebook: NotebookId; readonly after: string | undefined },
 	ctx: Ctx<P4Principal>,
 ): Promise<NotesPage> {
-	const order = (await store.orders.of.page({ notebook }, 1, ctx)).items[0]?.order ?? "newest";
+	const order = (await store.orders.ofNotebook.page({ notebook }, 1, ctx)).items[0]?.order ?? "newest";
 	const prefix = `${order}:`;
 	// `after` is the caller's (an agent's): a cursor of another order, or none of ours, is refused.
 	if (after !== undefined && !after.startsWith(prefix)) {
@@ -126,7 +126,7 @@ async function pageOf(
 			message: messages.message("orderChanged"),
 		});
 	}
-	const found = await store.notes.of.page(
+	const found = await store.notes.ofNotebook.page(
 		{ notebook, order },
 		PAGE,
 		ctx,

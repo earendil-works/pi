@@ -77,7 +77,7 @@ export const NotesKind = defineThing("notes.notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:34-145`): it owns the tables, keys
+**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:36-154`): it owns the tables, keys
 rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time
 or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
 `NoteId` from `str<NoteId>()`, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`,
@@ -87,27 +87,27 @@ or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `Part
 export type NoteId = Brand<string, "note">;             // the plugin's own id: its contract's
 export const NoteId = str<NoteId>();
 const Rows = defineTable("notes.rows", { version: 1,
-	columns: { notebook: NotebookId, note: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
-	key: ["notebook", "note"], indexes: { by_time: ["notebook", "at"] } });
+	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
+	key: ["notebook", "note"], indexes: { by_time: ["notebook", "writtenAt"] } });
 
 host.serve(NotesStore, (_params, self) => {
 	const rows = self.table(Rows);
 	return {
-		notes: self.queries(rows, { map, reads: ["note", "text", "at", "author"] }, {
-			// Index `by_time`: the notebook fixed, then `at` either way.
-			of: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook))
-				.orderBy((n) => n.at, order === "newest" ? "desc" : "asc"),
+		notes: self.queries(rows, { map, reads: ["note", "text", "writtenAt", "author"] }, {
+			// Index `by_time`: the notebook fixed, then `writtenAt` either way.
+			ofNotebook: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook))
+				.orderBy((n) => n.writtenAt, order === "newest" ? "desc" : "asc"),
 		}),
 		edit: ({ notebook, note, text, author }, ctx) => self.tx(async (tx) => {
 			if ((await tx.get(rows, { notebook, note })) === undefined) throw noNote(notebook, note);
-			tx.update(rows, { notebook, note }, { text, at: await nextAt(tx, notebook), author });
+			tx.update(rows, { notebook, note }, { text, writtenAt: await nextAt(tx, notebook), author });
 			return null;
 		}, ctx),
 	};
 });
 ```
 
-**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts:31-63`). The things
+**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts:32-64`). The things
 layer admits; `implement` only reads and writes. Its `thing` and the hooks' come typed as the kind's
 (`IdOf<typeof NotesKind>`, aliased `NotebookId` beside the kind), so one kind's id can't reach another's store.
 
@@ -286,7 +286,7 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 ## 8. Latency and cost
 
-- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:156-163`); equal derived
+- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:157-164`); equal derived
   arguments keep a query.
 
 ## 9. Footguns
@@ -339,15 +339,15 @@ methods: { change: method(…) }, ticks: { edit: { label, gives: ["change"] } }
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **notes**: `contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63` (`thingServer`), `server.ts:87-108` (a list
-  per caller with joined names), `server.ts:114-142` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
+- **notes**: `contract.ts:68-105`, `store.ts:36-154`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
+  per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
 - **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
 - **environments**: `contract.ts:17-39` (an interface, a kind implementing it), `contract.server.ts:28-67` (a
   cross-plugin rule), `machines.ts:24-72` (constant admissions over `givesTo`).
 - **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
-- **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:121-143` (a timed job off a live query).
-- **backup**: `store.ts:276-295` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
+- **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
+- **backup**: `store.ts:293-312` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
   with a schema per type).
 
 ## 11. Don't copy

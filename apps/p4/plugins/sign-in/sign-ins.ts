@@ -313,7 +313,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			},
 			revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
 			urlToken: async ({ signIn, path }) => {
-				const now = Date.now();
+				const now = epochNow();
 				sweep(urlTokens, now);
 				const token = newToken();
 				// A time ahead of now: still ms since the epoch.
@@ -396,7 +396,7 @@ function requestToken(request: HttpRequest): string | undefined {
 function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): SignInId | undefined {
 	const token = request.query.get(URL_TOKEN_PARAM);
 	if (token === null) return undefined;
-	const now = Date.now();
+	const now = epochNow();
 	sweep(tokens, now);
 	const hash = hashToken(token);
 	const found = tokens.get(hash);
@@ -406,7 +406,7 @@ function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): SignIn
 }
 
 /** Drops the URL tokens expired by `now`: memory holds only the last 60 s. */
-function sweep(tokens: Map<string, UrlToken>, now: number): void {
+function sweep(tokens: Map<string, UrlToken>, now: EpochMs): void {
 	// Kept in the order issued, each valid the same 60 s: the expired ones come first.
 	for (const [hash, { expiresAt }] of tokens) {
 		if (expiresAt > now) return;

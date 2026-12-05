@@ -58,7 +58,7 @@ first global app by plugin name (`pickHomeApp`). A fresh Pi's default is the hom
 server calls `Things.offerDefaultApp({ app })` at start, which sets the default only while none is set, so an owner's
 choice ("Use as home for everyone" in the switcher) is never replaced. It draws every app the reader reaches as tiles
 (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app home resolves to without
-`?app=` (`chrome/switcher.ts:99-129`); the tiles also leave out the app drawing the page.
+`?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app drawing the page.
 
 ## Rules
 
@@ -100,7 +100,7 @@ Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); groups are `[data-
 ### An anchored app with no root
 
 Named where no workspace of its root kind is on the path (`/?app=reading.app`), the app gets `root: null`. To list
-the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:28-109`):
+the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:35-110`):
 1. Pi's `children` (`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked
    the same way; a row the reader is present in is a place.
 2. Per place, both halves of `PlaceReach`: the rows of its own path of the root kind (`useLocate({ workspace: place
@@ -180,7 +180,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 - Registration: `admin/web.tsx:11-20` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
 - `AppProps` dispatch: `coding/coding-app.tsx:36-80` (`root === null` empty state, one provider keyed by root, the
   main area by focus and path row kind; the fallback for other targets follows at `:88-128`).
-- Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:20-103` (tagged piece, `parse` as trust boundary),
+- Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:21-99` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
 - The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:47-135` (each `publish` copies the map and
   re-renders the rail: fine for a rail, not for a big tree).
@@ -192,19 +192,19 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:34-85`, `coding/test/starter.test.ts`.
 - Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark
-  changed); `admin/admin-tree.tsx:65-109`, `:206-302`, `:472-505` (holds per open node); `admin/admin-actions.tsx:256-355`,
-  `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:73-125`; `admin/not-available.tsx`.
+  changed); `admin/admin-tree.tsx:67-111`, `:206-302`, `:472-505` (holds per open node); `admin/admin-actions.tsx:267-363`,
+  `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:81-133`; `admin/not-available.tsx`.
 
 ## Don't copy
 
 - Internals imported by path, the `useDialog` copy, the hard-coded bar height:
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:25`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
-- `admin/admin-tabs.tsx:367-381` rebuilds a narrowed target.
-- `admin/admin-tree.tsx:577`: wraps each row to copy a field it has.
+- `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.
+- `admin/admin-tree.tsx:586`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={path}`, wrong under a framing host's link base; links take
   `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:130-146`).
-- Not models: `admin/admin-tabs.tsx:92-195` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
+- Not models: `admin/admin-tabs.tsx:94-197` (a mutable ref the actions write through); `coding/coding-app.tsx:108-125`
   (nested ternaries).
 
 ## Planned

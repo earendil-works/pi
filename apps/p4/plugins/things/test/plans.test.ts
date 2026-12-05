@@ -139,9 +139,17 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["home.one", first(things.home.one, {}), undefined],
-				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
-				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
-				["orders.of", first(notes.orders.of, { notebook }), undefined],
+				[
+					"notes.ofNotebook newest",
+					pages(notes.notes.ofNotebook, { notebook, order: "newest" }),
+					"notes.store:notes.rows:by_time",
+				],
+				[
+					"notes.ofNotebook oldest",
+					pages(notes.notes.ofNotebook, { notebook, order: "oldest" }),
+					"notes.store:notes.rows:by_time",
+				],
+				["orders.ofNotebook", first(notes.orders.ofNotebook, { notebook }), undefined],
 			];
 			await assertPlans(recording, cases);
 			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`

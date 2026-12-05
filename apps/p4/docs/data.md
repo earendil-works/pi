@@ -143,7 +143,7 @@ it("reads the notes version 1 wrote", async () => {
 	});
 	await on(path, defineFacet((host) => serveStore(host)), async (host) => {
 		const notebook = ids.thing("n", NotesKind);
-		const page = await (await host.get(NotesStore, {}, context)).notes.of.page({ notebook }, 10, context);
+		const page = await (await host.get(NotesStore, {}, context)).notes.ofNotebook.page({ notebook }, 10, context);
 		assert.deepEqual(page.items, [{ note: "a", text: "hi", pinned: false }]);
 	});
 });
