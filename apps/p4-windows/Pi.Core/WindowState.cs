@@ -319,8 +319,11 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 			// matter no more: nothing loads before Reload).
 			case WindowState.Fallback fallback:
 				return Gone((this with { State = fallback with { Document = false, SignedOutMeanwhile = false } }, []));
-			// Measuring, nothing is loaded yet (the load once measured makes the new web view); signed out, the
-			// person's Sign in does.
+			// Measuring, nothing is loaded yet (the load once measured makes the new web view), and a hello owed to a
+			// document of the dead web view goes with it.
+			case WindowState.Measuring measuring:
+				return Gone((this with { State = measuring with { HelloOwed = false } }, []));
+			// Signed out, the person's Sign in makes it.
 			default:
 				return Gone((this, []));
 		}

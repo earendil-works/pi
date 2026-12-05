@@ -638,11 +638,13 @@ public sealed class WindowStateTests
 		}
 		// Anywhere else (and the recovered fallback above) the web view is only noted gone; under the fallback, no
 		// document. A browser that ends at each start waits for the person (the shared rows since round 15).
-		foreach (var state in new[] { Measuring, Owed, SignedOut })
+		foreach (var state in new[] { Measuring, SignedOut })
 		{
 			AssertNext(state, gone, state, Nothing);
 			AssertNext(state, gone, state, Nothing, recovered: true);
 		}
+		// A hello owed to a document of the dead web view goes with it.
+		AssertNext(Owed, gone, Measuring, Nothing);
 		AssertNext(Fallback(FallbackReason.NotReady, document: true), gone, Fallback(FallbackReason.NotReady), Nothing);
 		foreach (var state in new WindowState[] { Measuring, SignedOut, Fallback(FallbackReason.NotReady), Shown() })
 		{
@@ -682,8 +684,8 @@ public sealed class WindowStateTests
 			new WindowEffect[] { new WindowEffect.GiveAgain(), new WindowEffect.Recreate(), new WindowEffect.Ask() },
 			effects.ToArray());
 		Assert.IsFalse(signedIn.WebViewGone);
-		var (measured, loads) = (gone with { State = Owed }).Take(new WindowEvent.Measured());
-		WindowEffect[] load = [new WindowEffect.Recreate(), new WindowEffect.Load(Pi, "/w/pi"), new WindowEffect.Hello()];
+		var (measured, loads) = (gone with { State = Measuring }).Take(new WindowEvent.Measured());
+		WindowEffect[] load = [new WindowEffect.Recreate(), new WindowEffect.Load(Pi, "/w/pi")];
 		CollectionAssert.AreEqual(load, loads.ToArray());
 		Assert.IsFalse(measured.WebViewGone);
 		// Not gone: no new one.
